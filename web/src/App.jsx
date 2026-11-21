@@ -490,6 +490,18 @@ export default function App() {
   };
 
   // An open PR clashes with newer changes on GitHub: Claude fixes it on the PR's own branch.
+  // "Continue this task": Claude's job on `branch` stopped part-way; carry on with it on a new branch.
+  const continueTask = async (branch) => {
+    try {
+      const { job } = await api('/api/branches/continue', { branch });
+      toast(`Claude is continuing the task on ${job.branch}`, 'ok');
+      refresh();
+      setSelected(job.branch);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   const catchUpPr = async (branch) => {
     try {
       await api('/api/prs/catch-up', { branch });
@@ -807,6 +819,7 @@ export default function App() {
           setNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
+        onContinue={continueTask}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
         onAskIdeas={askForIdeas}
         onBuildIdea={buildIdea}

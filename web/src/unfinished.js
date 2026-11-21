@@ -21,3 +21,11 @@ export function unfinishedWork(job) {
   }
   return null;
 }
+
+/**
+ * Can this unfinished job be continued on a new branch ("Continue this task")? Not for PR catch-ups, which work on
+ * the existing branch. Keep in step with canContinue in server/continue.js, which checks it again.
+ */
+export function canContinue(job) {
+  return !!unfinishedWork(job) && job.kind !== 'catch-up';
+}

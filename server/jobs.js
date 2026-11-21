@@ -103,7 +103,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, originalPrompt, continuedFrom }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -116,7 +116,7 @@ export class Jobs extends EventEmitter {
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, prompt, worktree });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, prompt, originalPrompt, continuedFrom, worktree });
   }
 
   worktreeFor(branch) {
@@ -155,7 +155,15 @@ export class Jobs extends EventEmitter {
     });
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, worktree }) {
+  /** Note on an unfinished job that its task goes on, with Claude, on `newBranch` ("Continue this task"). */
+  markContinued(branch, newBranch) {
+    const job = this.jobs.get(branch);
+    if (!job) return;
+    this.update(job, { continuedOn: newBranch });
+    this.save();
+  }
+
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -166,6 +174,8 @@ export class Jobs extends EventEmitter {
       mergeSource,
       purpose,
       prompt,
+      originalPrompt, // set when this job continues an unfinished one: the task as first asked
+      continuedFrom, // …and the branch of that unfinished attempt
       status: 'running',
       startedAt: Date.now(),
       endedAt: null,

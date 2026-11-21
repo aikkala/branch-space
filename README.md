@@ -11,7 +11,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
-  branch always asks "Merge unfinished work?" first.
+  branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel starts a new branch
+  from that work (named `<branch>-continued`), where Claude gets the original task again and picks up where the last
+  attempt stopped.
 - **Branches on the remote** (for example `origin/feature`, the shared copy on GitHub) are shown separately from
   the branches here, in cyan. A remote branch with commits that aren't here gets its own **dashed line**; one that
   is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says

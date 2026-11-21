@@ -153,6 +153,8 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .head.unfinished .handle { stroke: var(--c-unfinished); }
 .unfinished-warning { padding: 8px 12px; border-left: 3px solid var(--c-unfinished); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; }
 .unfinished-note { color: var(--c-unfinished); font-size: 13px; margin: 6px 0; }
+.continue-task { margin: 10px 0 4px; }
+.continue-task p { margin: 6px 0; }
 
 /* ---- side panel ------------------------------------------------------- */
 .panel {

@@ -7,6 +7,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
 import { Tasks } from './tasks.js';
+import { canContinue, continuePrompt, continueBranchName, originalTask } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
 import { compareWithRemote, sendBranch } from './publish.js';
@@ -218,6 +219,27 @@ export async function openProject(repoArg, opts = {}) {
     const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim() });
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
+    broadcast({ type: 'graph' });
+    res.json({ job });
+  }));
+
+  // "Continue this task": Claude's job on `branch` failed or was interrupted; start a new branch from its work
+  // with the original task plus "pick up where the last attempt stopped".
+  router.post('/branches/continue', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const previous = jobs.list()[branch];
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'`);
+    if (!canContinue(previous)) throw new Error(`Claude's task on '${branch}' didn't stop part-way, so there is nothing to continue`);
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
+    refuseWhileUpdating();
+    const job = await jobs.start({
+      branch: await continueBranchName(branch, (name) => repo.branchExists(name)),
+      base: branch,
+      prompt: continuePrompt(previous),
+      originalPrompt: originalTask(previous),
+      continuedFrom: branch,
+    });
+    jobs.markContinued(branch, job.branch);
     broadcast({ type: 'graph' });
     res.json({ job });
   }));
