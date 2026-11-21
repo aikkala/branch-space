@@ -9,6 +9,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch is recoloured relative to the branch you are dragging.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
+- **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
+  while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
+  branch always asks "Merge unfinished work?" first.
 - **Branches on the remote** (for example `origin/feature`, the shared copy on GitHub) are shown separately from
   the branches here, in cyan. A remote branch with commits that aren't here gets its own **dashed line**; one that
   is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says

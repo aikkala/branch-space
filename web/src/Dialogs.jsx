@@ -151,9 +151,11 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
 
 /**
  * Asked before every merge made by dragging, so a slip of the mouse doesn't merge anything. `preview` is what the
- * server says the merge would do ({ commits, changed }); `warnings` are plain-language notes (e.g. unfinished work).
+ * server says the merge would do ({ commits, changed }); `warnings` are plain-language notes about easy-to-miss things.
+ * `unfinished` (from unfinishedWork()): Claude's job on `source` failed or was interrupted, so the question becomes
+ * "Merge unfinished work?" and the merge button says so.
  */
-export function MergeConfirmDialog({ source, target, preview, warnings = [], onCancel, onMerge }) {
+export function MergeConfirmDialog({ source, target, preview, warnings = [], unfinished = null, onCancel, onMerge }) {
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
@@ -164,7 +166,13 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], onC
   };
   return (
     <Modal onCancel={onCancel}>
-      <h2>Merge these branches?</h2>
+      <h2>{unfinished ? 'Merge unfinished work?' : 'Merge these branches?'}</h2>
+      {unfinished && (
+        <p className="unfinished-warning">
+          <b>{source}</b> is marked unfinished. {unfinished.long} Look at it in the side panel first, or ask Claude to
+          finish it, if you aren't sure.
+        </p>
+      )}
       <p>
         This brings the changes from <b>{source}</b> into <b>{target}</b>
         {preview?.commits ? ` (${preview.commits === 1 ? '1 commit' : `${preview.commits} commits`}` : ''}
@@ -181,13 +189,15 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], onC
       <p className="muted small">Nothing is sent anywhere. You can undo it for a short while from the message that appears afterwards.</p>
       <div className="actions">
         <button ref={ref} onClick={onCancel}>Cancel</button>
-        <button className="primary" onClick={merge} disabled={busy}>{busy ? 'Merging…' : `Merge into ${target}`}</button>
+        <button className={unfinished ? 'danger' : 'primary'} onClick={merge} disabled={busy}>
+          {busy ? 'Merging…' : unfinished ? `Merge into ${target} anyway` : `Merge into ${target}`}
+        </button>
       </div>
     </Modal>
   );
 }
 
-export function ConflictDialog({ source, target, files, onCancel, onResolve }) {
+export function ConflictDialog({ source, target, files, unfinished = null, onCancel, onResolve }) {
   return (
     <Modal onCancel={onCancel}>
       <h2>These branches conflict</h2>
@@ -201,6 +211,7 @@ export function ConflictDialog({ source, target, files, onCancel, onResolve }) {
         Claude can do the merge on a new branch made from <b>{target}</b> and resolve the conflicts there.
         When it is done, drag that branch onto <b>{target}</b>.
       </p>
+      {unfinished && <p className="unfinished-warning"><b>{source}</b> is marked unfinished. {unfinished.long}</p>}
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>
         <button className="primary" onClick={onResolve}>Resolve with Claude</button>

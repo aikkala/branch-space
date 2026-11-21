@@ -387,12 +387,16 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/merge', wrap(async (req, res) => {
-    const { source, target } = req.body;
+    const { source, target, unfinishedOk } = req.body;
     if (!(await repo.branchExists(target))) {
       throw new Error(`'${target}' is a branch on the remote; changes can only be brought into branches here`);
     }
     if (jobs.isRunning(source)) throw new Error(`Claude is still working on '${source}'`);
     if (jobs.isRunning(target)) throw new Error(`Claude is still working on '${target}'`);
+    // The page asks "Merge unfinished work?" first and then says yes here; anything else is turned away.
+    if (jobs.isUnfinished(source) && !unfinishedOk) {
+      throw new Error(`Claude didn't finish its work on '${source}'. Confirm that you want to merge it anyway.`);
+    }
     const result = await repo.merge(source, target);
     if (result.status === 'clean') broadcast({ type: 'graph' });
     res.json(result);
