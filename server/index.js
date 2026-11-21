@@ -121,6 +121,9 @@ const wrap = (fn) => (req, res) =>
     res.status(400).json({ error: err.message });
   });
 
+// Lets the `branch-space` command (and the start screen) tell whether a project is open on this port.
+app.get('/api/hello', (_req, res) => res.json({ app: 'branch-space', mode: 'project', name: repoName }));
+
 app.get('/api/state', wrap(async (_req, res) => {
   const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
   const defaultBranch = await repo.defaultBranch(branches);
@@ -160,6 +163,7 @@ app.get('/api/state', wrap(async (_req, res) => {
     chat: chat.view(),
     prs: prs.list(),
     update: await updateState(),
+    canSwitchProject: !!switchExitCode,
   });
 }));
 
@@ -426,6 +430,17 @@ app.post('/api/run-from', wrap(async (req, res) => {
     });
   }
   res.json({ update: { ...(await updateState()), ...updater.request(branch) } });
+}));
+
+// Close this project and go back to the start screen (only when started by the `branch-space` command).
+const switchExitCode = Number(process.env.BRANCH_SPACE_SWITCH_EXIT_CODE) || null;
+app.post('/api/switch-project', wrap(async (_req, res) => {
+  if (!switchExitCode) throw new Error('This copy of the app was started for one project only. Start it with the branch-space command to switch projects.');
+  refuseWhileUpdating();
+  if (runningClaude()) throw new Error('Claude is still working in this project. Wait for it to finish (or stop it) before switching.');
+  res.json({ closing: true });
+  console.log('branch-space: closing the project, back to the start screen');
+  setTimeout(() => process.exit(switchExitCode), 300);
 }));
 
 app.post('/api/update/cancel', wrap(async (_req, res) => {

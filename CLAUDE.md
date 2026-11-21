@@ -4,6 +4,8 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
 
 ## Layout
 
+- `bin/branch-space.js` — the installed command: start screen (`server/launcher.js`, `server/projects.js`), then
+  runs `server/index.js` for the chosen project; exit code 76 from it means "back to the start screen".
 - `server/` — Node (ESM, no build step). `index.js` HTTP + WebSocket API, `repo.js` git reads/merges,
   `jobs.js` runs headless `claude -p` jobs in per-branch worktrees, `remote.js` clones/fetches when `REPO` is a URL.
 - `web/src/` — React 18 + Vite, plain JSX (no TypeScript). The graph is hand-written SVG; `layout.js` positions it.

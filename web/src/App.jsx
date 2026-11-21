@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
-import { api, useLiveState } from './api.js';
+import { api, useLiveState, reloadWhenMode } from './api.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, slugify } from './Dialogs.jsx';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
@@ -383,7 +383,19 @@ export default function App() {
       fromChat: true,
     });
 
+  const [closingProject, setClosingProject] = useState(false);
+  const switchProject = async () => {
+    try {
+      await api('/api/switch-project', {});
+      setClosingProject(true);
+      reloadWhenMode('launcher');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   // -----------------------------------------------------------------------
+  if (closingProject) return <div className="splash">Closing {state?.repo.name}…</div>;
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
@@ -396,6 +408,11 @@ export default function App() {
       <header className="topbar">
         <div className="title">
           <span className="logo">⟿</span> Branch Space <span className="repo">{state.repo.name}</span>
+          {state.canSwitchProject && (
+            <button className="fit switch-project" onClick={switchProject} title="Close this project and open another one">
+              Switch project
+            </button>
+          )}
         </div>
         {state.repo.remote && (
           <button

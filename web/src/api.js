@@ -11,6 +11,28 @@ export async function api(url, body) {
   return data;
 }
 
+/** What the server on this port is showing: the start screen ('launcher') or a project ('project'). */
+export async function serverMode() {
+  try {
+    const res = await fetch('/api/hello', { cache: 'no-store' });
+    const data = await res.json();
+    return data?.app === 'branch-space' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep checking until the server has switched to `mode`, then reload the page to show it. */
+export async function reloadWhenMode(mode) {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 400));
+    if ((await serverMode())?.mode === mode) {
+      window.location.reload();
+      return;
+    }
+  }
+}
+
 /** Repository state, kept live over a WebSocket. */
 export function useLiveState() {
   const [state, setState] = useState(null);

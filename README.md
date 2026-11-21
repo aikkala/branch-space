@@ -41,7 +41,31 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   restarts, until you press **New chat**. If a reply is worth building, **Make a branch from this…** opens the
   new-branch form filled in with your question and Claude's answer, so you can trim it down first.
 
-## Run
+## Install and start
+
+You need [Node.js](https://nodejs.org) 18 or newer, git 2.38 or newer, and
+[Claude Code](https://claude.com/claude-code) signed in with `claude auth login`. Then:
+
+```bash
+npm install -g github:aikkala/branch-space
+branch-space
+```
+
+Your browser opens on the start screen, where you can:
+
+- **Open a project on this computer**: pick a recent one, or browse to a folder with a git project in it. If the
+  project isn't connected to a remote repository (like GitHub), the app tells you what that means before opening it.
+- **Download a project**: paste its address (`https://github.com/owner/project`, `owner/project`, or any git URL),
+  choose where to save it, and it is downloaded and opened. GitHub addresses use SSH when this computer is set up
+  for it, so private repositories work.
+
+The start screen also checks that git and Claude Code are ready. **Switch project** in the top bar goes back to it.
+`branch-space <folder>` opens a project straight away, and running `branch-space` while it is already running just
+opens it in the browser again. See `branch-space --help` for options (`--port`, `--no-open`).
+
+To update: run `npm install -g github:aikkala/branch-space` again.
+
+## Developing Branch Space
 
 ```bash
 npm install
