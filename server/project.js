@@ -7,7 +7,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
 import { Tasks } from './tasks.js';
-import { PullRequests, prConflicts, fastForwardFromRemote } from './prs.js';
+import { PullRequests, prConflicts, catchUpFromRemote } from './prs.js';
 import { GithubOverview } from './github.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
@@ -484,12 +484,45 @@ export async function openProject(repoArg, opts = {}) {
     return checkingPrs;
   }
   prs.on('pr', () => broadcast({ type: 'graph' }));
+
+  // Main lines (PR bases) that should catch up with GitHub because a PR into them was accepted. Catching up only
+  // happens when it can't lose anything: the main line is simply behind and has no unsaved changes, and Claude
+  // isn't working on it. When that isn't the case yet (offline, unsaved edits, Claude busy), it is tried again on
+  // every PR check until it works. A main line with changes of its own is left for the person to sort out.
+  // (A project opened from a URL doesn't need this: its regular download already does the same for every branch.)
+  const basesToCatchUp = new Set();
+  let catchingUp = null;
+  function catchUpBases() {
+    if (remote || closed || basesToCatchUp.size === 0) return Promise.resolve();
+    catchingUp ??= (async () => {
+      let moved = false;
+      // (Iterating the set itself also picks up main lines added while this runs.)
+      for (const base of basesToCatchUp) {
+        const result = await catchUpFromRemote(repoPath, base, { skip: (b) => jobs.isRunning(b) }).catch(() => 'failed');
+        if (result === 'moved') {
+          moved = true;
+          log.log(`branch-space: brought ${base} up to date with GitHub after a PR was accepted`);
+        }
+        if (result === 'moved' || result === 'current' || result === 'diverged') basesToCatchUp.delete(base);
+      }
+      if (moved) broadcast({ type: 'graph' });
+    })().finally(() => {
+      catchingUp = null;
+    });
+    return catchingUp;
+  }
+  // PRs accepted while the app wasn't running (or before it caught up main lines): check their main lines once.
+  for (const pr of Object.values(prs.list())) if (pr.state === 'merged' && pr.base) basesToCatchUp.add(pr.base);
+
   // A PR was accepted: download GitHub's main line, so the other open PRs are checked against it (they may clash
   // with what just went in), and bring the main line here up to date when it is only behind (never loses anything).
   prs.on('merged', async (pr) => {
     try {
       if (remote) await syncRemote().catch(() => null);
-      else await fastForwardFromRemote(repoPath, pr.base);
+      else if (pr.base) {
+        basesToCatchUp.add(pr.base);
+        await catchUpBases();
+      }
     } catch {
       /* offline etc.: the next check tries again */
     }
@@ -503,6 +536,7 @@ export async function openProject(repoArg, opts = {}) {
       if (Object.values(prs.list()).some((p) => p.state === 'open')) {
         checkPrs().catch((err) => log.error(`branch-space: could not check PRs: ${err.message}`));
       }
+      catchUpBases().catch(() => {});
     };
     timers.push(setTimeout(tick, 5000));
     timers.push(setInterval(tick, prCheckSeconds * 1000));

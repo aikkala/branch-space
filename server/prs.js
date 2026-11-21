@@ -299,12 +299,24 @@ export async function prConflicts(repo, prs, branches, remote = 'origin') {
  * Resolves to true when the branch moved.
  */
 export async function fastForwardFromRemote(repoPath, branch, remote = 'origin') {
+  return (await catchUpFromRemote(repoPath, branch, { remote })) === 'moved';
+}
+
+/**
+ * Like fastForwardFromRemote, but says what happened, so callers know whether trying again later could help:
+ * - 'moved': brought up to date; 'current': already up to date (or missing on one side);
+ * - 'diverged': the local branch has changes of its own, so it can't simply catch up (trying again won't help);
+ * - 'offline': couldn't download from `remote`; 'dirty': checked out with unsaved changes; 'busy': `skip(branch)`
+ *   said not now; 'failed': git refused (e.g. an untracked file in the way). These may sort themselves out.
+ */
+export async function catchUpFromRemote(repoPath, branch, { remote = 'origin', skip = () => false } = {}) {
   const run = (args, opts = {}) => git(args, { cwd: repoPath, allowFail: true, ...opts });
-  if ((await run(['fetch', '--quiet', remote, `refs/heads/${branch}:refs/remotes/${remote}/${branch}`])).code !== 0) return false;
+  if ((await run(['fetch', '--quiet', remote, `refs/heads/${branch}:refs/remotes/${remote}/${branch}`])).code !== 0) return 'offline';
   const localSha = (await run(['rev-parse', '--verify', '-q', `refs/heads/${branch}`])).stdout.trim();
   const remoteSha = (await run(['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${branch}`])).stdout.trim();
-  if (!localSha || !remoteSha || localSha === remoteSha) return false;
-  if ((await run(['merge-base', '--is-ancestor', localSha, remoteSha])).code !== 0) return false;
+  if (!localSha || !remoteSha || localSha === remoteSha) return 'current';
+  if ((await run(['merge-base', '--is-ancestor', localSha, remoteSha])).code !== 0) return 'diverged';
+  if (skip(branch)) return 'busy';
   const { stdout } = await run(['worktree', 'list', '--porcelain']);
   let cur = null;
   let worktree = null;
@@ -314,8 +326,9 @@ export async function fastForwardFromRemote(repoPath, branch, remote = 'origin')
   }
   if (worktree) {
     const dirty = (await git(['status', '--porcelain', '--untracked-files=no'], { cwd: worktree, allowFail: true })).stdout;
-    if (dirty.trim()) return false;
-    return (await git(['merge', '--ff-only', '--quiet', remoteSha], { cwd: worktree, allowFail: true })).code === 0;
+    if (dirty.trim()) return 'dirty';
+    const r = await git(['merge', '--ff-only', '--quiet', remoteSha], { cwd: worktree, allowFail: true });
+    return r.code === 0 ? 'moved' : 'failed';
   }
-  return (await run(['update-ref', `refs/heads/${branch}`, remoteSha, localSha])).code === 0;
+  return (await run(['update-ref', `refs/heads/${branch}`, remoteSha, localSha])).code === 0 ? 'moved' : 'failed';
 }

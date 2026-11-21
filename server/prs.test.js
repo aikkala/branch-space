@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote, prConflicts } from './prs.js';
+import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote, catchUpFromRemote, prConflicts } from './prs.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -228,6 +228,54 @@ test('brings the main line up to date after a PR is accepted, without losing any
     const before = (await git(['rev-parse', 'main'], { cwd: work })).stdout.trim();
     assert.equal(await fastForwardFromRemote(work, 'main'), false);
     assert.equal((await git(['rev-parse', 'main'], { cwd: work })).stdout.trim(), before);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('says why the main line could not catch up, so it can be tried again later', async () => {
+  const { dir, work, origin } = await setup();
+  const other = path.join(dir, 'other');
+  try {
+    assert.equal(await catchUpFromRemote(work, 'main'), 'current');
+    await git(['clone', '-q', origin, other]);
+    await commit(other, 'c.txt', 'accepted');
+    await git(['push', '-q', 'origin', 'main'], { cwd: other });
+    const before = (await git(['rev-parse', 'main'], { cwd: work })).stdout.trim();
+
+    // Unsaved edits on main: left alone, and nothing is lost.
+    fs.writeFileSync(path.join(work, 'a.txt'), 'unsaved');
+    assert.equal(await catchUpFromRemote(work, 'main'), 'dirty');
+    assert.equal(fs.readFileSync(path.join(work, 'a.txt'), 'utf8'), 'unsaved');
+    fs.writeFileSync(path.join(work, 'a.txt'), '1');
+
+    // Claude working on main: not now.
+    assert.equal(await catchUpFromRemote(work, 'main', { skip: (b) => b === 'main' }), 'busy');
+    assert.equal((await git(['rev-parse', 'main'], { cwd: work })).stdout.trim(), before);
+
+    // GitHub out of reach.
+    assert.equal(await catchUpFromRemote(work, 'main', { remote: 'nowhere' }), 'offline');
+
+    // Once it's safe, it catches up.
+    assert.equal(await catchUpFromRemote(work, 'main'), 'moved');
+    assert.equal(fs.readFileSync(path.join(work, 'c.txt'), 'utf8'), 'accepted');
+
+    // A main line that isn't checked out moves too.
+    await git(['checkout', '-q', 'feature'], { cwd: work });
+    await commit(other, 'd.txt', 'more');
+    await git(['push', '-q', 'origin', 'main'], { cwd: other });
+    assert.equal(await catchUpFromRemote(work, 'main'), 'moved');
+    assert.equal(
+      (await git(['rev-parse', 'main'], { cwd: work })).stdout.trim(),
+      (await git(['rev-parse', 'HEAD'], { cwd: other })).stdout.trim(),
+    );
+
+    // Its own changes: can't simply catch up.
+    await git(['checkout', '-q', 'main'], { cwd: work });
+    await commit(work, 'e.txt', 'local');
+    await commit(other, 'f.txt', 'remote');
+    await git(['push', '-q', 'origin', 'main'], { cwd: other });
+    assert.equal(await catchUpFromRemote(work, 'main'), 'diverged');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
