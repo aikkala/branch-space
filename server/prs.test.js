@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote } from './prs.js';
+import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote, prConflicts } from './prs.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -228,6 +228,71 @@ test('brings the main line up to date after a PR is accepted, without losing any
     const before = (await git(['rev-parse', 'main'], { cwd: work })).stdout.trim();
     assert.equal(await fastForwardFromRemote(work, 'main'), false);
     assert.equal((await git(['rev-parse', 'main'], { cwd: work })).stdout.trim(), before);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('notices when an open PR clashes with the main line after another PR went in', async () => {
+  const { dir, work, data } = await setup();
+  try {
+    // Two PRs that both change b.txt. "other" is accepted on GitHub first.
+    await git(['checkout', '-q', '-b', 'other', 'main'], { cwd: work });
+    await commit(work, 'b.txt', 'different');
+    await git(['checkout', '-q', '-b', 'unrelated', 'main'], { cwd: work });
+    await commit(work, 'c.txt', 'x');
+    await git(['checkout', '-q', 'main'], { cwd: work });
+    const repo = new Repo(work);
+    const records = {
+      feature: { state: 'open', base: 'main', number: 1, headSha: await repo.resolve('feature') },
+      unrelated: { state: 'open', base: 'main', number: 3, headSha: await repo.resolve('unrelated') },
+      other: { state: 'merged', base: 'main', number: 2 },
+    };
+    const branches = await repo.branches();
+
+    let result = await prConflicts(repo, records, branches);
+    assert.equal(result.feature.status, 'clean');
+    assert.equal(result.unrelated.status, 'clean');
+    assert.equal(result.other, undefined); // only open PRs
+
+    // GitHub accepts "other": its main line moves on, and we download it.
+    await git(['push', '-q', 'origin', 'other:main'], { cwd: work });
+    await git(['fetch', '-q', 'origin'], { cwd: work });
+    result = await prConflicts(repo, records, branches);
+    assert.equal(result.feature.status, 'conflict');
+    assert.deepEqual(result.feature.files, ['b.txt']);
+    assert.equal(result.feature.against, 'origin/main');
+    assert.equal(result.unrelated.status, 'clean');
+
+    // GitHub saying "conflicting" counts too, but only while the branch is where it was when GitHub was asked.
+    const fresh = { unrelated: { ...records.unrelated, mergeable: 'CONFLICTING' } };
+    assert.equal((await prConflicts(repo, fresh, branches)).unrelated.status, 'conflict');
+    fresh.unrelated.headSha = 'something-older';
+    assert.equal((await prConflicts(repo, fresh, branches)).unrelated.status, 'clean');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('remembers what GitHub says about whether a PR can still be accepted', async () => {
+  const { dir, work, data } = await setup();
+  try {
+    let mergeable = 'MERGEABLE';
+    const gh = fakeGh((args) => {
+      if (args[1] === 'create') return 'https://github.com/owner/project/pull/7\n';
+      if (args[1] === 'view') return JSON.stringify({ state: 'OPEN', mergeable });
+      return '';
+    });
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run });
+    await prs.create({ branch: 'feature', base: 'main', title: 'Add b' });
+    const events = [];
+    prs.on('pr', (pr) => events.push(pr));
+    await prs.refresh();
+    assert.equal(prs.get('feature').mergeable, 'MERGEABLE');
+    mergeable = 'CONFLICTING';
+    await prs.refresh();
+    assert.equal(prs.get('feature').mergeable, 'CONFLICTING');
+    assert.equal(events.at(-1).mergeable, 'CONFLICTING');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

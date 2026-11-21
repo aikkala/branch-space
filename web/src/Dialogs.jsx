@@ -34,7 +34,13 @@ function Modal({ children, onCancel }) {
   );
 }
 
-export function NewBranchDialog({ from, label, existing, initialPrompt = '', initialName = '', fromChat = false, onCancel, onSubmit }) {
+/**
+ * `older` (optional, when starting from a commit): { name, newer } — the branch that has newer work on top of that
+ * commit. The dialog then says so and offers to start from that branch's newest version instead.
+ */
+export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', fromChat = false, onCancel, onSubmit }) {
+  const [start, setStart] = useState({ from: initialFrom, label: initialLabel, older });
+  const { from, label } = start;
   const [prompt, setPrompt] = useState(initialPrompt);
   const [name, setName] = useState(initialName);
   const [nameTouched, setNameTouched] = useState(!!initialName);
@@ -65,6 +71,15 @@ export function NewBranchDialog({ from, label, existing, initialPrompt = '', ini
           Starting from {label}
           {fromChat ? ' · Filled in from your chat; trim it down to what you want built' : initialPrompt && ' · Claude wrote this task; change anything you like'}
         </p>
+        {start.older && (
+          <p className="warning small">
+            This is an older point: <b>{start.older.name}</b> has {start.older.newer === 1 ? '1 newer commit' : `${start.older.newer} newer commits`} after
+            it, which Claude won't see.{' '}
+            <button type="button" className="link" onClick={() => setStart({ from: start.older.name, label: `branch ${start.older.name}`, older: null })}>
+              Start from the newest {start.older.name} instead
+            </button>
+          </p>
+        )}
         <label>
           What should this branch do?
           <textarea
@@ -129,6 +144,44 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>
         <button className="danger" onClick={remove} disabled={busy}>{busy ? 'Removing…' : 'Remove branch'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Asked before every merge made by dragging, so a slip of the mouse doesn't merge anything. `preview` is what the
+ * server says the merge would do ({ commits, changed }); `warnings` are plain-language notes (e.g. unfinished work).
+ */
+export function MergeConfirmDialog({ source, target, preview, warnings = [], onCancel, onMerge }) {
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => ref.current?.focus(), []);
+  const changed = preview?.changed ?? [];
+  const merge = async () => {
+    setBusy(true);
+    await onMerge();
+  };
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>Merge these branches?</h2>
+      <p>
+        This brings the changes from <b>{source}</b> into <b>{target}</b>
+        {preview?.commits ? ` (${preview.commits === 1 ? '1 commit' : `${preview.commits} commits`}` : ''}
+        {preview?.commits && changed.length ? `, ${changed.length === 1 ? '1 file' : `${changed.length} files`})` : preview?.commits ? ')' : ''}.
+        {' '}<b>{source}</b> itself stays as it is.
+      </p>
+      {changed.length > 0 && (
+        <ul className="files neutral">
+          {changed.slice(0, 8).map((f) => <li key={f}>{f}</li>)}
+          {changed.length > 8 && <li className="muted">…and {changed.length - 8} more</li>}
+        </ul>
+      )}
+      {warnings.map((w) => <p key={w} className="warning small">{w}</p>)}
+      <p className="muted small">Nothing is sent anywhere. You can undo it for a short while from the message that appears afterwards.</p>
+      <div className="actions">
+        <button ref={ref} onClick={onCancel}>Cancel</button>
+        <button className="primary" onClick={merge} disabled={busy}>{busy ? 'Merging…' : `Merge into ${target}`}</button>
       </div>
     </Modal>
   );
