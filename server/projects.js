@@ -1,0 +1,230 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile, spawn } from 'node:child_process';
+import { git } from './git.js';
+import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl } from './remote.js';
+
+/**
+ * Helpers for the start screen: which projects were opened recently, browsing folders, checking that git and
+ * Claude Code are ready, and downloading (cloning) a project.
+ */
+
+const HOME = os.homedir();
+export const STATE_DIR = process.env.BRANCH_SPACE_HOME || path.join(HOME, '.branch-space');
+const RECENT_FILE = path.join(STATE_DIR, 'recent.json');
+const MIN_GIT = [2, 38];
+
+// ---- recent projects ------------------------------------------------------------------------------------------
+
+export function readRecent() {
+  try {
+    const list = JSON.parse(fs.readFileSync(RECENT_FILE, 'utf8'));
+    return Array.isArray(list) ? list.filter((e) => typeof e?.path === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberProject(projectPath) {
+  const list = readRecent().filter((e) => e.path !== projectPath);
+  list.unshift({ path: projectPath, openedAt: Date.now() });
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(RECENT_FILE, JSON.stringify(list.slice(0, 12), null, 2));
+}
+
+export async function recentProjects() {
+  return Promise.all(
+    readRecent().map(async (e) => {
+      const info = await inspectFolder(e.path).catch(() => null);
+      return {
+        path: e.path,
+        name: path.basename(e.path),
+        openedAt: e.openedAt,
+        exists: !!info?.isRepo,
+        remote: info?.remotes?.[0]?.url ?? null,
+      };
+    }),
+  );
+}
+
+// ---- folders --------------------------------------------------------------------------------------------------
+
+export function expandHome(p) {
+  if (!p) return HOME;
+  return p === '~' ? HOME : p.startsWith('~/') ? path.join(HOME, p.slice(2)) : p;
+}
+
+const isRepoDir = (dir) => fs.existsSync(path.join(dir, '.git'));
+
+/** Subfolders of `dir`, marking the ones that are git repositories. Hidden folders are left out. */
+export function browse(dirArg) {
+  const dir = path.resolve(expandHome(dirArg));
+  const stat = fs.statSync(dir, { throwIfNoEntry: false });
+  if (!stat?.isDirectory()) throw new Error(`There is no folder at ${dir}`);
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    throw new Error(`Branch Space isn't allowed to look inside ${dir}`);
+  }
+  const folders = entries
+    .filter((e) => !e.name.startsWith('.') && (e.isDirectory() || (e.isSymbolicLink() && isDir(path.join(dir, e.name)))))
+    .map((e) => ({ name: e.name, path: path.join(dir, e.name), isRepo: isRepoDir(path.join(dir, e.name)) }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    .slice(0, 500);
+  const parent = path.dirname(dir);
+  return { path: dir, parent: parent === dir ? null : parent, isRepo: isRepoDir(dir), home: HOME, folders };
+}
+
+function isDir(p) {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Is `dir` (inside) a git repository, where is its top folder, and which remotes does it have? */
+export async function inspectFolder(dirArg) {
+  const dir = path.resolve(expandHome(dirArg));
+  if (!isDir(dir)) return { path: dir, exists: false, isRepo: false };
+  const top = await git(['rev-parse', '--show-toplevel'], { cwd: dir, allowFail: true });
+  if (top.code !== 0) return { path: dir, exists: true, isRepo: false };
+  const root = top.stdout.trim();
+  const { stdout } = await git(['remote', '-v'], { cwd: root, allowFail: true });
+  const remotes = [];
+  for (const line of stdout.split('\n')) {
+    const m = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)/);
+    if (m) remotes.push({ name: m[1], url: displayUrl(m[2]) });
+  }
+  remotes.sort((a, b) => (a.name === 'origin' ? -1 : b.name === 'origin' ? 1 : 0));
+  return { path: root, exists: true, isRepo: true, remotes };
+}
+
+// ---- checks ---------------------------------------------------------------------------------------------------
+
+function run(cmd, args, timeout = 15000) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }));
+  });
+}
+
+/** Is everything Branch Space needs installed and signed in? Messages are written for non-developers. */
+export async function checkPrerequisites() {
+  const [gitRes, claudeRes] = await Promise.all([
+    run('git', ['--version']),
+    run(process.env.CLAUDE_BIN || 'claude', ['auth', 'status']),
+  ]);
+
+  let gitCheck;
+  const v = gitRes.stdout.match(/(\d+)\.(\d+)/);
+  if (gitRes.err || !v) {
+    gitCheck = { ok: false, label: 'git', message: 'git is not installed. Install it from https://git-scm.com and start Branch Space again.' };
+  } else {
+    const [maj, min] = [Number(v[1]), Number(v[2])];
+    const ok = maj > MIN_GIT[0] || (maj === MIN_GIT[0] && min >= MIN_GIT[1]);
+    gitCheck = {
+      ok,
+      label: 'git',
+      message: ok ? `git ${v[0]}` : `git ${v[0]} is too old: Branch Space needs ${MIN_GIT.join('.')} or newer.`,
+    };
+  }
+
+  let claudeCheck;
+  if (claudeRes.err && claudeRes.err.code === 'ENOENT') {
+    claudeCheck = {
+      ok: false,
+      label: 'Claude Code',
+      message: 'Claude Code is not installed. Install it (https://claude.com/claude-code), sign in, then start Branch Space again.',
+    };
+  } else {
+    let status = null;
+    try {
+      status = JSON.parse(claudeRes.stdout);
+    } catch {
+      /* older CLI or unexpected output */
+    }
+    if (status?.loggedIn) {
+      const plan = status.subscriptionType ? `${status.subscriptionType[0].toUpperCase()}${status.subscriptionType.slice(1)} plan` : null;
+      const via = status.authMethod === 'claude.ai' ? [plan, status.orgName].filter(Boolean).join(', ') : status.authMethod;
+      claudeCheck = { ok: true, label: 'Claude Code', message: `Signed in${via ? ` (${via})` : ''}` };
+    } else if (status) {
+      claudeCheck = { ok: false, label: 'Claude Code', message: 'Claude Code is not signed in. Open a terminal, run: claude auth login' };
+    } else {
+      claudeCheck = { ok: true, label: 'Claude Code', message: 'Installed (could not check the sign-in)' };
+    }
+  }
+  return [gitCheck, claudeCheck];
+}
+
+// ---- cloning --------------------------------------------------------------------------------------------------
+
+/**
+ * "owner/project" is short for a GitHub repository. Use SSH when this computer is set up for it (the GitHub CLI's
+ * protocol for github.com, or else a working SSH key), since private repositories need it; otherwise HTTPS.
+ */
+export async function normaliseRemote(input) {
+  const value = String(input ?? '').trim();
+  // "owner/project", "github.com/owner/project" or the address copied from the browser.
+  const m = value.match(/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/);
+  if (!m || (isRemoteUrl(value) && !/github\.com\//.test(value))) return isRemoteUrl(value) ? value : null;
+  return (await githubPrefersSsh()) ? `git@github.com:${m[1]}/${m[2]}.git` : `https://github.com/${m[1]}/${m[2]}.git`;
+}
+
+async function githubPrefersSsh() {
+  const gh = await run('gh', ['config', 'get', 'git_protocol', '-h', 'github.com'], 5000);
+  const configured = gh.err?.code === 'ENOENT' ? '' : gh.stdout.trim();
+  if (configured) return configured === 'ssh';
+  // No GitHub CLI preference: does an SSH key get us in? (GitHub answers "successfully authenticated", exit code 1.)
+  const ssh = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'StrictHostKeyChecking=accept-new', 'git@github.com'], 8000);
+  return /successfully authenticated/i.test(ssh.stderr + ssh.stdout);
+}
+
+/** Where a clone goes by default: next to the most recently opened project, else in the home folder. */
+export function defaultCloneParent() {
+  const last = readRecent()[0]?.path;
+  return last ? path.dirname(last) : HOME;
+}
+
+export { repoNameFromUrl };
+
+/**
+ * Clone `url` into `dest`, reporting progress lines through `onProgress`. Resolves with the clone's path.
+ */
+export function cloneRepo(url, dest, onProgress = () => {}) {
+  return new Promise((resolve, reject) => {
+    if (fs.existsSync(dest) && fs.readdirSync(dest).length > 0) {
+      reject(new Error(`${dest} already exists and isn't empty. Choose another folder name.`));
+      return;
+    }
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const child = spawn('git', ['clone', '--progress', url, dest], {
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' },
+    });
+    let tail = '';
+    child.stderr.on('data', (chunk) => {
+      tail = (tail + chunk).slice(-4000);
+      const last = String(chunk).split(/[\r\n]+/).filter(Boolean).pop();
+      if (last) onProgress(scrubCredentials(last.trim()));
+    });
+    child.on('error', (err) => reject(err));
+    child.on('close', (code) => {
+      if (code === 0) resolve(dest);
+      else reject(new Error(explainCloneError(tail)));
+    });
+  });
+}
+
+function explainCloneError(stderr) {
+  const text = scrubCredentials(stderr);
+  if (/Repository not found|not found|does not exist/i.test(text)) {
+    return "Couldn't find that repository. Check the address, and that your account has access to it.";
+  }
+  if (/Permission denied|Authentication failed|could not read Username|terminal prompts disabled/i.test(text)) {
+    return "You don't have access to that repository from this computer. Sign in to GitHub (for example: gh auth login), then try again.";
+  }
+  if (/Could not resolve host|unable to access/i.test(text)) return "Couldn't reach the server. Check the address and your internet connection.";
+  const last = text.split('\n').map((l) => l.trim()).filter(Boolean).pop();
+  return `Downloading failed: ${last || 'unknown error'}`;
+}
