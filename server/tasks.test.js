@@ -1,0 +1,252 @@
+// Run with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { once } from 'node:events';
+import { git } from './git.js';
+import { Repo } from './repo.js';
+import { Tasks, parsePlan, planPrompt, startable, titleFor, looksRateLimited } from './tasks.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-tasks-'));
+const quiet = { error() {}, log() {} };
+
+async function makeRepo(dir) {
+  const repoDir = path.join(dir, 'repo');
+  fs.mkdirSync(repoDir);
+  await git(['init', '-q', '-b', 'main'], { cwd: repoDir });
+  fs.writeFileSync(path.join(repoDir, 'README.md'), 'hello');
+  await git(['add', '.'], { cwd: repoDir });
+  await git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'first'], { cwd: repoDir });
+  return repoDir;
+}
+
+test('a task gets a title from the first line of its description', () => {
+  assert.equal(titleFor('\n  Add a dark mode toggle\nwith details'), 'Add a dark mode toggle');
+  assert.ok(titleFor('x'.repeat(200)).length <= 80);
+});
+
+test('spots usage-limit failures', () => {
+  assert.ok(looksRateLimited('Claude AI usage limit reached|1700000000'));
+  assert.ok(looksRateLimited('API Error: 429 rate_limit_error'));
+  assert.ok(!looksRateLimited('Tests failed in foo.test.js'));
+});
+
+test('reads a plan and repairs unknown, missing and backwards ids', () => {
+  const reply = 'Here:\n```json\n' + JSON.stringify({
+    summary: 'Small things first.',
+    order: [
+      { id: '3', why: 'Quick win', after: null },
+      { id: '99', why: 'not a task' },
+      { id: '1', why: 'Needs 3', after: '3' },
+      { id: '1', why: 'duplicate' },
+      { id: '4', why: 'points forward', after: '2' },
+    ],
+  }) + '\n```';
+  const plan = parsePlan(reply, ['1', '2', '3', '4']);
+  assert.equal(plan.summary, 'Small things first.');
+  assert.deepEqual(plan.order.map((s) => s.id), ['3', '1', '4', '2']);
+  assert.equal(plan.order[1].after, '3');
+  assert.equal(plan.order[2].after, null, 'can only wait for a task that comes earlier');
+  assert.throws(() => parsePlan('no idea', ['1']), /did not reply/);
+  assert.throws(() => parsePlan('{"order":[{"id":"7"}]}', ['1']), /did not mention/);
+});
+
+test('the planning request lists every task and the usage-limit advice', () => {
+  const text = planPrompt({ defaultBranch: 'main', tasks: [{ id: '1', title: 'A', base: 'main', prompt: 'Do A' }, { id: '2', title: 'B', base: 'dev', prompt: 'Do B' }], branches: ['main', 'dev'], maxParallel: 2 });
+  assert.match(text, /\[1\] A\nstarts from: main\nDo A/);
+  assert.match(text, /\[2\] B/);
+  assert.match(text, /usage limits/);
+  assert.match(text, /Up to 2 tasks/);
+});
+
+test('autopilot only starts tasks whose earlier task is done', () => {
+  const tasks = [
+    { id: '1', status: 'building' },
+    { id: '2', status: 'waiting', dependsOn: '1' },
+    { id: '3', status: 'waiting' },
+    { id: '4', status: 'waiting' },
+  ];
+  assert.deepEqual(startable(tasks, 1).map((t) => t.id), ['3']);
+  assert.deepEqual(startable(tasks, 5).map((t) => t.id), ['3', '4']);
+  assert.deepEqual(startable(tasks, 0), []);
+  tasks[0].status = 'done';
+  assert.deepEqual(startable(tasks, 1).map((t) => t.id), ['2']);
+});
+
+test('adds, orders, removes and remembers tasks', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Do A', base: 'main' });
+    const b = list.add({ prompt: 'Do B', base: 'main' });
+    const c = list.add({ prompt: 'Do C\nmore', base: 'dev', title: 'C' });
+    assert.throws(() => list.add({ prompt: '  ', base: 'main' }), /Describe/);
+    list.move(c.id, -1);
+    assert.deepEqual(list.tasks.map((t) => t.id), [a.id, c.id, b.id]);
+    list.applyPlan({ summary: 'B, then C on top of B', order: [{ id: b.id, why: 'first' }, { id: c.id, why: 'uses B', after: b.id }, { id: a.id }] });
+    assert.deepEqual(list.tasks.map((t) => t.title), ['Do B', 'C', 'Do A']);
+    assert.equal(c.dependsOn, b.id);
+    assert.equal(list.plan.summary, 'B, then C on top of B');
+
+    // Moving C before B breaks "C builds on B", so that link is dropped.
+    list.move(c.id, -1);
+    assert.equal(c.dependsOn, null);
+
+    list.remove(a.id);
+    const again = new Tasks(null, dir);
+    assert.deepEqual(again.tasks.map((t) => t.title), ['C', 'Do B']);
+    assert.equal(again.add({ prompt: 'Do D', base: 'main' }).id, '4', 'ids are never reused');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('autopilot works through the list, builds on earlier branches and stops when done', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Add login', base: 'main' });
+    const b = list.add({ prompt: 'Add logout', base: 'main' });
+    b.dependsOn = a.id;
+    const started = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      taken: async () => ['main', ...started.map((j) => j.branch)],
+      log: quiet,
+    };
+
+    await list.tick(opts);
+    assert.equal(started.length, 0, 'nothing happens while autopilot is off');
+
+    list.setAutopilot({ on: true, maxParallel: 2 });
+    await list.tick(opts);
+    assert.deepEqual(started.map((j) => [j.branch, j.base]), [['feature/add-login', 'main']], 'logout waits for login');
+
+    list.jobEnded({ branch: 'feature/add-login', status: 'done' });
+    await list.tick(opts);
+    assert.deepEqual(started[1], { branch: 'feature/add-logout', base: 'feature/add-login', prompt: 'Add logout' });
+
+    list.jobEnded({ branch: 'feature/add-logout', status: 'done' });
+    await list.tick(opts);
+    assert.equal(list.autopilot.on, false);
+    assert.match(list.autopilot.note, /All tasks are done/);
+    list.add({ prompt: 'More', base: 'main' });
+    assert.equal(list.autopilot.note, null, 'a new task means the list isn\'t done any more');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('autopilot pauses when Claude hits its usage limit, and holds off while the app waits to restart', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' });
+    list.add({ prompt: 'Two', base: 'main' });
+    const started = [];
+    const opts = { startJob: async (job) => started.push(job), taken: async () => [], log: quiet };
+    list.setAutopilot({ on: true });
+
+    await list.tick({ ...opts, canStart: () => { throw new Error('updating'); } });
+    assert.equal(started.length, 0);
+
+    await list.tick(opts);
+    assert.equal(started.length, 1, 'one at a time by default');
+    const task = list.jobEnded({ branch: started[0].branch, status: 'failed', summary: 'Claude AI usage limit reached' });
+    assert.equal(task.status, 'failed');
+    assert.match(task.note, /usage limit/);
+    assert.equal(list.autopilot.on, false);
+    assert.match(list.autopilot.note, /Paused/);
+
+    // Trying again puts it back in the queue.
+    list.retry(task.id);
+    assert.equal(task.status, 'waiting');
+    assert.equal(task.branch, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task that can\'t be started is marked failed and autopilot moves on', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'Broken', base: 'gone' });
+    list.add({ prompt: 'Fine', base: 'main' });
+    const started = [];
+    list.setAutopilot({ on: true });
+    await list.tick({
+      startJob: async (job) => {
+        if (job.base === 'gone') throw new Error('no such branch');
+        started.push(job);
+      },
+      taken: async () => [],
+      log: quiet,
+    });
+    assert.equal(list.tasks[0].status, 'failed');
+    assert.match(list.tasks[0].note, /no such branch/);
+    assert.deepEqual(started.map((j) => j.prompt), ['Fine']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('after a restart, tasks whose Claude session stopped are marked', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'A', base: 'main' });
+    const b = list.add({ prompt: 'B', base: 'main' });
+    Object.assign(a, { status: 'building', branch: 'feature/a' });
+    Object.assign(b, { status: 'building', branch: 'feature/b' });
+    list.reconcile({ 'feature/a': { branch: 'feature/a', status: 'done' }, 'feature/b': { branch: 'feature/b', status: 'interrupted' } });
+    assert.equal(a.status, 'done');
+    assert.equal(b.status, 'failed');
+    assert.match(b.note, /Interrupted/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('plans in a separate read-only checkout and re-arranges the queue', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeRepo(dir);
+    const reply = JSON.stringify({ summary: 'Tests first.', order: [{ id: '2', why: 'Safety net' }, { id: '1', why: 'Then the feature', after: '2' }] });
+    const fake = path.join(dir, 'fake-claude.sh');
+    fs.writeFileSync(
+      fake,
+      `#!/bin/sh
+cat > "${dir}/stdin.txt"
+pwd > "${dir}/cwd.txt"
+echo "$@" > "${dir}/args.txt"
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'
+printf '%s\\n' '${JSON.stringify({ type: 'result', result: reply })}'
+`,
+      { mode: 0o755 },
+    );
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    list.add({ prompt: 'Add a feature', base: 'main' });
+    await assert.rejects(list.startPlan({ defaultBranch: 'main' }), /at least two/);
+    list.add({ prompt: 'Write tests', base: 'main' });
+
+    await list.startPlan({ defaultBranch: 'main', branches: ['main'] });
+    assert.equal(list.plan.status, 'thinking');
+    while (list.plan.status === 'thinking') await once(list, 'tasks');
+
+    assert.equal(list.plan.status, 'done', list.plan.error);
+    assert.equal(list.plan.summary, 'Tests first.');
+    assert.deepEqual(list.tasks.map((t) => t.title), ['Write tests', 'Add a feature']);
+    assert.equal(list.tasks[1].dependsOn, '2');
+    assert.equal(list.tasks[1].why, 'Then the feature');
+    assert.match(fs.readFileSync(path.join(dir, 'stdin.txt'), 'utf8'), /\[1\] Add a feature/);
+    assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /--disallowedTools \S*Edit/);
+    const cwd = fs.readFileSync(path.join(dir, 'cwd.txt'), 'utf8').trim();
+    assert.notEqual(cwd, repoDir);
+    assert.equal(fs.existsSync(cwd), false, 'the temporary checkout is removed afterwards');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
