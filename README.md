@@ -65,8 +65,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   by hand. **✦ Plan the order** lets Claude look at the project (reading only) and re-arrange the waiting tasks:
   what needs what first, what would clash if built side by side, and the most valuable, quick tasks first in case
   Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one is built
-  on that task's branch once it is done. **Autopilot** builds the waiting tasks by itself from the top of the list
-  down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
+  on that task's branch once it is done. **Autopilot** first has Claude plan the order (and plans again
+  whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
+  waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
   finish, or when Claude hits its usage limit (switch it on again later). So that autopilot doesn't leave lots of
   separate branches off main that are hard to bring in together, it first makes **one new branch**
   (`autopilot/<date>`) from main, or from the branch you pick under the Autopilot switch, and each finished task is

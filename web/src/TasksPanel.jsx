@@ -94,7 +94,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         >
           {thinking ? 'Planning…' : '✦ Plan the order'}
         </button>
-        <label className={`autopilot-toggle${autopilot.on ? ' on' : ''}`} title="Claude builds the waiting tasks by itself, from the top of the list down">
+        <label className={`autopilot-toggle${autopilot.on ? ' on' : ''}`} title="Claude first plans the order of the waiting tasks (and plans again when you add more), then builds them by itself, from the top of the list down">
           <input type="checkbox" checked={!!autopilot.on} onChange={(e) => onAutopilot({ on: e.target.checked })} />
           Autopilot
         </label>
@@ -102,7 +102,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
 
       {autopilot.on && (
         <p className="small muted autopilot-line">
-          Claude builds the waiting tasks by itself,{' '}
+          Claude plans the order first (and again when you add tasks), then builds the waiting tasks by itself,{' '}
           <select value={autopilot.maxParallel ?? 1} onChange={(e) => onAutopilot({ maxParallel: Number(e.target.value) })}>
             <option value={1}>one at a time</option>
             <option value={2}>two at a time</option>
@@ -141,8 +141,14 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       )}
       {!autopilot.on && autopilot.note && <p className="small warning">{autopilot.note}</p>}
 
+      {thinking && autopilot.on && <p className="small muted">Autopilot starts building once Claude has planned the order.</p>}
       {thinking && <p className="activity"><span className="spinner" />{plan.activity || 'Claude is planning…'}</p>}
-      {plan.status === 'failed' && <p className="error small">Couldn't plan the order: {plan.error}</p>}
+      {plan.status === 'failed' && (
+        <p className="error small">
+          Couldn't plan the order: {plan.error}
+          {autopilot.on && ' Autopilot carries on with the list in its current order.'}
+        </p>
+      )}
       {plan.status === 'done' && plan.summary && waiting.length > 0 && <p className="plan-summary small">{plan.summary}</p>}
 
       <div className="tasks-list">
