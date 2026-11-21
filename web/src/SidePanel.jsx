@@ -7,6 +7,7 @@ const STATUS_TEXT = {
   conflict: 'Has conflicts',
   merged: 'Already merged',
   running: 'Claude is working',
+  remote: 'On the remote',
 };
 
 function duration(job) {
@@ -18,7 +19,9 @@ function duration(job) {
 
 export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove }) {
   const [details, setDetails] = useState(null);
-  const head = state.branches.find((b) => b.name === branch)?.sha;
+  const local = state.branches.find((b) => b.name === branch);
+  const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
+  const head = (local ?? remote)?.sha;
   const job = branch ? state.jobs[branch] : null;
 
   useEffect(() => {
@@ -33,6 +36,7 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
   }, [branch, head, job?.status]);
 
   if (!open || !branch) return <aside className="panel closed" />;
+  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} />;
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
 
@@ -110,6 +114,64 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
     </aside>
   );
 }
+
+/** Details of a branch as it is on the remote. Read-only: nothing here changes the remote. */
+function RemotePanel({ remote, state, details, onClose, onNewBranch }) {
+  const vs = state.remoteVsDefault?.[remote.name];
+  const cmp = state.remoteVsLocal?.[remote.name];
+  const def = state.defaultBranch;
+  return (
+    <aside className="panel">
+      <button className="close" onClick={onClose} aria-label="Close">×</button>
+      <h2 className="branch-name">{remote.name}</h2>
+      <div className="chip remote">On the remote ({remote.remote})</div>
+      <p className="muted small">
+        This is the branch <b>{remote.branch}</b> as it was on the remote (the shared copy) when it was last downloaded.
+        Nothing you do here changes the remote.
+      </p>
+
+      <button className="primary wide" onClick={() => onNewBranch(remote.name)}>＋ New branch from here</button>
+
+      <section>
+        <h3>Compared with your branches here</h3>
+        {!cmp?.local && <p>There is no branch called <b>{remote.branch}</b> here; it exists only on the remote.</p>}
+        {cmp?.local && !cmp.ahead && !cmp.behind && <p>Exactly the same as <b>{cmp.local}</b> here.</p>}
+        {cmp?.local && cmp.ahead > 0 && !cmp.behind && (
+          <p>Has {plural(cmp.ahead, 'commit', 'commits')} that <b>{cmp.local}</b> here doesn't have yet. Drag its end-dot onto <b>{cmp.local}</b> to bring them in.</p>
+        )}
+        {cmp?.local && !cmp.ahead && cmp.behind > 0 && (
+          <p><b>{cmp.local}</b> here has {plural(cmp.behind, 'commit', 'commits')} that are not on the remote yet.</p>
+        )}
+        {cmp?.local && cmp.ahead > 0 && cmp.behind > 0 && (
+          <p>Both have changed: {plural(cmp.ahead, 'commit', 'commits')} only on the remote, {plural(cmp.behind, 'commit', 'commits')} only in <b>{cmp.local}</b> here.</p>
+        )}
+        {vs?.status === 'merged' && <p>Everything in it is already in <b>{def}</b>.</p>}
+        {vs?.status === 'clean' && <p>Can be brought into <b>{def}</b> cleanly: drag its end-dot onto <b>{def}</b>.</p>}
+        {vs?.status === 'conflict' && (
+          <>
+            <p>Would conflict with <b>{def}</b> in:</p>
+            <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
+          </>
+        )}
+      </section>
+
+      {details && (
+        <section>
+          <h3>{details.comparedTo ? `Commits not in ${details.comparedTo}` : 'Recent commits'}</h3>
+          {details.commits.length === 0 && <p className="muted">None.</p>}
+          <ul className="commits">
+            {details.commits.map((c) => (
+              <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
+            ))}
+          </ul>
+          {details.diffstat && <pre className="diffstat">{details.diffstat}</pre>}
+        </section>
+      )}
+    </aside>
+  );
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const KIND_TEXT = { feature: 'New feature', fix: 'Fix', test: 'Tests', cleanup: 'Clean-up', docs: 'Docs' };
 
