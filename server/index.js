@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
+import { Suggestions } from './suggest.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
 const repoArg = process.env.REPO || process.argv[2] || '';
@@ -38,6 +39,7 @@ await repo.validate();
 const repoId = `${path.basename(repoPath)}-${createHash('sha1').update(repoPath).digest('hex').slice(0, 8)}`;
 const dataDir = process.env.DATA_DIR || path.join(os.homedir(), '.branch-space', repoId);
 const jobs = new Jobs(repo, dataDir);
+const suggestions = new Suggestions(repo, dataDir);
 
 // ---- keeping a remote-backed clone up to date --------------------------------------------------------------
 const SYNC_SECONDS = Number(process.env.REMOTE_SYNC_SECONDS ?? 120);
@@ -103,6 +105,7 @@ app.get('/api/state', wrap(async (_req, res) => {
     commits,
     vsDefault,
     jobs: jobs.list(),
+    suggestions: suggestions.list(),
   });
 }));
 
@@ -133,11 +136,36 @@ app.get('/api/details', wrap(async (req, res) => {
 }));
 
 app.post('/api/branches', wrap(async (req, res) => {
-  const { from, name, prompt } = req.body;
+  const { from, name, prompt, idea } = req.body;
   if (!prompt?.trim()) throw new Error('Describe what the new branch should do');
+  if (!name?.trim()) throw new Error('Give the new branch a name');
   const job = await jobs.start({ branch: name.trim(), base: from, prompt: prompt.trim() });
+  // Built from one of Claude's ideas: take it off that branch's list.
+  if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
   broadcast({ type: 'graph' });
   res.json({ job });
+}));
+
+// Ask Claude (read-only) for ideas for the next branches to make from `branch`.
+app.post('/api/suggestions', wrap(async (req, res) => {
+  const branch = String(req.body.branch ?? '');
+  if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+  const branches = await repo.branches();
+  const defaultBranch = await repo.defaultBranch(branches);
+  const { commits } = await repo.details(branch, null);
+  const entry = await suggestions.start(branch, {
+    defaultBranch,
+    branches: branches.map((b) => b.name),
+    tasks: Object.values(jobs.list()).map((j) => j.prompt.replace(/\s+/g, ' ').slice(0, 300)),
+    commits: commits.map((c) => c.subject),
+  });
+  res.json({ entry });
+}));
+
+// Drop one idea from a branch's list.
+app.post('/api/suggestions/dismiss', wrap(async (req, res) => {
+  suggestions.remove(String(req.body.branch), String(req.body.id));
+  res.json({ ok: true });
 }));
 
 app.post('/api/merge', wrap(async (req, res) => {
@@ -193,6 +221,15 @@ jobs.on('job', (job) => {
   if (job.status !== 'running' || now - lastPush > 250) {
     lastPush = now;
     broadcast({ type: 'job', job });
+  }
+});
+
+let lastIdeasPush = 0;
+suggestions.on('suggestions', (entry) => {
+  const now = Date.now();
+  if (entry.status !== 'thinking' || now - lastIdeasPush > 250) {
+    lastIdeasPush = now;
+    broadcast({ type: 'suggestions', entry });
   }
 });
 

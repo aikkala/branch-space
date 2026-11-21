@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
+import { spawnClaude, eachLine, describeTool } from './claude.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 
@@ -118,34 +118,12 @@ export class Jobs extends EventEmitter {
       '--allowedTools', ALLOWED_TOOLS,
       '--append-system-prompt', systemPrompt(job),
     ];
-    if (process.env.CLAUDE_MODEL) args.push('--model', process.env.CLAUDE_MODEL);
-
-    // Use the CLI's claude.ai login (subscription), never API credits, unless explicitly allowed.
-    const env = { ...process.env };
-    if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
-      delete env.ANTHROPIC_API_KEY;
-      delete env.ANTHROPIC_AUTH_TOKEN;
-    }
-    const child = spawn(process.env.CLAUDE_BIN || 'claude', args, {
-      cwd: job.worktree,
-      env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    child.stdin.end(job.prompt);
+    const child = spawnClaude(args, { cwd: job.worktree, input: job.prompt });
     const log = fs.createWriteStream(job.log);
 
-    let buf = '';
     let stderr = '';
-    child.stdout.on('data', (chunk) => {
-      log.write(chunk);
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl);
-        buf = buf.slice(nl + 1);
-        if (line.trim()) this.onEvent(job, line);
-      }
-    });
+    child.stdout.on('data', (chunk) => log.write(chunk));
+    eachLine(child.stdout, (line) => this.onEvent(job, line));
     child.stderr.on('data', (chunk) => {
       stderr = (stderr + chunk).slice(-4000);
       log.write(JSON.stringify({ type: 'stderr', text: String(chunk) }) + '\n');
@@ -211,11 +189,4 @@ export class Jobs extends EventEmitter {
     });
     this.save();
   }
-}
-
-function describeTool(part) {
-  const input = part.input ?? {};
-  const target = input.file_path ?? input.path ?? input.pattern ?? input.command ?? input.description ?? '';
-  const short = String(target).replace(/\s+/g, ' ').slice(0, 120);
-  return `${part.name}${short ? `: ${short}` : ''}`;
 }
