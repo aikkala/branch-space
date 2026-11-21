@@ -1,0 +1,118 @@
+// Run with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { git } from './git.js';
+import { checkCopy, updateInstalledCopy } from './selfupdate.js';
+import { checkForUpdate, fetchUpdates, installedSource, readReopenFile, writeReopenFile } from './update.js';
+
+const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
+// Stands in for scripts/install.sh: fails when the version says "broken", and records each install.
+const INSTALL = ['bash', ['-c', 'echo "$(cat version.txt)" >> ../installs.log; ! grep -q broken version.txt']];
+const quiet = { install: INSTALL, stdio: 'ignore', log: () => {} };
+
+async function commit(cwd, file, text) {
+  fs.writeFileSync(path.join(cwd, file), text);
+  await git(['add', file], { cwd });
+  await git([...ID, 'commit', '-q', '-m', `edit ${file}`], { cwd });
+}
+
+/** "GitHub" (a bare repository), a working copy to push new versions from, and the installed copy. */
+async function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-selfupdate-'));
+  const github = path.join(dir, 'github.git');
+  const dev = path.join(dir, 'dev');
+  const app = path.join(dir, 'app');
+  await git(['init', '-q', '--bare', '-b', 'main', github]);
+  await git(['clone', '-q', github, dev]);
+  await git(['checkout', '-q', '-b', 'main'], { cwd: dev });
+  await commit(dev, 'version.txt', 'v1');
+  await git(['push', '-q', 'origin', 'main'], { cwd: dev });
+  await git(['clone', '-q', github, app]);
+  const publish = async (text) => {
+    await commit(dev, 'version.txt', text);
+    await git(['push', '-q', 'origin', 'main'], { cwd: dev });
+  };
+  const version = () => fs.readFileSync(path.join(app, 'version.txt'), 'utf8');
+  const installs = () => fs.readFileSync(path.join(dir, 'installs.log'), 'utf8').trim().split('\n');
+  return { dir, app, publish, version, installs, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('the installed copy sees when GitHub has a newer version', async () => {
+  const s = await setup();
+  try {
+    const source = await installedSource(s.app);
+    assert.deepEqual(source, { branch: 'main', remote: 'origin' });
+    assert.equal((await checkForUpdate(s.app, 'main', { remote: 'origin' })).available, false);
+
+    await s.publish('v2');
+    // Not known until it has asked GitHub.
+    assert.equal((await checkForUpdate(s.app, 'main', { remote: 'origin' })).available, false);
+    assert.equal(await fetchUpdates(s.app, source), true);
+    const check = await checkForUpdate(s.app, 'main', { remote: 'origin' });
+    assert.equal(check.available, true);
+    assert.equal(check.behind, 1);
+
+    // Not a checkout on a branch: it can't update itself.
+    await git(['checkout', '-q', '--detach'], { cwd: s.app });
+    assert.equal(await installedSource(s.app), null);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('pulls and installs the new version', async () => {
+  const s = await setup();
+  try {
+    await s.publish('v2');
+    assert.deepEqual(updateInstalledCopy(s.app, quiet), { updated: true, note: null, broken: false });
+    assert.equal(s.version(), 'v2');
+    assert.deepEqual(s.installs(), ['v2']);
+
+    // Nothing newer: nothing to install.
+    assert.deepEqual(updateInstalledCopy(s.app, quiet), { updated: false, note: null, broken: false });
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('goes back to the previous version when the new one does not install', async () => {
+  const s = await setup();
+  try {
+    await s.publish('broken');
+    const r = updateInstalledCopy(s.app, quiet);
+    assert.equal(r.updated, false);
+    assert.equal(r.broken, false);
+    assert.match(r.note, /still running the version it had before/);
+    assert.equal(s.version(), 'v1');
+    // The new version was tried, then the previous one installed again.
+    assert.deepEqual(s.installs(), ['broken', 'v1']);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("doesn't update over changes of the person's own", async () => {
+  const s = await setup();
+  try {
+    await s.publish('v2');
+    fs.writeFileSync(path.join(s.app, 'version.txt'), 'my own');
+    assert.match(checkCopy(s.app).error, /changes of its own/);
+    const r = updateInstalledCopy(s.app, quiet);
+    assert.equal(r.updated, false);
+    assert.match(r.note, /changes of its own/);
+    assert.equal(s.version(), 'my own');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('remembers which projects to open again after the restart', () => {
+  const file = path.join(os.tmpdir(), `branch-space-reopen-test-${process.pid}.json`);
+  writeReopenFile(file, ['/home/me/project', 'https://github.com/owner/repo']);
+  assert.deepEqual(readReopenFile(file), ['/home/me/project', 'https://github.com/owner/repo']);
+  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual(readReopenFile(file), []);
+});

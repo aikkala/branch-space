@@ -9,15 +9,57 @@ export const RESTART_EXIT_CODE = 75;
  * Is there a newer version of the app's own code than the one running?
  * `appDir` is the checkout the server runs from; `branch` is the branch it should follow (usually main).
  * Resolves to { running, latest, behind, available } (shas shortened), or null when it can't tell.
+ * `remote`: compare with that remote's copy of the branch instead (see fetchUpdates).
  */
-export async function checkForUpdate(appDir, branch) {
+export async function checkForUpdate(appDir, branch, { remote = null } = {}) {
   const run = async (args) => (await git(args, { cwd: appDir, allowFail: true })).stdout.trim();
   const running = await run(['rev-parse', '--verify', '-q', 'HEAD']);
-  const latest = await run(['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`]);
+  // With `remote` (the installed copy): compare with that remote's copy of the branch, e.g. GitHub's main.
+  const ref = remote ? `refs/remotes/${remote}/${branch}` : `refs/heads/${branch}`;
+  const latest = await run(['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
   if (!running || !latest) return null;
   // "Newer" means main has commits the running version doesn't have.
   const behind = Number(await run(['rev-list', '--count', `${running}..${latest}`])) || 0;
   return { running: running.slice(0, 7), latest: latest.slice(0, 7), behind, available: behind > 0 };
+}
+
+/**
+ * The installed copy (started with the `branch-space` command): which branch it follows and from which remote.
+ * Resolves to { branch, remote } or null when it isn't a git checkout on a branch with a remote.
+ */
+export async function installedSource(appDir) {
+  const run = async (args) => (await git(args, { cwd: appDir, allowFail: true })).stdout.trim();
+  const branch = await run(['symbolic-ref', '-q', '--short', 'HEAD']);
+  if (!branch) return null;
+  const remote = (await run(['config', '--get', `branch.${branch}.remote`])) || 'origin';
+  if (!(await run(['remote', 'get-url', remote]))) return null;
+  return { branch, remote };
+}
+
+/** Ask the remote (GitHub) for its latest version of `branch`. Resolves true if that worked. */
+export async function fetchUpdates(appDir, { branch, remote }) {
+  const r = await git(['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], {
+    cwd: appDir,
+    allowFail: true,
+  });
+  return r.code === 0;
+}
+
+/** Tell bin/branch-space.js which projects to open again after the restart. */
+export function writeReopenFile(file, targets) {
+  fs.writeFileSync(file, JSON.stringify({ projects: targets }));
+}
+
+/** The projects written by writeReopenFile (and remove the file), or [] if there is none. */
+export function readReopenFile(file) {
+  try {
+    const { projects } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(projects) ? projects.filter((p) => typeof p === 'string' && p) : [];
+  } catch {
+    return [];
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 }
 
 /**

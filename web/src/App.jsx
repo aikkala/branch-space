@@ -489,7 +489,7 @@ export default function App() {
         )}
         {update?.restarting ? (
           <button className="fit update" disabled>
-            {update.target ? `Switching the app to ${update.target}…` : 'Restarting with the latest version…'}
+            {update.target ? `Switching the app to ${update.target}…` : update.from === 'github' ? 'Installing the latest version and restarting…' : 'Restarting with the latest version…'}
           </button>
         ) : update?.pending ? (
           <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
@@ -499,8 +499,12 @@ export default function App() {
           <button
             className="fit update"
             onClick={startUpdate}
-            title={`A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-              'Restarts the app; if Claude is working, it waits until Claude has finished.'}
+            title={update.from === 'github'
+              ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the installed version). ` +
+                'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                'If the new version can\'t be installed, the app keeps the version it has.'
+              : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                'Restarts the app; if Claude is working, it waits until Claude has finished.'}
           >
             Update app
           </button>

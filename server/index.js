@@ -5,7 +5,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { fastForwardFromRemote } from './prs.js';
-import { checkForUpdate, canSwitchFrom, writeBranchFile, Updater, RESTART_EXIT_CODE } from './update.js';
+import {
+  checkForUpdate,
+  canSwitchFrom,
+  writeBranchFile,
+  writeReopenFile,
+  installedSource,
+  fetchUpdates,
+  Updater,
+  RESTART_EXIT_CODE,
+} from './update.js';
 import { isRemoteUrl } from './remote.js';
 import { openProject, projectId, projectPath } from './project.js';
 import { launcherRouter } from './launcher.js';
@@ -22,36 +31,70 @@ const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** id -> open project (see server/project.js) */
 const projects = new Map();
+/** id -> what the project was opened from (folder or git URL), to open it again after a restart */
+const targets = new Map();
 /** id -> promise of the project while it is being opened */
 const opening = new Map();
 let home = null; // the project the server was started with
 
-// ---- updating the app itself (only when started by scripts/self-host.sh) -------------------------------------
-// The script sets BRANCH_SPACE_UPDATE_BRANCH (the branch the app runs from) and BRANCH_SPACE_BRANCH_FILE. When the
-// server exits with RESTART_EXIT_CODE, it reads the branch to run from in that file, moves its pinned copy to the
-// latest version of it, rebuilds it and starts the server again. BRANCH_SPACE_UPDATE_NOTE says why the last switch
-// or update didn't happen, if it didn't. Only the project the server was started with (Branch Space's own
-// repository) can switch which branch the app runs from; updating restarts every open project.
+// ---- updating the app itself ------------------------------------------------------------------------------
+// Two ways the app can update itself:
+//
+// - Started by scripts/self-host.sh: the script sets BRANCH_SPACE_UPDATE_BRANCH (the branch the app runs from) and
+//   BRANCH_SPACE_BRANCH_FILE. When the server exits with RESTART_EXIT_CODE, it reads the branch to run from in that
+//   file, moves its pinned copy to the latest version of it, rebuilds it and starts the server again. Only the
+//   project the server was started with (Branch Space's own repository) can switch which branch the app runs from.
+// - Started by the `branch-space` command (bin/branch-space.js sets BRANCH_SPACE_SUPERVISED and
+//   BRANCH_SPACE_REOPEN_FILE): the app follows the branch its installed copy is on, as it is on GitHub. Before
+//   exiting with RESTART_EXIT_CODE the server writes the open projects to the reopen file; the command then pulls,
+//   runs scripts/install.sh (going back to the previous version if that fails) and starts the server again on them.
+//
+// BRANCH_SPACE_UPDATE_NOTE says why the last switch or update didn't happen, if it didn't. Updating restarts every
+// open project.
 const updateBranch = process.env.BRANCH_SPACE_UPDATE_BRANCH || null;
 const branchFile = process.env.BRANCH_SPACE_BRANCH_FILE || null;
 const updateNote = process.env.BRANCH_SPACE_UPDATE_NOTE || null;
+const reopenFile = process.env.BRANCH_SPACE_REOPEN_FILE || null;
+// The installed copy: { branch, remote } it follows (e.g. main on origin, i.e. GitHub), when it can update itself.
+const installed = !updateBranch && process.env.BRANCH_SPACE_SUPERVISED === '1' && reopenFile
+  ? await installedSource(appDir).catch(() => null)
+  : null;
+const followBranch = updateBranch ?? installed?.branch ?? null;
+const checkUpdate = () => checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null });
 const busyCount = () => [...projects.values()].reduce((n, p) => n + p.busyCount(), 0);
-const updater = updateBranch
+const updater = followBranch
   ? new Updater({
       isBusy: () => busyCount() > 0,
       restart: (target) => {
         if (target && branchFile) writeBranchFile(branchFile, target);
+        if (installed) {
+          // Open the same projects after the restart, the one the app was started with first.
+          const order = [...projects.values()].sort((a, b) => (a === home ? -1 : b === home ? 1 : 0));
+          writeReopenFile(reopenFile, order.map((p) => targets.get(p.id) ?? p.path));
+        }
         console.log(target ? `branch-space: restarting to run the app from ${target}` : 'branch-space: restarting to update the app');
         // Let the last job records be saved and the 'restarting' message reach the browsers first.
         setTimeout(() => process.exit(RESTART_EXIT_CODE), 500);
       },
     })
   : null;
+// The installed copy asks GitHub for a newer version now and then (and whenever someone presses "Update app").
+const FETCH_MINUTES = Number(process.env.BRANCH_SPACE_UPDATE_CHECK_MINUTES ?? 15);
+let lastFetch = Promise.resolve(false);
+function fetchLatest() {
+  if (installed) lastFetch = fetchUpdates(appDir, installed).catch(() => false);
+  return lastFetch;
+}
+if (installed && FETCH_MINUTES > 0) {
+  fetchLatest().then((ok) => ok && updater.emit('status', updater.status()));
+  setInterval(() => fetchLatest().then((ok) => ok && updater.emit('status', updater.status())), FETCH_MINUTES * 60000).unref();
+}
 async function updateState(project) {
   if (!updater) return null;
-  const check = await checkForUpdate(appDir, updateBranch).catch(() => null);
+  const check = await checkUpdate().catch(() => null);
   return check && {
-    branch: updateBranch,
+    branch: followBranch,
+    from: installed ? 'github' : 'local',
     canSwitch: !!branchFile && project === home,
     note: updateNote,
     busy: busyCount(),
@@ -145,6 +188,7 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         onPrCreated: (info) => runAppFromPr(project, info),
       });
       projects.set(project.id, project);
+      targets.set(project.id, target);
       if (remember && !isRemoteUrl(target)) rememberProject(project.path);
       console.log(`branch-space: opened ${project.remoteUrl ? `${project.remoteUrl} (clone at ${project.path})` : project.path}`);
       console.log(`  page  http://127.0.0.1:${PORT}/p/${project.id}/`);
@@ -161,11 +205,12 @@ function close(project) {
   if (project.busyCount() > 0) {
     throw new Error(`Claude is still working in ${project.name}. Wait for it to finish (or stop it) before closing it.`);
   }
-  if (project === home && updater) {
+  if (project === home && updater && updateBranch) {
     throw new Error(`${project.name} is the app's own project and stays open while the app runs from it.`);
   }
   project.close();
   projects.delete(project.id);
+  targets.delete(project.id);
   console.log(`branch-space: closed ${project.path}`);
   announceProjects();
 }
@@ -216,6 +261,11 @@ app.post('/api/projects/open', wrap(async (req, res) => {
 app.post('/api/projects/reopen', wrap(async (req, res) => {
   const id = String(req.body.id ?? '');
   if (projects.has(id)) return res.json({ opened: { id, name: projects.get(id).name } });
+  if (opening.has(id)) {
+    // Still being opened again after a restart.
+    const project = await opening.get(id);
+    return res.json({ opened: { id: project.id, name: project.name } });
+  }
   const found = findRecent(id);
   if (!found) throw new Error("This project isn't open, and Branch Space doesn't remember where it is. Open it from the start screen.");
   const project = await open(found);
@@ -245,8 +295,11 @@ app.use('/api/launcher', launcherRouter({
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
 app.post('/api/update', wrap(async (_req, res) => {
-  if (!updater) throw new Error('This copy of the app was not started in a way that lets it update itself (see npm run self-host)');
-  const check = await checkForUpdate(appDir, updateBranch);
+  if (!updater) {
+    throw new Error('This copy of the app was not started in a way that lets it update itself (start it with the branch-space command, or npm run self-host)');
+  }
+  await fetchLatest();
+  const check = await checkUpdate();
   if (!check?.available) throw new Error('The app is already up to date');
   res.json({ update: { ...check, ...updater.request() } });
 }));
@@ -286,13 +339,24 @@ updater?.on('status', () => {
 if (repoArg) {
   try {
     home = await open(repoArg, { dataDir: process.env.DATA_DIR, cloneDir: process.env.CLONE_DIR });
-    if (updater) addSelfHostRoutes(home);
+    if (updater && updateBranch) addSelfHostRoutes(home);
   } catch (err) {
     console.error(`branch-space: ${err.message}`);
     process.exit(1);
   }
 }
 
+// After the app restarted for an update, bin/branch-space.js passes the other projects that were open too.
+let alsoOpen = [];
+try {
+  alsoOpen = JSON.parse(process.env.BRANCH_SPACE_ALSO_OPEN || '[]');
+} catch {
+  /* nothing else to open */
+}
+for (const target of Array.isArray(alsoOpen) ? alsoOpen : []) {
+  open(String(target)).catch((err) => console.error(`branch-space: couldn't open ${target} again: ${err.message}`));
+}
+
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`branch-space: http://127.0.0.1:${PORT}${home ? '' : ' (start screen: choose a project in the browser)'}`);
+  console.log(`branch-space: http://127.0.0.1:${PORT}${home || alsoOpen.length ? '' : ' (start screen: choose a project in the browser)'}`);
 });

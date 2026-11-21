@@ -8,13 +8,16 @@
 // once, each in its own browser tab. If Branch Space is already running, the project is opened there (next to the
 // ones already open) instead of starting a second copy.
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectFolder, rememberProject } from '../server/projects.js';
 import { isRemoteUrl } from '../server/remote.js';
+import { checkCopy, updateInstalledCopy } from '../server/selfupdate.js';
+import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(appDir, 'dist');
@@ -78,25 +81,17 @@ if (!fs.existsSync(path.join(distDir, 'index.html'))) {
 
 // ---- updating Branch Space itself ------------------------------------------------------------------------------
 function selfUpdate() {
-  const fail = (msg) => {
-    console.error(msg);
+  const checked = checkCopy(appDir);
+  if (checked.error) {
+    console.error(checked.error);
     process.exit(1);
-  };
-  const git = (args) => spawnSync('git', args, { cwd: appDir, encoding: 'utf8' });
-  if (!fs.existsSync(path.join(appDir, '.git'))) fail(`This copy of Branch Space (${appDir}) wasn't installed from git, so it can't update itself.`);
-  const branch = git(['symbolic-ref', '-q', '--short', 'HEAD']).stdout.trim();
-  if (!branch) fail(`${appDir} isn't on a branch, so there is nothing to update to. (Is this a self-host copy? Use the Update app button there.)`);
-  // npm may rewrite package-lock.json when installing; that's not a change of the person's own.
-  const changed = git(['status', '--porcelain', '--untracked-files=no']).stdout.split('\n').filter(Boolean);
-  if (changed.some((l) => !l.endsWith(' package-lock.json'))) fail(`${appDir} has changes of its own; not updating over them.`);
-  if (changed.length) git(['checkout', '--', 'package-lock.json']);
-  console.log(`Updating Branch Space in ${appDir} (${branch})…`);
-  for (const [cmd, args] of [['git', ['pull', '--ff-only']], ['bash', [path.join('scripts', 'install.sh')]]]) {
-    const res = spawnSync(cmd, args, { cwd: appDir, stdio: 'inherit' });
-    if (res.status !== 0) fail('Updating failed; see the messages above.');
   }
-  console.log('If Branch Space is running, close it (Ctrl-C) and start it again to use the new version.');
-  process.exit(0);
+  const { updated, note, broken } = updateInstalledCopy(appDir);
+  if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
+  else if (note) console.error(note);
+  else if (!updated) console.log('Branch Space is already up to date.');
+  else console.log('Updated. If Branch Space is running, press Update app there, or close it (Ctrl-C) and start it again.');
+  process.exit(broken || note ? 1 : 0);
 }
 
 // ---- helpers ----------------------------------------------------------------------------------------------------
@@ -178,17 +173,44 @@ async function openThere(port, target) {
 }
 
 let child = null;
-function runServer(target, port) {
+// The server writes the projects that are open here before it restarts for an update (see server/index.js).
+const reopenFile = path.join(os.tmpdir(), `branch-space-reopen-${process.pid}.json`);
+function runServer(target, port, { also = [], note = null } = {}) {
   return new Promise((resolve) => {
+    const env = { ...process.env, PORT: String(port), BRANCH_SPACE_SUPERVISED: '1', BRANCH_SPACE_REOPEN_FILE: reopenFile };
+    if (also.length) env.BRANCH_SPACE_ALSO_OPEN = JSON.stringify(also);
+    if (note) env.BRANCH_SPACE_UPDATE_NOTE = note;
     child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), ...(target ? [target] : [])], {
       stdio: 'inherit',
-      env: { ...process.env, PORT: String(port), BRANCH_SPACE_SUPERVISED: '1' },
+      env,
     });
     child.on('exit', (code, signal) => {
       child = null;
       resolve(signal ? 128 + 2 : code ?? 0);
     });
   });
+}
+
+/**
+ * Run the server. When it exits asking for an update ("Update app" in the page, once Claude has finished), get the
+ * latest version, install it (going back to the previous one if that fails) and start the server again with the
+ * projects that were open.
+ */
+async function serve(target, port) {
+  let code = await runServer(target, port);
+  while (code === RESTART_EXIT_CODE) {
+    const open = readReopenFile(reopenFile);
+    const { updated, note, broken } = updateInstalledCopy(appDir);
+    if (broken) {
+      console.error(`branch-space: Branch Space could not be installed again. Run ${path.join(appDir, 'scripts', 'install.sh')} to see why.`);
+      return 1;
+    }
+    if (note) console.error(`branch-space: ${note}`);
+    console.log(updated ? 'branch-space: starting the new version…' : 'branch-space: starting again…');
+    // The projects go in BRANCH_SPACE_ALSO_OPEN, so one that can't be opened any more doesn't stop the others.
+    code = await runServer(null, port, { also: open.length ? open : target ? [target] : [], note });
+  }
+  return code;
 }
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
@@ -227,7 +249,7 @@ try {
 
   if (target && !isRemoteUrl(target)) rememberProject(target);
   console.log(`Branch Space ${pkg.version}: ${url}`);
-  const exit = runServer(target, port);
+  const exit = serve(target, port);
   waitUntilUp(port, !!target).then(({ up, id }) => {
     if (!up) return;
     if (!target) console.log('Choose a project in the browser.');
