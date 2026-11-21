@@ -296,6 +296,48 @@ test('says why the main line could not catch up, so it can be tried again later'
   }
 });
 
+test('notices PRs accepted on GitHub itself, not only the ones made here', async () => {
+  const { dir, work, data } = await setup();
+  try {
+    let merged = [
+      { number: 4, baseRefName: 'main', headRefName: 'fix-typo', mergedAt: '2026-11-20T10:00:00Z' },
+      { number: 2, baseRefName: 'main', headRefName: 'old', mergedAt: '2026-11-01T10:00:00Z' },
+    ];
+    let offline = false;
+    const gh = fakeGh((args) => {
+      if (offline) return new Error('could not connect to api.github.com');
+      if (args[0] === 'pr' && args[1] === 'list') {
+        assert.ok(args.includes('merged') && args.includes('owner/project'));
+        return JSON.stringify(merged);
+      }
+      return '';
+    });
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run, gh: 'gh' });
+
+    // First look: everything accepted recently (also while the app was closed).
+    assert.deepEqual((await prs.newlyMergedOnGithub()).map((p) => [p.number, p.base]), [[4, 'main'], [2, 'main']]);
+    // Nothing new since.
+    assert.deepEqual(await prs.newlyMergedOnGithub(), []);
+    // Someone presses "Merge" on GitHub.
+    merged = [{ number: 9, baseRefName: 'main', headRefName: 'from-github', mergedAt: '2026-11-21T10:00:00Z' }, ...merged];
+    assert.deepEqual(await prs.newlyMergedOnGithub(), [{ number: 9, base: 'main', branch: 'from-github', mergedAt: '2026-11-21T10:00:00Z' }]);
+    // Offline: says so, and reports the PR once GitHub can be reached again.
+    merged = [{ number: 10, baseRefName: 'main', headRefName: 'x' }, ...merged];
+    offline = true;
+    await assert.rejects(prs.newlyMergedOnGithub());
+    offline = false;
+    assert.deepEqual((await prs.newlyMergedOnGithub()).map((p) => p.number), [10]);
+
+    // A project that isn't on GitHub: GitHub isn't asked.
+    await git(['remote', 'set-url', 'origin', 'https://gitlab.com/owner/project.git'], { cwd: work });
+    const calls = gh.calls.length;
+    assert.deepEqual(await new PullRequests(new Repo(work), data, { run: gh.run, gh: 'gh' }).newlyMergedOnGithub(), []);
+    assert.equal(gh.calls.length, calls);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('notices when an open PR clashes with the main line after another PR went in', async () => {
   const { dir, work, data } = await setup();
   try {

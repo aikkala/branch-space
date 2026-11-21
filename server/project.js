@@ -479,6 +479,9 @@ export async function openProject(repoArg, opts = {}) {
   // Ask GitHub now whether any PR has been accepted.
   router.post('/prs/check', wrap(async (_req, res) => {
     const changed = await checkPrs();
+    // Also PRs accepted on GitHub itself: bring their main lines up to date.
+    await noticeGithubMerges().catch(() => {});
+    await catchUpBases().catch(() => {});
     res.json({ changed, prs: prs.list() });
   }));
 
@@ -536,13 +539,46 @@ export async function openProject(repoArg, opts = {}) {
     // GitHub works out whether the other PRs still fit a little while after a merge: ask again then.
     if (prCheckSeconds > 0 && !closed) timers.push(setTimeout(() => !closed && checkPrs().catch(() => {}), 20000));
   });
+  // PRs accepted on GitHub itself (someone pressed "Merge" there, or the PR wasn't made in this app) bring their
+  // main lines up to date in the same way. The first look also covers PRs accepted while the app was closed.
+  let lookingForMerges = null;
+  let firstLook = true;
+  function noticeGithubMerges() {
+    if (remote || closed) return Promise.resolve();
+    lookingForMerges ??= (async () => {
+      let merged;
+      try {
+        merged = await prs.newlyMergedOnGithub();
+      } catch {
+        return; // offline, or `gh` missing / not signed in: try again on the next check
+      }
+      const wasFirst = firstLook;
+      firstLook = false;
+      if (merged.length === 0) return;
+      for (const pr of merged) basesToCatchUp.add(pr.base);
+      if (!wasFirst) {
+        log.log(`branch-space: noticed ${merged.map((p) => `#${p.number}`).join(', ')} accepted on GitHub`);
+        // The other open PRs may clash with what just went in; GitHub works that out a little later.
+        if (prCheckSeconds > 0 && Object.values(prs.list()).some((p) => p.state === 'open')) {
+          timers.push(setTimeout(() => !closed && checkPrs().catch(() => {}), 20000));
+        }
+      }
+    })().finally(() => {
+      lookingForMerges = null;
+    });
+    return lookingForMerges;
+  }
+
   if (prCheckSeconds > 0) {
     const tick = () => {
       if (closed) return;
       if (Object.values(prs.list()).some((p) => p.state === 'open')) {
         checkPrs().catch((err) => log.error(`branch-space: could not check PRs: ${err.message}`));
       }
-      catchUpBases().catch(() => {});
+      noticeGithubMerges()
+        .catch(() => {})
+        .then(() => catchUpBases())
+        .catch(() => {});
     };
     timers.push(setTimeout(tick, 5000));
     timers.push(setInterval(tick, prCheckSeconds * 1000));
