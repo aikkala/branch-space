@@ -14,7 +14,17 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says
   how it compares with the remote (`same on origin`, `2 not on origin`, `origin has 1 newer`). Click a remote
   branch for details, or **drag its end-dot onto a branch here** to bring its changes in. Remote branches are
-  never changed: you can't drop anything onto them, and nothing is pushed.
+  never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR, below).
+- **Create a PR…** (side panel) proposes a branch's changes to the project on GitHub: it sends the branch there and
+  opens a pull request into the default branch, with a title and description you can edit first (filled in from
+  Claude's task and summary). If you aren't allowed to send branches to the project itself, the branch goes to your
+  own copy (fork) of it on GitHub and the PR is opened from there. The side panel then shows the PR's link and
+  whether it is still waiting, accepted or closed (GitHub is asked every two minutes, or press **Check now**). If
+  Claude adds more to the branch afterwards, **Send the newest changes** adds them to the same PR. When the app was
+  started with `npm run self-host`, you can tick **Run the app from this branch until the PR is accepted**: the app
+  restarts on that branch, and once the PR is accepted it brings the default branch up to date from GitHub and
+  switches back to it by itself. This needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in with
+  `gh auth login`, and a GitHub `origin`.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
@@ -74,7 +84,7 @@ on that copy's branches. It fetches from the remote when it starts, every two mi
 - branches with commits of their own here (for example merges you made in Branch Space) are left untouched, and so
   are branches Claude is working on.
 
-It never pushes: what you build and merge stays in the local copy. Private repositories work if `git clone` of that
+It never pushes by itself: what you build and merge stays in the local copy until you create a PR. Private repositories work if `git clone` of that
 URL works in your terminal (SSH key or credential helper); there is no password prompt. A token in the URL works
 too, and is hidden in the UI and logs.
 
@@ -100,6 +110,8 @@ estimate at API prices, not a charge.
 | `CLAUDE_MODEL` | CLI default | Passed to `claude --model` |
 | `CLAUDE_ALLOWED_TOOLS` | `Bash,Read,Edit,Write,Glob,Grep,TodoWrite` | Tools Claude may use without asking |
 | `CLAUDE_BIN` | `claude` | Path to the Claude Code CLI |
+| `GH_BIN` | `gh` | Path to the GitHub CLI, used for creating PRs |
+| `PR_CHECK_SECONDS` | `120` | How often to ask GitHub whether open PRs have been accepted; `0` turns it off |
 
 ## How it works
 
@@ -116,6 +128,10 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   removes the worktree.
 - `server/suggest.js`: asks Claude for ideas in a temporary read-only checkout of the branch (only `Read`, `Glob`
   and `Grep` are allowed), turns its JSON reply into ideas with branch names, and keeps them in `DATA_DIR`.
+- `server/prs.js`: pushes a branch (to `origin`, or to a fork made with `gh repo fork` when `origin` refuses),
+  opens the PR with `gh pr create`, keeps a record per branch in `DATA_DIR/prs.json`, and polls `gh pr view` for
+  its state. When a PR the app runs from is merged, it fast-forwards the default branch from `origin` and asks the
+  updater to switch back to it.
 - `server/remote.js`: when `REPO` is a URL, clones it and keeps local branches up to date from `origin`
   (create new ones, fast-forward ones that are behind, leave everything else alone).
 - `web/src/layout.js`: assigns each branch the commits on its first-parent chain, packs branches into lanes,
@@ -129,7 +145,7 @@ container. The server listens on 127.0.0.1 only and has no authentication.
 
 ## Not done yet
 
-- GitHub sync: push branches, open or merge PRs (fetching works when `REPO` is a remote URL)
+- GitHub: merging PRs from the app, or showing review comments (creating PRs works, see above)
 - Answering Claude's questions mid-task (for now it is told to decide and note its assumptions)
 - Follow-up tasks on an existing branch, deleting branches, cancelling a running job
 - Stable lanes: lanes can reshuffle when branches are added or removed

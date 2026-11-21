@@ -155,3 +155,65 @@ export function ConflictDialog({ source, target, files, onCancel, onResolve }) {
     </Modal>
   );
 }
+
+/**
+ * Propose a branch's changes on GitHub as a PR. Optionally run the app from that branch until the PR is accepted.
+ * `canRunApp`: the app can switch to the branch (started with npm run self-host).
+ */
+export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBody, canRunApp, runningFrom, onCancel, onSubmit }) {
+  const [title, setTitle] = useState(initialTitle);
+  const [body, setBody] = useState(initialBody);
+  const [runApp, setRunApp] = useState(canRunApp);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const ref = useRef(null);
+  useEffect(() => ref.current?.focus(), []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({ title, body, runApp: canRunApp && runApp });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal onCancel={busy ? () => {} : onCancel}>
+      <form onSubmit={submit}>
+        <h2>Create a PR</h2>
+        <p className="muted">
+          This sends <b>{branch}</b> to the project on GitHub and asks for it to be added to <b>{defaultBranch}</b>
+          {' '}(a "pull request", or PR). The people looking after the project can then look at it and accept it.
+        </p>
+        <label>
+          Title
+          <input ref={ref} className="plain" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label>
+          What does it change, and why?
+          <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+        </label>
+        {canRunApp && (
+          <label className="check">
+            <input type="checkbox" checked={runApp} onChange={(e) => setRunApp(e.target.checked)} />
+            <span>
+              {runningFrom === branch ? 'Keep running the app from this branch' : 'Run the app from this branch'} until the PR is
+              accepted, then go back to <b>{defaultBranch}</b> by itself
+            </span>
+          </label>
+        )}
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="submit" className="primary" disabled={busy || !title.trim()}>
+            {busy ? 'Sending to GitHub…' : 'Create PR'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, slugify } from './Dialogs.jsx';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 
@@ -29,6 +29,7 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
+  const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
   const svgRef = useRef(null);
 
   // `action` (optional): { label, run } shows a button in the message, e.g. Undo.
@@ -303,6 +304,63 @@ export default function App() {
     }
   };
 
+  // ---- proposing a branch on GitHub (a PR) -------------------------------
+  const createPr = async ({ title, body, runApp }) => {
+    const branch = prFor;
+    const res = await api('/api/prs', { branch, title, body, runApp });
+    setPrFor(null);
+    toast(`PR #${res.pr.number} created for ${branch}`, 'ok', { label: 'Open on GitHub', run: () => window.open(res.pr.url, '_blank', 'noreferrer') });
+    if (res.note) toast(res.note, 'warn');
+    else if (runApp && res.update?.pending && !res.update.restarting) {
+      toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyCount, 'job', 'jobs')} still running).`, 'warn');
+    }
+    refresh();
+  };
+
+  const updatePr = async (branch) => {
+    try {
+      const { pr } = await api('/api/prs/update', { branch });
+      toast(`Sent the newest changes to PR #${pr.number}`, 'ok');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  const checkPrs = async () => {
+    try {
+      const { changed } = await api('/api/prs/check', {});
+      if (!changed.length) toast('No news from GitHub yet');
+      refresh();
+    } catch (err) {
+      toast(`Couldn't ask GitHub: ${err.message}`, 'error');
+    }
+  };
+
+  const followPr = async (branch, runApp) => {
+    try {
+      await api('/api/prs/run-app', { branch, runApp });
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  // Say so when a PR is accepted or closed (also when it happened while the page was closed: not on first load).
+  const prStates = useRef(null);
+  useEffect(() => {
+    if (!state?.prs) return;
+    const prev = prStates.current;
+    if (prev) {
+      for (const [branch, pr] of Object.entries(state.prs)) {
+        if (prev[branch] !== 'open' || pr.state === 'open') continue;
+        if (pr.state === 'merged') toast(`PR #${pr.number} (${branch}) was accepted into ${pr.base}`, 'ok');
+        if (pr.state === 'closed') toast(`PR #${pr.number} (${branch}) was closed without being accepted`, 'warn');
+      }
+    }
+    prStates.current = Object.fromEntries(Object.entries(state.prs).map(([b, pr]) => [b, pr.state]));
+  }, [state?.prs, toast]);
+
   // ---- chatting with Claude (nothing gets built) ---------------------------
   const sendChat = async (text, branch) => {
     const { chat } = await api('/api/chat', { text, branch });
@@ -355,7 +413,8 @@ export default function App() {
             onClick={() => runFrom(state.defaultBranch)}
             title={`The app itself is running from the branch ${update.branch}, not ${state.defaultBranch}. Click to go back to ${state.defaultBranch}.`}
           >
-            App runs from {update.branch} · Back to {state.defaultBranch}
+            App runs from {update.branch}
+            {state.prs?.[update.branch]?.state === 'open' && state.prs[update.branch].runApp && ' until its PR is accepted'} · Back to {state.defaultBranch}
           </button>
         )}
         {update?.restarting ? (
@@ -507,6 +566,10 @@ export default function App() {
         onDismissIdea={dismissIdea}
         onRemove={setRemoving}
         onRunFrom={runFrom}
+        onCreatePr={setPrFor}
+        onUpdatePr={updatePr}
+        onCheckPrs={checkPrs}
+        onFollowPr={followPr}
       />
 
       <ChatPanel
@@ -541,6 +604,18 @@ export default function App() {
           unmergedCount={state.vsDefault[removing]?.status === 'merged' ? 0 : state.commitCounts?.[removing] ?? 0}
           onCancel={() => setRemoving(null)}
           onRemove={() => removeBranch(removing)}
+        />
+      )}
+      {prFor && (
+        <CreatePrDialog
+          branch={prFor}
+          defaultBranch={state.defaultBranch}
+          initialTitle={prTitle(prFor, state.jobs[prFor])}
+          initialBody={prBody(state.jobs[prFor])}
+          canRunApp={!!update?.canSwitch}
+          runningFrom={update?.branch}
+          onCancel={() => setPrFor(null)}
+          onSubmit={createPr}
         />
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
@@ -688,4 +763,21 @@ function labelWidth(name, remote, state) {
 
 function remoteTitle(name) {
   return `${name} is a branch on the remote (the shared copy). It is shown as it was last downloaded and is never changed from here.`;
+}
+
+// A first guess at a PR's title: the first line of Claude's task, or the branch name in words.
+function prTitle(branch, job) {
+  const line = job?.kind !== 'resolve' && job?.prompt?.split('\n').find((l) => l.trim())?.trim();
+  if (line) return line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line;
+  const words = branch.replace(/^(feature|fix|resolve)\//, '').replace(/[-_/]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// A first guess at a PR's description: what Claude was asked to do and what it said it did.
+function prBody(job) {
+  const parts = [];
+  if (job?.prompt) parts.push(`## What was asked\n\n${job.prompt.trim()}`);
+  if (job?.summary) parts.push(`## What changed\n\n${job.summary.trim()}`);
+  parts.push('_Made with Branch Space._');
+  return parts.join('\n\n');
 }
