@@ -12,7 +12,8 @@ import { branchNameFor } from './suggest.js';
  * - Autopilot starts the waiting tasks by itself, in order, a few at a time, and pauses when Claude hits its
  *   usage limit or nothing more can be started.
  *
- * A task: { id, title, prompt, base, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt }
+ * A task: { id, title, prompt, base, issue, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt }
+ * (`issue`: { number, url } when it was made from a GitHub issue, else null)
  * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed'.
  */
 
@@ -175,15 +176,20 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title }) {
+  add({ prompt, base, title, issue }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
+    const issueNumber = Number(issue?.number);
     const task = {
       id: String(this.nextId++),
       title: String(title ?? '').trim().slice(0, 120) || titleFor(prompt),
       prompt,
       base: String(base),
+      // Made from a GitHub issue: { number, url }, so the issue list can show it is being worked on.
+      issue: Number.isInteger(issueNumber) && issueNumber > 0
+        ? { number: issueNumber, url: typeof issue.url === 'string' ? issue.url : null }
+        : null,
       dependsOn: null,
       why: null,
       status: 'waiting',

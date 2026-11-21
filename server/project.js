@@ -313,7 +313,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/tasks', wrap(async (req, res) => {
     const base = String(req.body.base ?? '');
     if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
-    const task = tasks.add({ prompt: req.body.prompt, base, title: req.body.title });
+    const task = tasks.add({ prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue });
     // Made from one of Claude's ideas: take it off that branch's list.
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     autopilotTick();
@@ -463,6 +463,11 @@ export async function openProject(repoArg, opts = {}) {
   // Everything open on GitHub (all PRs and issues, not only the ones made here). `?fresh=1` asks GitHub again now.
   router.get('/github', wrap(async (req, res) => {
     res.json(await githubOverview.view({ fresh: req.query.fresh === '1' }));
+  }));
+
+  // One issue in full, turned into a task description (for "Make a task from this issue").
+  router.get('/github/issues/:number', wrap(async (req, res) => {
+    res.json(await githubOverview.issueForTask(req.params.number));
   }));
 
   // Ask GitHub now whether any PR has been accepted.

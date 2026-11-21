@@ -87,6 +87,46 @@ export function shapeIssue(issue) {
 
 const oldestFirst = (a, b) => String(a.createdAt).localeCompare(String(b.createdAt));
 
+const ISSUE_DETAIL_FIELDS = 'number,title,url,body,author,labels,comments,state';
+const MAX_BODY = 6000;
+const MAX_COMMENT = 1500;
+const MAX_COMMENTS = 10;
+
+const clip = (text, max) => {
+  const s = String(text ?? '').trim();
+  return s.length > max ? `${s.slice(0, max).trimEnd()}\n[…cut short]` : s;
+};
+
+/** The task list's title for a task made from an issue. */
+export function issueTaskTitle(issue) {
+  return `Issue #${issue.number}: ${String(issue.title ?? '').trim()}`.slice(0, 120);
+}
+
+/**
+ * What Claude is asked to do for a task made from a GitHub issue (from `gh issue view --json …`): the issue's
+ * title, text and the latest comments, and a reminder to mention the issue so GitHub links the work to it.
+ */
+export function issueTaskPrompt(issue, github) {
+  const lines = [
+    `Resolve GitHub issue #${issue.number}${github ? ` in ${github}` : ''}: ${String(issue.title ?? '').trim()}`,
+    '',
+  ];
+  if (issue.url) lines.push(`Issue: ${issue.url}`);
+  const author = who(issue.author);
+  if (author) lines.push(`Opened by: ${author}`);
+  const names = labels(issue.labels).map((l) => l.name);
+  if (names.length) lines.push(`Labels: ${names.join(', ')}`);
+  lines.push('', 'What the issue says:', clip(issue.body, MAX_BODY) || '(The issue has no description beyond its title.)');
+  const comments = Array.isArray(issue.comments) ? issue.comments.filter((c) => String(c?.body ?? '').trim()) : [];
+  if (comments.length) {
+    const shown = comments.slice(-MAX_COMMENTS);
+    lines.push('', comments.length > shown.length ? `Latest ${shown.length} of ${comments.length} comments:` : 'Comments:');
+    for (const c of shown) lines.push('', `${who(c.author) ?? 'someone'} wrote:`, clip(c.body, MAX_COMMENT));
+  }
+  lines.push('', `When you commit, mention "#${issue.number}" in the commit message so the work is linked to the issue.`);
+  return lines.join('\n');
+}
+
 /**
  * Reads and briefly remembers what is open on GitHub for one project.
  * `repo` is a Repo; `run(cmd, args, { cwd })` runs `gh` (replaceable in tests).
@@ -130,6 +170,25 @@ export class GithubOverview {
       this.loading = null;
     });
     return this.loading;
+  }
+
+  /**
+   * One issue in full (its text and comments), ready to become a task:
+   * resolves to { number, title, url, prompt, taskTitle }.
+   */
+  async issueForTask(number) {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n <= 0) throw new Error('That is not an issue number');
+    const github = await this.githubRepo();
+    if (!github) throw new Error("This project isn't on GitHub, so it has no issues");
+    const issue = JSON.parse(await this.gh(['issue', 'view', String(n), '--repo', github, '--json', ISSUE_DETAIL_FIELDS]));
+    return {
+      number: issue.number,
+      title: issue.title,
+      url: issue.url ?? null,
+      prompt: issueTaskPrompt(issue, github),
+      taskTitle: issueTaskTitle(issue),
+    };
   }
 
   async load() {
