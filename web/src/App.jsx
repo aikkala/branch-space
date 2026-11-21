@@ -944,7 +944,7 @@ export default function App() {
           branch={prFor}
           defaultBranch={state.defaultBranch}
           initialTitle={prTitle(prFor, state.jobs[prFor])}
-          initialBody={prBody(state.jobs[prFor])}
+          initialBody={prBody(state.jobs[prFor], issuesFor(prFor, state.tasks?.tasks))}
           canRunApp={!!update?.canSwitch}
           runningFrom={update?.branch}
           onCancel={() => setPrFor(null)}
@@ -1153,11 +1153,28 @@ function prTitle(branch, job) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-// A first guess at a PR's description: what Claude was asked to do and what it said it did.
-function prBody(job) {
+// A first guess at a PR's description: what Claude was asked to do and what it said it did. `issues`: the GitHub
+// issues the branch's work resolves, each on its own "Closes #N" line so GitHub closes them when the PR is accepted
+// (the server adds any that are missing, too).
+function prBody(job, issues = []) {
   const parts = [];
   if (job?.prompt) parts.push(`## What was asked\n\n${job.prompt.trim()}`);
   if (job?.summary) parts.push(`## What changed\n\n${job.summary.trim()}`);
   parts.push('_Made with Branch Space._');
+  if (issues.length) parts.push(issues.map((n) => `Closes #${n}`).join('\n'));
   return parts.join('\n\n');
+}
+
+// The GitHub issues behind a branch: from the task built on it and the tasks it was built on top of (as on the server).
+function issuesFor(branch, tasks = []) {
+  const numbers = new Set();
+  const seen = new Set();
+  for (let current = branch; current && !seen.has(current); ) {
+    seen.add(current);
+    const task = tasks.find((t) => t.branch === current && t.status !== 'waiting');
+    if (!task) break;
+    if (task.issue?.number) numbers.add(task.issue.number);
+    current = task.startedFrom;
+  }
+  return [...numbers].sort((a, b) => a - b);
 }

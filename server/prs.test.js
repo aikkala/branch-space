@@ -6,7 +6,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote, catchUpFromRemote, prConflicts } from './prs.js';
+import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote, catchUpFromRemote, prConflicts, withClosingLines } from './prs.js';
+
+test('a PR description gets a "Closes #N" line for each issue it resolves', () => {
+  assert.equal(withClosingLines('Fixes the button.', [12]), 'Fixes the button.\n\nCloses #12');
+  assert.equal(withClosingLines('Text\n\n', [3, 1]), 'Text\n\nCloses #3\nCloses #1');
+  assert.equal(withClosingLines('', [5]), 'Closes #5');
+  assert.equal(withClosingLines(undefined, [5]), 'Closes #5');
+  assert.equal(withClosingLines('Same', []), 'Same');
+  // Already says so (in any of the ways GitHub understands): left as it is.
+  assert.equal(withClosingLines('Body\n\nCloses #12', [12]), 'Body\n\nCloses #12');
+  assert.equal(withClosingLines('This fixes #12.', [12]), 'This fixes #12.');
+  assert.equal(withClosingLines('Resolves: #12', [12]), 'Resolves: #12');
+  // A different number, or only a mention, doesn't count.
+  assert.equal(withClosingLines('Closes #123', [12]), 'Closes #123\n\nCloses #12');
+  assert.equal(withClosingLines('See #12', [12]), 'See #12\n\nCloses #12');
+});
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 

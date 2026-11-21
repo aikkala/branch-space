@@ -294,6 +294,24 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
+  /**
+   * The GitHub issue numbers that the work on `branch` resolves: from the task built on that branch, and from the
+   * tasks whose branches it was built on top of (their work is part of this branch too). Smallest number first.
+   */
+  issuesFor(branch) {
+    const numbers = new Set();
+    const seen = new Set();
+    let current = branch;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const task = this.tasks.find((t) => t.branch === current && t.status !== 'waiting');
+      if (!task) break;
+      if (task.issue?.number) numbers.add(task.issue.number);
+      current = task.startedFrom;
+    }
+    return [...numbers].sort((a, b) => a - b);
+  }
+
   /** Claude stopped working on `job.branch`: mark its task done or failed. Returns the task, if there is one. */
   jobEnded(job) {
     const task = this.tasks.find((t) => t.status === 'building' && t.branch === job.branch);

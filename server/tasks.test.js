@@ -117,6 +117,32 @@ test('remembers which GitHub issue a task was made from', () => {
   }
 });
 
+test('knows which GitHub issues the work on a branch resolves, including the tasks it builds on', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Fix A', base: 'main', title: 'Issue #4: A', issue: { number: 4 } });
+    const b = list.add({ prompt: 'Plain B', base: 'main' });
+    const c = list.add({ prompt: 'Fix C', base: 'main', title: 'Issue #2: C', issue: { number: 2 } });
+    const startJob = async () => {};
+    await list.start(a.id, { startJob, taken: [] });
+    list.jobEnded({ branch: a.branch, status: 'done' });
+    b.dependsOn = a.id;
+    await list.start(b.id, { startJob, taken: [a.branch] });
+    list.jobEnded({ branch: b.branch, status: 'done' });
+    c.dependsOn = b.id;
+    await list.start(c.id, { startJob, taken: [a.branch, b.branch] });
+
+    assert.deepEqual(list.issuesFor(a.branch), [4]);
+    assert.deepEqual(list.issuesFor(b.branch), [4], 'built on top of the issue #4 work');
+    assert.deepEqual(list.issuesFor(c.branch), [2, 4]);
+    assert.deepEqual(list.issuesFor('main'), []);
+    assert.deepEqual(list.issuesFor('nobody-made-this'), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('autopilot works through the list, builds on earlier branches and stops when done', async () => {
   const dir = tmp();
   try {

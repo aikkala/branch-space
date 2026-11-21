@@ -7,7 +7,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
 import { Tasks } from './tasks.js';
-import { PullRequests, prConflicts, catchUpFromRemote } from './prs.js';
+import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
@@ -422,7 +422,9 @@ export async function openProject(repoArg, opts = {}) {
     const branch = String(req.body.branch ?? '');
     if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    await prs.create({ branch, base: defaultBranch, title: req.body.title, body: req.body.body, runApp: !!req.body.runApp });
+    // Work made from a GitHub issue says "Closes #N", so GitHub closes the issue when the PR is accepted.
+    const body = withClosingLines(req.body.body, tasks.issuesFor(branch));
+    await prs.create({ branch, base: defaultBranch, title: req.body.title, body, runApp: !!req.body.runApp });
     const note = req.body.runApp ? await onPrCreated({ branch, defaultBranch }) : null;
     broadcast({ type: 'graph' });
     res.json({ pr: prs.get(branch) && { branch, ...prs.get(branch) }, note, update: (await appState()).update ?? null });
