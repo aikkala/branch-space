@@ -17,7 +17,7 @@ const VERDICT = {
 const LEVEL_TEXT = { high: 'Serious', medium: 'Worth a look', low: 'Minor' };
 const REVIEW_STATE = { APPROVED: 'approved it', CHANGES_REQUESTED: 'asked for changes', COMMENTED: 'commented', DISMISSED: 'review dismissed' };
 const ACTIONS = {
-  comment: { button: 'Post comment', confirm: 'Post this comment on GitHub?', done: 'Comment posted.' },
+  comment: { button: 'Post comment', confirm: 'Post this comment on GitHub? Everyone who can see the PR will see it.', done: 'Comment posted.' },
   approve: { button: 'Approve', confirm: 'Approve this PR on GitHub? Everyone will see that you approved it.', done: 'You approved the PR.' },
   changes: { button: 'Ask for changes', confirm: 'Ask for changes on GitHub? The PR is marked as needing changes until you approve it later.', done: 'You asked for changes.' },
 };

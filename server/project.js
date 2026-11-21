@@ -624,7 +624,9 @@ export async function openProject(repoArg, opts = {}) {
     const base = req.query.base ? String(req.query.base) : null;
     const branch = req.query.branch ? String(req.query.branch) : null;
     const refs = await fetchPr(repo, number, { base, branch });
-    res.json({ number, comparedTo: refs.base.replace(/^refs\/(remotes|heads)\//, ''), ...(await codeMap(repo, refs.base, refs.head)) });
+    // An accepted PR is compared with its base as it was just before it went in (refs.base is then a commit).
+    const comparedTo = /^[0-9a-f]{40}$/.test(refs.base) ? `${base ?? 'the main line'} just before it went in` : refs.base.replace(/^refs\/(remotes|heads)\//, '');
+    res.json({ number, comparedTo, ...(await codeMap(repo, refs.base, refs.head)) });
   }));
 
   // Ask Claude (read-only) to review a PR's architecture. Nothing is posted on GitHub.

@@ -38,7 +38,8 @@ test('finds classes, methods and functions in JavaScript, with where each one en
   ].join('\n');
   const defs = findDefinitions(src, 'js');
   const by = Object.fromEntries(defs.map((d) => [d.qualified, d]));
-  assert.deepEqual(Object.keys(by), ['Repo', 'Repo.constructor', 'Repo.branches', 'helper', 'helper.inner', 'arrow']);
+  // `inner` is a small helper inside `helper`: part of it, not listed on its own.
+  assert.deepEqual(Object.keys(by), ['Repo', 'Repo.constructor', 'Repo.branches', 'helper', 'arrow']);
   assert.equal(by.Repo.kind, 'class');
   assert.equal(by['Repo.branches'].kind, 'method');
   assert.equal(by.helper.kind, 'function');
@@ -46,7 +47,7 @@ test('finds classes, methods and functions in JavaScript, with where each one en
   assert.deepEqual([by['Repo.branches'].line, by['Repo.branches'].end], [8, 12]);
   assert.deepEqual([by.helper.line, by.helper.end], [15, 19]);
   assert.equal(definitionAt(defs, 10).qualified, 'Repo.branches');
-  assert.equal(definitionAt(defs, 18).qualified, 'helper');
+  assert.equal(definitionAt(defs, 17).qualified, 'helper');
   assert.equal(definitionAt(defs, 1), null);
 });
 

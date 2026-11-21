@@ -24,6 +24,8 @@ const clip = (text, max) => {
   return s.length > max ? `${s.slice(0, max).trimEnd()} […cut short]` : s;
 };
 
+const GH_CREDENTIALS = ['-c', 'credential.https://github.com.helper=', '-c', `credential.https://github.com.helper=!${process.env.GH_BIN || 'gh'} auth git-credential`];
+
 /** Where a PR's own code is kept here (fetched from GitHub; not a branch, so it isn't drawn). */
 export const prRef = (number) => `refs/branch-space/pr/${Number(number)}`;
 
@@ -35,7 +37,12 @@ export const prRef = (number) => `refs/branch-space/pr/${Number(number)}`;
 export async function fetchPr(repo, number, { base, branch } = {}) {
   const n = Number(number);
   const head = prRef(n);
-  const got = await repo.run(['fetch', '--quiet', '--no-tags', 'origin', `+refs/pull/${n}/head:${head}`], { allowFail: true });
+  const fetchArgs = ['fetch', '--quiet', '--no-tags', 'origin', `+refs/pull/${n}/head:${head}`];
+  let got = await repo.run(fetchArgs, { allowFail: true });
+  if (got.code !== 0 && /username|authenticat|credential|403|401/i.test(got.stderr)) {
+    // A private project over https: borrow the GitHub CLI's sign-in (what `gh auth setup-git` would set up).
+    got = await repo.run([...GH_CREDENTIALS, ...fetchArgs], { allowFail: true });
+  }
   let headRef = got.code === 0 ? head : null;
   if (!headRef) {
     // Downloaded earlier, or the PR's branch is here.
@@ -46,7 +53,9 @@ export async function fetchPr(repo, number, { base, branch } = {}) {
   }
   let baseRef = null;
   if (base) {
-    await repo.run(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`], { allowFail: true });
+    const baseArgs = ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`];
+    const r = await repo.run(baseArgs, { allowFail: true });
+    if (r.code !== 0) await repo.run([...GH_CREDENTIALS, ...baseArgs], { allowFail: true });
     for (const ref of [`refs/remotes/origin/${base}`, `refs/heads/${base}`]) {
       if ((await repo.run(['rev-parse', '--verify', '-q', `${ref}^{commit}`], { allowFail: true })).code === 0) {
         baseRef = ref;
@@ -55,7 +64,23 @@ export async function fetchPr(repo, number, { base, branch } = {}) {
     }
   }
   if (!baseRef) baseRef = await repo.defaultBranch(await repo.branches());
-  return { head: headRef, base: baseRef };
+  return { head: headRef, base: await baseBeforeMerge(repo, baseRef, headRef) };
+}
+
+/**
+ * What to compare a PR with. Normally its base branch; but once the PR has been accepted, its work is part of the
+ * base, so there would be nothing left to see. Then it is the base as it was just before the PR went in (the
+ * first parent of the merge that brought it in), when that can be found.
+ */
+export async function baseBeforeMerge(repo, base, head) {
+  const contained = (await repo.run(['merge-base', '--is-ancestor', head, base], { allowFail: true })).code === 0;
+  if (!contained) return base;
+  const { stdout } = await repo.run(['rev-list', '--ancestry-path', '--merges', '--reverse', `${head}..${base}`], { allowFail: true });
+  const merge = stdout.split('\n').find(Boolean);
+  if (!merge) return base;
+  // Only a merge whose second parent is (or leads to) the PR's work counts.
+  const parents = (await repo.run(['rev-list', '--parents', '-n1', merge])).stdout.trim().split(' ');
+  return parents[1] ?? base;
 }
 
 /** The request sent to Claude for an architecture review of a PR. */

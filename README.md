@@ -41,6 +41,28 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   checked every two minutes (or press **Check now**). Needs the GitHub CLI (`gh`), signed in.
   Press **Make a task** under an issue to put it on the task list: the issue's text and latest comments become the
   task's description (you can edit it before adding), and the issue then shows its task's progress.
+- **Code map** (side panel, **◇ Show the code map**): a picture of what a branch's work touches. Each changed file
+  is a box (green: new, yellow: changed, red: removed, cyan: moved), and an arrow from one file to another means it
+  uses that file. A small number on a box says how many files that didn't change depend on it, so you can see
+  how far a change reaches. Click a box to pick out what it is connected to. Underneath, each file lists the
+  classes and functions (the named parts of the code) that are new, changed or removed. It is worked out from the
+  changes themselves (no Claude needed, so it is quick); unusual code can be missed.
+- **Review a PR**: press **Review** on a PR in *Waiting on GitHub*, or in a branch's PR section in the side panel.
+  The review window has three tabs:
+  - **Claude's review**: press **Ask Claude to review** and Claude reads the PR's code, and the parts of the project
+    it touches, and tells you in plain words what it does, how it fits the way the project is built, which parts it
+    changes, what to watch out for (serious, worth a look, minor), questions worth asking, and whether it looks
+    ready. Claude only reads; nothing is posted. If the PR changes afterwards, it says so and offers to review again.
+  - **What it touches**: the code map of the PR (also for PRs from other people's copies of the project). For a PR
+    that was already accepted, it compares with the main line as it was just before.
+  - **What people said**: the PR's description, comments, reviews (approved / asked for changes) and comments on
+    single lines, oldest first.
+
+  Underneath is a box for your own comment. **Add to comment** on one of Claude's points, **Ask** on a question, ✎
+  on a function or **Comment** on a file puts it in the box; **Use Claude's draft comment** fills in a comment Claude
+  wrote for the PR's author. Then **Post comment**, **✓ Approve** or **Ask for changes**. Each asks “are you
+  sure?” first, because everyone who can see the PR sees it. (GitHub doesn't let you approve your own PR, so those
+  buttons are off for yours.) Accepting a PR still happens on GitHub. Needs the GitHub CLI (`gh`), signed in.
 - **Projects on GitHub merge there.** When the project's `origin` is on GitHub, the side panel puts **Create a PR…**
   first, and dropping a branch onto the default branch asks before merging here: *Create a PR instead?* (or, if the
   branch already has a PR, points to it). Merging the same branch both here and on GitHub leaves the default branch
@@ -233,6 +255,13 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   opens the PR with `gh pr create`, keeps a record per branch in `DATA_DIR/prs.json`, and polls `gh pr view` for
   its state. When a PR the app runs from is merged, it fast-forwards the default branch from `origin` and asks the
   updater to switch back to it.
+- `server/codemap.js`: the code map of a change, from git alone: parses `git diff -U0` against the merge base,
+  finds classes and functions in the old and new version of each file with per-language patterns (JS/TS, Python,
+  Go, Ruby, Java/Kotlin/C#, Rust, PHP, Swift), and finds who imports whom with one `git grep`.
+- `server/review.js`: downloads a PR's code from GitHub (`refs/pull/N/head`, into `refs/branch-space/pr/N`, which
+  isn't drawn), and has Claude review it read-only in a temporary checkout; reviews are kept in
+  `DATA_DIR/reviews.json`. Posting comments and reviews goes through `gh pr comment` / `gh pr review`
+  (`server/github.js`).
 - `server/remote.js`: when `REPO` is a URL, clones it and keeps local branches up to date from `origin`
   (create new ones, fast-forward ones that are behind, leave everything else alone).
 - `web/src/layout.js`: assigns each branch the commits on its first-parent chain, packs branches into lanes,
@@ -246,7 +275,8 @@ container. The server listens on 127.0.0.1 only and has no authentication.
 
 ## Not done yet
 
-- GitHub: merging PRs from the app, or showing review comments (creating PRs works, see above)
+- GitHub: accepting (merging) PRs from the app, and comments on single lines of code (reviewing, commenting,
+  approving and asking for changes work, see above)
 - Answering Claude's questions mid-task (for now it is told to decide and note its assumptions)
 - Follow-up tasks on an existing branch, deleting branches, cancelling a running job
 - Stable lanes: lanes can reshuffle when branches are added or removed

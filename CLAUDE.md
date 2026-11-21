@@ -11,6 +11,8 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
   routes (`launcher.js`, `projects.js`) and self-host updates (keep the `BRANCH_SPACE_*` markers in `index.js`:
   `update.js` looks for them there). `repo.js` git reads/merges,
   `jobs.js` runs headless `claude -p` jobs in per-branch worktrees, `tasks.js` keeps the task list (Claude's planning, autopilot), `remote.js` clones/fetches when `REPO` is a URL.
+  `codemap.js` works out which files/classes/functions a change touches (no Claude); `review.js` downloads a PR and has
+  Claude review it read-only.
 - `web/src/` — React 18 + Vite, plain JSX (no TypeScript). The graph is hand-written SVG; `layout.js` positions it.
   A project's page is `/p/<id>/`; `api.js` sends its `/api/…` requests to that project (see `apiUrl`).
 - Tests: `npm test` (Node's built-in runner, `server/*.test.js`).
