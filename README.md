@@ -25,6 +25,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   restarts on that branch, and once the PR is accepted it brings the default branch up to date from GitHub and
   switches back to it by itself. This needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in with
   `gh auth login`, and a GitHub `origin`.
+- **Projects on GitHub merge there.** When the project's `origin` is on GitHub, the side panel puts **Create a PR…**
+  first, and dropping a branch onto the default branch asks before merging here: *Create a PR instead?* (or, if the
+  branch already has a PR, points to it). Merging the same branch both here and on GitHub leaves the default branch
+  here out of step with GitHub's, so it can no longer catch up by itself. You can still **Merge here anyway**, and
+  tick *Don't ask again* for that project (the side panel has **Ask me again** to undo it). Merges between other
+  branches, and bringing in branches from the remote, are never questioned.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

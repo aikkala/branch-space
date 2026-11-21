@@ -157,6 +157,60 @@ export function ConflictDialog({ source, target, files, onCancel, onResolve }) {
 }
 
 /**
+ * Asked before merging a branch into the main line here when the project is on GitHub (see mergeAdvice.js).
+ * `advice.kind`: 'create' (no PR yet), 'open' (a PR is waiting) or 'accepted' (the PR was accepted already).
+ */
+export function MergeHereDialog({ source, target, advice, onCancel, onCreatePr, onMergeHere }) {
+  const [dontAsk, setDontAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { kind, pr } = advice;
+  const prLink = pr && <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a>;
+  const mergeHere = async () => {
+    setBusy(true);
+    await onMergeHere({ dontAsk });
+  };
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>{kind === 'create' ? 'Create a PR instead?' : 'Merge on GitHub instead?'}</h2>
+      {kind === 'create' && (
+        <p>
+          This project usually takes in changes on GitHub. Instead of merging <b>{source}</b> into <b>{target}</b> here,
+          you can send it to GitHub as a PR and accept it there.
+        </p>
+      )}
+      {kind === 'open' && (
+        <p>
+          <b>{source}</b> is already waiting on GitHub as {prLink}. Accept it there: Branch Space notices, and
+          brings <b>{target}</b> here up to date by itself.
+        </p>
+      )}
+      {kind === 'accepted' && (
+        <p>
+          {prLink} for <b>{source}</b> was already accepted on GitHub. <b>{target}</b> here catches up with GitHub by
+          itself, so there is no need to merge it here too.
+        </p>
+      )}
+      <p className="muted small">
+        Merging here as well puts the same change into <b>{target}</b> twice, in two places. The files end up the same,
+        but <b>{target}</b> here no longer matches GitHub's, and stops catching up with it by itself.
+      </p>
+      <label className="check">
+        <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
+        <span>Don't ask again in this project when I merge here</span>
+      </label>
+      <div className="actions">
+        <button onClick={onCancel}>Cancel</button>
+        <button onClick={mergeHere} disabled={busy}>{busy ? 'Merging…' : 'Merge here anyway'}</button>
+        {kind === 'create' && <button className="primary" onClick={onCreatePr}>⇪ Create a PR…</button>}
+        {kind === 'open' && (
+          <button className="primary" onClick={() => { window.open(pr.url, '_blank', 'noreferrer'); onCancel(); }}>Open the PR on GitHub</button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/**
  * Propose a branch's changes on GitHub as a PR. Optionally run the app from that branch until the PR is accepted.
  * `canRunApp`: the app can switch to the branch (started with npm run self-host).
  */

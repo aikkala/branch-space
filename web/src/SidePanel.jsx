@@ -17,7 +17,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr }) {
+export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -39,6 +39,21 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
   if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} />;
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
+  const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
+  const proposal = !isDefault && (
+    <PullRequest
+      branch={branch}
+      pr={state.prs?.[branch]}
+      head={head}
+      defaultBranch={state.defaultBranch}
+      update={state.update}
+      busy={job?.status === 'running'}
+      onCreate={() => onCreatePr(branch)}
+      onSend={() => onUpdatePr(branch)}
+      onCheck={onCheckPrs}
+      onFollow={(follow) => onFollowPr(branch, follow)}
+    />
+  );
 
   return (
     <aside className="panel">
@@ -50,10 +65,28 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
 
       <RunFrom branch={branch} update={state.update} running={job?.status === 'running'} onRunFrom={onRunFrom} />
 
+      {onGitHub && proposal}
       {!isDefault && vs && job?.status !== 'running' && (
         <section>
           <h3>Into {state.defaultBranch}</h3>
-          {vs.status === 'clean' && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
+          {vs.status === 'clean' && !onGitHub && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
+          {vs.status === 'clean' && onGitHub && (
+            <>
+              <p>
+                Can be merged cleanly. This project takes in changes on GitHub, so it goes in through a PR (above) rather
+                than being merged here.
+              </p>
+              <p className="muted small">
+                To merge it here anyway, drag this branch's end-dot onto <b>{state.defaultBranch}</b>.
+                {!askBeforeMerging && (
+                  <>
+                    {' '}You chose not to be asked first.{' '}
+                    <button className="link" onClick={() => onAskBeforeMerging(true)}>Ask me again</button>
+                  </>
+                )}
+              </p>
+            </>
+          )}
           {vs.status === 'merged' && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
           {vs.status === 'conflict' && (
             <>
@@ -65,20 +98,7 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
         </section>
       )}
 
-      {!isDefault && (
-        <PullRequest
-          branch={branch}
-          pr={state.prs?.[branch]}
-          head={head}
-          defaultBranch={state.defaultBranch}
-          update={state.update}
-          busy={job?.status === 'running'}
-          onCreate={() => onCreatePr(branch)}
-          onSend={() => onUpdatePr(branch)}
-          onCheck={onCheckPrs}
-          onFollow={(follow) => onFollowPr(branch, follow)}
-        />
-      )}
+      {!onGitHub && proposal}
 
       {job && (
         <section>

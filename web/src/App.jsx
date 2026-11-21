@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, slugify } from './Dialogs.jsx';
+import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
@@ -31,6 +32,8 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
+  const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
+  const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
 
   // `action` (optional): { label, run } shows a button in the message, e.g. Undo.
@@ -149,10 +152,22 @@ export default function App() {
         setSelected(source);
         return;
       }
-      if (current.over) await merge(source, current.over);
+      if (current.over) await mergeOrAsk(source, current.over);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+  };
+
+  // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
+  const mergeOrAsk = async (source, target) => {
+    const advice = mergeAdvice({ source, target, state, remoteSource: remoteNames.has(source), mergeHereOk: mergeHereOk(state.repo.id) });
+    if (advice) setAskMerge({ source, target, advice });
+    else await merge(source, target);
+  };
+
+  const setAskBeforeMerging = (ask) => {
+    setMergeHereOk(state.repo.id, !ask);
+    setAskSetting((n) => n + 1);
   };
 
   const merge = async (source, target) => {
@@ -594,6 +609,8 @@ export default function App() {
         onUpdatePr={updatePr}
         onCheckPrs={checkPrs}
         onFollowPr={followPr}
+        askBeforeMerging={!mergeHereOk(state.repo.id)}
+        onAskBeforeMerging={setAskBeforeMerging}
       />
 
       <ChatPanel
@@ -640,6 +657,21 @@ export default function App() {
           runningFrom={update?.branch}
           onCancel={() => setPrFor(null)}
           onSubmit={createPr}
+        />
+      )}
+      {askMerge && (
+        <MergeHereDialog
+          {...askMerge}
+          onCancel={() => setAskMerge(null)}
+          onCreatePr={() => {
+            setAskMerge(null);
+            setPrFor(askMerge.source);
+          }}
+          onMergeHere={async ({ dontAsk }) => {
+            if (dontAsk) setAskBeforeMerging(false);
+            setAskMerge(null);
+            await merge(askMerge.source, askMerge.target);
+          }}
         />
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}

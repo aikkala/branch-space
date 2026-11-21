@@ -143,8 +143,10 @@ export async function openProject(repoArg, opts = {}) {
     }
     const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
     const commitCounts = await repo.commitCounts(branches, defaultBranch);
+    // A copy on GitHub means changes usually go in there as PRs; the UI then steers away from merging here.
+    const github = await prs.githubRepo();
     res.json({
-      repo: { id, path: repoPath, name, remote },
+      repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
       branches,
       remoteBranches,
