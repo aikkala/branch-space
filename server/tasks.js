@@ -11,16 +11,33 @@ import { branchNameFor } from './suggest.js';
  * - "Plan" asks Claude (read-only) for a good order, and which tasks should build on another task's branch.
  * - Autopilot starts the waiting tasks by itself, in order, a few at a time, and pauses when Claude hits its
  *   usage limit or nothing more can be started.
+ * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
+ *   from the branch the person picked. Tasks that would start from that branch start from the gathering branch
+ *   instead, and each finished task is merged into it (see server/project.js). So autopilot's work ends up on one
+ *   branch, ready for one PR, instead of many separate branches off main that may clash with each other.
  *
- * A task: { id, title, prompt, base, issue, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt }
+ * A task: { id, title, prompt, base, issue, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
+ *   gatherInto, gathered, gatherTried }
  * (`issue`: { number, url } when it was made from a GitHub issue, else null)
  * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed'.
+ * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
+ * (Claude is fitting it together with the work already gathered), 'clash' (couldn't be added; see note).
  */
 
 const READ_TOOLS = 'Read,Glob,Grep';
 const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task';
 export const MAX_PARALLEL = 3;
 const ALL_DONE = 'All tasks are done.';
+export const GATHER_PREFIX = 'autopilot';
+
+/** A name for a new gathering branch: autopilot/<date>, with -2, -3… if that is taken. */
+export function gatherBranchName(taken, now = new Date()) {
+  const day = now.toISOString().slice(0, 10);
+  const base = `${GATHER_PREFIX}/${day}`;
+  let name = base;
+  for (let i = 2; taken.has(name); i++) name = `${base}-${i}`;
+  return name;
+}
 
 /** A short title for a task: the first line of its description. */
 export function titleFor(prompt) {
@@ -125,6 +142,8 @@ export function startable(tasks, slots) {
     if (t.status !== 'waiting') continue;
     const dep = t.dependsOn && byId.get(t.dependsOn);
     if (dep && dep.status !== 'done') continue;
+    // Its earlier task is being fitted in with the gathered work: start once that is sorted out.
+    if (dep && dep.gathered === 'catching-up') continue;
     out.push(t);
     if (out.length >= slots) break;
   }
@@ -140,7 +159,9 @@ export class Tasks extends EventEmitter {
     this.file = path.join(dataDir, 'tasks.json');
     this.tasks = [];
     this.plan = { status: 'idle', summary: null, activity: null, error: null, endedAt: null };
-    this.autopilot = { on: false, maxParallel: 1, note: null };
+    // gather: put the finished work together on one branch; gatherFrom: the branch that one is made from (null: the
+    // default branch); gatherBranch/gatherBase: the gathering branch in use and what it was made from.
+    this.autopilot = { on: false, maxParallel: 1, note: null, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null };
     this.nextId = 1;
     this.ticking = null;
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
@@ -200,7 +221,7 @@ export class Tasks extends EventEmitter {
       endedAt: null,
     };
     this.tasks.push(task);
-    if (!this.autopilot.on && this.autopilot.note === ALL_DONE) this.autopilot.note = null; // not true any more
+    if (!this.autopilot.on && this.autopilot.note?.startsWith(ALL_DONE)) this.autopilot.note = null; // not true any more
     this.changed();
     return task;
   }
@@ -225,7 +246,7 @@ export class Tasks extends EventEmitter {
   retry(id) {
     const task = this.get(id);
     if (task.status !== 'failed') throw new Error('Only a task that didn\'t finish can be tried again');
-    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null });
+    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false });
     this.changed();
     return task;
   }
@@ -259,17 +280,91 @@ export class Tasks extends EventEmitter {
     this.reorder(waiting);
   }
 
-  setAutopilot({ on, maxParallel }) {
-    if (on !== undefined) this.autopilot.on = !!on;
-    if (maxParallel !== undefined) this.autopilot.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
-    if (on) this.autopilot.note = null;
+  /**
+   * Change autopilot's settings. `gather`: put the finished work together on one branch; `gatherFrom`: the branch
+   * to make it from (null or '' for the default branch). Choosing another branch to gather on starts a new
+   * gathering branch the next time autopilot needs one.
+   */
+  setAutopilot({ on, maxParallel, gather, gatherFrom }) {
+    const a = this.autopilot;
+    if (on !== undefined) a.on = !!on;
+    if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
+    if (gather !== undefined) a.gather = !!gather;
+    if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
+    if (on) a.note = null;
     this.changed();
   }
 
-  /** The branch a task's work starts from: the branch of the task it builds on, once that is done. */
+  /** The gathering branch tasks go into right now: { branch, from }, or null when autopilot isn't gathering. */
+  gathering() {
+    const a = this.autopilot;
+    return a.on && a.gather && a.gatherBranch ? { branch: a.gatherBranch, from: a.gatherBase } : null;
+  }
+
+  /** Tasks still on their way into `branch` (being built, or being fitted in). */
+  inFlightFor(branch) {
+    return this.tasks.filter((t) => t.gatherInto === branch && (t.status === 'building' || (t.status === 'done' && (!t.gathered || t.gathered === 'catching-up'))));
+  }
+
+  /**
+   * Make sure autopilot has a gathering branch to put its work on (when gathering is on). Reuses the current one
+   * while it exists and has work that isn't in the branch it was made from yet; with `fresh` (autopilot was just
+   * switched on), a gathering branch whose work is all in already (e.g. its PR was accepted) is replaced by a new
+   * one, so the new work starts from the newest version. Returns the branch name, or null when not gathering.
+   */
+  async ensureGatherBranch({ defaultBranch, fresh = false }) {
+    const a = this.autopilot;
+    if (!a.gather || !this.repo) return null;
+    const from = a.gatherFrom || defaultBranch;
+    if (!from || !(await this.repo.branchExists(from))) {
+      throw new Error(`The branch '${from}' to gather the work on isn't there any more`);
+    }
+    if (a.gatherBranch && a.gatherBase === from && (await this.repo.branchExists(a.gatherBranch))) {
+      const allIn = await this.repo.isAncestor(`refs/heads/${a.gatherBranch}`, `refs/heads/${from}`);
+      if (!(fresh && allIn && this.inFlightFor(a.gatherBranch).length === 0)) return a.gatherBranch;
+    }
+    const taken = new Set((await this.repo.branches()).map((b) => b.name));
+    const name = gatherBranchName(taken);
+    await this.repo.run(['branch', name, `refs/heads/${from}`]);
+    Object.assign(a, { gatherBranch: name, gatherBase: from });
+    this.changed();
+    return name;
+  }
+
+  /**
+   * Where a task's work starts from, and which gathering branch it goes into afterwards: { base, gatherInto }.
+   * Without gathering: the branch of the task it builds on (once that is done), else the branch it was added with.
+   * While gathering, a task that would start from the branch the gathering branch was made from starts from the
+   * gathering branch instead (so it already has the earlier tasks' work), and so does a task whose earlier task has
+   * been added to it.
+   */
   baseFor(task) {
+    const g = this.gathering();
     const dep = task.dependsOn && this.tasks.find((t) => t.id === task.dependsOn);
-    return dep?.status === 'done' && dep.branch ? dep.branch : task.base;
+    if (dep?.status === 'done' && dep.branch) {
+      if (g && dep.gatherInto === g.branch) {
+        return { base: dep.gathered === 'merged' ? g.branch : dep.branch, gatherInto: g.branch };
+      }
+      return { base: dep.branch, gatherInto: null };
+    }
+    if (g && task.base === g.from) return { base: g.branch, gatherInto: g.branch };
+    return { base: task.base, gatherInto: null };
+  }
+
+  /** Record how adding a finished task's work to its gathering branch went. */
+  setGathered(id, gathered, { note, tried } = {}) {
+    const task = this.tasks.find((t) => t.id === String(id));
+    if (!task) return null;
+    task.gathered = gathered;
+    if (note !== undefined) task.note = note;
+    if (tried !== undefined) task.gatherTried = tried;
+    this.changed();
+    return task;
+  }
+
+  /** Finished tasks whose work should go into their gathering branch but hasn't yet (e.g. after a restart). */
+  toGather() {
+    return this.tasks.filter((t) => t.status === 'done' && t.gatherInto && t.branch && (!t.gathered || t.gathered === 'catching-up'));
   }
 
   /**
@@ -279,7 +374,7 @@ export class Tasks extends EventEmitter {
   async start(id, { startJob, taken }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
-    const base = this.baseFor(task);
+    const { base, gatherInto } = this.baseFor(task);
     const branch = branchNameFor('feature', task.title, new Set(taken));
     task.status = 'building'; // claimed, so autopilot doesn't start it a second time meanwhile
     try {
@@ -289,26 +384,32 @@ export class Tasks extends EventEmitter {
       this.changed();
       throw err;
     }
-    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base });
+    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, gatherInto, gathered: null, gatherTried: false });
     this.changed();
     return task;
   }
 
   /**
-   * The GitHub issue numbers that the work on `branch` resolves: from the task built on that branch, and from the
-   * tasks whose branches it was built on top of (their work is part of this branch too). Smallest number first.
+   * The GitHub issue numbers that the work on `branch` resolves: from the task built on that branch, from the
+   * tasks whose branches it was built on top of (their work is part of this branch too), and, for a gathering
+   * branch, from every task added to it. Smallest number first.
    */
   issuesFor(branch) {
     const numbers = new Set();
     const seen = new Set();
-    let current = branch;
-    while (current && !seen.has(current)) {
-      seen.add(current);
-      const task = this.tasks.find((t) => t.branch === current && t.status !== 'waiting');
-      if (!task) break;
-      if (task.issue?.number) numbers.add(task.issue.number);
-      current = task.startedFrom;
-    }
+    const follow = (start) => {
+      let current = start;
+      while (current && !seen.has(current)) {
+        seen.add(current);
+        // A gathering branch holds the work of every task added to it.
+        for (const t of this.tasks) if (t.gatherInto === current && t.gathered === 'merged' && t.branch !== current) follow(t.branch);
+        const task = this.tasks.find((t) => t.branch === current && t.status !== 'waiting');
+        if (!task) break;
+        if (task.issue?.number) numbers.add(task.issue.number);
+        current = task.startedFrom;
+      }
+    };
+    follow(branch);
     return [...numbers].sort((a, b) => a - b);
   }
 
@@ -345,7 +446,7 @@ export class Tasks extends EventEmitter {
    * branch; `canStart()` throws (e.g. while the app waits to restart) to hold off; `startJob`/`taken()` as in
    * start(). Turns autopilot off when the list is finished or stuck. Safe to call often.
    */
-  async tick({ startJob, taken, canStart = () => {}, log = console }) {
+  async tick({ startJob, taken, canStart = () => {}, defaultBranch = null, log = console }) {
     if (this.ticking) {
       this.tickAgain = true;
       return this.ticking;
@@ -359,7 +460,17 @@ export class Tasks extends EventEmitter {
         } catch {
           return; // try again on the next tick
         }
-        const building = this.tasks.filter((t) => t.status === 'building').length;
+        if (this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1).length) {
+          try {
+            await this.ensureGatherBranch({ defaultBranch: await defaultBranch() });
+          } catch (err) {
+            Object.assign(this.autopilot, { on: false, note: `Stopped: ${err.message}.` });
+            this.changed();
+            return;
+          }
+        }
+        // Fitting a finished task in with the gathered work also keeps Claude busy, so it takes a place too.
+        const building = this.tasks.filter((t) => t.status === 'building' || t.gathered === 'catching-up').length;
         const next = startable(this.tasks, this.autopilot.maxParallel - building);
         for (const task of next) {
           try {
@@ -376,7 +487,9 @@ export class Tasks extends EventEmitter {
           this.autopilot.on = false;
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
-            : ALL_DONE;
+            : this.autopilot.gather && this.autopilot.gatherBranch
+              ? `${ALL_DONE} The finished work is together on ${this.autopilot.gatherBranch}.`
+              : ALL_DONE;
           this.changed();
         }
       } while (this.tickAgain);

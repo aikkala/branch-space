@@ -65,7 +65,15 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one is built
   on that task's branch once it is done. **Autopilot** builds the waiting tasks by itself from the top of the list
   down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
-  finish, or when Claude hits its usage limit (switch it on again later). A task that didn't finish can be put back
+  finish, or when Claude hits its usage limit (switch it on again later). So that autopilot doesn't leave lots of
+  separate branches off main that are hard to bring in together, it first makes **one new branch**
+  (`autopilot/<date>`) from main, or from the branch you pick under the Autopilot switch, and each finished task is
+  added to it. Tasks start from that branch, so they already have the earlier tasks' work. If a task's work clashes
+  with what is there already, Claude sorts out the clash once on the task's branch and then adds it; if it still
+  clashes, the task says so and you can drag its branch in by hand. When you are happy with the result, create one
+  PR from the autopilot branch (it closes the GitHub issues of all the tasks in it). Switching autopilot on again
+  carries on with the same branch until its work is in main; then a fresh one is made. Untick **Put the finished
+  work together on one new branch** to keep each task on its own branch instead. A task that didn't finish can be put back
   in the list to try again on a fresh branch. Autopilot carries on after the app restarts, and holds off while the
   app waits to update.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.

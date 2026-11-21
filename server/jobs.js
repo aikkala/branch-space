@@ -20,7 +20,9 @@ function systemPrompt(job) {
     lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`.`;
     lines.push(
       '',
-      `This branch is proposed as a pull request, but \`${job.mergeSource}\` has moved on and now conflicts with it.`,
+      job.purpose === 'gather'
+        ? `This branch's work is to be added to \`${job.mergeSource}\`, which gathers the work of several tasks, but it conflicts with what is there already.`
+        : `This branch is proposed as a pull request, but \`${job.mergeSource}\` has moved on and now conflicts with it.`,
       `A merge of \`${job.mergeSource}\` into this branch is in progress. Resolve every conflict so that both sides' ` +
         'intentions are kept, run the tests, then complete the merge with git commit. Do not rewrite or rebase existing commits.',
     );
@@ -126,7 +128,7 @@ export class Jobs extends EventEmitter {
    * so a PR that clashes with newer changes can be accepted again. The branch keeps its earlier history; what
    * Claude was originally asked to do stays the "changes since" reference in the side panel.
    */
-  async catchUp({ branch, mergeSource }) {
+  async catchUp({ branch, mergeSource, purpose = 'pr' }) {
     const repo = this.repo;
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
@@ -145,12 +147,15 @@ export class Jobs extends EventEmitter {
       startSha,
       kind: 'catch-up',
       mergeSource,
-      prompt: `Bring the newest \`${mergeSource}\` into \`${branch}\` and resolve the conflicts, so its pull request can be accepted again.`,
+      purpose,
+      prompt: purpose === 'gather'
+        ? `Bring \`${mergeSource}\` into \`${branch}\` and resolve the conflicts, so this branch's work can be added to \`${mergeSource}\` together with the other tasks' work.`
+        : `Bring the newest \`${mergeSource}\` into \`${branch}\` and resolve the conflicts, so its pull request can be accepted again.`,
       worktree,
     });
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, prompt, worktree }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, worktree }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -159,6 +164,7 @@ export class Jobs extends EventEmitter {
       startSha,
       kind,
       mergeSource,
+      purpose,
       prompt,
       status: 'running',
       startedAt: Date.now(),
