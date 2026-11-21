@@ -7,6 +7,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
 import { PullRequests } from './prs.js';
+import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
 /**
@@ -145,6 +146,8 @@ export async function openProject(repoArg, opts = {}) {
     const commitCounts = await repo.commitCounts(branches, defaultBranch);
     // A copy on GitHub means changes usually go in there as PRs; the UI then steers away from merging here.
     const github = await prs.githubRepo();
+    // Is the main line ahead of its shared copy (e.g. on GitHub) after merges here?
+    const defaultVsShared = await compareWithRemote(repo, defaultBranch).catch(() => null);
     res.json({
       repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
@@ -153,6 +156,7 @@ export async function openProject(repoArg, opts = {}) {
       remoteVsDefault,
       remoteVsLocal,
       commitCounts,
+      defaultVsShared,
       commits,
       vsDefault,
       jobs: jobs.list(),
@@ -357,6 +361,22 @@ export async function openProject(repoArg, opts = {}) {
     timers.push(setTimeout(tick, 5000));
     timers.push(setInterval(tick, prCheckSeconds * 1000));
   }
+
+  // Send the main line's new changes to its shared copy (GitHub). Never overwrites anything there.
+  let sendingMain = null;
+  router.post('/send-main', wrap(async (_req, res) => {
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    if (jobs.isRunning(defaultBranch)) throw new Error(`Claude is still working on '${defaultBranch}'. Wait for it to finish first.`);
+    if (sendingMain) throw new Error(`${defaultBranch} is being sent already`);
+    sendingMain = sendBranch(repo, defaultBranch);
+    try {
+      const result = await sendingMain;
+      res.json({ branch: defaultBranch, ...result });
+    } finally {
+      sendingMain = null;
+      broadcast({ type: 'graph' });
+    }
+  }));
 
   // Get the latest branches from the remote the project was opened from.
   router.post('/sync', wrap(async (_req, res) => {

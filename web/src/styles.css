@@ -16,6 +16,7 @@
   --c-danger-bg: rgba(248, 113, 113, 0.12);
   --c-warning: #fbbf24;
   --c-run-from: #c4b5fd;
+  --c-send-main: #67e8f9;
   --c-pr-open: #c4b5fd;
   --c-pr-merged: #4ade80;
   --c-pr-closed: #f87171;
@@ -274,6 +275,7 @@ button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-c
 }
 .fit { padding: 4px 12px; font-size: 13px; margin-left: auto; }
 button.update { border-color: var(--c-update); color: var(--c-update); }
+button.send-main { border-color: var(--c-send-main); color: var(--c-send-main); }
 button.run-from { border-color: var(--c-run-from); color: var(--c-run-from); }
 .run-from-here { color: var(--c-run-from); font-size: 13px; margin: 6px 0 0; }
 
