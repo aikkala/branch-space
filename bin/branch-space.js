@@ -85,7 +85,10 @@ function selfUpdate() {
   if (!fs.existsSync(path.join(appDir, '.git'))) fail(`This copy of Branch Space (${appDir}) wasn't installed from git, so it can't update itself.`);
   const branch = git(['symbolic-ref', '-q', '--short', 'HEAD']).stdout.trim();
   if (!branch) fail(`${appDir} isn't on a branch, so there is nothing to update to. (Is this a self-host copy? Use the Update app button there.)`);
-  if (git(['status', '--porcelain', '--untracked-files=no']).stdout.trim()) fail(`${appDir} has changes of its own; not updating over them.`);
+  // npm may rewrite package-lock.json when installing; that's not a change of the person's own.
+  const changed = git(['status', '--porcelain', '--untracked-files=no']).stdout.split('\n').filter(Boolean);
+  if (changed.some((l) => !l.endsWith(' package-lock.json'))) fail(`${appDir} has changes of its own; not updating over them.`);
+  if (changed.length) git(['checkout', '--', 'package-lock.json']);
   console.log(`Updating Branch Space in ${appDir} (${branch})…`);
   for (const [cmd, args] of [['git', ['pull', '--ff-only']], ['bash', [path.join('scripts', 'install.sh')]]]) {
     const res = spawnSync(cmd, args, { cwd: appDir, stdio: 'inherit' });
