@@ -1,0 +1,276 @@
+import { EventEmitter } from 'node:events';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { git } from './git.js';
+import { scrubCredentials } from './remote.js';
+
+/**
+ * Proposing a branch's changes as a GitHub pull request ("PR"), and following the PR until it is accepted.
+ *
+ * Creating a PR pushes the branch to the shared copy on GitHub (`origin`) and opens the PR with the GitHub CLI
+ * (`gh`). If pushing to `origin` is not allowed (someone without write access), the branch goes to the user's own
+ * fork of the project instead (made with `gh repo fork` if needed), and the PR is opened from there.
+ *
+ * Records are kept in DATA_DIR/prs.json: { [branch]: { url, number, title, base, state, remote, headSha, runApp,
+ * createdAt, checkedAt } } where state is 'open' | 'merged' | 'closed'.
+ */
+
+/** Run a command and resolve with { code, stdout, stderr }; `code` is 'ENOENT' when the command is not installed. */
+export function runCommand(cmd, args, { cwd } = {}) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
+      const code = err ? (err.code === 'ENOENT' ? 'ENOENT' : typeof err.code === 'number' ? err.code : 1) : 0;
+      resolve({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? err?.message ?? '') });
+    });
+  });
+}
+
+/** "owner/name" of a GitHub repository from its remote URL, or null when it isn't on GitHub. */
+export function githubRepoFromUrl(url) {
+  const m = String(url ?? '').trim().match(/github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i);
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+/** The first https://github.com/.../pull/N address in a piece of text. */
+export function findPrUrl(text) {
+  return String(text ?? '').match(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/)?.[0] ?? null;
+}
+
+const looksLikeNoPermission = (text) => /permission|denied|403|not allowed|forbidden|protected branch/i.test(text);
+
+export class PullRequests extends EventEmitter {
+  /** `run(cmd, args, { cwd })` runs `gh` (replaceable in tests). */
+  constructor(repo, dataDir, { run = runCommand, gh = process.env.GH_BIN || 'gh' } = {}) {
+    super();
+    this.repo = repo;
+    this.file = path.join(dataDir, 'prs.json');
+    this.runCmd = run;
+    this.ghBin = gh;
+    this.busy = new Set(); // branches being sent right now
+    this.prs = {};
+    try {
+      this.prs = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    } catch {
+      /* none yet */
+    }
+  }
+
+  list() {
+    return this.prs;
+  }
+
+  get(branch) {
+    return this.prs[branch] ?? null;
+  }
+
+  save() {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, JSON.stringify(this.prs, null, 2));
+  }
+
+  set(branch, pr) {
+    this.prs[branch] = pr;
+    this.save();
+    this.emit('pr', { branch, ...pr });
+  }
+
+  forget(branch) {
+    const pr = this.prs[branch];
+    if (pr) {
+      delete this.prs[branch];
+      this.save();
+    }
+    return pr ? { branch, ...pr } : null;
+  }
+
+  restore(saved) {
+    if (!saved) return;
+    const { branch, ...pr } = saved;
+    this.set(branch, pr);
+  }
+
+  async gh(args) {
+    const r = await this.runCmd(this.ghBin, args, { cwd: this.repo.path });
+    if (r.code === 'ENOENT') {
+      throw new Error('Sending changes to GitHub needs the GitHub command-line tool. Install it from https://cli.github.com and sign in by running "gh auth login" in a terminal.');
+    }
+    if (r.code !== 0) {
+      const msg = scrubCredentials((r.stderr || r.stdout).trim());
+      const e = new Error(/auth login|not logged in|authenticat/i.test(msg) ? `GitHub doesn't know who you are yet. Run "gh auth login" in a terminal, then try again. (${msg})` : msg);
+      e.output = `${r.stdout}\n${r.stderr}`;
+      throw e;
+    }
+    return r.stdout.trim();
+  }
+
+  async remoteUrl(name) {
+    // The address as configured (`git remote get-url` would apply url.*.insteadOf rewrites).
+    const { code, stdout } = await this.repo.run(['config', '--get', `remote.${name}.url`], { allowFail: true });
+    return code === 0 ? stdout.trim() : null;
+  }
+
+  /** Push `branch` to `remote`. Resolves to null, or to the error text when the push was refused. */
+  async push(remote, branch) {
+    const r = await this.repo.run(['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${branch}`], { allowFail: true });
+    return r.code === 0 ? null : scrubCredentials(r.stderr.trim() || 'the push failed');
+  }
+
+  /** Push to the user's own fork on GitHub (made if needed). Resolves to { remote, owner }. */
+  async pushToFork(upstream, branch) {
+    const owner = await this.gh(['api', 'user', '--jq', '.login']);
+    if (!owner) throw new Error("Couldn't find out your GitHub user name");
+    await this.gh(['repo', 'fork', upstream, '--clone=false']); // fine if it exists already
+    const forkUrl = await this.gh(['repo', 'view', `${owner}/${upstream.split('/')[1]}`, '--json', 'url', '--jq', '.url']);
+    const remote = 'fork';
+    const existing = await this.remoteUrl(remote);
+    if (!existing) await this.repo.run(['remote', 'add', remote, `${forkUrl}.git`]);
+    else if (githubRepoFromUrl(existing)?.toLowerCase() !== githubRepoFromUrl(forkUrl)?.toLowerCase()) {
+      throw new Error(`This project already has a remote called "fork" that points somewhere else (${scrubCredentials(existing)})`);
+    }
+    const refused = await this.push(remote, branch);
+    if (refused) throw new Error(`Couldn't send the branch to your copy on GitHub: ${refused}`);
+    return { remote, owner };
+  }
+
+  /**
+   * Send `branch` to GitHub and open a PR into `base`. Resolves to the stored record (with `branch`).
+   * If the branch already has an open PR, its newest commits are sent instead (see `sendUpdate`).
+   */
+  async create({ branch, base, title, body, runApp = false }) {
+    if (!(await this.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    if (branch === base) throw new Error(`'${branch}' is the main line itself; make a branch with your change first`);
+    if (!title?.trim()) throw new Error('Give the proposal a title');
+    const existing = this.prs[branch];
+    if (existing?.state === 'open') return this.sendUpdate(branch);
+    if (this.busy.has(branch)) throw new Error(`'${branch}' is being sent already`);
+    this.busy.add(branch);
+    try {
+      const originUrl = await this.remoteUrl('origin');
+      const upstream = githubRepoFromUrl(originUrl);
+      if (!upstream) {
+        throw new Error(
+          originUrl
+            ? "This project's shared copy is not on GitHub, so a PR can't be made from here"
+            : 'This project has no shared copy on GitHub (no "origin" remote), so there is nowhere to send a PR',
+        );
+      }
+      const headSha = await this.repo.resolve(`refs/heads/${branch}`);
+
+      let remote = 'origin';
+      let head = branch;
+      const refused = await this.push('origin', branch);
+      if (refused) {
+        if (!looksLikeNoPermission(refused)) throw new Error(`Couldn't send the branch to GitHub: ${refused}`);
+        const fork = await this.pushToFork(upstream, branch);
+        remote = fork.remote;
+        head = `${fork.owner}:${branch}`;
+      }
+
+      let url;
+      try {
+        const out = await this.gh(['pr', 'create', '--repo', upstream, '--base', base, '--head', head, '--title', title.trim(), '--body', body ?? '']);
+        url = findPrUrl(out);
+      } catch (err) {
+        // "a pull request for branch ... already exists: <url>": use that one.
+        url = /already exists/i.test(err.output ?? err.message) ? findPrUrl(err.output ?? err.message) : null;
+        if (!url) throw err;
+      }
+      if (!url) throw new Error('GitHub did not say where the new PR is');
+
+      const pr = {
+        url,
+        number: Number(url.split('/').pop()),
+        title: title.trim(),
+        base,
+        state: 'open',
+        remote,
+        headSha,
+        runApp: !!runApp,
+        createdAt: Date.now(),
+        checkedAt: Date.now(),
+      };
+      this.set(branch, pr);
+      return { branch, ...pr };
+    } finally {
+      this.busy.delete(branch);
+    }
+  }
+
+  /** Send commits made on `branch` since its PR was created (or last updated) to the PR. */
+  async sendUpdate(branch) {
+    const pr = this.prs[branch];
+    if (!pr) throw new Error(`'${branch}' has no PR yet`);
+    if (pr.state !== 'open') throw new Error(`The PR for '${branch}' is ${pr.state} and can't take new changes`);
+    const headSha = await this.repo.resolve(`refs/heads/${branch}`);
+    if (headSha === pr.headSha) return { branch, ...pr };
+    const refused = await this.push(pr.remote, branch);
+    if (refused) throw new Error(`Couldn't send the newest changes to the PR: ${refused}`);
+    this.set(branch, { ...pr, headSha });
+    return { branch, ...this.prs[branch] };
+  }
+
+  /** Mark whether the app should run from `branch` until its PR is accepted. */
+  setRunApp(branch, runApp) {
+    const pr = this.prs[branch];
+    if (pr && pr.runApp !== !!runApp) this.set(branch, { ...pr, runApp: !!runApp });
+  }
+
+  /**
+   * Ask GitHub how each open PR is doing. Emits 'merged' ({ branch, ...pr }) for every PR that has been accepted
+   * since the last check. Resolves to the list of PRs whose state changed.
+   */
+  async refresh() {
+    const changed = [];
+    for (const [branch, pr] of Object.entries(this.prs)) {
+      if (pr.state !== 'open') continue;
+      let info;
+      try {
+        info = JSON.parse(await this.gh(['pr', 'view', pr.url, '--json', 'state']));
+      } catch (err) {
+        if (this.prs[branch]) this.prs[branch] = { ...this.prs[branch], checkError: err.message, checkedAt: Date.now() };
+        continue;
+      }
+      if (!this.prs[branch]) continue; // removed meanwhile
+      const state = String(info.state ?? '').toLowerCase();
+      const next = { ...this.prs[branch], checkedAt: Date.now() };
+      delete next.checkError;
+      if (state === 'merged' || state === 'closed') next.state = state;
+      this.prs[branch] = next;
+      if (next.state !== pr.state) {
+        changed.push({ branch, ...next });
+        this.emit('pr', { branch, ...next });
+        if (next.state === 'merged') this.emit('merged', { branch, ...next });
+      }
+    }
+    this.save();
+    return changed;
+  }
+}
+
+/**
+ * Bring local `branch` up to date with `remote`'s copy when it is only behind (e.g. main after a PR was merged on
+ * GitHub). Never loses anything: a branch with its own commits, or checked out with unsaved changes, is left alone.
+ * Resolves to true when the branch moved.
+ */
+export async function fastForwardFromRemote(repoPath, branch, remote = 'origin') {
+  const run = (args, opts = {}) => git(args, { cwd: repoPath, allowFail: true, ...opts });
+  if ((await run(['fetch', '--quiet', remote, `refs/heads/${branch}:refs/remotes/${remote}/${branch}`])).code !== 0) return false;
+  const localSha = (await run(['rev-parse', '--verify', '-q', `refs/heads/${branch}`])).stdout.trim();
+  const remoteSha = (await run(['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${branch}`])).stdout.trim();
+  if (!localSha || !remoteSha || localSha === remoteSha) return false;
+  if ((await run(['merge-base', '--is-ancestor', localSha, remoteSha])).code !== 0) return false;
+  const { stdout } = await run(['worktree', 'list', '--porcelain']);
+  let cur = null;
+  let worktree = null;
+  for (const line of stdout.split('\n')) {
+    if (line.startsWith('worktree ')) cur = line.slice(9);
+    else if (line === `branch refs/heads/${branch}`) worktree = cur;
+  }
+  if (worktree) {
+    const dirty = (await git(['status', '--porcelain', '--untracked-files=no'], { cwd: worktree, allowFail: true })).stdout;
+    if (dirty.trim()) return false;
+    return (await git(['merge', '--ff-only', '--quiet', remoteSha], { cwd: worktree, allowFail: true })).code === 0;
+  }
+  return (await run(['update-ref', `refs/heads/${branch}`, remoteSha, localSha])).code === 0;
+}
