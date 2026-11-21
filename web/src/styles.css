@@ -11,6 +11,7 @@
   --c-merged: #56607e;
   --c-running: #a3a8b8;
   --c-source: #fbbf24;
+  --c-update: #fbbf24;
   --c-anon: #2e3550;
   --c-idea-feature: #8fb4ff;
   --c-idea-fix: #f87171;
@@ -185,3 +186,4 @@ button.wide { width: 100%; margin-top: 4px; }
   .legend { display: none; }
 }
 .fit { padding: 4px 12px; font-size: 13px; margin-left: auto; }
+button.update { border-color: var(--c-update); color: var(--c-update); }

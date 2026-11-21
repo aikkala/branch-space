@@ -178,6 +178,43 @@ export default function App() {
     }
   };
 
+  // ---- updating the app itself ------------------------------------------
+  const update = state?.update;
+  // After a restart the server runs a newer version: load its new page too.
+  const runningVersion = useRef(null);
+  useEffect(() => {
+    if (!update?.running) return;
+    if (runningVersion.current && runningVersion.current !== update.running) location.reload();
+    runningVersion.current = update.running;
+  }, [update?.running]);
+
+  const busyCount = state
+    ? Object.values(state.jobs).filter((j) => j.status === 'running').length +
+      Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length
+    : 0;
+
+  const startUpdate = async () => {
+    try {
+      const res = await api('/api/update', {});
+      if (!res.update.restarting) {
+        toast(`The app will restart with the latest version as soon as Claude has finished (${plural(busyCount, 'job', 'jobs')} still running).`, 'warn');
+      }
+      refresh();
+    } catch (err) {
+      toast(`Couldn't update the app: ${err.message}`, 'error');
+    }
+  };
+
+  const cancelUpdate = async () => {
+    try {
+      await api('/api/update/cancel', {});
+      toast('Update cancelled');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   const createBranch = async ({ from, name, prompt }) => {
     const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea });
     setNewBranch(null);
@@ -228,6 +265,22 @@ export default function App() {
             {syncing ? 'Getting latest…' : 'Get latest'}
           </button>
         )}
+        {update?.restarting ? (
+          <button className="fit update" disabled>Restarting with the latest version…</button>
+        ) : update?.pending ? (
+          <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
+            Updating when Claude is done ({busyCount} running) · Cancel
+          </button>
+        ) : update?.available ? (
+          <button
+            className="fit update"
+            onClick={startUpdate}
+            title={`A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+              'Restarts the app; if Claude is working, it waits until Claude has finished.'}
+          >
+            Update app
+          </button>
+        ) : null}
         <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} />
       </header>
