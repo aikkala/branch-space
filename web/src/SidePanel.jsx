@@ -17,7 +17,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr }) {
+export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, onSendMain, sendingMain }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -63,6 +63,10 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
             </>
           )}
         </section>
+      )}
+
+      {isDefault && state.defaultVsShared && (
+        <SharedCopy branch={branch} cmp={state.defaultVsShared} sending={sendingMain} onSend={onSendMain} />
       )}
 
       {!isDefault && (
@@ -247,6 +251,37 @@ function RunFrom({ branch, update, running, onRunFrom }) {
     >
       Run the app from this branch
     </button>
+  );
+}
+
+// How the main line compares with its shared copy (GitHub), with a button to send it there.
+function SharedCopy({ branch, cmp, sending, onSend }) {
+  const where = cmp.label;
+  const remoteName = `${cmp.remote}/${branch}`;
+  const canSend = cmp.missing || cmp.ahead > 0;
+  return (
+    <section className="shared-copy">
+      <h3>On {where}</h3>
+      {cmp.missing && <p>{where} doesn't have a copy of <b>{branch}</b> yet (or it hasn't been downloaded here).</p>}
+      {!cmp.missing && !cmp.ahead && !cmp.behind && <p className="muted">Same as on {where}. Nothing to send.</p>}
+      {cmp.ahead > 0 && (
+        <p>
+          Has {plural(cmp.ahead, 'change', 'changes')} that {where} doesn't have yet. Send them so {where}'s copy matches
+          this one. Nothing there is overwritten.
+        </p>
+      )}
+      {cmp.behind > 0 && (
+        <p>
+          {where} has {plural(cmp.behind, 'change', 'changes')} that aren't here. Bring them in first: drag the end-dot of{' '}
+          <b>{remoteName}</b> onto <b>{branch}</b>.
+        </p>
+      )}
+      {canSend && (
+        <button className="primary wide" onClick={onSend} disabled={sending}>
+          {sending ? `Sending to ${where}…` : `⇪ Send ${branch} to ${where}`}
+        </button>
+      )}
+    </section>
   );
 }
 

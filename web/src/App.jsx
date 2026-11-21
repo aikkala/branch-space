@@ -197,6 +197,27 @@ export default function App() {
     }
   };
 
+  // ---- sending main itself to GitHub -------------------------------------
+  const [sendingMain, setSendingMain] = useState(false);
+  const sendMain = async () => {
+    setSendingMain(true);
+    try {
+      const res = await api('/api/send-main', {});
+      toast(
+        res.sent === 0
+          ? `${res.branch} is already the same on ${res.label}`
+          : `Sent ${res.sent ? plural(res.sent, 'change', 'changes') + ' on ' : ''}${res.branch} to ${res.label}`,
+        'ok',
+      );
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+      refresh();
+    } finally {
+      setSendingMain(false);
+    }
+  };
+
   // ---- updating the app itself ------------------------------------------
   const update = state?.update;
   // After a restart the server runs a newer version: load its new page too.
@@ -431,6 +452,16 @@ export default function App() {
             {syncing ? 'Getting latest…' : 'Get latest'}
           </button>
         )}
+        {state.defaultVsShared?.ahead > 0 && (
+          <button
+            className="fit send-main"
+            onClick={sendMain}
+            disabled={sendingMain}
+            title={sendMainTitle(state.defaultBranch, state.defaultVsShared)}
+          >
+            {sendingMain ? `Sending ${state.defaultBranch}…` : `Send ${state.defaultBranch} to ${state.defaultVsShared.label} (${state.defaultVsShared.ahead} new)`}
+          </button>
+        )}
         {update?.canSwitch && update.branch !== state.defaultBranch && !update.pending && (
           <button
             className="fit run-from"
@@ -594,6 +625,8 @@ export default function App() {
         onUpdatePr={updatePr}
         onCheckPrs={checkPrs}
         onFollowPr={followPr}
+        onSendMain={sendMain}
+        sendingMain={sendingMain}
       />
 
       <ChatPanel
@@ -726,6 +759,14 @@ function describeSync({ created, updated, kept, skipped }) {
   if (kept.length) parts.push(`${plural(kept.length, 'branch', 'branches')} kept as they are here (they have changes of their own)`);
   if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with unsaved changes)`);
   return parts.length ? `From the remote: ${parts.join(', ')}` : 'Already up to date';
+}
+
+function sendMainTitle(branch, cmp) {
+  const where = cmp.label;
+  let text = `${branch} here has ${plural(cmp.ahead, 'change', 'changes')} that ${where} doesn't have yet (for example from merges made here). ` +
+    `Click to send them to ${where}. Nothing there is overwritten.`;
+  if (cmp.behind > 0) text += ` Note: ${where} also has ${plural(cmp.behind, 'change', 'changes')} that aren't here; bring those in first by dragging ${cmp.remote}/${branch} onto ${branch}.`;
+  return text;
 }
 
 function syncTitle(remote) {
