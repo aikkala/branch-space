@@ -41,6 +41,17 @@
   --c-plan-bg: rgba(196, 181, 253, 0.08);
   --c-task-bg: rgba(255, 255, 255, 0.04);
   --c-task-waiting: #8fb4ff;
+  --c-gh-ready: #4ade80;
+  --c-gh-review: #8fb4ff;
+  --c-gh-changes: #fbbf24;
+  --c-gh-failing: #f87171;
+  --c-gh-conflict: #e879f9;
+  --c-gh-draft: #6b7393;
+  --c-gh-unassigned: #fbbf24;
+  --c-gh-assigned: #8fb4ff;
+  --c-gh-track: rgba(255, 255, 255, 0.06);
+  --c-gh-label-bg: rgba(255, 255, 255, 0.07);
+  --c-gh-accent: #67e8f9;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -433,3 +444,48 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .from-commit .wide { margin-top: 6px; }
 .files.neutral { color: var(--muted); }
 .pr-clash { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-conflict); background: var(--c-conflict-bg); }
+
+/* ---- waiting on GitHub: open PRs and issues ------------------------------ */
+button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-gh-accent); }
+.modal.gh-panel { position: relative; width: min(1040px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.gh-panel .close { position: absolute; top: 12px; right: 14px; background: none; border: 0; color: var(--muted); font-size: 22px; }
+.gh-panel a { color: var(--c-link); }
+.gh-sub { margin: 4px 0 2px; }
+.gh-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px; min-height: 0; overflow-y: auto; }
+.gh-col h3 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.gh-count { color: var(--muted); font-weight: 500; }
+.gh-summary { margin-bottom: 10px; }
+.gh-bar { display: flex; gap: 2px; height: 12px; }
+.gh-seg { min-width: 6px; border-radius: 4px; }
+.gh-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.gh-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.gh-legend b { color: var(--text); }
+.gh-legend i, .gh-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.gh-list h4 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 0 6px; display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.gh-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gh-item { background: var(--c-task-bg); border-radius: 10px; padding: 8px 10px; }
+.gh-item-top { display: flex; gap: 8px; align-items: baseline; }
+.gh-item-top .gh-dot { transform: translateY(-1px); }
+.gh-panel a.gh-title { color: var(--text); text-decoration: none; font-size: 13.5px; line-height: 1.35; }
+.gh-panel a.gh-title:hover { text-decoration: underline; }
+.gh-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 0 17px; font-size: 12px; color: var(--muted); }
+.gh-meta code { font-size: 11.5px; }
+.gh-label { background: var(--c-gh-label-bg); border-radius: 999px; padding: 0 8px; }
+.gh-checks.failing { color: var(--c-gh-failing); }
+.gh-checks.passing { color: var(--c-gh-ready); }
+.gh-age { display: flex; align-items: center; gap: 8px; margin: 6px 0 0 17px; font-size: 11.5px; color: var(--muted); }
+.gh-age-track { flex: 1; height: 4px; border-radius: 4px; background: var(--c-gh-track); overflow: hidden; }
+.gh-age-fill { display: block; height: 100%; border-radius: 4px; }
+.gh-age-text { flex: none; min-width: 92px; }
+.gh-age .link { flex: none; font-size: 11.5px; }
+.stage-pr-ready { background: var(--c-gh-ready); }
+.stage-pr-review { background: var(--c-gh-review); }
+.stage-pr-changes { background: var(--c-gh-changes); }
+.stage-pr-failing { background: var(--c-gh-failing); }
+.stage-pr-conflict { background: var(--c-gh-conflict); }
+.stage-pr-draft { background: var(--c-gh-draft); }
+.stage-issue-unassigned { background: var(--c-gh-unassigned); }
+.stage-issue-assigned { background: var(--c-gh-assigned); }
+@media (max-width: 760px) {
+  .gh-cols { grid-template-columns: 1fr; }
+}

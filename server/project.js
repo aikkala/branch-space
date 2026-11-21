@@ -8,6 +8,7 @@ import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
 import { Tasks } from './tasks.js';
 import { PullRequests, prConflicts, fastForwardFromRemote } from './prs.js';
+import { GithubOverview } from './github.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
@@ -66,6 +67,7 @@ export async function openProject(repoArg, opts = {}) {
   const suggestions = new Suggestions(repo, dataDir);
   const chat = new Chat(repo, dataDir);
   const prs = new PullRequests(repo, dataDir);
+  const githubOverview = new GithubOverview(repo);
   const tasks = new Tasks(repo, dataDir);
   tasks.reconcile(jobs.list());
   const timers = [];
@@ -456,6 +458,11 @@ export async function openProject(repoArg, opts = {}) {
     const job = await jobs.catchUp({ branch, mergeSource: hasRemoteBase ? `origin/${pr.base}` : pr.base });
     broadcast({ type: 'graph' });
     res.json({ job });
+  }));
+
+  // Everything open on GitHub (all PRs and issues, not only the ones made here). `?fresh=1` asks GitHub again now.
+  router.get('/github', wrap(async (req, res) => {
+    res.json(await githubOverview.view({ fresh: req.query.fresh === '1' }));
   }));
 
   // Ask GitHub now whether any PR has been accepted.

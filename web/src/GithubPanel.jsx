@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api.js';
+
+/** What each PR is waiting for, in the order they are shown (closest to being accepted first). */
+export const PR_STAGES = [
+  { key: 'ready', label: 'Approved, ready to accept', short: 'Ready' },
+  { key: 'review', label: 'Waiting for someone to review it', short: 'Waiting for review' },
+  { key: 'changes', label: 'A reviewer asked for changes', short: 'Changes asked for' },
+  { key: 'failing', label: "GitHub's automatic checks failed", short: 'Checks failed' },
+  { key: 'conflict', label: 'Clashes with the branch it should go into', short: 'Clashes' },
+  { key: 'draft', label: 'Still being written (draft)', short: 'Draft' },
+];
+export const ISSUE_STAGES = [
+  { key: 'unassigned', label: 'Nobody is working on it yet', short: 'Nobody on it' },
+  { key: 'assigned', label: 'Someone is working on it', short: 'Someone on it' },
+];
+
+const CHECKS_TEXT = { passing: 'checks passed', pending: 'checks running', failing: 'checks failed' };
+const DAY = 24 * 60 * 60 * 1000;
+
+/** "today", "3 days", "5 weeks", "4 months"… */
+export function ageText(ms) {
+  const days = Math.floor(ms / DAY);
+  if (days < 1) return 'today';
+  if (days < 14) return `${days} day${days === 1 ? '' : 's'}`;
+  if (days < 60) return `${Math.floor(days / 7)} weeks`;
+  if (days < 730) return `${Math.floor(days / 30)} months`;
+  return `${Math.floor(days / 365)} years`;
+}
+
+const sinceText = (at, now) => {
+  const s = Math.round((now - at) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  return `${Math.round(s / 3600)} h ago`;
+};
+
+/**
+ * What is open on GitHub for this project, kept fresh every two minutes while `enabled`.
+ * Resolves to { data, loading, refresh }; data is the server's { github, prs, issues, fetchedAt, error? }.
+ */
+export function useGithubOverview(enabled) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const load = useCallback((fresh) => {
+    setLoading(true);
+    return api(`/api/github${fresh ? '?fresh=1' : ''}`)
+      .then(setData)
+      .catch((err) => setData((d) => ({ ...(d ?? { prs: [], issues: [] }), error: err.message })))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    load(false);
+    const t = setInterval(() => load(false), 120_000);
+    return () => clearInterval(t);
+  }, [enabled, load]);
+  return { data, loading, refresh: () => load(true) };
+}
+
+/** One bar split into a segment per stage (width = how many), with a legend underneath that names every stage. */
+function StageBar({ items, stages, kind }) {
+  const counts = stages.map((s) => ({ ...s, n: items.filter((i) => i.stage === s.key).length })).filter((s) => s.n);
+  if (!items.length) return null;
+  return (
+    <div className="gh-summary">
+      <div className="gh-bar" role="img" aria-label={counts.map((s) => `${s.n} ${s.short}`).join(', ')}>
+        {counts.map((s) => (
+          <span key={s.key} className={`gh-seg stage-${kind}-${s.key}`} style={{ flexGrow: s.n }} title={`${s.n} · ${s.label}`} />
+        ))}
+      </div>
+      <div className="gh-legend">
+        {counts.map((s) => (
+          <span key={s.key} title={s.label}>
+            <i className={`stage-${kind}-${s.key}`} />
+            <b>{s.n}</b> {s.short}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A PR or an issue: title, who and how long, and a bar showing how long it has been waiting next to the others. */
+function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch }) {
+  const age = item.createdAt ? now - Date.parse(item.createdAt) : null;
+  const share = age != null && oldest > 0 ? Math.max(0.02, Math.min(1, age / oldest)) : 0;
+  return (
+    <li className="gh-item">
+      <div className="gh-item-top">
+        <i className={`gh-dot stage-${kind}-${item.stage}`} title={stage?.label} />
+        <a href={item.url} target="_blank" rel="noreferrer" className="gh-title" title="Open it on GitHub">
+          <span className="muted">#{item.number}</span> {item.title}
+        </a>
+      </div>
+      <div className="gh-meta">
+        {item.author && <span>by {item.author}</span>}
+        {kind === 'pr' && item.branch && (
+          <span>
+            {item.fromFork ? 'from a copy of the project' : <>branch <code>{item.branch}</code></>}
+            {item.base && <> → {item.base}</>}
+          </span>
+        )}
+        {kind === 'pr' && item.checks && <span className={`gh-checks ${item.checks}`}>{CHECKS_TEXT[item.checks]}</span>}
+        {kind === 'issue' && item.assignees?.length > 0 && <span>{item.assignees.join(', ')} on it</span>}
+        {item.comments > 0 && <span>{item.comments} comment{item.comments === 1 ? '' : 's'}</span>}
+        {item.labels.map((l) => <span key={l.name} className="gh-label">{l.name}</span>)}
+      </div>
+      {age != null && (
+        <div className="gh-age" title={`Opened ${new Date(item.createdAt).toLocaleDateString()}`}>
+          <span className="gh-age-track"><span className={`gh-age-fill stage-${kind}-${item.stage}`} style={{ width: `${share * 100}%` }} /></span>
+          <span className="gh-age-text">waiting {ageText(age)}</span>
+          {branchHere && <button className="link" onClick={() => onShowBranch(branchHere)} title="Show this branch in the picture">Show branch</button>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty }) {
+  return (
+    <section className="gh-col">
+      <h3>{title} <span className="gh-count">{items.length}</span></h3>
+      <StageBar items={items} stages={stages} kind={kind} />
+      {items.length === 0 && <p className="muted small">{empty}</p>}
+      <div className="gh-list">
+        {stages.map((s) => {
+          const group = items.filter((i) => i.stage === s.key);
+          if (!group.length) return null;
+          return (
+            <div key={s.key}>
+              <h4><i className={`gh-dot stage-${kind}-${s.key}`} />{s.label}</h4>
+              <ul>
+                {group.map((item) => (
+                  <Item key={item.number} item={item} kind={kind} stage={s} now={now} oldest={oldest}
+                        branchHere={kind === 'pr' ? findBranch(item.branch) : null} onShowBranch={onShowBranch} />
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Everything waiting on GitHub: open PRs (grouped by what each is waiting for) and open issues, each with a bar
+ * showing how long it has been open compared with the others. Read-only.
+ * `findBranch(name)` gives the graph's name for a PR's branch (or null); `onShowBranch(name)` selects it.
+ */
+export function GithubPanel({ overview, onClose, findBranch, onShowBranch }) {
+  const { data, loading, refresh } = overview;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const prs = data?.prs ?? [];
+  const issues = data?.issues ?? [];
+  // One time scale for both lists, so bars can be compared across them.
+  const oldest = Math.max(0, ...[...prs, ...issues].map((i) => (i.createdAt ? now - Date.parse(i.createdAt) : 0)));
+
+  return (
+    <div className="backdrop" onClick={onClose}>
+      <div className="modal gh-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="PRs and issues on GitHub">
+        <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
+        <h2>Waiting on GitHub</h2>
+        <p className="muted small gh-sub">
+          {data?.github ? (
+            <>
+              Open proposals (PRs) and issues for{' '}
+              <a href={`https://github.com/${data.github}`} target="_blank" rel="noreferrer">{data.github}</a>
+              {data.fetchedAt && <> · checked {sinceText(data.fetchedAt, now)}</>}
+              {' · '}
+              <button className="link" onClick={refresh} disabled={loading}>{loading ? 'Checking…' : 'Check now'}</button>
+            </>
+          ) : data ? (
+            "This project isn't on GitHub, so there are no PRs or issues to show."
+          ) : (
+            'Asking GitHub…'
+          )}
+        </p>
+        {data?.error && <p className="error small">Couldn't ask GitHub: {data.error}</p>}
+        {data?.github && (
+          <>
+            <p className="muted small">
+              The bar under each one shows how long it has been open, compared with the oldest one here.
+            </p>
+            <div className="gh-cols">
+              <Column title="PRs" items={prs} stages={PR_STAGES} kind="pr" now={now} oldest={oldest}
+                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open PRs." />
+              <Column title="Issues" items={issues} stages={ISSUE_STAGES} kind="issue" now={now} oldest={oldest}
+                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open issues." />
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

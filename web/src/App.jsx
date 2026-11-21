@@ -6,6 +6,7 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
+import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 
 const STATUS_COLOR = {
@@ -42,6 +43,8 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
+  const githubOverview = useGithubOverview(!!state?.repo.github);
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
@@ -655,6 +658,17 @@ export default function App() {
             Update app
           </button>
         ) : null}
+        {state.repo.github && (
+          <button
+            className={`fit github-toggle${githubOpen ? ' active' : ''}`}
+            onClick={() => setGithubOpen((o) => !o)}
+            title="See the PRs and issues waiting on GitHub"
+          >
+            {githubOverview.data && !githubOverview.data.error
+              ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
+              : 'PRs & issues'}
+          </button>
+        )}
         <button
           className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
           onClick={() => setChatOpen((o) => !o)}
@@ -805,6 +819,23 @@ export default function App() {
         onSendMain={sendMain}
         sendingMain={sendingMain}
       />
+
+      {githubOpen && (
+        <GithubPanel
+          overview={githubOverview}
+          onClose={() => setGithubOpen(false)}
+          findBranch={(name) => {
+            if (!name) return null;
+            if (state.branches.some((b) => b.name === name)) return name;
+            const remoteName = `origin/${name}`;
+            return remoteNames.has(remoteName) ? remoteName : null;
+          }}
+          onShowBranch={(name) => {
+            setGithubOpen(false);
+            setSelected(name);
+          }}
+        />
+      )}
 
       <ChatPanel
         open={chatOpen}

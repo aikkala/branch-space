@@ -25,6 +25,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   restarts on that branch, and once the PR is accepted it brings the default branch up to date from GitHub and
   switches back to it by itself. This needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in with
   `gh auth login`, and a GitHub `origin`.
+- **PRs & issues** (top bar, for projects on GitHub): shows how many PRs and issues are open on GitHub, all of
+  them, not only the ones made here. Click it for **Waiting on GitHub**: PRs grouped by what each one is waiting for
+  (approved and ready, waiting for review, changes asked for, checks failed, clashes, still a draft) and issues
+  grouped by whether someone is working on them. A coloured bar on top of each list shows the mix at a glance, and
+  a thin bar under each item shows how long it has been open compared with the oldest one. Click a title to open it
+  on GitHub, or **Show branch** to find a PR's branch in the picture. Nothing is changed on GitHub; the list is
+  checked every two minutes (or press **Check now**). Needs the GitHub CLI (`gh`), signed in.
 - **Projects on GitHub merge there.** When the project's `origin` is on GitHub, the side panel puts **Create a PR…**
   first, and dropping a branch onto the default branch asks before merging here: *Create a PR instead?* (or, if the
   branch already has a PR, points to it). Merging the same branch both here and on GitHub leaves the default branch
