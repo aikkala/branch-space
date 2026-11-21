@@ -32,6 +32,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   a thin bar under each item shows how long it has been open compared with the oldest one. Click a title to open it
   on GitHub, or **Show branch** to find a PR's branch in the picture. Nothing is changed on GitHub; the list is
   checked every two minutes (or press **Check now**). Needs the GitHub CLI (`gh`), signed in.
+  Press **Make a task** under an issue to put it on the task list: the issue's text and latest comments become the
+  task's description (you can edit it before adding), and the issue then shows its task's progress.
 - **Projects on GitHub merge there.** When the project's `origin` is on GitHub, the side panel puts **Create a PR…**
   first, and dropping a branch onto the default branch asks before merging here: *Create a PR instead?* (or, if the
   branch already has a PR, points to it). Merging the same branch both here and on GitHub leaves the default branch

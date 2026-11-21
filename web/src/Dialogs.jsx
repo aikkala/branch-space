@@ -325,8 +325,11 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
   );
 }
 
-/** Put a new task on the task list. `branches`: names it can start from. */
-export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', onCancel, onSubmit }) {
+/**
+ * Put a new task on the task list. `branches`: names it can start from.
+ * `issue`: { number, url, title } when the task is made from a GitHub issue (its text is in `initialPrompt`).
+ */
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, onCancel, onSubmit }) {
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(initialBase && branches.includes(initialBase) ? initialBase : defaultBranch);
   const [busy, setBusy] = useState(false);
@@ -350,15 +353,26 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   return (
     <Modal onCancel={onCancel}>
       <form onSubmit={submit}>
-        <h2>New task</h2>
+        <h2>{issue ? 'New task from an issue' : 'New task'}</h2>
+        {issue && (
+          <p className="issue-source">
+            From issue{' '}
+            {issue.url
+              ? <a href={issue.url} target="_blank" rel="noreferrer">#{issue.number} {issue.title}</a>
+              : <>#{issue.number} {issue.title}</>}
+          </p>
+        )}
         <p className="muted">
-          It goes on the task list. When it is built, Claude makes a new branch for it and works there.
+          {issue
+            ? "The issue's text and comments are below, so Claude knows what is asked. Change or add to it if you like."
+            : 'It goes on the task list.'}{' '}
+          When it is built, Claude makes a new branch for it and works there.
         </p>
         <label>
           What should be done?
           <textarea
             ref={ref}
-            rows={6}
+            rows={issue ? 12 : 6}
             value={prompt}
             placeholder={EXAMPLES.join('\n')}
             onChange={(e) => setPrompt(e.target.value)}

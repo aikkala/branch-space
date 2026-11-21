@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GithubOverview, checksSummary, prStage, shapePr, shapeIssue } from './github.js';
+import { GithubOverview, checksSummary, prStage, shapePr, shapeIssue, issueTaskPrompt, issueTaskTitle } from './github.js';
 
 /** A stand-in Repo whose origin is `originUrl`. */
 const fakeRepo = (originUrl) => ({
@@ -106,4 +106,48 @@ test('explains plainly when GitHub cannot be asked, keeping what it showed befor
   const v = await overview.view({ fresh: true });
   assert.match(v.error, /doesn't know who you are/);
   assert.deepEqual(v.prs.map((p) => p.number), [1]);
+});
+
+test('turns an issue into a task description with its text and comments', () => {
+  const issue = {
+    number: 12, title: 'Login button does nothing', url: 'https://github.com/o/p/issues/12', author: { login: 'ann' },
+    labels: [{ name: 'bug' }], body: 'Clicking it on Safari shows nothing.',
+    comments: [{ author: { login: 'bob' }, body: 'Same on Firefox.' }, { author: { login: 'cy' }, body: '  ' }],
+  };
+  const prompt = issueTaskPrompt(issue, 'o/p');
+  assert.match(prompt, /^Resolve GitHub issue #12 in o\/p: Login button does nothing/);
+  assert.match(prompt, /https:\/\/github\.com\/o\/p\/issues\/12/);
+  assert.match(prompt, /Labels: bug/);
+  assert.match(prompt, /Clicking it on Safari shows nothing\./);
+  assert.match(prompt, /bob wrote:\nSame on Firefox\./);
+  assert.doesNotMatch(prompt, /cy wrote/); // empty comments are left out
+  assert.match(prompt, /mention "#12"/);
+  assert.equal(issueTaskTitle(issue), 'Issue #12: Login button does nothing');
+
+  const bare = issueTaskPrompt({ number: 3, title: 'Idea', body: '', comments: [] }, 'o/p');
+  assert.match(bare, /no description beyond its title/);
+  assert.doesNotMatch(bare, /Comments:/);
+
+  const long = issueTaskPrompt({ number: 4, title: 'Long', body: 'x'.repeat(10_000), comments: Array.from({ length: 15 }, (_, i) => ({ body: `c${i}` })) });
+  assert.match(long, /cut short/);
+  assert.match(long, /Latest 10 of 15 comments/);
+  assert.doesNotMatch(long, /\bc4\b/);
+  assert.match(long, /\bc14\b/);
+});
+
+test('reads one issue in full to make a task from it', async () => {
+  const calls = [];
+  const run = async (_cmd, args) => {
+    calls.push(args);
+    return { code: 0, stdout: JSON.stringify({ number: 9, title: 'Crash', url: 'https://github.com/o/p/issues/9', body: 'It crashes.', comments: [] }), stderr: '' };
+  };
+  const overview = new GithubOverview(fakeRepo('https://github.com/o/p.git'), { run });
+  const r = await overview.issueForTask('9');
+  assert.deepEqual(calls[0].slice(0, 5), ['issue', 'view', '9', '--repo', 'o/p']);
+  assert.equal(r.number, 9);
+  assert.equal(r.taskTitle, 'Issue #9: Crash');
+  assert.match(r.prompt, /It crashes\./);
+
+  await assert.rejects(overview.issueForTask('abc'), /not an issue number/);
+  await assert.rejects(new GithubOverview(fakeRepo(null), { run }).issueForTask(1), /isn't on GitHub/);
 });

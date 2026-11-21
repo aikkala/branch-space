@@ -103,6 +103,20 @@ test('adds, orders, removes and remembers tasks', () => {
   }
 });
 
+test('remembers which GitHub issue a task was made from', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.add({ prompt: 'Fix it', base: 'main', title: 'Issue #12: Broken', issue: { number: '12', url: 'https://github.com/o/p/issues/12' } });
+    assert.deepEqual(t.issue, { number: 12, url: 'https://github.com/o/p/issues/12' });
+    assert.equal(list.add({ prompt: 'Plain', base: 'main' }).issue, null);
+    assert.equal(list.add({ prompt: 'Odd', base: 'main', issue: { number: 'x' } }).issue, null);
+    assert.equal(new Tasks(null, dir).tasks[0].issue.number, 12);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('autopilot works through the list, builds on earlier branches and stops when done', async () => {
   const dir = tmp();
   try {

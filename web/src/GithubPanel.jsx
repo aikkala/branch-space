@@ -16,6 +16,16 @@ export const ISSUE_STAGES = [
 ];
 
 const CHECKS_TEXT = { passing: 'checks passed', pending: 'checks running', failing: 'checks failed' };
+const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on it', done: 'Task done', failed: "Task didn't finish" };
+
+/**
+ * The task made from issue `number`, if any: one still waiting or being built first, else the latest one.
+ * `tasks` is the task list's tasks.
+ */
+export function taskForIssue(tasks, number) {
+  const mine = (tasks ?? []).filter((t) => t.issue?.number === number);
+  return mine.find((t) => t.status === 'waiting' || t.status === 'building') ?? mine[mine.length - 1] ?? null;
+}
 const DAY = 24 * 60 * 60 * 1000;
 
 /** "today", "3 days", "5 weeks", "4 months"… */
@@ -82,7 +92,20 @@ function StageBar({ items, stages, kind }) {
 }
 
 /** A PR or an issue: title, who and how long, and a bar showing how long it has been waiting next to the others. */
-function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch }) {
+function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, onTaskFromIssue, onShowTask }) {
+  const [making, setMaking] = useState(false);
+  const [error, setError] = useState(null);
+  const makeTask = async () => {
+    setMaking(true);
+    setError(null);
+    try {
+      await onTaskFromIssue(item.number);
+    } catch (err) {
+      setError(err.message);
+      setMaking(false);
+    }
+  };
+  const active = task && (task.status === 'waiting' || task.status === 'building');
   const age = item.createdAt ? now - Date.parse(item.createdAt) : null;
   const share = age != null && oldest > 0 ? Math.max(0.02, Math.min(1, age / oldest)) : 0;
   return (
@@ -113,11 +136,27 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch }) {
           {branchHere && <button className="link" onClick={() => onShowBranch(branchHere)} title="Show this branch in the picture">Show branch</button>}
         </div>
       )}
+      {kind === 'issue' && onTaskFromIssue && (
+        <div className="gh-actions">
+          {task && (
+            <button className={`link gh-task-status ${task.status}`} onClick={() => onShowTask(task)} title="Show this task">
+              {TASK_TEXT[task.status] ?? 'On the task list'}
+            </button>
+          )}
+          {!active && (
+            <button className="gh-make-task" onClick={makeTask} disabled={making}
+                    title="Put this issue on the task list, so Claude can build a fix on its own branch">
+              {making ? 'Reading the issue…' : task ? '＋ Make another task' : '＋ Make a task'}
+            </button>
+          )}
+          {error && <span className="error small">{error}</span>}
+        </div>
+      )}
     </li>
   );
 }
 
-function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty }) {
+function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty, tasks, onTaskFromIssue, onShowTask }) {
   return (
     <section className="gh-col">
       <h3>{title} <span className="gh-count">{items.length}</span></h3>
@@ -133,7 +172,9 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
               <ul>
                 {group.map((item) => (
                   <Item key={item.number} item={item} kind={kind} stage={s} now={now} oldest={oldest}
-                        branchHere={kind === 'pr' ? findBranch(item.branch) : null} onShowBranch={onShowBranch} />
+                        branchHere={kind === 'pr' ? findBranch(item.branch) : null} onShowBranch={onShowBranch}
+                        task={kind === 'issue' ? taskForIssue(tasks, item.number) : null}
+                        onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} />
                 ))}
               </ul>
             </div>
@@ -146,10 +187,12 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
 
 /**
  * Everything waiting on GitHub: open PRs (grouped by what each is waiting for) and open issues, each with a bar
- * showing how long it has been open compared with the others. Read-only.
+ * showing how long it has been open compared with the others. Nothing is changed on GitHub.
  * `findBranch(name)` gives the graph's name for a PR's branch (or null); `onShowBranch(name)` selects it.
+ * `onTaskFromIssue(number)` starts a new task from an issue (rejects with a reason it couldn't);
+ * `tasks` is the task list, so issues that already have a task say so; `onShowTask(task)` shows one.
  */
-export function GithubPanel({ overview, onClose, findBranch, onShowBranch }) {
+export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask }) {
   const { data, loading, refresh } = overview;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -192,12 +235,14 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch }) {
           <>
             <p className="muted small">
               The bar under each one shows how long it has been open, compared with the oldest one here.
+              Pick an issue and press “Make a task” to have Claude work on it.
             </p>
             <div className="gh-cols">
               <Column title="PRs" items={prs} stages={PR_STAGES} kind="pr" now={now} oldest={oldest}
                       findBranch={findBranch} onShowBranch={onShowBranch} empty="No open PRs." />
               <Column title="Issues" items={issues} stages={ISSUE_STAGES} kind="issue" now={now} oldest={oldest}
-                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open issues." />
+                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open issues."
+                      tasks={tasks} onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} />
             </div>
           </>
         )}

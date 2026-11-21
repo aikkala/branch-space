@@ -398,7 +398,7 @@ export default function App() {
   };
 
   const addTask = async ({ prompt, base, buildNow }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea }, { rethrow: true });
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
     if (buildNow) await startTask(res.task.id);
@@ -834,6 +834,23 @@ export default function App() {
             setGithubOpen(false);
             setSelected(name);
           }}
+          tasks={state.tasks?.tasks ?? []}
+          onTaskFromIssue={async (number) => {
+            // Read the whole issue (text and comments) so Claude gets all of it, then let the person check it.
+            const issue = await api(`/api/github/issues/${number}`);
+            setGithubOpen(false);
+            setNewTask({
+              base: state.defaultBranch,
+              prompt: issue.prompt,
+              title: issue.taskTitle,
+              issue: { number: issue.number, url: issue.url, title: issue.title },
+            });
+          }}
+          onShowTask={(task) => {
+            setGithubOpen(false);
+            showTasks(true);
+            clickTask(task);
+          }}
         />
       )}
 
@@ -870,6 +887,7 @@ export default function App() {
           defaultBranch={state.defaultBranch}
           initialBase={newTask.base}
           initialPrompt={newTask.prompt}
+          issue={newTask.issue}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}
         />
