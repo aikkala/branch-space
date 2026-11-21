@@ -8,7 +8,7 @@
 // child process on the same port. "Switch project" in the app makes that server exit with SWITCH_EXIT_CODE, and
 // we go back to the start screen. If Branch Space is already running, it just opens it in the browser.
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -32,6 +32,7 @@ Usage:
 Options:
   --port <n>     Port to use (default 3001, or the next free one)
   --no-open      Don't open the browser
+  --update       Get the latest version of Branch Space and install it
   -h, --help     Show this help
   -v, --version  Show the version
 `;
@@ -53,6 +54,8 @@ for (let i = 0; i < argv.length; i++) {
     preferredPort = Number(argv[++i]);
   } else if (a.startsWith('--port=')) {
     preferredPort = Number(a.slice(7));
+  } else if (a === '--update') {
+    selfUpdate();
   } else if (a === '--no-open') {
     openBrowser = false;
   } else if (a.startsWith('-')) {
@@ -70,6 +73,26 @@ if (!Number.isInteger(preferredPort) || preferredPort <= 0) {
 if (!fs.existsSync(path.join(distDir, 'index.html'))) {
   console.error(`Branch Space's web page hasn't been built. In ${appDir}, run: npm run build`);
   process.exit(1);
+}
+
+// ---- updating Branch Space itself ------------------------------------------------------------------------------
+function selfUpdate() {
+  const fail = (msg) => {
+    console.error(msg);
+    process.exit(1);
+  };
+  const git = (args) => spawnSync('git', args, { cwd: appDir, encoding: 'utf8' });
+  if (!fs.existsSync(path.join(appDir, '.git'))) fail(`This copy of Branch Space (${appDir}) wasn't installed from git, so it can't update itself.`);
+  const branch = git(['symbolic-ref', '-q', '--short', 'HEAD']).stdout.trim();
+  if (!branch) fail(`${appDir} isn't on a branch, so there is nothing to update to. (Is this a self-host copy? Use the Update app button there.)`);
+  if (git(['status', '--porcelain', '--untracked-files=no']).stdout.trim()) fail(`${appDir} has changes of its own; not updating over them.`);
+  console.log(`Updating Branch Space in ${appDir} (${branch})…`);
+  for (const [cmd, args] of [['git', ['pull', '--ff-only']], ['bash', [path.join('scripts', 'install.sh')]]]) {
+    const res = spawnSync(cmd, args, { cwd: appDir, stdio: 'inherit' });
+    if (res.status !== 0) fail('Updating failed; see the messages above.');
+  }
+  console.log('If Branch Space is running, close it (Ctrl-C) and start it again to use the new version.');
+  process.exit(0);
 }
 
 // ---- helpers ----------------------------------------------------------------------------------------------------

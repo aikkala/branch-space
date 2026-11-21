@@ -47,9 +47,12 @@ You need [Node.js](https://nodejs.org) 18 or newer, git 2.38 or newer, and
 [Claude Code](https://claude.com/claude-code) signed in with `claude auth login`. Then:
 
 ```bash
-npm install -g github:aikkala/branch-space
+git clone git@github.com:aikkala/branch-space.git ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh
 branch-space
 ```
+
+(The install script installs what Branch Space needs and adds the `branch-space` command with `npm link`. It tells
+you if Node.js, git or Claude Code is missing.)
 
 Your browser opens on the start screen, where you can:
 
@@ -63,7 +66,7 @@ The start screen also checks that git and Claude Code are ready. **Switch projec
 `branch-space <folder>` opens a project straight away, and running `branch-space` while it is already running just
 opens it in the browser again. See `branch-space --help` for options (`--port`, `--no-open`).
 
-To update: run `npm install -g github:aikkala/branch-space` again.
+To update: `branch-space --update`, then restart it.
 
 ## Developing Branch Space
 
