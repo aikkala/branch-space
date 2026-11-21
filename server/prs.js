@@ -37,6 +37,21 @@ export function findPrUrl(text) {
   return String(text ?? '').match(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/)?.[0] ?? null;
 }
 
+/**
+ * A PR description that tells GitHub to close `issues` (numbers) when the PR is accepted: a "Closes #N" line for
+ * each issue the text doesn't already close (GitHub also understands "Fixes #N", "Resolves #N" and the like).
+ */
+export function withClosingLines(body, issues = []) {
+  const text = String(body ?? '').trimEnd();
+  const missing = [...new Set(issues)].filter((n) => {
+    const closes = new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+#${n}(?!\\d)`, 'i');
+    return !closes.test(text);
+  });
+  if (!missing.length) return String(body ?? '');
+  const lines = missing.map((n) => `Closes #${n}`).join('\n');
+  return text ? `${text}\n\n${lines}` : lines;
+}
+
 const looksLikeNoPermission = (text) => /permission|denied|403|not allowed|forbidden|protected branch/i.test(text);
 
 export class PullRequests extends EventEmitter {
