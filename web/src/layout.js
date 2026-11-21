@@ -5,6 +5,8 @@
 
 export const DX = 64;
 export const DY = 78;
+/** How far past its newest commit a branch's draggable end-dot sits, as a fraction of DX. */
+export const TIP = 0.55;
 
 const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY : (lane / 2) * DY);
 
@@ -70,7 +72,8 @@ export function layout({ commits, branches, defaultBranch }) {
     }
     let lane = laneEnds.findIndex((end) => end < startX - 0.5);
     if (lane === -1) lane = laneEnds.length;
-    laneEnds[lane] = headX + 0.6;
+    // Named branches stick out a little past their last commit (the end-dot), so reserve that room too.
+    laneEnds[lane] = headX + 0.6 + (ch.name && !ghost ? TIP : 0);
     ch.lane = lane;
   }
 
@@ -90,7 +93,14 @@ export function layout({ commits, branches, defaultBranch }) {
       head = { x: ch.span[1] * DX, y: laneY(ch.lane) };
       points.push(head);
     }
-    return { id: ch.id, name: ch.name, lane: ch.lane, points, head, headSha: ch.headSha };
+    // The draggable end-dot: a short way past the newest commit, so it never covers that commit.
+    // (A branch with no commits of its own is already drawn clear of any commit.)
+    let tip = head;
+    if (ch.name && !ch.ghost && head) {
+      tip = { x: head.x + TIP * DX, y: head.y };
+      points.push(tip);
+    }
+    return { id: ch.id, name: ch.name, lane: ch.lane, points, head, tip, headSha: ch.headSha };
   });
 
   const merges = [];
@@ -101,11 +111,12 @@ export function layout({ commits, branches, defaultBranch }) {
   }
 
   const ys = lines.map((l) => l.head?.y ?? 0);
+  const tipXs = lines.map((l) => l.tip?.x ?? 0);
   return {
     nodes,
     lines,
     merges,
-    width: Math.max(commits.length - 1, 1) * DX,
+    width: Math.max(Math.max(commits.length - 1, 1) * DX, ...tipXs),
     minY: Math.min(0, ...ys),
     maxY: Math.max(0, ...ys),
   };

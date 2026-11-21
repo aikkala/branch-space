@@ -94,10 +94,12 @@ app.get('/api/state', wrap(async (_req, res) => {
         vsDefault[b.name] = await repo.mergeCheck(defaultBranch, b.name);
       }),
   );
+  const commitCounts = await repo.commitCounts(branches, defaultBranch);
   res.json({
     repo: { path: repoPath, name: repoName, remote },
     defaultBranch,
     branches,
+    commitCounts,
     commits,
     vsDefault,
     jobs: jobs.list(),
