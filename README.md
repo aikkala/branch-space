@@ -15,6 +15,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   each with a short reason. **Build this…** opens the new-branch form already filled in with Claude's task and a
   branch name, so you can adjust it before starting. **×** removes an idea you don't want. Ideas are kept per
   branch until you use them or ask again.
+- **Chat with Claude** (top bar) opens a chat on the left where you can talk through ideas or ask Claude's opinion
+  without building anything. Claude can read the project (on the branch picked under **Looking at**) and look things
+  up on the web, but it changes nothing and no branch is made. It remembers the conversation, also across
+  restarts, until you press **New chat**. If a reply is worth building, **Make a branch from this…** opens the
+  new-branch form filled in with your question and Claude's answer, so you can trim it down first.
 
 ## Run
 

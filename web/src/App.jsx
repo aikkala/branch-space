@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath } from './layout.js';
 import { api, useLiveState } from './api.js';
-import { NewBranchDialog, ConflictDialog } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, slugify } from './Dialogs.jsx';
 import { SidePanel } from './SidePanel.jsx';
+import { ChatPanel } from './ChatPanel.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -16,7 +17,7 @@ const STATUS_COLOR = {
 };
 
 export default function App() {
-  const { state, error, refresh, setIdeas } = useLiveState();
+  const { state, error, refresh, setIdeas, setChat } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const [selected, setSelected] = useState(null);
@@ -25,6 +26,7 @@ export default function App() {
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [toasts, setToasts] = useState([]);
+  const [chatOpen, setChatOpen] = useState(false);
   const svgRef = useRef(null);
 
   const toast = useCallback((text, kind = 'info') => {
@@ -43,12 +45,14 @@ export default function App() {
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
     const panel = selected && W > 700 ? 380 : 0;
-    const usableW = W - panel - 260; // room for labels on the right
+    const chatW = chatOpen && W > 700 ? 400 : 0; // the chat sits on the left
+    const usableW = W - panel - chatW - 260; // room for labels on the right
     const usableH = H - 160;
     const k = Math.max(0.4, Math.min(1.3, usableW / Math.max(graph.width, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
-    const x = graph.width * k < usableW ? 60 + (usableW - graph.width * k) / 2 : 60 + usableW - graph.width * k;
+    const left = 60 + chatW;
+    const x = graph.width * k < usableW ? left + (usableW - graph.width * k) / 2 : left + usableW - graph.width * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected]);
+  }, [graph, selected, chatOpen]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
@@ -190,7 +194,8 @@ export default function App() {
 
   const busyCount = state
     ? Object.values(state.jobs).filter((j) => j.status === 'running').length +
-      Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length
+      Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length +
+      (state.chat?.status === 'thinking' ? 1 : 0)
     : 0;
 
   const startUpdate = async () => {
@@ -242,6 +247,28 @@ export default function App() {
     await api('/api/suggestions/dismiss', { branch, id }).catch((err) => toast(err.message, 'error'));
   };
 
+  // ---- chatting with Claude (nothing gets built) ---------------------------
+  const sendChat = async (text, branch) => {
+    const { chat } = await api('/api/chat', { text, branch });
+    setChat(chat);
+  };
+  const stopChat = () => api('/api/chat/stop', {}).catch((err) => toast(err.message, 'error'));
+  const clearChat = async () => {
+    try {
+      setChat((await api('/api/chat/clear', {})).chat);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  const buildFromChat = (from, prompt, question) =>
+    setNewBranch({
+      from,
+      label: `branch ${from}`,
+      prompt,
+      name: slugify(question || 'idea from chat', new Set(state.branches.map((b) => b.name))),
+      fromChat: true,
+    });
+
   // -----------------------------------------------------------------------
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
@@ -281,6 +308,13 @@ export default function App() {
             Update app
           </button>
         ) : null}
+        <button
+          className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
+          onClick={() => setChatOpen((o) => !o)}
+          title="Talk through ideas with Claude without starting a new branch"
+        >
+          {state.chat?.status === 'thinking' && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
+        </button>
         <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} />
       </header>
@@ -387,12 +421,26 @@ export default function App() {
         onDismissIdea={dismissIdea}
       />
 
+      <ChatPanel
+        open={chatOpen}
+        chat={state.chat}
+        branches={state.branches}
+        defaultBranch={state.defaultBranch}
+        preferredBranch={selected}
+        onClose={() => setChatOpen(false)}
+        onSend={sendChat}
+        onStop={stopChat}
+        onClear={clearChat}
+        onBuild={buildFromChat}
+      />
+
       {newBranch && (
         <NewBranchDialog
           from={newBranch.from}
           label={newBranch.label}
           initialPrompt={newBranch.prompt}
           initialName={newBranch.name}
+          fromChat={newBranch.fromChat}
           existing={new Set(state.branches.map((b) => b.name))}
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}

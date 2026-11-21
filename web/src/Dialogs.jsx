@@ -6,7 +6,7 @@ const EXAMPLES = [
   'Write tests for the price calculation module',
 ];
 
-function slugify(text, existing) {
+export function slugify(text, existing) {
   const words = text
     .toLowerCase()
     .replace(/^fix:?\s*/, '')
@@ -34,7 +34,7 @@ function Modal({ children, onCancel }) {
   );
 }
 
-export function NewBranchDialog({ from, label, existing, initialPrompt = '', initialName = '', onCancel, onSubmit }) {
+export function NewBranchDialog({ from, label, existing, initialPrompt = '', initialName = '', fromChat = false, onCancel, onSubmit }) {
   const [prompt, setPrompt] = useState(initialPrompt);
   const [name, setName] = useState(initialName);
   const [nameTouched, setNameTouched] = useState(!!initialName);
@@ -61,7 +61,10 @@ export function NewBranchDialog({ from, label, existing, initialPrompt = '', ini
     <Modal onCancel={onCancel}>
       <form onSubmit={submit}>
         <h2>{initialPrompt ? 'Build this idea' : 'New branch'}</h2>
-        <p className="muted">Starting from {label}{initialPrompt && ' · Claude wrote this task; change anything you like'}</p>
+        <p className="muted">
+          Starting from {label}
+          {fromChat ? ' · Filled in from your chat; trim it down to what you want built' : initialPrompt && ' · Claude wrote this task; change anything you like'}
+        </p>
         <label>
           What should this branch do?
           <textarea
