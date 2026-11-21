@@ -35,9 +35,66 @@ export class Repo {
       });
   }
 
-  /** A cheap fingerprint of all branch heads, used to detect outside changes. */
+  /**
+   * Branches as last seen on the remotes (e.g. `origin/feature`), shown separately from the local ones.
+   * Each: { name: 'origin/feature', remote: 'origin', branch: 'feature', sha, time }.
+   */
+  async remoteBranches() {
+    const { stdout } = await this.run([
+      'for-each-ref',
+      'refs/remotes',
+      `--format=%(refname)${SEP}%(objectname)${SEP}%(committerdate:unix)${SEP}%(symref)`,
+    ]);
+    return stdout
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [ref, sha, time, symref] = line.split(SEP);
+        if (symref) return null; // origin/HEAD just points at another remote branch
+        const name = ref.replace(/^refs\/remotes\//, '');
+        const slash = name.indexOf('/');
+        if (slash < 0) return null;
+        return { name, remote: name.slice(0, slash), branch: name.slice(slash + 1), sha, time: Number(time) };
+      })
+      .filter(Boolean);
+  }
+
+  /**
+   * How each remote branch compares with the local branch of the same name:
+   * { [remoteName]: { local: 'feature' | null, ahead, behind } } where `ahead` counts commits only on the remote
+   * and `behind` commits only on the local branch. `local` is null when there is no local branch of that name.
+   */
+  async remoteComparison(remoteBranches, branches) {
+    this.compareCache ??= new Map(); // `${localSha}:${remoteSha}` -> { ahead, behind }
+    const local = new Map(branches.map((b) => [b.name, b.sha]));
+    const out = {};
+    await Promise.all(
+      remoteBranches.map(async (r) => {
+        const localSha = local.get(r.branch);
+        if (!localSha) {
+          out[r.name] = { local: null, ahead: 0, behind: 0 };
+          return;
+        }
+        const key = `${localSha}:${r.sha}`;
+        if (!this.compareCache.has(key)) {
+          let counts = { ahead: 0, behind: 0 };
+          if (localSha !== r.sha) {
+            const { stdout } = await this.run(['rev-list', '--left-right', '--count', `${localSha}...${r.sha}`]);
+            const [behind, ahead] = stdout.trim().split(/\s+/).map(Number);
+            counts = { ahead: ahead || 0, behind: behind || 0 };
+          }
+          this.compareCache.set(key, counts);
+          if (this.compareCache.size > 5000) this.compareCache.delete(this.compareCache.keys().next().value);
+        }
+        out[r.name] = { local: r.branch, ...this.compareCache.get(key) };
+      }),
+    );
+    return out;
+  }
+
+  /** A cheap fingerprint of all branch heads (local and remote), used to detect outside changes. */
   async refsFingerprint() {
-    const { stdout } = await this.run(['for-each-ref', 'refs/heads', '--format=%(refname) %(objectname)']);
+    const { stdout } = await this.run(['for-each-ref', 'refs/heads', 'refs/remotes', '--format=%(refname) %(objectname)']);
     return stdout;
   }
 
@@ -55,6 +112,7 @@ export class Repo {
     const { stdout } = await this.run([
       'log',
       '--branches',
+      '--remotes',
       '--topo-order',
       `-n${limit}`,
       `--format=%H${SEP}%P${SEP}%ct${SEP}%an${SEP}%s`,

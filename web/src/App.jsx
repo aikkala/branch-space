@@ -14,6 +14,7 @@ const STATUS_COLOR = {
   pending: 'var(--c-merged)',
   source: 'var(--c-source)',
   anon: 'var(--c-anon)',
+  remote: 'var(--c-remote)',
 };
 
 export default function App() {
@@ -67,8 +68,16 @@ export default function App() {
     return () => ro.disconnect();
   }, [fit]);
 
+  // Branches as they are on the remote (e.g. origin/feature), drawn separately from the branches here.
+  const remoteNames = useMemo(() => {
+    if (!state) return new Set();
+    const local = new Set(state.branches.map((b) => b.name));
+    return new Set((state.remoteBranches ?? []).map((r) => r.name).filter((n) => !local.has(n)));
+  }, [state]);
+
   const statusOf = (name) => {
     if (!state || !name) return 'anon';
+    if (remoteNames.has(name)) return drag?.moved && name === drag.source ? 'source' : 'remote';
     if (state.jobs[name]?.status === 'running') return 'running';
     if (drag?.moved) {
       if (name === drag.source) return 'source';
@@ -125,7 +134,8 @@ export default function App() {
         api(`/api/mergeability?source=${encodeURIComponent(source)}`).then(setMergeability).catch(() => {});
       }
       const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-branch]');
-      const over = hit?.dataset.branch && hit.dataset.branch !== source ? hit.dataset.branch : null;
+      // Only branches here can take changes; remote branches are never changed.
+      const over = hit?.dataset.branch && hit.dataset.branch !== source && !hit.dataset.remote ? hit.dataset.branch : null;
       current = { ...current, moved, over, pointer: toGraph(ev.clientX, ev.clientY) };
       setDrag(current);
     };
@@ -295,8 +305,9 @@ export default function App() {
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
-  const { lines, merges, nodes } = graph;
+  const { lines, merges, nodes, remoteMarks } = graph;
   const named = lines.filter((l) => l.name);
+  const hasRemote = remoteNames.size > 0;
 
   return (
     <div className="app">
@@ -338,7 +349,7 @@ export default function App() {
           {state.chat?.status === 'thinking' && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
         </button>
         <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} />
+        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} />
       </header>
 
       <div className="stage">
@@ -365,14 +376,14 @@ export default function App() {
               const color = STATUS_COLOR[status];
               const d = flowPath(l.points);
               const isOver = drag?.over === l.name;
-              const cls = `line ${status} ${selected === l.name ? 'selected' : ''} ${isOver ? 'over' : ''}`;
+              const cls = `line ${status} ${l.remote ? 'remote' : ''} ${selected === l.name ? 'selected' : ''} ${isOver ? 'over' : ''}`;
               return (
-                <g key={l.id} className={cls} data-branch={l.name ?? undefined} style={{ '--c': color }}
+                <g key={l.id} className={cls} data-branch={l.name ?? undefined} data-remote={l.remote || undefined} style={{ '--c': color }}
                    onClick={(e) => { e.stopPropagation(); l.name && setSelected(l.name); }}>
                   <path className="hit" d={d} />
                   <path className="glow" d={d} filter="url(#glow)" />
                   <path className="core" d={d} />
-                  {l.name && <path className="flow" d={d} />}
+                  {l.name && !l.remote && <path className="flow" d={d} />}
                 </g>
               );
             })}
@@ -389,6 +400,17 @@ export default function App() {
               </circle>
             ))}
 
+            {/* remote branches that point at a commit already drawn on a line here */}
+            {remoteMarks.map((m) => (
+              <g key={m.sha} className={`remote-mark ${selected && m.names.includes(selected) ? 'selected' : ''}`}
+                 transform={`translate(${m.node.x},${m.node.y})`}
+                 onClick={(e) => { e.stopPropagation(); setSelected(m.names[0]); }}>
+                <circle className="ring" r={10} />
+                <text className="name" y={26} textAnchor="middle">{m.names.join(', ')}</text>
+                <title>{`${m.names.join(', ')}: ${m.names.length === 1 ? 'this branch is' : 'these branches are'} at this point on the remote. Click for details.`}</title>
+              </g>
+            ))}
+
             {/* drag ghost */}
             {drag?.moved && (
               <path className={`drag-ghost ${drag.over ? statusOf(drag.over) : ''}`} d={mergePath(drag.from, drag.pointer)} />
@@ -399,12 +421,17 @@ export default function App() {
               const status = statusOf(l.name);
               const job = state.jobs[l.name];
               const h = l.tip;
-              const count = state.commitCounts?.[l.name];
+              const count = l.remote ? null : state.commitCounts?.[l.name];
+              const sync = l.remote ? null : remoteSyncText(l.name, state);
               return (
-                <g key={l.id} className={`head ${status}`} data-branch={l.name} transform={`translate(${h.x},${h.y})`}
-                   style={{ '--c': STATUS_COLOR[status] }}>
-                  <circle className="handle" r={11} onPointerDown={(e) => startDrag(e, l)}>
-                    <title>Drag onto another branch to merge into it · click for details</title>
+                <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
+                   transform={`translate(${h.x},${h.y})`} style={{ '--c': STATUS_COLOR[status] }}>
+                  <circle className="handle" r={l.remote ? 9 : 11} onPointerDown={(e) => startDrag(e, l)}>
+                    <title>
+                      {l.remote
+                        ? 'This branch is on the remote. Drag onto a branch here to bring its changes in · click for details'
+                        : 'Drag onto another branch to merge into it · click for details'}
+                    </title>
                   </circle>
                   <g className="label" transform={`translate(18,${l.lane === 0 ? -16 : 4})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
                     <text className="name">
@@ -412,8 +439,10 @@ export default function App() {
                       {count != null && (
                         <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
                       )}
-                      <title>{commitCountTitle(count, l.name, state.defaultBranch)}</title>
+                      {sync && <tspan className="sync" dx={8}>{sync.text}</tspan>}
+                      <title>{l.remote ? remoteTitle(l.name) : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title].filter(Boolean).join('\n')}</title>
                     </text>
+                    {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
                     {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
                     {job?.status === 'failed' && <text className="sub fail" y={16}>Claude failed — click for details</text>}
                     {job?.status !== 'running' && job?.status !== 'failed' && state.suggestions?.[l.name]?.status === 'thinking' && (
@@ -425,7 +454,7 @@ export default function App() {
             })}
           </g>
         </svg>
-        {named.length === 1 && (
+        {named.filter((l) => !l.remote).length === 1 && (
           <div className="hint">Click a commit dot to branch off it, or click a branch for details.</div>
         )}
       </div>
@@ -494,7 +523,7 @@ export default function App() {
   );
 }
 
-function Legend({ dragging, defaultBranch }) {
+function Legend({ dragging, defaultBranch, hasRemote }) {
   return (
     <div className="legend">
       {dragging ? (
@@ -506,6 +535,11 @@ function Legend({ dragging, defaultBranch }) {
       <span><i style={{ background: 'var(--c-conflict)' }} />conflicts</span>
       <span><i style={{ background: 'var(--c-merged)' }} />{dragging ? 'already contains it' : 'already merged'}</span>
       <span><i className="pulse" style={{ background: 'var(--c-running)' }} />Claude working</span>
+      {hasRemote && (
+        <span title="Dashed lines and rings show branches as they are on the remote (the shared copy, e.g. on GitHub). They are never changed from here.">
+          <i className="remote-swatch" />on the remote
+        </span>
+      )}
     </div>
   );
 }
@@ -565,4 +599,36 @@ function syncTitle(remote) {
   if (!last) return where;
   const when = new Date(last.at).toLocaleTimeString();
   return last.error ? `${where}\nLast try at ${when} failed: ${last.error}` : `${where}\nLast checked at ${when}`;
+}
+
+/** Next to a branch here: how it compares with the same branch on the remote (null if it isn't there). */
+function remoteSyncText(name, state) {
+  const r = (state.remoteBranches ?? []).filter((x) => x.branch === name).sort((a, b) => (a.remote === 'origin' ? -1 : b.remote === 'origin' ? 1 : 0))[0];
+  const cmp = r && state.remoteVsLocal?.[r.name];
+  if (!cmp) return null;
+  const { ahead, behind } = cmp;
+  if (!ahead && !behind) return { text: `· same on ${r.remote}`, title: `${r.name} on the remote is exactly the same as ${name} here` };
+  if (behind && !ahead) {
+    return { text: `· ${behind} not on ${r.remote}`, title: `${name} here has ${plural(behind, 'commit', 'commits')} that ${r.name} on the remote doesn't have` };
+  }
+  if (ahead && !behind) {
+    return { text: `· ${r.remote} has ${ahead} newer`, title: `${r.name} on the remote has ${plural(ahead, 'commit', 'commits')} that ${name} here doesn't have yet` };
+  }
+  return {
+    text: `· differs from ${r.remote}`,
+    title: `${name} here and ${r.name} on the remote have both changed: ${plural(behind, 'commit', 'commits')} only here, ${plural(ahead, 'commit', 'commits')} only on the remote`,
+  };
+}
+
+/** Under a remote branch's name: how it relates to the branch of the same name here. */
+function remoteSubText(name, state) {
+  const cmp = state.remoteVsLocal?.[name];
+  if (!cmp?.local) return 'only on the remote';
+  if (cmp.ahead && !cmp.behind) return `${plural(cmp.ahead, 'commit', 'commits')} not in ${cmp.local} here yet`;
+  if (cmp.ahead) return `differs from ${cmp.local} here`;
+  return `behind ${cmp.local} here`;
+}
+
+function remoteTitle(name) {
+  return `${name} is a branch on the remote (the shared copy). It is shown as it was last downloaded and is never changed from here.`;
 }
