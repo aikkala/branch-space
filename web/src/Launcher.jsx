@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, reloadWhenMode } from './api.js';
+import { api, projectPage } from './api.js';
 
-// The start screen: open a project folder on this computer, or download one from a remote repository.
+// The start screen: open a project folder on this computer, or download one from a remote repository. Projects
+// already open are listed first; opening another one keeps them open.
 
 const nameFromUrl = (url) =>
   url.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop() || '';
@@ -13,32 +14,31 @@ export default function Launcher() {
   const [browsing, setBrowsing] = useState(false);
 
   useEffect(() => {
+    document.title = 'Branch Space';
     api('/api/launcher')
-      .then((data) => {
-        setInfo(data);
-        if (data.opening) {
-          setOpening(data.opening.split('/').pop());
-          reloadWhenMode('project');
-        }
-      })
+      .then(setInfo)
       .catch((e) => setError(e.message));
   }, []);
 
-  const startOpening = useCallback((name) => {
-    setOpening(name);
-    reloadWhenMode('project');
+  // A project is open: go to its page.
+  const goTo = useCallback((opened) => {
+    setOpening(opened.name);
+    window.location.assign(projectPage(opened.id));
   }, []);
 
   const openFolder = async (folder, confirmNoRemote = false) => {
     setError(null);
     try {
+      setOpening(folder.split('/').pop());
       const res = await api('/api/launcher/open', { path: folder, confirmNoRemote });
       if (res.confirm === 'no-remote') {
+        setOpening(null);
         if (window.confirm(`${res.message}\n\nOpen it anyway?`)) openFolder(res.path, true);
         return;
       }
-      startOpening(res.name);
+      goTo(res.opened);
     } catch (e) {
+      setOpening(null);
       setError(e.message);
     }
   };
@@ -66,6 +66,23 @@ export default function Launcher() {
         {error && <p className="problem">{error}</p>}
       </header>
 
+      {info.open.length > 0 && (
+        <section className="card open-now">
+          <h2>Open now</h2>
+          <p className="muted">These projects are open in Branch Space. Each has its own page, so you can keep them in separate tabs.</p>
+          <ul className="recent">
+            {info.open.map((p) => (
+              <li key={p.id}>
+                <a className="recent-item" href={projectPage(p.id)} title={p.path}>
+                  <span className="recent-name">{p.name}</span>
+                  <span className="recent-path">{p.busy > 0 ? `Claude is working (${p.busy})` : (p.remote ?? p.path)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="launcher-cards">
         <section className="card">
           <h2>Open a project on this computer</h2>
@@ -76,8 +93,8 @@ export default function Launcher() {
               <ul className="recent">
                 {info.recent.map((r) => (
                   <li key={r.path}>
-                    <button className="recent-item" disabled={!r.exists} onClick={() => openFolder(r.path)} title={r.path}>
-                      <span className="recent-name">{r.name}</span>
+                    <button className="recent-item" disabled={!r.exists} onClick={() => (r.openId ? goTo({ id: r.openId, name: r.name }) : openFolder(r.path))} title={r.path}>
+                      <span className="recent-name">{r.name}{r.openId && <span className="open-badge">open</span>}</span>
                       <span className="recent-path">{r.exists ? (r.remote ?? 'no remote repository') : 'folder no longer there'}</span>
                     </button>
                   </li>
@@ -92,7 +109,7 @@ export default function Launcher() {
           )}
         </section>
 
-        <CloneCard defaultParent={info.cloneParent} initialClone={info.clone} onOpening={startOpening} />
+        <CloneCard defaultParent={info.cloneParent} initialClone={info.clone} onOpened={goTo} />
       </div>
     </div>
   );
@@ -152,7 +169,7 @@ function FolderBrowser({ start, onOpen, onClose }) {
   );
 }
 
-function CloneCard({ defaultParent, initialClone, onOpening }) {
+function CloneCard({ defaultParent, initialClone, onOpened }) {
   const [url, setUrl] = useState('');
   const [parent, setParent] = useState(defaultParent);
   const [name, setName] = useState('');
@@ -170,14 +187,13 @@ function CloneCard({ defaultParent, initialClone, onOpening }) {
       try {
         const res = await api('/api/launcher/clone');
         setClone(res.clone);
-        if (res.opening || res.clone?.status === 'done') return onOpening(nameFromUrl(res.clone?.url ?? '') || 'project');
+        if (res.clone?.status === 'done' && res.clone.opened) return onOpened(res.clone.opened);
         if (res.clone?.status === 'cloning') poll();
       } catch {
-        // The start screen closed: the project is opening.
-        onOpening(effectiveName || 'project');
+        poll(); // try again
       }
     }, 500);
-  }, [onOpening, effectiveName]);
+  }, [onOpened]);
 
   useEffect(() => {
     if (initialClone?.status === 'cloning') poll();
@@ -189,7 +205,7 @@ function CloneCard({ defaultParent, initialClone, onOpening }) {
     setError(null);
     try {
       const res = await api('/api/launcher/clone', { url, parent, name: effectiveName });
-      if (res.opening) return onOpening(res.name);
+      if (res.opened) return onOpened(res.opened);
       setClone(res.clone);
       poll();
     } catch (err) {

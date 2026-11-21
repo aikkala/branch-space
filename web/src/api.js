@@ -1,43 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+/** The project this page shows (pages for a project are at /p/<id>/), or null on the start screen. */
+export const projectIdFromPath = (pathname = window.location.pathname) => {
+  const m = pathname.match(/^\/p\/([^/]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+};
+const currentProject = typeof window === 'undefined' ? null : projectIdFromPath();
+
+/** The page for a project (or the start screen, for null). */
+export const projectPage = (id) => (id ? `/p/${encodeURIComponent(id)}/` : '/');
+
+// Requests that are about the whole app, not one project.
+const APP_WIDE = /^\/api\/(hello|launcher|projects|update|p\/)(\/|\?|$)/;
+
+/** Requests for this page's project go to /api/p/<id>/…; the rest are app-wide. */
+export function apiUrl(url, project = currentProject) {
+  if (!project || !url.startsWith('/api/') || APP_WIDE.test(url)) return url;
+  return `/api/p/${encodeURIComponent(project)}/${url.slice(5)}`;
+}
+
 export async function api(url, body) {
-  const res = await fetch(url, body === undefined ? undefined : {
+  const res = await fetch(apiUrl(url), body === undefined ? undefined : {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  if (!res.ok) {
+    const err = new Error(data.error || `${res.status} ${res.statusText}`);
+    err.notOpen = !!data.notOpen;
+    throw err;
+  }
   return data;
-}
-
-/** What the server on this port is showing: the start screen ('launcher') or a project ('project'). */
-export async function serverMode() {
-  try {
-    const res = await fetch('/api/hello', { cache: 'no-store' });
-    const data = await res.json();
-    return data?.app === 'branch-space' ? data : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Keep checking until the server has switched to `mode`, then reload the page to show it. */
-export async function reloadWhenMode(mode) {
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 400));
-    if ((await serverMode())?.mode === mode) {
-      window.location.reload();
-      return;
-    }
-  }
 }
 
 /** Repository state, kept live over a WebSocket. */
 export function useLiveState() {
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
+  const [closed, setClosed] = useState(false); // the project was closed (maybe in another tab)
   const timer = useRef(null);
+  const reopened = useRef(false);
 
   const refresh = useCallback(() => {
     clearTimeout(timer.current);
@@ -46,8 +49,25 @@ export function useLiveState() {
         .then((s) => {
           setState(s);
           setError(null);
+          setClosed(false);
         })
-        .catch((e) => setError(e.message));
+        .catch(async (e) => {
+          // The project isn't open (for example the app restarted): open it again, once.
+          if (e.notOpen && !reopened.current) {
+            reopened.current = true;
+            try {
+              await api('/api/projects/reopen', { id: currentProject });
+              refresh();
+              return;
+            } catch (err) {
+              setError(err.message);
+              setClosed(true);
+              return;
+            }
+          }
+          if (e.notOpen) setClosed(true);
+          setError(e.message);
+        });
     }, 60);
   }, []);
 
@@ -64,9 +84,9 @@ export function useLiveState() {
   useEffect(() => {
     refresh();
     let ws;
-    let closed = false;
+    let stopped = false;
     const connect = () => {
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${encodeURIComponent(currentProject)}`);
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'graph') refresh();
@@ -80,18 +100,30 @@ export function useLiveState() {
         }
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.chat);
+        if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));
+        if (msg.type === 'closed') {
+          stopped = true;
+          setClosed(true);
+        }
       };
       ws.onopen = () => refresh();
       ws.onclose = () => {
-        if (!closed) setTimeout(connect, 1500);
+        if (stopped) return;
+        // The server may have restarted; re-read the state (which opens the project again if needed) and reconnect.
+        setTimeout(() => {
+          if (stopped) return;
+          reopened.current = false;
+          refresh();
+          connect();
+        }, 1500);
       };
     };
     connect();
     return () => {
-      closed = true;
+      stopped = true;
       ws?.close();
     };
   }, [refresh, setIdeas, setChat]);
 
-  return { state, error, refresh, setIdeas, setChat };
+  return { state, error, closed, refresh, setIdeas, setChat };
 }

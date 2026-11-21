@@ -4,20 +4,18 @@
 //   branch-space                 start screen: open a project folder, or download one from GitHub
 //   branch-space <folder|url>    open that project straight away
 //
-// It runs the start screen itself; once a project is chosen it runs the project server (server/index.js) as a
-// child process on the same port. "Switch project" in the app makes that server exit with SWITCH_EXIT_CODE, and
-// we go back to the start screen. If Branch Space is already running, it just opens it in the browser.
+// It runs the Branch Space server (server/index.js) as a child process. One server keeps several projects open at
+// once, each in its own browser tab. If Branch Space is already running, the project is opened there (next to the
+// ones already open) instead of starting a second copy.
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runLauncher } from '../server/launcher.js';
 import { inspectFolder, rememberProject } from '../server/projects.js';
 import { isRemoteUrl } from '../server/remote.js';
 
-const SWITCH_EXIT_CODE = 76;
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(appDir, 'dist');
 const pkg = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'));
@@ -26,8 +24,11 @@ const HELP = `Branch Space ${pkg.version}: git branches as lines flowing in spac
 
 Usage:
   branch-space                  Start, and choose a project in the browser
-  branch-space <folder>         Open the git project in <folder>
+  branch-space <folder>         Open the git project in <folder> (branch-space . for the folder you are in)
   branch-space <git-url>        Open a project by its remote address (Branch Space keeps its own copy)
+
+Several projects can be open at once, each in its own browser tab. If Branch Space is already running, the project
+is opened there, next to the others.
 
 Options:
   --port <n>     Port to use (default 3001, or the next free one)
@@ -100,6 +101,7 @@ function selfUpdate() {
 
 // ---- helpers ----------------------------------------------------------------------------------------------------
 const urlFor = (port) => `http://127.0.0.1:${port}`;
+const pageFor = (port, id) => (id ? `${urlFor(port)}/p/${encodeURIComponent(id)}/` : `${urlFor(port)}/`);
 
 async function hello(port) {
   try {
@@ -144,13 +146,15 @@ function open(url) {
   }
 }
 
-async function waitUntilUp(port, timeoutMs = 120000) {
+/** Wait until the server answers (and, when `target` is given, has a project open), then return its id. */
+async function waitUntilUp(port, wantProject, timeoutMs = 120000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
-    if ((await hello(port))?.mode === 'project') return true;
+    const h = await hello(port);
+    if (h?.mode === 'host' && (!wantProject || h.projects?.length)) return { up: true, id: h.projects?.[0]?.id ?? null };
     await new Promise((r) => setTimeout(r, 300));
   }
-  return false;
+  return { up: false };
 }
 
 async function resolveProject(arg) {
@@ -161,12 +165,24 @@ async function resolveProject(arg) {
   return info.path;
 }
 
+/** Ask the Branch Space already running on `port` to open `target` too. Resolves with its id. */
+async function openThere(port, target) {
+  const res = await fetch(`${urlFor(port)}/api/projects/open`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Branch Space answered ${res.status}`);
+  return data.opened;
+}
+
 let child = null;
-function runProject(target, port) {
+function runServer(target, port) {
   return new Promise((resolve) => {
-    child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), target], {
+    child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), ...(target ? [target] : [])], {
       stdio: 'inherit',
-      env: { ...process.env, PORT: String(port), BRANCH_SPACE_SUPERVISED: '1', BRANCH_SPACE_SWITCH_EXIT_CODE: String(SWITCH_EXIT_CODE) },
+      env: { ...process.env, PORT: String(port), BRANCH_SPACE_SUPERVISED: '1' },
     });
     child.on('exit', (code, signal) => {
       child = null;
@@ -184,41 +200,40 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 
 // ---- main -------------------------------------------------------------------------------------------------------
 try {
+  const target = project ? await resolveProject(project) : null;
   const { port, running } = await findPort(preferredPort);
   const url = urlFor(port);
-  if (running) {
-    console.log(`Branch Space is already running at ${url}${running.name ? ` (${running.name})` : ''}; opening it.`);
-    if (project) console.log('To open another project there, use "Switch project" in the app.');
+
+  if (running && running.mode !== 'host') {
+    // An older Branch Space that shows one project at a time.
+    console.log(`An older Branch Space is running at ${url}; opening it.`);
+    if (target) console.log('To open several projects at once, close it (Ctrl-C where it runs) and start branch-space again.');
     open(url);
     process.exit(0);
   }
-
-  let target = project ? await resolveProject(project) : null;
-  let opened = false;
-  console.log(`Branch Space ${pkg.version}: ${url}`);
-  for (;;) {
+  if (running) {
     if (!target) {
-      target = await runLauncher({
-        port,
-        distDir,
-        onListening: () => {
-          console.log('Choose a project in the browser.');
-          if (!opened) open(url);
-          opened = true;
-        },
-      });
+      console.log(`Branch Space is already running at ${url}; opening its start screen.`);
+      console.log('To open a project there, run: branch-space <folder>  (branch-space . for the folder you are in)');
+      open(pageFor(port, null));
+      process.exit(0);
     }
     if (!isRemoteUrl(target)) rememberProject(target);
-    const exit = runProject(target, port);
-    if (!opened) {
-      waitUntilUp(port).then((up) => up && open(url));
-      opened = true;
-    }
-    const code = await exit;
-    if (code !== SWITCH_EXIT_CODE) process.exit(code);
-    console.log('Back to the start screen.');
-    target = null;
+    const opened = await openThere(port, target);
+    console.log(`Branch Space is already running at ${url}; opened ${opened.name} there.`);
+    open(pageFor(port, opened.id));
+    process.exit(0);
   }
+
+  if (target && !isRemoteUrl(target)) rememberProject(target);
+  console.log(`Branch Space ${pkg.version}: ${url}`);
+  const exit = runServer(target, port);
+  waitUntilUp(port, !!target).then(({ up, id }) => {
+    if (!up) return;
+    if (!target) console.log('Choose a project in the browser.');
+    open(pageFor(port, id));
+  });
+  process.exit(await exit);
 } catch (err) {
   console.error(`branch-space: ${err.message}`);
   process.exit(1);
