@@ -1,0 +1,220 @@
+// Run with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { git } from './git.js';
+import { Repo } from './repo.js';
+import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote } from './prs.js';
+
+const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
+
+async function commit(cwd, file, text) {
+  fs.writeFileSync(path.join(cwd, file), text);
+  await git(['add', file], { cwd });
+  await git([...ID, 'commit', '-q', '-m', `edit ${file}`], { cwd });
+}
+
+/** A repository with a `feature` branch and an "origin" that claims to be on GitHub but is really a bare folder. */
+async function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-prs-'));
+  const work = path.join(dir, 'work');
+  const origin = path.join(dir, 'origin.git');
+  await git(['init', '-q', '--bare', '-b', 'main', origin]);
+  fs.mkdirSync(work);
+  await git(['init', '-q', '-b', 'main'], { cwd: work });
+  await commit(work, 'a.txt', '1');
+  await git(['remote', 'add', 'origin', 'https://github.com/owner/project.git'], { cwd: work });
+  await git(['config', `url.${origin}.insteadOf`, 'https://github.com/owner/project.git'], { cwd: work });
+  await git(['push', '-q', 'origin', 'main'], { cwd: work });
+  await git(['checkout', '-q', '-b', 'feature'], { cwd: work });
+  await commit(work, 'b.txt', 'new');
+  await git(['checkout', '-q', 'main'], { cwd: work });
+  return { dir, work, origin, data: path.join(dir, 'data') };
+}
+
+/** A stand-in for the `gh` command: records calls and answers from `answers(args)`. */
+function fakeGh(answers) {
+  const calls = [];
+  const run = async (_cmd, args) => {
+    calls.push(args);
+    const out = answers(args);
+    if (out instanceof Error) return { code: 1, stdout: '', stderr: out.message };
+    return { code: 0, stdout: out ?? '', stderr: '' };
+  };
+  return { calls, run };
+}
+
+const remoteSha = async (bare, branch) =>
+  (await git([`--git-dir=${bare}`, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`], { allowFail: true })).stdout.trim();
+
+test('reads GitHub repositories and PR addresses', () => {
+  assert.equal(githubRepoFromUrl('https://github.com/owner/project.git'), 'owner/project');
+  assert.equal(githubRepoFromUrl('git@github.com:owner/project.git'), 'owner/project');
+  assert.equal(githubRepoFromUrl('https://github.com/owner/project'), 'owner/project');
+  assert.equal(githubRepoFromUrl('https://gitlab.com/owner/project.git'), null);
+  assert.equal(githubRepoFromUrl(''), null);
+  assert.equal(findPrUrl('Creating…\nhttps://github.com/owner/project/pull/12\n'), 'https://github.com/owner/project/pull/12');
+  assert.equal(findPrUrl('nothing here'), null);
+});
+
+test('sends the branch to GitHub, opens a PR and remembers it', async () => {
+  const { dir, work, origin, data } = await setup();
+  try {
+    const gh = fakeGh((args) => (args[0] === 'pr' && args[1] === 'create' ? 'https://github.com/owner/project/pull/7\n' : ''));
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run });
+    const pr = await prs.create({ branch: 'feature', base: 'main', title: 'Add b', body: 'Why', runApp: true });
+
+    assert.equal(pr.url, 'https://github.com/owner/project/pull/7');
+    assert.equal(pr.number, 7);
+    assert.equal(pr.state, 'open');
+    assert.equal(pr.remote, 'origin');
+    assert.equal(pr.runApp, true);
+    assert.equal(await remoteSha(origin, 'feature'), (await git(['rev-parse', 'feature'], { cwd: work })).stdout.trim());
+    const create = gh.calls.find((a) => a[1] === 'create');
+    assert.deepEqual(create.slice(2), ['--repo', 'owner/project', '--base', 'main', '--head', 'feature', '--title', 'Add b', '--body', 'Why']);
+
+    // Kept across restarts.
+    assert.equal(new PullRequests(new Repo(work), data, { run: gh.run }).get('feature').url, pr.url);
+
+    // New commits on the branch: pressing again sends them to the same PR instead of making another.
+    await git(['checkout', '-q', 'feature'], { cwd: work });
+    await commit(work, 'b.txt', 'newer');
+    const head = (await git(['rev-parse', 'HEAD'], { cwd: work })).stdout.trim();
+    const again = await prs.create({ branch: 'feature', base: 'main', title: 'Add b' });
+    assert.equal(again.headSha, head);
+    assert.equal(await remoteSha(origin, 'feature'), head);
+    assert.equal(gh.calls.filter((a) => a[1] === 'create').length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('uses an existing PR for the branch if GitHub already has one', async () => {
+  const { dir, work, data } = await setup();
+  try {
+    const gh = fakeGh((args) =>
+      args[1] === 'create' ? new Error('a pull request for branch "feature" into branch "main" already exists:\nhttps://github.com/owner/project/pull/3') : '',
+    );
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run });
+    const pr = await prs.create({ branch: 'feature', base: 'main', title: 'Add b' });
+    assert.equal(pr.number, 3);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('goes through your own fork when you may not push to the project', async () => {
+  const { dir, work, origin, data } = await setup();
+  const fork = path.join(dir, 'fork.git');
+  try {
+    // The project refuses pushes, like GitHub does for people without write access.
+    fs.writeFileSync(path.join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\necho "Permission to owner/project.git denied to me." >&2\nexit 1\n', { mode: 0o755 });
+    await git(['init', '-q', '--bare', fork]);
+    await git(['config', `url.${fork}.insteadOf`, 'https://github.com/me/project.git'], { cwd: work });
+    const gh = fakeGh((args) => {
+      if (args[0] === 'api') return 'me\n';
+      if (args[0] === 'repo' && args[1] === 'view') return 'https://github.com/me/project\n';
+      if (args[1] === 'create') return 'https://github.com/owner/project/pull/9\n';
+      return '';
+    });
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run });
+    const pr = await prs.create({ branch: 'feature', base: 'main', title: 'Add b' });
+
+    assert.equal(pr.remote, 'fork');
+    assert.equal(await remoteSha(origin, 'feature'), '');
+    assert.ok(await remoteSha(fork, 'feature'));
+    assert.ok(gh.calls.some((a) => a[0] === 'repo' && a[1] === 'fork' && a[2] === 'owner/project'));
+    assert.ok(gh.calls.find((a) => a[1] === 'create').includes('me:feature'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('explains what is missing instead of failing obscurely', async () => {
+  const { dir, work, data } = await setup();
+  try {
+    const notInstalled = new PullRequests(new Repo(work), data, { run: async () => ({ code: 'ENOENT', stdout: '', stderr: '' }) });
+    await assert.rejects(notInstalled.create({ branch: 'feature', base: 'main', title: 'x' }), /cli\.github\.com/);
+
+    const gh = fakeGh(() => '');
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run });
+    await assert.rejects(prs.create({ branch: 'nope', base: 'main', title: 'x' }), /no branch called/);
+    await assert.rejects(prs.create({ branch: 'main', base: 'main', title: 'x' }), /main line itself/);
+    await assert.rejects(prs.create({ branch: 'feature', base: 'main', title: ' ' }), /title/);
+
+    await git(['remote', 'set-url', 'origin', 'https://gitlab.com/owner/project.git'], { cwd: work });
+    await assert.rejects(prs.create({ branch: 'feature', base: 'main', title: 'x' }), /not on GitHub/);
+    await git(['remote', 'remove', 'origin'], { cwd: work });
+    await assert.rejects(prs.create({ branch: 'feature', base: 'main', title: 'x' }), /no shared copy/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('notices when a PR is accepted or closed', async () => {
+  const { dir, work, data } = await setup();
+  try {
+    let state = 'OPEN';
+    const gh = fakeGh((args) => {
+      if (args[1] === 'create') return 'https://github.com/owner/project/pull/7\n';
+      if (args[1] === 'view') return JSON.stringify({ state });
+      return '';
+    });
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run });
+    await prs.create({ branch: 'feature', base: 'main', title: 'Add b', runApp: true });
+    const merged = [];
+    prs.on('merged', (pr) => merged.push(pr));
+
+    assert.deepEqual(await prs.refresh(), []);
+    state = 'MERGED';
+    const changed = await prs.refresh();
+    assert.equal(changed.length, 1);
+    assert.equal(prs.get('feature').state, 'merged');
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].branch, 'feature');
+    assert.equal(merged[0].runApp, true);
+
+    // Accepted PRs aren't asked about again.
+    const views = gh.calls.filter((a) => a[1] === 'view').length;
+    await prs.refresh();
+    assert.equal(gh.calls.filter((a) => a[1] === 'view').length, views);
+
+    // Removing and restoring the branch takes the PR record with it.
+    const saved = prs.forget('feature');
+    assert.equal(prs.get('feature'), null);
+    prs.restore(saved);
+    assert.equal(prs.get('feature').state, 'merged');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('brings the main line up to date after a PR is accepted, without losing anything', async () => {
+  const { dir, work, origin } = await setup();
+  const other = path.join(dir, 'other');
+  try {
+    // Someone accepts a change on GitHub: origin's main moves on.
+    await git(['clone', '-q', origin, other]);
+    await commit(other, 'c.txt', 'accepted');
+    await git(['push', '-q', 'origin', 'main'], { cwd: other });
+    const accepted = (await git(['rev-parse', 'HEAD'], { cwd: other })).stdout.trim();
+
+    // main is checked out in `work` with no unsaved changes: its files move too.
+    assert.equal(await fastForwardFromRemote(work, 'main'), true);
+    assert.equal((await git(['rev-parse', 'main'], { cwd: work })).stdout.trim(), accepted);
+    assert.equal(fs.readFileSync(path.join(work, 'c.txt'), 'utf8'), 'accepted');
+    assert.equal(await fastForwardFromRemote(work, 'main'), false); // already up to date
+
+    // A main with its own commits is left alone.
+    await commit(work, 'd.txt', 'local');
+    await commit(other, 'e.txt', 'remote');
+    await git(['push', '-q', 'origin', 'main'], { cwd: other });
+    const before = (await git(['rev-parse', 'main'], { cwd: work })).stdout.trim();
+    assert.equal(await fastForwardFromRemote(work, 'main'), false);
+    assert.equal((await git(['rev-parse', 'main'], { cwd: work })).stdout.trim(), before);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

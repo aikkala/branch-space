@@ -22,10 +22,11 @@ export async function checkForUpdate(appDir, branch) {
 
 /**
  * Can the app be switched back from `branch` once it runs from it? Branches made before switching existed
- * have a server that doesn't know how. `repoDir` is the repository the branch lives in.
+ * have a server that doesn't know how. `repoDir` is the repository the branch lives in. `marker` is text that only
+ * a server able to do it has (by default: knowing where to write the branch to switch to).
  */
-export async function canSwitchFrom(repoDir, branch) {
-  const r = await git(['grep', '-q', 'BRANCH_SPACE_BRANCH_FILE', `refs/heads/${branch}`, '--', 'server/index.js'], {
+export async function canSwitchFrom(repoDir, branch, marker = 'BRANCH_SPACE_BRANCH_FILE') {
+  const r = await git(['grep', '-q', '-F', marker, `refs/heads/${branch}`, '--', 'server/index.js'], {
     cwd: repoDir,
     allowFail: true,
   });

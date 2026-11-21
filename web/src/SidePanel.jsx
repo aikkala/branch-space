@@ -17,7 +17,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom }) {
+export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -63,6 +63,21 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
             </>
           )}
         </section>
+      )}
+
+      {!isDefault && (
+        <PullRequest
+          branch={branch}
+          pr={state.prs?.[branch]}
+          head={head}
+          defaultBranch={state.defaultBranch}
+          update={state.update}
+          busy={job?.status === 'running'}
+          onCreate={() => onCreatePr(branch)}
+          onSend={() => onUpdatePr(branch)}
+          onCheck={onCheckPrs}
+          onFollow={(follow) => onFollowPr(branch, follow)}
+        />
       )}
 
       {job && (
@@ -232,5 +247,84 @@ function RunFrom({ branch, update, running, onRunFrom }) {
     >
       Run the app from this branch
     </button>
+  );
+}
+
+const PR_STATE_TEXT = { open: 'waiting to be accepted', merged: 'accepted', closed: 'closed without being accepted' };
+
+// Proposing this branch's changes to the project on GitHub (a pull request, "PR"), and how that is going.
+function PullRequest({ branch, pr, head, defaultBranch, update, busy, onCreate, onSend, onCheck, onFollow }) {
+  const [working, setWorking] = useState(false);
+  const run = (fn) => async () => {
+    setWorking(true);
+    try {
+      await fn();
+    } finally {
+      setWorking(false);
+    }
+  };
+  const waitTitle = busy ? 'Wait for Claude to finish this branch first' : undefined;
+
+  if (!pr || pr.state === 'closed') {
+    return (
+      <section className="pr">
+        <h3>Propose this change</h3>
+        {pr?.state === 'closed' ? (
+          <p>
+            <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a> was{' '}
+            <span className="pr-state closed">closed without being accepted</span>. You can make a new one.
+          </p>
+        ) : (
+          <p className="muted small">
+            Send this branch to the project on GitHub and ask for it to be added to <b>{defaultBranch}</b>.
+            {update?.canSwitch && ' The app can run from it until it is accepted.'}
+          </p>
+        )}
+        <button className="primary wide" onClick={onCreate} disabled={busy} title={waitTitle}>
+          ⇪ Create a PR…
+        </button>
+      </section>
+    );
+  }
+
+  const newer = pr.state === 'open' && head && pr.headSha && head !== pr.headSha;
+  const runningHere = update?.branch === branch;
+  return (
+    <section className="pr">
+      <h3>Proposed change</h3>
+      <p>
+        <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a>
+        {pr.title && <> · {pr.title}</>}
+        <br />
+        <span className={`pr-state ${pr.state}`}>{pr.state === 'merged' ? `Accepted into ${pr.base}` : PR_STATE_TEXT[pr.state]}</span>
+      </p>
+      {pr.state === 'open' && pr.runApp && (
+        <p className="run-from-here">
+          {runningHere ? 'The app runs from this branch' : 'The app will run from this branch'} until the PR is accepted, then goes
+          back to {pr.base} by itself.{' '}
+          <button className="link" onClick={run(() => onFollow(false))} disabled={working}>Stop that</button>
+        </p>
+      )}
+      {pr.state === 'open' && !pr.runApp && runningHere && update?.canSwitch && (
+        <p className="muted small">
+          The app runs from this branch.{' '}
+          <button className="link" onClick={run(() => onFollow(true))} disabled={working}>Go back to {pr.base} once it's accepted</button>
+        </p>
+      )}
+      {newer && <p className="muted small">This branch has changes made after the PR was sent.</p>}
+      {pr.checkError && <p className="error small">Couldn't ask GitHub how it is going: {pr.checkError}</p>}
+      {pr.state === 'open' && (
+        <div className="row">
+          {newer && (
+            <button className="primary" onClick={run(onSend)} disabled={working || busy} title={waitTitle}>
+              Send the newest changes
+            </button>
+          )}
+          <button onClick={run(onCheck)} disabled={working} title="Ask GitHub now whether the PR has been accepted (this also happens every few minutes)">
+            {working ? 'Asking GitHub…' : 'Check now'}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

@@ -10,6 +10,7 @@ import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
+import { PullRequests, fastForwardFromRemote } from './prs.js';
 import { checkForUpdate, canSwitchFrom, writeBranchFile, Updater, RESTART_EXIT_CODE } from './update.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
@@ -43,6 +44,7 @@ const dataDir = process.env.DATA_DIR || path.join(os.homedir(), '.branch-space',
 const jobs = new Jobs(repo, dataDir);
 const suggestions = new Suggestions(repo, dataDir);
 const chat = new Chat(repo, dataDir);
+const prs = new PullRequests(repo, dataDir);
 
 // ---- keeping a remote-backed clone up to date --------------------------------------------------------------
 const SYNC_SECONDS = Number(process.env.REMOTE_SYNC_SECONDS ?? 120);
@@ -156,6 +158,7 @@ app.get('/api/state', wrap(async (_req, res) => {
     jobs: jobs.list(),
     suggestions: suggestions.list(),
     chat: chat.view(),
+    prs: prs.list(),
     update: await updateState(),
   });
 }));
@@ -209,7 +212,7 @@ app.post('/api/branches/remove', wrap(async (req, res) => {
     throw new Error(`Claude is still thinking of ideas for '${branch}'. Wait for it to finish first.`);
   }
   const sha = await repo.removeBranch(branch, { ownWorktrees: path.join(dataDir, 'worktrees') });
-  removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch) });
+  removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch) });
   broadcast({ type: 'graph' });
   res.json({ branch, sha });
 }));
@@ -223,6 +226,7 @@ app.post('/api/branches/restore', wrap(async (req, res) => {
   removed.delete(branch);
   jobs.restore(saved.job);
   suggestions.restore(saved.ideas);
+  prs.restore(saved.pr);
   broadcast({ type: 'graph' });
   res.json({ branch });
 }));
@@ -297,6 +301,100 @@ app.post('/api/resolve', wrap(async (req, res) => {
   broadcast({ type: 'graph' });
   res.json({ job });
 }));
+
+// ---- proposing a branch's changes on GitHub (a PR) ----------------------------------------------------------
+// Send a branch to GitHub as a PR into the default branch. With `runApp`, the app also switches to run from that
+// branch, and switches back to the default branch by itself once the PR has been accepted (merged).
+app.post('/api/prs', wrap(async (req, res) => {
+  const branch = String(req.body.branch ?? '');
+  if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+  const defaultBranch = await repo.defaultBranch(await repo.branches());
+  const pr = await prs.create({ branch, base: defaultBranch, title: req.body.title, body: req.body.body, runApp: !!req.body.runApp });
+  let note = null;
+  if (req.body.runApp) {
+    if (!updater || !branchFile) {
+      note = 'This copy of the app was not started with "npm run self-host", so it can\'t switch to run from the PR.';
+      prs.setRunApp(branch, false);
+    } else if (!(await canSwitchFrom(repoPath, branch))) {
+      note = `${branch} was made before the app could switch branches, so the app keeps running from ${updateBranch}.`;
+      prs.setRunApp(branch, false);
+    } else {
+      if (!(await canSwitchFrom(repoPath, branch, PR_FOLLOW_MARKER))) {
+        note = `${branch} was made before the app could follow PRs, so it won't switch back to ${defaultBranch} by itself once the PR is accepted. Use "Back to ${defaultBranch}" in the top bar then.`;
+      }
+      if (updateBranch !== branch && !updater.pending) updater.request(branch);
+    }
+  }
+  broadcast({ type: 'graph' });
+  res.json({ pr: prs.get(branch) && { branch, ...prs.get(branch) }, note, update: await updateState() });
+}));
+
+// Send the newest commits on a branch to its open PR.
+app.post('/api/prs/update', wrap(async (req, res) => {
+  const branch = String(req.body.branch ?? '');
+  if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+  const pr = await prs.sendUpdate(branch);
+  broadcast({ type: 'graph' });
+  res.json({ pr });
+}));
+
+// Stop (or start) following a PR with the app: whether to go back to the default branch once it is accepted.
+app.post('/api/prs/run-app', wrap(async (req, res) => {
+  const branch = String(req.body.branch ?? '');
+  if (!prs.get(branch)) throw new Error(`'${branch}' has no PR`);
+  prs.setRunApp(branch, !!req.body.runApp);
+  broadcast({ type: 'graph' });
+  res.json({ pr: { branch, ...prs.get(branch) } });
+}));
+
+// Ask GitHub now whether any PR has been accepted.
+app.post('/api/prs/check', wrap(async (_req, res) => {
+  const changed = await checkPrs();
+  res.json({ changed, prs: prs.list() });
+}));
+
+let checkingPrs = null;
+function checkPrs() {
+  checkingPrs ??= prs.refresh().finally(() => {
+    checkingPrs = null;
+  });
+  return checkingPrs;
+}
+
+// Text only a server that switches back by itself after a PR is accepted contains (see canSwitchFrom).
+const PR_FOLLOW_MARKER = 'BRANCH_SPACE_FOLLOWS_PRS';
+// A PR was accepted. If the app was running from its branch until then, go back to the default branch (brought up
+// to date with GitHub first, so it has the accepted change).
+prs.on('merged', async (pr) => { // BRANCH_SPACE_FOLLOWS_PRS
+  if (!pr.runApp) return;
+  prs.setRunApp(pr.branch, false);
+  if (!updater || !branchFile) return;
+  try {
+    if (remote) await syncRemote().catch(() => null);
+    else await fastForwardFromRemote(repoPath, pr.base);
+  } catch {
+    /* keep going: the app can still switch back, and "Update app" picks up the change later */
+  }
+  if (updateBranch === pr.branch && (!updater.pending || updater.target === pr.branch)) {
+    console.log(`branch-space: the PR for ${pr.branch} was accepted; switching the app back to ${pr.base}`);
+    updater.request(pr.base);
+  } else if (updater.pending && updater.target === pr.branch) {
+    updater.cancel(); // was still waiting to switch to the branch: no need any more
+  }
+  broadcast({ type: 'graph' });
+});
+prs.on('pr', () => broadcast({ type: 'graph' }));
+
+const PR_CHECK_SECONDS = Number(process.env.PR_CHECK_SECONDS ?? 120);
+if (PR_CHECK_SECONDS > 0) {
+  const tick = () => {
+    if (Object.values(prs.list()).some((p) => p.state === 'open')) {
+      checkPrs().catch((err) => console.error(`branch-space: could not check PRs: ${err.message}`));
+    }
+  };
+  setTimeout(tick, 5000);
+  setInterval(tick, PR_CHECK_SECONDS * 1000);
+}
 
 // Get the latest branches from the remote the app was started with.
 app.post('/api/sync', wrap(async (_req, res) => {
