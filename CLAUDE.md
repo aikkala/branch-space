@@ -4,11 +4,15 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
 
 ## Layout
 
-- `bin/branch-space.js` — the installed command: start screen (`server/launcher.js`, `server/projects.js`), then
-  runs `server/index.js` for the chosen project; exit code 76 from it means "back to the start screen".
-- `server/` — Node (ESM, no build step). `index.js` HTTP + WebSocket API, `repo.js` git reads/merges,
+- `bin/branch-space.js` — the installed command: runs `server/index.js`, or, if Branch Space already runs on the
+  port, asks it to open the project (`POST /api/projects/open`).
+- `server/` — Node (ESM, no build step). `index.js` is the server: it keeps several projects open at once
+  (`project.js` builds one: its routes under `/api/p/<id>/…`, live updates on `/ws/<id>`), the start screen's
+  routes (`launcher.js`, `projects.js`) and self-host updates (keep the `BRANCH_SPACE_*` markers in `index.js`:
+  `update.js` looks for them there). `repo.js` git reads/merges,
   `jobs.js` runs headless `claude -p` jobs in per-branch worktrees, `remote.js` clones/fetches when `REPO` is a URL.
 - `web/src/` — React 18 + Vite, plain JSX (no TypeScript). The graph is hand-written SVG; `layout.js` positions it.
+  A project's page is `/p/<id>/`; `api.js` sends its `/api/…` requests to that project (see `apiUrl`).
 - Tests: `npm test` (Node's built-in runner, `server/*.test.js`).
 
 ## Checking your work

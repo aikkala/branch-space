@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
-import { api, useLiveState, reloadWhenMode } from './api.js';
+import { api, useLiveState, projectPage } from './api.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, slugify } from './Dialogs.jsx';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
+import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -18,7 +19,7 @@ const STATUS_COLOR = {
 };
 
 export default function App() {
-  const { state, error, refresh, setIdeas, setChat } = useLiveState();
+  const { state, error, closed, refresh, setIdeas, setChat } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const [selected, setSelected] = useState(null);
@@ -218,12 +219,14 @@ export default function App() {
       Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length +
       (state.chat?.status === 'thinking' ? 1 : 0)
     : 0;
+  // Updating restarts the whole app, so it waits for Claude in every open project.
+  const busyAll = update?.busy ?? busyCount;
 
   const startUpdate = async () => {
     try {
       const res = await api('/api/update', {});
       if (!res.update.restarting) {
-        toast(`The app will restart with the latest version as soon as Claude has finished (${plural(busyCount, 'job', 'jobs')} still running).`, 'warn');
+        toast(`The app will restart with the latest version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
       }
       refresh();
     } catch (err) {
@@ -240,7 +243,7 @@ export default function App() {
         res = await api('/api/run-from', { branch, confirmed: true });
       }
       if (!res.update.restarting) {
-        toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyCount, 'job', 'jobs')} still running).`, 'warn');
+        toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
       }
       refresh();
     } catch (err) {
@@ -312,7 +315,7 @@ export default function App() {
     toast(`PR #${res.pr.number} created for ${branch}`, 'ok', { label: 'Open on GitHub', run: () => window.open(res.pr.url, '_blank', 'noreferrer') });
     if (res.note) toast(res.note, 'warn');
     else if (runApp && res.update?.pending && !res.update.restarting) {
-      toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyCount, 'job', 'jobs')} still running).`, 'warn');
+      toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
     }
     refresh();
   };
@@ -383,19 +386,27 @@ export default function App() {
       fromChat: true,
     });
 
+  // Tell the browser tabs of different projects apart.
+  const repoName = state?.repo.name;
+  useEffect(() => {
+    if (repoName) document.title = `${repoName} · Branch Space`;
+  }, [repoName]);
+
   const [closingProject, setClosingProject] = useState(false);
-  const switchProject = async () => {
+  const closeProject = async () => {
     try {
-      await api('/api/switch-project', {});
       setClosingProject(true);
-      reloadWhenMode('launcher');
+      await api('/api/close', {});
+      window.location.assign(projectPage(null));
     } catch (err) {
+      setClosingProject(false);
       toast(err.message, 'error');
     }
   };
 
   // -----------------------------------------------------------------------
   if (closingProject) return <div className="splash">Closing {state?.repo.name}…</div>;
+  if (closed) return <ProjectClosed name={state?.repo.name} error={error} />;
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
@@ -407,12 +418,8 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="title">
-          <span className="logo">⟿</span> Branch Space <span className="repo">{state.repo.name}</span>
-          {state.canSwitchProject && (
-            <button className="fit switch-project" onClick={switchProject} title="Close this project and open another one">
-              Switch project
-            </button>
-          )}
+          <span className="logo">⟿</span> Branch Space
+          <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject} />
         </div>
         {state.repo.remote && (
           <button
@@ -440,7 +447,7 @@ export default function App() {
           </button>
         ) : update?.pending ? (
           <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
-            {update.target ? `Switching to ${update.target}` : 'Updating'} when Claude is done ({busyCount} running) · Cancel
+            {update.target ? `Switching to ${update.target}` : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
           </button>
         ) : update?.available ? (
           <button
