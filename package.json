@@ -24,7 +24,7 @@
     "demo-repo": "bash scripts/make-demo-repo.sh",
     "self-host": "bash scripts/self-host.sh",
     "test": "node --test server/*.test.js",
-    "prepare": "vite build"
+    "prepare": "node scripts/prepare.js"
   },
   "dependencies": {
     "express": "^4.22.3",
