@@ -18,7 +18,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -122,6 +122,15 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           <blockquote>{job.prompt}</blockquote>
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.summary && <div className="summary">{job.summary}</div>}
+          {job.status !== 'running' && (
+            <button
+              className="wide"
+              onClick={() => onChat(branch)}
+              title="Continue the conversation in which Claude built this branch: ask about the work, without changing anything"
+            >
+              {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
+            </button>
+          )}
           {canContinue(job) && (
             <ContinueTask job={job} branches={state.branches} onContinue={() => onContinue(branch)} onSelectBranch={onSelectBranch} />
           )}
