@@ -110,6 +110,11 @@ export class PullRequests extends EventEmitter {
     return code === 0 ? stdout.trim() : null;
   }
 
+  /** "owner/name" of the project's shared copy on GitHub (`origin`), or null when it has none. */
+  async githubRepo() {
+    return githubRepoFromUrl(await this.remoteUrl('origin'));
+  }
+
   /** Push `branch` to `remote`. Resolves to null, or to the error text when the push was refused. */
   async push(remote, branch) {
     const r = await this.repo.run(['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${branch}`], { allowFail: true });

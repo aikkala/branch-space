@@ -153,6 +153,20 @@ test('explains what is missing instead of failing obscurely', async () => {
   }
 });
 
+test('knows whether the project has a copy on GitHub', async () => {
+  const { dir, work, data } = await setup();
+  try {
+    const prs = new PullRequests(new Repo(work), data, { run: fakeGh(() => '').run });
+    assert.equal(await prs.githubRepo(), 'owner/project');
+    await git(['remote', 'set-url', 'origin', 'https://gitlab.com/owner/project.git'], { cwd: work });
+    assert.equal(await prs.githubRepo(), null);
+    await git(['remote', 'remove', 'origin'], { cwd: work });
+    assert.equal(await prs.githubRepo(), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('notices when a PR is accepted or closed', async () => {
   const { dir, work, data } = await setup();
   try {
