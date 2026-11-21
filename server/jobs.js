@@ -44,6 +44,8 @@ export class Jobs extends EventEmitter {
     this.dataDir = dataDir;
     this.file = path.join(dataDir, 'jobs.json');
     this.jobs = new Map(); // branch -> job
+    // A reason Claude can't work in a branch's folder right now (set by the project: a chat about it is replying).
+    this.folderBusy = () => null;
     fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
@@ -76,6 +78,24 @@ export class Jobs extends EventEmitter {
   isUnfinished(branch) {
     const status = this.jobs.get(branch)?.status;
     return status === 'failed' || status === 'interrupted';
+  }
+
+  /**
+   * The Claude session of the last (finished) work on `branch` and the folder it ran in, so a chat can continue it:
+   * `{ sessionId, folder, task, summary }`, or null. Jobs from before session ids were kept have it in their log.
+   */
+  buildSession(branch) {
+    const job = this.jobs.get(branch);
+    if (!job || job.status === 'running') return null;
+    let sessionId = job.sessionId ?? null;
+    if (!sessionId && job.log) {
+      sessionId = sessionFromLog(job.log);
+      if (sessionId) {
+        job.sessionId = sessionId;
+        this.save();
+      }
+    }
+    return { sessionId, folder: job.worktree ?? this.worktreeFor(branch), task: job.originalPrompt ?? job.prompt, summary: job.summary };
   }
 
   /** Drop the record of Claude's work on `branch` (the branch was removed). Returns it, for undo. */
@@ -132,6 +152,8 @@ export class Jobs extends EventEmitter {
     const repo = this.repo;
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
+    const busy = this.folderBusy(branch);
+    if (busy) throw new Error(busy);
     await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
     const open = (await repo.worktrees()).find((w) => w.branch === branch);
     if (open) throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
@@ -239,7 +261,8 @@ export class Jobs extends EventEmitter {
         }
       }
     } else if (ev.type === 'system' && ev.subtype === 'init') {
-      this.update(job, { authSource: ev.apiKeySource ?? null });
+      // The session id lets a chat about the branch continue this conversation later.
+      this.update(job, { authSource: ev.apiKeySource ?? null, sessionId: ev.session_id ?? job.sessionId ?? null });
     } else if (ev.type === 'result') {
       this.update(job, {
         summary: ev.result ?? null,
@@ -271,5 +294,20 @@ export class Jobs extends EventEmitter {
       summary: job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`),
     });
     this.save();
+  }
+}
+
+/** The Claude session id in a job's log (the first event that names one), or null. */
+export function sessionFromLog(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(64 * 1024);
+    const text = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
+    return text.match(/"session_id"\s*:\s*"([^"]+)"/)?.[1] ?? null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }

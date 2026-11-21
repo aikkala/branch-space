@@ -7,7 +7,8 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chat, turnPrompt, chatSystemPrompt } from './chat.js';
+import { Chats, turnPrompt, chatSystemPrompt } from './chat.js';
+import { sessionFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -28,7 +29,7 @@ async function makeRepo(dir) {
 
 /**
  * A stand-in for the claude CLI. Each run appends a record (cwd, args, files, stdin) to runs.log and replies
- * with "reply N" in session "s1". If the file `fail` exists it fails instead.
+ * with "reply N" in session "s1". If the file `fail` exists, or it is asked to resume session "gone", it fails instead.
  */
 function fakeClaude(dir) {
   const fake = path.join(dir, 'fake-claude.sh');
@@ -40,6 +41,7 @@ n=$(( $(cat "${dir}/count" 2>/dev/null || echo 0) + 1 ))
 echo $n > "${dir}/count"
 { echo "=== run $n"; echo "cwd: $(pwd)"; echo "args: $*"; echo "files: $(ls | tr '\\n' ' ')"; echo "stdin: $input"; } >> "${dir}/runs.log"
 if [ -e "${dir}/fail" ]; then echo "No conversation found" >&2; exit 1; fi
+case "$*" in *"--resume gone"*) echo "No conversation found with session ID: gone" >&2; exit 1;; esac
 echo '{"type":"system","subtype":"init","session_id":"s1"}'
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'
 echo '{"type":"result","result":"reply '$n'","session_id":"s1"}'
@@ -49,78 +51,167 @@ echo '{"type":"result","result":"reply '$n'","session_id":"s1"}'
   return fake;
 }
 
-async function settle(chat) {
-  let view;
-  do [view] = await once(chat, 'chat');
-  while (view.status === 'thinking');
+async function settle(chats, branch) {
+  let b, view;
+  do [b, view] = await once(chats, 'chat');
+  while (b !== branch || view.status === 'thinking');
   return view;
 }
 
 const runs = (dir) =>
   fs.readFileSync(path.join(dir, 'runs.log'), 'utf8').split('=== run ').filter(Boolean);
 
-test('the request mentions a change of branch and repeats the chat only when asked to', () => {
+const cwdOf = (run) => run.match(/cwd: (.*)/)[1];
+
+test('the request says the build is done, or repeats what was built and the chat when it must', () => {
   assert.equal(turnPrompt({ text: 'Hi', branch: 'main' }), 'Hi');
-  assert.match(turnPrompt({ text: 'Hi', branch: 'b', previousBranch: 'main' }), /now looking at branch `b` instead of `main`/);
+  assert.match(turnPrompt({ text: 'Hi', branch: 'b', fromBuild: true }), /Your work above is finished and saved on branch `b`/);
+  const background = turnPrompt({ text: 'Hi', branch: 'b', build: { task: 'Add dark mode', summary: 'Added it' } });
+  assert.match(background, /It was asked to:\nAdd dark mode/);
+  assert.match(background, /it reported:\nAdded it/);
   const repeated = turnPrompt({ text: 'And?', branch: 'main', history: [{ role: 'user', text: 'Q1' }, { role: 'claude', text: 'A1' }] });
   assert.match(repeated, /Person: Q1\n\nYou: A1/);
   assert.ok(repeated.endsWith('And?'));
   assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /do not change anything/);
 });
 
-test('chats read-only about a branch and continues the same Claude session', async () => {
+test('each branch has its own chat; a built branch continues the session that built it', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
   try {
     const repoDir = await makeRepo(dir);
     const dataDir = path.join(dir, 'data');
-    const chat = new Chat(new Repo(repoDir), dataDir, { bin: fakeClaude(dir) });
+    const buildFolder = path.join(dataDir, 'worktrees', 'feature_extra');
+    const builds = { 'feature/extra': { sessionId: 'build-1', folder: buildFolder, task: 'Add extra', summary: 'Done' } };
+    const opts = { bin: fakeClaude(dir), buildSession: (b) => builds[b] ?? null };
+    const chats = new Chats(new Repo(repoDir), dataDir, opts);
 
-    const started = await chat.send('What do you think of dark mode?', 'main', { defaultBranch: 'main' });
+    const started = await chats.send('What did you build?', 'feature/extra', { defaultBranch: 'main' });
     assert.equal(started.status, 'thinking');
     assert.equal(started.sessionId, undefined, 'the session id is not sent to the browser');
-    await assert.rejects(chat.send('again', 'main'), /still replying/);
-    let view = await settle(chat);
+    await assert.rejects(chats.send('again', 'feature/extra'), /still replying/);
+    let view = await settle(chats, 'feature/extra');
     assert.equal(view.error, null);
-    assert.deepEqual(view.messages.map((m) => [m.role, m.text]), [['user', 'What do you think of dark mode?'], ['claude', 'reply 1']]);
+    assert.equal(view.fromBuild, true);
+    assert.deepEqual(view.messages.map((m) => [m.role, m.text]), [['user', 'What did you build?'], ['claude', 'reply 1']]);
 
-    // Second message, about another branch: same folder, continues the session, and Claude is told about the switch.
-    await chat.send('And here?', 'feature/extra', { defaultBranch: 'main' });
-    view = await settle(chat);
-    assert.equal(view.messages.at(-1).text, 'reply 2');
-    const [first, second] = runs(dir);
+    // The first message continues a copy of the build session, from the folder it ran in, on the branch as it is now.
+    const [first] = runs(dir);
+    assert.match(first, /--resume build-1 --fork-session/);
     assert.match(first, /--disallowedTools \S*Edit/);
     assert.match(first, /--allowedTools Read,Glob,Grep/);
-    assert.doesNotMatch(first, /--resume/);
-    assert.match(first, /files: README.md \n/);
+    assert.match(first, /files: .*extra.txt/);
+    assert.match(first, /Your work above is finished/);
+    assert.equal(cwdOf(first), buildFolder);
+    assert.ok(!fs.existsSync(buildFolder), 'the folder is put away between messages, so Claude can work there again');
+
+    // Later messages continue the chat's own session.
+    await chats.send('Anything risky?', 'feature/extra', { defaultBranch: 'main' });
+    view = await settle(chats, 'feature/extra');
+    const second = runs(dir)[1];
     assert.match(second, /--resume s1/);
-    assert.match(second, /files: .*extra.txt/);
-    assert.match(second, /now looking at branch `feature\/extra`/);
-    assert.equal(first.match(/cwd: (.*)/)[1], second.match(/cwd: (.*)/)[1]);
-    assert.notEqual(first.match(/cwd: (.*)/)[1], repoDir);
+    assert.doesNotMatch(second, /--fork-session/);
+    assert.equal(cwdOf(second), buildFolder);
+    assert.equal(view.fromBuild, true);
+
+    // The main line has its own, separate conversation (nothing to continue there).
+    await chats.send('Hello main', 'main', { defaultBranch: 'main' });
+    const mainView = await settle(chats, 'main');
+    const third = runs(dir)[2];
+    assert.doesNotMatch(third, /--resume/);
+    assert.match(third, /files: README.md \n/);
+    assert.notEqual(cwdOf(third), buildFolder);
+    assert.equal(mainView.messages.length, 2);
+    assert.equal(chats.viewOf('feature/extra').messages.length, 4);
+    assert.deepEqual(Object.keys(chats.view()).sort(), ['feature/extra', 'main']);
 
     // Nothing in the real repository changed.
     assert.equal((await git(['status', '--porcelain'], { cwd: repoDir })).stdout, '');
     assert.equal((await git(['branch', '--show-current'], { cwd: repoDir })).stdout.trim(), 'main');
 
-    // If the session can't be continued, the next message starts afresh with the conversation repeated.
+    // If the chat's session can't be continued, it starts afresh with the conversation repeated, without an error.
     fs.writeFileSync(path.join(dir, 'fail'), '');
-    await chat.send('Third', 'feature/extra');
-    view = await settle(chat);
-    assert.match(view.error, /No conversation found/);
+    await chats.send('Third', 'feature/extra');
+    view = await settle(chats, 'feature/extra');
+    assert.match(view.error, /No conversation found/, 'when nothing works, the error is shown');
     fs.rmSync(path.join(dir, 'fail'));
-    await chat.send('Fourth', 'feature/extra');
-    view = await settle(chat);
-    const fourth = runs(dir)[3];
-    assert.doesNotMatch(fourth, /--resume/);
-    assert.match(fourth, /Person: What do you think of dark mode\?/);
-    assert.match(fourth, /You: reply 2/);
+    await chats.send('Fourth', 'feature/extra');
+    view = await settle(chats, 'feature/extra');
+    assert.equal(view.error, null);
+    const last = runs(dir).at(-1);
+    assert.doesNotMatch(last, /--resume/);
+    assert.match(last, /Person: What did you build\?/);
+    assert.match(last, /You: reply 2/);
+    assert.match(last, /It was asked to:\nAdd extra/);
 
-    // Kept across restarts; "New chat" forgets everything.
-    const reloaded = new Chat(new Repo(repoDir), dataDir);
-    assert.equal(reloaded.view().messages.length, view.messages.length);
-    reloaded.reset();
-    assert.deepEqual(reloaded.view().messages, []);
-    assert.equal(new Chat(new Repo(repoDir), dataDir).state.sessionId, null);
+    // Kept across restarts; "New chat" forgets one branch's conversation only.
+    const reloaded = new Chats(new Repo(repoDir), dataDir, opts);
+    assert.equal(reloaded.viewOf('feature/extra').messages.length, view.messages.length);
+    reloaded.reset('feature/extra');
+    assert.deepEqual(reloaded.viewOf('feature/extra').messages, []);
+    assert.equal(new Chats(new Repo(repoDir), dataDir).viewOf('main').messages.length, 2);
+
+    // A removed branch's conversation can be brought back with it.
+    const saved = reloaded.forget('main');
+    assert.equal(reloaded.viewOf('main').messages.length, 0);
+    reloaded.restore(saved);
+    assert.equal(reloaded.viewOf('main').messages.length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('when the build session is gone, the chat starts afresh with what was built', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), {
+      bin: fakeClaude(dir),
+      buildSession: () => ({ sessionId: 'gone', folder: path.join(dir, 'data', 'worktrees', 'x'), task: 'Add extra', summary: 'All done' }),
+    });
+    await chats.send('What did you build?', 'feature/extra');
+    const view = await settle(chats, 'feature/extra');
+    assert.equal(view.error, null);
+    assert.equal(view.fromBuild, false);
+    assert.equal(view.messages.at(-1).text, 'reply 2');
+    const [tried, fresh] = runs(dir);
+    assert.match(tried, /--resume gone --fork-session/);
+    assert.doesNotMatch(fresh, /--resume/);
+    assert.match(fresh, /It was asked to:\nAdd extra/);
+    assert.match(fresh, /it reported:\nAll done/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('no chat while Claude is building the branch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), busy: (b) => (b === 'main' ? 'Still building' : null) });
+    await assert.rejects(chats.send('Hi', 'main'), /Still building/);
+    assert.equal(chats.viewOf('main').messages.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the one chat from before becomes the chat of the branch it was about', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const dataDir = path.join(dir, 'data');
+    fs.mkdirSync(dataDir);
+    fs.writeFileSync(
+      path.join(dataDir, 'chat.json'),
+      JSON.stringify({ branch: 'feature/extra', status: 'idle', sessionId: 'old', messages: [{ role: 'user', text: 'Q' }, { role: 'claude', text: 'A' }] }),
+    );
+    const chats = new Chats(new Repo(repoDir), dataDir, { bin: fakeClaude(dir), buildSession: () => ({ sessionId: 'build-1', folder: path.join(dataDir, 'w') }) });
+    assert.equal(chats.viewOf('feature/extra').messages.length, 2);
+    await chats.send('More', 'feature/extra');
+    await settle(chats, 'feature/extra');
+    const [run] = runs(dir);
+    assert.doesNotMatch(run, /--resume/, 'the old session ran elsewhere, and the build session would lose the chat');
+    assert.match(run, /Person: Q\n\nYou: A/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -130,12 +221,24 @@ test('reports a failure when Claude cannot be started', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
   try {
     const repoDir = await makeRepo(dir);
-    const chat = new Chat(new Repo(repoDir), path.join(dir, 'data'), { bin: path.join(dir, 'no-such-claude') });
-    await assert.rejects(chat.send('   ', 'main'), /Type a message/);
-    await chat.send('Hello', 'main');
-    const view = await settle(chat);
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: path.join(dir, 'no-such-claude') });
+    await assert.rejects(chats.send('   ', 'main'), /Type a message/);
+    await chats.send('Hello', 'main');
+    const view = await settle(chats, 'main');
     assert.equal(view.status, 'idle');
     assert.match(view.error, /Could not start Claude/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('finds the session id of older work in its log', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const log = path.join(dir, 'job.jsonl');
+    fs.writeFileSync(log, '{"type":"system","subtype":"init","session_id":"abc-123","tools":[]}\n{"type":"result"}\n');
+    assert.equal(sessionFromLog(log), 'abc-123');
+    assert.equal(sessionFromLog(path.join(dir, 'missing.jsonl')), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

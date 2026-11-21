@@ -65,8 +65,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   by hand. **✦ Plan the order** lets Claude look at the project (reading only) and re-arrange the waiting tasks:
   what needs what first, what would clash if built side by side, and the most valuable, quick tasks first in case
   Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one is built
-  on that task's branch once it is done. **Autopilot** builds the waiting tasks by itself from the top of the list
-  down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
+  on that task's branch once it is done. **Autopilot** first has Claude plan the order (and plans again
+  whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
+  waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
   finish, or when Claude hits its usage limit (switch it on again later). So that autopilot doesn't leave lots of
   separate branches off main that are hard to bring in together, it first makes **one new branch**
   (`autopilot/<date>`) from main, or from the branch you pick under the Autopilot switch, and each finished task is
@@ -82,11 +83,16 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in
   a folder of your own can't be removed.
-- **Chat with Claude** (top bar) opens a chat on the left where you can talk through ideas or ask Claude's opinion
-  without building anything. Claude can read the project (on the branch picked under **Looking at**) and look things
-  up on the web, but it changes nothing and no branch is made. It remembers the conversation, also across
-  restarts, until you press **New chat**. If a reply is worth building, **Make a branch from this…** opens the
-  new-branch form filled in with your question and Claude's answer, so you can trim it down first.
+- **Chat about a branch**: click a branch's end-dot (or **Chat with Claude** in the top bar, or **Chat with Claude
+  about this work** in the side panel) to open a chat on the left about that branch. Every branch has its own
+  chat. For a branch Claude built, the chat carries on the very conversation in which Claude built it, so Claude
+  remembers what it did and why; ask what it built, what is risky or how to try it out. (If that conversation
+  can't be found any more, Claude is told the task and its summary instead.) While the chat is open it follows the
+  branch you click; the **Branch** menu switches too. Claude can read the branch and look things up on the web, but
+  it changes nothing and no branch is made; you can't chat about a branch while Claude is still working on it. Each
+  chat is remembered, also across restarts, until you press **New chat**. If a reply is worth building, **Make a
+  branch from this…** opens the new-branch form filled in with your question and Claude's answer, so you can trim it
+  down first.
 
 ## Install and start
 

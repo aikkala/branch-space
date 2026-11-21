@@ -291,6 +291,76 @@ printf '%s\\n' '${JSON.stringify({ type: 'result', result: reply })}'
   }
 });
 
+test('autopilot plans the order before building, and plans again when tasks are added', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeRepo(dir);
+    // A fake Claude that puts the tasks in reverse id order and counts how often it was asked.
+    const fake = path.join(dir, 'fake-claude.sh');
+    fs.writeFileSync(
+      fake,
+      `#!/usr/bin/env node
+const fs = require('fs');
+fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls.txt'))}, 'x\\n');
+const ids = [...fs.readFileSync(0, 'utf8').matchAll(/^\\[(\\d+)\\]/gm)].map((m) => m[1]).sort((a, b) => b - a);
+const reply = JSON.stringify({ summary: 'Planned.', order: ids.map((id) => ({ id })) });
+console.log(JSON.stringify({ type: 'result', result: reply }));
+`,
+      { mode: 0o755 },
+    );
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    const calls = () => (fs.existsSync(path.join(dir, 'calls.txt')) ? fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').trim().split('\n').length : 0);
+    const planned = () => new Promise((resolve) => list.once('planned', resolve));
+    list.add({ prompt: 'One', base: 'main' });
+    list.add({ prompt: 'Two', base: 'main' });
+    const started = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      taken: async () => started.map((j) => j.branch),
+      planContext: async () => ({ defaultBranch: 'main', branches: ['main'] }),
+      log: quiet,
+    };
+    list.setAutopilot({ on: true, gather: false });
+
+    let done = planned();
+    await list.tick(opts);
+    assert.equal(list.plan.status, 'thinking', 'plans first');
+    assert.equal(started.length, 0, 'nothing is built while Claude plans');
+    await list.tick(opts);
+    assert.equal(started.length, 0, 'still waiting for the plan');
+    await done;
+    assert.equal(list.plan.status, 'done', list.plan.error);
+    await list.tick(opts);
+    assert.deepEqual(started.map((j) => j.prompt), ['Two'], 'built in the planned order');
+    assert.equal(calls(), 1);
+
+    // Nothing new: no new plan. A new task: planned again before the next one starts.
+    list.jobEnded({ branch: started[0].branch, status: 'done' });
+    list.add({ prompt: 'Three', base: 'main' });
+    done = planned();
+    await list.tick(opts);
+    assert.equal(list.plan.status, 'thinking');
+    await done;
+    await list.tick(opts);
+    assert.equal(calls(), 2);
+    assert.deepEqual(started.map((j) => j.prompt), ['Two', 'Three']);
+
+    // Planning that fails doesn't stop autopilot: it carries on in the list's order, without asking again.
+    fs.writeFileSync(fake, '#!/bin/sh\necho x >> "' + dir + '/calls.txt"\nexit 1\n', { mode: 0o755 });
+    list.jobEnded({ branch: started[1].branch, status: 'done' });
+    list.add({ prompt: 'Four', base: 'main' });
+    done = planned();
+    await list.tick(opts);
+    await done;
+    assert.equal(list.plan.status, 'failed');
+    await list.tick(opts);
+    assert.deepEqual(started.map((j) => j.prompt), ['Two', 'Three', 'One']);
+    assert.equal(calls(), 3);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('autopilot gathers on one new branch made from main: tasks start there and remember where their work goes', async () => {
   const dir = tmp();
   try {

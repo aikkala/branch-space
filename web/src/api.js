@@ -76,9 +76,9 @@ export function useLiveState() {
     setState((s) => (s ? { ...s, suggestions: { ...s.suggestions, [entry.branch]: entry } } : s));
   }, []);
 
-  // The chat with Claude changed.
-  const setChat = useCallback((chat) => {
-    setState((s) => (s ? { ...s, chat } : s));
+  // The chat with Claude about one branch changed.
+  const setChat = useCallback((branch, chat) => {
+    setState((s) => (s ? { ...s, chats: { ...s.chats, [branch]: chat } } : s));
   }, []);
 
   // The task list changed.
@@ -104,7 +104,7 @@ export function useLiveState() {
           });
         }
         if (msg.type === 'suggestions') setIdeas(msg.entry);
-        if (msg.type === 'chat') setChat(msg.chat);
+        if (msg.type === 'chat') setChat(msg.branch, msg.chat);
         if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));
         if (msg.type === 'closed') {

@@ -44,6 +44,7 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
@@ -175,6 +176,8 @@ export default function App() {
       setDrag(null);
       if (!current.moved) {
         setSelected(source);
+        // Clicking a branch's end-dot opens the chat about it (which continues the session that built it).
+        if (!line.remote) openChat(source);
         return;
       }
       if (current.over) await mergeOrAsk(source, current.over);
@@ -309,7 +312,7 @@ export default function App() {
   const busyCount = state
     ? Object.values(state.jobs).filter((j) => j.status === 'running').length +
       Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length +
-      (state.chat?.status === 'thinking' ? 1 : 0) +
+      Object.values(state.chats ?? {}).filter((c) => c.status === 'thinking').length +
       (state.tasks?.plan?.status === 'thinking' ? 1 : 0)
     : 0;
   // Updating restarts the whole app, so it waits for Claude in every open project.
@@ -565,14 +568,26 @@ export default function App() {
   }, [state?.prVsBase, toast, setSelected]);
 
   // ---- chatting with Claude (nothing gets built) ---------------------------
+  const openChat = (branch) => {
+    setChatBranch(branch);
+    setChatOpen(true);
+  };
+  // While the chat is open, it follows the branch being looked at.
+  useEffect(() => {
+    if (chatOpen && selected && state?.branches.some((b) => b.name === selected)) setChatBranch(selected);
+  }, [selected, chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chatTarget = state
+    ? [chatBranch, selected, state.defaultBranch].find((b) => b && state.branches.some((x) => x.name === b)) ?? state.defaultBranch
+    : null;
+  const chatsReplying = Object.values(state?.chats ?? {}).filter((c) => c.status === 'thinking').length;
   const sendChat = async (text, branch) => {
     const { chat } = await api('/api/chat', { text, branch });
-    setChat(chat);
+    setChat(branch, chat);
   };
-  const stopChat = () => api('/api/chat/stop', {}).catch((err) => toast(err.message, 'error'));
-  const clearChat = async () => {
+  const stopChat = (branch) => api('/api/chat/stop', { branch }).catch((err) => toast(err.message, 'error'));
+  const clearChat = async (branch) => {
     try {
-      setChat((await api('/api/chat/clear', {})).chat);
+      setChat(branch, (await api('/api/chat/clear', { branch })).chat);
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -686,10 +701,10 @@ export default function App() {
         )}
         <button
           className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
-          onClick={() => setChatOpen((o) => !o)}
-          title="Talk through ideas with Claude without starting a new branch"
+          onClick={() => (chatOpen ? setChatOpen(false) : openChat(chatTarget))}
+          title="Talk with Claude about a branch without changing it. Each branch has its own chat; for a branch Claude built, Claude remembers the work. You can also click a branch's end-dot."
         >
-          {state.chat?.status === 'thinking' && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
+          {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
         </button>
         <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} />
@@ -775,7 +790,7 @@ export default function App() {
                     <title>
                       {l.remote
                         ? 'This branch is on the remote. Drag onto a branch here to bring its changes in · click for details'
-                        : 'Drag onto another branch to merge into it · click for details'}
+                        : 'Drag onto another branch to merge into it · click to chat with Claude about it'}
                     </title>
                   </circle>
                   <g className="label" transform={`translate(18,${labelOffsetY(l.lane)})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
@@ -827,6 +842,7 @@ export default function App() {
         onNewTask={(base) => setNewTask({ base })}
         onDismissIdea={dismissIdea}
         onRemove={setRemoving}
+        onChat={openChat}
         onRunFrom={runFrom}
         onCreatePr={setPrFor}
         onUpdatePr={updatePr}
@@ -874,10 +890,12 @@ export default function App() {
 
       <ChatPanel
         open={chatOpen}
-        chat={state.chat}
+        branch={chatTarget}
+        chats={state.chats}
+        jobs={state.jobs}
         branches={state.branches}
         defaultBranch={state.defaultBranch}
-        preferredBranch={selected}
+        onChangeBranch={setChatBranch}
         onClose={() => setChatOpen(false)}
         onSend={sendChat}
         onStop={stopChat}
