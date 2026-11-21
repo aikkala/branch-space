@@ -340,8 +340,17 @@ export async function openProject(repoArg, opts = {}) {
     return job;
   };
   const currentDefault = async () => repo.defaultBranch(await repo.branches());
+  // What Claude is told when it plans the order of the waiting tasks (by the button, or by autopilot first).
+  const planContext = async () => {
+    const branches = await repo.branches();
+    return {
+      defaultBranch: await repo.defaultBranch(branches),
+      branches: branches.map((b) => b.name),
+      running: Object.values(jobs.list()).filter((j) => j.status === 'running').map((j) => `${j.branch}: ${j.prompt.replace(/\s+/g, ' ').slice(0, 200)}`),
+    };
+  };
   const autopilotTick = () =>
-    closed ? null : tasks.tick({ startJob: startTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, log })
+    closed ? null : tasks.tick({ startJob: startTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
       .catch((err) => log.error(`branch-space: autopilot: ${err.message}`));
 
   // Gathering: a finished autopilot task's work is merged into the gathering branch (see server/tasks.js). If it
@@ -448,13 +457,7 @@ export async function openProject(repoArg, opts = {}) {
 
   router.post('/tasks/plan', wrap(async (_req, res) => {
     refuseWhileUpdating();
-    const branches = await repo.branches();
-    const defaultBranch = await repo.defaultBranch(branches);
-    await tasks.startPlan({
-      defaultBranch,
-      branches: branches.map((b) => b.name),
-      running: Object.values(jobs.list()).filter((j) => j.status === 'running').map((j) => `${j.branch}: ${j.prompt.replace(/\s+/g, ' ').slice(0, 200)}`),
-    });
+    await tasks.startPlan(await planContext());
     res.json({ tasks: tasks.view() });
   }));
 
@@ -753,6 +756,8 @@ export async function openProject(repoArg, opts = {}) {
     lastTasksStatus = view.plan.status;
     broadcast({ type: 'tasks', tasks: view });
   });
+  // A plan is in (or failed): autopilot, which waits for it, can start building.
+  tasks.on('planned', () => autopilotTick());
   // Autopilot carries on after a restart (also picks up again once an app update has finished).
   timers.push(setTimeout(() => gatherPending().finally(autopilotTick), 3000));
   timers.push(setInterval(() => gatherPending().finally(autopilotTick), 30000));

@@ -9,7 +9,8 @@ import { branchNameFor } from './suggest.js';
  *
  * - Tasks wait in a queue until someone presses "Build it" or autopilot picks them up.
  * - "Plan" asks Claude (read-only) for a good order, and which tasks should build on another task's branch.
- * - Autopilot starts the waiting tasks by itself, in order, a few at a time, and pauses when Claude hits its
+ * - Autopilot first has Claude plan the order (again whenever new tasks have arrived since the last plan), then
+ *   starts the waiting tasks by itself, in order, a few at a time, and pauses when Claude hits its
  *   usage limit or nothing more can be started.
  * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
  *   from the branch the person picked. Tasks that would start from that branch start from the gathering branch
@@ -158,7 +159,8 @@ export class Tasks extends EventEmitter {
     this.bin = bin;
     this.file = path.join(dataDir, 'tasks.json');
     this.tasks = [];
-    this.plan = { status: 'idle', summary: null, activity: null, error: null, endedAt: null };
+    // plannedIds: the waiting tasks the last plan looked at, so autopilot knows when new ones need planning in.
+    this.plan = { status: 'idle', summary: null, activity: null, error: null, endedAt: null, plannedIds: [] };
     // gather: put the finished work together on one branch; gatherFrom: the branch that one is made from (null: the
     // default branch); gatherBranch/gatherBase: the gathering branch in use and what it was made from.
     this.autopilot = { on: false, maxParallel: 1, note: null, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null };
@@ -171,7 +173,7 @@ export class Tasks extends EventEmitter {
       Object.assign(this.plan, saved.plan ?? {});
       Object.assign(this.autopilot, saved.autopilot ?? {});
       this.nextId = saved.nextId ?? this.tasks.length + 1;
-      if (this.plan.status === 'thinking') Object.assign(this.plan, { status: 'failed', error: 'Interrupted when the app restarted', activity: null });
+      if (this.plan.status === 'thinking') Object.assign(this.plan, { status: 'failed', error: 'Interrupted when the app restarted', activity: null, plannedIds: [] });
     } catch {
       /* first run */
     }
@@ -442,11 +444,24 @@ export class Tasks extends EventEmitter {
   }
 
   /**
+   * Whether the waiting tasks should be planned before autopilot starts more of them: there are at least two, and
+   * some have not been part of a plan yet (new since the last plan, or no plan made at all).
+   */
+  needsPlan() {
+    const waiting = this.tasks.filter((t) => t.status === 'waiting');
+    const planned = new Set(this.plan.plannedIds ?? []);
+    return waiting.length >= 2 && waiting.some((t) => !planned.has(t.id));
+  }
+
+  /**
    * Autopilot: start as many waiting tasks as allowed. `isRunning(branch)` tells whether Claude still works on a
    * branch; `canStart()` throws (e.g. while the app waits to restart) to hold off; `startJob`/`taken()` as in
    * start(). Turns autopilot off when the list is finished or stuck. Safe to call often.
+   * `planContext()` (optional) gives startPlan()'s context: with it, autopilot first has Claude plan the order of
+   * the waiting tasks, and plans again when new tasks have arrived since; it waits while a plan is being made. If
+   * planning fails, it carries on in the list's current order.
    */
-  async tick({ startJob, taken, canStart = () => {}, defaultBranch = null, log = console }) {
+  async tick({ startJob, taken, canStart = () => {}, defaultBranch = null, planContext = null, log = console }) {
     if (this.ticking) {
       this.tickAgain = true;
       return this.ticking;
@@ -459,6 +474,17 @@ export class Tasks extends EventEmitter {
           canStart();
         } catch {
           return; // try again on the next tick
+        }
+        if (this.plan.status === 'thinking') return; // ticked again once the plan is in (the 'planned' event)
+        if (planContext && this.needsPlan()) {
+          try {
+            await this.startPlan(await planContext());
+          } catch (err) {
+            log.error(`branch-space: autopilot could not plan the order: ${err.message}`);
+            Object.assign(this.plan, { status: 'failed', error: err.message, activity: null, endedAt: Date.now(), plannedIds: this.tasks.filter((t) => t.status === 'waiting').map((t) => t.id) });
+            this.changed();
+          }
+          if (this.plan.status === 'thinking') return;
         }
         if (this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1).length) {
           try {
@@ -511,7 +537,7 @@ export class Tasks extends EventEmitter {
     const sha = await this.repo.resolve(context.defaultBranch);
     const worktree = path.join(this.dataDir, 'worktrees', `plan-${Date.now()}`);
     await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
-    Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now() });
+    Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: waiting.map((t) => t.id) });
     this.changed();
 
     const prompt = planPrompt({ ...context, tasks: waiting, maxParallel: this.autopilot.maxParallel });
@@ -523,6 +549,7 @@ export class Tasks extends EventEmitter {
       await this.cleanup(worktree);
       Object.assign(this.plan, { status: 'failed', error: err.message, activity: null, endedAt: Date.now() });
       this.changed();
+      this.emit('planned');
       return this.plan;
     }
 
@@ -576,6 +603,7 @@ export class Tasks extends EventEmitter {
       }
       Object.assign(this.plan, { activity: null, endedAt: Date.now() });
       this.changed();
+      this.emit('planned');
     });
     return this.plan;
   }
