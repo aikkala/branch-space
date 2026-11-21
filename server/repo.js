@@ -67,6 +67,29 @@ export class Repo {
       .reverse(); // oldest first
   }
 
+  /**
+   * How many commits each branch has: all of them for the default branch, and for every other
+   * branch the ones not (yet) on the default branch. Returns { [branchName]: count }.
+   */
+  async commitCounts(branches, defaultBranch) {
+    this.countCache ??= new Map(); // `${baseSha}:${sha}` -> count
+    const base = branches.find((b) => b.name === defaultBranch)?.sha;
+    const counts = {};
+    await Promise.all(
+      branches.map(async (b) => {
+        const own = b.name === defaultBranch || !base;
+        const key = `${own ? '' : base}:${b.sha}`;
+        if (!this.countCache.has(key)) {
+          const { stdout } = await this.run(['rev-list', '--count', own ? b.sha : `${base}..${b.sha}`]);
+          this.countCache.set(key, Number(stdout.trim()) || 0);
+          if (this.countCache.size > 5000) this.countCache.delete(this.countCache.keys().next().value);
+        }
+        counts[b.name] = this.countCache.get(key);
+      }),
+    );
+    return counts;
+  }
+
   async isAncestor(a, b) {
     const { code } = await this.run(['merge-base', '--is-ancestor', a, b], { allowFail: true });
     return code === 0;

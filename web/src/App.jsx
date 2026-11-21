@@ -109,7 +109,7 @@ export default function App() {
     e.preventDefault();
     const source = line.name;
     const origin = { x: e.clientX, y: e.clientY };
-    let current = { source, from: line.head, pointer: line.head, over: null, moved: false };
+    let current = { source, from: line.tip, pointer: line.tip, over: null, moved: false };
     setDrag(current);
 
     const move = (ev) => {
@@ -270,7 +270,8 @@ export default function App() {
             {named.map((l) => {
               const status = statusOf(l.name);
               const job = state.jobs[l.name];
-              const h = l.head;
+              const h = l.tip;
+              const count = state.commitCounts?.[l.name];
               return (
                 <g key={l.id} className={`head ${status}`} data-branch={l.name} transform={`translate(${h.x},${h.y})`}
                    style={{ '--c': STATUS_COLOR[status] }}>
@@ -278,7 +279,13 @@ export default function App() {
                     <title>Drag onto another branch to merge into it · click for details</title>
                   </circle>
                   <g className="label" transform={`translate(18,${l.lane === 0 ? -16 : 4})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
-                    <text className="name">{l.name}</text>
+                    <text className="name">
+                      {l.name}
+                      {count != null && (
+                        <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
+                      )}
+                      <title>{commitCountTitle(count, l.name, state.defaultBranch)}</title>
+                    </text>
                     {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
                     {job?.status === 'failed' && <text className="sub fail" y={16}>Claude failed — click for details</text>}
                   </g>
@@ -364,6 +371,18 @@ function Starfield({ view }) {
 
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Short label next to a branch name: how many commits it has (or adds, for non-main branches). */
+function commitCountText(count, isDefault) {
+  if (isDefault) return plural(count, 'commit', 'commits');
+  return count ? plural(count, 'new commit', 'new commits') : 'no new commits';
+}
+
+function commitCountTitle(count, name, defaultBranch) {
+  if (count == null) return name;
+  if (name === defaultBranch) return `${name} has ${plural(count, 'commit', 'commits')} in total`;
+  return `${name} has ${plural(count, 'commit', 'commits')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
+}
 
 /** Plain-language result of fetching from the remote. */
 function describeSync({ created, updated, kept, skipped }) {
