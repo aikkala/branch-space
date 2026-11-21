@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
+import { Chat } from './chat.js';
 import { checkForUpdate, Updater, RESTART_EXIT_CODE } from './update.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
@@ -41,6 +42,7 @@ const repoId = `${path.basename(repoPath)}-${createHash('sha1').update(repoPath)
 const dataDir = process.env.DATA_DIR || path.join(os.homedir(), '.branch-space', repoId);
 const jobs = new Jobs(repo, dataDir);
 const suggestions = new Suggestions(repo, dataDir);
+const chat = new Chat(repo, dataDir);
 
 // ---- keeping a remote-backed clone up to date --------------------------------------------------------------
 const SYNC_SECONDS = Number(process.env.REMOTE_SYNC_SECONDS ?? 120);
@@ -82,7 +84,8 @@ const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const updateBranch = process.env.BRANCH_SPACE_UPDATE_BRANCH || null;
 const runningClaude = () =>
   Object.values(jobs.list()).some((j) => j.status === 'running') ||
-  Object.values(suggestions.list()).some((e) => e.status === 'thinking');
+  Object.values(suggestions.list()).some((e) => e.status === 'thinking') ||
+  chat.thinking;
 const updater = updateBranch
   ? new Updater({
       isBusy: runningClaude,
@@ -134,6 +137,7 @@ app.get('/api/state', wrap(async (_req, res) => {
     vsDefault,
     jobs: jobs.list(),
     suggestions: suggestions.list(),
+    chat: chat.view(),
     update: await updateState(),
   });
 }));
@@ -197,6 +201,25 @@ app.post('/api/suggestions', wrap(async (req, res) => {
 app.post('/api/suggestions/dismiss', wrap(async (req, res) => {
   suggestions.remove(String(req.body.branch), String(req.body.id));
   res.json({ ok: true });
+}));
+
+// Chat with Claude about the project (read-only: nothing is built or changed).
+app.post('/api/chat', wrap(async (req, res) => {
+  const branch = String(req.body.branch ?? '');
+  if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+  refuseWhileUpdating();
+  const defaultBranch = await repo.defaultBranch(await repo.branches());
+  res.json({ chat: await chat.send(req.body.text, branch, { defaultBranch }) });
+}));
+
+app.post('/api/chat/stop', wrap(async (_req, res) => {
+  chat.stop();
+  res.json({ chat: chat.view() });
+}));
+
+app.post('/api/chat/clear', wrap(async (_req, res) => {
+  chat.reset();
+  res.json({ chat: chat.view() });
 }));
 
 app.post('/api/merge', wrap(async (req, res) => {
@@ -279,6 +302,16 @@ suggestions.on('suggestions', (entry) => {
   if (entry.status !== 'thinking' || now - lastIdeasPush > 250) {
     lastIdeasPush = now;
     broadcast({ type: 'suggestions', entry });
+  }
+});
+
+let lastChatPush = 0;
+chat.on('chat', (view) => {
+  if (view.status !== 'thinking') updater?.check();
+  const now = Date.now();
+  if (view.status !== 'thinking' || now - lastChatPush > 250) {
+    lastChatPush = now;
+    broadcast({ type: 'chat', chat: view });
   }
 });
 

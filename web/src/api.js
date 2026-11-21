@@ -34,6 +34,11 @@ export function useLiveState() {
     setState((s) => (s ? { ...s, suggestions: { ...s.suggestions, [entry.branch]: entry } } : s));
   }, []);
 
+  // The chat with Claude changed.
+  const setChat = useCallback((chat) => {
+    setState((s) => (s ? { ...s, chat } : s));
+  }, []);
+
   useEffect(() => {
     refresh();
     let ws;
@@ -52,6 +57,7 @@ export function useLiveState() {
           });
         }
         if (msg.type === 'suggestions') setIdeas(msg.entry);
+        if (msg.type === 'chat') setChat(msg.chat);
       };
       ws.onopen = () => refresh();
       ws.onclose = () => {
@@ -63,7 +69,7 @@ export function useLiveState() {
       closed = true;
       ws?.close();
     };
-  }, [refresh, setIdeas]);
+  }, [refresh, setIdeas, setChat]);
 
-  return { state, error, refresh, setIdeas };
+  return { state, error, refresh, setIdeas, setChat };
 }
