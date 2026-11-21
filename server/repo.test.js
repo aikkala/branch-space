@@ -39,3 +39,39 @@ test('counts commits: all of them on the main line, only the new ones elsewhere'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('removes a branch and can bring it back', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-own-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await git(['checkout', '-q', '-b', 'copy'], { cwd: dir });
+    await commit(dir, 'b.txt', '1');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    const repo = new Repo(dir);
+    const head = await repo.resolve('copy');
+
+    // Not merged anywhere: still removed, and the commit is returned for undo.
+    assert.equal(await repo.removeBranch('copy'), head);
+    assert.equal(await repo.branchExists('copy'), false);
+    await repo.restoreBranch('copy', head);
+    assert.equal(await repo.resolve('copy'), head);
+    await assert.rejects(repo.restoreBranch('copy', head), /exists again/);
+
+    // Checked out in someone's own folder: refused.
+    await assert.rejects(repo.removeBranch('main'), /is open in the folder/);
+    await assert.rejects(repo.removeBranch('nope'), /no branch called/);
+
+    // Checked out in one of the app's own working folders: that folder goes too.
+    const wt = path.join(own, 'copy');
+    await git(['worktree', 'add', '-q', wt, 'copy'], { cwd: dir });
+    await repo.removeBranch('copy', { ownWorktrees: own });
+    assert.equal(await repo.branchExists('copy'), false);
+    assert.equal(fs.existsSync(wt), false);
+    assert.equal((await repo.worktrees()).length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(own, { recursive: true, force: true });
+  }
+});

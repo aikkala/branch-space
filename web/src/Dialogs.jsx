@@ -98,6 +98,42 @@ export function NewBranchDialog({ from, label, existing, initialPrompt = '', ini
   );
 }
 
+/** Ask before removing a branch; warns when it has work that isn't in the main line yet. */
+export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCancel, onRemove }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onRemove();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>Remove this branch?</h2>
+      <p><b>{branch}</b> will disappear from the picture, along with Claude's notes and ideas for it.</p>
+      {unmergedCount > 0 ? (
+        <p className="warning">
+          It has {unmergedCount === 1 ? '1 change' : `${unmergedCount} changes`} that {unmergedCount === 1 ? 'is' : 'are'} not
+          in <b>{defaultBranch}</b> yet. {unmergedCount === 1 ? 'It' : 'They'} will be thrown away.
+        </p>
+      ) : (
+        <p className="muted">Everything on it is already in <b>{defaultBranch}</b>, so nothing is lost.</p>
+      )}
+      <p className="muted small">You can undo this for a short while from the message that appears afterwards.</p>
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button onClick={onCancel}>Cancel</button>
+        <button className="danger" onClick={remove} disabled={busy}>{busy ? 'Removing…' : 'Remove branch'}</button>
+      </div>
+    </Modal>
+  );
+}
+
 export function ConflictDialog({ source, target, files, onCancel, onResolve }) {
   return (
     <Modal onCancel={onCancel}>

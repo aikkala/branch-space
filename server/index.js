@@ -180,6 +180,35 @@ app.post('/api/branches', wrap(async (req, res) => {
   res.json({ job });
 }));
 
+// Remove a branch. What was removed is remembered (until the app restarts) so it can be undone.
+const removed = new Map(); // branch -> { sha, job, ideas }
+app.post('/api/branches/remove', wrap(async (req, res) => {
+  const branch = String(req.body.branch ?? '');
+  const defaultBranch = await repo.defaultBranch(await repo.branches());
+  if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
+  if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+  if (suggestions.list()[branch]?.status === 'thinking') {
+    throw new Error(`Claude is still thinking of ideas for '${branch}'. Wait for it to finish first.`);
+  }
+  const sha = await repo.removeBranch(branch, { ownWorktrees: path.join(dataDir, 'worktrees') });
+  removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch) });
+  broadcast({ type: 'graph' });
+  res.json({ branch, sha });
+}));
+
+// Undo a removal.
+app.post('/api/branches/restore', wrap(async (req, res) => {
+  const branch = String(req.body.branch ?? '');
+  const saved = removed.get(branch);
+  if (!saved) throw new Error(`'${branch}' can't be brought back (was the app restarted since it was removed?)`);
+  await repo.restoreBranch(branch, saved.sha);
+  removed.delete(branch);
+  jobs.restore(saved.job);
+  suggestions.restore(saved.ideas);
+  broadcast({ type: 'graph' });
+  res.json({ branch });
+}));
+
 // Ask Claude (read-only) for ideas for the next branches to make from `branch`.
 app.post('/api/suggestions', wrap(async (req, res) => {
   const branch = String(req.body.branch ?? '');
