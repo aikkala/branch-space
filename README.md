@@ -25,7 +25,28 @@ http://127.0.0.1:3001.
 To develop Branch Space with Branch Space, run `npm run self-host`. It serves this repo from a pinned copy of
 `main` (so merges don't change the code under the running server). Run it again to pick up what you have merged.
 
-`REPO` must be a local clone. The app works on its local branches; it does not push or fetch yet.
+### Running from a remote address
+
+`REPO` can also be a git remote URL instead of a folder:
+
+```bash
+REPO=https://github.com/owner/project.git npm run dev     # or git@github.com:owner/project.git
+```
+
+Branch Space then downloads its own copy into `~/.branch-space/clones/` (or `CLONE_DIR`) the first time, and works
+on that copy's branches. It fetches from the remote when it starts, every two minutes, and when you press
+**Get latest** in the top bar:
+
+- branches that are new on the remote appear,
+- branches that are only behind the remote move forward to match it,
+- branches with commits of their own here (for example merges you made in Branch Space) are left untouched, and so
+  are branches Claude is working on.
+
+It never pushes: what you build and merge stays in the local copy. Private repositories work if `git clone` of that
+URL works in your terminal (SSH key or credential helper); there is no password prompt. A token in the URL works
+too, and is hidden in the UI and logs.
+
+With a folder, the app works on its local branches and does not push or fetch.
 
 Requirements: Node 18+, git ≥ 2.38 (for `git merge-tree --write-tree`), and the `claude` CLI logged in with
 `claude auth login` (a claude.ai subscription).
@@ -38,7 +59,9 @@ estimate at API prices, not a charge.
 
 | Variable | Default | |
 |---|---|---|
-| `REPO` | — | Repository to show (or pass it as the first argument to `server/index.js`) |
+| `REPO` | — | Repository to show: a folder or a git remote URL (or pass it as the first argument to `server/index.js`) |
+| `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the copy of a remote `REPO` is kept |
+| `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a remote `REPO`; `0` turns automatic fetching off |
 | `PORT` | `3001` | API port |
 | `DEFAULT_BRANCH` | `main`/`master`/… | Branch used for the idle colouring |
 | `DATA_DIR` | `~/.branch-space/<repo>` | Job records, Claude logs and temporary worktrees |
@@ -59,6 +82,8 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
 - `server/jobs.js`: creates the branch and a worktree, then runs Claude Code headless
   (`--output-format stream-json`) in it, streams its activity to the UI, commits anything left uncommitted, and
   removes the worktree.
+- `server/remote.js`: when `REPO` is a URL, clones it and keeps local branches up to date from `origin`
+  (create new ones, fast-forward ones that are behind, leave everything else alone).
 - `web/src/layout.js`: assigns each branch the commits on its first-parent chain, packs branches into lanes,
   and draws S-curves where branches fork and merge.
 
@@ -70,7 +95,7 @@ container. The server listens on 127.0.0.1 only and has no authentication.
 
 ## Not done yet
 
-- GitHub sync: fetch, push branches, open or merge PRs
+- GitHub sync: push branches, open or merge PRs (fetching works when `REPO` is a remote URL)
 - Answering Claude's questions mid-task (for now it is told to decide and note its assumptions)
 - Follow-up tasks on an existing branch, deleting branches, cancelling a running job
 - Stable lanes: lanes can reshuffle when branches are added or removed
