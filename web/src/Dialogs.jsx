@@ -271,3 +271,113 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
     </Modal>
   );
 }
+
+/** Put a new task on the task list. `branches`: names it can start from. */
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', onCancel, onSubmit }) {
+  const [prompt, setPrompt] = useState(initialPrompt);
+  const [base, setBase] = useState(initialBase && branches.includes(initialBase) ? initialBase : defaultBranch);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const ref = useRef(null);
+  useEffect(() => ref.current?.focus(), []);
+
+  const submit = async (e, buildNow = false) => {
+    e.preventDefault();
+    if (!prompt.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({ prompt, base, buildNow });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal onCancel={onCancel}>
+      <form onSubmit={submit}>
+        <h2>New task</h2>
+        <p className="muted">
+          It goes on the task list. When it is built, Claude makes a new branch for it and works there.
+        </p>
+        <label>
+          What should be done?
+          <textarea
+            ref={ref}
+            rows={6}
+            value={prompt}
+            placeholder={EXAMPLES.join('\n')}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
+          />
+        </label>
+        <label>
+          Start from
+          <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)}>
+            {branches.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
+          </select>
+        </label>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button type="button" onClick={onCancel}>Cancel</button>
+          <button type="button" onClick={(e) => submit(e, true)} disabled={busy || !prompt.trim()}>Add and build now</button>
+          <button type="submit" className="primary" disabled={busy || !prompt.trim()}>{busy ? 'Adding…' : 'Add to the list'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * Clicked a task on the list: build it now, or remove it. For a task that didn't finish: try again, or remove it.
+ * `dependsOn`: the task it was planned to build on, if any.
+ */
+export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRemove, onRetry, onShowBranch }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const run = (what, fn) => async () => {
+    setBusy(what);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err.message);
+      setBusy(null);
+    }
+  };
+  const failed = task.status === 'failed';
+  const depReady = dependsOn?.status === 'done' && dependsOn.branch;
+
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>{failed ? 'This task didn\'t finish' : 'Build this task?'}</h2>
+      <p className="muted">
+        {failed
+          ? <>{task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}</>
+          : depReady
+            ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
+            : <>Claude makes a new branch from <b>{task.base}</b> and builds it there.</>}
+      </p>
+      {!failed && dependsOn && !depReady && (
+        <p className="warning small">
+          It was planned to build on “{dependsOn.title}”, which isn't finished yet. Building it now starts from <b>{task.base}</b> instead.
+        </p>
+      )}
+      <blockquote className="task-prompt">{task.prompt}</blockquote>
+      {!failed && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}>{busy === 'remove' ? 'Removing…' : 'Remove task'}</button>
+        <span className="spacer" />
+        <button onClick={onCancel}>Cancel</button>
+        {failed && hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
+        {failed ? (
+          <button className="primary" onClick={run('retry', onRetry)} disabled={!!busy}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
+        ) : (
+          <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : 'Build it now'}</button>
+        )}
+      </div>
+    </Modal>
+  );
+}

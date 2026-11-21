@@ -17,7 +17,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
+export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -62,6 +62,9 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
       <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
 
       <button className="primary wide" onClick={() => onNewBranch(branch)}>＋ New branch from here</button>
+      <button className="wide" onClick={() => onNewTask(branch)} title="Put a task on the task list, to be built later (by you, or by autopilot)">
+        ＋ Add a task for later
+      </button>
 
       <RunFrom branch={branch} update={state.update} running={job?.status === 'running'} onRunFrom={onRunFrom} />
 
@@ -124,6 +127,7 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
         busy={job?.status === 'running'}
         onAsk={() => onAskIdeas(branch)}
         onBuild={(idea) => onBuildIdea(branch, idea)}
+        onQueue={(idea) => onQueueIdea(branch, idea)}
         onDismiss={(idea) => onDismissIdea(branch, idea.id)}
       />
 
@@ -217,7 +221,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const KIND_TEXT = { feature: 'New feature', fix: 'Fix', test: 'Tests', cleanup: 'Clean-up', docs: 'Docs' };
 
 /** Claude's ideas for what to build next from this branch. */
-function Ideas({ entry, head, busy, onAsk, onBuild, onDismiss }) {
+function Ideas({ entry, head, busy, onAsk, onBuild, onQueue, onDismiss }) {
   const thinking = entry?.status === 'thinking';
   const ideas = entry?.ideas ?? [];
   const outdated = entry && head && entry.sha !== head && !thinking;
@@ -239,6 +243,9 @@ function Ideas({ entry, head, busy, onAsk, onBuild, onDismiss }) {
           {idea.why && <p className="idea-why">{idea.why}</p>}
           <button className="build" onClick={() => onBuild(idea)} disabled={busy} title={busy ? 'Wait for Claude to finish this branch first' : undefined}>
             Build this…
+          </button>
+          <button className="build" onClick={() => onQueue(idea)} title="Put it on the task list to build later">
+            Add to tasks
           </button>
         </div>
       ))}

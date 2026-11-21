@@ -6,6 +6,7 @@ import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
+import { Tasks } from './tasks.js';
 import { PullRequests } from './prs.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
@@ -65,6 +66,8 @@ export async function openProject(repoArg, opts = {}) {
   const suggestions = new Suggestions(repo, dataDir);
   const chat = new Chat(repo, dataDir);
   const prs = new PullRequests(repo, dataDir);
+  const tasks = new Tasks(repo, dataDir);
+  tasks.reconcile(jobs.list());
   const timers = [];
   const clients = new Set();
   let closed = false;
@@ -78,7 +81,8 @@ export async function openProject(repoArg, opts = {}) {
   const busyCount = () =>
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
     Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
-    (chat.thinking ? 1 : 0);
+    (chat.thinking ? 1 : 0) +
+    (tasks.plan.status === 'thinking' ? 1 : 0);
 
   // ---- keeping a remote-backed clone up to date ------------------------------------------------------------
   const remote = remoteUrl ? { url: displayUrl(remoteUrl), lastSync: null } : null;
@@ -163,6 +167,7 @@ export async function openProject(repoArg, opts = {}) {
       suggestions: suggestions.list(),
       chat: chat.view(),
       prs: prs.list(),
+      tasks: tasks.view(),
       ...(await appState()),
     });
   }));
@@ -246,7 +251,10 @@ export async function openProject(repoArg, opts = {}) {
     const entry = await suggestions.start(branch, {
       defaultBranch,
       branches: branches.map((b) => b.name),
-      tasks: Object.values(jobs.list()).map((j) => j.prompt.replace(/\s+/g, ' ').slice(0, 300)),
+      tasks: [
+        ...Object.values(jobs.list()).map((j) => j.prompt.replace(/\s+/g, ' ').slice(0, 300)),
+        ...tasks.tasks.filter((t) => t.status === 'waiting').map((t) => `(planned, not started yet) ${t.title}`),
+      ],
       commits: commits.map((c) => c.subject),
     });
     res.json({ entry });
@@ -275,6 +283,75 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/clear', wrap(async (_req, res) => {
     chat.reset();
     res.json({ chat: chat.view() });
+  }));
+
+  // ---- the task list ------------------------------------------------------------------------------------------
+  const takenNames = async () => (await repo.branches()).map((b) => b.name);
+  const startTaskJob = async ({ branch, base, prompt }) => {
+    refuseWhileUpdating();
+    if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
+    const job = await jobs.start({ branch, base, prompt });
+    broadcast({ type: 'graph' });
+    return job;
+  };
+  const autopilotTick = () =>
+    closed ? null : tasks.tick({ startJob: startTaskJob, taken: takenNames, canStart: refuseWhileUpdating, log })
+      .catch((err) => log.error(`branch-space: autopilot: ${err.message}`));
+
+  router.post('/tasks', wrap(async (req, res) => {
+    const base = String(req.body.base ?? '');
+    if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
+    const task = tasks.add({ prompt: req.body.prompt, base, title: req.body.title });
+    // Made from one of Claude's ideas: take it off that branch's list.
+    if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
+    autopilotTick();
+    res.json({ task, tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/remove', wrap(async (req, res) => {
+    tasks.remove(String(req.body.id));
+    res.json({ tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/clear-finished', wrap(async (_req, res) => {
+    tasks.clearFinished();
+    res.json({ tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/retry', wrap(async (req, res) => {
+    tasks.retry(String(req.body.id));
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/move', wrap(async (req, res) => {
+    tasks.move(String(req.body.id), Number(req.body.delta) < 0 ? -1 : 1);
+    res.json({ tasks: tasks.view() });
+  }));
+
+  // Build one task now (whatever its place in the queue).
+  router.post('/tasks/start', wrap(async (req, res) => {
+    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, taken: await takenNames() });
+    res.json({ task, tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/plan', wrap(async (_req, res) => {
+    refuseWhileUpdating();
+    const branches = await repo.branches();
+    const defaultBranch = await repo.defaultBranch(branches);
+    await tasks.startPlan({
+      defaultBranch,
+      branches: branches.map((b) => b.name),
+      running: Object.values(jobs.list()).filter((j) => j.status === 'running').map((j) => `${j.branch}: ${j.prompt.replace(/\s+/g, ' ').slice(0, 200)}`),
+    });
+    res.json({ tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/autopilot', wrap(async (req, res) => {
+    if (req.body.on) refuseWhileUpdating();
+    tasks.setAutopilot({ on: req.body.on, maxParallel: req.body.maxParallel });
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
   }));
 
   router.post('/merge', wrap(async (req, res) => {
@@ -388,7 +465,11 @@ export async function openProject(repoArg, opts = {}) {
   // ---- live updates -----------------------------------------------------------------------------------------
   let lastPush = 0;
   jobs.on('job', (job) => {
-    if (job.status !== 'running') onBusyChange();
+    if (job.status !== 'running') {
+      tasks.jobEnded(job);
+      autopilotTick();
+      onBusyChange();
+    }
     // Activity updates can be chatty; status changes always go out immediately.
     const now = Date.now();
     if (job.status !== 'running' || now - lastPush > 250) {
@@ -406,6 +487,16 @@ export async function openProject(repoArg, opts = {}) {
       broadcast({ type: 'suggestions', entry });
     }
   });
+
+  let lastTasksStatus = tasks.plan.status;
+  tasks.on('tasks', (view) => {
+    if (lastTasksStatus === 'thinking' && view.plan.status !== 'thinking') onBusyChange();
+    lastTasksStatus = view.plan.status;
+    broadcast({ type: 'tasks', tasks: view });
+  });
+  // Autopilot carries on after a restart (also picks up again once an app update has finished).
+  timers.push(setTimeout(autopilotTick, 3000));
+  timers.push(setInterval(autopilotTick, 30000));
 
   let lastChatPush = 0;
   chat.on('chat', (view) => {
@@ -444,6 +535,7 @@ export async function openProject(repoArg, opts = {}) {
     suggestions,
     chat,
     prs,
+    tasks,
     router,
     broadcast,
     syncRemote,

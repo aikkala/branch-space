@@ -81,6 +81,11 @@ export function useLiveState() {
     setState((s) => (s ? { ...s, chat } : s));
   }, []);
 
+  // The task list changed.
+  const setTasks = useCallback((tasks) => {
+    setState((s) => (s ? { ...s, tasks } : s));
+  }, []);
+
   useEffect(() => {
     refresh();
     let ws;
@@ -100,6 +105,7 @@ export function useLiveState() {
         }
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.chat);
+        if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));
         if (msg.type === 'closed') {
           stopped = true;
@@ -123,7 +129,7 @@ export function useLiveState() {
       stopped = true;
       ws?.close();
     };
-  }, [refresh, setIdeas, setChat]);
+  }, [refresh, setIdeas, setChat, setTasks]);
 
-  return { state, error, closed, refresh, setIdeas, setChat };
+  return { state, error, closed, refresh, setIdeas, setChat, setTasks };
 }
