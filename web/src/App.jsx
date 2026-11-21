@@ -192,6 +192,13 @@ export default function App() {
     runningVersion.current = update.running;
   }, [update?.running]);
 
+  // Why the last switch or update didn't happen (for example the new version could not be built).
+  const shownNote = useRef(null);
+  useEffect(() => {
+    if (update?.note && shownNote.current !== update.note) toast(update.note, 'warn');
+    shownNote.current = update?.note ?? null;
+  }, [update?.note, toast]);
+
   const busyCount = state
     ? Object.values(state.jobs).filter((j) => j.status === 'running').length +
       Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length +
@@ -210,10 +217,27 @@ export default function App() {
     }
   };
 
+  // Run the app from another branch, to try out what Claude built there.
+  const runFrom = async (branch) => {
+    try {
+      let res = await api('/api/run-from', { branch });
+      if (res.confirm) {
+        if (!window.confirm(res.confirm)) return;
+        res = await api('/api/run-from', { branch, confirmed: true });
+      }
+      if (!res.update.restarting) {
+        toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyCount, 'job', 'jobs')} still running).`, 'warn');
+      }
+      refresh();
+    } catch (err) {
+      toast(`Couldn't switch the app to ${branch}: ${err.message}`, 'error');
+    }
+  };
+
   const cancelUpdate = async () => {
     try {
       await api('/api/update/cancel', {});
-      toast('Update cancelled');
+      toast(update?.target ? 'Switch cancelled' : 'Update cancelled');
       refresh();
     } catch (err) {
       toast(err.message, 'error');
@@ -292,11 +316,22 @@ export default function App() {
             {syncing ? 'Getting latest…' : 'Get latest'}
           </button>
         )}
+        {update?.canSwitch && update.branch !== state.defaultBranch && !update.pending && (
+          <button
+            className="fit run-from"
+            onClick={() => runFrom(state.defaultBranch)}
+            title={`The app itself is running from the branch ${update.branch}, not ${state.defaultBranch}. Click to go back to ${state.defaultBranch}.`}
+          >
+            App runs from {update.branch} · Back to {state.defaultBranch}
+          </button>
+        )}
         {update?.restarting ? (
-          <button className="fit update" disabled>Restarting with the latest version…</button>
+          <button className="fit update" disabled>
+            {update.target ? `Switching the app to ${update.target}…` : 'Restarting with the latest version…'}
+          </button>
         ) : update?.pending ? (
           <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
-            Updating when Claude is done ({busyCount} running) · Cancel
+            {update.target ? `Switching to ${update.target}` : 'Updating'} when Claude is done ({busyCount} running) · Cancel
           </button>
         ) : update?.available ? (
           <button
@@ -419,6 +454,7 @@ export default function App() {
         onAskIdeas={askForIdeas}
         onBuildIdea={buildIdea}
         onDismissIdea={dismissIdea}
+        onRunFrom={runFrom}
       />
 
       <ChatPanel

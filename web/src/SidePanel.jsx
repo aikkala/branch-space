@@ -16,7 +16,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea }) {
+export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRunFrom }) {
   const [details, setDetails] = useState(null);
   const head = state.branches.find((b) => b.name === branch)?.sha;
   const job = branch ? state.jobs[branch] : null;
@@ -43,6 +43,8 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
       <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
 
       <button className="primary wide" onClick={() => onNewBranch(branch)}>＋ New branch from here</button>
+
+      <RunFrom branch={branch} update={state.update} running={job?.status === 'running'} onRunFrom={onRunFrom} />
 
       {!isDefault && vs && job?.status !== 'running' && (
         <section>
@@ -130,5 +132,30 @@ function Ideas({ entry, head, busy, onAsk, onBuild, onDismiss }) {
         {thinking ? 'Thinking…' : entry ? '✦ Ask Claude for new ideas' : '✦ Suggest next branches'}
       </button>
     </section>
+  );
+}
+
+// Run the app itself from this branch, to try out what was built here.
+function RunFrom({ branch, update, running, onRunFrom }) {
+  if (!update?.canSwitch) return null;
+  if (update.branch === branch) {
+    return <p className="run-from-here">The app is running from this branch.</p>;
+  }
+  if (update.pending && update.target === branch) {
+    return <p className="run-from-here">The app will switch to this branch when Claude has finished.</p>;
+  }
+  return (
+    <button
+      className="wide"
+      onClick={() => onRunFrom(branch)}
+      disabled={update.pending || running}
+      title={
+        running
+          ? 'Wait for Claude to finish this branch first'
+          : 'Restart this app using the code on this branch, so you can try it out. If Claude is working, it waits until Claude has finished.'
+      }
+    >
+      Run the app from this branch
+    </button>
   );
 }

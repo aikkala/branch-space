@@ -10,7 +10,7 @@ import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
-import { checkForUpdate, Updater, RESTART_EXIT_CODE } from './update.js';
+import { checkForUpdate, canSwitchFrom, writeBranchFile, Updater, RESTART_EXIT_CODE } from './update.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
 const repoArg = process.env.REPO || process.argv[2] || '';
@@ -78,10 +78,14 @@ if (remote) {
 }
 
 // ---- updating the app itself (only when started by scripts/self-host.sh) -------------------------------------
-// The script sets BRANCH_SPACE_UPDATE_BRANCH and, when the server exits with RESTART_EXIT_CODE, moves its pinned
-// copy to the latest version of that branch, rebuilds it and starts the server again.
+// The script sets BRANCH_SPACE_UPDATE_BRANCH (the branch the app runs from) and BRANCH_SPACE_BRANCH_FILE. When the
+// server exits with RESTART_EXIT_CODE, it reads the branch to run from in that file, moves its pinned copy to the
+// latest version of it, rebuilds it and starts the server again. BRANCH_SPACE_UPDATE_NOTE says why the last switch
+// or update didn't happen, if it didn't.
 const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const updateBranch = process.env.BRANCH_SPACE_UPDATE_BRANCH || null;
+const branchFile = process.env.BRANCH_SPACE_BRANCH_FILE || null;
+const updateNote = process.env.BRANCH_SPACE_UPDATE_NOTE || null;
 const runningClaude = () =>
   Object.values(jobs.list()).some((j) => j.status === 'running') ||
   Object.values(suggestions.list()).some((e) => e.status === 'thinking') ||
@@ -89,8 +93,9 @@ const runningClaude = () =>
 const updater = updateBranch
   ? new Updater({
       isBusy: runningClaude,
-      restart: () => {
-        console.log('branch-space: restarting to update the app');
+      restart: (target) => {
+        if (target && branchFile) writeBranchFile(branchFile, target);
+        console.log(target ? `branch-space: restarting to run the app from ${target}` : 'branch-space: restarting to update the app');
         // Let the last job records be saved and the 'restarting' message reach the browsers first.
         setTimeout(() => process.exit(RESTART_EXIT_CODE), 500);
       },
@@ -99,7 +104,7 @@ const updater = updateBranch
 async function updateState() {
   if (!updater) return null;
   const check = await checkForUpdate(appDir, updateBranch).catch(() => null);
-  return check && { branch: updateBranch, ...check, ...updater.status() };
+  return check && { branch: updateBranch, canSwitch: !!branchFile, note: updateNote, ...check, ...updater.status() };
 }
 function refuseWhileUpdating() {
   if (updater?.pending) throw new Error('The app is waiting to restart for an update. Cancel the update to start something new.');
@@ -261,6 +266,23 @@ app.post('/api/update', wrap(async (_req, res) => {
   const check = await checkForUpdate(appDir, updateBranch);
   if (!check?.available) throw new Error('The app is already up to date');
   res.json({ update: { ...check, ...updater.request() } });
+}));
+
+// Run the app from another branch (or back on main): restart now, or as soon as Claude has finished.
+app.post('/api/run-from', wrap(async (req, res) => {
+  if (!updater || !branchFile) throw new Error('This copy of the app was not started in a way that lets it switch branches (see npm run self-host)');
+  const branch = String(req.body.branch ?? '');
+  if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+  if (branch === updateBranch) throw new Error(`The app is already running from ${branch}`);
+  // Older branches can't switch back by themselves: say so before going there.
+  if (!req.body.confirmed && !(await canSwitchFrom(repoPath, branch))) {
+    return res.json({
+      confirm:
+        `${branch} was made before the app could switch branches, so once it runs from ${branch} there will be no button to come back. ` +
+        'To come back, stop the app and run "npm run self-host" again. Switch anyway?',
+    });
+  }
+  res.json({ update: { ...(await updateState()), ...updater.request(branch) } });
 }));
 
 app.post('/api/update/cancel', wrap(async (_req, res) => {
