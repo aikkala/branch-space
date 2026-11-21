@@ -204,10 +204,14 @@ export class Repo {
     return out;
   }
 
-  /** Merge `source` into `target`. Returns the merge-check result that was acted on. */
+  /**
+   * Merge `source` into `target`. Returns the merge-check result that was acted on; after a merge, also `before` and
+   * `after` (where `target` was and is now), so it can be undone with undoMerge().
+   */
   async merge(source, target) {
     const check = await this.mergeCheck(target, source);
     if (check.status !== 'clean') return check;
+    const before = await this.resolve(`refs/heads/${target}`);
 
     const message = `Merge branch '${source}' into ${target}`;
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
@@ -232,7 +236,7 @@ export class Repo {
       ]);
       await this.run(['update-ref', `refs/heads/${target}`, commit.trim(), targetSha]);
     }
-    return check;
+    return { ...check, before, after: await this.resolve(`refs/heads/${target}`) };
   }
 
   async validBranchName(name) {
@@ -277,6 +281,71 @@ export class Repo {
   async restoreBranch(name, sha) {
     if (await this.branchExists(name)) throw new Error(`A branch called '${name}' exists again, so it can't be brought back`);
     await this.run(['update-ref', `refs/heads/${name}`, sha, '']);
+  }
+
+  /**
+   * One commit, for viewing it in the side panel: who made it and when, its full message, what it changed, and which
+   * branches here contain it (with how many newer commits each has on top of it).
+   */
+  async commitInfo(ref) {
+    const sha = await this.resolve(ref);
+    const { stdout } = await this.run(['show', '-s', `--format=%H${SEP}%P${SEP}%an${SEP}%ct${SEP}%ar${SEP}%s${SEP}%b`, sha]);
+    const [full, parents, author, time, when, subject, ...body] = stdout.replace(/\n$/, '').split(SEP);
+    const { stdout: stat } = await this.run(['show', '--format=', '--stat=100', '--first-parent', sha], { allowFail: true });
+    const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/heads']);
+    const branches = await Promise.all(
+      contains.split('\n').filter(Boolean).map(async (name) => {
+        const { stdout: n } = await this.run(['rev-list', '--count', `${sha}..refs/heads/${name}`]);
+        return { name, newer: Number(n.trim()) || 0 };
+      }),
+    );
+    branches.sort((a, b) => a.newer - b.newer || a.name.localeCompare(b.name));
+    return {
+      sha: full,
+      parents: parents ? parents.split(' ') : [],
+      author,
+      time: Number(time),
+      when,
+      subject,
+      body: body.join(SEP).trim(),
+      diffstat: stat.trim(),
+      branches,
+    };
+  }
+
+  /**
+   * What merging `source` into `target` would do, to show before asking "Merge?": the merge check plus how many
+   * commits it brings in and which files it touches.
+   */
+  async mergePreview(target, source) {
+    const check = await this.mergeCheck(target, source);
+    if (check.status === 'merged') return { ...check, commits: 0, changed: [] };
+    const [{ stdout: count }, { stdout: names }] = await Promise.all([
+      this.run(['rev-list', '--count', `${target}..${source}`]),
+      this.run(['diff', '--name-only', `${target}...${source}`], { allowFail: true }),
+    ]);
+    return { ...check, commits: Number(count.trim()) || 0, changed: names.split('\n').filter(Boolean) };
+  }
+
+  /**
+   * Take back a merge made with merge(): put `target` back where it was (`before`), as long as nothing else has
+   * happened to it since (it is still at `after`) and the merge hasn't been sent to `remote` yet.
+   */
+  async undoMerge(target, before, after, { remote = 'origin' } = {}) {
+    if (!(await this.branchExists(target))) throw new Error(`There is no branch called '${target}'`);
+    const now = await this.resolve(`refs/heads/${target}`);
+    if (now !== after) throw new Error(`'${target}' has changed since the merge, so it can't be undone automatically`);
+    const { code: sent, stdout: theirs } = await this.run(['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${target}^{commit}`], { allowFail: true });
+    if (sent === 0 && (await this.isAncestor(after, theirs.trim()))) {
+      throw new Error(`The merge into '${target}' has already been sent to ${remote}, so it can't be undone here`);
+    }
+    const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
+    if (checkedOut) {
+      // --keep never throws away changes in that folder; it refuses instead.
+      await git(['reset', '--keep', '--quiet', before], { cwd: checkedOut.path });
+    } else {
+      await this.run(['update-ref', `refs/heads/${target}`, before, after]);
+    }
   }
 
   /** Commits on `branch` that are not on `base`, plus a diffstat, for the side panel. */

@@ -231,7 +231,7 @@ export class PullRequests extends EventEmitter {
       if (pr.state !== 'open') continue;
       let info;
       try {
-        info = JSON.parse(await this.gh(['pr', 'view', pr.url, '--json', 'state']));
+        info = JSON.parse(await this.gh(['pr', 'view', pr.url, '--json', 'state,mergeable']));
       } catch (err) {
         if (this.prs[branch]) this.prs[branch] = { ...this.prs[branch], checkError: err.message, checkedAt: Date.now() };
         continue;
@@ -241,7 +241,10 @@ export class PullRequests extends EventEmitter {
       const next = { ...this.prs[branch], checkedAt: Date.now() };
       delete next.checkError;
       if (state === 'merged' || state === 'closed') next.state = state;
+      // GitHub's own word on whether the PR can still be accepted as it is ('MERGEABLE' | 'CONFLICTING' | 'UNKNOWN').
+      if (info.mergeable) next.mergeable = String(info.mergeable).toUpperCase();
       this.prs[branch] = next;
+      if (next.mergeable !== pr.mergeable && next.state === pr.state) this.emit('pr', { branch, ...next });
       if (next.state !== pr.state) {
         changed.push({ branch, ...next });
         this.emit('pr', { branch, ...next });
@@ -251,6 +254,43 @@ export class PullRequests extends EventEmitter {
     this.save();
     return changed;
   }
+}
+
+/**
+ * Can each open PR still go into its base branch on GitHub? When one PR is accepted, the others may now clash with
+ * it. Checked here against GitHub's copy of the base (`origin/<base>`, as last downloaded; the local base when there
+ * is none), and GitHub's own answer from the last check is taken into account too.
+ *
+ * Resolves to { [branch]: { status: 'clean' | 'conflict' | 'merged', files, against, number } } for open PRs.
+ * GitHub's answer only counts while the branch is still where it was when GitHub was asked (`headSha`), since
+ * newer changes (for example Claude fixing the clash) may have sorted it out already.
+ */
+export async function prConflicts(repo, prs, branches, remote = 'origin') {
+  const heads = new Map(branches.map((b) => [b.name, b.sha]));
+  const out = {};
+  await Promise.all(
+    Object.entries(prs).map(async ([branch, pr]) => {
+      if (pr.state !== 'open' || !heads.has(branch) || !pr.base) return;
+      const tracking = `refs/remotes/${remote}/${pr.base}`;
+      const { code } = await repo.run(['rev-parse', '--verify', '-q', `${tracking}^{commit}`], { allowFail: true });
+      const against = code === 0 ? tracking : `refs/heads/${pr.base}`;
+      let check;
+      try {
+        check = await repo.mergeCheck(against, `refs/heads/${branch}`);
+      } catch {
+        return; // base branch missing here: nothing to say
+      }
+      const githubSays = pr.mergeable === 'CONFLICTING' && pr.headSha === heads.get(branch);
+      const status = check.status === 'conflict' || githubSays ? 'conflict' : check.status;
+      out[branch] = {
+        status,
+        files: check.files ?? [],
+        against: code === 0 ? `${remote}/${pr.base}` : pr.base,
+        number: pr.number,
+      };
+    }),
+  );
+  return out;
 }
 
 /**
