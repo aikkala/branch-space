@@ -1,0 +1,447 @@
+import express from 'express';
+import { createHash } from 'node:crypto';
+import os from 'node:os';
+import path from 'node:path';
+import { Repo } from './repo.js';
+import { Jobs } from './jobs.js';
+import { Suggestions } from './suggest.js';
+import { Chat } from './chat.js';
+import { PullRequests } from './prs.js';
+import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
+
+/**
+ * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
+ * for it. The server (server/index.js) can keep several of these open at once; each is reached under
+ * /api/p/<id>/… and /ws/<id>.
+ */
+
+const HOME_STATE = path.join(os.homedir(), '.branch-space');
+
+/** Where the project in `repoArg` (a folder or a remote URL) lives on this computer. */
+export function projectPath(repoArg, { cloneDir } = {}) {
+  if (isRemoteUrl(repoArg)) return path.resolve(cloneDir || cloneDirFor(repoArg, path.join(HOME_STATE, 'clones')));
+  return path.resolve(repoArg);
+}
+
+/** A short id for a project, stable across restarts (also the name of its data folder). */
+export function projectId(repoPath) {
+  return `${path.basename(repoPath)}-${createHash('sha1').update(repoPath).digest('hex').slice(0, 8)}`;
+}
+
+/**
+ * Open the project in `repoArg`.
+ *
+ * Options:
+ * - `dataDir`, `cloneDir`: where to keep its records and (for a remote URL) its clone; defaults under ~/.branch-space.
+ * - `refuseWhileUpdating()`: throws if the app is waiting to restart, so no new Claude work is started.
+ * - `onBusyChange()`: called when Claude finishes something here (the app may be waiting for that to restart).
+ * - `appState()`: resolves with what the app adds to the state (app updates, the list of open projects).
+ * - `onPrCreated({ branch, runApp, defaultBranch })`: lets the app switch to run from a PR's branch; returns a note.
+ * - `log`: console-like.
+ */
+export async function openProject(repoArg, opts = {}) {
+  const {
+    refuseWhileUpdating = () => {},
+    onBusyChange = () => {},
+    appState = async () => ({}),
+    onPrCreated = async () => null,
+    log = console,
+    syncSeconds = Number(process.env.REMOTE_SYNC_SECONDS ?? 120),
+    prCheckSeconds = Number(process.env.PR_CHECK_SECONDS ?? 120),
+  } = opts;
+
+  // A remote URL: work on our own clone of it, kept up to date from the remote.
+  const remoteUrl = isRemoteUrl(repoArg) ? repoArg : null;
+  const repoPath = projectPath(repoArg, opts);
+  const name = remoteUrl ? repoNameFromUrl(remoteUrl) : path.basename(repoPath);
+  if (remoteUrl) await ensureClone(remoteUrl, repoPath);
+
+  const repo = new Repo(repoPath);
+  await repo.validate();
+  const id = projectId(repoPath);
+  const dataDir = opts.dataDir || path.join(HOME_STATE, id);
+  const jobs = new Jobs(repo, dataDir);
+  const suggestions = new Suggestions(repo, dataDir);
+  const chat = new Chat(repo, dataDir);
+  const prs = new PullRequests(repo, dataDir);
+  const timers = [];
+  const clients = new Set();
+  let closed = false;
+
+  function broadcast(msg) {
+    const data = JSON.stringify(msg);
+    for (const client of clients) if (client.readyState === 1) client.send(data);
+  }
+
+  /** How many things Claude is doing in this project right now. */
+  const busyCount = () =>
+    Object.values(jobs.list()).filter((j) => j.status === 'running').length +
+    Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
+    (chat.thinking ? 1 : 0);
+
+  // ---- keeping a remote-backed clone up to date ------------------------------------------------------------
+  const remote = remoteUrl ? { url: displayUrl(remoteUrl), lastSync: null } : null;
+  let syncing = null;
+  function syncRemote() {
+    if (!remote) return Promise.resolve(null);
+    // One fetch at a time; callers that arrive mid-fetch share its result.
+    syncing ??= syncFromRemote(repoPath, { skip: (b) => jobs.isRunning(b) })
+      .then((summary) => {
+        remote.lastSync = { at: Date.now(), summary };
+        return summary;
+      })
+      .catch((err) => {
+        remote.lastSync = { at: Date.now(), error: scrubCredentials(err.message) };
+        throw new Error(remote.lastSync.error);
+      })
+      .finally(() => {
+        syncing = null;
+      });
+    return syncing;
+  }
+  if (remote) {
+    try {
+      const s = await syncRemote();
+      log.log(`branch-space: fetched from ${remote.url} (${s.created.length} new, ${s.updated.length} updated)`);
+    } catch (err) {
+      log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${err.message}`);
+    }
+    if (syncSeconds > 0) {
+      timers.push(setInterval(() => syncRemote().catch((err) => log.error(`branch-space: fetch failed: ${err.message}`)), syncSeconds * 1000));
+    }
+  }
+
+  // ---- routes ------------------------------------------------------------------------------------------------
+  const router = express.Router();
+  const wrap = (fn) => (req, res) =>
+    fn(req, res).catch((err) => {
+      log.error(err);
+      res.status(400).json({ error: err.message });
+    });
+
+  router.get('/state', wrap(async (_req, res) => {
+    const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
+    const defaultBranch = await repo.defaultBranch(branches);
+    const commits = await repo.commits();
+    // Idle colouring: can each branch merge into the default branch?
+    const vsDefault = {};
+    await Promise.all(
+      branches
+        .filter((b) => b.name !== defaultBranch)
+        .map(async (b) => {
+          vsDefault[b.name] = await repo.mergeCheck(defaultBranch, b.name);
+        }),
+    );
+    // Remote branches: can each be brought into the default branch, and how do they compare with the local copy?
+    const remoteVsDefault = {};
+    if (branches.some((b) => b.name === defaultBranch)) {
+      await Promise.all(
+        remoteBranches.map(async (r) => {
+          remoteVsDefault[r.name] = await repo.mergeCheck(defaultBranch, r.sha);
+        }),
+      );
+    }
+    const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
+    const commitCounts = await repo.commitCounts(branches, defaultBranch);
+    res.json({
+      repo: { id, path: repoPath, name, remote },
+      defaultBranch,
+      branches,
+      remoteBranches,
+      remoteVsDefault,
+      remoteVsLocal,
+      commitCounts,
+      commits,
+      vsDefault,
+      jobs: jobs.list(),
+      suggestions: suggestions.list(),
+      chat: chat.view(),
+      prs: prs.list(),
+      ...(await appState()),
+    });
+  }));
+
+  // How would merging `source` into every other branch go? Used while dragging.
+  router.get('/mergeability', wrap(async (req, res) => {
+    const source = String(req.query.source);
+    const branches = await repo.branches();
+    const results = {};
+    await Promise.all(
+      branches
+        .filter((b) => b.name !== source)
+        .map(async (b) => {
+          results[b.name] = await repo.mergeCheck(b.name, source);
+        }),
+    );
+    res.json({ source, results });
+  }));
+
+  router.get('/details', wrap(async (req, res) => {
+    const branch = String(req.query.branch);
+    const branches = await repo.branches();
+    const defaultBranch = await repo.defaultBranch(branches);
+    const job = jobs.jobs.get(branch);
+    // Default branch: just its recent history. Claude's branches: what changed since Claude started.
+    const base = branch === defaultBranch ? null : job?.baseSha ?? defaultBranch;
+    const details = await repo.details(branch, base);
+    res.json({ branch, comparedTo: base ? (job?.baseSha ? job.base : defaultBranch) : null, ...details, job: job ?? null });
+  }));
+
+  router.post('/branches', wrap(async (req, res) => {
+    const { from, name: branchName, prompt, idea } = req.body;
+    if (!prompt?.trim()) throw new Error('Describe what the new branch should do');
+    if (!branchName?.trim()) throw new Error('Give the new branch a name');
+    refuseWhileUpdating();
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim() });
+    // Built from one of Claude's ideas: take it off that branch's list.
+    if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
+    broadcast({ type: 'graph' });
+    res.json({ job });
+  }));
+
+  // Remove a branch. What was removed is remembered (until the app restarts) so it can be undone.
+  const removed = new Map(); // branch -> { sha, job, ideas }
+  router.post('/branches/remove', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    if (suggestions.list()[branch]?.status === 'thinking') {
+      throw new Error(`Claude is still thinking of ideas for '${branch}'. Wait for it to finish first.`);
+    }
+    const sha = await repo.removeBranch(branch, { ownWorktrees: path.join(dataDir, 'worktrees') });
+    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch) });
+    broadcast({ type: 'graph' });
+    res.json({ branch, sha });
+  }));
+
+  // Undo a removal.
+  router.post('/branches/restore', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const saved = removed.get(branch);
+    if (!saved) throw new Error(`'${branch}' can't be brought back (was the app restarted since it was removed?)`);
+    await repo.restoreBranch(branch, saved.sha);
+    removed.delete(branch);
+    jobs.restore(saved.job);
+    suggestions.restore(saved.ideas);
+    prs.restore(saved.pr);
+    broadcast({ type: 'graph' });
+    res.json({ branch });
+  }));
+
+  // Ask Claude (read-only) for ideas for the next branches to make from `branch`.
+  router.post('/suggestions', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    refuseWhileUpdating();
+    const branches = await repo.branches();
+    const defaultBranch = await repo.defaultBranch(branches);
+    const { commits } = await repo.details(branch, null);
+    const entry = await suggestions.start(branch, {
+      defaultBranch,
+      branches: branches.map((b) => b.name),
+      tasks: Object.values(jobs.list()).map((j) => j.prompt.replace(/\s+/g, ' ').slice(0, 300)),
+      commits: commits.map((c) => c.subject),
+    });
+    res.json({ entry });
+  }));
+
+  // Drop one idea from a branch's list.
+  router.post('/suggestions/dismiss', wrap(async (req, res) => {
+    suggestions.remove(String(req.body.branch), String(req.body.id));
+    res.json({ ok: true });
+  }));
+
+  // Chat with Claude about the project (read-only: nothing is built or changed).
+  router.post('/chat', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    refuseWhileUpdating();
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    res.json({ chat: await chat.send(req.body.text, branch, { defaultBranch }) });
+  }));
+
+  router.post('/chat/stop', wrap(async (_req, res) => {
+    chat.stop();
+    res.json({ chat: chat.view() });
+  }));
+
+  router.post('/chat/clear', wrap(async (_req, res) => {
+    chat.reset();
+    res.json({ chat: chat.view() });
+  }));
+
+  router.post('/merge', wrap(async (req, res) => {
+    const { source, target } = req.body;
+    if (!(await repo.branchExists(target))) {
+      throw new Error(`'${target}' is a branch on the remote; changes can only be brought into branches here`);
+    }
+    if (jobs.isRunning(source)) throw new Error(`Claude is still working on '${source}'`);
+    if (jobs.isRunning(target)) throw new Error(`Claude is still working on '${target}'`);
+    const result = await repo.merge(source, target);
+    if (result.status === 'clean') broadcast({ type: 'graph' });
+    res.json(result);
+  }));
+
+  // Conflicting merge: let Claude resolve it on a fresh branch made from the target.
+  router.post('/resolve', wrap(async (req, res) => {
+    const { source, target } = req.body;
+    refuseWhileUpdating();
+    let branchName = `resolve/${source}-into-${target}`.replace(/[^\w./-]+/g, '-');
+    for (let i = 2; await repo.branchExists(branchName); i++) branchName = `resolve/${source}-into-${target}-${i}`.replace(/[^\w./-]+/g, '-');
+    const job = await jobs.start({
+      branch: branchName,
+      base: target,
+      kind: 'resolve',
+      mergeSource: source,
+      prompt: `Merge branch \`${source}\` into \`${target}\` (the merge has already been started in this worktree) and resolve all conflicts.`,
+    });
+    broadcast({ type: 'graph' });
+    res.json({ job });
+  }));
+
+  // ---- proposing a branch's changes on GitHub (a PR) --------------------------------------------------------
+  // Send a branch to GitHub as a PR into the default branch. With `runApp`, the app may also switch to run from
+  // that branch (see onPrCreated in server/index.js).
+  router.post('/prs', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    await prs.create({ branch, base: defaultBranch, title: req.body.title, body: req.body.body, runApp: !!req.body.runApp });
+    const note = req.body.runApp ? await onPrCreated({ branch, defaultBranch }) : null;
+    broadcast({ type: 'graph' });
+    res.json({ pr: prs.get(branch) && { branch, ...prs.get(branch) }, note, update: (await appState()).update ?? null });
+  }));
+
+  // Send the newest commits on a branch to its open PR.
+  router.post('/prs/update', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    const pr = await prs.sendUpdate(branch);
+    broadcast({ type: 'graph' });
+    res.json({ pr });
+  }));
+
+  // Stop (or start) following a PR with the app: whether to go back to the default branch once it is accepted.
+  router.post('/prs/run-app', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!prs.get(branch)) throw new Error(`'${branch}' has no PR`);
+    prs.setRunApp(branch, !!req.body.runApp);
+    broadcast({ type: 'graph' });
+    res.json({ pr: { branch, ...prs.get(branch) } });
+  }));
+
+  // Ask GitHub now whether any PR has been accepted.
+  router.post('/prs/check', wrap(async (_req, res) => {
+    const changed = await checkPrs();
+    res.json({ changed, prs: prs.list() });
+  }));
+
+  let checkingPrs = null;
+  function checkPrs() {
+    checkingPrs ??= prs.refresh().finally(() => {
+      checkingPrs = null;
+    });
+    return checkingPrs;
+  }
+  prs.on('pr', () => broadcast({ type: 'graph' }));
+  if (prCheckSeconds > 0) {
+    const tick = () => {
+      if (closed) return;
+      if (Object.values(prs.list()).some((p) => p.state === 'open')) {
+        checkPrs().catch((err) => log.error(`branch-space: could not check PRs: ${err.message}`));
+      }
+    };
+    timers.push(setTimeout(tick, 5000));
+    timers.push(setInterval(tick, prCheckSeconds * 1000));
+  }
+
+  // Get the latest branches from the remote the project was opened from.
+  router.post('/sync', wrap(async (_req, res) => {
+    if (!remote) throw new Error('This repository was opened from a folder, not from a remote address');
+    const summary = await syncRemote();
+    res.json({ summary });
+  }));
+
+  // ---- live updates -----------------------------------------------------------------------------------------
+  let lastPush = 0;
+  jobs.on('job', (job) => {
+    if (job.status !== 'running') onBusyChange();
+    // Activity updates can be chatty; status changes always go out immediately.
+    const now = Date.now();
+    if (job.status !== 'running' || now - lastPush > 250) {
+      lastPush = now;
+      broadcast({ type: 'job', job });
+    }
+  });
+
+  let lastIdeasPush = 0;
+  suggestions.on('suggestions', (entry) => {
+    if (entry.status !== 'thinking') onBusyChange();
+    const now = Date.now();
+    if (entry.status !== 'thinking' || now - lastIdeasPush > 250) {
+      lastIdeasPush = now;
+      broadcast({ type: 'suggestions', entry });
+    }
+  });
+
+  let lastChatPush = 0;
+  chat.on('chat', (view) => {
+    if (view.status !== 'thinking') onBusyChange();
+    const now = Date.now();
+    if (view.status !== 'thinking' || now - lastChatPush > 250) {
+      lastChatPush = now;
+      broadcast({ type: 'chat', chat: view });
+    }
+  });
+
+  // Pick up branch changes made outside the app (commits by Claude, terminal, git pull…).
+  let fingerprint = await repo.refsFingerprint();
+  timers.push(
+    setInterval(async () => {
+      try {
+        const next = await repo.refsFingerprint();
+        if (next !== fingerprint) {
+          fingerprint = next;
+          broadcast({ type: 'graph' });
+        }
+      } catch {
+        /* repo briefly locked; try again next tick */
+      }
+    }, 1500),
+  );
+
+  return {
+    id,
+    name,
+    path: repoPath,
+    remoteUrl: remote?.url ?? null,
+    dataDir,
+    repo,
+    jobs,
+    suggestions,
+    chat,
+    prs,
+    router,
+    broadcast,
+    syncRemote,
+    busyCount,
+    /** A browser tab showing this project connected. */
+    addClient(ws) {
+      clients.add(ws);
+      ws.on('close', () => clients.delete(ws));
+    },
+    /** Short description for the project switcher. */
+    summary() {
+      return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount() };
+    },
+    /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
+    close() {
+      closed = true;
+      for (const t of timers) clearInterval(t);
+      broadcast({ type: 'closed' });
+      for (const ws of clients) ws.close();
+      clients.clear();
+    },
+  };
+}

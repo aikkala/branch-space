@@ -62,9 +62,25 @@ Your browser opens on the start screen, where you can:
   choose where to save it, and it is downloaded and opened. GitHub addresses use SSH when this computer is set up
   for it, so private repositories work.
 
-The start screen also checks that git and Claude Code are ready. **Switch project** in the top bar goes back to it.
-`branch-space <folder>` opens a project straight away, and running `branch-space` while it is already running just
-opens it in the browser again. See `branch-space --help` for options (`--port`, `--no-open`).
+The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
+away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`).
+
+### Several projects at once
+
+One Branch Space can keep several projects open, each with its own page, so you can have them in separate browser
+tabs. Each project is still drawn in its own space: branches from different projects are never mixed.
+
+- The **project menu** in the top bar (it shows the project's name) lists the open projects and says where Claude is
+  working. Click one to go there, or **↗** to open it in a new tab. A pulsing dot on the menu means Claude is working
+  in another open project.
+- **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
+  there under **Open now**.
+- Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
+  the others) instead of starting a second copy.
+- **Close this project** stops showing it. Nothing is deleted, and it can be opened again from the start screen. A
+  project can't be closed while Claude is working in it.
+- Claude keeps working in every open project, whichever one you are looking at.
+- If the app restarts, a tab that still shows a project opens it again by itself.
 
 To update: `branch-space --update`, then restart it.
 
@@ -76,13 +92,13 @@ npm run demo-repo              # optional: creates ~/branch-space-demo with a fe
 REPO=~/branch-space-demo npm run dev
 ```
 
-Open http://localhost:5173. For a production build, run `npm run build && REPO=… npm start`, then open
+Open http://localhost:5173 (without `REPO`, it starts on the start screen). For a production build, run `npm run build && REPO=… npm start`, then open
 http://127.0.0.1:3001.
 
 To develop Branch Space with Branch Space, run `npm run self-host`. It serves this repo from a pinned copy of
 `main` (so merges don't change the code under the running server). When `main` has changes the running app
 doesn't have yet, an **Update app** button appears in the top bar. Pressing it restarts the app with the latest
-`main`; if Claude is still working, it waits until every job (and idea search) has finished, and new work can't be
+`main`; if Claude is still working, it waits until every job (and idea search) has finished, in every open project, and new work can't be
 started meanwhile (**Cancel** undoes the request). If the new version can't be built, the app goes back to the
 version it was running. Running `npm run self-host` again by hand also picks up what you have merged.
 
