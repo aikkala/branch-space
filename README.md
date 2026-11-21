@@ -49,6 +49,14 @@ doesn't have yet, an **Update app** button appears in the top bar. Pressing it r
 started meanwhile (**Cancel** undoes the request). If the new version can't be built, the app goes back to the
 version it was running. Running `npm run self-host` again by hand also picks up what you have merged.
 
+To try out what Claude built on a branch before merging it, select the branch and press **Run the app from this
+branch** in the side panel. The app restarts using that branch's code (again waiting until Claude has finished, with
+**Cancel** to undo). While it runs from another branch, the top bar says so and **Back to main** switches back;
+**Update app** then follows that branch. If the branch can't be built, the app stays on the one it was running.
+Branches made before this button existed can't switch back by themselves (the app warns you first): stop the app
+and run `npm run self-host` again, which always starts from `main` (or `BRANCH=name npm run self-host` for another
+branch).
+
 ### Running from a remote address
 
 `REPO` can also be a git remote URL instead of a folder:
