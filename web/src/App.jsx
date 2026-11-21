@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath } from './layout.js';
 import { api, useLiveState } from './api.js';
-import { NewBranchDialog, ConflictDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, slugify } from './Dialogs.jsx';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 
@@ -27,13 +27,16 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
+  const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const svgRef = useRef(null);
 
-  const toast = useCallback((text, kind = 'info') => {
+  // `action` (optional): { label, run } shows a button in the message, e.g. Undo.
+  const toast = useCallback((text, kind = 'info', action = null) => {
     const id = Math.random();
-    setToasts((t) => [...t, { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5000);
+    setToasts((t) => [...t, { id, text, kind, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 5000);
   }, []);
+  const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
   const graph = useMemo(() => (state ? layout(state) : null), [state]);
 
@@ -247,6 +250,25 @@ export default function App() {
     await api('/api/suggestions/dismiss', { branch, id }).catch((err) => toast(err.message, 'error'));
   };
 
+  // ---- removing a branch -------------------------------------------------
+  const removeBranch = async (branch) => {
+    await api('/api/branches/remove', { branch });
+    setRemoving(null);
+    if (selected === branch) setSelected(null);
+    toast(`Removed ${branch}`, 'ok', { label: 'Undo', run: () => restoreBranch(branch) });
+    refresh();
+  };
+
+  const restoreBranch = async (branch) => {
+    try {
+      await api('/api/branches/restore', { branch });
+      toast(`Brought back ${branch}`, 'ok');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   // ---- chatting with Claude (nothing gets built) ---------------------------
   const sendChat = async (text, branch) => {
     const { chat } = await api('/api/chat', { text, branch });
@@ -419,6 +441,7 @@ export default function App() {
         onAskIdeas={askForIdeas}
         onBuildIdea={buildIdea}
         onDismissIdea={dismissIdea}
+        onRemove={setRemoving}
       />
 
       <ChatPanel
@@ -446,11 +469,25 @@ export default function App() {
           onSubmit={createBranch}
         />
       )}
+      {removing && (
+        <RemoveBranchDialog
+          branch={removing}
+          defaultBranch={state.defaultBranch}
+          unmergedCount={state.vsDefault[removing]?.status === 'merged' ? 0 : state.commitCounts?.[removing] ?? 0}
+          onCancel={() => setRemoving(null)}
+          onRemove={() => removeBranch(removing)}
+        />
+      )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
 
       <div className="toasts">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>
+          <div key={t.id} className={`toast ${t.kind}`}>
+            {t.text}
+            {t.action && (
+              <button className="toast-action" onClick={() => { closeToast(t.id); t.action.run(); }}>{t.action.label}</button>
+            )}
+          </div>
         ))}
       </div>
     </div>

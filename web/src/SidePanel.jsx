@@ -16,7 +16,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea }) {
+export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove }) {
   const [details, setDetails] = useState(null);
   const head = state.branches.find((b) => b.name === branch)?.sha;
   const job = branch ? state.jobs[branch] : null;
@@ -92,6 +92,19 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
             ))}
           </ul>
           {details.diffstat && <pre className="diffstat">{details.diffstat}</pre>}
+        </section>
+      )}
+
+      {!isDefault && (
+        <section className="remove-branch">
+          <button
+            className="danger wide"
+            onClick={() => onRemove(branch)}
+            disabled={job?.status === 'running'}
+            title={job?.status === 'running' ? 'Wait for Claude to finish this branch first' : 'Remove this branch for good'}
+          >
+            Remove branch…
+          </button>
         </section>
       )}
     </aside>

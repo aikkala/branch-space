@@ -12,6 +12,9 @@
   --c-running: #a3a8b8;
   --c-source: #fbbf24;
   --c-update: #fbbf24;
+  --c-danger: #f87171;
+  --c-danger-bg: rgba(248, 113, 113, 0.12);
+  --c-warning: #fbbf24;
   --c-anon: #2e3550;
   --c-idea-feature: #8fb4ff;
   --c-idea-fix: #f87171;
@@ -182,6 +185,11 @@ button.wide { width: 100%; margin-top: 4px; }
 .toast.ok { border-color: rgba(74, 222, 128, 0.5); }
 .toast.error { border-color: rgba(248, 113, 113, 0.6); }
 .toast.warn { border-color: rgba(251, 191, 36, 0.6); }
+.toast-action { margin-left: 12px; padding: 2px 10px; font-size: 13px; }
+button.danger { border-color: var(--c-danger); color: var(--c-danger); background: var(--c-danger-bg); }
+button.danger:hover:not(:disabled) { background: var(--c-danger); color: #fff; }
+.remove-branch { margin-top: 24px; }
+.warning { color: var(--c-warning); }
 @keyframes slidein { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---- chat with Claude ---------------------------------------------------- */

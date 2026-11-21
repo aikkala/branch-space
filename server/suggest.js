@@ -151,6 +151,22 @@ export class Suggestions extends EventEmitter {
     this.save();
   }
 
+  /** Drop all ideas for `branch` (the branch was removed). Returns them, for undo. */
+  forget(branch) {
+    const entry = this.entries.get(branch);
+    if (!entry) return null;
+    this.entries.delete(branch);
+    this.save();
+    return entry;
+  }
+
+  /** Put back ideas dropped with forget(). */
+  restore(entry) {
+    if (!entry || this.entries.has(entry.branch)) return;
+    this.entries.set(entry.branch, entry);
+    this.save();
+  }
+
   /**
    * Start thinking of ideas for `branch`. `context` holds what Claude should know about the
    * rest of the repository: { defaultBranch, branches: [names], tasks: [prompts], commits: [subjects] }.

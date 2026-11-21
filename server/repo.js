@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { git } from './git.js';
 
 const SEP = '\x1f';
@@ -183,6 +185,40 @@ export class Repo {
   async branchExists(name) {
     const { code } = await this.run(['show-ref', '--verify', '--quiet', `refs/heads/${name}`], { allowFail: true });
     return code === 0;
+  }
+
+  /**
+   * Delete `name`, even if it has work that is in no other branch. If it is checked out in one of the app's own
+   * working folders (under `ownWorktrees`), that folder is removed first; anywhere else, removing is refused.
+   * Returns the commit the branch pointed at, so it can be put back with restoreBranch().
+   */
+  async removeBranch(name, { ownWorktrees } = {}) {
+    if (!(await this.branchExists(name))) throw new Error(`There is no branch called '${name}'`);
+    const real = (p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return path.resolve(p);
+      }
+    };
+    const own = ownWorktrees && real(ownWorktrees) + path.sep;
+    for (const w of (await this.worktrees()).filter((w) => w.branch === name)) {
+      if (own && real(w.path).startsWith(own)) {
+        await this.run(['worktree', 'remove', '--force', w.path], { allowFail: true });
+        await this.run(['worktree', 'prune'], { allowFail: true });
+      } else {
+        throw new Error(`'${name}' is open in the folder ${w.path}, so it can't be removed from here. Switch that folder to another branch first.`);
+      }
+    }
+    const sha = await this.resolve(`refs/heads/${name}`);
+    await this.run(['update-ref', '-d', `refs/heads/${name}`, sha]);
+    return sha;
+  }
+
+  /** Put back a branch removed with removeBranch(). */
+  async restoreBranch(name, sha) {
+    if (await this.branchExists(name)) throw new Error(`A branch called '${name}' exists again, so it can't be brought back`);
+    await this.run(['update-ref', `refs/heads/${name}`, sha, '']);
   }
 
   /** Commits on `branch` that are not on `base`, plus a diffstat, for the side panel. */

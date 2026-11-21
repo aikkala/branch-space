@@ -62,6 +62,22 @@ export class Jobs extends EventEmitter {
     return this.jobs.get(branch)?.status === 'running';
   }
 
+  /** Drop the record of Claude's work on `branch` (the branch was removed). Returns it, for undo. */
+  forget(branch) {
+    const job = this.jobs.get(branch);
+    if (!job) return null;
+    this.jobs.delete(branch);
+    this.save();
+    return job;
+  }
+
+  /** Put back a record dropped with forget(). */
+  restore(job) {
+    if (!job || this.jobs.has(job.branch)) return;
+    this.jobs.set(job.branch, job);
+    this.save();
+  }
+
   update(job, patch) {
     Object.assign(job, patch);
     this.emit('job', job);
