@@ -269,6 +269,27 @@ export class PullRequests extends EventEmitter {
     this.save();
     return changed;
   }
+
+  /**
+   * PRs accepted on GitHub that this check hasn't reported before, including ones made and accepted on GitHub
+   * itself (not through the app). Asks GitHub for the `limit` most recently accepted PRs; the first call reports
+   * all of them (so main lines that fell behind while the app was closed catch up too), later calls only new ones.
+   * Resolves to [{ number, base, branch, mergedAt }]; an empty list when the project isn't on GitHub. Throws when
+   * GitHub can't be asked (offline, `gh` missing); those PRs are then reported by a later call.
+   */
+  async newlyMergedOnGithub({ limit = 20 } = {}) {
+    const github = await this.githubRepo();
+    if (!github) return [];
+    const out = await this.gh(['pr', 'list', '--repo', github, '--state', 'merged', '--limit', String(limit), '--json', 'number,baseRefName,headRefName,mergedAt']);
+    this.seenMerged ??= new Set();
+    const fresh = [];
+    for (const pr of JSON.parse(out || '[]')) {
+      if (!Number.isInteger(pr.number) || this.seenMerged.has(pr.number)) continue;
+      this.seenMerged.add(pr.number);
+      if (pr.baseRefName) fresh.push({ number: pr.number, base: pr.baseRefName, branch: pr.headRefName ?? null, mergedAt: pr.mergedAt ?? null });
+    }
+    return fresh;
+  }
 }
 
 /**

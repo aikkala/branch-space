@@ -23,7 +23,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   Claude adds more to the branch afterwards, **Send the newest changes** adds them to the same PR. When the app was
   started with `npm run self-host`, you can tick **Run the app from this branch until the PR is accepted**: the app
   restarts on that branch, and once the PR is accepted it brings the default branch up to date from GitHub and
-  switches back to it by itself. This needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in with
+  switches back to it by itself. Whenever a PR is accepted, also one accepted directly on GitHub (or made there
+  rather than in the app), the main line here is brought up to date from GitHub at the next check, as long as that
+  can't lose anything (it is only behind, has no unsaved changes and Claude isn't working on it). This needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in with
   `gh auth login`, and a GitHub `origin`.
 - **PRs & issues** (top bar, for projects on GitHub): shows how many PRs and issues are open on GitHub, all of
   them, not only the ones made here. Click it for **Waiting on GitHub**: PRs grouped by what each one is waiting for
