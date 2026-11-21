@@ -42,6 +42,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   each with a short reason. **Build this…** opens the new-branch form already filled in with Claude's task and a
   branch name, so you can adjust it before starting. **×** removes an idea you don't want. Ideas are kept per
   branch until you use them or ask again.
+- **Tasks** (bottom-left corner): a list of things you'd like built, each of which becomes its own new branch. It
+  stays small (just a button) until you click it. **＋ New task** asks what should be done and which branch to start
+  from; you can also add tasks from a branch's side panel (**＋ Add a task for later**) or from Claude's ideas
+  (**Add to tasks**). Click a waiting task to **Build it now** or **Remove task**; the ↑ ↓ arrows change the order
+  by hand. **✦ Plan the order** lets Claude look at the project (reading only) and re-arrange the waiting tasks:
+  what needs what first, what would clash if built side by side, and the most valuable, quick tasks first in case
+  Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one is built
+  on that task's branch once it is done. **Autopilot** builds the waiting tasks by itself from the top of the list
+  down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
+  finish, or when Claude hits its usage limit (switch it on again later). A task that didn't finish can be put back
+  in the list to try again on a fresh branch. Autopilot carries on after the app restarts, and holds off while the
+  app waits to update.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in

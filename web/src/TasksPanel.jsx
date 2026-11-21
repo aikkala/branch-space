@@ -1,0 +1,152 @@
+import { useState } from 'react';
+
+const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish" };
+
+/**
+ * The task list, docked in the bottom-left corner: small (just a button) until opened.
+ * `tasks` is the server's view: { tasks, plan, autopilot }.
+ */
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onMove, onClearFinished }) {
+  const [showFinished, setShowFinished] = useState(false);
+  const all = view?.tasks ?? [];
+  const plan = view?.plan ?? {};
+  const autopilot = view?.autopilot ?? {};
+  const waiting = all.filter((t) => t.status === 'waiting');
+  const building = all.filter((t) => t.status === 'building');
+  const failed = all.filter((t) => t.status === 'failed');
+  const finished = all.filter((t) => t.status === 'done');
+  const thinking = plan.status === 'thinking';
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const side = chatOpen ? ' beside-chat' : '';
+
+  if (!open) {
+    const bits = [];
+    if (building.length) bits.push(`${building.length} in progress`);
+    if (waiting.length) bits.push(`${waiting.length} waiting`);
+    return (
+      <div className={`tasks-dock${side}`}>
+        <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}`} onClick={onOpen} title="Show the task list">
+          {building.length > 0 && <span className="spinner" />}
+          <b>Tasks</b>
+          {bits.length > 0 ? ` · ${bits.join(', ')}` : ' · none yet'}
+          {autopilot.on && <span className="autopilot-tag">Autopilot</span>}
+        </button>
+        <button className="tasks-new" onClick={onNew} title="Put a new task on the list">＋ New task</button>
+      </div>
+    );
+  }
+
+  const row = (t, i) => {
+    const dep = t.dependsOn && byId.get(t.dependsOn);
+    return (
+      <li key={t.id} className={`task ${t.status}`}>
+        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.branch ? 'Show its branch' : undefined}>
+          <span className="task-title">
+            {i != null && <span className="task-num">{i + 1}</span>}
+            {t.title}
+          </span>
+          <span className="task-meta">
+            <span className={`task-status ${t.status}`}>
+              {t.status === 'building' && <span className="spinner" />}
+              {STATUS_TEXT[t.status]}
+            </span>
+            {t.status === 'waiting'
+              ? dep
+                ? <> · builds on <i>{dep.title}</i></>
+                : <> · from {t.base}</>
+              : t.branch && <> · {t.branch}</>}
+          </span>
+          {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
+          {t.note && <span className="task-note">{t.note}</span>}
+        </button>
+        {t.status === 'waiting' && waiting.length > 1 && (
+          <span className="task-move">
+            <button onClick={() => onMove(t.id, -1)} disabled={i === 0} aria-label="Move up" title="Do this one earlier">↑</button>
+            <button onClick={() => onMove(t.id, 1)} disabled={i === waiting.length - 1} aria-label="Move down" title="Do this one later">↓</button>
+          </span>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <aside className={`tasks${side}`}>
+      <div className="tasks-head">
+        <h2>Tasks</h2>
+        <button className="close" onClick={onMinimize} aria-label="Make smaller" title="Make smaller">–</button>
+      </div>
+
+      <div className="tasks-actions">
+        <button className="primary" onClick={onNew}>＋ New task</button>
+        <button
+          onClick={onPlan}
+          disabled={thinking || waiting.length < 2}
+          title={waiting.length < 2
+            ? 'Add at least two tasks first'
+            : 'Claude looks at the project and the tasks and puts them in a sensible order: what needs what first, what would clash, and what to do first in case Claude reaches its usage limit'}
+        >
+          {thinking ? 'Planning…' : '✦ Plan the order'}
+        </button>
+        <label className={`autopilot-toggle${autopilot.on ? ' on' : ''}`} title="Claude builds the waiting tasks by itself, from the top of the list down">
+          <input type="checkbox" checked={!!autopilot.on} onChange={(e) => onAutopilot({ on: e.target.checked })} />
+          Autopilot
+        </label>
+      </div>
+
+      {autopilot.on && (
+        <p className="small muted autopilot-line">
+          Claude builds the waiting tasks by itself,{' '}
+          <select value={autopilot.maxParallel ?? 1} onChange={(e) => onAutopilot({ maxParallel: Number(e.target.value) })}>
+            <option value={1}>one at a time</option>
+            <option value={2}>two at a time</option>
+            <option value={3}>three at a time</option>
+          </select>
+          . It stops when the list is done or Claude reaches its usage limit.
+        </p>
+      )}
+      {!autopilot.on && autopilot.note && <p className="small warning">{autopilot.note}</p>}
+
+      {thinking && <p className="activity"><span className="spinner" />{plan.activity || 'Claude is planning…'}</p>}
+      {plan.status === 'failed' && <p className="error small">Couldn't plan the order: {plan.error}</p>}
+      {plan.status === 'done' && plan.summary && waiting.length > 0 && <p className="plan-summary small">{plan.summary}</p>}
+
+      <div className="tasks-list">
+        {all.length === 0 && (
+          <p className="muted small">
+            Nothing here yet. Add things you'd like built; each one becomes its own new branch. Then let Claude plan the
+            order, build them one by one yourself, or switch on autopilot.
+          </p>
+        )}
+        {building.length > 0 && (
+          <>
+            <h3>In progress</h3>
+            <ul>{building.map((t) => row(t))}</ul>
+          </>
+        )}
+        {waiting.length > 0 && (
+          <>
+            <h3>Up next</h3>
+            <ul>{waiting.map((t, i) => row(t, i))}</ul>
+          </>
+        )}
+        {failed.length > 0 && (
+          <>
+            <h3>Didn't finish</h3>
+            <ul>{failed.map((t) => row(t))}</ul>
+          </>
+        )}
+        {finished.length > 0 && (
+          <>
+            <h3 className="finished-head">
+              <button className="link" onClick={() => setShowFinished((s) => !s)}>
+                {showFinished ? '▾' : '▸'} Done ({finished.length})
+              </button>
+              <button className="link" onClick={onClearFinished} title="Take the finished tasks off the list (their branches stay)">Clear</button>
+            </h3>
+            {showFinished && <ul>{finished.map((t) => row(t))}</ul>}
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}

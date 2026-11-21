@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, NewTaskDialog, TaskDialog, slugify } from './Dialogs.jsx';
+import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
@@ -20,7 +21,7 @@ const STATUS_COLOR = {
 };
 
 export default function App() {
-  const { state, error, closed, refresh, setIdeas, setChat } = useLiveState();
+  const { state, error, closed, refresh, setIdeas, setChat, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const [selected, setSelected] = useState(null);
@@ -33,6 +34,9 @@ export default function App() {
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
+  const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
+  const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
+  const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
 
@@ -253,7 +257,8 @@ export default function App() {
   const busyCount = state
     ? Object.values(state.jobs).filter((j) => j.status === 'running').length +
       Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length +
-      (state.chat?.status === 'thinking' ? 1 : 0)
+      (state.chat?.status === 'thinking' ? 1 : 0) +
+      (state.tasks?.plan?.status === 'thinking' ? 1 : 0)
     : 0;
   // Updating restarts the whole app, so it waits for Claude in every open project.
   const busyAll = update?.busy ?? busyCount;
@@ -323,6 +328,72 @@ export default function App() {
     if (entry) setIdeas({ ...entry, ideas: entry.ideas.filter((i) => i.id !== id) });
     await api('/api/suggestions/dismiss', { branch, id }).catch((err) => toast(err.message, 'error'));
   };
+
+  // ---- the task list ----------------------------------------------------
+  const showTasks = (open) => {
+    setTasksOpen(open);
+    localStorage.setItem(TASKS_OPEN_KEY, open ? '1' : '0');
+  };
+
+  // Calls a task-list action on the server; its reply holds the new list. Errors become a message.
+  const taskApi = async (url, body, { rethrow = false } = {}) => {
+    try {
+      const res = await api(url, body);
+      if (res.tasks) setTasks(res.tasks);
+      return res;
+    } catch (err) {
+      if (rethrow) throw err;
+      toast(err.message, 'error');
+      return null;
+    }
+  };
+
+  const addTask = async ({ prompt, base, buildNow }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea }, { rethrow: true });
+    setNewTask(null);
+    showTasks(true);
+    if (buildNow) await startTask(res.task.id);
+    else toast('Added to the task list', 'ok');
+  };
+
+  const queueIdea = (branch, idea) => {
+    const entry = state.suggestions?.[branch];
+    taskApi('/api/tasks', { prompt: idea.prompt, title: idea.title, base: branch, idea: { branch, id: idea.id } }).then((res) => {
+      if (!res) return;
+      if (entry) setIdeas({ ...entry, ideas: entry.ideas.filter((i) => i.id !== idea.id) });
+      showTasks(true);
+      toast(`Added “${idea.title}” to the task list`, 'ok');
+    });
+  };
+
+  const startTask = async (id, { rethrow = false } = {}) => {
+    const res = await taskApi('/api/tasks/start', { id }, { rethrow });
+    if (!res) return;
+    setOpenTask(null);
+    setSelected(res.task.branch);
+    toast(`Claude started on ${res.task.branch}`, 'ok');
+    refresh();
+  };
+
+  const clickTask = (task) => {
+    const hasBranch = task.branch && state.branches.some((b) => b.name === task.branch);
+    if ((task.status === 'building' || task.status === 'done') && hasBranch) setSelected(task.branch);
+    else if (task.status === 'done') toast(`The branch ${task.branch} isn't there any more`);
+    else setOpenTask(task.id);
+  };
+
+  const planTasks = () => taskApi('/api/tasks/plan', {});
+  const setAutopilot = (opts) => taskApi('/api/tasks/autopilot', opts);
+
+  // Say so when autopilot stops by itself.
+  const autopilotNote = state?.tasks?.autopilot?.note;
+  const shownAutopilotNote = useRef(undefined);
+  useEffect(() => {
+    if (shownAutopilotNote.current !== undefined && autopilotNote && autopilotNote !== shownAutopilotNote.current) {
+      toast(`Autopilot: ${autopilotNote}`, /done/.test(autopilotNote) ? 'ok' : 'warn');
+    }
+    if (state) shownAutopilotNote.current = autopilotNote ?? null;
+  }, [autopilotNote, toast, state]);
 
   // ---- removing a branch -------------------------------------------------
   const removeBranch = async (branch) => {
@@ -637,6 +708,8 @@ export default function App() {
         onResolve={(source, target) => resolveWithClaude({ source, target })}
         onAskIdeas={askForIdeas}
         onBuildIdea={buildIdea}
+        onQueueIdea={queueIdea}
+        onNewTask={(base) => setNewTask({ base })}
         onDismissIdea={dismissIdea}
         onRemove={setRemoving}
         onRunFrom={runFrom}
@@ -663,6 +736,55 @@ export default function App() {
         onBuild={buildFromChat}
       />
 
+      <TasksPanel
+        tasks={state.tasks}
+        open={tasksOpen}
+        onOpen={() => showTasks(true)}
+        onMinimize={() => showTasks(false)}
+        chatOpen={chatOpen}
+        onNew={() => setNewTask({ base: selected })}
+        onClickTask={clickTask}
+        onPlan={planTasks}
+        onAutopilot={setAutopilot}
+        onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
+        onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
+      />
+
+      {newTask && (
+        <NewTaskDialog
+          branches={state.branches.map((b) => b.name)}
+          defaultBranch={state.defaultBranch}
+          initialBase={newTask.base}
+          initialPrompt={newTask.prompt}
+          onCancel={() => setNewTask(null)}
+          onSubmit={addTask}
+        />
+      )}
+      {openTask && (() => {
+        const task = state.tasks?.tasks.find((t) => t.id === openTask);
+        if (!task || (task.status !== 'waiting' && task.status !== 'failed')) return null;
+        return (
+          <TaskDialog
+            task={task}
+            dependsOn={task.dependsOn ? state.tasks.tasks.find((t) => t.id === task.dependsOn) : null}
+            hasBranch={!!task.branch && state.branches.some((b) => b.name === task.branch)}
+            onCancel={() => setOpenTask(null)}
+            onBuild={() => startTask(task.id, { rethrow: true })}
+            onRemove={async () => {
+              await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
+              setOpenTask(null);
+            }}
+            onRetry={async () => {
+              await taskApi('/api/tasks/retry', { id: task.id }, { rethrow: true });
+              setOpenTask(null);
+            }}
+            onShowBranch={() => {
+              setOpenTask(null);
+              setSelected(task.branch);
+            }}
+          />
+        );
+      })()}
       {newBranch && (
         <NewBranchDialog
           from={newBranch.from}
@@ -772,6 +894,8 @@ function Starfield({ view }) {
   );
 }
 
+
+const TASKS_OPEN_KEY = 'branch-space:tasks-open';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
