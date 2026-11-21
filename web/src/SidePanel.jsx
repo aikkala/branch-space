@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import { unfinishedWork } from './unfinished.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -114,7 +115,10 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
 
       {job && (
         <section>
-          <h3>Claude's task <span className={`job-status ${job.status}`}>{job.status}</span></h3>
+          <h3>Claude's task <span className={`job-status ${job.status}`}>{unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+          {unfinishedWork(job) && (
+            <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
+          )}
           <blockquote>{job.prompt}</blockquote>
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.summary && <div className="summary">{job.summary}</div>}

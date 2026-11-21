@@ -70,6 +70,12 @@ export class Jobs extends EventEmitter {
     return this.jobs.get(branch)?.status === 'running';
   }
 
+  /** Claude's last job on `branch` failed or was interrupted, so the work there may be unfinished. */
+  isUnfinished(branch) {
+    const status = this.jobs.get(branch)?.status;
+    return status === 'failed' || status === 'interrupted';
+  }
+
   /** Drop the record of Claude's work on `branch` (the branch was removed). Returns it, for undo. */
   forget(branch) {
     const job = this.jobs.get(branch);

@@ -4,6 +4,7 @@ import { api, useLiveState, projectPage } from './api.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
+import { unfinishedWork } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
@@ -184,8 +185,9 @@ export default function App() {
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
   // Every other drop asks "Merge these branches?" first, so a slip of the mouse never merges anything.
-  const mergeOrAsk = async (source, target) => {
-    const advice = mergeAdvice({ source, target, state, remoteSource: remoteNames.has(source), mergeHereOk: mergeHereOk(state.repo.id) });
+  // Work Claude didn't finish (its job failed or was interrupted) always gets the "Merge unfinished work?" question.
+  const mergeOrAsk = async (source, target, { skipAdvice = false } = {}) => {
+    const advice = !skipAdvice && mergeAdvice({ source, target, state, remoteSource: remoteNames.has(source), mergeHereOk: mergeHereOk(state.repo.id) });
     if (advice) {
       setAskMerge({ source, target, advice });
       return;
@@ -202,8 +204,8 @@ export default function App() {
       return;
     }
     if (preview.status === 'merged') toast(`${target} already contains everything in ${source}`);
-    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files });
-    else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state) });
+    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unfinished: unfinishedWork(state.jobs[source]) });
+    else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]) });
   };
 
   const setAskBeforeMerging = (ask) => {
@@ -211,13 +213,14 @@ export default function App() {
     setAskSetting((n) => n + 1);
   };
 
-  const merge = async (source, target) => {
+  // `unfinishedOk`: the user confirmed merging work Claude didn't finish (the server refuses it otherwise).
+  const merge = async (source, target, { unfinishedOk = false } = {}) => {
     if (state.jobs[source]?.status === 'running' || state.jobs[target]?.status === 'running') {
       toast('Wait for Claude to finish before merging that branch.', 'warn');
       return;
     }
     try {
-      const res = await api('/api/merge', { source, target });
+      const res = await api('/api/merge', { source, target, unfinishedOk });
       if (res.status === 'clean') {
         toast(`Merged ${source} → ${target}`, 'ok', res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null);
       }
@@ -748,12 +751,14 @@ export default function App() {
             {named.map((l) => {
               const status = statusOf(l.name);
               const job = state.jobs[l.name];
+              const unfinished = l.remote ? null : unfinishedWork(job);
               const h = l.tip;
               const count = l.remote ? null : state.commitCounts?.[l.name];
               const sync = l.remote ? null : remoteSyncText(l.name, state);
               return (
-                <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
+                <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
                    transform={`translate(${h.x},${h.y})`} style={{ '--c': STATUS_COLOR[status] }}>
+                  {unfinished && <circle className="unfinished-ring" r={16} />}
                   <circle className="handle" r={l.remote ? 9 : 11} onPointerDown={(e) => startDrag(e, l)}>
                     <title>
                       {l.remote
@@ -772,11 +777,11 @@ export default function App() {
                     </text>
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
                     {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
-                    {job?.status === 'failed' && <text className="sub fail" y={16}>Claude failed — click for details</text>}
-                    {job?.status !== 'running' && job?.status !== 'failed' && prClash(l.name) && (
+                    {unfinished && <text className="sub fail" y={16}>{unfinished.text} — click for details<title>{unfinished.long}</title></text>}
+                    {job?.status !== 'running' && !unfinished && prClash(l.name) && (
                       <text className="sub fail" y={16}>PR #{prClash(l.name).number} clashes with {prClash(l.name).against} — click for details</text>
                     )}
-                    {job?.status !== 'running' && job?.status !== 'failed' && !prClash(l.name) && state.suggestions?.[l.name]?.status === 'thinking' && (
+                    {job?.status !== 'running' && !unfinished && !prClash(l.name) && state.suggestions?.[l.name]?.status === 'thinking' && (
                       <text className="sub" y={16}>Claude is thinking of ideas…</text>
                     )}
                   </g>
@@ -962,7 +967,9 @@ export default function App() {
           onMergeHere={async ({ dontAsk }) => {
             if (dontAsk) setAskBeforeMerging(false);
             setAskMerge(null);
-            await merge(askMerge.source, askMerge.target);
+            // Unfinished work still gets its own "are you sure?" before anything is merged.
+            if (unfinishedWork(state.jobs[askMerge.source])) await mergeOrAsk(askMerge.source, askMerge.target, { skipAdvice: true });
+            else await merge(askMerge.source, askMerge.target);
           }}
         />
       )}
@@ -972,7 +979,7 @@ export default function App() {
           onCancel={() => setConfirmMerge(null)}
           onMerge={async () => {
             setConfirmMerge(null);
-            await merge(confirmMerge.source, confirmMerge.target);
+            await merge(confirmMerge.source, confirmMerge.target, { unfinishedOk: !!confirmMerge.unfinished });
           }}
         />
       )}
@@ -1046,8 +1053,6 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function mergeWarnings(source, target, state) {
   const out = [];
   const job = state.jobs?.[source];
-  if (job?.status === 'failed') out.push(`Claude's work on ${source} failed, so it may be unfinished.`);
-  if (job?.status === 'interrupted') out.push(`Claude was interrupted while working on ${source}, so it may be unfinished.`);
   if (job && job.status === 'done' && job.activity === 'Finished without committing anything') out.push(`Claude didn't change anything on ${source}.`);
   const targetPr = state.prs?.[target];
   if (targetPr?.state === 'open') out.push(`${target} is waiting on GitHub as PR #${targetPr.number}. This adds ${source}'s changes to it (once you send the newest changes).`);
@@ -1136,7 +1141,7 @@ function labelWidth(name, remote, state) {
   let sub = '';
   if (remote) sub = remoteSubText(name, state);
   else if (job?.status === 'running') sub = `Claude working · ${'x'.repeat(48)}`;
-  else if (job?.status === 'failed') sub = 'Claude failed — click for details';
+  else if (unfinishedWork(job)) sub = `${unfinishedWork(job).text} — click for details`;
   else if (state.suggestions?.[name]?.status === 'thinking') sub = 'Claude is thinking of ideas…';
   return Math.max(main, textWidth(sub, 11.5));
 }
