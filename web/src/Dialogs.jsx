@@ -172,7 +172,7 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], onC
         {' '}<b>{source}</b> itself stays as it is.
       </p>
       {changed.length > 0 && (
-        <ul className="files">
+        <ul className="files neutral">
           {changed.slice(0, 8).map((f) => <li key={f}>{f}</li>)}
           {changed.length > 8 && <li className="muted">…and {changed.length - 8} more</li>}
         </ul>

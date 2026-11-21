@@ -124,6 +124,7 @@ export class Jobs extends EventEmitter {
     const repo = this.repo;
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
+    await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
     const open = (await repo.worktrees()).find((w) => w.branch === branch);
     if (open) throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
     const previous = this.jobs.get(branch);

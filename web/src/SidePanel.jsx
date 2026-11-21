@@ -246,7 +246,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch }) {
     <aside className="panel">
       <button className="close" onClick={onClose} aria-label="Close">×</button>
       <h2 className="branch-name commit-title">{subject || sha.slice(0, 7)}</h2>
-      <div className="chip commit">Commit {sha.slice(0, 7)}</div>
+      <div className="chip commit-chip">Commit {sha.slice(0, 7)}</div>
       {error && <p className="error small">Couldn't load this commit: {error}</p>}
       {info && (
         <>

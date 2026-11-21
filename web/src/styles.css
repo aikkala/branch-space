@@ -8,6 +8,7 @@
   --c-default: #8fb4ff;
   --c-clean: #4ade80;
   --c-conflict: #f87171;
+  --c-conflict-bg: rgba(248, 113, 113, 0.08);
   --c-merged: #56607e;
   --c-running: #a3a8b8;
   --c-source: #fbbf24;
@@ -356,3 +357,14 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text); text-decoration: none;
 }
+
+/* ---- guard rails: looking at a commit, PRs that clash, merge preview ---- */
+.commit.selected { r: 8; fill: var(--c); stroke: var(--text); }
+.chip.commit-chip { color: var(--c-default); }
+.commit-title { word-break: normal; }
+.commit-body { font-size: 13px; white-space: pre-wrap; word-break: break-word; background: rgba(255, 255, 255, 0.04); padding: 8px 10px; border-radius: 8px; margin: 10px 0 0; }
+.commit-branches { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
+.commit-branches li { padding: 3px 0; }
+.from-commit .wide { margin-top: 6px; }
+.files.neutral { color: var(--muted); }
+.pr-clash { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-conflict); background: var(--c-conflict-bg); }

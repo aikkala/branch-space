@@ -91,6 +91,9 @@ export default function App() {
     return new Set((state.remoteBranches ?? []).map((r) => r.name).filter((n) => !local.has(n)));
   }, [state]);
 
+  // An open PR that can no longer be accepted as it is (null when it still fits, or there is no open PR).
+  const prClash = (name) => (state?.prVsBase?.[name]?.status === 'conflict' ? state.prVsBase[name] : null);
+
   const statusOf = (name) => {
     if (!state || !name) return 'anon';
     if (remoteNames.has(name)) return drag?.moved && name === drag.source ? 'source' : 'remote';
@@ -102,7 +105,7 @@ export default function App() {
     }
     if (name === state.defaultBranch) return 'default';
     // An open PR that clashes with GitHub's main line (e.g. after another PR went in) shows as conflicting too.
-    if (state.prVsBase?.[name]?.status === 'conflict') return 'conflict';
+    if (prClash(name)) return 'conflict';
     return state.vsDefault[name]?.status ?? 'merged';
   };
 
@@ -679,12 +682,12 @@ export default function App() {
                       <title>{l.remote ? remoteTitle(l.name) : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title].filter(Boolean).join('\n')}</title>
                     </text>
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
-                    {job?.status !== 'running' && state.prVsBase?.[l.name]?.status === 'conflict' && (
-                      <text className="sub fail" y={16}>PR #{state.prVsBase[l.name].number} clashes with {state.prVsBase[l.name].against} — click for details</text>
-                    )}
                     {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
                     {job?.status === 'failed' && <text className="sub fail" y={16}>Claude failed — click for details</text>}
-                    {job?.status !== 'running' && job?.status !== 'failed' && state.suggestions?.[l.name]?.status === 'thinking' && (
+                    {job?.status !== 'running' && job?.status !== 'failed' && prClash(l.name) && (
+                      <text className="sub fail" y={16}>PR #{prClash(l.name).number} clashes with {prClash(l.name).against} — click for details</text>
+                    )}
+                    {job?.status !== 'running' && job?.status !== 'failed' && !prClash(l.name) && state.suggestions?.[l.name]?.status === 'thinking' && (
                       <text className="sub" y={16}>Claude is thinking of ideas…</text>
                     )}
                   </g>

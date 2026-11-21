@@ -122,3 +122,63 @@ test('reads remote branches separately and compares them with the local ones', a
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('shows one commit: its message, what it changed and which branches have it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    const repo = new Repo(dir);
+    const first = await repo.resolve('main');
+    await commit(dir, 'a.txt', '2');
+    await git(['branch', 'old', first], { cwd: dir });
+
+    const info = await repo.commitInfo(first);
+    assert.equal(info.sha, first);
+    assert.equal(info.subject, 'edit a.txt');
+    assert.equal(info.author, 'Test');
+    assert.deepEqual(info.parents, []);
+    assert.match(info.diffstat, /a\.txt/);
+    // Newest-first: 'old' ends here, main has one newer commit on top.
+    assert.deepEqual(info.branches, [{ name: 'old', newer: 0 }, { name: 'main', newer: 1 }]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('previews a merge, and can take a fresh merge back out', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  const env = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com' };
+  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await git(['checkout', '-q', '-b', 'feature'], { cwd: dir });
+    await commit(dir, 'b.txt', '1');
+    await commit(dir, 'c.txt', '1');
+    await git(['checkout', '-q', '--detach'], { cwd: dir }); // neither branch checked out
+    const repo = new Repo(dir);
+
+    const preview = await repo.mergePreview('main', 'feature');
+    assert.equal(preview.status, 'clean');
+    assert.equal(preview.commits, 2);
+    assert.deepEqual(preview.changed.sort(), ['b.txt', 'c.txt']);
+
+    const mainBefore = await repo.resolve('main');
+    const res = await repo.merge('feature', 'main');
+    assert.equal(res.status, 'clean');
+    assert.equal(res.before, mainBefore);
+    assert.equal(res.after, await repo.resolve('main'));
+    assert.notEqual(res.after, mainBefore);
+    assert.equal((await repo.mergePreview('main', 'feature')).status, 'merged');
+
+    // Refuses when main has moved on since the merge.
+    await assert.rejects(repo.undoMerge('main', res.before, mainBefore), /changed since/);
+    await repo.undoMerge('main', res.before, res.after);
+    assert.equal(await repo.resolve('main'), mainBefore);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
