@@ -14,7 +14,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says
   how it compares with the remote (`same on origin`, `2 not on origin`, `origin has 1 newer`). Click a remote
   branch for details, or **drag its end-dot onto a branch here** to bring its changes in. Remote branches are
-  never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR, below).
+  never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR or send main, below).
 - **Create a PR…** (side panel) proposes a branch's changes to the project on GitHub: it sends the branch there and
   opens a pull request into the default branch, with a title and description you can edit first (filled in from
   Claude's task and summary). If you aren't allowed to send branches to the project itself, the branch goes to your
@@ -31,6 +31,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   here out of step with GitHub's, so it can no longer catch up by itself. You can still **Merge here anyway**, and
   tick *Don't ask again* for that project (the side panel has **Ask me again** to undo it). Merges between other
   branches, and bringing in branches from the remote, are never questioned.
+- **Send main to GitHub**: merging branches into the main line here puts it ahead of its copy on GitHub (or
+  whatever `origin` is). When that happens a **Send main to GitHub (N new)** button appears in the top bar (and in
+  the main line's side panel). It is a normal push that never overwrites anything: if GitHub has newer changes, it
+  says so and downloads them so you can drag `origin/main` onto `main` first; if main is protected on GitHub, it
+  tells you to go through a PR instead. Nothing is sent unless you press the button.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
@@ -133,7 +138,7 @@ on that copy's branches. It fetches from the remote when it starts, every two mi
 - branches with commits of their own here (for example merges you made in Branch Space) are left untouched, and so
   are branches Claude is working on.
 
-It never pushes by itself: what you build and merge stays in the local copy until you create a PR. Private repositories work if `git clone` of that
+It never pushes by itself: what you build and merge stays in the local copy until you create a PR or press **Send main to GitHub**. Private repositories work if `git clone` of that
 URL works in your terminal (SSH key or credential helper); there is no password prompt. A token in the URL works
 too, and is hidden in the UI and logs.
 
