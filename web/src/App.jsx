@@ -164,6 +164,20 @@ export default function App() {
     }
   };
 
+  const [syncing, setSyncing] = useState(false);
+  const getLatest = async () => {
+    setSyncing(true);
+    try {
+      const { summary } = await api('/api/sync', {});
+      toast(describeSync(summary), 'ok');
+      refresh();
+    } catch (err) {
+      toast(`Couldn't get the latest version: ${err.message}`, 'error');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const createBranch = async ({ from, name, prompt }) => {
     const { job } = await api('/api/branches', { from, name, prompt });
     setNewBranch(null);
@@ -185,6 +199,16 @@ export default function App() {
         <div className="title">
           <span className="logo">⟿</span> Branch Space <span className="repo">{state.repo.name}</span>
         </div>
+        {state.repo.remote && (
+          <button
+            className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
+            onClick={getLatest}
+            disabled={syncing}
+            title={syncTitle(state.repo.remote)}
+          >
+            {syncing ? 'Getting latest…' : 'Get latest'}
+          </button>
+        )}
         <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} />
       </header>
@@ -338,3 +362,23 @@ function Starfield({ view }) {
   );
 }
 
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Plain-language result of fetching from the remote. */
+function describeSync({ created, updated, kept, skipped }) {
+  const parts = [];
+  if (created.length) parts.push(`${plural(created.length, 'new branch', 'new branches')}`);
+  if (updated.length) parts.push(`${plural(updated.length, 'branch', 'branches')} updated`);
+  if (kept.length) parts.push(`${plural(kept.length, 'branch', 'branches')} kept as they are here (they have changes of their own)`);
+  if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with unsaved changes)`);
+  return parts.length ? `From the remote: ${parts.join(', ')}` : 'Already up to date';
+}
+
+function syncTitle(remote) {
+  const last = remote.lastSync;
+  const where = `Download the latest branches from ${remote.url}`;
+  if (!last) return where;
+  const when = new Date(last.at).toLocaleTimeString();
+  return last.error ? `${where}\nLast try at ${when} failed: ${last.error}` : `${where}\nLast checked at ${when}`;
+}

@@ -5,9 +5,9 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
 ## Layout
 
 - `server/` — Node (ESM, no build step). `index.js` HTTP + WebSocket API, `repo.js` git reads/merges,
-  `jobs.js` runs headless `claude -p` jobs in per-branch worktrees.
+  `jobs.js` runs headless `claude -p` jobs in per-branch worktrees, `remote.js` clones/fetches when `REPO` is a URL.
 - `web/src/` — React 18 + Vite, plain JSX (no TypeScript). The graph is hand-written SVG; `layout.js` positions it.
-- No test suite yet.
+- Tests: `npm test` (Node's built-in runner, `server/*.test.js`).
 
 ## Checking your work
 
@@ -15,7 +15,8 @@ Run these before committing:
 
 ```bash
 npm install          # job worktrees start without node_modules
-node --check server/index.js server/repo.js server/jobs.js server/git.js
+node --check server/index.js server/repo.js server/jobs.js server/git.js server/remote.js
+npm test
 npx vite build
 ```
 

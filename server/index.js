@@ -8,19 +8,69 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
+import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
-const repoPath = path.resolve(process.env.REPO || process.argv[2] || '');
-if (!process.env.REPO && !process.argv[2]) {
+const repoArg = process.env.REPO || process.argv[2] || '';
+if (!repoArg) {
   console.error('Usage: REPO=/path/to/local/clone npm run dev   (or: node server/index.js /path/to/repo)');
+  console.error('       REPO=https://github.com/owner/project.git npm run dev   (clones it and keeps it fetched)');
   process.exit(1);
 }
 const PORT = Number(process.env.PORT || 3001);
+
+// A remote URL: work on our own clone of it, kept up to date from the remote.
+const remoteUrl = isRemoteUrl(repoArg) ? repoArg : null;
+const repoPath = remoteUrl
+  ? path.resolve(process.env.CLONE_DIR || cloneDirFor(remoteUrl, path.join(os.homedir(), '.branch-space', 'clones')))
+  : path.resolve(repoArg);
+const repoName = remoteUrl ? repoNameFromUrl(remoteUrl) : path.basename(repoPath);
+if (remoteUrl) {
+  try {
+    await ensureClone(remoteUrl, repoPath);
+  } catch (err) {
+    console.error(`branch-space: ${err.message}`);
+    process.exit(1);
+  }
+}
 
 const repo = new Repo(repoPath);
 await repo.validate();
 const repoId = `${path.basename(repoPath)}-${createHash('sha1').update(repoPath).digest('hex').slice(0, 8)}`;
 const dataDir = process.env.DATA_DIR || path.join(os.homedir(), '.branch-space', repoId);
 const jobs = new Jobs(repo, dataDir);
+
+// ---- keeping a remote-backed clone up to date --------------------------------------------------------------
+const SYNC_SECONDS = Number(process.env.REMOTE_SYNC_SECONDS ?? 120);
+const remote = remoteUrl ? { url: displayUrl(remoteUrl), lastSync: null } : null;
+let syncing = null;
+function syncRemote() {
+  if (!remote) return Promise.resolve(null);
+  // One fetch at a time; callers that arrive mid-fetch share its result.
+  syncing ??= syncFromRemote(repoPath, { skip: (b) => jobs.isRunning(b) })
+    .then((summary) => {
+      remote.lastSync = { at: Date.now(), summary };
+      return summary;
+    })
+    .catch((err) => {
+      remote.lastSync = { at: Date.now(), error: scrubCredentials(err.message) };
+      throw new Error(remote.lastSync.error);
+    })
+    .finally(() => {
+      syncing = null;
+    });
+  return syncing;
+}
+if (remote) {
+  try {
+    const s = await syncRemote();
+    console.log(`branch-space: fetched from ${remote.url} (${s.created.length} new, ${s.updated.length} updated)`);
+  } catch (err) {
+    console.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${err.message}`);
+  }
+  if (SYNC_SECONDS > 0) {
+    setInterval(() => syncRemote().catch((err) => console.error(`branch-space: fetch failed: ${err.message}`)), SYNC_SECONDS * 1000);
+  }
+}
 
 const app = express();
 app.use(express.json());
@@ -45,7 +95,7 @@ app.get('/api/state', wrap(async (_req, res) => {
       }),
   );
   res.json({
-    repo: { path: repoPath, name: path.basename(repoPath) },
+    repo: { path: repoPath, name: repoName, remote },
     defaultBranch,
     branches,
     commits,
@@ -113,6 +163,13 @@ app.post('/api/resolve', wrap(async (req, res) => {
   res.json({ job });
 }));
 
+// Get the latest branches from the remote the app was started with.
+app.post('/api/sync', wrap(async (_req, res) => {
+  if (!remote) throw new Error('This repository was opened from a folder, not from a remote address');
+  const summary = await syncRemote();
+  res.json({ summary });
+}));
+
 // Serve the built frontend when not running under the Vite dev server.
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 if (fs.existsSync(dist)) {
@@ -152,7 +209,7 @@ setInterval(async () => {
 }, 1500);
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`branch-space: ${repoPath}`);
+  console.log(`branch-space: ${remote ? `${remote.url} (clone at ${repoPath})` : repoPath}`);
   console.log(`  api   http://127.0.0.1:${PORT}`);
   console.log(`  data  ${dataDir}`);
 });
