@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { unfinishedWork } from './unfinished.js';
+import { unfinishedWork, canContinue } from './unfinished.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -18,7 +18,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -122,6 +122,15 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           <blockquote>{job.prompt}</blockquote>
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.summary && <div className="summary">{job.summary}</div>}
+          {canContinue(job) && (
+            <ContinueTask job={job} branches={state.branches} onContinue={() => onContinue(branch)} onSelectBranch={onSelectBranch} />
+          )}
+          {job.continuedFrom && (
+            <p className="muted small">
+              Continues an earlier attempt on{' '}
+              <button type="button" className="link" onClick={() => onSelectBranch(job.continuedFrom)}>{job.continuedFrom}</button>
+            </p>
+          )}
           <p className="muted small">
             from {job.base} · {duration(job)}
             {job.costUsd != null && ` · ≈$${job.costUsd.toFixed(2)} at API prices`}
@@ -170,6 +179,36 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
 }
 
 /** Details of a branch as it is on the remote. Read-only: nothing here changes the remote. */
+/** "Continue this task": start a new branch from this unfinished work, where Claude picks up from where it stopped. */
+function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
+  const [busy, setBusy] = useState(false);
+  const continuedOn = job.continuedOn && (!branches || branches.some((b) => b.name === job.continuedOn)) ? job.continuedOn : null;
+  const start = async () => {
+    setBusy(true);
+    try {
+      await onContinue();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="continue-task">
+      {continuedOn && (
+        <p className="small">
+          Already continued on{' '}
+          <button type="button" className="link" onClick={() => onSelectBranch(continuedOn)}>{continuedOn}</button>
+        </p>
+      )}
+      <button className={continuedOn ? 'wide' : 'primary wide'} disabled={busy} onClick={start}>
+        {busy ? 'Starting…' : continuedOn ? '↻ Continue this task again' : '↻ Continue this task'}
+      </button>
+      <p className="muted small">
+        Starts a new branch from this work and gives Claude the same task, asking it to pick up where this attempt stopped.
+      </p>
+    </div>
+  );
+}
+
 function RemotePanel({ remote, state, details, onClose, onNewBranch }) {
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
