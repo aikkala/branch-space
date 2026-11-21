@@ -16,7 +16,15 @@ function systemPrompt(job) {
     '- Never push, never switch branches, never modify other branches.',
     '- Finish with a short plain-language summary: what changed, how you checked it, anything left open.',
   ];
-  if (job.kind === 'resolve') {
+  if (job.kind === 'catch-up') {
+    lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`.`;
+    lines.push(
+      '',
+      `This branch is proposed as a pull request, but \`${job.mergeSource}\` has moved on and now conflicts with it.`,
+      `A merge of \`${job.mergeSource}\` into this branch is in progress. Resolve every conflict so that both sides' ` +
+        'intentions are kept, run the tests, then complete the merge with git commit. Do not rewrite or rebase existing commits.',
+    );
+  } else if (job.kind === 'resolve') {
     lines.push(
       '',
       `A merge of \`${job.mergeSource}\` into this branch is in progress and has conflicts.`,
@@ -93,19 +101,55 @@ export class Jobs extends EventEmitter {
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
 
     const baseSha = await repo.resolve(base);
-    const worktree = path.join(this.dataDir, 'worktrees', branch.replace(/[^\w.-]+/g, '_'));
+    const worktree = this.worktreeFor(branch);
     await repo.run(['branch', branch, baseSha]);
     await repo.run(['worktree', 'add', '--force', worktree, branch]);
 
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, prompt, worktree });
+  }
 
+  worktreeFor(branch) {
+    return path.join(this.dataDir, 'worktrees', branch.replace(/[^\w.-]+/g, '_'));
+  }
+
+  /**
+   * Let Claude bring `mergeSource` (e.g. origin/main) into the existing `branch` and resolve the conflicts there,
+   * so a PR that clashes with newer changes can be accepted again. The branch keeps its earlier history; what
+   * Claude was originally asked to do stays the "changes since" reference in the side panel.
+   */
+  async catchUp({ branch, mergeSource }) {
+    const repo = this.repo;
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
+    const open = (await repo.worktrees()).find((w) => w.branch === branch);
+    if (open) throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
+    const previous = this.jobs.get(branch);
+    const startSha = await repo.resolve(`refs/heads/${branch}`);
+    const worktree = this.worktreeFor(branch);
+    await repo.run(['worktree', 'add', '--force', worktree, branch]);
+    await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
+    return this.launch({
+      branch,
+      base: previous?.base ?? mergeSource,
+      baseSha: previous?.baseSha ?? (await repo.run(['merge-base', startSha, mergeSource])).stdout.trim(),
+      startSha,
+      kind: 'catch-up',
+      mergeSource,
+      prompt: `Bring the newest \`${mergeSource}\` into \`${branch}\` and resolve the conflicts, so its pull request can be accepted again.`,
+      worktree,
+    });
+  }
+
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, prompt, worktree }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
       base,
       baseSha,
+      startSha,
       kind,
       mergeSource,
       prompt,
@@ -200,7 +244,7 @@ export class Jobs extends EventEmitter {
     this.update(job, {
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
-      activity: ok ? (headSha === job.baseSha ? 'Finished without committing anything' : 'Finished') : 'Failed',
+      activity: ok ? (headSha === (job.startSha ?? job.baseSha) ? 'Finished without committing anything' : 'Finished') : 'Failed',
       summary: job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`),
     });
     this.save();

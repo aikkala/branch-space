@@ -6,7 +6,7 @@ import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chat } from './chat.js';
-import { PullRequests } from './prs.js';
+import { PullRequests, prConflicts, fastForwardFromRemote } from './prs.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
@@ -148,6 +148,8 @@ export async function openProject(repoArg, opts = {}) {
     const github = await prs.githubRepo();
     // Is the main line ahead of its shared copy (e.g. on GitHub) after merges here?
     const defaultVsShared = await compareWithRemote(repo, defaultBranch).catch(() => null);
+    // Open PRs that can no longer go in as they are (for example after another PR was accepted).
+    const prVsBase = await prConflicts(repo, prs.list(), branches).catch(() => ({}));
     res.json({
       repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
@@ -163,6 +165,7 @@ export async function openProject(repoArg, opts = {}) {
       suggestions: suggestions.list(),
       chat: chat.view(),
       prs: prs.list(),
+      prVsBase,
       ...(await appState()),
     });
   }));
@@ -191,6 +194,13 @@ export async function openProject(repoArg, opts = {}) {
     const base = branch === defaultBranch ? null : job?.baseSha ?? defaultBranch;
     const details = await repo.details(branch, base);
     res.json({ branch, comparedTo: base ? (job?.baseSha ? job.base : defaultBranch) : null, ...details, job: job ?? null });
+  }));
+
+  // One commit, to look at it (clicking a commit dot shows this; making a branch from it is a separate step).
+  router.get('/commit', wrap(async (req, res) => {
+    const sha = String(req.query.sha ?? '');
+    if (!/^[0-9a-f]{4,64}$/i.test(sha)) throw new Error('That is not a commit');
+    res.json(await repo.commitInfo(sha));
   }));
 
   router.post('/branches', wrap(async (req, res) => {
@@ -277,6 +287,26 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ chat: chat.view() });
   }));
 
+  // What a merge would do, shown before asking "Merge?".
+  router.get('/merge-preview', wrap(async (req, res) => {
+    const source = String(req.query.source ?? '');
+    const target = String(req.query.target ?? '');
+    if (!(await repo.branchExists(target))) {
+      throw new Error(`'${target}' is a branch on the remote; changes can only be brought into branches here`);
+    }
+    res.json({ source, target, ...(await repo.mergePreview(target, source)) });
+  }));
+
+  // Take back a merge made a moment ago (the Undo button after merging).
+  router.post('/merge/undo', wrap(async (req, res) => {
+    const { target, before, after } = req.body;
+    if (![target, before, after].every((v) => typeof v === 'string' && v)) throw new Error('Nothing to undo');
+    if (jobs.isRunning(target)) throw new Error(`Claude is working on '${target}' now, so the merge can't be undone`);
+    await repo.undoMerge(target, before, after);
+    broadcast({ type: 'graph' });
+    res.json({ target, sha: before });
+  }));
+
   router.post('/merge', wrap(async (req, res) => {
     const { source, target } = req.body;
     if (!(await repo.branchExists(target))) {
@@ -337,6 +367,20 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ pr: { branch, ...prs.get(branch) } });
   }));
 
+  // A PR clashes with newer changes on GitHub's main line: let Claude bring those into the PR's branch and sort
+  // out the clash there. Afterwards "Send the newest changes" updates the PR (nothing is sent by itself).
+  router.post('/prs/catch-up', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const pr = prs.get(branch);
+    if (!pr || pr.state !== 'open') throw new Error(`'${branch}' has no open PR`);
+    refuseWhileUpdating();
+    const remoteBase = `refs/remotes/origin/${pr.base}`;
+    const hasRemoteBase = (await repo.run(['rev-parse', '--verify', '-q', `${remoteBase}^{commit}`], { allowFail: true })).code === 0;
+    const job = await jobs.catchUp({ branch, mergeSource: hasRemoteBase ? `origin/${pr.base}` : pr.base });
+    broadcast({ type: 'graph' });
+    res.json({ job });
+  }));
+
   // Ask GitHub now whether any PR has been accepted.
   router.post('/prs/check', wrap(async (_req, res) => {
     const changed = await checkPrs();
@@ -351,6 +395,19 @@ export async function openProject(repoArg, opts = {}) {
     return checkingPrs;
   }
   prs.on('pr', () => broadcast({ type: 'graph' }));
+  // A PR was accepted: download GitHub's main line, so the other open PRs are checked against it (they may clash
+  // with what just went in), and bring the main line here up to date when it is only behind (never loses anything).
+  prs.on('merged', async (pr) => {
+    try {
+      if (remote) await syncRemote().catch(() => null);
+      else await fastForwardFromRemote(repoPath, pr.base);
+    } catch {
+      /* offline etc.: the next check tries again */
+    }
+    broadcast({ type: 'graph' });
+    // GitHub works out whether the other PRs still fit a little while after a merge: ask again then.
+    if (prCheckSeconds > 0 && !closed) timers.push(setTimeout(() => !closed && checkPrs().catch(() => {}), 20000));
+  });
   if (prCheckSeconds > 0) {
     const tick = () => {
       if (closed) return;

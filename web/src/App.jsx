@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, slugify } from './Dialogs.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
@@ -23,8 +23,19 @@ export default function App() {
   const { state, error, closed, refresh, setIdeas, setChat } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
-  const [selected, setSelected] = useState(null);
-  const [newBranch, setNewBranch] = useState(null); // { from, label, prompt?, name?, idea? }
+  const [selected, setSelectedBranch] = useState(null);
+  const [selectedCommit, setSelectedCommit] = useState(null); // sha of the commit being looked at
+  // Looking at a branch and looking at a commit share the side panel: picking one closes the other.
+  const setSelected = useCallback((name) => {
+    setSelectedBranch(name);
+    setSelectedCommit(null);
+  }, []);
+  const selectCommit = (sha) => {
+    setSelectedBranch(null);
+    setSelectedCommit(sha);
+  };
+  const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
+  const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
@@ -53,7 +64,7 @@ export default function App() {
     if (!graph || !svg) return;
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
-    const panel = selected && W > 700 ? 380 : 0;
+    const panel = (selected || selectedCommit) && W > 700 ? 380 : 0;
     const chatW = chatOpen && W > 700 ? 400 : 0; // the chat sits on the left
     const usableW = W - panel - chatW - 260; // room for labels on the right
     const usableH = H - 160;
@@ -61,7 +72,7 @@ export default function App() {
     const left = 60 + chatW;
     const x = graph.width * k < usableW ? left + (usableW - graph.width * k) / 2 : left + usableW - graph.width * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, chatOpen]);
+  }, [graph, selected, selectedCommit, chatOpen]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
@@ -90,6 +101,8 @@ export default function App() {
       return mergeability.results[name]?.status ?? 'pending';
     }
     if (name === state.defaultBranch) return 'default';
+    // An open PR that clashes with GitHub's main line (e.g. after another PR went in) shows as conflicting too.
+    if (state.prVsBase?.[name]?.status === 'conflict') return 'conflict';
     return state.vsDefault[name]?.status ?? 'merged';
   };
 
@@ -134,7 +147,8 @@ export default function App() {
     setDrag(current);
 
     const move = (ev) => {
-      const moved = current.moved || Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) > 5;
+      // A small wobble while clicking shouldn't start a drag (and so a merge).
+      const moved = current.moved || Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) > 12;
       if (moved && !current.moved) {
         api(`/api/mergeability?source=${encodeURIComponent(source)}`).then(setMergeability).catch(() => {});
       }
@@ -159,10 +173,27 @@ export default function App() {
   };
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
+  // Every other drop asks "Merge these branches?" first, so a slip of the mouse never merges anything.
   const mergeOrAsk = async (source, target) => {
     const advice = mergeAdvice({ source, target, state, remoteSource: remoteNames.has(source), mergeHereOk: mergeHereOk(state.repo.id) });
-    if (advice) setAskMerge({ source, target, advice });
-    else await merge(source, target);
+    if (advice) {
+      setAskMerge({ source, target, advice });
+      return;
+    }
+    if (state.jobs[source]?.status === 'running' || state.jobs[target]?.status === 'running') {
+      toast('Wait for Claude to finish before merging that branch.', 'warn');
+      return;
+    }
+    let preview;
+    try {
+      preview = await api(`/api/merge-preview?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}`);
+    } catch (err) {
+      toast(err.message, 'error');
+      return;
+    }
+    if (preview.status === 'merged') toast(`${target} already contains everything in ${source}`);
+    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files });
+    else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state) });
   };
 
   const setAskBeforeMerging = (ask) => {
@@ -177,9 +208,21 @@ export default function App() {
     }
     try {
       const res = await api('/api/merge', { source, target });
-      if (res.status === 'clean') toast(`Merged ${source} → ${target}`, 'ok');
+      if (res.status === 'clean') {
+        toast(`Merged ${source} → ${target}`, 'ok', res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null);
+      }
       else if (res.status === 'merged') toast(`${target} already contains everything in ${source}`);
       else if (res.status === 'conflict') setConflict({ source, target, files: res.files });
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  const undoMerge = async (target, before, after) => {
+    try {
+      await api('/api/merge/undo', { target, before, after });
+      toast(`Took the merge back out of ${target}`, 'ok');
       refresh();
     } catch (err) {
       toast(err.message, 'error');
@@ -366,6 +409,17 @@ export default function App() {
     }
   };
 
+  // An open PR clashes with newer changes on GitHub: Claude fixes it on the PR's own branch.
+  const catchUpPr = async (branch) => {
+    try {
+      await api('/api/prs/catch-up', { branch });
+      toast(`Claude is fixing the clash on ${branch}`, 'ok');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   const checkPrs = async () => {
     try {
       const { changed } = await api('/api/prs/check', {});
@@ -399,6 +453,24 @@ export default function App() {
     }
     prStates.current = Object.fromEntries(Object.entries(state.prs).map(([b, pr]) => [b, pr.state]));
   }, [state?.prs, toast]);
+
+  // Say so when an open PR starts clashing with GitHub's main line (typically right after another PR went in).
+  const prClashes = useRef(null);
+  useEffect(() => {
+    if (!state?.prVsBase) return;
+    const now = new Set(Object.entries(state.prVsBase).filter(([, c]) => c.status === 'conflict').map(([b]) => b));
+    if (prClashes.current) {
+      for (const branch of now) {
+        if (prClashes.current.has(branch)) continue;
+        const c = state.prVsBase[branch];
+        toast(`PR #${c.number} (${branch}) now clashes with ${c.against} and can't be accepted as it is.`, 'warn', {
+          label: 'Show',
+          run: () => setSelected(branch),
+        });
+      }
+    }
+    prClashes.current = now;
+  }, [state?.prVsBase, toast, setSelected]);
 
   // ---- chatting with Claude (nothing gets built) ---------------------------
   const sendChat = async (text, branch) => {
@@ -554,13 +626,13 @@ export default function App() {
 
             {/* commits */}
             {[...nodes.values()].map((n) => (
-              <circle key={n.commit.sha} className="commit" cx={n.x} cy={n.y} r={5}
+              <circle key={n.commit.sha} className={`commit ${selectedCommit === n.commit.sha ? 'selected' : ''}`} cx={n.x} cy={n.y} r={5}
                       style={{ '--c': STATUS_COLOR[statusOf(n.branch)] }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        setNewBranch({ from: n.commit.sha, label: `commit ${n.commit.sha.slice(0, 7)} — “${n.commit.subject}”` });
+                        selectCommit(n.commit.sha);
                       }}>
-                <title>{`${n.commit.sha.slice(0, 7)} ${n.commit.subject}\n${n.commit.author} · click to branch off this commit`}</title>
+                <title>{`${n.commit.sha.slice(0, 7)} ${n.commit.subject}\n${n.commit.author} · click to look at this commit`}</title>
               </circle>
             ))}
 
@@ -607,6 +679,9 @@ export default function App() {
                       <title>{l.remote ? remoteTitle(l.name) : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title].filter(Boolean).join('\n')}</title>
                     </text>
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
+                    {job?.status !== 'running' && state.prVsBase?.[l.name]?.status === 'conflict' && (
+                      <text className="sub fail" y={16}>PR #{state.prVsBase[l.name].number} clashes with {state.prVsBase[l.name].against} — click for details</text>
+                    )}
                     {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
                     {job?.status === 'failed' && <text className="sub fail" y={16}>Claude failed — click for details</text>}
                     {job?.status !== 'running' && job?.status !== 'failed' && state.suggestions?.[l.name]?.status === 'thinking' && (
@@ -619,17 +694,22 @@ export default function App() {
           </g>
         </svg>
         {named.filter((l) => !l.remote).length === 1 && (
-          <div className="hint">Click a commit dot to branch off it, or click a branch for details.</div>
+          <div className="hint">Click a commit dot or a branch to look at it. New branches start from the side panel.</div>
         )}
       </div>
 
       <SidePanel
-        open={!!selected}
+        open={!!(selected || selectedCommit)}
         branch={selected}
+        commit={selectedCommit}
         state={state}
         status={selected ? statusOf(selected) : null}
         onClose={() => setSelected(null)}
         onNewBranch={(from) => setNewBranch({ from, label: `branch ${from}` })}
+        onNewBranchFromCommit={({ sha, subject, newer }) =>
+          setNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
+        onSelectBranch={setSelected}
+        onCatchUp={catchUpPr}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
         onAskIdeas={askForIdeas}
         onBuildIdea={buildIdea}
@@ -663,6 +743,7 @@ export default function App() {
         <NewBranchDialog
           from={newBranch.from}
           label={newBranch.label}
+          older={newBranch.older}
           initialPrompt={newBranch.prompt}
           initialName={newBranch.name}
           fromChat={newBranch.fromChat}
@@ -704,6 +785,16 @@ export default function App() {
             if (dontAsk) setAskBeforeMerging(false);
             setAskMerge(null);
             await merge(askMerge.source, askMerge.target);
+          }}
+        />
+      )}
+      {confirmMerge && (
+        <MergeConfirmDialog
+          {...confirmMerge}
+          onCancel={() => setConfirmMerge(null)}
+          onMerge={async () => {
+            setConfirmMerge(null);
+            await merge(confirmMerge.source, confirmMerge.target);
           }}
         />
       )}
@@ -770,6 +861,18 @@ function Starfield({ view }) {
 
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Plain-language notes shown in "Merge these branches?" about things that are easy to overlook. */
+function mergeWarnings(source, target, state) {
+  const out = [];
+  const job = state.jobs?.[source];
+  if (job?.status === 'failed') out.push(`Claude's work on ${source} failed, so it may be unfinished.`);
+  if (job?.status === 'interrupted') out.push(`Claude was interrupted while working on ${source}, so it may be unfinished.`);
+  if (job && job.status === 'done' && job.activity === 'Finished without committing anything') out.push(`Claude didn't change anything on ${source}.`);
+  const targetPr = state.prs?.[target];
+  if (targetPr?.state === 'open') out.push(`${target} is waiting on GitHub as PR #${targetPr.number}. This adds ${source}'s changes to it (once you send the newest changes).`);
+  return out;
+}
 
 /** Short label next to a branch name: how many commits it has (or adds, for non-main branches). */
 function commitCountText(count, isDefault) {

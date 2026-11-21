@@ -17,7 +17,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onAskIdeas, onBuildIdea, onDismissIdea, onRemove, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -35,6 +35,9 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
     };
   }, [branch, head, job?.status]);
 
+  if (open && commit) {
+    return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} />;
+  }
   if (!open || !branch) return <aside className="panel closed" />;
   if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} />;
   const vs = state.vsDefault[branch];
@@ -48,6 +51,8 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
       defaultBranch={state.defaultBranch}
       update={state.update}
       busy={job?.status === 'running'}
+      clash={state.prVsBase?.[branch]}
+      onCatchUp={() => onCatchUp(branch)}
       onCreate={() => onCreatePr(branch)}
       onSend={() => onUpdatePr(branch)}
       onCheck={onCheckPrs}
@@ -214,6 +219,83 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch }) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * Looking at one commit (what clicking a commit dot shows). Making a branch from it is a deliberate second step,
+ * with a note when the commit is an older point and newer work exists on top of it.
+ */
+function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch }) {
+  const [info, setInfo] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let stale = false;
+    setInfo(null);
+    setError(null);
+    api(`/api/commit?sha=${encodeURIComponent(sha)}`)
+      .then((d) => !stale && setInfo(d))
+      .catch((err) => !stale && setError(err.message));
+    return () => {
+      stale = true;
+    };
+  }, [sha]);
+
+  const fallback = state.commits?.find((c) => c.sha === sha);
+  const subject = info?.subject ?? fallback?.subject ?? '';
+  const tipOf = info?.branches.filter((b) => b.newer === 0) ?? [];
+  const nearest = info?.branches.find((b) => b.newer > 0 && b.name === state.defaultBranch) ?? info?.branches.find((b) => b.newer > 0);
+  return (
+    <aside className="panel">
+      <button className="close" onClick={onClose} aria-label="Close">×</button>
+      <h2 className="branch-name commit-title">{subject || sha.slice(0, 7)}</h2>
+      <div className="chip commit">Commit {sha.slice(0, 7)}</div>
+      {error && <p className="error small">Couldn't load this commit: {error}</p>}
+      {info && (
+        <>
+          <p className="muted small">
+            by {info.author} · {info.when} · {new Date(info.time * 1000).toLocaleString()}
+            {info.parents.length > 1 && ' · joins two lines of work (a merge)'}
+          </p>
+          {info.body && <pre className="commit-body">{info.body}</pre>}
+
+          <section>
+            <h3>On these branches</h3>
+            {info.branches.length === 0 && <p className="muted">Not on any branch here (only on the remote).</p>}
+            <ul className="commit-branches">
+              {info.branches.map((b) => (
+                <li key={b.name}>
+                  <button className="link" onClick={() => onSelectBranch(b.name)}>{b.name}</button>
+                  <span className="muted"> · {b.newer ? `${plural(b.newer, 'newer commit', 'newer commits')} after this` : 'this is its newest commit'}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {info.diffstat && (
+            <section>
+              <h3>What it changed</h3>
+              <pre className="diffstat">{info.diffstat}</pre>
+            </section>
+          )}
+
+          <section className="from-commit">
+            <h3>Build on it</h3>
+            {tipOf.length === 0 && nearest && (
+              <p className="muted small">
+                This is an older point: <b>{nearest.name}</b> has {plural(nearest.newer, 'newer commit', 'newer commits')}. A new
+                branch from here starts from the code as it was back then. Usually you want to start from{' '}
+                <button className="link" onClick={() => onSelectBranch(nearest.name)}>{nearest.name}</button> instead.
+              </p>
+            )}
+            <button className="wide" onClick={() => onNewBranch({ sha: info.sha, subject: info.subject, newer: tipOf.length ? null : nearest })}>
+              ＋ New branch from this commit…
+            </button>
+          </section>
+        </>
+      )}
+      {!info && !error && <p className="muted">Loading…</p>}
+    </aside>
+  );
+}
+
 const KIND_TEXT = { feature: 'New feature', fix: 'Fix', test: 'Tests', cleanup: 'Clean-up', docs: 'Docs' };
 
 /** Claude's ideas for what to build next from this branch. */
@@ -308,7 +390,7 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
 const PR_STATE_TEXT = { open: 'waiting to be accepted', merged: 'accepted', closed: 'closed without being accepted' };
 
 // Proposing this branch's changes to the project on GitHub (a pull request, "PR"), and how that is going.
-function PullRequest({ branch, pr, head, defaultBranch, update, busy, onCreate, onSend, onCheck, onFollow }) {
+function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onCatchUp, onCreate, onSend, onCheck, onFollow }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -365,6 +447,23 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, onCreate, 
           The app runs from this branch.{' '}
           <button className="link" onClick={run(() => onFollow(true))} disabled={working}>Go back to {pr.base} once it's accepted</button>
         </p>
+      )}
+      {pr.state === 'open' && clash?.status === 'conflict' && (
+        <div className="pr-clash">
+          <p>
+            <b>This PR can't be accepted as it is any more.</b> {clash.against} has changed since it was sent (for example
+            another PR was accepted), and both changed the same parts of
+            {clash.files.length ? (clash.files.length === 1 ? ' this file:' : ' these files:') : ' some files.'}
+          </p>
+          {clash.files.length > 0 && <ul className="files">{clash.files.map((f) => <li key={f}>{f}</li>)}</ul>}
+          <p className="muted small">
+            Claude can bring the newest {clash.against} into this branch and sort out the clash. You then check the
+            result and press <b>Send the newest changes</b>; nothing is sent by itself.
+          </p>
+          <button className="wide" onClick={run(onCatchUp)} disabled={working || busy} title={waitTitle}>
+            Fix the clash with Claude
+          </button>
+        </div>
       )}
       {newer && <p className="muted small">This branch has changes made after the PR was sent.</p>}
       {pr.checkError && <p className="error small">Couldn't ask GitHub how it is going: {pr.checkError}</p>}
