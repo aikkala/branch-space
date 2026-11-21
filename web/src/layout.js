@@ -2,6 +2,11 @@
 // x = commit order (oldest left), y = lane. Each branch owns the commits on its
 // first-parent chain that no earlier branch claimed, and curves out of the
 // branch it forked from.
+//
+// Remote branches (e.g. origin/feature) are laid out after all local ones. A remote branch with commits that no
+// local branch has gets its own line (drawn dashed by the UI); one whose newest commit is already on a local line
+// becomes a small marker on that commit instead (`remoteMarks`), unless it is exactly where its local branch of
+// the same name is (then the local label says so).
 
 export const DX = 64;
 export const DY = 78;
@@ -10,7 +15,7 @@ export const TIP = 0.55;
 
 const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY : (lane / 2) * DY);
 
-export function layout({ commits, branches, defaultBranch }) {
+export function layout({ commits, branches, remoteBranches = [], defaultBranch }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -50,6 +55,20 @@ export function layout({ commits, branches, defaultBranch }) {
     chains.push({ id, name: b.name, headSha: b.sha, ...claim(id, b.sha) });
   }
 
+  // Remote branches: their own line only for commits no local branch has.
+  const localSha = new Map(branches.map((b) => [b.name, b.sha]));
+  const marks = new Map(); // sha -> [remote branch names]
+  const remotes = [...remoteBranches].sort((p, q) => (idx.get(p.sha) ?? Infinity) - (idx.get(q.sha) ?? Infinity) || p.name.localeCompare(q.name));
+  for (const r of remotes) {
+    if (!bySha.has(r.sha)) continue;
+    if (owner.has(r.sha)) {
+      if (localSha.get(r.branch) !== r.sha) marks.set(r.sha, [...(marks.get(r.sha) ?? []), r.name]);
+      continue;
+    }
+    const id = chains.length;
+    chains.push({ id, name: r.name, remote: true, headSha: r.sha, ...claim(id, r.sha) });
+  }
+
   // Commits no branch points at any more (e.g. deleted after merging): anonymous strands.
   for (let i = commits.length - 1; i >= 0; i--) {
     const c = commits[i];
@@ -81,7 +100,7 @@ export function layout({ commits, branches, defaultBranch }) {
   const chainById = new Map(chains.map((ch) => [ch.id, ch]));
   for (const c of commits) {
     const ch = chainById.get(owner.get(c.sha));
-    nodes.set(c.sha, { x: idx.get(c.sha) * DX, y: laneY(ch.lane), commit: c, branch: ch.name, chain: ch.id });
+    nodes.set(c.sha, { x: idx.get(c.sha) * DX, y: laneY(ch.lane), commit: c, branch: ch.name, remote: !!ch.remote, chain: ch.id });
   }
 
   const lines = chains.map((ch) => {
@@ -100,7 +119,7 @@ export function layout({ commits, branches, defaultBranch }) {
       tip = { x: head.x + TIP * DX, y: head.y };
       points.push(tip);
     }
-    return { id: ch.id, name: ch.name, lane: ch.lane, points, head, tip, headSha: ch.headSha };
+    return { id: ch.id, name: ch.name, remote: !!ch.remote, lane: ch.lane, points, head, tip, headSha: ch.headSha };
   });
 
   const merges = [];
@@ -112,10 +131,13 @@ export function layout({ commits, branches, defaultBranch }) {
 
   const ys = lines.map((l) => l.head?.y ?? 0);
   const tipXs = lines.map((l) => l.tip?.x ?? 0);
+  const remoteMarks = [...marks].map(([sha, names]) => ({ sha, names, node: nodes.get(sha) }));
+
   return {
     nodes,
     lines,
     merges,
+    remoteMarks,
     width: Math.max(Math.max(commits.length - 1, 1) * DX, ...tipXs),
     minY: Math.min(0, ...ys),
     maxY: Math.max(0, ...ys),

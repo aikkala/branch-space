@@ -115,7 +115,7 @@ const wrap = (fn) => (req, res) =>
   });
 
 app.get('/api/state', wrap(async (_req, res) => {
-  const branches = await repo.branches();
+  const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
   const defaultBranch = await repo.defaultBranch(branches);
   const commits = await repo.commits();
   // Idle colouring: can each branch merge into the default branch?
@@ -127,11 +127,24 @@ app.get('/api/state', wrap(async (_req, res) => {
         vsDefault[b.name] = await repo.mergeCheck(defaultBranch, b.name);
       }),
   );
+  // Remote branches: can each be brought into the default branch, and how do they compare with the local copy?
+  const remoteVsDefault = {};
+  if (branches.some((b) => b.name === defaultBranch)) {
+    await Promise.all(
+      remoteBranches.map(async (r) => {
+        remoteVsDefault[r.name] = await repo.mergeCheck(defaultBranch, r.sha);
+      }),
+    );
+  }
+  const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
   const commitCounts = await repo.commitCounts(branches, defaultBranch);
   res.json({
     repo: { path: repoPath, name: repoName, remote },
     defaultBranch,
     branches,
+    remoteBranches,
+    remoteVsDefault,
+    remoteVsLocal,
     commitCounts,
     commits,
     vsDefault,
@@ -224,6 +237,9 @@ app.post('/api/chat/clear', wrap(async (_req, res) => {
 
 app.post('/api/merge', wrap(async (req, res) => {
   const { source, target } = req.body;
+  if (!(await repo.branchExists(target))) {
+    throw new Error(`'${target}' is a branch on the remote; changes can only be brought into branches here`);
+  }
   if (jobs.isRunning(source)) throw new Error(`Claude is still working on '${source}'`);
   if (jobs.isRunning(target)) throw new Error(`Claude is still working on '${target}'`);
   const result = await repo.merge(source, target);

@@ -9,6 +9,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch is recoloured relative to the branch you are dragging.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
+- **Branches on the remote** (for example `origin/feature`, the shared copy on GitHub) are shown separately from
+  the branches here, in cyan. A remote branch with commits that aren't here gets its own **dashed line**; one that
+  is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says
+  how it compares with the remote (`same on origin`, `2 not on origin`, `origin has 1 newer`). Click a remote
+  branch for details, or **drag its end-dot onto a branch here** to bring its changes in. Remote branches are
+  never changed: you can't drop anything onto them, and nothing is pushed.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

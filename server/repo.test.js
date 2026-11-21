@@ -39,3 +39,50 @@ test('counts commits: all of them on the main line, only the new ones elsewhere'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('reads remote branches separately and compares them with the local ones', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-remotes-'));
+  try {
+    const up = path.join(tmp, 'up');
+    const dir = path.join(tmp, 'here');
+    await git(['init', '-q', '-b', 'main', up]);
+    await commit(up, 'a.txt', '1');
+    await git(['checkout', '-q', '-b', 'shared'], { cwd: up });
+    await commit(up, 's.txt', '1');
+    await git(['checkout', '-q', '-b', 'only-there'], { cwd: up });
+    await commit(up, 'o.txt', '1');
+    await git(['checkout', '-q', 'main'], { cwd: up });
+    await git(['clone', '-q', up, dir]);
+    await git(['branch', '-q', 'shared', 'origin/shared'], { cwd: dir });
+
+    // Upstream moves `shared` on; here, main gets a commit of its own.
+    await git(['checkout', '-q', 'shared'], { cwd: up });
+    await commit(up, 's.txt', '2');
+    await git(['fetch', '-q', 'origin'], { cwd: dir });
+    await commit(dir, 'a.txt', '2');
+
+    const repo = new Repo(dir);
+    const branches = await repo.branches();
+    const remotes = await repo.remoteBranches();
+    assert.deepEqual(remotes.map((r) => r.name).sort(), ['origin/main', 'origin/only-there', 'origin/shared']);
+    const shared = remotes.find((r) => r.name === 'origin/shared');
+    assert.equal(shared.remote, 'origin');
+    assert.equal(shared.branch, 'shared');
+    assert.deepEqual(branches.map((b) => b.name).sort(), ['main', 'shared']); // local list is unchanged
+
+    assert.deepEqual(await repo.remoteComparison(remotes, branches), {
+      'origin/main': { local: 'main', ahead: 0, behind: 1 },
+      'origin/shared': { local: 'shared', ahead: 1, behind: 0 },
+      'origin/only-there': { local: null, ahead: 0, behind: 0 },
+    });
+
+    // Remote-only commits are part of the graph.
+    const subjects = (await repo.commits()).map((c) => c.subject);
+    assert.ok(subjects.includes('edit o.txt'));
+
+    // A remote branch can be checked for merging into a local one by name.
+    assert.equal((await repo.mergeCheck('shared', 'origin/shared')).status, 'clean');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
