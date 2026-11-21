@@ -18,7 +18,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -40,7 +40,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
     return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} />;
   }
   if (!open || !branch) return <aside className="panel closed" />;
-  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} />;
+  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} />;
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
   const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
@@ -58,6 +58,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
       onSend={() => onUpdatePr(branch)}
       onCheck={onCheckPrs}
       onFollow={(follow) => onFollowPr(branch, follow)}
+      onReview={() => onReviewPr({ ...state.prs[branch], branch })}
     />
   );
 
@@ -148,6 +149,13 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
         </section>
       )}
 
+      {!isDefault && (
+        <button className="wide codemap-button" onClick={() => onCodeMap(branch)}
+                title="See which files, classes and functions this branch's work touches, and how they connect">
+          ◇ Show the code map
+        </button>
+      )}
+
       <Ideas
         entry={state.suggestions?.[branch]}
         head={head}
@@ -218,7 +226,7 @@ function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
   );
 }
 
-function RemotePanel({ remote, state, details, onClose, onNewBranch }) {
+function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap }) {
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
   const def = state.defaultBranch;
@@ -233,6 +241,9 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch }) {
       </p>
 
       <button className="primary wide" onClick={() => onNewBranch(remote.name)}>＋ New branch from here</button>
+      {remote.name !== `origin/${state.defaultBranch}` && (
+        <button className="wide" onClick={() => onCodeMap(remote.name)} title="See which files, classes and functions this branch touches">◇ Show the code map</button>
+      )}
 
       <section>
         <h3>Compared with your branches here</h3>
@@ -449,7 +460,7 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
 const PR_STATE_TEXT = { open: 'waiting to be accepted', merged: 'accepted', closed: 'closed without being accepted' };
 
 // Proposing this branch's changes to the project on GitHub (a pull request, "PR"), and how that is going.
-function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onCatchUp, onCreate, onSend, onCheck, onFollow }) {
+function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -535,6 +546,9 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onC
           )}
           <button onClick={run(onCheck)} disabled={working} title="Ask GitHub now whether the PR has been accepted (this also happens every few minutes)">
             {working ? 'Asking GitHub…' : 'Check now'}
+          </button>
+          <button onClick={onReview} title="See what the PR changes, have Claude review how it fits the project, read and write comments">
+            Review
           </button>
         </div>
       )}

@@ -1,0 +1,150 @@
+// Run with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { git } from './git.js';
+import { Repo } from './repo.js';
+import { parseReview, reviewPrompt, Reviews, fetchPr, prRef } from './review.js';
+import { GithubOverview, prConversation, reviewError } from './github.js';
+
+const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
+
+test("reads Claude's review, also when it is wrapped in prose, and cleans it up", () => {
+  const reply = 'Here is my review:\n```json\n' + JSON.stringify({
+    summary: 'Adds a shop.',
+    fit: 'Follows the existing pattern.',
+    parts: [{ name: 'The shop', files: ['shop.js'], change: 'new' }, { name: '' }],
+    concerns: [{ level: 'HIGH', title: 'No tests', detail: 'Nothing checks it.', files: 'x' }, { level: 'weird', title: 'Naming' }, { title: '' }],
+    questions: ['Why?', ''],
+    verdict: 'changes',
+    verdictWhy: 'Tests first.',
+    comment: 'Please add tests.',
+  }) + '\n```\nThanks.';
+  const r = parseReview(reply);
+  assert.equal(r.summary, 'Adds a shop.');
+  assert.deepEqual(r.parts, [{ name: 'The shop', files: ['shop.js'], change: 'new' }]);
+  assert.deepEqual(r.concerns.map((c) => [c.level, c.title, c.files]), [['high', 'No tests', []], ['medium', 'Naming', []]]);
+  assert.deepEqual(r.questions, ['Why?']);
+  assert.equal(r.verdict, 'changes');
+  assert.equal(r.comment, 'Please add tests.');
+  assert.equal(parseReview('{"summary":"ok","verdict":"maybe"}').verdict, 'comment');
+  assert.throws(() => parseReview('I could not review this.'), /did not reply with a review/);
+});
+
+test('the review request includes the PR, what it touches and what reviewers said', () => {
+  const prompt = reviewPrompt({
+    pr: { number: 7, title: 'Add shop', base: 'main', author: 'ana', body: 'It adds a shop.' },
+    conversation: [{ kind: 'review', author: 'bo', state: 'CHANGES_REQUESTED', body: 'Needs tests' }, { kind: 'line', author: 'cy', path: 'a.js', line: 3, body: 'typo' }],
+    mapText: '- shop.js [added]: Shop (class) added',
+  });
+  assert.match(prompt, /pull request #7 \("Add shop"\)/);
+  assert.match(prompt, /It adds a shop\./);
+  assert.match(prompt, /shop\.js \[added\]/);
+  assert.match(prompt, /bo \(changes requested\): Needs tests/);
+  assert.match(prompt, /cy on a\.js:3: typo/);
+  assert.match(prompt, /architecture/);
+});
+
+test("lists a PR's conversation oldest first, leaving out empty review shells", () => {
+  const items = prConversation(
+    {
+      comments: [{ author: { login: 'ana' }, body: 'Looks fine', createdAt: '2026-01-03T00:00:00Z' }, { author: { login: 'x' }, body: '  ' }],
+      reviews: [
+        { author: { login: 'bo' }, body: '', state: 'COMMENTED', submittedAt: '2026-01-02T00:00:00Z' },
+        { author: { login: 'bo' }, body: '', state: 'APPROVED', submittedAt: '2026-01-04T00:00:00Z' },
+      ],
+    },
+    [{ user: { login: 'cy' }, body: 'Rename this', path: 'a.js', line: 4, created_at: '2026-01-01T00:00:00Z', html_url: 'u' }],
+  );
+  assert.deepEqual(items.map((i) => [i.kind, i.author, i.state ?? null]), [['line', 'cy', null], ['comment', 'ana', null], ['review', 'bo', 'APPROVED']]);
+  assert.equal(items[0].path, 'a.js');
+});
+
+test('posts comments and reviews with gh, and explains why GitHub said no', async () => {
+  const calls = [];
+  let answer = { code: 0, stdout: '', stderr: '' };
+  const overview = new GithubOverview(
+    { path: '/tmp/p', run: async () => ({ code: 0, stdout: 'git@github.com:o/r.git\n' }) },
+    { run: async (_cmd, args) => (calls.push(args), answer) },
+  );
+  await overview.postReview(5, { action: 'comment', body: 'Nice' });
+  await overview.postReview(5, { action: 'approve' });
+  await overview.postReview(5, { action: 'changes', body: 'Fix it' });
+  assert.deepEqual(calls, [
+    ['pr', 'comment', '5', '--repo', 'o/r', '--body', 'Nice'],
+    ['pr', 'review', '5', '--repo', 'o/r', '--approve'],
+    ['pr', 'review', '5', '--repo', 'o/r', '--request-changes', '--body', 'Fix it'],
+  ]);
+  await assert.rejects(overview.postReview(5, { action: 'comment', body: ' ' }), /Write something/);
+  await assert.rejects(overview.postReview(5, { action: 'changes' }), /what should be changed/);
+  answer = { code: 1, stdout: '', stderr: 'failed to create review: Can not approve your own pull request' };
+  await assert.rejects(overview.postReview(5, { action: 'approve' }), /doesn't let you approve your own PR/);
+  assert.match(reviewError('Can not request changes on your own pull request', 'changes'), /ask for changes on your own PR/);
+});
+
+test('reads one PR for reviewing, with its line comments and who is signed in', async () => {
+  const overview = new GithubOverview(
+    { path: '/tmp/p', run: async () => ({ code: 0, stdout: 'https://github.com/o/r\n' }) },
+    {
+      run: async (_cmd, args) => {
+        if (args[0] === 'pr') return { code: 0, stdout: JSON.stringify({ number: 3, title: 'T', author: { login: 'me' }, headRefName: 'f', baseRefName: 'main', headRefOid: 'abc', state: 'OPEN', body: 'b', comments: [], reviews: [] }) };
+        if (args[1] === 'user') return { code: 0, stdout: 'me\n' };
+        return { code: 0, stdout: JSON.stringify([{ user: { login: 'z' }, body: 'hm', path: 'a.js', line: 1, created_at: '2026-01-01' }]) };
+      },
+    },
+  );
+  const data = await overview.prForReview(3);
+  assert.equal(data.github, 'o/r');
+  assert.equal(data.viewer, 'me');
+  assert.equal(data.pr.headSha, 'abc');
+  assert.equal(data.pr.state, 'open');
+  assert.equal(data.conversation.length, 1);
+});
+
+test("downloads a PR's code and reviews it with Claude in a throw-away checkout", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-review-'));
+  try {
+    // A "GitHub" repository with a PR ref, and a clone of it.
+    const hub = path.join(root, 'hub');
+    fs.mkdirSync(hub);
+    await git(['init', '-q', '-b', 'main'], { cwd: hub });
+    fs.writeFileSync(path.join(hub, 'a.js'), 'export function a() {\n  return 1;\n}\n');
+    await git(['add', '.'], { cwd: hub });
+    await git([...ID, 'commit', '-q', '-m', 'start'], { cwd: hub });
+    await git(['clone', '-q', hub, path.join(root, 'here')]);
+    await git(['checkout', '-q', '-b', 'pr'], { cwd: hub });
+    fs.writeFileSync(path.join(hub, 'a.js'), 'export function a() {\n  return 2;\n}\nexport function b() {\n  return 3;\n}\n');
+    await git([...ID, 'commit', '-q', '-am', 'pr work'], { cwd: hub });
+    await git(['update-ref', 'refs/pull/9/head', 'pr'], { cwd: hub });
+
+    const repo = new Repo(path.join(root, 'here'));
+    const refs = await fetchPr(repo, 9, { base: 'main', branch: 'pr' });
+    assert.equal(refs.head, prRef(9));
+    assert.equal(refs.base, 'refs/remotes/origin/main');
+
+    let seen = null;
+    const reviews = new Reviews(repo, path.join(root, 'data'), {
+      run: ({ cwd, prompt, onActivity }) => {
+        seen = { prompt, file: fs.readFileSync(path.join(cwd, 'a.js'), 'utf8') };
+        onActivity('Reading a.js');
+        return { done: Promise.resolve('{"summary":"Adds b.","verdict":"approve","concerns":[]}'), stop() {} };
+      },
+    });
+    const events = [];
+    reviews.on('review', (e) => events.push(e.status));
+    const entry = await reviews.start({ pr: { number: 9, title: 'More', base: 'main', branch: 'pr', body: '' } });
+    assert.equal(entry.status, 'done', entry.error);
+    assert.equal(entry.review.summary, 'Adds b.');
+    assert.match(seen.file, /function b/); // Claude saw the PR's code
+    assert.match(seen.prompt, /a\.js \[changed[^\]]*\]: a\(\) changed, b\(\) added/);
+    assert.equal(events[0], 'thinking');
+    // The checkout is gone again, and the review is remembered.
+    assert.deepEqual(fs.readdirSync(path.join(root, 'data', 'worktrees')), []);
+    const again = new Reviews(repo, path.join(root, 'data'));
+    assert.equal(again.get(9).review.verdict, 'approve');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

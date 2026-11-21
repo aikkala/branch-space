@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { CodeMap, useCodeMap } from './CodeMap.jsx';
+import { PR_STAGES } from './GithubPanel.jsx';
+
+/**
+ * Reviewing a PR here: Claude's review of how it fits into the project (architecture), the code map of what it
+ * touches, what reviewers said, and a box to post a comment, approve it or ask for changes on GitHub.
+ * Nothing is posted without pressing a button and confirming.
+ */
+
+const VERDICT = {
+  approve: { label: 'Looks good to go in', cls: 'ok' },
+  comment: { label: 'Worth talking about first', cls: 'talk' },
+  changes: { label: 'Needs changes first', cls: 'changes' },
+};
+const LEVEL_TEXT = { high: 'Serious', medium: 'Worth a look', low: 'Minor' };
+const REVIEW_STATE = { APPROVED: 'approved it', CHANGES_REQUESTED: 'asked for changes', COMMENTED: 'commented', DISMISSED: 'review dismissed' };
+const ACTIONS = {
+  comment: { button: 'Post comment', confirm: 'Post this comment on GitHub?', done: 'Comment posted.' },
+  approve: { button: 'Approve', confirm: 'Approve this PR on GitHub? Everyone will see that you approved it.', done: 'You approved the PR.' },
+  changes: { button: 'Ask for changes', confirm: 'Ask for changes on GitHub? The PR is marked as needing changes until you approve it later.', done: 'You asked for changes.' },
+};
+
+const when = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+
+/** Claude's review of the PR, or a button to ask for one. */
+function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
+  const thinking = entry?.status === 'thinking';
+  const r = entry?.review;
+  const outdated = r && entry.headSha && prHead && entry.headSha !== prHead;
+  return (
+    <section className="rv-claude">
+      {!r && !thinking && (
+        <>
+          <p>
+            Claude reads the PR's code (and the parts of the project it touches) and tells you in plain words what it
+            changes, how it fits with the way the project is built, and what looks risky. It only reads; nothing is
+            posted on GitHub.
+          </p>
+          {entry?.status === 'failed' && <p className="error small">The last review didn't finish: {entry.error}</p>}
+          <button className="primary" onClick={onStart}>✦ Ask Claude to review</button>
+        </>
+      )}
+      {thinking && (
+        <div className="rv-thinking">
+          <p className="activity"><span className="spinner" />{entry.activity || 'Claude is reading the PR…'}</p>
+          <button className="link" onClick={onStop}>Stop</button>
+        </div>
+      )}
+      {r && (
+        <>
+          {outdated && <p className="rv-outdated small">The PR has changed since this review. <button className="link" onClick={onStart} disabled={thinking}>Review again</button></p>}
+          {entry.status === 'failed' && <p className="error small">The newer review didn't finish: {entry.error}</p>}
+          <div className={`rv-verdict ${VERDICT[r.verdict]?.cls}`}>
+            <b>{VERDICT[r.verdict]?.label}</b>
+            {r.verdictWhy && <span> · {r.verdictWhy}</span>}
+          </div>
+          {r.summary && <><h4>What it does</h4><p>{r.summary}</p></>}
+          {r.fit && <><h4>How it fits the project</h4><p>{r.fit}</p></>}
+          {r.parts.length > 0 && (
+            <>
+              <h4>Parts it changes</h4>
+              <ul className="rv-parts">
+                {r.parts.map((p, i) => (
+                  <li key={i}>
+                    <b>{p.name}</b>{p.change && <> · {p.change}</>}
+                    {p.files.length > 0 && <div className="rv-files">{p.files.map((f) => <code key={f}>{f}</code>)}</div>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h4>What to watch out for</h4>
+          {r.concerns.length === 0 && <p className="muted">Claude found nothing worrying.</p>}
+          <ul className="rv-concerns">
+            {r.concerns.map((c, i) => (
+              <li key={i} className={`level-${c.level}`}>
+                <div className="rv-concern-top">
+                  <span className={`rv-level level-${c.level}`}>{LEVEL_TEXT[c.level]}</span>
+                  <b>{c.title}</b>
+                  <button className="link rv-quote" onClick={() => onQuote(`**${c.title}**: ${c.detail}`)} title="Add this to your comment">
+                    Add to comment
+                  </button>
+                </div>
+                {c.detail && <p>{c.detail}</p>}
+                {c.files.length > 0 && <div className="rv-files">{c.files.map((f) => <code key={f}>{f}</code>)}</div>}
+              </li>
+            ))}
+          </ul>
+          {r.questions.length > 0 && (
+            <>
+              <h4>Questions to ask</h4>
+              <ul className="rv-questions">
+                {r.questions.map((q, i) => (
+                  <li key={i}>{q} <button className="link rv-quote" onClick={() => onQuote(q)} title="Add this question to your comment">Ask</button></li>
+                ))}
+              </ul>
+            </>
+          )}
+          <div className="row rv-claude-actions">
+            {r.comment && <button onClick={() => onUseDraft(r.comment)} title="Put Claude's draft comment in the box below, to edit before posting">Use Claude's draft comment</button>}
+            <button onClick={onStart} disabled={thinking}>{thinking ? 'Reviewing…' : 'Review again'}</button>
+          </div>
+          {entry.endedAt && <p className="muted small">Reviewed {when(entry.endedAt)}{entry.headSha && <> · version <code>{entry.headSha.slice(0, 7)}</code></>}</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The PR's description and everything reviewers said, oldest first. */
+function Conversation({ pr, items }) {
+  return (
+    <section className="rv-conversation">
+      <div className="rv-msg">
+        <div className="rv-msg-top"><b>{pr.author ?? 'The author'}</b> <span className="muted">opened it · {when(pr.createdAt)}</span></div>
+        <div className="rv-body">{pr.body?.trim() || <span className="muted">No description.</span>}</div>
+      </div>
+      {items.length === 0 && <p className="muted small">Nobody has commented yet.</p>}
+      {items.map((c, i) => (
+        <div key={i} className={`rv-msg kind-${c.kind}${c.state ? ` state-${c.state.toLowerCase()}` : ''}${c.reply ? ' reply' : ''}`}>
+          <div className="rv-msg-top">
+            <b>{c.author ?? 'someone'}</b>{' '}
+            {c.kind === 'review' && <span className={`rv-state state-${c.state.toLowerCase()}`}>{REVIEW_STATE[c.state] ?? 'reviewed'}</span>}
+            {c.kind === 'line' && <span className="muted">on <code>{c.path}</code>{c.line ? ` line ${c.line}` : ''}</span>}
+            <span className="muted"> · {when(c.at)}</span>
+            {c.url && <> · <a href={c.url} target="_blank" rel="noreferrer">on GitHub</a></>}
+          </div>
+          {c.body?.trim() && <div className="rv-body">{c.body}</div>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Write a comment and post it, approve, or ask for changes, each after an "are you sure?". */
+function Reply({ draft, setDraft, ownPr, open, onPost, textRef }) {
+  const [confirm, setConfirm] = useState(null); // the action waiting for "yes"
+  const [posting, setPosting] = useState(false);
+  const [error, setError] = useState(null);
+  const [done, setDone] = useState(null);
+  const post = async () => {
+    const action = confirm;
+    setPosting(true);
+    setError(null);
+    try {
+      await onPost(action, draft);
+      setDone(ACTIONS[action].done);
+      setDraft('');
+      setConfirm(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPosting(false);
+    }
+  };
+  const ask = (action) => {
+    setError(null);
+    setDone(null);
+    if (action === 'comment' && !draft.trim()) return setError('Write something to post first.');
+    if (action === 'changes' && !draft.trim()) return setError('Say what should be changed first.');
+    setConfirm(action);
+  };
+  const ownTitle = ownPr ? "GitHub doesn't let you review your own PR; you can comment on it" : undefined;
+  return (
+    <div className="rv-reply">
+      <textarea ref={textRef} rows={3} value={draft} onChange={(e) => { setDraft(e.target.value); setConfirm(null); }}
+                placeholder={open ? 'Write a comment for the PR… (everyone who can see the PR on GitHub can read it)' : 'This PR is closed; you can still comment on it.'} />
+      {confirm ? (
+        <div className="rv-confirm">
+          <span>{ACTIONS[confirm].confirm}</span>
+          <button className={confirm === 'changes' ? 'danger' : 'primary'} onClick={post} disabled={posting}>
+            {posting ? 'Posting…' : `Yes, ${ACTIONS[confirm].button.toLowerCase()}`}
+          </button>
+          <button onClick={() => setConfirm(null)} disabled={posting}>Cancel</button>
+        </div>
+      ) : (
+        <div className="row rv-reply-actions">
+          <button className="primary" onClick={() => ask('comment')}>{ACTIONS.comment.button}</button>
+          {open && <button onClick={() => ask('approve')} disabled={ownPr} title={ownTitle ?? 'Say on GitHub that you are happy for it to go in (the text above is added, if any)'}>✓ Approve</button>}
+          {open && <button onClick={() => ask('changes')} disabled={ownPr} title={ownTitle ?? 'Say on GitHub that it needs changes before it goes in (uses the text above)'}>Ask for changes</button>}
+          {done && <span className="rv-done small">{done}</span>}
+        </div>
+      )}
+      {error && <p className="error small">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * The review window for PR `number`. `liveReview` is Claude's review entry from the live state (it updates while
+ * Claude works); `hint` is what is already known about the PR ({ title, branch, base }) to show while loading.
+ */
+export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [tab, setTab] = useState('review');
+  const [draft, setDraft] = useState('');
+  const textRef = useRef(null);
+
+  const load = useCallback(() => {
+    setError(null);
+    return api(`/api/prs/${number}/review`).then(setData).catch((err) => setError(err.message));
+  }, [number]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const pr = data?.pr ?? { number, title: hint?.title ?? '', branch: hint?.branch, base: hint?.base };
+  // The code map loads as soon as the PR's branches are known (it downloads the PR's code from GitHub).
+  const mapUrl = pr.base || hint?.base
+    ? `/api/prs/${number}/codemap?base=${encodeURIComponent(pr.base ?? hint.base)}${pr.branch ? `&branch=${encodeURIComponent(pr.branch)}` : ''}`
+    : null;
+  const codeMap = useCodeMap(mapUrl);
+  const entry = liveReview ?? data?.claude ?? null;
+  const conversation = data?.conversation ?? [];
+  const stage = PR_STAGES.find((s) => s.key === pr.stage);
+  const branchHere = findBranch?.(pr.branch);
+
+  const addToDraft = (text) => {
+    setDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${text}` : text));
+    setTimeout(() => textRef.current?.focus(), 0);
+  };
+  const start = () => api(`/api/prs/${number}/review`, {}).then((r) => setData((d) => (d ? { ...d, claude: r.claude } : d))).catch((err) => setError(err.message));
+  const stop = () => api(`/api/prs/${number}/review/stop`, {}).catch(() => {});
+  const postReview = async (action, body) => {
+    const r = await api(`/api/prs/${number}/post`, { action, body });
+    if (r.pr) setData((d) => ({ ...d, pr: r.pr, conversation: r.conversation, viewer: r.viewer ?? d?.viewer }));
+    onPosted?.();
+  };
+
+  return (
+    <div className="backdrop" onClick={onClose}>
+      <div className="modal rv-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Review PR #${number}`}>
+        <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
+        <h2>
+          Review <span className="muted">#{number}</span> {pr.title}
+        </h2>
+        <p className="muted small rv-meta">
+          {pr.author && <>by {pr.author} · </>}
+          {pr.branch && <>{pr.fromFork ? 'from a copy of the project' : <>branch <code>{pr.branch}</code></>}{pr.base && <> → {pr.base}</>} · </>}
+          {pr.additions != null && <><span className="plus">+{pr.additions}</span> <span className="minus">−{pr.deletions}</span> in {pr.changedFiles} file{pr.changedFiles === 1 ? '' : 's'} · </>}
+          {data && pr.state !== 'open' ? <b>{pr.state === 'merged' ? 'Accepted' : 'Closed'}</b> : stage && <><i className={`gh-dot stage-pr-${stage.key}`} /> {stage.label}</>}
+          {pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">Open on GitHub</a></>}
+          {branchHere && <> · <button className="link" onClick={() => onShowBranch(branchHere)}>Show branch</button></>}
+        </p>
+        {error && <p className="error small">{error}</p>}
+
+        <div className="rv-tabs" role="tablist">
+          <button role="tab" className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')}>Claude's review</button>
+          <button role="tab" className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>What it touches</button>
+          <button role="tab" className={tab === 'talk' ? 'on' : ''} onClick={() => setTab('talk')}>
+            What people said{conversation.length ? ` (${conversation.length})` : ''}
+          </button>
+        </div>
+
+        <div className="rv-scroll">
+          {tab === 'review' && (
+            <ClaudeReview entry={entry} prHead={pr.headSha} onStart={start} onStop={stop} onQuote={addToDraft}
+                          onUseDraft={(text) => { setDraft(text); setTimeout(() => textRef.current?.focus(), 0); }} />
+          )}
+          {tab === 'map' && (
+            <section>
+              {codeMap.loading && !codeMap.map && <p className="activity"><span className="spinner" />Downloading the PR and looking at its changes…</p>}
+              {codeMap.error && <p className="error small">{codeMap.error} <button className="link" onClick={codeMap.reload}>Try again</button></p>}
+              {codeMap.map && (
+                <>
+                  <p className="muted small">
+                    The files this PR changes{codeMap.map.comparedTo && <> compared with <b>{codeMap.map.comparedTo}</b></>}, and the
+                    classes and functions in them. Press ✎ or “Comment” to start a comment about one.
+                  </p>
+                  <CodeMap map={codeMap.map} onComment={(ref) => addToDraft(`About ${ref}: `)} />
+                </>
+              )}
+            </section>
+          )}
+          {tab === 'talk' && (data ? <Conversation pr={pr} items={conversation} /> : <p className="muted">Asking GitHub…</p>)}
+        </div>
+
+        <Reply draft={draft} setDraft={setDraft} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
+               onPost={postReview} textRef={textRef} />
+      </div>
+    </div>
+  );
+}

@@ -43,3 +43,61 @@ export function describeTool(part) {
   const short = String(target).replace(/\s+/g, ' ').slice(0, 120);
   return `${part.name}${short ? `: ${short}` : ''}`;
 }
+
+/**
+ * Run Claude read-only (it may look at files in `cwd` but not change anything) on `prompt`.
+ * Calls `onActivity(text)` with what it is doing. Resolves with Claude's final reply; rejects with a plain reason.
+ * Returns { done: Promise<string>, stop() }.
+ */
+export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, tools = 'Read,Glob,Grep' }) {
+  const args = [
+    '-p',
+    '--output-format', 'stream-json',
+    '--verbose',
+    '--allowedTools', tools,
+    '--disallowedTools', 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task',
+  ];
+  let child;
+  const done = new Promise((resolve, reject) => {
+    try {
+      child = spawnClaude(args, { cwd, input: prompt, bin });
+    } catch (err) {
+      reject(new Error(`Could not start Claude: ${err.message}`));
+      return;
+    }
+    let result = null;
+    let isError = false;
+    let stderr = '';
+    let startError = null;
+    eachLine(child.stdout, (line) => {
+      let ev;
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (ev.type === 'assistant') {
+        for (const part of ev.message?.content ?? []) {
+          if (part.type === 'tool_use') onActivity(`Looking around · ${describeTool(part)}`);
+          else if (part.type === 'text' && part.text.trim() && !/^[[{`]/.test(part.text.trim())) onActivity(part.text.trim().slice(0, 200));
+        }
+      } else if (ev.type === 'result') {
+        result = ev.result ?? '';
+        isError = !!ev.is_error;
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr = (stderr + chunk).slice(-2000);
+    });
+    child.on('error', (err) => {
+      startError = err;
+    });
+    child.on('close', (code, signal) => {
+      if (startError) reject(new Error(`Could not start Claude: ${startError.message}`));
+      else if (signal && result == null) reject(new Error('Stopped'));
+      else if (result == null || isError || code !== 0) reject(new Error((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`));
+      else resolve(result);
+    });
+  });
+  return { done, stop: () => child?.kill('SIGTERM') };
+}

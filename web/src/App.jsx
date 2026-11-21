@@ -8,6 +8,8 @@ import { unfinishedWork } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
+import { ReviewPanel } from './ReviewPanel.jsx';
+import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 
 const STATUS_COLOR = {
@@ -47,6 +49,8 @@ export default function App() {
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
+  const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
+  const [codeMapFor, setCodeMapFor] = useState(null); // the branch whose code map is shown
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
@@ -99,6 +103,13 @@ export default function App() {
     const local = new Set(state.branches.map((b) => b.name));
     return new Set((state.remoteBranches ?? []).map((r) => r.name).filter((n) => !local.has(n)));
   }, [state]);
+
+  // The graph's name for a PR's branch (here, or on the remote), or null when it isn't in the picture.
+  const findPrBranch = (name) => {
+    if (!name || !state) return null;
+    if (state.branches.some((b) => b.name === name)) return name;
+    return remoteNames.has(`origin/${name}`) ? `origin/${name}` : null;
+  };
 
   // An open PR that can no longer be accepted as it is (null when it still fits, or there is no open PR).
   const prClash = (name) => (state?.prVsBase?.[name]?.status === 'conflict' ? state.prVsBase[name] : null);
@@ -852,18 +863,15 @@ export default function App() {
         onAskBeforeMerging={setAskBeforeMerging}
         onSendMain={sendMain}
         sendingMain={sendingMain}
+        onCodeMap={setCodeMapFor}
+        onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
       />
 
       {githubOpen && (
         <GithubPanel
           overview={githubOverview}
           onClose={() => setGithubOpen(false)}
-          findBranch={(name) => {
-            if (!name) return null;
-            if (state.branches.some((b) => b.name === name)) return name;
-            const remoteName = `origin/${name}`;
-            return remoteNames.has(remoteName) ? remoteName : null;
-          }}
+          findBranch={findPrBranch}
           onShowBranch={(name) => {
             setGithubOpen(false);
             setSelected(name);
@@ -885,6 +893,38 @@ export default function App() {
             showTasks(true);
             clickTask(task);
           }}
+          onReview={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+        />
+      )}
+
+      {reviewing && (
+        <ReviewPanel
+          key={reviewing.number}
+          number={reviewing.number}
+          hint={reviewing.hint}
+          liveReview={state.reviews?.[reviewing.number] ?? null}
+          onClose={() => setReviewing(null)}
+          findBranch={findPrBranch}
+          onShowBranch={(name) => {
+            setReviewing(null);
+            setGithubOpen(false);
+            setSelected(name);
+          }}
+          onPosted={() => githubOverview.refresh()}
+        />
+      )}
+
+      {codeMapFor && (
+        <CodeMapDialog
+          branch={codeMapFor}
+          onClose={() => setCodeMapFor(null)}
+          onReview={state.prs?.[codeMapFor]?.state === 'open'
+            ? () => {
+                const pr = state.prs[codeMapFor];
+                setCodeMapFor(null);
+                setReviewing({ number: pr.number, hint: { title: pr.title, branch: codeMapFor, base: pr.base } });
+              }
+            : null}
         />
       )}
 
