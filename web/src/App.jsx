@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState } from './api.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, slugify } from './Dialogs.jsx';
 import { SidePanel } from './SidePanel.jsx';
@@ -39,7 +39,7 @@ export default function App() {
   }, []);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
-  const graph = useMemo(() => (state ? layout(state) : null), [state]);
+  const graph = useMemo(() => (state ? layout({ ...state, labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null), [state]);
 
   // Fit the graph to the canvas (newest commits win if it's too wide). Keeps
   // re-fitting on resize until the user pans or zooms themselves.
@@ -441,7 +441,7 @@ export default function App() {
                  transform={`translate(${m.node.x},${m.node.y})`}
                  onClick={(e) => { e.stopPropagation(); setSelected(m.names[0]); }}>
                 <circle className="ring" r={10} />
-                <text className="name" y={26} textAnchor="middle">{m.names.join(', ')}</text>
+                <text className="name" y={m.labelY} textAnchor="middle">{m.names.join(', ')}</text>
                 <title>{`${m.names.join(', ')}: ${m.names.length === 1 ? 'this branch is' : 'these branches are'} at this point on the remote. Click for details.`}</title>
               </g>
             ))}
@@ -468,7 +468,7 @@ export default function App() {
                         : 'Drag onto another branch to merge into it · click for details'}
                     </title>
                   </circle>
-                  <g className="label" transform={`translate(18,${l.lane === 0 ? -16 : 4})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
+                  <g className="label" transform={`translate(18,${labelOffsetY(l.lane)})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
                     <text className="name">
                       {l.name}
                       {count != null && (
@@ -663,6 +663,27 @@ function remoteSubText(name, state) {
   if (cmp.ahead && !cmp.behind) return `${plural(cmp.ahead, 'commit', 'commits')} not in ${cmp.local} here yet`;
   if (cmp.ahead) return `differs from ${cmp.local} here`;
   return `behind ${cmp.local} here`;
+}
+
+/**
+ * About how wide a branch's label is on screen (px), so the layout can keep other lines out from under it.
+ * Mirrors what the heads + labels part of the graph draws. While Claude is working the line under the name keeps
+ * changing, so room for the longest version is reserved to keep the picture from jumping around.
+ */
+function labelWidth(name, remote, state) {
+  let main = textWidth(name, 13.5);
+  const count = remote ? null : state.commitCounts?.[name];
+  if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
+  const sync = remote ? null : remoteSyncText(name, state);
+  if (sync) main += 8 + textWidth(sync.text, 11.5);
+
+  const job = state.jobs?.[name];
+  let sub = '';
+  if (remote) sub = remoteSubText(name, state);
+  else if (job?.status === 'running') sub = `Claude working · ${'x'.repeat(48)}`;
+  else if (job?.status === 'failed') sub = 'Claude failed — click for details';
+  else if (state.suggestions?.[name]?.status === 'thinking') sub = 'Claude is thinking of ideas…';
+  return Math.max(main, textWidth(sub, 11.5));
 }
 
 function remoteTitle(name) {

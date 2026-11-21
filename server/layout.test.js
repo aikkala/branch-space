@@ -1,7 +1,7 @@
 // Run with: npm test — checks the graph layout used by the web UI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, DX, TIP } from '../web/src/layout.js';
+import { layout, DX, TIP, LABEL_DX, labelOffsetY } from '../web/src/layout.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 
@@ -71,4 +71,62 @@ test('without remote branches the layout is unchanged', () => {
   const g = layout({ commits, branches: [{ name: 'main', sha: 'b' }], defaultBranch: 'main' });
   assert.deepEqual(g.remoteMarks, []);
   assert.equal(g.lines.length, 1);
+});
+
+// Label rectangle for a named line, using a fixed width per label.
+const labelBox = (l, w) => {
+  const x = l.tip.x + LABEL_DX;
+  const y = l.tip.y + labelOffsetY(l.lane);
+  return { x0: x, x1: x + w, y0: y - 14, y1: y + 20 };
+};
+const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+test('a branch name never sits on top of another line or name on the same lane', () => {
+  // Main runs long; short side branches start and stop one after another, so they could share lanes.
+  const commits = [];
+  const branches = [];
+  for (let i = 0; i <= 12; i++) {
+    commits.push(c(`m${i}`, ...(i ? [`m${i - 1}`] : [])));
+    if (i % 2 === 0 && i < 12) {
+      commits.push(c(`s${i}`, `m${i}`));
+      branches.push({ name: `feature/some-rather-long-branch-name-${i}`, sha: `s${i}` });
+    }
+  }
+  branches.push({ name: 'main', sha: 'm12' });
+  const W = 300;
+  const g = layout({ commits, branches, defaultBranch: 'main', labelWidth: () => W });
+  const named = g.lines.filter((l) => l.name);
+
+  for (const l of named) {
+    const box = labelBox(l, W);
+    for (const n of g.nodes.values()) {
+      if (n.branch === l.name) continue;
+      assert.ok(!hit(box, { x0: n.x - 6, x1: n.x + 6, y0: n.y - 6, y1: n.y + 6 }), `${l.name} label clear of commit ${n.commit.sha}`);
+    }
+    for (const o of named) {
+      if (o !== l) assert.ok(!hit(box, labelBox(o, W)), `${l.name} label clear of ${o.name} label`);
+    }
+  }
+});
+
+test('branches with no commits of their own at the same spot get their own lanes', () => {
+  const commits = [c('a'), c('b', 'a'), c('m', 'b')];
+  const branches = [{ name: 'main', sha: 'm' }, { name: 'one', sha: 'b' }, { name: 'two', sha: 'b' }, { name: 'three', sha: 'b' }];
+  const g = layout({ commits, branches, defaultBranch: 'main' });
+  const lanes = g.lines.filter((l) => l.name).map((l) => l.lane);
+  assert.equal(new Set(lanes).size, lanes.length);
+});
+
+test('names of remote markers on neighbouring commits are moved apart', () => {
+  const commits = [c('a'), c('b', 'a'), c('d', 'b'), c('e', 'd')];
+  const branches = [{ name: 'main', sha: 'e' }];
+  const remoteBranches = [
+    { name: 'origin/long-name-here', remote: 'origin', branch: 'x', sha: 'a' },
+    { name: 'upstream/another-long-one', remote: 'upstream', branch: 'y', sha: 'b' },
+    { name: 'origin/third-long-name', remote: 'origin', branch: 'z', sha: 'd' },
+  ];
+  const g = layout({ commits, branches, remoteBranches, defaultBranch: 'main' });
+  const rows = g.remoteMarks.map((m) => m.labelY);
+  assert.notEqual(rows[0], rows[1]);
+  assert.notEqual(rows[1], rows[2]);
 });
