@@ -16,11 +16,11 @@ const STATUS_COLOR = {
 };
 
 export default function App() {
-  const { state, error, refresh } = useLiveState();
+  const { state, error, refresh, setIdeas } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const [selected, setSelected] = useState(null);
-  const [newBranch, setNewBranch] = useState(null); // { from, label }
+  const [newBranch, setNewBranch] = useState(null); // { from, label, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
@@ -179,11 +179,30 @@ export default function App() {
   };
 
   const createBranch = async ({ from, name, prompt }) => {
-    const { job } = await api('/api/branches', { from, name, prompt });
+    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea });
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude started on ${job.branch}`, 'ok');
     refresh();
+  };
+
+  // ---- Claude's ideas for the next branches -----------------------------
+  const askForIdeas = async (branch) => {
+    try {
+      const { entry } = await api('/api/suggestions', { branch });
+      setIdeas(entry);
+    } catch (err) {
+      toast(`Couldn't ask Claude for ideas: ${err.message}`, 'error');
+    }
+  };
+
+  const buildIdea = (branch, idea) =>
+    setNewBranch({ from: branch, label: `branch ${branch}`, prompt: idea.prompt, name: idea.name, idea: { branch, id: idea.id } });
+
+  const dismissIdea = async (branch, id) => {
+    const entry = state.suggestions?.[branch];
+    if (entry) setIdeas({ ...entry, ideas: entry.ideas.filter((i) => i.id !== id) });
+    await api('/api/suggestions/dismiss', { branch, id }).catch((err) => toast(err.message, 'error'));
   };
 
   // -----------------------------------------------------------------------
@@ -288,6 +307,9 @@ export default function App() {
                     </text>
                     {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
                     {job?.status === 'failed' && <text className="sub fail" y={16}>Claude failed — click for details</text>}
+                    {job?.status !== 'running' && job?.status !== 'failed' && state.suggestions?.[l.name]?.status === 'thinking' && (
+                      <text className="sub" y={16}>Claude is thinking of ideas…</text>
+                    )}
                   </g>
                 </g>
               );
@@ -307,12 +329,17 @@ export default function App() {
         onClose={() => setSelected(null)}
         onNewBranch={(from) => setNewBranch({ from, label: `branch ${from}` })}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
+        onAskIdeas={askForIdeas}
+        onBuildIdea={buildIdea}
+        onDismissIdea={dismissIdea}
       />
 
       {newBranch && (
         <NewBranchDialog
           from={newBranch.from}
           label={newBranch.label}
+          initialPrompt={newBranch.prompt}
+          initialName={newBranch.name}
           existing={new Set(state.branches.map((b) => b.name))}
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}

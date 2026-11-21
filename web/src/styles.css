@@ -12,6 +12,11 @@
   --c-running: #a3a8b8;
   --c-source: #fbbf24;
   --c-anon: #2e3550;
+  --c-idea-feature: #8fb4ff;
+  --c-idea-fix: #f87171;
+  --c-idea-test: #4ade80;
+  --c-idea-cleanup: #c4b5fd;
+  --c-idea-docs: #fbbf24;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -127,6 +132,21 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .muted { color: var(--muted); }
 .small { font-size: 12px !important; }
 .spinner { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: var(--c-running); animation: pulse 1s infinite; }
+
+/* ---- Claude's ideas ---------------------------------------------------- */
+.idea { --k: var(--c-idea-feature); margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--k); }
+.idea.fix { --k: var(--c-idea-fix); }
+.idea.test { --k: var(--c-idea-test); }
+.idea.cleanup { --k: var(--c-idea-cleanup); }
+.idea.docs { --k: var(--c-idea-docs); }
+.idea-top { display: flex; justify-content: space-between; align-items: center; }
+.idea .kind { font-size: 11px; color: var(--k); text-transform: uppercase; letter-spacing: 0.06em; }
+.idea .dismiss { background: none; border: 0; padding: 0 4px; color: var(--muted); font-size: 18px; line-height: 1; }
+.idea .dismiss:hover { color: var(--text); }
+.idea-title { font-weight: 600; font-size: 14px; margin-top: 4px; }
+.panel .idea-why { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.idea .build { padding: 4px 12px; font-size: 13px; }
+.ideas .error { margin-top: 6px; }
 
 /* ---- buttons, dialogs, toasts ------------------------------------------ */
 button {

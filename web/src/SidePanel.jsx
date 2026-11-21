@@ -16,7 +16,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve }) {
+export function SidePanel({ open, branch, state, status, onClose, onNewBranch, onResolve, onAskIdeas, onBuildIdea, onDismissIdea }) {
   const [details, setDetails] = useState(null);
   const head = state.branches.find((b) => b.name === branch)?.sha;
   const job = branch ? state.jobs[branch] : null;
@@ -73,6 +73,15 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
         </section>
       )}
 
+      <Ideas
+        entry={state.suggestions?.[branch]}
+        head={head}
+        busy={job?.status === 'running'}
+        onAsk={() => onAskIdeas(branch)}
+        onBuild={(idea) => onBuildIdea(branch, idea)}
+        onDismiss={(idea) => onDismissIdea(branch, idea.id)}
+      />
+
       {details && (
         <section>
           <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent commits'}</h3>
@@ -86,5 +95,40 @@ export function SidePanel({ open, branch, state, status, onClose, onNewBranch, o
         </section>
       )}
     </aside>
+  );
+}
+
+const KIND_TEXT = { feature: 'New feature', fix: 'Fix', test: 'Tests', cleanup: 'Clean-up', docs: 'Docs' };
+
+/** Claude's ideas for what to build next from this branch. */
+function Ideas({ entry, head, busy, onAsk, onBuild, onDismiss }) {
+  const thinking = entry?.status === 'thinking';
+  const ideas = entry?.ideas ?? [];
+  const outdated = entry && head && entry.sha !== head && !thinking;
+  return (
+    <section className="ideas">
+      <h3>Ideas for next branches</h3>
+      {!entry && <p className="muted">Claude can look through the project and suggest features, fixes or tests to build next.</p>}
+      {thinking && <p className="activity"><span className="spinner" />{entry.activity || 'Claude is looking through the project…'}</p>}
+      {entry?.status === 'failed' && <p className="error small">Claude couldn't come up with ideas: {entry.error}</p>}
+      {entry?.status === 'done' && !ideas.length && <p className="muted">No ideas left. Ask again for more.</p>}
+      {ideas.length > 0 && outdated && <p className="muted small">These ideas are from before the latest changes on this branch.</p>}
+      {ideas.map((idea) => (
+        <div key={idea.id} className={`idea ${idea.kind}`}>
+          <div className="idea-top">
+            <span className="kind">{KIND_TEXT[idea.kind] ?? idea.kind}</span>
+            <button className="dismiss" onClick={() => onDismiss(idea)} title="Not interested: remove this idea" aria-label="Remove idea">×</button>
+          </div>
+          <div className="idea-title">{idea.title}</div>
+          {idea.why && <p className="idea-why">{idea.why}</p>}
+          <button className="build" onClick={() => onBuild(idea)} disabled={busy} title={busy ? 'Wait for Claude to finish this branch first' : undefined}>
+            Build this…
+          </button>
+        </div>
+      ))}
+      <button className="wide" onClick={onAsk} disabled={thinking}>
+        {thinking ? 'Thinking…' : entry ? '✦ Ask Claude for new ideas' : '✦ Suggest next branches'}
+      </button>
+    </section>
   );
 }

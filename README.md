@@ -10,6 +10,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
+- **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
+  project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
+  each with a short reason. **Build this…** opens the new-branch form already filled in with Claude's task and a
+  branch name, so you can adjust it before starting. **×** removes an idea you don't want. Ideas are kept per
+  branch until you use them or ask again.
 
 ## Run
 
@@ -82,6 +87,8 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
 - `server/jobs.js`: creates the branch and a worktree, then runs Claude Code headless
   (`--output-format stream-json`) in it, streams its activity to the UI, commits anything left uncommitted, and
   removes the worktree.
+- `server/suggest.js`: asks Claude for ideas in a temporary read-only checkout of the branch (only `Read`, `Glob`
+  and `Grep` are allowed), turns its JSON reply into ideas with branch names, and keeps them in `DATA_DIR`.
 - `server/remote.js`: when `REPO` is a URL, clones it and keeps local branches up to date from `origin`
   (create new ones, fast-forward ones that are behind, leave everything else alone).
 - `web/src/layout.js`: assigns each branch the commits on its first-parent chain, packs branches into lanes,

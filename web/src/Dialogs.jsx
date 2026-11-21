@@ -34,10 +34,10 @@ function Modal({ children, onCancel }) {
   );
 }
 
-export function NewBranchDialog({ from, label, existing, onCancel, onSubmit }) {
-  const [prompt, setPrompt] = useState('');
-  const [name, setName] = useState('');
-  const [nameTouched, setNameTouched] = useState(false);
+export function NewBranchDialog({ from, label, existing, initialPrompt = '', initialName = '', onCancel, onSubmit }) {
+  const [prompt, setPrompt] = useState(initialPrompt);
+  const [name, setName] = useState(initialName);
+  const [nameTouched, setNameTouched] = useState(!!initialName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const ref = useRef(null);
@@ -60,8 +60,8 @@ export function NewBranchDialog({ from, label, existing, onCancel, onSubmit }) {
   return (
     <Modal onCancel={onCancel}>
       <form onSubmit={submit}>
-        <h2>New branch</h2>
-        <p className="muted">Starting from {label}</p>
+        <h2>{initialPrompt ? 'Build this idea' : 'New branch'}</h2>
+        <p className="muted">Starting from {label}{initialPrompt && ' · Claude wrote this task; change anything you like'}</p>
         <label>
           What should this branch do?
           <textarea

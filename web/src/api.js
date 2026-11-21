@@ -29,6 +29,11 @@ export function useLiveState() {
     }, 60);
   }, []);
 
+  // Claude's ideas for one branch changed (from the WebSocket or an API reply).
+  const setIdeas = useCallback((entry) => {
+    setState((s) => (s ? { ...s, suggestions: { ...s.suggestions, [entry.branch]: entry } } : s));
+  }, []);
+
   useEffect(() => {
     refresh();
     let ws;
@@ -46,6 +51,7 @@ export function useLiveState() {
             return { ...s, jobs: { ...s.jobs, [msg.job.branch]: msg.job } };
           });
         }
+        if (msg.type === 'suggestions') setIdeas(msg.entry);
       };
       ws.onopen = () => refresh();
       ws.onclose = () => {
@@ -57,7 +63,7 @@ export function useLiveState() {
       closed = true;
       ws?.close();
     };
-  }, [refresh]);
+  }, [refresh, setIdeas]);
 
-  return { state, error, refresh };
+  return { state, error, refresh, setIdeas };
 }
