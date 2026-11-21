@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork } from './unfinished.js';
@@ -603,14 +603,8 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
-  const buildFromChat = (from, prompt, question) =>
-    setNewBranch({
-      from,
-      label: `branch ${from}`,
-      prompt,
-      name: slugify(question || 'idea from chat', new Set(state.branches.map((b) => b.name))),
-      fromChat: true,
-    });
+  // "Make a task from this" in the chat: the new-task form, filled in, starting from the branch the chat is about.
+  const taskFromChat = (base, prompt, title) => setNewTask({ base, prompt, title, fromChat: true });
 
   // Tell the browser tabs of different projects apart.
   const repoName = state?.repo.name;
@@ -940,7 +934,7 @@ export default function App() {
         onSend={sendChat}
         onStop={stopChat}
         onClear={clearChat}
-        onBuild={buildFromChat}
+        onMakeTask={taskFromChat}
       />
 
       <TasksPanel
@@ -967,6 +961,7 @@ export default function App() {
           initialBase={newTask.base}
           initialPrompt={newTask.prompt}
           issue={newTask.issue}
+          fromChat={newTask.fromChat}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}
         />
@@ -1003,7 +998,6 @@ export default function App() {
           older={newBranch.older}
           initialPrompt={newBranch.prompt}
           initialName={newBranch.name}
-          fromChat={newBranch.fromChat}
           existing={new Set(state.branches.map((b) => b.name))}
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}

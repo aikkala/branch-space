@@ -113,8 +113,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch you click; the **Branch** menu switches too. Claude can read the branch and look things up on the web, but
   it changes nothing and no branch is made; you can't chat about a branch while Claude is still working on it. Each
   chat is remembered, also across restarts, until you press **New chat**. If a reply is worth building, **Make a
-  branch from this…** opens the new-branch form filled in with your question and Claude's answer, so you can trim it
-  down first.
+  task from this…** opens the new-task form filled in with your question and Claude's answer (starting from the
+  branch you were chatting about), so you can trim it down first; it then goes on the task list, or is built right
+  away with **Add and build now**.
 
 ## Install and start
 
