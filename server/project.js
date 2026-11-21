@@ -10,6 +10,8 @@ import { Tasks } from './tasks.js';
 import { canContinue, continuePrompt, continueBranchName, originalTask } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
+import { codeMap } from './codemap.js';
+import { Reviews, fetchPr } from './review.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
@@ -76,6 +78,7 @@ export async function openProject(repoArg, opts = {}) {
     chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
   const prs = new PullRequests(repo, dataDir);
   const githubOverview = new GithubOverview(repo);
+  const reviews = new Reviews(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
   tasks.reconcile(jobs.list());
   const timers = [];
@@ -92,6 +95,7 @@ export async function openProject(repoArg, opts = {}) {
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
     Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
     chats.thinkingCount +
+    reviews.thinkingCount +
     (tasks.plan.status === 'thinking' ? 1 : 0);
 
   // ---- keeping a remote-backed clone up to date ------------------------------------------------------------
@@ -179,6 +183,7 @@ export async function openProject(repoArg, opts = {}) {
       suggestions: suggestions.list(),
       chats: chats.view(),
       prs: prs.list(),
+      reviews: Object.fromEntries(reviews.entries),
       tasks: tasks.view(),
       prVsBase,
       ...(await appState()),
@@ -209,6 +214,22 @@ export async function openProject(repoArg, opts = {}) {
     const base = branch === defaultBranch ? null : job?.baseSha ?? defaultBranch;
     const details = await repo.details(branch, base);
     res.json({ branch, comparedTo: base ? (job?.baseSha ? job.base : defaultBranch) : null, ...details, job: job ?? null });
+  }));
+
+  // The code map of a branch: which files, classes and functions its work touches (compared with where it
+  // started, like the side panel's list of changes), and how those files use each other.
+  router.get('/codemap', wrap(async (req, res) => {
+    const branch = String(req.query.branch ?? '');
+    const branches = await repo.branches();
+    const defaultBranch = await repo.defaultBranch(branches);
+    const local = branches.some((b) => b.name === branch);
+    const remoteBranch = !local && (await repo.remoteBranches()).find((r) => r.name === branch);
+    if (!local && !remoteBranch) throw new Error(`There is no branch called '${branch}'`);
+    if (branch === defaultBranch) throw new Error(`'${branch}' is the main line: pick another branch to see what it changes`);
+    const job = jobs.jobs.get(branch);
+    const base = job?.baseSha ?? defaultBranch;
+    const map = await codeMap(repo, base, remoteBranch ? remoteBranch.sha : `refs/heads/${branch}`);
+    res.json({ branch, comparedTo: job?.baseSha ? job.base : defaultBranch, ...map });
   }));
 
   // One commit, to look at it (clicking a commit dot shows this; making a branch from it is a separate step).
@@ -590,6 +611,43 @@ export async function openProject(repoArg, opts = {}) {
     res.json(await githubOverview.issueForTask(req.params.number));
   }));
 
+  // ---- reviewing a PR ----------------------------------------------------------------------------------------
+  // One PR in full for the review view: what it is, what reviewers said, and Claude's review if there is one.
+  router.get('/prs/:number/review', wrap(async (req, res) => {
+    const data = await githubOverview.prForReview(req.params.number);
+    res.json({ ...data, claude: reviews.get(data.pr.number) });
+  }));
+
+  // What a PR touches (files, classes, functions), from its code downloaded from GitHub.
+  router.get('/prs/:number/codemap', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    const base = req.query.base ? String(req.query.base) : null;
+    const branch = req.query.branch ? String(req.query.branch) : null;
+    const refs = await fetchPr(repo, number, { base, branch });
+    // An accepted PR is compared with its base as it was just before it went in (refs.base is then a commit).
+    const comparedTo = /^[0-9a-f]{40}$/.test(refs.base) ? `${base ?? 'the main line'} just before it went in` : refs.base.replace(/^refs\/(remotes|heads)\//, '');
+    res.json({ number, comparedTo, ...(await codeMap(repo, refs.base, refs.head)) });
+  }));
+
+  // Ask Claude (read-only) to review a PR's architecture. Nothing is posted on GitHub.
+  router.post('/prs/:number/review', wrap(async (req, res) => {
+    refuseWhileUpdating();
+    const data = await githubOverview.prForReview(req.params.number);
+    reviews.start(data).catch((err) => log.error(`branch-space: review: ${err.message}`));
+    res.json({ claude: reviews.get(data.pr.number) });
+  }));
+
+  router.post('/prs/:number/review/stop', wrap(async (req, res) => {
+    reviews.stop(req.params.number);
+    res.json({ ok: true });
+  }));
+
+  // Post on a PR on GitHub (a comment, an approval, or asking for changes). The page asks "are you sure?" first.
+  router.post('/prs/:number/post', wrap(async (req, res) => {
+    const result = await githubOverview.postReview(req.params.number, { action: String(req.body.action ?? 'comment'), body: req.body.body });
+    res.json({ ...result, ...(await githubOverview.prForReview(req.params.number).catch(() => ({}))) });
+  }));
+
   // Ask GitHub now whether any PR has been accepted.
   router.post('/prs/check', wrap(async (_req, res) => {
     const changed = await checkPrs();
@@ -762,6 +820,16 @@ export async function openProject(repoArg, opts = {}) {
   timers.push(setTimeout(() => gatherPending().finally(autopilotTick), 3000));
   timers.push(setInterval(() => gatherPending().finally(autopilotTick), 30000));
 
+  let lastReviewPush = 0;
+  reviews.on('review', (entry) => {
+    if (entry.status !== 'thinking') onBusyChange();
+    const now = Date.now();
+    if (entry.status !== 'thinking' || now - lastReviewPush > 250) {
+      lastReviewPush = now;
+      broadcast({ type: 'review', entry });
+    }
+  });
+
   let lastChatPush = 0;
   chats.on('chat', (branch, view) => {
     if (view.status !== 'thinking') onBusyChange();
@@ -799,6 +867,7 @@ export async function openProject(repoArg, opts = {}) {
     suggestions,
     chats,
     prs,
+    reviews,
     tasks,
     router,
     broadcast,

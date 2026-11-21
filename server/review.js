@@ -1,0 +1,285 @@
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runReadOnlyClaude } from './claude.js';
+import { codeMap, codeMapText } from './codemap.js';
+
+/**
+ * Reviewing a PR with Claude, at the level of the project's structure (architecture) rather than line by line:
+ * what the PR changes, how it fits into the parts already there, and what looks risky. Claude only reads the
+ * PR's code (in a separate, throw-away checkout); it changes nothing and posts nothing. Posting a comment or
+ * approving is a separate step the person takes (see GithubOverview.postReview).
+ *
+ * Reviews are kept per PR number in DATA_DIR/reviews.json until a new one is asked for.
+ */
+
+const LEVELS = ['high', 'medium', 'low'];
+const VERDICTS = ['approve', 'comment', 'changes'];
+const MAX_BODY = 4000;
+const MAX_COMMENTS = 8;
+const MAX_COMMENT = 800;
+
+const clip = (text, max) => {
+  const s = String(text ?? '').trim();
+  return s.length > max ? `${s.slice(0, max).trimEnd()} […cut short]` : s;
+};
+
+const GH_CREDENTIALS = ['-c', 'credential.https://github.com.helper=', '-c', `credential.https://github.com.helper=!${process.env.GH_BIN || 'gh'} auth git-credential`];
+
+/** Where a PR's own code is kept here (fetched from GitHub; not a branch, so it isn't drawn). */
+export const prRef = (number) => `refs/branch-space/pr/${Number(number)}`;
+
+/**
+ * Download PR `number` (its newest code, and its base branch) from GitHub, so it can be looked at here.
+ * Resolves to { head, base } refs to compare. Works for PRs from forks too (GitHub keeps every PR's code under
+ * refs/pull/N/head). When GitHub can't be reached, falls back to a branch here with the PR's branch name.
+ */
+export async function fetchPr(repo, number, { base, branch } = {}) {
+  const n = Number(number);
+  const head = prRef(n);
+  const fetchArgs = ['fetch', '--quiet', '--no-tags', 'origin', `+refs/pull/${n}/head:${head}`];
+  let got = await repo.run(fetchArgs, { allowFail: true });
+  if (got.code !== 0 && /username|authenticat|credential|403|401/i.test(got.stderr)) {
+    // A private project over https: borrow the GitHub CLI's sign-in (what `gh auth setup-git` would set up).
+    got = await repo.run([...GH_CREDENTIALS, ...fetchArgs], { allowFail: true });
+  }
+  let headRef = got.code === 0 ? head : null;
+  if (!headRef) {
+    // Downloaded earlier, or the PR's branch is here.
+    const earlier = await repo.run(['rev-parse', '--verify', '-q', `${head}^{commit}`], { allowFail: true });
+    if (earlier.code === 0) headRef = head;
+    else if (branch && (await repo.branchExists(branch))) headRef = `refs/heads/${branch}`;
+    else throw new Error(`Couldn't download PR #${n} from GitHub: ${(got.stderr || '').trim() || 'no answer'}`);
+  }
+  let baseRef = null;
+  if (base) {
+    const baseArgs = ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`];
+    const r = await repo.run(baseArgs, { allowFail: true });
+    if (r.code !== 0) await repo.run([...GH_CREDENTIALS, ...baseArgs], { allowFail: true });
+    for (const ref of [`refs/remotes/origin/${base}`, `refs/heads/${base}`]) {
+      if ((await repo.run(['rev-parse', '--verify', '-q', `${ref}^{commit}`], { allowFail: true })).code === 0) {
+        baseRef = ref;
+        break;
+      }
+    }
+  }
+  if (!baseRef) baseRef = await repo.defaultBranch(await repo.branches());
+  return { head: headRef, base: await baseBeforeMerge(repo, baseRef, headRef) };
+}
+
+/**
+ * What to compare a PR with. Normally its base branch; but once the PR has been accepted, its work is part of the
+ * base, so there would be nothing left to see. Then it is the base as it was just before the PR went in (the
+ * first parent of the merge that brought it in), when that can be found.
+ */
+export async function baseBeforeMerge(repo, base, head) {
+  const contained = (await repo.run(['merge-base', '--is-ancestor', head, base], { allowFail: true })).code === 0;
+  if (!contained) return base;
+  const { stdout } = await repo.run(['rev-list', '--ancestry-path', '--merges', '--reverse', `${head}..${base}`], { allowFail: true });
+  const merge = stdout.split('\n').find(Boolean);
+  if (!merge) return base;
+  // Only a merge whose second parent is (or leads to) the PR's work counts.
+  const parents = (await repo.run(['rev-list', '--parents', '-n1', merge])).stdout.trim().split(' ');
+  return parents[1] ?? base;
+}
+
+/** The request sent to Claude for an architecture review of a PR. */
+export function reviewPrompt({ pr, conversation = [], mapText }) {
+  const lines = [
+    `The current folder holds the code of pull request #${pr.number} ("${pr.title}") as it would be after the PR,`,
+    `proposed to go into \`${pr.base ?? 'the main line'}\`${pr.author ? ` by ${pr.author}` : ''}.`,
+    '',
+    'Review it at the level of the project\'s structure (architecture), not line by line:',
+    '- What does it change, in terms of the parts of the project (modules, classes, main functions) and how they work together?',
+    '- Does it fit the way the project is already built (its existing patterns, layers and responsibilities), or does it go',
+    '  around them, duplicate something that exists, or tie parts together that were separate?',
+    '- What could break or become harder later (other code that depends on the changed parts, missing tests, edge cases,',
+    '  security, data that is kept or sent)?',
+    'Read the changed files, and the files that use them, to check. Do not change any files.',
+    '',
+    'The PR\'s description:',
+    clip(pr.body, MAX_BODY) || '(no description)',
+    '',
+    'What the PR touches (worked out from the changes; "used by" means other files import it):',
+    mapText,
+  ];
+  const said = conversation.filter((c) => c.body?.trim()).slice(-MAX_COMMENTS);
+  if (said.length) {
+    lines.push('', 'What reviewers have said so far (latest last):');
+    for (const c of said) {
+      const where = c.path ? ` on ${c.path}${c.line ? `:${c.line}` : ''}` : '';
+      const state = c.state && c.state !== 'COMMENTED' ? ` (${c.state.toLowerCase().replace('_', ' ')})` : '';
+      lines.push(`- ${c.author ?? 'someone'}${state}${where}: ${clip(c.body, MAX_COMMENT).replace(/\s+/g, ' ')}`);
+    }
+  }
+  lines.push(
+    '',
+    'The person reading your review does not read code. Write "summary", "fit", "parts", "concerns", "questions" and',
+    '"verdictWhy" in plain language without jargon (name files only in "files"). "comment" is different: it is a draft',
+    'comment to post on the PR for its author, so it may be technical; keep it short, friendly and specific.',
+    '',
+    'Reply with ONLY a JSON object, no other text, in this shape:',
+    '{"summary": "2 to 4 sentences: what this PR does and why it matters",',
+    ' "fit": "2 to 4 sentences: how it fits into how the project is built",',
+    ' "parts": [{"name": "a part of the project, in plain words", "files": ["path"], "change": "what changes there"}],',
+    ' "concerns": [{"level": "high" | "medium" | "low", "title": "short", "detail": "1 to 3 sentences", "files": ["path"]}],',
+    ' "questions": ["a question worth asking the author"],',
+    ' "verdict": "approve" | "comment" | "changes",',
+    ' "verdictWhy": "one sentence",',
+    ' "comment": "the draft comment for the author"}',
+    'Give at most 6 parts, 6 concerns (most serious first; an empty list is fine) and 4 questions.',
+  );
+  return lines.join('\n');
+}
+
+/** Find the JSON object in Claude's reply: bare, inside a ```json fence, or surrounded by prose. */
+function extractObject(text) {
+  const candidates = [];
+  const fence = /```(?:json)?\s*([\s\S]*?)```/g;
+  for (let m; (m = fence.exec(text)); ) candidates.push(m[1]);
+  candidates.push(text);
+  const first = text.indexOf('{');
+  const last = text.lastIndexOf('}');
+  if (first >= 0 && last > first) candidates.push(text.slice(first, last + 1));
+  for (const c of candidates) {
+    try {
+      const value = JSON.parse(c.trim());
+      if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+    } catch {
+      /* try the next one */
+    }
+  }
+  return null;
+}
+
+const str = (v, max = 2000) => clip(typeof v === 'string' ? v : '', max);
+const files = (v) => (Array.isArray(v) ? v.map((f) => String(f).trim()).filter(Boolean).slice(0, 12) : []);
+
+/** Turn Claude's reply into a clean review (see reviewPrompt for the shape). Throws if there is no review in it. */
+export function parseReview(text) {
+  const raw = extractObject(String(text ?? ''));
+  if (!raw || !(raw.summary || raw.fit || raw.concerns)) throw new Error('Claude did not reply with a review');
+  const verdict = String(raw.verdict ?? '').toLowerCase();
+  return {
+    summary: str(raw.summary),
+    fit: str(raw.fit),
+    parts: (Array.isArray(raw.parts) ? raw.parts : [])
+      .filter((p) => p && typeof p === 'object' && str(p.name))
+      .slice(0, 8)
+      .map((p) => ({ name: str(p.name, 120), files: files(p.files), change: str(p.change, 600) })),
+    concerns: (Array.isArray(raw.concerns) ? raw.concerns : [])
+      .filter((c) => c && typeof c === 'object' && str(c.title))
+      .slice(0, 8)
+      .map((c) => ({
+        level: LEVELS.includes(String(c.level).toLowerCase()) ? String(c.level).toLowerCase() : 'medium',
+        title: str(c.title, 160),
+        detail: str(c.detail, 800),
+        files: files(c.files),
+      })),
+    questions: (Array.isArray(raw.questions) ? raw.questions : []).map((q) => str(q, 400)).filter(Boolean).slice(0, 6),
+    verdict: VERDICTS.includes(verdict) ? verdict : 'comment',
+    verdictWhy: str(raw.verdictWhy, 400),
+    comment: str(raw.comment, 6000),
+  };
+}
+
+/**
+ * Claude's architecture reviews of PRs, one per PR at a time. Listen for 'review' events (the entry) for progress.
+ * Entry: { number, headSha, status: 'thinking' | 'done' | 'failed', activity, startedAt, endedAt, review, error }.
+ */
+export class Reviews extends EventEmitter {
+  constructor(repo, dataDir, { bin, run = runReadOnlyClaude } = {}) {
+    super();
+    this.repo = repo;
+    this.dataDir = dataDir;
+    this.bin = bin;
+    this.runClaude = run;
+    this.file = path.join(dataDir, 'reviews.json');
+    this.entries = new Map();
+    this.running = new Map(); // number -> { stop }
+    fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
+    try {
+      for (const e of JSON.parse(fs.readFileSync(this.file, 'utf8'))) {
+        if (e.status === 'thinking') Object.assign(e, { status: 'failed', error: 'Interrupted when the app restarted', activity: null });
+        this.entries.set(Number(e.number), e);
+      }
+    } catch {
+      /* first run */
+    }
+  }
+
+  save() {
+    fs.writeFileSync(this.file, JSON.stringify([...this.entries.values()], null, 2));
+  }
+
+  get(number) {
+    return this.entries.get(Number(number)) ?? null;
+  }
+
+  get thinkingCount() {
+    return [...this.entries.values()].filter((e) => e.status === 'thinking').length;
+  }
+
+  update(entry, patch) {
+    Object.assign(entry, patch);
+    this.emit('review', entry);
+  }
+
+  /** Stop Claude's review of PR `number`, if it is still going. */
+  stop(number) {
+    this.running.get(Number(number))?.stop();
+  }
+
+  /**
+   * Start Claude's review of `pr` (from GithubOverview.prForReview: { pr, conversation }). Resolves once Claude
+   * has started.
+   */
+  async start({ pr, conversation = [] }) {
+    const number = Number(pr.number);
+    const current = this.get(number);
+    if (current?.status === 'thinking') return current;
+    const entry = {
+      number,
+      headSha: null,
+      status: 'thinking',
+      startedAt: Date.now(),
+      endedAt: null,
+      activity: 'Downloading the PR…',
+      review: current?.review ?? null,
+      error: null,
+    };
+    this.entries.set(number, entry);
+    this.emit('review', entry);
+
+    let worktree = null;
+    try {
+      const refs = await fetchPr(this.repo, number, { base: pr.base, branch: pr.branch });
+      this.update(entry, { activity: 'Working out what the PR touches…' });
+      const map = await codeMap(this.repo, refs.base, refs.head);
+      const sha = map.headSha;
+      worktree = path.join(this.dataDir, 'worktrees', `review-${number}-${Date.now()}`);
+      // A detached checkout of the PR's code: Claude reads it without touching any branch.
+      await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
+      this.update(entry, { headSha: sha, activity: 'Starting Claude…' });
+      const run = this.runClaude({
+        cwd: worktree,
+        prompt: reviewPrompt({ pr, conversation, mapText: codeMapText(map) }),
+        bin: this.bin,
+        onActivity: (activity) => this.update(entry, { activity }),
+      });
+      this.running.set(number, run);
+      const text = await run.done;
+      this.update(entry, { status: 'done', review: parseReview(text), error: null, activity: null, endedAt: Date.now() });
+    } catch (err) {
+      this.update(entry, { status: 'failed', error: err.message, activity: null, endedAt: Date.now() });
+    } finally {
+      this.running.delete(number);
+      if (worktree) {
+        await this.repo.run(['worktree', 'remove', '--force', worktree], { allowFail: true });
+        fs.rmSync(worktree, { recursive: true, force: true });
+      }
+      this.save();
+    }
+    return entry;
+  }
+}

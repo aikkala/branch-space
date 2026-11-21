@@ -127,6 +127,64 @@ export function issueTaskPrompt(issue, github) {
   return lines.join('\n');
 }
 
+const REVIEW_PR_FIELDS = 'number,title,url,body,author,state,isDraft,headRefName,baseRefName,headRefOid,reviewDecision,mergeable,reviews,comments,additions,deletions,changedFiles,createdAt,statusCheckRollup,isCrossRepository,labels';
+const MAX_POST = 60_000; // GitHub takes up to 65 536 characters per comment
+
+/** What reviewers said about a PR, oldest first: its comments, reviews (approve / ask for changes) and line comments. */
+export function prConversation(pr, lineComments = []) {
+  const items = [];
+  for (const c of pr.comments ?? []) {
+    if (!String(c?.body ?? '').trim()) continue;
+    items.push({ kind: 'comment', author: who(c.author), body: c.body, at: c.createdAt ?? null, url: c.url ?? null });
+  }
+  for (const r of pr.reviews ?? []) {
+    const state = String(r.state ?? '').toUpperCase();
+    // A "commented" review without text only holds line comments, which are listed on their own.
+    if (!String(r.body ?? '').trim() && (state === 'COMMENTED' || state === 'PENDING' || !state)) continue;
+    items.push({ kind: 'review', author: who(r.author), body: r.body ?? '', at: r.submittedAt ?? null, state });
+  }
+  for (const c of lineComments ?? []) {
+    if (!String(c?.body ?? '').trim()) continue;
+    items.push({
+      kind: 'line',
+      author: c.user?.login ?? null,
+      body: c.body,
+      at: c.created_at ?? null,
+      url: c.html_url ?? null,
+      path: c.path ?? null,
+      line: c.line ?? c.original_line ?? null,
+      reply: !!c.in_reply_to_id,
+    });
+  }
+  return items.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+/** The review view's picture of one PR (from `gh pr view --json …`). */
+export function shapeReviewPr(pr) {
+  return {
+    ...shapePr(pr),
+    body: pr.body ?? '',
+    state: String(pr.state ?? 'OPEN').toLowerCase(),
+    headSha: pr.headRefOid ?? null,
+    review: String(pr.reviewDecision ?? '').toUpperCase() || null,
+    additions: pr.additions ?? null,
+    deletions: pr.deletions ?? null,
+    changedFiles: pr.changedFiles ?? null,
+  };
+}
+
+/** A plain-language reason GitHub turned down a review or comment. */
+export function reviewError(message, action) {
+  const msg = String(message ?? '');
+  if (/own pull request/i.test(msg)) {
+    return action === 'approve'
+      ? "GitHub doesn't let you approve your own PR. You can still leave a comment."
+      : "GitHub doesn't let you ask for changes on your own PR. Leave a comment instead.";
+  }
+  if (/closed|merged/i.test(msg) && /pull request/i.test(msg)) return `This PR is no longer open. (${msg})`;
+  return msg;
+}
+
 /**
  * Reads and briefly remembers what is open on GitHub for one project.
  * `repo` is a Repo; `run(cmd, args, { cwd })` runs `gh` (replaceable in tests).
@@ -189,6 +247,71 @@ export class GithubOverview {
       prompt: issueTaskPrompt(issue, github),
       taskTitle: issueTaskTitle(issue),
     };
+  }
+
+  /** The project's "owner/name" on GitHub, or an error saying it isn't on GitHub. */
+  async requireGithub() {
+    const github = await this.githubRepo();
+    if (!github) throw new Error("This project isn't on GitHub, so it has no PRs");
+    return github;
+  }
+
+  /** The GitHub account `gh` is signed in as (remembered), or null if that can't be found out. */
+  async viewer() {
+    if (this.viewerLogin !== undefined) return this.viewerLogin;
+    try {
+      this.viewerLogin = (await this.gh(['api', 'user', '--jq', '.login'])).trim() || null;
+    } catch {
+      return null; // not remembered: maybe `gh` gets signed in later
+    }
+    return this.viewerLogin;
+  }
+
+  /**
+   * One PR in full, for reviewing it: resolves to { github, viewer, pr, conversation }. `pr` is shapeReviewPr();
+   * `conversation` is prConversation() (line comments are left out if GitHub won't give them).
+   */
+  async prForReview(number) {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n <= 0) throw new Error('That is not a PR number');
+    const github = await this.requireGithub();
+    const [raw, lineComments, viewer] = await Promise.all([
+      this.gh(['pr', 'view', String(n), '--repo', github, '--json', REVIEW_PR_FIELDS]).then((t) => JSON.parse(t)),
+      this.gh(['api', `repos/${github}/pulls/${n}/comments`, '--paginate']).then((t) => JSON.parse(t || '[]')).catch(() => []),
+      this.viewer(),
+    ]);
+    return { github, viewer, pr: shapeReviewPr(raw), conversation: prConversation(raw, Array.isArray(lineComments) ? lineComments : []) };
+  }
+
+  /**
+   * Post on a PR, visible to everyone on GitHub. `action`: 'comment' (a plain comment), 'approve', or 'changes'
+   * (ask for changes; needs text). Resolves to { action, number }.
+   */
+  async postReview(number, { action = 'comment', body = '' } = {}) {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n <= 0) throw new Error('That is not a PR number');
+    const text = String(body ?? '').trim();
+    if (text.length > MAX_POST) throw new Error(`That is too long for GitHub (${text.length} characters; at most ${MAX_POST})`);
+    const github = await this.requireGithub();
+    let args;
+    if (action === 'comment') {
+      if (!text) throw new Error('Write something to post first');
+      args = ['pr', 'comment', String(n), '--repo', github, '--body', text];
+    } else if (action === 'approve') {
+      args = ['pr', 'review', String(n), '--repo', github, '--approve', ...(text ? ['--body', text] : [])];
+    } else if (action === 'changes') {
+      if (!text) throw new Error('Say what should be changed first');
+      args = ['pr', 'review', String(n), '--repo', github, '--request-changes', '--body', text];
+    } else {
+      throw new Error('Unknown kind of review');
+    }
+    try {
+      await this.gh(args);
+    } catch (err) {
+      throw new Error(reviewError(err.message, action));
+    }
+    this.last = null; // the PR list may show a different stage now
+    return { action, number: n };
   }
 
   async load() {
