@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import { git } from './git.js';
 
 /** Exit code that asks scripts/self-host.sh to update to the latest `main` and start again. */
@@ -20,8 +21,26 @@ export async function checkForUpdate(appDir, branch) {
 }
 
 /**
+ * Can the app be switched back from `branch` once it runs from it? Branches made before switching existed
+ * have a server that doesn't know how. `repoDir` is the repository the branch lives in.
+ */
+export async function canSwitchFrom(repoDir, branch) {
+  const r = await git(['grep', '-q', 'BRANCH_SPACE_BRANCH_FILE', `refs/heads/${branch}`, '--', 'server/index.js'], {
+    cwd: repoDir,
+    allowFail: true,
+  });
+  return r.code === 0;
+}
+
+/** Tell scripts/self-host.sh which branch to run the app from after the next restart. */
+export function writeBranchFile(file, branch) {
+  fs.writeFileSync(file, `${branch}\n`);
+}
+
+/**
  * Restart the app once nothing is busy. `isBusy()` says whether any Claude work is running;
- * call `check()` whenever that may have changed. `restart()` is called at most once.
+ * call `check()` whenever that may have changed. `restart(target)` is called at most once; `target` is the branch
+ * to run from afterwards (null: the same branch, updated).
  */
 export class Updater extends EventEmitter {
   constructor({ isBusy, restart }) {
@@ -30,15 +49,17 @@ export class Updater extends EventEmitter {
     this.restart = restart;
     this.pending = false;
     this.restarting = false;
+    this.target = null;
   }
 
   status() {
-    return { pending: this.pending, restarting: this.restarting };
+    return { pending: this.pending, restarting: this.restarting, target: this.target };
   }
 
-  request() {
+  request(target = null) {
     if (!this.restarting) {
       this.pending = true;
+      this.target = target;
       this.emit('status', this.status());
       this.check();
     }
@@ -48,6 +69,7 @@ export class Updater extends EventEmitter {
   cancel() {
     if (!this.restarting) {
       this.pending = false;
+      this.target = null;
       this.emit('status', this.status());
     }
     return this.status();
@@ -57,7 +79,7 @@ export class Updater extends EventEmitter {
     if (!this.pending || this.restarting || this.isBusy()) return false;
     this.restarting = true;
     this.emit('status', this.status());
-    this.restart();
+    this.restart(this.target);
     return true;
   }
 }
