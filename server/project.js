@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
-import { Chat } from './chat.js';
+import { Chats } from './chat.js';
 import { Tasks } from './tasks.js';
 import { canContinue, continuePrompt, continueBranchName, originalTask } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
@@ -66,7 +66,14 @@ export async function openProject(repoArg, opts = {}) {
   const dataDir = opts.dataDir || path.join(HOME_STATE, id);
   const jobs = new Jobs(repo, dataDir);
   const suggestions = new Suggestions(repo, dataDir);
-  const chat = new Chat(repo, dataDir);
+  // One conversation per branch; the first message continues the Claude session that built the branch.
+  const chats = new Chats(repo, dataDir, {
+    buildSession: (branch) => jobs.buildSession(branch),
+    folderFor: (branch) => jobs.worktreeFor(branch),
+    busy: (branch) => (jobs.isRunning(branch) ? `Claude is still working on '${branch}'. You can chat about it once it has finished.` : null),
+  });
+  jobs.folderBusy = (branch) =>
+    chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
   const prs = new PullRequests(repo, dataDir);
   const githubOverview = new GithubOverview(repo);
   const tasks = new Tasks(repo, dataDir);
@@ -84,7 +91,7 @@ export async function openProject(repoArg, opts = {}) {
   const busyCount = () =>
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
     Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
-    (chat.thinking ? 1 : 0) +
+    chats.thinkingCount +
     (tasks.plan.status === 'thinking' ? 1 : 0);
 
   // ---- keeping a remote-backed clone up to date ------------------------------------------------------------
@@ -170,7 +177,7 @@ export async function openProject(repoArg, opts = {}) {
       vsDefault,
       jobs: jobs.list(),
       suggestions: suggestions.list(),
-      chat: chat.view(),
+      chats: chats.view(),
       prs: prs.list(),
       tasks: tasks.view(),
       prVsBase,
@@ -251,11 +258,12 @@ export async function openProject(repoArg, opts = {}) {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
     if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    if (chats.isThinking(branch)) throw new Error(`Claude is replying in the chat about '${branch}'. Wait for it to finish first.`);
     if (suggestions.list()[branch]?.status === 'thinking') {
       throw new Error(`Claude is still thinking of ideas for '${branch}'. Wait for it to finish first.`);
     }
     const sha = await repo.removeBranch(branch, { ownWorktrees: path.join(dataDir, 'worktrees') });
-    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch) });
+    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
     broadcast({ type: 'graph' });
     res.json({ branch, sha });
   }));
@@ -270,6 +278,7 @@ export async function openProject(repoArg, opts = {}) {
     jobs.restore(saved.job);
     suggestions.restore(saved.ideas);
     prs.restore(saved.pr);
+    chats.restore(saved.chat);
     broadcast({ type: 'graph' });
     res.json({ branch });
   }));
@@ -300,23 +309,25 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ ok: true });
   }));
 
-  // Chat with Claude about the project (read-only: nothing is built or changed).
+  // Chat with Claude about a branch (read-only: nothing is built or changed).
   router.post('/chat', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     refuseWhileUpdating();
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json({ chat: await chat.send(req.body.text, branch, { defaultBranch }) });
+    res.json({ branch, chat: await chats.send(req.body.text, branch, { defaultBranch }) });
   }));
 
-  router.post('/chat/stop', wrap(async (_req, res) => {
-    chat.stop();
-    res.json({ chat: chat.view() });
+  router.post('/chat/stop', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    chats.stop(branch);
+    res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
-  router.post('/chat/clear', wrap(async (_req, res) => {
-    chat.reset();
-    res.json({ chat: chat.view() });
+  router.post('/chat/clear', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    chats.reset(branch);
+    res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
   // ---- the task list ------------------------------------------------------------------------------------------
@@ -747,12 +758,12 @@ export async function openProject(repoArg, opts = {}) {
   timers.push(setInterval(() => gatherPending().finally(autopilotTick), 30000));
 
   let lastChatPush = 0;
-  chat.on('chat', (view) => {
+  chats.on('chat', (branch, view) => {
     if (view.status !== 'thinking') onBusyChange();
     const now = Date.now();
     if (view.status !== 'thinking' || now - lastChatPush > 250) {
       lastChatPush = now;
-      broadcast({ type: 'chat', chat: view });
+      broadcast({ type: 'chat', branch, chat: view });
     }
   });
 
@@ -781,7 +792,7 @@ export async function openProject(repoArg, opts = {}) {
     repo,
     jobs,
     suggestions,
-    chat,
+    chats,
     prs,
     tasks,
     router,

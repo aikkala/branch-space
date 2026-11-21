@@ -5,6 +5,12 @@ const STARTERS = [
   'I have an idea: … What do you think?',
   'Explain in simple terms how this app works.',
 ];
+// For a branch Claude built: Claude remembers the work, so ask about it.
+const BUILD_STARTERS = [
+  'What did you build here, in simple terms?',
+  'Is anything unfinished or risky on this branch?',
+  'How can I try this out?',
+];
 
 /** **bold** and `code` inside a line of Claude's reply; everything else stays plain text. */
 function inline(text) {
@@ -28,38 +34,42 @@ function Reply({ text }) {
 }
 
 /**
- * A conversation with Claude about the project, without building anything.
- * `chat` is the server's chat state; `onSend(text, branch)` etc. talk to the server.
+ * A conversation with Claude about one branch, without building anything. Each branch has its own; for a branch
+ * Claude built, it continues the Claude session that built it, so Claude remembers the work.
+ * `chats` is the server's conversations by branch; `onSend(text, branch)` etc. talk to the server.
  */
-export function ChatPanel({ open, chat, branches, defaultBranch, preferredBranch, onClose, onSend, onStop, onClear, onBuild }) {
+export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, onClose, onSend, onStop, onClear, onBuild }) {
   const [text, setText] = useState('');
-  const [branch, setBranch] = useState(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const listRef = useRef(null);
   const inputRef = useRef(null);
 
+  const chat = chats?.[branch];
+  const job = jobs?.[branch];
   const messages = chat?.messages ?? [];
   const thinking = chat?.status === 'thinking';
+  const building = job?.status === 'running';
   const names = branches.map((b) => b.name);
-  // Which version of the project Claude looks at: chosen here, else the last one used, else the selected branch.
-  const current = [branch, chat?.branch, preferredBranch, defaultBranch].find((b) => b && names.includes(b)) ?? defaultBranch;
+  const current = branch;
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
-  }, [open]);
+  }, [open, branch]);
+
+  useEffect(() => setError(null), [branch]);
 
   // Keep the newest message in view.
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, thinking, chat?.activity, open]);
+  }, [messages.length, thinking, chat?.activity, open, branch]);
 
-  if (!open) return <aside className="chat closed" />;
+  if (!open || !branch) return <aside className="chat closed" />;
 
   const send = async (e) => {
     e?.preventDefault();
-    if (!text.trim() || thinking || sending) return;
+    if (!text.trim() || thinking || sending || building) return;
     setSending(true);
     setError(null);
     try {
@@ -72,19 +82,30 @@ export function ChatPanel({ open, chat, branches, defaultBranch, preferredBranch
     }
   };
 
+  const intro = building
+    ? 'Claude is still working on this branch. You can chat about it once it has finished.'
+    : chat?.fromBuild
+      ? 'This continues the conversation in which Claude built this branch, so Claude remembers the work. Claude can look at the branch but won\'t change anything here.'
+      : job && !messages.length
+        ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
+        : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
+  const starters = job ? BUILD_STARTERS : STARTERS;
+
   return (
     <aside className="chat">
       <div className="chat-head">
-        <h2>Chat with Claude</h2>
+        <h2>Chat about {branch}</h2>
         <button className="close" onClick={onClose} aria-label="Close">×</button>
       </div>
-      <p className="muted small chat-intro">
-        Talk through ideas or ask for Claude's opinion. Claude can look at the project but won't change anything here.
-      </p>
+      <p className="muted small chat-intro">{intro}</p>
       <label className="chat-branch small muted">
-        Looking at
-        <select value={current} onChange={(e) => setBranch(e.target.value)} disabled={thinking}>
-          {names.map((n) => <option key={n} value={n}>{n}{n === defaultBranch ? ' (main line)' : ''}</option>)}
+        Branch
+        <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>
+          {names.map((n) => (
+            <option key={n} value={n}>
+              {n}{n === defaultBranch ? ' (main line)' : ''}{chats?.[n]?.status === 'thinking' ? ' · replying…' : chats?.[n]?.messages?.length ? ' · has a chat' : ''}
+            </option>
+          ))}
         </select>
       </label>
 
@@ -92,7 +113,7 @@ export function ChatPanel({ open, chat, branches, defaultBranch, preferredBranch
         {messages.length === 0 && !thinking && (
           <div className="chat-empty">
             <p className="muted">Not sure where to start? Try:</p>
-            {STARTERS.map((s) => (
+            {starters.map((s) => (
               <button key={s} className="starter" onClick={() => { setText(s); inputRef.current?.focus(); }}>{s}</button>
             ))}
           </div>
@@ -114,7 +135,7 @@ export function ChatPanel({ open, chat, branches, defaultBranch, preferredBranch
         {thinking && (
           <div className="msg claude pending">
             <p className="activity"><span className="spinner" />{chat.activity || 'Claude is thinking…'}</p>
-            <button className="msg-build" onClick={onStop}>Stop</button>
+            <button className="msg-build" onClick={() => onStop(current)}>Stop</button>
           </div>
         )}
         {chat?.error && !thinking && <p className="error small">{chat.error}</p>}
@@ -125,7 +146,8 @@ export function ChatPanel({ open, chat, branches, defaultBranch, preferredBranch
           ref={inputRef}
           rows={3}
           value={text}
-          placeholder={thinking ? 'Claude is replying…' : 'Ask something or share an idea (Enter to send, Shift+Enter for a new line)'}
+          disabled={building}
+          placeholder={building ? 'Claude is still working on this branch…' : thinking ? 'Claude is replying…' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e);
@@ -133,10 +155,10 @@ export function ChatPanel({ open, chat, branches, defaultBranch, preferredBranch
         />
         {error && <div className="error small">{error}</div>}
         <div className="chat-actions">
-          <button type="button" onClick={onClear} disabled={thinking || !messages.length} title="Forget this conversation and start a new one">
+          <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Forget this conversation about the branch and start a new one">
             New chat
           </button>
-          <button type="submit" className="primary" disabled={thinking || sending || !text.trim()}>
+          <button type="submit" className="primary" disabled={thinking || sending || building || !text.trim()}>
             {sending ? 'Sending…' : 'Send'}
           </button>
         </div>
