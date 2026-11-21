@@ -93,7 +93,12 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - Claude keeps working in every open project, whichever one you are looking at.
 - If the app restarts, a tab that still shows a project opens it again by itself.
 
-To update: `branch-space --update`, then restart it.
+To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
+in the top bar (the app checks every 15 minutes). Pressing it waits until Claude has finished whatever it is doing,
+then downloads the new version, installs it with `scripts/install.sh` and restarts with the same projects open. If
+the new version can't be installed, the app goes back to the version it had and says so. (Copies installed before
+this button existed need one update by hand: `branch-space --update`, then restart it.) `branch-space --update`
+also works from the terminal at any time.
 
 ## Developing Branch Space
 

@@ -358,5 +358,5 @@ for (const target of Array.isArray(alsoOpen) ? alsoOpen : []) {
 }
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`branch-space: http://127.0.0.1:${PORT}${home ? '' : ' (start screen: choose a project in the browser)'}`);
+  console.log(`branch-space: http://127.0.0.1:${PORT}${home || alsoOpen.length ? '' : ' (start screen: choose a project in the browser)'}`);
 });
