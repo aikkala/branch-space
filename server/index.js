@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
+import { checkForUpdate, Updater, RESTART_EXIT_CODE } from './update.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
 const repoArg = process.env.REPO || process.argv[2] || '';
@@ -74,6 +75,33 @@ if (remote) {
   }
 }
 
+// ---- updating the app itself (only when started by scripts/self-host.sh) -------------------------------------
+// The script sets BRANCH_SPACE_UPDATE_BRANCH and, when the server exits with RESTART_EXIT_CODE, moves its pinned
+// copy to the latest version of that branch, rebuilds it and starts the server again.
+const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const updateBranch = process.env.BRANCH_SPACE_UPDATE_BRANCH || null;
+const runningClaude = () =>
+  Object.values(jobs.list()).some((j) => j.status === 'running') ||
+  Object.values(suggestions.list()).some((e) => e.status === 'thinking');
+const updater = updateBranch
+  ? new Updater({
+      isBusy: runningClaude,
+      restart: () => {
+        console.log('branch-space: restarting to update the app');
+        // Let the last job records be saved and the 'restarting' message reach the browsers first.
+        setTimeout(() => process.exit(RESTART_EXIT_CODE), 500);
+      },
+    })
+  : null;
+async function updateState() {
+  if (!updater) return null;
+  const check = await checkForUpdate(appDir, updateBranch).catch(() => null);
+  return check && { branch: updateBranch, ...check, ...updater.status() };
+}
+function refuseWhileUpdating() {
+  if (updater?.pending) throw new Error('The app is waiting to restart for an update. Cancel the update to start something new.');
+}
+
 const app = express();
 app.use(express.json());
 
@@ -106,6 +134,7 @@ app.get('/api/state', wrap(async (_req, res) => {
     vsDefault,
     jobs: jobs.list(),
     suggestions: suggestions.list(),
+    update: await updateState(),
   });
 }));
 
@@ -139,6 +168,7 @@ app.post('/api/branches', wrap(async (req, res) => {
   const { from, name, prompt, idea } = req.body;
   if (!prompt?.trim()) throw new Error('Describe what the new branch should do');
   if (!name?.trim()) throw new Error('Give the new branch a name');
+  refuseWhileUpdating();
   const job = await jobs.start({ branch: name.trim(), base: from, prompt: prompt.trim() });
   // Built from one of Claude's ideas: take it off that branch's list.
   if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
@@ -150,6 +180,7 @@ app.post('/api/branches', wrap(async (req, res) => {
 app.post('/api/suggestions', wrap(async (req, res) => {
   const branch = String(req.body.branch ?? '');
   if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+  refuseWhileUpdating();
   const branches = await repo.branches();
   const defaultBranch = await repo.defaultBranch(branches);
   const { commits } = await repo.details(branch, null);
@@ -180,6 +211,7 @@ app.post('/api/merge', wrap(async (req, res) => {
 // Conflicting merge: let Claude resolve it on a fresh branch made from the target.
 app.post('/api/resolve', wrap(async (req, res) => {
   const { source, target } = req.body;
+  refuseWhileUpdating();
   let name = `resolve/${source}-into-${target}`.replace(/[^\w./-]+/g, '-');
   for (let i = 2; await repo.branchExists(name); i++) name = `resolve/${source}-into-${target}-${i}`.replace(/[^\w./-]+/g, '-');
   const job = await jobs.start({
@@ -200,6 +232,19 @@ app.post('/api/sync', wrap(async (_req, res) => {
   res.json({ summary });
 }));
 
+// Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
+app.post('/api/update', wrap(async (_req, res) => {
+  if (!updater) throw new Error('This copy of the app was not started in a way that lets it update itself (see npm run self-host)');
+  const check = await checkForUpdate(appDir, updateBranch);
+  if (!check?.available) throw new Error('The app is already up to date');
+  res.json({ update: { ...check, ...updater.request() } });
+}));
+
+app.post('/api/update/cancel', wrap(async (_req, res) => {
+  if (!updater) throw new Error('This copy of the app cannot update itself');
+  res.json({ update: { ...(await updateState()), ...updater.cancel() } });
+}));
+
 // Serve the built frontend when not running under the Vite dev server.
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 if (fs.existsSync(dist)) {
@@ -214,8 +259,11 @@ function broadcast(msg) {
   for (const client of wss.clients) if (client.readyState === 1) client.send(data);
 }
 
+updater?.on('status', () => broadcast({ type: 'graph' }));
+
 let lastPush = 0;
 jobs.on('job', (job) => {
+  if (job.status !== 'running') updater?.check();
   // Activity updates can be chatty; status changes always go out immediately.
   const now = Date.now();
   if (job.status !== 'running' || now - lastPush > 250) {
@@ -226,6 +274,7 @@ jobs.on('job', (job) => {
 
 let lastIdeasPush = 0;
 suggestions.on('suggestions', (entry) => {
+  if (entry.status !== 'thinking') updater?.check();
   const now = Date.now();
   if (entry.status !== 'thinking' || now - lastIdeasPush > 250) {
     lastIdeasPush = now;

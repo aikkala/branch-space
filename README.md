@@ -28,7 +28,11 @@ Open http://localhost:5173. For a production build, run `npm run build && REPO=â
 http://127.0.0.1:3001.
 
 To develop Branch Space with Branch Space, run `npm run self-host`. It serves this repo from a pinned copy of
-`main` (so merges don't change the code under the running server). Run it again to pick up what you have merged.
+`main` (so merges don't change the code under the running server). When `main` has changes the running app
+doesn't have yet, an **Update app** button appears in the top bar. Pressing it restarts the app with the latest
+`main`; if Claude is still working, it waits until every job (and idea search) has finished, and new work can't be
+started meanwhile (**Cancel** undoes the request). If the new version can't be built, the app goes back to the
+version it was running. Running `npm run self-host` again by hand also picks up what you have merged.
 
 ### Running from a remote address
 
