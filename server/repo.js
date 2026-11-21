@@ -1,0 +1,181 @@
+import { git } from './git.js';
+
+const SEP = '\x1f';
+
+/** Everything the server needs to know about the target repository. */
+export class Repo {
+  constructor(path) {
+    this.path = path;
+    this.mergeCache = new Map(); // `${targetSha}:${sourceSha}` -> result
+  }
+
+  run(args, opts = {}) {
+    return git(args, { cwd: this.path, ...opts });
+  }
+
+  async validate() {
+    const { code } = await this.run(['rev-parse', '--git-dir'], { allowFail: true });
+    if (code !== 0) throw new Error(`${this.path} is not a git repository`);
+  }
+
+  async branches() {
+    const { stdout } = await this.run([
+      'for-each-ref',
+      'refs/heads',
+      `--format=%(refname:short)${SEP}%(objectname)${SEP}%(committerdate:unix)`,
+    ]);
+    return stdout
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [name, sha, time] = line.split(SEP);
+        return { name, sha, time: Number(time) };
+      });
+  }
+
+  /** A cheap fingerprint of all branch heads, used to detect outside changes. */
+  async refsFingerprint() {
+    const { stdout } = await this.run(['for-each-ref', 'refs/heads', '--format=%(refname) %(objectname)']);
+    return stdout;
+  }
+
+  async defaultBranch(branches) {
+    if (process.env.DEFAULT_BRANCH) return process.env.DEFAULT_BRANCH;
+    const names = new Set((branches ?? (await this.branches())).map((b) => b.name));
+    for (const candidate of ['main', 'master', 'trunk', 'develop']) {
+      if (names.has(candidate)) return candidate;
+    }
+    const { stdout } = await this.run(['symbolic-ref', '--short', 'HEAD'], { allowFail: true });
+    return stdout.trim() || [...names][0];
+  }
+
+  async commits(limit = 400) {
+    const { stdout } = await this.run([
+      'log',
+      '--branches',
+      '--topo-order',
+      `-n${limit}`,
+      `--format=%H${SEP}%P${SEP}%ct${SEP}%an${SEP}%s`,
+    ]);
+    return stdout
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [sha, parents, time, author, subject] = line.split(SEP);
+        return { sha, parents: parents ? parents.split(' ') : [], time: Number(time), author, subject };
+      })
+      .reverse(); // oldest first
+  }
+
+  async isAncestor(a, b) {
+    const { code } = await this.run(['merge-base', '--is-ancestor', a, b], { allowFail: true });
+    return code === 0;
+  }
+
+  /**
+   * What would happen if `source` were merged into `target`?
+   * status: 'merged' (nothing to do) | 'clean' | 'conflict'
+   */
+  async mergeCheck(target, source) {
+    const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
+    const key = `${targetSha}:${sourceSha}`;
+    if (this.mergeCache.has(key)) return this.mergeCache.get(key);
+
+    let result;
+    if (targetSha === sourceSha || (await this.isAncestor(sourceSha, targetSha))) {
+      result = { status: 'merged', files: [] };
+    } else if (await this.isAncestor(targetSha, sourceSha)) {
+      result = { status: 'clean', fastForward: true, files: [] };
+    } else {
+      const { code, stdout } = await this.run(
+        ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetSha, sourceSha],
+        { allowFail: true },
+      );
+      const lines = stdout.split('\n').filter(Boolean);
+      if (code === 0) result = { status: 'clean', tree: lines[0], files: [] };
+      else if (code === 1) result = { status: 'conflict', files: [...new Set(lines.slice(1))] };
+      else throw new Error(`merge-tree failed for ${target} <- ${source}`);
+    }
+    this.mergeCache.set(key, result);
+    if (this.mergeCache.size > 5000) this.mergeCache.delete(this.mergeCache.keys().next().value);
+    return result;
+  }
+
+  async resolve(ref) {
+    const { stdout } = await this.run(['rev-parse', '--verify', `${ref}^{commit}`]);
+    return stdout.trim();
+  }
+
+  async worktrees() {
+    const { stdout } = await this.run(['worktree', 'list', '--porcelain']);
+    const out = [];
+    let cur = null;
+    for (const line of stdout.split('\n')) {
+      if (line.startsWith('worktree ')) {
+        cur = { path: line.slice(9) };
+        out.push(cur);
+      } else if (line.startsWith('branch ') && cur) {
+        cur.branch = line.slice(7).replace(/^refs\/heads\//, '');
+      }
+    }
+    return out;
+  }
+
+  /** Merge `source` into `target`. Returns the merge-check result that was acted on. */
+  async merge(source, target) {
+    const check = await this.mergeCheck(target, source);
+    if (check.status !== 'clean') return check;
+
+    const message = `Merge branch '${source}' into ${target}`;
+    const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
+
+    if (checkedOut) {
+      // The target is someone's working copy: merge there so files stay in sync.
+      const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: checkedOut.path });
+      if (dirty.trim()) {
+        throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
+      }
+      await git(['merge', '--no-ff', '--no-edit', '-m', message, source], { cwd: checkedOut.path });
+    } else {
+      // Nobody has it checked out: build the merge commit without touching any files.
+      const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
+      let tree = check.tree;
+      if (check.fastForward) {
+        const { stdout } = await this.run(['rev-parse', `${sourceSha}^{tree}`]);
+        tree = stdout.trim();
+      }
+      const { stdout: commit } = await this.run([
+        'commit-tree', tree, '-p', targetSha, '-p', sourceSha, '-m', message,
+      ]);
+      await this.run(['update-ref', `refs/heads/${target}`, commit.trim(), targetSha]);
+    }
+    return check;
+  }
+
+  async validBranchName(name) {
+    const { code } = await this.run(['check-ref-format', '--branch', name], { allowFail: true });
+    return code === 0;
+  }
+
+  async branchExists(name) {
+    const { code } = await this.run(['show-ref', '--verify', '--quiet', `refs/heads/${name}`], { allowFail: true });
+    return code === 0;
+  }
+
+  /** Commits on `branch` that are not on `base`, plus a diffstat, for the side panel. */
+  async details(branch, base) {
+    const { stdout: log } = await this.run([
+      'log', base ? `${base}..${branch}` : branch, base ? '-n50' : '-n15', `--format=%h${SEP}%an${SEP}%ar${SEP}%s`,
+    ]);
+    const { stdout: stat } = base
+      ? await this.run(['diff', '--stat=100', `${base}...${branch}`], { allowFail: true })
+      : { stdout: '' };
+    return {
+      commits: log.split('\n').filter(Boolean).map((l) => {
+        const [sha, author, when, subject] = l.split(SEP);
+        return { sha, author, when, subject };
+      }),
+      diffstat: stat.trim(),
+    };
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "branch-space",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Branches as lines flowing in space; Claude writes the code.",
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c magenta,cyan \"node --watch-path=server server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "demo-repo": "bash scripts/make-demo-repo.sh",
+    "self-host": "bash scripts/self-host.sh"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "concurrently": "^9.2.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.4.6"
+  }
+}

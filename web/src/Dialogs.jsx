@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'react';
+
+const EXAMPLES = [
+  'Add a dark mode toggle to the settings page',
+  'Fix: the signup form accepts an empty email address',
+  'Write tests for the price calculation module',
+];
+
+function slugify(text, existing) {
+  const words = text
+    .toLowerCase()
+    .replace(/^fix:?\s*/, '')
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !['a', 'an', 'the', 'to', 'of', 'for', 'and', 'in', 'on'].includes(w))
+    .slice(0, 5);
+  const prefix = /^\s*fix\b/i.test(text) ? 'fix' : 'feature';
+  const base = `${prefix}/${words.join('-') || 'new-branch'}`;
+  let name = base;
+  for (let i = 2; existing.has(name); i++) name = `${base}-${i}`;
+  return name;
+}
+
+function Modal({ children, onCancel }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onCancel();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+  return (
+    <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal" role="dialog">{children}</div>
+    </div>
+  );
+}
+
+export function NewBranchDialog({ from, label, existing, onCancel, onSubmit }) {
+  const [prompt, setPrompt] = useState('');
+  const [name, setName] = useState('');
+  const [nameTouched, setNameTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const ref = useRef(null);
+
+  useEffect(() => ref.current?.focus(), []);
+  const effectiveName = nameTouched ? name : slugify(prompt, existing);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({ from, name: effectiveName, prompt });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal onCancel={onCancel}>
+      <form onSubmit={submit}>
+        <h2>New branch</h2>
+        <p className="muted">Starting from {label}</p>
+        <label>
+          What should this branch do?
+          <textarea
+            ref={ref}
+            rows={7}
+            value={prompt}
+            placeholder={EXAMPLES.join('\n')}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
+          />
+        </label>
+        <label>
+          Branch name
+          <input
+            value={effectiveName}
+            onChange={(e) => {
+              setNameTouched(true);
+              setName(e.target.value);
+            }}
+          />
+        </label>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button type="button" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="primary" disabled={busy || !prompt.trim() || !effectiveName.trim()}>
+            {busy ? 'Starting…' : 'Let Claude build it'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function ConflictDialog({ source, target, files, onCancel, onResolve }) {
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>These branches conflict</h2>
+      <p>
+        <b>{source}</b> and <b>{target}</b> both changed the same parts of {files.length === 1 ? 'this file' : 'these files'}:
+      </p>
+      <ul className="files">
+        {files.map((f) => <li key={f}>{f}</li>)}
+      </ul>
+      <p className="muted">
+        Claude can do the merge on a new branch made from <b>{target}</b> and resolve the conflicts there.
+        When it is done, drag that branch onto <b>{target}</b>.
+      </p>
+      <div className="actions">
+        <button onClick={onCancel}>Cancel</button>
+        <button className="primary" onClick={onResolve}>Resolve with Claude</button>
+      </div>
+    </Modal>
+  );
+}

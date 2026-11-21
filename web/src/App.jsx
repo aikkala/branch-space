@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { layout, flowPath, mergePath } from './layout.js';
+import { api, useLiveState } from './api.js';
+import { NewBranchDialog, ConflictDialog } from './Dialogs.jsx';
+import { SidePanel } from './SidePanel.jsx';
+
+const STATUS_COLOR = {
+  default: 'var(--c-default)',
+  clean: 'var(--c-clean)',
+  conflict: 'var(--c-conflict)',
+  merged: 'var(--c-merged)',
+  running: 'var(--c-running)',
+  pending: 'var(--c-merged)',
+  source: 'var(--c-source)',
+  anon: 'var(--c-anon)',
+};
+
+export default function App() {
+  const { state, error, refresh } = useLiveState();
+  const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
+  const userMoved = useRef(false);
+  const [selected, setSelected] = useState(null);
+  const [newBranch, setNewBranch] = useState(null); // { from, label }
+  const [conflict, setConflict] = useState(null); // { source, target, files }
+  const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
+  const [mergeability, setMergeability] = useState(null); // { source, results }
+  const [toasts, setToasts] = useState([]);
+  const svgRef = useRef(null);
+
+  const toast = useCallback((text, kind = 'info') => {
+    const id = Math.random();
+    setToasts((t) => [...t, { id, text, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5000);
+  }, []);
+
+  const graph = useMemo(() => (state ? layout(state) : null), [state]);
+
+  // Fit the graph to the canvas (newest commits win if it's too wide). Keeps
+  // re-fitting on resize until the user pans or zooms themselves.
+  const fit = useCallback(() => {
+    const svg = svgRef.current;
+    if (!graph || !svg) return;
+    const { width: W, height: H } = svg.getBoundingClientRect();
+    if (!W || !H) return;
+    const panel = selected && W > 700 ? 380 : 0;
+    const usableW = W - panel - 260; // room for labels on the right
+    const usableH = H - 160;
+    const k = Math.max(0.4, Math.min(1.3, usableW / Math.max(graph.width, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
+    const x = graph.width * k < usableW ? 60 + (usableW - graph.width * k) / 2 : 60 + usableW - graph.width * k;
+    setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
+  }, [graph, selected]);
+
+  useEffect(() => {
+    if (!userMoved.current) fit();
+  }, [fit]);
+
+  useEffect(() => {
+    const ro = new ResizeObserver(() => !userMoved.current && fit());
+    if (svgRef.current) ro.observe(svgRef.current);
+    return () => ro.disconnect();
+  }, [fit]);
+
+  const statusOf = (name) => {
+    if (!state || !name) return 'anon';
+    if (state.jobs[name]?.status === 'running') return 'running';
+    if (drag?.moved) {
+      if (name === drag.source) return 'source';
+      if (mergeability?.source !== drag.source) return 'pending';
+      return mergeability.results[name]?.status ?? 'pending';
+    }
+    if (name === state.defaultBranch) return 'default';
+    return state.vsDefault[name]?.status ?? 'merged';
+  };
+
+  // ---- pan & zoom -------------------------------------------------------
+  const toGraph = (clientX, clientY) => {
+    const r = svgRef.current.getBoundingClientRect();
+    return { x: (clientX - r.left - view.x) / view.k, y: (clientY - r.top - view.y) / view.k };
+  };
+
+  const onWheel = (e) => {
+    userMoved.current = true;
+    const r = svgRef.current.getBoundingClientRect();
+    const px = e.clientX - r.left;
+    const py = e.clientY - r.top;
+    setView((v) => {
+      const k = Math.min(3, Math.max(0.15, v.k * Math.exp(-e.deltaY * 0.0015)));
+      return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k };
+    });
+  };
+
+  const startPan = (e) => {
+    if (e.target !== svgRef.current && !e.target.classList.contains('bg')) return;
+    setSelected(null);
+    userMoved.current = true;
+    const start = { cx: e.clientX, cy: e.clientY, ...view };
+    const move = (ev) => setView((v) => ({ ...v, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy }));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // ---- drag a branch head onto another branch to merge ------------------
+  const startDrag = (e, line) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const source = line.name;
+    const origin = { x: e.clientX, y: e.clientY };
+    let current = { source, from: line.head, pointer: line.head, over: null, moved: false };
+    setDrag(current);
+
+    const move = (ev) => {
+      const moved = current.moved || Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) > 5;
+      if (moved && !current.moved) {
+        api(`/api/mergeability?source=${encodeURIComponent(source)}`).then(setMergeability).catch(() => {});
+      }
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-branch]');
+      const over = hit?.dataset.branch && hit.dataset.branch !== source ? hit.dataset.branch : null;
+      current = { ...current, moved, over, pointer: toGraph(ev.clientX, ev.clientY) };
+      setDrag(current);
+    };
+    const up = async () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setDrag(null);
+      if (!current.moved) {
+        setSelected(source);
+        return;
+      }
+      if (current.over) await merge(source, current.over);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const merge = async (source, target) => {
+    if (state.jobs[source]?.status === 'running' || state.jobs[target]?.status === 'running') {
+      toast('Wait for Claude to finish before merging that branch.', 'warn');
+      return;
+    }
+    try {
+      const res = await api('/api/merge', { source, target });
+      if (res.status === 'clean') toast(`Merged ${source} → ${target}`, 'ok');
+      else if (res.status === 'merged') toast(`${target} already contains everything in ${source}`);
+      else if (res.status === 'conflict') setConflict({ source, target, files: res.files });
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  const resolveWithClaude = async ({ source, target }) => {
+    setConflict(null);
+    try {
+      const { job } = await api('/api/resolve', { source, target });
+      toast(`Claude is resolving the conflicts on ${job.branch}`, 'ok');
+      setSelected(job.branch);
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  const createBranch = async ({ from, name, prompt }) => {
+    const { job } = await api('/api/branches', { from, name, prompt });
+    setNewBranch(null);
+    setSelected(job.branch);
+    toast(`Claude started on ${job.branch}`, 'ok');
+    refresh();
+  };
+
+  // -----------------------------------------------------------------------
+  if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
+  if (!graph) return <div className="splash">Loading branches…</div>;
+
+  const { lines, merges, nodes } = graph;
+  const named = lines.filter((l) => l.name);
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="title">
+          <span className="logo">⟿</span> Branch Space <span className="repo">{state.repo.name}</span>
+        </div>
+        <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
+        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} />
+      </header>
+
+      <div className="stage">
+        <Starfield view={view} />
+        <svg ref={svgRef} className="graph" onWheel={onWheel} onPointerDown={startPan}>
+          <defs>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="4" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+            {/* merge strands */}
+            {merges.map((m, i) => (
+              <path key={i} className="merge-strand" d={mergePath(m.from, m.to)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
+            ))}
+
+            {/* branch lines */}
+            {lines.map((l) => {
+              const status = statusOf(l.name);
+              const color = STATUS_COLOR[status];
+              const d = flowPath(l.points);
+              const isOver = drag?.over === l.name;
+              const cls = `line ${status} ${selected === l.name ? 'selected' : ''} ${isOver ? 'over' : ''}`;
+              return (
+                <g key={l.id} className={cls} data-branch={l.name ?? undefined} style={{ '--c': color }}
+                   onClick={(e) => { e.stopPropagation(); l.name && setSelected(l.name); }}>
+                  <path className="hit" d={d} />
+                  <path className="glow" d={d} filter="url(#glow)" />
+                  <path className="core" d={d} />
+                  {l.name && <path className="flow" d={d} />}
+                </g>
+              );
+            })}
+
+            {/* commits */}
+            {[...nodes.values()].map((n) => (
+              <circle key={n.commit.sha} className="commit" cx={n.x} cy={n.y} r={5}
+                      style={{ '--c': STATUS_COLOR[statusOf(n.branch)] }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setNewBranch({ from: n.commit.sha, label: `commit ${n.commit.sha.slice(0, 7)} — “${n.commit.subject}”` });
+                      }}>
+                <title>{`${n.commit.sha.slice(0, 7)} ${n.commit.subject}\n${n.commit.author} · click to branch off this commit`}</title>
+              </circle>
+            ))}
+
+            {/* drag ghost */}
+            {drag?.moved && (
+              <path className={`drag-ghost ${drag.over ? statusOf(drag.over) : ''}`} d={mergePath(drag.from, drag.pointer)} />
+            )}
+
+            {/* heads + labels */}
+            {named.map((l) => {
+              const status = statusOf(l.name);
+              const job = state.jobs[l.name];
+              const h = l.head;
+              return (
+                <g key={l.id} className={`head ${status}`} data-branch={l.name} transform={`translate(${h.x},${h.y})`}
+                   style={{ '--c': STATUS_COLOR[status] }}>
+                  <circle className="handle" r={11} onPointerDown={(e) => startDrag(e, l)}>
+                    <title>Drag onto another branch to merge into it · click for details</title>
+                  </circle>
+                  <g className="label" transform={`translate(18,${l.lane === 0 ? -16 : 4})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
+                    <text className="name">{l.name}</text>
+                    {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
+                    {job?.status === 'failed' && <text className="sub fail" y={16}>Claude failed — click for details</text>}
+                  </g>
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+        {named.length === 1 && (
+          <div className="hint">Click a commit dot to branch off it, or click a branch for details.</div>
+        )}
+      </div>
+
+      <SidePanel
+        open={!!selected}
+        branch={selected}
+        state={state}
+        status={selected ? statusOf(selected) : null}
+        onClose={() => setSelected(null)}
+        onNewBranch={(from) => setNewBranch({ from, label: `branch ${from}` })}
+        onResolve={(source, target) => resolveWithClaude({ source, target })}
+      />
+
+      {newBranch && (
+        <NewBranchDialog
+          from={newBranch.from}
+          label={newBranch.label}
+          existing={new Set(state.branches.map((b) => b.name))}
+          onCancel={() => setNewBranch(null)}
+          onSubmit={createBranch}
+        />
+      )}
+      {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
+
+      <div className="toasts">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Legend({ dragging, defaultBranch }) {
+  return (
+    <div className="legend">
+      {dragging ? (
+        <span className="legend-caption">Drop <b>{dragging}</b> onto:</span>
+      ) : (
+        <span className="legend-caption">Compared with <b>{defaultBranch}</b>:</span>
+      )}
+      <span><i style={{ background: 'var(--c-clean)' }} />merges cleanly</span>
+      <span><i style={{ background: 'var(--c-conflict)' }} />conflicts</span>
+      <span><i style={{ background: 'var(--c-merged)' }} />{dragging ? 'already contains it' : 'already merged'}</span>
+      <span><i className="pulse" style={{ background: 'var(--c-running)' }} />Claude working</span>
+    </div>
+  );
+}
+
+// Static stars with slight parallax, so panning feels like moving through space.
+function Starfield({ view }) {
+  const stars = useMemo(
+    () =>
+      Array.from({ length: 260 }, () => ({
+        x: Math.random() * 3000,
+        y: Math.random() * 2000,
+        r: Math.random() * 1.2 + 0.2,
+        o: Math.random() * 0.6 + 0.15,
+        depth: Math.random() * 0.25 + 0.05,
+      })),
+    [],
+  );
+  return (
+    <svg className="stars">
+      {stars.map((s, i) => {
+        const x = (((s.x + view.x * s.depth) % 3000) + 3000) % 3000;
+        const y = (((s.y + view.y * s.depth) % 2000) + 2000) % 2000;
+        return <circle key={i} cx={x} cy={y} r={s.r} opacity={s.o} />;
+      })}
+    </svg>
+  );
+}
+
