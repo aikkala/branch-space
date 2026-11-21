@@ -13,9 +13,26 @@ export const DY = 78;
 /** How far past its newest commit a branch's draggable end-dot sits, as a fraction of DX. */
 export const TIP = 0.55;
 
+/** Where a branch's name starts, to the right of its end-dot (px). The UI draws the label here. */
+export const LABEL_DX = 18;
+/** Empty space kept after a branch's name before another line may start on the same lane (px). */
+const LABEL_GAP = 24;
+/** Remote-marker names go under their commit, on the first of these rows (px below the commit) that is free. */
+export const MARK_ROWS = [26, 40, 54];
+
+/** Rough on-screen width of a text, without a DOM to measure it in. Errs a little wide. */
+export const textWidth = (text, fontSize) => String(text ?? '').length * fontSize * 0.6;
+
+/** Fallback when the caller doesn't say how wide a label is: the name plus a short "· 3 new commits". */
+const defaultLabelWidth = (name) => textWidth(name, 13.5) + 100;
+
 const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY : (lane / 2) * DY);
 
-export function layout({ commits, branches, remoteBranches = [], defaultBranch }) {
+/**
+ * `labelWidth(name, { remote })` (optional): how wide, in px, the label drawn next to that branch's end-dot is.
+ * Lanes are packed so no line starts under another branch's label.
+ */
+export function layout({ commits, branches, remoteBranches = [], defaultBranch, labelWidth = defaultLabelWidth }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -91,8 +108,15 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch }
     }
     let lane = laneEnds.findIndex((end) => end < startX - 0.5);
     if (lane === -1) lane = laneEnds.length;
-    // Named branches stick out a little past their last commit (the end-dot), so reserve that room too.
-    laneEnds[lane] = headX + 0.6 + (ch.name && !ghost ? TIP : 0);
+    // Named branches stick out a little past their last commit (the end-dot) and have their name written after
+    // that, so reserve room for both: the next line on this lane may only start once the name has ended.
+    let end = headX + 0.6;
+    if (ch.name) {
+      const tipX = headX + (ghost ? 0 : TIP);
+      const labelEnd = tipX + (LABEL_DX + labelWidth(ch.name, { remote: !!ch.remote }) + LABEL_GAP) / DX;
+      end = Math.max(end + (ghost ? 0 : TIP), labelEnd + 0.5);
+    }
+    laneEnds[lane] = end;
     ch.lane = lane;
   }
 
@@ -131,7 +155,26 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch }
 
   const ys = lines.map((l) => l.head?.y ?? 0);
   const tipXs = lines.map((l) => l.tip?.x ?? 0);
-  const remoteMarks = [...marks].map(([sha, names]) => ({ sha, names, node: nodes.get(sha) }));
+  // Remote-marker names sit under their commit. Neighbouring markers (or a branch label nearby) would make
+  // them run into each other, so each takes the first row below its commit that is still free.
+  const taken = lines
+    .filter((l) => l.name && l.tip)
+    .map((l) => {
+      const x = l.tip.x + LABEL_DX;
+      const y = l.tip.y + labelOffsetY(l.lane);
+      // Name line plus room for one line of small text under it.
+      return { x0: x, x1: x + labelWidth(l.name, { remote: l.remote }), y0: y - 14, y1: y + 20 };
+    });
+  const remoteMarks = [...marks]
+    .map(([sha, names]) => ({ sha, names, node: nodes.get(sha) }))
+    .sort((p, q) => p.node.x - q.node.x || p.node.y - q.node.y)
+    .map((m) => {
+      const half = textWidth(m.names.join(', '), 11) / 2 + 4;
+      const boxAt = (dy) => ({ x0: m.node.x - half, x1: m.node.x + half, y0: m.node.y + dy - 11, y1: m.node.y + dy + 3 });
+      const labelY = MARK_ROWS.find((dy) => !taken.some((t) => overlaps(t, boxAt(dy)))) ?? MARK_ROWS[0];
+      taken.push(boxAt(labelY));
+      return { ...m, labelY };
+    });
 
   return {
     nodes,
@@ -143,6 +186,11 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch }
     maxY: Math.max(0, ...ys),
   };
 }
+
+/** Vertical offset of a branch label from its end-dot: above the line for the default branch, below otherwise. */
+export const labelOffsetY = (lane) => (lane === 0 ? -16 : 4);
+
+const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 const curve = (a, b) => {
   const mx = (b.x - a.x) / 2;
