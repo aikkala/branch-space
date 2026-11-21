@@ -306,9 +306,75 @@ export async function openProject(repoArg, opts = {}) {
     broadcast({ type: 'graph' });
     return job;
   };
+  const currentDefault = async () => repo.defaultBranch(await repo.branches());
   const autopilotTick = () =>
-    closed ? null : tasks.tick({ startJob: startTaskJob, taken: takenNames, canStart: refuseWhileUpdating, log })
+    closed ? null : tasks.tick({ startJob: startTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, log })
       .catch((err) => log.error(`branch-space: autopilot: ${err.message}`));
+
+  // Gathering: a finished autopilot task's work is merged into the gathering branch (see server/tasks.js). If it
+  // clashes with what is there already, Claude brings the gathering branch into the task's branch once and sorts
+  // the clash out there; then it is merged again. One merge at a time, so finished tasks don't trip over each other.
+  let gatherChain = Promise.resolve();
+  const gatherTask = (task) => {
+    gatherChain = gatherChain.then(() => gatherOne(task)).catch((err) => log.error(`branch-space: gathering: ${err.message}`));
+    return gatherChain;
+  };
+  async function gatherOne(task) {
+    if (closed || task.status !== 'done' || !task.gatherInto || task.gathered === 'merged' || task.gathered === 'clash') return;
+    const into = task.gatherInto;
+    if (jobs.isRunning(task.branch) || jobs.isRunning(into)) return; // tried again when that job ends
+    if (!(await repo.branchExists(into))) {
+      tasks.setGathered(task.id, 'clash', { note: `Not added to ${into}: that branch isn't there any more` });
+      return;
+    }
+    if (!(await repo.branchExists(task.branch))) {
+      tasks.setGathered(task.id, 'clash', { note: `Not added to ${into}: its branch isn't there any more` });
+      return;
+    }
+    let result;
+    try {
+      result = await repo.merge(task.branch, into);
+    } catch (err) {
+      tasks.setGathered(task.id, 'clash', { note: `Couldn't add it to ${into}: ${err.message}` });
+      return;
+    }
+    if (result.status !== 'conflict') {
+      tasks.setGathered(task.id, 'merged', { note: null });
+      broadcast({ type: 'graph' });
+      return;
+    }
+    if (task.gatherTried) {
+      tasks.setGathered(task.id, 'clash', { note: `It still clashes with the other work on ${into}. Drag its branch onto ${into} to sort it out.` });
+      return;
+    }
+    try {
+      refuseWhileUpdating();
+    } catch {
+      return; // the app is about to restart; tried again afterwards
+    }
+    try {
+      await jobs.catchUp({ branch: task.branch, mergeSource: into, purpose: 'gather' });
+    } catch (err) {
+      tasks.setGathered(task.id, 'clash', { note: `It clashes with the other work on ${into}, and Claude couldn't start sorting it out: ${err.message}` });
+      return;
+    }
+    tasks.setGathered(task.id, 'catching-up', { note: null, tried: true });
+    broadcast({ type: 'graph' });
+  }
+  /** Gather every finished task that isn't in its gathering branch yet (after a restart, or after a clash was sorted). */
+  const gatherPending = () => Promise.all(tasks.toGather().map((t) => {
+    if (t.gathered === 'catching-up') {
+      if (jobs.isRunning(t.branch)) return null;
+      // Claude finished fitting it in: try the merge again, unless that session didn't finish.
+      const job = jobs.list()[t.branch];
+      if (job && job.status !== 'done') {
+        tasks.setGathered(t.id, 'clash', { note: `Claude couldn't fit it together with the other work on ${t.gatherInto}. Drag its branch onto ${t.gatherInto} to sort it out.` });
+        return null;
+      }
+      tasks.setGathered(t.id, null);
+    }
+    return gatherTask(t);
+  }));
 
   router.post('/tasks', wrap(async (req, res) => {
     const base = String(req.body.base ?? '');
@@ -360,8 +426,20 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/tasks/autopilot', wrap(async (req, res) => {
-    if (req.body.on) refuseWhileUpdating();
-    tasks.setAutopilot({ on: req.body.on, maxParallel: req.body.maxParallel });
+    const { on, maxParallel, gather, gatherFrom } = req.body;
+    if (on) refuseWhileUpdating();
+    if (gatherFrom && !(await repo.branchExists(String(gatherFrom)))) throw new Error(`There is no branch called '${gatherFrom}'`);
+    tasks.setAutopilot({ on, maxParallel, gather, gatherFrom });
+    // Switched on: make the gathering branch right away, so it shows up in the picture.
+    if (on) {
+      try {
+        await tasks.ensureGatherBranch({ defaultBranch: await currentDefault(), fresh: true });
+      } catch (err) {
+        tasks.setAutopilot({ on: false });
+        throw err;
+      }
+      broadcast({ type: 'graph' });
+    }
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
@@ -572,8 +650,11 @@ export async function openProject(repoArg, opts = {}) {
   jobs.on('job', (job) => {
     if (job.status !== 'running') {
       tasks.jobEnded(job);
-      autopilotTick();
-      onBusyChange();
+      // Gather finished work first, so autopilot's next tasks start with it.
+      gatherPending().finally(() => {
+        autopilotTick();
+        onBusyChange();
+      });
     }
     // Activity updates can be chatty; status changes always go out immediately.
     const now = Date.now();
@@ -600,8 +681,8 @@ export async function openProject(repoArg, opts = {}) {
     broadcast({ type: 'tasks', tasks: view });
   });
   // Autopilot carries on after a restart (also picks up again once an app update has finished).
-  timers.push(setTimeout(autopilotTick, 3000));
-  timers.push(setInterval(autopilotTick, 30000));
+  timers.push(setTimeout(() => gatherPending().finally(autopilotTick), 3000));
+  timers.push(setInterval(() => gatherPending().finally(autopilotTick), 30000));
 
   let lastChatPush = 0;
   chat.on('chat', (view) => {

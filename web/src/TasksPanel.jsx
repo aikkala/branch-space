@@ -6,7 +6,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onMove, onClearFinished }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onMove, onClearFinished, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
   const all = view?.tasks ?? [];
   const plan = view?.plan ?? {};
@@ -18,6 +18,10 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const thinking = plan.status === 'thinking';
   const byId = new Map(all.map((t) => [t.id, t]));
   const side = chatOpen ? ' beside-chat' : '';
+  const gather = autopilot.gather !== false;
+  const gatherFrom = autopilot.gatherFrom || defaultBranch;
+  // Branches a gathering branch can be made from (not autopilot's own gathering branches).
+  const gatherChoices = [...new Set([gatherFrom, ...branches.filter((b) => !b.startsWith('autopilot/'))].filter(Boolean))];
 
   if (!open) {
     const bits = [];
@@ -55,6 +59,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                 ? <> · builds on <i>{dep.title}</i></>
                 : <> · from {t.base}</>
               : t.branch && <> · {t.branch}</>}
+            {t.gatherInto && t.gathered === 'merged' && <> · <span className="task-gathered">added to {t.gatherInto}</span></>}
+            {t.gatherInto && t.gathered === 'catching-up' && <> · <span className="spinner" />Claude is fitting it in with the work on {t.gatherInto}</>}
+            {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}
           </span>
           {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
           {t.note && <span className="task-note">{t.note}</span>}
@@ -102,6 +109,34 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <option value={3}>three at a time</option>
           </select>
           . It stops when the list is done or Claude reaches its usage limit.
+        </p>
+      )}
+      {autopilot.on && gather && autopilot.gatherBranch && (
+        <p className="small muted autopilot-line">
+          Finished tasks are put together on{' '}
+          <button className="link" onClick={() => onShowBranch(autopilot.gatherBranch)} title="Show this branch">{autopilot.gatherBranch}</button>
+          {' '}(made from {autopilot.gatherBase}). When you are happy with it, create one PR from that branch.
+        </p>
+      )}
+      {!autopilot.on && (
+        <p className="small muted autopilot-line">
+          <label title="Autopilot makes one new branch and adds each finished task to it, instead of leaving many separate branches that may clash with each other">
+            <input type="checkbox" checked={gather} onChange={(e) => onAutopilot({ gather: e.target.checked })} />
+            {' '}Put the finished work together on one new branch
+          </label>
+          {gather && (
+            <>
+              {' '}made from{' '}
+              <select value={gatherFrom ?? ''} onChange={(e) => onAutopilot({ gatherFrom: e.target.value === defaultBranch ? null : e.target.value })}>
+                {gatherChoices.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+              {autopilot.gatherBranch && autopilot.gatherBase === gatherFrom && branches.includes(autopilot.gatherBranch) && (
+                <> (carries on with{' '}
+                  <button className="link" onClick={() => onShowBranch(autopilot.gatherBranch)} title="Show this branch">{autopilot.gatherBranch}</button>
+                  {' '}unless all of its work is in {gatherFrom} already)</>
+              )}
+            </>
+          )}
         </p>
       )}
       {!autopilot.on && autopilot.note && <p className="small warning">{autopilot.note}</p>}

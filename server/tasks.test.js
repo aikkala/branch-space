@@ -290,3 +290,90 @@ printf '%s\\n' '${JSON.stringify({ type: 'result', result: reply })}'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('autopilot gathers on one new branch made from main: tasks start there and remember where their work goes', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeRepo(dir);
+    await git(['branch', 'dev'], { cwd: repoDir });
+    const repo = new Repo(repoDir);
+    const list = new Tasks(repo, path.join(dir, 'data'));
+    assert.equal(list.autopilot.gather, true, 'gathering is on unless switched off');
+    const a = list.add({ prompt: 'Add login', base: 'main' });
+    const b = list.add({ prompt: 'Add logout', base: 'main' });
+    b.dependsOn = a.id;
+    const c = list.add({ prompt: 'Polish dev', base: 'dev' });
+    const started = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      taken: async () => ['main', 'dev', ...started.map((j) => j.branch)],
+      defaultBranch: async () => 'main',
+      log: quiet,
+    };
+    list.setAutopilot({ on: true, maxParallel: 3 });
+    await list.tick(opts);
+    const g = list.autopilot.gatherBranch;
+    assert.match(g, /^autopilot\/\d{4}-\d{2}-\d{2}$/);
+    assert.equal(list.autopilot.gatherBase, 'main');
+    assert.equal(await repo.resolve(g), await repo.resolve('main'), 'made from main');
+    assert.deepEqual(started.map((j) => [j.prompt, j.base]), [['Add login', g], ['Polish dev', 'dev']]);
+    assert.equal(a.gatherInto, g);
+    assert.equal(c.gatherInto, null, 'a task from another branch stays on its own');
+
+    // B builds on A: it waits while A's work is being fitted in, then starts from the gathering branch.
+    list.jobEnded({ branch: a.branch, status: 'done' });
+    list.setGathered(a.id, 'catching-up', { tried: true });
+    await list.tick(opts);
+    assert.equal(started.length, 2);
+    list.setGathered(a.id, 'merged');
+    await list.tick(opts);
+    assert.deepEqual([started[2].prompt, started[2].base], ['Add logout', g]);
+    assert.equal(b.gatherInto, g);
+
+    list.jobEnded({ branch: b.branch, status: 'done' });
+    list.setGathered(b.id, 'merged');
+    list.jobEnded({ branch: c.branch, status: 'done' });
+    await list.tick(opts);
+    assert.equal(list.autopilot.on, false);
+    assert.match(list.autopilot.note, new RegExp(`All tasks are done. The finished work is together on ${g}`));
+
+    // Switched on again while the gathering branch still has work that isn't in main: it carries on with it.
+    await git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'gathered'], { cwd: repoDir });
+    await git(['branch', '-f', g, 'HEAD'], { cwd: repoDir });
+    await git(['reset', '-q', '--hard', 'HEAD~1'], { cwd: repoDir });
+    list.setAutopilot({ on: true });
+    assert.equal(await list.ensureGatherBranch({ defaultBranch: 'main', fresh: true }), g);
+    // Once its work is in main (e.g. its PR was accepted), switching on starts a new one.
+    await git(['merge', '-q', '--ff-only', g], { cwd: repoDir });
+    const next = await list.ensureGatherBranch({ defaultBranch: 'main', fresh: true });
+    assert.notEqual(next, g);
+    assert.match(next, /^autopilot\/.*-2$/);
+
+    // Another starting branch, or gathering switched off.
+    list.setAutopilot({ gatherFrom: 'dev' });
+    const onDev = await list.ensureGatherBranch({ defaultBranch: 'main' });
+    assert.equal(list.autopilot.gatherBase, 'dev');
+    assert.equal(await repo.resolve(onDev), await repo.resolve('dev'));
+    list.setAutopilot({ gather: false });
+    assert.equal(await list.ensureGatherBranch({ defaultBranch: 'main' }), null);
+    assert.equal(list.gathering(), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a PR from the gathering branch closes the issues of every task added to it', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Fix A', base: 'main', issue: { number: 7 } });
+    const b = list.add({ prompt: 'Fix B', base: 'main', issue: { number: 3 } });
+    const c = list.add({ prompt: 'Fix C', base: 'main', issue: { number: 9 } });
+    Object.assign(a, { status: 'done', branch: 'feature/a', startedFrom: 'autopilot/x', gatherInto: 'autopilot/x', gathered: 'merged' });
+    Object.assign(b, { status: 'done', branch: 'feature/b', startedFrom: 'autopilot/x', gatherInto: 'autopilot/x', gathered: 'merged' });
+    Object.assign(c, { status: 'done', branch: 'feature/c', startedFrom: 'autopilot/x', gatherInto: 'autopilot/x', gathered: 'clash' });
+    assert.deepEqual(list.issuesFor('autopilot/x'), [3, 7], 'not the one that could not be added');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

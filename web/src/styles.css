@@ -424,6 +424,10 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task-status .spinner { margin-top: 0; width: 8px; height: 8px; }
 .task-status.done { color: var(--c-clean); }
 .task-status.failed { color: var(--c-conflict); }
+.task-gathered { color: var(--c-clean); }
+.task-meta .spinner { margin: 0 5px 0 0; width: 8px; height: 8px; display: inline-block; }
+.autopilot-line label { cursor: pointer; }
+.autopilot-line label input { margin: 0; vertical-align: -1px; accent-color: var(--c-autopilot); }
 .task-why { font-size: 12px; color: var(--c-plan); }
 .task-note { font-size: 12px; color: var(--c-conflict); }
 .task-move { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding-right: 4px; }
