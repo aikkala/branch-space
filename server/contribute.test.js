@@ -314,6 +314,19 @@ test('routes: once accepted, a new customisation can start (the old copy is remo
   assert.equal(fresh.body.created, true);
 });
 
+test('routes: starting a new customisation stops showing an answered suggestion, but not a waiting one', async (t) => {
+  const { tmp, gh, suggestions, stateDir, appDir } = await setup();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const call = await serve(t, { customise: { appDir, stateDir }, suggestions });
+  await call('/suggestion/send', { title: 'Show a clock', body: 'Text', confirmed: true });
+  await call('/customise', { fresh: true });
+  assert.equal(suggestions.current().state, 'waiting'); // still followed
+  gh.prState = 'CLOSED';
+  await call('/suggestion/check', {});
+  await call('/customise', { fresh: true });
+  assert.equal(suggestions.current(), null);
+});
+
 test('routes: an accepted customisation with unsent changes is kept on disk', async (t) => {
   const { tmp, gh, suggestions, custom, stateDir, appDir } = await setup();
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

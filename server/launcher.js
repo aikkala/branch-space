@@ -81,6 +81,8 @@ export function launcherRouter({
       version: customise.version,
       fallbackBranch: customise.fallbackBranch,
     });
+    // A new customisation starts: an answered suggestion from an earlier one has nothing more to say.
+    if (created && suggestions?.current() && suggestions.current().state !== 'waiting') suggestions.forget();
     res.json({ opened: await openFolder(customisation.path), created, path: customisation.path });
   }));
 

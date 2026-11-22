@@ -108,7 +108,7 @@ export function CustomiseCard({ customisation }) {
           {suggestionLabel(customisation.suggestion)}:{' '}
           <a href={customisation.suggestion.url} target="_blank" rel="noreferrer">{customisation.suggestion.title}</a>
           {suggestionWaiting(customisation) && '. Starting another customisation now isn\'t recommended.'}
-          {customisation.suggestion.state === 'accepted' && '. You can start a new customisation (open your customised copy to finish this one).'}
+          {customisation.suggestion.state === 'accepted' && customisation.inProgress && '. You can start a new customisation: open your customised copy to finish this one.'}
         </p>
       )}
       {error && <p className="problem">{error}</p>}
