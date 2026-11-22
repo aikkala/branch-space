@@ -606,7 +606,7 @@ export async function openProject(repoArg, opts = {}) {
 
   // Build one task now (whatever its place in the queue).
   router.post('/tasks/start', wrap(async (req, res) => {
-    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, continueJob: continueTaskJob, taken: await takenNames() });
+    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, continueJob: continueTaskJob, taken: await takenNames(), defaultBranch: currentDefault });
     res.json({ task, tasks: tasks.view() });
   }));
 
