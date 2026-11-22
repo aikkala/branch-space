@@ -1019,6 +1019,10 @@ export default function App() {
             clickTask(task);
           }}
           onReview={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+          onAccept={async (pr) => {
+            await api(`/api/prs/${pr.number}/accept`, {});
+            githubOverview.refresh();
+          }}
         />
       )}
 

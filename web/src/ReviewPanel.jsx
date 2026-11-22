@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { CodeMap, useCodeMap } from './CodeMap.jsx';
-import { PR_STAGES } from './GithubPanel.jsx';
+import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
 
 /**
  * Reviewing a PR here: Claude's review of how it fits into the project (architecture), the code map of what it
- * touches, what reviewers said, and a box to post a comment, approve it or ask for changes on GitHub.
+ * touches, what reviewers said, and a box to post a comment, approve it, ask for changes or accept it on GitHub.
  * Nothing is posted without pressing a button and confirming.
  */
 
@@ -20,7 +20,9 @@ const ACTIONS = {
   comment: { button: 'Post comment', confirm: 'Post this comment on GitHub? Everyone who can see the PR will see it.', done: 'Comment posted.' },
   approve: { button: 'Approve', confirm: 'Approve this PR on GitHub? Everyone will see that you approved it.', done: 'You approved the PR.' },
   changes: { button: 'Ask for changes', confirm: 'Ask for changes on GitHub? The PR is marked as needing changes until you approve it later.', done: 'You asked for changes.' },
+  accept: { button: 'Accept', done: 'The PR was accepted.' },
 };
+
 
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
@@ -134,8 +136,8 @@ function Conversation({ pr, items }) {
   );
 }
 
-/** Write a comment and post it, approve, or ask for changes, each after an "are you sure?". */
-function Reply({ draft, setDraft, ownPr, open, onPost, textRef }) {
+/** Write a comment and post it, approve, ask for changes, or accept the PR, each after an "are you sure?". */
+function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
   const [confirm, setConfirm] = useState(null); // the action waiting for "yes"
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(null);
@@ -147,7 +149,7 @@ function Reply({ draft, setDraft, ownPr, open, onPost, textRef }) {
     try {
       await onPost(action, draft);
       setDone(ACTIONS[action].done);
-      setDraft('');
+      if (action !== 'accept') setDraft(''); // accepting doesn't post the text, so keep it
       setConfirm(null);
     } catch (err) {
       setError(err.message);
@@ -169,9 +171,12 @@ function Reply({ draft, setDraft, ownPr, open, onPost, textRef }) {
                 placeholder={open ? 'Write a comment for the PR… (everyone who can see the PR on GitHub can read it)' : 'This PR is closed; you can still comment on it.'} />
       {confirm ? (
         <div className="rv-confirm">
-          <span>{ACTIONS[confirm].confirm}</span>
-          <button className={confirm === 'changes' ? 'danger' : 'primary'} onClick={post} disabled={posting}>
-            {posting ? 'Posting…' : `Yes, ${ACTIONS[confirm].button.toLowerCase()}`}
+          <span>
+            {confirm === 'accept' ? acceptConfirmText(base) : ACTIONS[confirm].confirm}
+            {confirm === 'accept' && draft.trim() && ' The text in the box is not posted; post it as a comment first if you want it seen.'}
+          </span>
+          <button className={confirm === 'changes' ? 'danger' : confirm === 'accept' ? 'warning' : 'primary'} onClick={post} disabled={posting}>
+            {posting ? (confirm === 'accept' ? 'Accepting…' : 'Posting…') : confirm === 'accept' ? 'Yes, accept it' : `Yes, ${ACTIONS[confirm].button.toLowerCase()}`}
           </button>
           <button onClick={() => setConfirm(null)} disabled={posting}>Cancel</button>
         </div>
@@ -180,6 +185,12 @@ function Reply({ draft, setDraft, ownPr, open, onPost, textRef }) {
           <button className="primary" onClick={() => ask('comment')}>{ACTIONS.comment.button}</button>
           {open && <button onClick={() => ask('approve')} disabled={ownPr} title={ownTitle ?? 'Say on GitHub that you are happy for it to go in (the text above is added, if any)'}>✓ Approve</button>}
           {open && <button onClick={() => ask('changes')} disabled={ownPr} title={ownTitle ?? 'Say on GitHub that it needs changes before it goes in (uses the text above)'}>Ask for changes</button>}
+          {open && (
+            <button className="warning" onClick={() => ask('accept')}
+                    title={`Put this PR's changes into ${base ? `“${base}”` : 'the branch it was made for'} on GitHub now. Asks first; it can't easily be undone.`}>
+              Accept
+            </button>
+          )}
           {done && <span className="rv-done small">{done}</span>}
         </div>
       )}
@@ -230,7 +241,9 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   const start = () => api(`/api/prs/${number}/review`, {}).then((r) => setData((d) => (d ? { ...d, claude: r.claude } : d))).catch((err) => setError(err.message));
   const stop = () => api(`/api/prs/${number}/review/stop`, {}).catch(() => {});
   const postReview = async (action, body) => {
-    const r = await api(`/api/prs/${number}/post`, { action, body });
+    const r = action === 'accept'
+      ? await api(`/api/prs/${number}/accept`, {})
+      : await api(`/api/prs/${number}/post`, { action, body });
     if (r.pr) setData((d) => ({ ...d, pr: r.pr, conversation: r.conversation, viewer: r.viewer ?? d?.viewer }));
     onPosted?.();
   };
@@ -284,7 +297,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
         </div>
 
         <Reply draft={draft} setDraft={setDraft} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
-               onPost={postReview} textRef={textRef} />
+               base={pr.base} onPost={postReview} textRef={textRef} />
       </div>
     </div>
   );

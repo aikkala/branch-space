@@ -75,7 +75,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   on a function or **Comment** on a file puts it in the box; **Use Claude's draft comment** fills in a comment Claude
   wrote for the PR's author. Then **Post comment**, **✓ Approve** or **Ask for changes**. Each asks “are you
   sure?” first, because everyone who can see the PR sees it. (GitHub doesn't let you approve your own PR, so those
-  buttons are off for yours.) Accepting a PR still happens on GitHub. Needs the GitHub CLI (`gh`), signed in.
+  buttons are off for yours.) Needs the GitHub CLI (`gh`), signed in.
+- **Accept a PR**: the yellow **Accept** button, in the review window and next to **Review** in *Waiting on GitHub*,
+  puts the PR's changes into the branch it was made for, on GitHub, after an “are you sure?”. It uses a merge commit,
+  or squashes/rebases if the project on GitHub only allows that, and keeps the PR's branch. If GitHub says no (it
+  clashes, it's a draft, the project's rules need an approval or passing checks first), the reason is shown.
 - **Projects on GitHub merge there.** When the project's `origin` is on GitHub, the side panel puts **Create a PR…**
   first, and dropping a branch onto the default branch asks before merging here: *Create a PR instead?* (or, if the
   branch already has a PR, points to it). Merging the same branch both here and on GitHub leaves the default branch

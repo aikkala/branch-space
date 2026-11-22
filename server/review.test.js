@@ -84,6 +84,34 @@ test('posts comments and reviews with gh, and explains why GitHub said no', asyn
   assert.match(reviewError('Can not request changes on your own pull request', 'changes'), /ask for changes on your own PR/);
 });
 
+test('accepts a PR with gh, trying another way of merging if the project only allows that', async () => {
+  const calls = [];
+  let answers = [];
+  const overview = new GithubOverview(
+    { path: '/tmp/p', run: async () => ({ code: 0, stdout: 'git@github.com:o/r.git\n' }) },
+    { run: async (_cmd, args) => (calls.push(args), answers.shift() ?? { code: 0, stdout: '', stderr: '' }) },
+  );
+  assert.deepEqual(await overview.acceptPr(5), { action: 'accept', number: 5, how: 'merge' });
+  assert.deepEqual(calls, [['pr', 'merge', '5', '--repo', 'o/r', '--merge']]);
+
+  // Merge commits switched off on GitHub: squashes instead.
+  calls.length = 0;
+  answers = [{ code: 1, stdout: '', stderr: 'GraphQL: Merge commits are not allowed on this repository. (mergePullRequest)' }];
+  assert.equal((await overview.acceptPr(5)).how, 'squash');
+  assert.deepEqual(calls.map((a) => a.at(-1)), ['--merge', '--squash']);
+
+  // Other refusals are explained, without trying again.
+  calls.length = 0;
+  answers = [{ code: 1, stdout: '', stderr: 'X Pull request o/r#5 is not mergeable: the merge commit cannot be cleanly created.' }];
+  await assert.rejects(overview.acceptPr(5), /clashes with the branch/);
+  assert.equal(calls.length, 1);
+  answers = [{ code: 1, stdout: '', stderr: 'GraphQL: Pull Request is still a draft (mergePullRequest)' }];
+  await assert.rejects(overview.acceptPr(5), /still marked as a draft/);
+  answers = [{ code: 1, stdout: '', stderr: 'X Pull request o/r#5 is not mergeable: the base branch policy prohibits the merge.' }];
+  await assert.rejects(overview.acceptPr(5), /rules on GitHub/);
+  await assert.rejects(overview.acceptPr('x'), /not a PR number/);
+});
+
 test('reads one PR for reviewing, with its line comments and who is signed in', async () => {
   const overview = new GithubOverview(
     { path: '/tmp/p', run: async () => ({ code: 0, stdout: 'https://github.com/o/r\n' }) },
