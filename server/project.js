@@ -521,6 +521,47 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ target, sha: before });
   }));
 
+  // ---- rolling a branch back to one of its earlier commits ----------------------------------------------------
+  const rollbackBusy = (branch) => {
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    if (chats.isThinking(branch)) throw new Error(`Claude is replying in the chat about '${branch}'. Wait for it to finish first.`);
+  };
+  const localBranch = async (branch) => {
+    if (!(await repo.branchExists(branch))) {
+      throw new Error(`'${branch}' isn't a branch here, so it can't be rolled back from here`);
+    }
+  };
+
+  // What rolling back would do, shown before asking "Roll back?".
+  router.get('/rollback-preview', wrap(async (req, res) => {
+    const branch = String(req.query.branch ?? '');
+    await localBranch(branch);
+    res.json(await repo.rollbackPreview(branch, String(req.query.sha ?? '')));
+  }));
+
+  // Roll back: `mode` 'move' takes the newer commits off; 'restore' adds a commit that puts the files back.
+  router.post('/rollback', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    await localBranch(branch);
+    rollbackBusy(branch);
+    const result = await repo.rollback(branch, String(req.body.sha ?? ''), {
+      mode: req.body.mode === 'restore' ? 'restore' : 'move',
+      expectHead: req.body.expectHead ? String(req.body.expectHead) : undefined,
+    });
+    broadcast({ type: 'graph' });
+    res.json({ branch, ...result });
+  }));
+
+  // Take a roll back back (the Undo button afterwards).
+  router.post('/rollback/undo', wrap(async (req, res) => {
+    const { branch, before, after } = req.body;
+    if (![branch, before, after].every((v) => typeof v === 'string' && v)) throw new Error('Nothing to undo');
+    rollbackBusy(branch);
+    await repo.putBack(branch, before, after, { what: 'roll back' });
+    broadcast({ type: 'graph' });
+    res.json({ branch, sha: before });
+  }));
+
   router.post('/merge', wrap(async (req, res) => {
     const { source, target, unfinishedOk } = req.body;
     if (!(await repo.branchExists(target))) {
