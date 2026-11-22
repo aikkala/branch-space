@@ -1,0 +1,260 @@
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+import { Modal } from './Dialogs.jsx';
+
+// Running Branch Space from the person's customised version ("Use my version"), and going back to the official
+// version (see server/myversion.js). `myVersion` comes from the server's state:
+// { running, canSwitch, isCustomisation, newer, accepted, clash, backScript }.
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** What to type in a terminal to go back when the app's own buttons don't work. */
+function TerminalWayBack({ myVersion }) {
+  return (
+    <p className="muted small">
+      If your version ever stops working so badly that this button doesn't work, you can go back from a terminal: run{' '}
+      <code>branch-space --official</code>
+      {myVersion?.backScript && (
+        <>
+          {' '}or, if even that doesn't work, <code>{myVersion.backScript}</code>
+        </>
+      )}
+      , then start Branch Space again.
+    </p>
+  );
+}
+
+/** Ask the server to switch, confirming first if it wants that. Resolves with its answer, or null if cancelled. */
+async function requestSwitch(url) {
+  let res = await api(url, {});
+  if (res.confirm) {
+    if (!window.confirm(res.confirm)) return null;
+    res = await api(url, { confirmed: true });
+  }
+  return res;
+}
+
+function UseMyVersionDialog({ myVersion, busyAll, onCancel, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const again = myVersion.running;
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await requestSwitch('/api/update/my-version');
+      if (res) onDone(res);
+      else setBusy(false);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={busy ? () => {} : onCancel}>
+      <h2>{again ? 'Use the latest of your version?' : 'Use your version of Branch Space?'}</h2>
+      <p>
+        {again
+          ? `Your customised copy has ${plural(myVersion.newer, 'new change', 'new changes')} since the app started using it. `
+          : 'From now on, Branch Space will run the version you made in this customised copy, instead of the official one. '}
+        It uses what is on the main line of this copy, so only changes you have merged there are included.
+      </p>
+      <p>
+        Branch Space will install it and restart, with the same projects open
+        {busyAll > 0 ? ` (it first waits for Claude to finish the ${plural(busyAll, 'job', 'jobs')} still running)` : ''}. If
+        your version can't be installed, the app stays as it is and tells you.
+      </p>
+      <p>
+        You can go back at any time with <b>Go back to the official version</b> at the top of the page. When the official
+        Branch Space gets newer, <b>Update app</b> brings in its changes and keeps yours.
+      </p>
+      <TerminalWayBack myVersion={myVersion} />
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button onClick={onCancel} disabled={busy}>Not now</button>
+        <button className="primary" onClick={go} disabled={busy}>
+          {busy ? 'Starting…' : again ? 'Use the latest' : 'Use my version'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function BackToOfficialDialog({ myVersion, busyAll = 0, onCancel, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await api('/api/update/official', {}));
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={busy ? () => {} : onCancel}>
+      <h2>Go back to the official version?</h2>
+      {myVersion.accepted ? (
+        <p>
+          Good news: your changes are now part of the official Branch Space, so you can go back to it without losing them.
+        </p>
+      ) : (
+        <p>
+          Branch Space will run the official version again. Your changes are kept in your customised copy, so you can use
+          your version again later.
+        </p>
+      )}
+      <p>
+        The app restarts with the same projects open
+        {busyAll > 0 ? ` (it first waits for Claude to finish the ${plural(busyAll, 'job', 'jobs')} still running)` : ''}.
+      </p>
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button onClick={onCancel} disabled={busy}>Not now</button>
+        <button className="primary" onClick={go} disabled={busy}>
+          {busy ? 'Switching…' : 'Go back to the official version'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function ClashDialog({ myVersion, onClose }) {
+  return (
+    <Modal onCancel={onClose}>
+      <h2>The official update clashes with your changes</h2>
+      <p>
+        The official Branch Space has a newer version, but it changes some of the same things as your customisation, so
+        the two can't be combined by themselves. The app keeps running your version as it is.
+      </p>
+      <p>To fix it:</p>
+      <ol className="customise-rules">
+        <li>Open your customised copy of Branch Space (in the project menu: <b>Continue customising Branch Space</b>).</li>
+        <li>
+          Ask Claude something like: <i>"Bring in the latest official Branch Space and sort out where it clashes with my
+          changes."</i>
+        </li>
+        <li>When that's merged into the main line there, press <b>Use my latest version</b>.</li>
+      </ol>
+      <p className="muted small">Or go back to the official version (your changes stay in your customised copy).</p>
+      {myVersion.customisationPath && <p className="muted small">Your customised copy: {myVersion.customisationPath}</p>}
+      <div className="actions">
+        <button className="primary" onClick={onClose}>OK</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** A small tag by the app's name while it runs a customised version (shown on every page). */
+export function MyVersionTag({ myVersion }) {
+  if (!myVersion?.running) return null;
+  return (
+    <span className="my-version-tag" title="Branch Space is running your customised version, not the official one.">
+      your version
+    </span>
+  );
+}
+
+/**
+ * The top bar's buttons: "Use my version" (in the customised project), "Go back to the official version", and what
+ * to do when an official update clashes. Hidden while the app waits to restart (the update button says so then).
+ */
+export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh }) {
+  const [dialog, setDialog] = useState(null); // 'use' | 'back' | 'clash'
+  if (!myVersion) return null;
+  const waiting = update?.pending || update?.restarting;
+  const done = (res, text) => {
+    setDialog(null);
+    if (!res.update?.restarting) toast(text, 'warn');
+    refresh();
+  };
+  const canUse = myVersion.isCustomisation && myVersion.canSwitch && myVersion.newer > 0;
+  return (
+    <>
+      {!waiting && myVersion.running && myVersion.clash && (
+        <button className="fit my-version-clash" onClick={() => setDialog('clash')} title="The newest official version can't be combined with your changes by itself. Click to see how to fix it.">
+          Official update clashes with your changes
+        </button>
+      )}
+      {!waiting && canUse && (
+        <button
+          className="fit my-version"
+          onClick={() => setDialog('use')}
+          title="Run Branch Space from the version in this customised copy (what is merged on its main line), with the same projects open."
+        >
+          {myVersion.running ? `Use my latest version (${plural(myVersion.newer, 'new change', 'new changes')})` : 'Use my version'}
+        </button>
+      )}
+      {!waiting && myVersion.running && (
+        <button
+          className={`fit ${myVersion.accepted ? 'my-version-accepted' : 'my-version-back'}`}
+          onClick={() => setDialog('back')}
+          title={myVersion.accepted
+            ? 'Your changes are now part of the official Branch Space. Click to switch back to the official version.'
+            : 'Branch Space is running your customised version. Click to go back to the official version.'}
+        >
+          {myVersion.accepted ? 'Your changes are in the official version · Switch to it' : 'Running your version · Go back to the official version'}
+        </button>
+      )}
+      {dialog === 'use' && (
+        <UseMyVersionDialog
+          myVersion={myVersion}
+          busyAll={busyAll}
+          onCancel={() => setDialog(null)}
+          onDone={(res) => done(res, `The app will switch to your version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
+        />
+      )}
+      {dialog === 'back' && (
+        <BackToOfficialDialog
+          myVersion={myVersion}
+          busyAll={busyAll}
+          onCancel={() => setDialog(null)}
+          onDone={(res) => done(res, `The app will go back to the official version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
+        />
+      )}
+      {dialog === 'clash' && <ClashDialog myVersion={myVersion} onClose={() => setDialog(null)} />}
+    </>
+  );
+}
+
+/** On the start screen: say that the app runs a customised version, with the way back. */
+export function MyVersionNotice() {
+  const [myVersion, setMyVersion] = useState(null);
+  const [asking, setAsking] = useState(false);
+  const [message, setMessage] = useState(null);
+  useEffect(() => {
+    api('/api/update/my-version')
+      .then((res) => setMyVersion(res.myVersion))
+      .catch(() => setMyVersion(null));
+  }, []);
+  if (!myVersion?.running) return null;
+  return (
+    <section className="card my-version-notice">
+      <h2>You are running your own version of Branch Space</h2>
+      <p className="muted">
+        {myVersion.accepted
+          ? 'Your changes are now part of the official Branch Space, so you can switch back to it without losing them.'
+          : 'Branch Space is running the version from your customised copy, not the official one.'}
+      </p>
+      {message && <p className="muted">{message}</p>}
+      <button className={myVersion.accepted ? 'primary' : ''} onClick={() => setAsking(true)}>
+        {myVersion.accepted ? 'Switch to the official version' : 'Go back to the official version'}
+      </button>
+      <TerminalWayBack myVersion={myVersion} />
+      {asking && (
+        <BackToOfficialDialog
+          myVersion={myVersion}
+          onCancel={() => setAsking(false)}
+          onDone={(res) => {
+            setAsking(false);
+            setMessage(res.update?.restarting
+              ? 'Going back to the official version: the app restarts in a moment.'
+              : 'The app will go back to the official version as soon as Claude has finished.');
+          }}
+        />
+      )}
+    </section>
+  );
+}

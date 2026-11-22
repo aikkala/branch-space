@@ -49,20 +49,20 @@ test('restarts straight away when idle, otherwise waits for jobs to finish', () 
   let restarts = 0;
   const u = new Updater({ isBusy: () => busy, restart: () => restarts++ });
 
-  assert.deepEqual(u.request(), { pending: true, restarting: false, target: null });
+  assert.deepEqual(u.request(), { pending: true, restarting: false, target: null, action: null });
   assert.equal(restarts, 0);
   assert.equal(u.check(), false);
 
   busy = false;
   assert.equal(u.check(), true);
   assert.equal(restarts, 1);
-  assert.deepEqual(u.status(), { pending: true, restarting: true, target: null });
+  assert.deepEqual(u.status(), { pending: true, restarting: true, target: null, action: null });
 
   // Only once, and it can't be cancelled any more.
   u.check();
   u.request();
   assert.equal(restarts, 1);
-  assert.deepEqual(u.cancel(), { pending: true, restarting: true, target: null });
+  assert.deepEqual(u.cancel(), { pending: true, restarting: true, target: null, action: null });
 });
 
 test('a cancelled update does not restart', () => {
@@ -85,9 +85,9 @@ test('switching branches restarts with the chosen branch; cancelling forgets it'
   const restarts = [];
   const u = new Updater({ isBusy: () => busy, restart: (target) => restarts.push(target) });
 
-  assert.deepEqual(u.request('feature/x'), { pending: true, restarting: false, target: 'feature/x' });
+  assert.deepEqual(u.request('feature/x'), { pending: true, restarting: false, target: 'feature/x', action: null });
   u.cancel();
-  assert.deepEqual(u.status(), { pending: false, restarting: false, target: null });
+  assert.deepEqual(u.status(), { pending: false, restarting: false, target: null, action: null });
 
   u.request('feature/y');
   busy = false;

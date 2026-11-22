@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, projectPage, projectIdFromPath } from './api.js';
+import { CustomiseDialog, customiseLabel, openCustomisation } from './Customise.jsx';
 
 // Several projects can be open at once, each on its own page (and so in its own browser tab if you like).
 
@@ -9,7 +10,34 @@ import { api, projectPage, projectIdFromPath } from './api.js';
  */
 export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
   const [open, setOpen] = useState(false);
+  const [customisation, setCustomisation] = useState(null);
+  const [askCustomise, setAskCustomise] = useState(false);
+  const [customiseError, setCustomiseError] = useState(null);
   const ref = useRef(null);
+
+  // Whether a customisation of Branch Space is in progress, for the menu's "Customise" item.
+  useEffect(() => {
+    if (!open) return;
+    setCustomiseError(null);
+    api('/api/launcher/customise')
+      .then((res) => setCustomisation(res.customisation))
+      .catch(() => setCustomisation(null));
+  }, [open]);
+
+  const customise = async () => {
+    setCustomiseError(null);
+    if (!customisation.inProgress) {
+      setOpen(false);
+      setAskCustomise(true);
+      return;
+    }
+    if (customisation.openId === current.id) return setOpen(false); // this page is the customisation
+    try {
+      await openCustomisation();
+    } catch (err) {
+      setCustomiseError(err.message);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -64,6 +92,20 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
             <a className="menu-action" href={projectPage(null)} target="_blank" rel="noreferrer" title="Opens the start screen in a new tab">
               Open another project…
             </a>
+            {customisation && (
+              <button
+                className="menu-action"
+                onClick={customise}
+                title={
+                  customisation.inProgress
+                    ? `Open your copy of Branch Space (${customisation.path}) to carry on changing it`
+                    : 'Change Branch Space itself, in a copy of its code kept just for this'
+                }
+              >
+                {customiseLabel(customisation)}
+              </button>
+            )}
+            {customiseError && <p className="problem small">{customiseError}</p>}
             <button
               className="menu-action"
               onClick={() => {
@@ -82,6 +124,7 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
           </div>
         </div>
       )}
+      {askCustomise && <CustomiseDialog onCancel={() => setAskCustomise(false)} onStarted={() => openCustomisation()} />}
     </span>
   );
 }

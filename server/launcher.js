@@ -12,6 +12,7 @@ import {
   recentProjects,
   repoNameFromUrl,
 } from './projects.js';
+import { currentCustomisation, startCustomisation } from './customise.js';
 
 /**
  * The start screen's routes (mounted at /api/launcher): choose a project (a folder on this computer, or a
@@ -19,8 +20,10 @@ import {
  *
  * `openFolder(path)` opens a project folder in the app and resolves with { id, name } (see server/index.js).
  * `openProjects()` lists the projects open right now.
+ * `customise` (optional): { appDir, version, fallbackBranch, stateDir } for "Customise Branch Space" (see customise.js):
+ * the folder the app runs from, the version it runs and the branch to use when that folder isn't on one.
  */
-export function launcherRouter({ openFolder, openProjects = () => [] }) {
+export function launcherRouter({ openFolder, openProjects = () => [], customise = null }) {
   const router = express.Router();
   let clone = null; // { url, dest, status: 'cloning'|'done'|'failed', progress, error, opened }
 
@@ -37,7 +40,30 @@ export function launcherRouter({ openFolder, openProjects = () => [] }) {
       checks,
       cloneParent: defaultCloneParent(),
       clone,
+      customisation: customiseInfo(),
     });
+  }));
+
+  // ---- Customise Branch Space ----
+  const customiseInfo = () => {
+    if (!customise) return null;
+    const current = currentCustomisation({ stateDir: customise.stateDir });
+    if (!current) return { inProgress: false };
+    const openId = openProjects().find((p) => p.path === current.path)?.id ?? null;
+    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId };
+  };
+
+  router.get('/customise', (_req, res) => res.json({ customisation: customiseInfo() }));
+
+  // Make the copy for customising (or find the one in progress) and open it as a project.
+  router.post('/customise', wrap(async (_req, res) => {
+    if (!customise) throw new Error("This copy of Branch Space can't make a copy of itself for customising.");
+    const { customisation, created } = await startCustomisation(customise.appDir, {
+      stateDir: customise.stateDir,
+      version: customise.version,
+      fallbackBranch: customise.fallbackBranch,
+    });
+    res.json({ opened: await openFolder(customisation.path), created, path: customisation.path });
   }));
 
   router.get('/browse', wrap(async (req, res) => {

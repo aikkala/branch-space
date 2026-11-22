@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { git } from './git.js';
+import { MY_BRANCH, officialBranch } from './myversion.js';
 
 /** Exit code that asks scripts/self-host.sh to update to the latest `main` and start again. */
 export const RESTART_EXIT_CODE = 75;
@@ -51,13 +52,16 @@ export async function startedVersion(appDir) {
  * The installed copy (started with the `branch-space` command): which branch it follows and from which remote.
  * Resolves to { branch, remote } or null when it isn't a git checkout on a branch with a remote.
  */
-export async function installedSource(appDir) {
+export async function installedSource(appDir, { stateDir = null } = {}) {
   const run = async (args) => (await git(args, { cwd: appDir, allowFail: true })).stdout.trim();
-  const branch = await run(['symbolic-ref', '-q', '--short', 'HEAD']);
+  let branch = await run(['symbolic-ref', '-q', '--short', 'HEAD']);
   if (!branch) return null;
+  // Running a customised version (see myversion.js): it follows the official branch it came from.
+  const customised = branch === MY_BRANCH;
+  if (customised) branch = officialBranch(appDir, stateDir ?? undefined);
   const remote = (await run(['config', '--get', `branch.${branch}.remote`])) || 'origin';
   if (!(await run(['remote', 'get-url', remote]))) return null;
-  return { branch, remote };
+  return customised ? { branch, remote, customised } : { branch, remote };
 }
 
 /** Ask the remote (GitHub) for its latest version of `branch`. Resolves true if that worked. */
@@ -73,22 +77,26 @@ export async function fetchUpdates(appDir, { branch, remote }) {
  * Tell bin/branch-space.js which projects to open again after the restart. `download: false` says the newest
  * version is installed already, so the command only restarts (nothing is downloaded or installed again).
  */
-export function writeReopenFile(file, targets, { download = true } = {}) {
-  fs.writeFileSync(file, JSON.stringify({ projects: targets, download }));
+export function writeReopenFile(file, targets, { download = true, action = null, customisation = null } = {}) {
+  fs.writeFileSync(file, JSON.stringify({ projects: targets, download, action, customisation }));
 }
 
 /**
- * What writeReopenFile wrote (and remove the file): { projects, download }. With no file: no projects, and download.
+ * What writeReopenFile wrote (and remove the file): { projects, download, action, customisation }. With no file: no
+ * projects, and download. `action` is 'mine' (switch to the customised version, found in `customisation`:
+ * { path, branch }) or 'official' (go back to the official version), or null for an ordinary update (see myversion.js).
  */
 export function readReopenFile(file) {
   try {
-    const { projects, download } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { projects, download, action, customisation } = JSON.parse(fs.readFileSync(file, 'utf8'));
     return {
       projects: Array.isArray(projects) ? projects.filter((p) => typeof p === 'string' && p) : [],
       download: download !== false,
+      action: action === 'mine' || action === 'official' ? action : null,
+      customisation: customisation && typeof customisation.path === 'string' ? customisation : null,
     };
   } catch {
-    return { projects: [], download: true };
+    return { projects: [], download: true, action: null, customisation: null };
   } finally {
     fs.rmSync(file, { force: true });
   }
@@ -114,8 +122,9 @@ export function writeBranchFile(file, branch) {
 
 /**
  * Restart the app once nothing is busy. `isBusy()` says whether any Claude work is running;
- * call `check()` whenever that may have changed. `restart(target)` is called at most once; `target` is the branch
- * to run from afterwards (null: the same branch, updated).
+ * call `check()` whenever that may have changed. `restart(target, action)` is called at most once; `target` is the
+ * branch to run from afterwards (null: the same branch, updated); `action` is 'mine' or 'official' to switch between
+ * the customised and the official version (see myversion.js), or null.
  */
 export class Updater extends EventEmitter {
   constructor({ isBusy, restart }) {
@@ -125,16 +134,18 @@ export class Updater extends EventEmitter {
     this.pending = false;
     this.restarting = false;
     this.target = null;
+    this.action = null;
   }
 
   status() {
-    return { pending: this.pending, restarting: this.restarting, target: this.target };
+    return { pending: this.pending, restarting: this.restarting, target: this.target, action: this.action };
   }
 
-  request(target = null) {
+  request(target = null, action = null) {
     if (!this.restarting) {
       this.pending = true;
       this.target = target;
+      this.action = action;
       this.emit('status', this.status());
       this.check();
     }
@@ -145,6 +156,7 @@ export class Updater extends EventEmitter {
     if (!this.restarting) {
       this.pending = false;
       this.target = null;
+      this.action = null;
       this.emit('status', this.status());
     }
     return this.status();
@@ -154,7 +166,7 @@ export class Updater extends EventEmitter {
     if (!this.pending || this.restarting || this.isBusy()) return false;
     this.restarting = true;
     this.emit('status', this.status());
-    this.restart(this.target);
+    this.restart(this.target, this.action);
     return true;
   }
 }

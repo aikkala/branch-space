@@ -112,17 +112,24 @@ test("doesn't update over changes of the person's own", async () => {
 test('remembers which projects to open again after the restart', () => {
   const file = path.join(os.tmpdir(), `branch-space-reopen-test-${process.pid}.json`);
   writeReopenFile(file, ['/home/me/project', 'https://github.com/owner/repo']);
-  assert.deepEqual(readReopenFile(file), { projects: ['/home/me/project', 'https://github.com/owner/repo'], download: true });
+  const none = { action: null, customisation: null };
+  assert.deepEqual(readReopenFile(file), { projects: ['/home/me/project', 'https://github.com/owner/repo'], download: true, ...none });
   assert.equal(fs.existsSync(file), false);
-  assert.deepEqual(readReopenFile(file), { projects: [], download: true });
+  assert.deepEqual(readReopenFile(file), { projects: [], download: true, ...none });
 
   // The newest version is installed already: only restart.
   writeReopenFile(file, ['/home/me/project'], { download: false });
-  assert.deepEqual(readReopenFile(file), { projects: ['/home/me/project'], download: false });
+  assert.deepEqual(readReopenFile(file), { projects: ['/home/me/project'], download: false, ...none });
+
+  // Switching to the customised version, and back.
+  writeReopenFile(file, ['/a'], { action: 'mine', customisation: { path: '/c', branch: 'main' } });
+  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, action: 'mine', customisation: { path: '/c', branch: 'main' } });
+  writeReopenFile(file, ['/a'], { action: 'official' });
+  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, action: 'official', customisation: null });
 
   // Written by an older server: just the projects.
   fs.writeFileSync(file, JSON.stringify({ projects: ['/a'] }));
-  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true });
+  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, ...none });
 });
 
 test('after `branch-space --update` in a terminal, the running app still offers a restart', async () => {

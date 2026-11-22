@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectFolder, rememberProject } from '../server/projects.js';
 import { isRemoteUrl } from '../server/remote.js';
+import { applyRestart, runsMyVersion, updateMyVersion, useOfficialVersion } from '../server/myversion.js';
 import { checkCopy, updateInstalledCopy } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
 
@@ -37,6 +38,7 @@ Options:
   --port <n>     Port to use (default 3001, or the next free one)
   --no-open      Don't open the browser
   --update       Get the latest version of Branch Space and install it
+  --official     Go back to the official version of Branch Space (after "Use my version")
   -h, --help     Show this help
   -v, --version  Show the version
 `;
@@ -60,6 +62,8 @@ for (let i = 0; i < argv.length; i++) {
     preferredPort = Number(a.slice(7));
   } else if (a === '--update') {
     selfUpdate();
+  } else if (a === '--official') {
+    backToOfficial();
   } else if (a === '--no-open') {
     openBrowser = false;
   } else if (a.startsWith('-')) {
@@ -86,7 +90,8 @@ function selfUpdate() {
     console.error(checked.error);
     process.exit(1);
   }
-  const { updated, note, broken } = updateInstalledCopy(appDir);
+  // Running a customised version: bring in the official changes, keeping the customisation.
+  const { updated, note, broken } = runsMyVersion(appDir) ? updateMyVersion(appDir) : updateInstalledCopy(appDir);
   if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
   else if (note) console.error(note);
   else if (!updated) console.log('Branch Space is already up to date.');
@@ -94,6 +99,23 @@ function selfUpdate() {
     console.log('Updated. If Branch Space is already running, it keeps using the old version until it restarts:');
     console.log('press "Restart to use the new version" at the top of its page (it waits for Claude to finish),');
     console.log('or close it (Ctrl-C where it runs) and start it again with branch-space.');
+  }
+  process.exit(broken || note ? 1 : 0);
+}
+
+/** `branch-space --official`: go back to the official version, for when a customised version broke the app. */
+function backToOfficial() {
+  if (!runsMyVersion(appDir)) {
+    useOfficialVersion(appDir); // tidies up what is left of an earlier switch, if anything
+    console.log('Branch Space is already running the official version.');
+    process.exit(0);
+  }
+  const { switched, note, broken } = useOfficialVersion(appDir);
+  if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
+  else if (note) console.error(note);
+  else if (switched) {
+    console.log('Branch Space is back on the official version. Your customised copy is kept as it was.');
+    console.log('If Branch Space is running, close it (Ctrl-C where it runs) and start it again with: branch-space');
   }
   process.exit(broken || note ? 1 : 0);
 }
@@ -181,7 +203,14 @@ let child = null;
 const reopenFile = path.join(os.tmpdir(), `branch-space-reopen-${process.pid}.json`);
 function runServer(target, port, { also = [], note = null } = {}) {
   return new Promise((resolve) => {
-    const env = { ...process.env, PORT: String(port), BRANCH_SPACE_SUPERVISED: '1', BRANCH_SPACE_REOPEN_FILE: reopenFile };
+    // BRANCH_SPACE_SWITCHES_VERSIONS: this command knows how to switch to the customised version and back (myversion.js).
+    const env = {
+      ...process.env,
+      PORT: String(port),
+      BRANCH_SPACE_SUPERVISED: '1',
+      BRANCH_SPACE_REOPEN_FILE: reopenFile,
+      BRANCH_SPACE_SWITCHES_VERSIONS: '1',
+    };
     if (also.length) env.BRANCH_SPACE_ALSO_OPEN = JSON.stringify(also);
     if (note) env.BRANCH_SPACE_UPDATE_NOTE = note;
     child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), ...(target ? [target] : [])], {
@@ -199,30 +228,72 @@ function runServer(target, port, { also = [], note = null } = {}) {
  * Run the server. When it exits asking for an update ("Update app" in the page, once Claude has finished), get the
  * latest version, install it (going back to the previous one if that fails) and start the server again with the
  * projects that were open. When the newest version is installed already ("Restart to use the new version"), only
- * start the server again.
+ * start the server again. When it asks to switch to the person's customised version ("Use my version") or back to the
+ * official one, do that instead (see server/myversion.js).
+ *
+ * If a customised version stops by itself right after it was switched to, go back to the official version.
  */
 async function serve(target, port) {
+  let started = Date.now();
   let code = await runServer(target, port);
-  while (code === RESTART_EXIT_CODE) {
-    const { projects: open, download } = readReopenFile(reopenFile);
-    // `download` is false when the newest version is installed already (with branch-space --update): just restart.
-    const { updated, note, broken } = download
-      ? updateInstalledCopy(appDir)
-      : { updated: true, note: null, broken: false };
+  let open = [];
+  let justSwitched = false;
+  for (;;) {
+    if (code !== RESTART_EXIT_CODE) {
+      const quickly = Date.now() - started < 60000;
+      if (!(justSwitched && code !== 0 && quickly && !stopping && runsMyVersion(appDir))) return code;
+      console.error('branch-space: your customised version stopped right after it started; going back to the official version…');
+      const back = useOfficialVersion(appDir);
+      if (!back.switched) {
+        console.error(`branch-space: ${back.note || 'could not go back to the official version.'} Run: branch-space --official`);
+        return code;
+      }
+      justSwitched = false;
+      started = Date.now();
+      code = await runServer(null, port, {
+        also: open.length ? open : target ? [target] : [],
+        note: 'Your customised version stopped right after it started, so Branch Space went back to the official version. Ask Claude to fix it in your customised copy, then try again.',
+      });
+      continue;
+    }
+    const reopen = readReopenFile(reopenFile);
+    open = reopen.projects;
+    const { download, action } = reopen;
+    let changed, note, broken;
+    if (action) {
+      ({ changed, note, broken } = applyRestart(appDir, { action, customisation: reopen.customisation }));
+    } else if (!download) {
+      // The newest version is installed already (with branch-space --update): just restart.
+      ({ changed, note, broken } = { changed: true, note: null, broken: false });
+    } else {
+      // Running a customised version: bring in the official changes, keeping the customisation.
+      const r = runsMyVersion(appDir) ? updateMyVersion(appDir) : updateInstalledCopy(appDir);
+      ({ note, broken } = r);
+      changed = r.updated;
+    }
     if (broken) {
       console.error(`branch-space: Branch Space could not be installed again. Run ${path.join(appDir, 'scripts', 'install.sh')} to see why.`);
+      if (action === 'mine') console.error('branch-space: to go back to the official version, run: branch-space --official');
       return 1;
     }
     if (note) console.error(`branch-space: ${note}`);
-    console.log(updated ? 'branch-space: starting the new version…' : 'branch-space: starting again…');
+    justSwitched = action === 'mine' && changed;
+    console.log(
+      justSwitched ? 'branch-space: starting your customised version…'
+      : action === 'official' && changed ? 'branch-space: starting the official version…'
+      : changed ? 'branch-space: starting the new version…'
+      : 'branch-space: starting again…',
+    );
+    started = Date.now();
     // The projects go in BRANCH_SPACE_ALSO_OPEN, so one that can't be opened any more doesn't stop the others.
     code = await runServer(null, port, { also: open.length ? open : target ? [target] : [], note });
   }
-  return code;
 }
 
+let stopping = false; // the person stopped Branch Space (Ctrl-C)
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
+    stopping = true;
     if (child) child.kill(sig);
     else process.exit(0);
   });

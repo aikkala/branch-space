@@ -12,6 +12,7 @@ import { ReviewPanel } from './ReviewPanel.jsx';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText } from './youAreHere.js';
+import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -393,7 +394,7 @@ export default function App() {
   const cancelUpdate = async () => {
     try {
       await api('/api/update/cancel', {});
-      toast(update?.target ? 'Switch cancelled' : 'Update cancelled');
+      toast(update?.target || update?.action ? 'Switch cancelled' : 'Update cancelled');
       refresh();
     } catch (err) {
       toast(err.message, 'error');
@@ -710,6 +711,7 @@ export default function App() {
       <header className="topbar">
         <div className="title">
           <span className="logo">⟿</span> Branch Space
+          <MyVersionTag myVersion={state.myVersion} />
           <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject} />
         </div>
         {state.repo.remote && (
@@ -751,16 +753,21 @@ export default function App() {
             {state.prs?.[update.branch]?.state === 'open' && state.prs[update.branch].runApp && ' until its PR is accepted'} · Back to {state.defaultBranch}
           </button>
         )}
+        <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
         {update?.restarting ? (
           <button className="fit update" disabled>
-            {update.target ? `Switching the app to ${update.target}…`
+            {update.action === 'mine' ? 'Switching to your version…'
+              : update.action === 'official' ? 'Going back to the official version…'
+              : update.target ? `Switching the app to ${update.target}…`
               : update.restartOnly ? 'Restarting with the new version…'
               : update.from === 'github' ? 'Installing the latest version and restarting…'
               : 'Restarting with the latest version…'}
           </button>
         ) : update?.pending ? (
           <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
-            {update.target ? `Switching to ${update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+            {update.action === 'mine' ? 'Switching to your version'
+              : update.action === 'official' ? 'Going back to the official version'
+              : update.target ? `Switching to ${update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
           </button>
         ) : update?.available && update.restartOnly ? (
           <button
@@ -771,11 +778,15 @@ export default function App() {
           >
             Restart to use the new version
           </button>
-        ) : update?.available ? (
+        ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
           <button
             className="fit update"
             onClick={startUpdate}
-            title={update.from === 'github'
+            title={update.customised
+              ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
+                'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
+              : update.from === 'github'
               ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
                 'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
                 'If the new version can\'t be installed, the app keeps the version it has.'

@@ -19,7 +19,9 @@ import {
 import { isRemoteUrl } from './remote.js';
 import { openProject, projectId, projectPath } from './project.js';
 import { launcherRouter } from './launcher.js';
-import { readRecent, rememberProject } from './projects.js';
+import { readRecent, rememberProject, STATE_DIR } from './projects.js';
+import { currentCustomisation } from './customise.js';
+import { BACK_SCRIPT, myVersionState } from './myversion.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -52,6 +54,11 @@ let home = null; // the project the server was started with
 //
 // BRANCH_SPACE_UPDATE_NOTE says why the last switch or update didn't happen, if it didn't. Updating restarts every
 // open project.
+//
+// The installed copy can also run from the person's customised version ("Use my version" in the customised project,
+// see customise.js and myversion.js), and go back to the official version. The `branch-space` command does the
+// switching while the server is stopped; it sets BRANCH_SPACE_SWITCHES_VERSIONS when it knows how. While a customised
+// version runs, "Update app" brings in the official version's changes on top of it.
 const updateBranch = process.env.BRANCH_SPACE_UPDATE_BRANCH || null;
 const branchFile = process.env.BRANCH_SPACE_BRANCH_FILE || null;
 const updateNote = process.env.BRANCH_SPACE_UPDATE_NOTE || null;
@@ -61,9 +68,13 @@ const installed = !updateBranch && process.env.BRANCH_SPACE_SUPERVISED === '1' &
   ? await installedSource(appDir).catch(() => null)
   : null;
 const followBranch = updateBranch ?? installed?.branch ?? null;
+// The `branch-space` command can switch the installed copy to the customised version and back.
+const switchesVersions = !!installed && process.env.BRANCH_SPACE_SWITCHES_VERSIONS === '1';
 // The version this server started with. Updates are compared with it, not with the copy on disk: after
 // `branch-space --update` in a terminal, the disk has the new version while the app still runs the old one.
 const runningVersion = followBranch ? await startedVersion(appDir).catch(() => null) : null;
+// The version this server runs, whether or not it can update itself ("Customise Branch Space" starts from it).
+const appVersion = runningVersion ?? (await startedVersion(appDir).catch(() => null));
 const checkUpdate = () =>
   checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null });
 // Whether the restart should download the latest version first (false: it is installed on disk already).
@@ -72,15 +83,22 @@ const busyCount = () => [...projects.values()].reduce((n, p) => n + p.busyCount(
 const updater = followBranch
   ? new Updater({
       isBusy: () => busyCount() > 0,
-      restart: (target) => {
+      restart: (target, action) => {
         if (target && branchFile) writeBranchFile(branchFile, target);
         if (installed) {
           // Open the same projects after the restart, the one the app was started with first.
           const order = [...projects.values()].sort((a, b) => (a === home ? -1 : b === home ? 1 : 0));
-          writeReopenFile(reopenFile, order.map((p) => targets.get(p.id) ?? p.path), { download: downloadOnRestart });
+          const custom = action === 'mine' ? currentCustomisation() : null;
+          writeReopenFile(reopenFile, order.map((p) => targets.get(p.id) ?? p.path), {
+            download: downloadOnRestart,
+            action,
+            customisation: custom && { path: custom.path, branch: custom.branch || 'main' },
+          });
         }
         console.log(
-          target ? `branch-space: restarting to run the app from ${target}`
+          action === 'mine' ? 'branch-space: restarting to run your customised version'
+          : action === 'official' ? 'branch-space: restarting to go back to the official version'
+          : target ? `branch-space: restarting to run the app from ${target}`
           : installed && !downloadOnRestart ? 'branch-space: restarting to use the new version'
           : 'branch-space: restarting to update the app',
         );
@@ -92,8 +110,11 @@ const updater = followBranch
 // The installed copy asks GitHub for a newer version now and then (and whenever someone presses "Update app").
 const FETCH_MINUTES = Number(process.env.BRANCH_SPACE_UPDATE_CHECK_MINUTES ?? 15);
 let lastFetch = Promise.resolve(false);
+// What myVersion() last worked out (see below); forgotten when something it depends on may have changed.
+let myVersionCache = { at: 0, value: null };
+const forgetMyVersion = () => (myVersionCache = { at: 0, value: null });
 function fetchLatest() {
-  if (installed) lastFetch = fetchUpdates(appDir, installed).catch(() => false);
+  if (installed) lastFetch = fetchUpdates(appDir, installed).catch(() => false).finally(forgetMyVersion);
   return lastFetch;
 }
 if (installed && FETCH_MINUTES > 0) {
@@ -111,12 +132,50 @@ if (installed) {
     }
   }, 20000).unref();
 }
+/**
+ * How the app stands with the person's customised version (see myversion.js), for the page showing `project`:
+ * { running, canUse, isCustomisation, newer, accepted, clash, backScript }, or null when it doesn't apply.
+ * Worked out with git commands that wait for each other, so it is kept for a few seconds.
+ */
+function myVersion(project) {
+  if (!installed) return null;
+  if (Date.now() - myVersionCache.at > 5000) {
+    let value = null;
+    try {
+      const custom = currentCustomisation();
+      const state = myVersionState(appDir, { customPath: custom?.path ?? null, customBranch: custom?.branch || 'main' });
+      value = state && { ...state, customisationPath: custom?.path ?? null };
+    } catch {
+      value = null;
+    }
+    myVersionCache = { at: Date.now(), value };
+  }
+  const v = myVersionCache.value;
+  if (!v || (!v.running && !v.customisationPath)) return null;
+  return {
+    running: v.running,
+    canSwitch: switchesVersions,
+    isCustomisation: !!project && !!v.customisationPath && project.path === v.customisationPath,
+    customisationPath: v.customisationPath,
+    newer: v.newer,
+    accepted: v.accepted,
+    clash: v.clash,
+    backScript: path.join(STATE_DIR, BACK_SCRIPT),
+  };
+}
+
+const CLASH_TEXT =
+  'The latest official Branch Space changes some of the same things as your customisation, so the two can\'t be combined ' +
+  'by themselves. Open your customised copy and ask Claude to bring in the latest official Branch Space and sort out where ' +
+  'it clashes with your changes; then press "Use my latest version" there.';
+
 async function updateState(project) {
   if (!updater) return null;
   const check = await checkUpdate().catch(() => null);
   return check && {
     branch: followBranch,
     from: installed ? 'github' : 'local',
+    customised: !!installed?.customised,
     canSwitch: !!branchFile && project === home,
     note: updateNote,
     busy: busyCount(),
@@ -206,7 +265,7 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         cloneDir,
         refuseWhileUpdating,
         onBusyChange: () => updater?.check(),
-        appState: async () => ({ update: await updateState(project), projects: summaries() }),
+        appState: async () => ({ update: await updateState(project), myVersion: myVersion(project), projects: summaries() }),
         onPrCreated: (info) => runAppFromPr(project, info),
       });
       projects.set(project.id, project);
@@ -313,6 +372,8 @@ app.use('/api/launcher', launcherRouter({
     return { id: project.id, name: project.name };
   },
   openProjects: summaries,
+  // "Customise Branch Space" copies the code of the version running now (never changing the folder it runs from).
+  customise: { appDir, version: appVersion, fallbackBranch: updateBranch ?? 'main' },
 }));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
@@ -323,6 +384,8 @@ app.post('/api/update', wrap(async (_req, res) => {
   await fetchLatest();
   const check = await checkUpdate();
   if (!check?.available) throw new Error('The app is already up to date');
+  forgetMyVersion();
+  if (myVersion(null)?.clash) throw new Error(CLASH_TEXT);
   downloadOnRestart = !check.restartOnly;
   res.json({ update: { ...(await updateState(null)), ...updater.request() } });
 }));
@@ -337,6 +400,51 @@ app.post('/api/update/check', wrap(async (_req, res) => {
   }
   updater.emit('status', updater.status()); // other open pages show the button too
   res.json({ update, reached });
+}));
+
+// "Use my version" (from the customised project): run the app from the customisation's main line, with the same
+// projects open. The `branch-space` command does it once Claude has finished (see bin/branch-space.js).
+app.post('/api/update/my-version', wrap(async (req, res) => {
+  if (!updater || !installed) {
+    throw new Error('This copy of the app can only run your version when it was started with the branch-space command.');
+  }
+  if (!switchesVersions) {
+    throw new Error('Close Branch Space (Ctrl-C where it runs) and start it again with the branch-space command first: the one running now was started before it could do this.');
+  }
+  const custom = currentCustomisation();
+  if (!custom) throw new Error("There is no customised copy of Branch Space yet: press \"Customise Branch Space…\" to make one.");
+  forgetMyVersion();
+  const state = myVersion(null);
+  if (state && !state.newer) {
+    throw new Error(state.running ? 'The app is already running the latest of your version.' : "Your copy doesn't have any changes yet: ask Claude to make some first, and put them on the main line.");
+  }
+  // A copy made before this existed has no button to come back: say so (the terminal still works).
+  const branch = custom.branch || 'main';
+  if (!req.body.confirmed && !(await canSwitchFrom(custom.path, branch, 'BRANCH_SPACE_SWITCHES_VERSIONS'))) {
+    return res.json({
+      confirm:
+        'Your copy was made from an older Branch Space, which has no button to go back to the official version. ' +
+        `To go back later, you would run ${path.join(STATE_DIR, BACK_SCRIPT)} in a terminal. Use your version anyway?`,
+    });
+  }
+  downloadOnRestart = true;
+  res.json({ update: { ...(await updateState(null)), ...updater.request(null, 'mine') }, myVersion: myVersion(null) });
+}));
+
+// "Go back to the official version": restart on the official version (once Claude has finished).
+app.post('/api/update/official', wrap(async (_req, res) => {
+  if (!updater || !installed) throw new Error('This copy of the app cannot switch versions.');
+  if (!installed.customised) throw new Error('The app is already running the official version.');
+  if (!switchesVersions) {
+    throw new Error(`Close Branch Space (Ctrl-C where it runs) and run "branch-space --official" in a terminal instead.`);
+  }
+  downloadOnRestart = true;
+  res.json({ update: { ...(await updateState(null)), ...updater.request(null, 'official') } });
+}));
+
+// For the start screen: whether the app runs a customised version.
+app.get('/api/update/my-version', wrap(async (_req, res) => {
+  res.json({ myVersion: myVersion(null), update: await updateState(null) });
 }));
 
 app.post('/api/update/cancel', wrap(async (_req, res) => {

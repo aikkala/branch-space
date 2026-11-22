@@ -18,6 +18,10 @@
   --c-unfinished: #f87171;
   --c-warning: #fbbf24;
   --c-run-from: #c4b5fd;
+  --c-my-version: #f0abfc;
+  --c-my-version-bg: rgba(240, 171, 252, 0.14);
+  --c-my-version-accepted: #4ade80;
+  --c-my-version-clash: #f87171;
   --c-send-main: #67e8f9;
   --c-clear-merged: #a3a8b8;
   --c-pr-open: #c4b5fd;
@@ -682,3 +686,21 @@ button.link.cm-comment { font-size: 12px; }
 .rollback .wide { margin-top: 6px; }
 .rollback-commits { margin: 6px 0 12px; }
 .rollback-modes { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+
+/* "Customise Branch Space" (start screen and project menu) */
+.customise-row { margin-top: 18px; }
+.customise-card .primary { margin-top: 4px; }
+.customise-rules { margin: 12px 0 0; padding-left: 20px; font-size: 14px; color: var(--muted); }
+.customise-rules li { margin-top: 6px; }
+
+/* Running the person's customised version ("Use my version") */
+.my-version-tag {
+  margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--c-my-version); background: var(--c-my-version-bg); border: 1px solid var(--c-my-version);
+}
+button.my-version { border-color: var(--c-my-version); color: var(--c-my-version); }
+button.my-version-back { border-color: var(--c-my-version); color: var(--c-my-version); background: var(--c-my-version-bg); }
+button.my-version-accepted { border-color: var(--c-my-version-accepted); color: var(--c-my-version-accepted); }
+button.my-version-clash { border-color: var(--c-my-version-clash); color: var(--c-my-version-clash); }
+.my-version-notice { border-color: var(--c-my-version); }
+.my-version-notice code, .modal code { font-size: 12px; }
