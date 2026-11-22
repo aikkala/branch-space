@@ -235,19 +235,30 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
   );
 }
 
-export function ConflictDialog({ source, target, files, unfinished = null, onCancel, onResolve }) {
+/**
+ * Merging `source` into `target` is refused because they conflict. `unresolved`: they don't clash with each other,
+ * but `source` still has conflicts from earlier that were never fully sorted out (for example Claude stopped half
+ * way), and merging it would carry them into `target`.
+ */
+export function ConflictDialog({ source, target, files, unresolved = false, unfinished = null, onCancel, onResolve }) {
   return (
     <Modal onCancel={onCancel}>
-      <h2>These branches conflict</h2>
-      <p>
-        <b>{source}</b> and <b>{target}</b> both changed the same parts of {files.length === 1 ? 'this file' : 'these files'}:
-      </p>
+      <h2>{unresolved ? "This branch can't be merged yet" : 'These branches conflict'}</h2>
+      {unresolved ? (
+        <p>
+          <b>{source}</b> still has conflicts from earlier that were never fully sorted out, in {files.length === 1 ? 'this file' : 'these files'}:
+        </p>
+      ) : (
+        <p>
+          <b>{source}</b> and <b>{target}</b> both changed the same parts of {files.length === 1 ? 'this file' : 'these files'}:
+        </p>
+      )}
       <ul className="files">
         {files.map((f) => <li key={f}>{f}</li>)}
       </ul>
       <p className="muted">
-        Claude can do the merge on a new branch made from <b>{target}</b> and resolve the conflicts there.
-        When it is done, drag that branch onto <b>{target}</b>.
+        Merging is blocked until that is fixed. Claude can do the merge on a new branch made from <b>{target}</b> and
+        resolve the conflicts there. When it is done, drag that branch onto <b>{target}</b>.
       </p>
       {unfinished && <p className="unfinished-warning"><b>{source}</b> is marked unfinished. {unfinished.long}</p>}
       <div className="actions">

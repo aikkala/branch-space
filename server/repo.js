@@ -179,9 +179,36 @@ export class Repo {
       else if (code === 1) result = { status: 'conflict', files: [...new Set(lines.slice(1))] };
       else throw new Error(`merge-tree failed for ${target} <- ${source}`);
     }
+    // A branch where an earlier clash was never fully sorted out (for example Claude stopped half way and its
+    // half-done work was saved) still has the clash marks in its files. It merges "cleanly", but would bring
+    // those marks into the target: treat it as a conflict too.
+    if (result.status === 'clean') {
+      const leftover = await this.leftoverConflicts(targetSha, sourceSha);
+      if (leftover.length) result = { status: 'conflict', unresolved: true, files: leftover };
+    }
     this.mergeCache.set(key, result);
     if (this.mergeCache.size > 5000) this.mergeCache.delete(this.mergeCache.keys().next().value);
     return result;
+  }
+
+  /**
+   * Files that `sourceSha` changes (since it split from `targetSha`) which still hold unresolved conflict markers
+   * (lines starting with <<<<<<<, ======= and >>>>>>>), and which `targetSha` doesn't already have marked that way.
+   */
+  async leftoverConflicts(targetSha, sourceSha) {
+    const marked = async (sha) => {
+      const { stdout } = await this.run(
+        ['grep', '-l', '-z', '-I', '--all-match', '-e', '^<<<<<<< ', '-e', '^=======$', '-e', '^>>>>>>> ', sha],
+        { allowFail: true },
+      );
+      return stdout.split('\0').filter(Boolean).map((p) => p.slice(sha.length + 1));
+    };
+    const inSource = await marked(sourceSha);
+    if (inSource.length === 0) return [];
+    const { stdout: diff } = await this.run(['diff', '--name-only', '-z', `${targetSha}...${sourceSha}`], { allowFail: true });
+    const changed = new Set(diff.split('\0').filter(Boolean));
+    const inTarget = new Set(await marked(targetSha));
+    return inSource.filter((f) => changed.has(f) && !inTarget.has(f));
   }
 
   async resolve(ref) {
