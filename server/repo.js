@@ -332,20 +332,132 @@ export class Repo {
    * happened to it since (it is still at `after`) and the merge hasn't been sent to `remote` yet.
    */
   async undoMerge(target, before, after, { remote = 'origin' } = {}) {
-    if (!(await this.branchExists(target))) throw new Error(`There is no branch called '${target}'`);
-    const now = await this.resolve(`refs/heads/${target}`);
-    if (now !== after) throw new Error(`'${target}' has changed since the merge, so it can't be undone automatically`);
-    const { code: sent, stdout: theirs } = await this.run(['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${target}^{commit}`], { allowFail: true });
-    if (sent === 0 && (await this.isAncestor(after, theirs.trim()))) {
-      throw new Error(`The merge into '${target}' has already been sent to ${remote}, so it can't be undone here`);
+    return this.putBack(target, before, after, { remote, what: 'merge', into: 'into' });
+  }
+
+  /**
+   * Put `branch` back at `before` after the app moved it to `after` (a merge or a roll back), as long as nothing else
+   * has happened to it since and the change hasn't been sent to `remote` yet.
+   */
+  async putBack(branch, before, after, { remote = 'origin', what = 'change', into = 'on' } = {}) {
+    if (!(await this.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    const now = await this.resolve(`refs/heads/${branch}`);
+    if (now !== after) throw new Error(`'${branch}' has changed since the ${what}, so it can't be undone automatically`);
+    // Going forward again (undoing a roll back that took commits off) can't clash with anything sent.
+    const forward = await this.isAncestor(after, before);
+    const theirs = !forward && (await this.remoteTip(branch, remote));
+    if (theirs && (await this.isAncestor(after, theirs))) {
+      throw new Error(`The ${what} ${into} '${branch}' has already been sent to ${remote}, so it can't be undone here`);
     }
-    const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
-    if (checkedOut) {
-      // --keep never throws away changes in that folder; it refuses instead.
-      await git(['reset', '--keep', '--quiet', before], { cwd: checkedOut.path });
+    await this.moveBranch(branch, before, after);
+  }
+
+  /** Where `branch` is on `remote` as last downloaded, or null. */
+  async remoteTip(branch, remote = 'origin') {
+    const { code, stdout } = await this.run(['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${branch}^{commit}`], { allowFail: true });
+    return code === 0 ? stdout.trim() : null;
+  }
+
+  /**
+   * Point `branch` at `to` (it must still be at `from`). If it is checked out somewhere, the files there follow; changes
+   * nobody has saved yet are kept, and if they are in files that would change, nothing happens and an error says so.
+   */
+  async moveBranch(branch, to, from) {
+    const checkedOut = (await this.worktrees()).find((w) => w.branch === branch);
+    if (!checkedOut) {
+      await this.run(['update-ref', `refs/heads/${branch}`, to, from]);
+      return;
+    }
+    // --keep never throws away changes in that folder; it refuses instead.
+    const r = await git(['reset', '--keep', '--quiet', to], { cwd: checkedOut.path, allowFail: true });
+    if (r.code !== 0) {
+      throw new Error(`'${branch}' is open in the folder ${checkedOut.path} with unsaved changes in files this would change. Save (commit) or discard them there first.`);
+    }
+  }
+
+  /**
+   * What rolling `branch` back to the earlier commit `sha` would do, to show before asking "Roll back?":
+   * - `commits`: the newer commits that would come off (newest first, at most 50) and `count`: how many in total;
+   * - `changed`: the files that would go back to how they were;
+   * - `shared`: how many of those commits are already on `remote` (then they can't simply be taken off, see rollback());
+   * - `folder`: where the branch is checked out, if anywhere (its files there would change too).
+   */
+  async rollbackPreview(branch, sha, { remote = 'origin' } = {}) {
+    const { head, target } = await this.rollbackPoints(branch, sha);
+    const [{ stdout: log }, { stdout: count }, { stdout: names }, { stdout: subject }] = await Promise.all([
+      this.run(['log', '-n50', `--format=%H${SEP}%an${SEP}%ar${SEP}%s`, `${target}..${head}`]),
+      this.run(['rev-list', '--count', `${target}..${head}`]),
+      this.run(['diff', '--name-only', target, head]),
+      this.run(['show', '-s', '--format=%s', target]),
+    ]);
+    const total = Number(count.trim()) || 0;
+    let shared = 0;
+    const theirs = await this.remoteTip(branch, remote);
+    if (theirs && theirs !== target && !(await this.isAncestor(theirs, target))) {
+      const { stdout: notThere } = await this.run(['rev-list', '--count', head, `^${target}`, `^${theirs}`]);
+      shared = total - (Number(notThere.trim()) || 0);
+    }
+    const folder = (await this.worktrees()).find((w) => w.branch === branch)?.path ?? null;
+    return {
+      branch,
+      sha: target,
+      subject: subject.trim(),
+      head,
+      count: total,
+      commits: log.split('\n').filter(Boolean).map((l) => {
+        const [sha, author, when, subject] = l.split(SEP);
+        return { sha, author, when, subject };
+      }),
+      changed: names.split('\n').filter(Boolean),
+      shared,
+      remote,
+      folder,
+    };
+  }
+
+  /**
+   * Roll `branch` back to the earlier commit `sha` (one of its own older commits). Two ways:
+   * - 'move': take the newer commits off the branch (they stay in other branches that have them). Refused when some of
+   *   them have been sent to `remote` already: the next download would bring them right back.
+   * - 'restore': keep the history and add one new commit on top that puts every file back as it was at `sha`. Safe even
+   *   when the commits were sent already; the new commit can be sent as usual.
+   * `expectHead` (optional): refuse if the branch has moved since the question was asked.
+   * Returns { mode, before, after }, so it can be undone with putBack().
+   */
+  async rollback(branch, sha, { mode = 'move', expectHead, remote = 'origin' } = {}) {
+    if (mode !== 'move' && mode !== 'restore') throw new Error(`Unknown way to roll back: ${mode}`);
+    const preview = await this.rollbackPreview(branch, sha, { remote });
+    const { head, sha: target } = preview;
+    if (expectHead && expectHead !== head) throw new Error(`'${branch}' has changed in the meantime. Look at it again before rolling back.`);
+    let after = target;
+    if (mode === 'move') {
+      if (preview.shared > 0) {
+        throw new Error(`${preview.shared === 1 ? 'One of the newer commits has' : `${preview.shared} of the newer commits have`} already been sent to ${remote}, so they can't simply be taken off '${branch}'. Add a commit that puts the files back instead.`);
+      }
     } else {
-      await this.run(['update-ref', `refs/heads/${target}`, before, after]);
+      const { stdout: tree } = await this.run(['rev-parse', `${target}^{tree}`]);
+      const message = `Roll back to ${target.slice(0, 7)} (${preview.subject})\n\n` +
+        `Puts the files back as they were at ${target}, undoing ${preview.count === 1 ? 'the 1 commit' : `the ${preview.count} commits`} after it.`;
+      const { stdout: commit } = await this.run(['commit-tree', tree.trim(), '-p', head, '-m', message]);
+      after = commit.trim();
     }
+    await this.moveBranch(branch, after, head);
+    return { mode, before: head, after };
+  }
+
+  /** The current tip of `branch` and the full id of `sha`, checking that `sha` is an earlier commit on it. */
+  async rollbackPoints(branch, sha) {
+    if (!(await this.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    const head = await this.resolve(`refs/heads/${branch}`);
+    let target;
+    try {
+      target = await this.resolve(sha);
+    } catch {
+      throw new Error(`There is no commit ${String(sha).slice(0, 12)} here`);
+    }
+    if (target === head) throw new Error(`'${branch}' is at that commit already`);
+    if (!(await this.isAncestor(target, head))) throw new Error(`That commit isn't an earlier point of '${branch}', so it can't be rolled back to it`);
+    return { head, target };
   }
 
   /** Commits on `branch` that are not on `base`, plus a diffstat, for the side panel. */

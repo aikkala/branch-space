@@ -182,3 +182,132 @@ test('previews a merge, and can take a fresh merge back out', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('rolls a branch back to an earlier commit, and can undo it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await commit(dir, 'b.txt', '1');
+    await commit(dir, 'c.txt', '1');
+    await git(['checkout', '-q', '--detach'], { cwd: dir }); // not checked out anywhere
+    await git(['branch', 'side', 'main~2'], { cwd: dir });
+    const repo = new Repo(dir);
+    const head = await repo.resolve('main');
+    const back = await repo.resolve('main~2');
+
+    const preview = await repo.rollbackPreview('main', back.slice(0, 7));
+    assert.equal(preview.sha, back);
+    assert.equal(preview.head, head);
+    assert.equal(preview.count, 2);
+    assert.deepEqual(preview.commits.map((c) => c.subject), ['edit c.txt', 'edit b.txt']);
+    assert.deepEqual(preview.changed.sort(), ['b.txt', 'c.txt']);
+    assert.equal(preview.shared, 0);
+    assert.equal(preview.folder, null);
+
+    // Points that aren't earlier commits of the branch are refused.
+    await assert.rejects(repo.rollbackPreview('main', head), /at that commit already/);
+    await git(['checkout', '-q', 'side'], { cwd: dir });
+    await commit(dir, 'd.txt', '1');
+    await git(['checkout', '-q', '--detach'], { cwd: dir });
+    await assert.rejects(repo.rollback('main', await repo.resolve('side')), /isn't an earlier point/);
+    await assert.rejects(repo.rollback('main', back, { expectHead: back }), /changed in the meantime/);
+    await assert.rejects(repo.rollback('nope', back), /no branch called/);
+
+    const res = await repo.rollback('main', back, { expectHead: head });
+    assert.deepEqual(res, { mode: 'move', before: head, after: back });
+    assert.equal(await repo.resolve('main'), back);
+
+    await repo.putBack('main', res.before, res.after, { what: 'roll back' });
+    assert.equal(await repo.resolve('main'), head);
+    await assert.rejects(repo.putBack('main', res.before, res.after, { what: 'roll back' }), /changed since the roll back/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('commits already sent elsewhere are undone with a new commit instead of taken off', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  const env = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com' };
+  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await commit(dir, 'a.txt', '2');
+    await commit(dir, 'b.txt', '1');
+    await git(['checkout', '-q', '--detach'], { cwd: dir });
+    const repo = new Repo(dir);
+    const head = await repo.resolve('main');
+    const back = await repo.resolve('main~2');
+    // The shared copy has the first of the two newer commits.
+    await git(['update-ref', 'refs/remotes/origin/main', 'main~1'], { cwd: dir });
+
+    const preview = await repo.rollbackPreview('main', back);
+    assert.equal(preview.count, 2);
+    assert.equal(preview.shared, 1);
+    await assert.rejects(repo.rollback('main', back, { mode: 'move' }), /already been sent to origin/);
+    assert.equal(await repo.resolve('main'), head);
+
+    const res = await repo.rollback('main', back, { mode: 'restore' });
+    assert.equal(res.mode, 'restore');
+    assert.equal(res.before, head);
+    assert.equal(await repo.resolve('main'), res.after);
+    // A new commit on top of the old tip, with the files exactly as they were back then.
+    assert.equal((await repo.run(['rev-parse', `${res.after}^`])).stdout.trim(), head);
+    assert.equal((await repo.run(['rev-parse', `${res.after}^{tree}`])).stdout.trim(), (await repo.run(['rev-parse', `${back}^{tree}`])).stdout.trim());
+    assert.match((await repo.run(['show', '-s', '--format=%B', res.after])).stdout, /Roll back to .*edit a\.txt/);
+
+    // Not sent yet: can be undone. Once sent, it can't.
+    await git(['update-ref', 'refs/remotes/origin/main', res.after], { cwd: dir });
+    await assert.rejects(repo.putBack('main', res.before, res.after, { what: 'roll back' }), /already been sent/);
+    await git(['update-ref', 'refs/remotes/origin/main', head], { cwd: dir });
+    await repo.putBack('main', res.before, res.after, { what: 'roll back' });
+    assert.equal(await repo.resolve('main'), head);
+
+    // Shared copy at the roll back point itself: nothing newer was sent, so taking them off is fine (and undoable).
+    await git(['update-ref', 'refs/remotes/origin/main', back], { cwd: dir });
+    assert.equal((await repo.rollbackPreview('main', back)).shared, 0);
+    const moved = await repo.rollback('main', back);
+    await repo.putBack('main', moved.before, moved.after, { what: 'roll back' });
+    assert.equal(await repo.resolve('main'), head);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rolling back a checked-out branch updates its files and never loses unsaved changes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await commit(dir, 'a.txt', '2');
+    await commit(dir, 'notes.txt', 'kept');
+    const repo = new Repo(dir);
+    const head = await repo.resolve('main');
+    const back = await repo.resolve('main~2');
+    assert.equal(fs.realpathSync((await repo.rollbackPreview('main', back)).folder), fs.realpathSync(dir));
+
+    // An unsaved change in a file the roll back would change: refused, nothing touched.
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'mine');
+    await assert.rejects(repo.rollback('main', back), /unsaved changes/);
+    assert.equal(await repo.resolve('main'), head);
+    assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'mine');
+    await git(['checkout', '--', 'a.txt'], { cwd: dir });
+
+    // An unsaved file elsewhere is kept; the branch's files go back.
+    fs.writeFileSync(path.join(dir, 'scratch.txt'), 'draft');
+    const res = await repo.rollback('main', back);
+    assert.equal(await repo.resolve('main'), back);
+    assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), '1');
+    assert.equal(fs.existsSync(path.join(dir, 'notes.txt')), false);
+    assert.equal(fs.readFileSync(path.join(dir, 'scratch.txt'), 'utf8'), 'draft');
+
+    await repo.putBack('main', res.before, res.after, { what: 'roll back' });
+    assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), '2');
+    assert.equal(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'kept');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
