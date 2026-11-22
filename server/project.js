@@ -554,6 +554,11 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
+  router.post('/tasks/plan/dismiss', wrap(async (_req, res) => {
+    tasks.dismissPlan();
+    res.json({ tasks: tasks.view() });
+  }));
+
   router.post('/tasks/clear-finished', wrap(async (_req, res) => {
     tasks.clearFinished();
     res.json({ tasks: tasks.view() });

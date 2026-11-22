@@ -998,6 +998,7 @@ export default function App() {
         onResume={() => taskApi('/api/tasks/autopilot/resume', {})}
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
+        onDismissPlan={() => taskApi('/api/tasks/plan/dismiss', {})}
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
