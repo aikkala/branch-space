@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Jobs } from './jobs.js';
+import { Jobs, skipReason, skippable } from './jobs.js';
 import { PICK_UP } from './continue.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -26,7 +26,7 @@ async function makeRepo(dir) {
 /**
  * A stand-in for the claude CLI. Each run appends (cwd, args, stdin) to runs.log and leaves a file work-N.txt.
  * It reports the session id in the file `session` (default s1). If the file `limit` exists it stops at the usage
- * limit; asked to resume session "gone", it fails without doing anything (the conversation can't be found).
+ * limit; if the file `skip` exists it changes nothing and skips the task; asked to resume session "gone", it fails without doing anything (the conversation can't be found).
  */
 function fakeClaude(dir) {
   const fake = path.join(dir, 'fake-claude.sh');
@@ -39,6 +39,11 @@ echo $n > "${dir}/count"
 { echo "=== run $n"; echo "cwd: $(pwd)"; echo "args: $*"; echo "stdin: $input"; } >> "${dir}/runs.log"
 case "$*" in *"--resume gone"*) echo "No conversation found with session ID: gone" >&2; exit 1;; esac
 session=$(cat "${dir}/session" 2>/dev/null || echo s1)
+if [ -e "${dir}/skip" ]; then
+  echo '{"type":"system","subtype":"init","session_id":"'$session'"}'
+  printf '%s\\n' '{"type":"result","result":"I looked around: the project already has a dark mode.\\n\\n**SKIPPED:** There is already a dark mode in the settings."}'
+  exit 0
+fi
 echo work > "work-$n.txt"
 echo '{"type":"system","subtype":"init","session_id":"'$session'"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Working"}]}}'
@@ -181,4 +186,47 @@ test('an interrupted job\'s folder, with its uncommitted work, is used as it is'
   } finally {
     cleanup();
   }
+});
+
+test('Claude may skip a task: nothing is changed and its reason is kept', async () => {
+  const { dir, repo, jobs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'skip'), '');
+    const done = ended(jobs, 'feature/dark');
+    const started = await jobs.start({ branch: 'feature/dark', base: 'main', prompt: 'Add a dark mode' });
+    const job = await done;
+    assert.equal(job.status, 'skipped');
+    assert.equal(job.skipReason, 'There is already a dark mode in the settings.');
+    assert.equal(await repo.resolve('feature/dark'), started.baseSha, 'nothing was committed');
+    assert.equal(jobs.isUnfinished('feature/dark'), false);
+    assert.match(runs(dir)[0], /You may skip the task/, 'Claude is told it may skip');
+  } finally {
+    cleanup();
+  }
+});
+
+test('a conflict fix is not offered the choice to skip', async () => {
+  const { dir, repo, jobs, cleanup } = await setup();
+  try {
+    await repo.run(['branch', 'other', 'main']);
+    const done = ended(jobs, 'resolve/x');
+    await jobs.start({ branch: 'resolve/x', base: 'main', prompt: 'Fix it', kind: 'resolve', mergeSource: 'other' });
+    await done;
+    assert.doesNotMatch(runs(dir)[0], /You may skip the task/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('skipReason reads the SKIPPED line at the end of Claude\'s message', () => {
+  assert.equal(skipReason('All done'), null);
+  assert.equal(skipReason(null), null);
+  assert.equal(skipReason('Looked.\n\nSKIPPED: Too vague to build.'), 'Too vague to build.');
+  assert.equal(skipReason('Looked.\n**SKIPPED:** It exists\nalready in the menu.'), 'It exists already in the menu.');
+  assert.equal(skipReason('- SKIPPED: `x` can\'t be done'), '`x` can\'t be done');
+  assert.equal(skipReason('SKIPPED:'), 'Claude didn\'t say why.');
+  assert.equal(skipReason('Tests: 3 passed\nSkipped: 2'), null, 'an ordinary "Skipped:" count is not a skip');
+  assert.equal(skippable({ kind: 'task' }), true);
+  assert.equal(skippable({ kind: 'task', attempts: [{ n: 1 }] }), false);
+  assert.equal(skippable({ kind: 'resolve' }), false);
 });

@@ -6,7 +6,7 @@ function resetText(date) {
   return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
 
-const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish" };
+const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude' };
 
 /**
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
@@ -23,6 +23,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const continuing = all.filter((t) => t.status === 'building' && t.continuing);
   const failed = all.filter((t) => t.status === 'failed' || (t.status === 'building' && t.continuing));
   const finished = all.filter((t) => t.status === 'done');
+  // Claude looked and didn't build these (too vague, can't be done, or already there); each says why.
+  const skipped = all.filter((t) => t.status === 'skipped');
   const thinking = plan.status === 'thinking';
   const byId = new Map(all.map((t) => [t.id, t]));
   const side = chatOpen ? ' beside-chat' : '';
@@ -58,7 +60,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     const dep = t.dependsOn && byId.get(t.dependsOn);
     return (
       <li key={t.id} className={`task ${t.status}`}>
-        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.branch ? 'Show its branch' : undefined}>
+        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? 'Make it clearer and put it back, or remove it' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
@@ -74,7 +76,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                 : t.resumeFrom
                   ? <> · carries on from {t.resumeFrom}</>
                   : <> · from {t.base}</>
-              : t.branch && <> · {t.branch}</>}
+              : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
             {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
               <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
             )}
@@ -206,6 +208,12 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           <>
             <h3>Didn't finish</h3>
             <ul>{failed.map((t) => row(t))}</ul>
+          </>
+        )}
+        {skipped.length > 0 && (
+          <>
+            <h3>Skipped by Claude</h3>
+            <ul>{skipped.map((t) => row(t))}</ul>
           </>
         )}
         {finished.length > 0 && (

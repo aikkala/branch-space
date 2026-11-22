@@ -123,6 +123,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   work together on one new branch** to keep each task on its own branch instead. A task that didn't finish can be put back
   in the list to try again on a fresh branch. Autopilot carries on after the app restarts, and holds off while the
   app waits to update.
+  **Claude may skip a task** instead of building it, when the description is too vague to know what is wanted, it
+  can't be done as described (or at all), or the project already has it or something very close. It then changes
+  nothing: the task moves to **Skipped by Claude** with Claude's reason, and its empty branch is removed. Click it to
+  make the description clearer and **Put back in the list**, or remove it. A task planned to build on a skipped one
+  starts from its own branch instead, and autopilot carries on with the rest. (Work started with **New branch** can be
+  skipped too; its branch stays, and the side panel says why.) Conflict fixes and continued tasks are never skipped.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in

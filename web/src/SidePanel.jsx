@@ -134,6 +134,9 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
             <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
           )}
           <blockquote>{job.prompt}</blockquote>
+          {job.status === 'skipped' && (
+            <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
+          )}
           {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
             <p className="muted small">
               {job.resumed ? 'Claude picked up its earlier conversation, so it remembers what it was doing.' : 'Claude is picking up its earlier conversation…'}

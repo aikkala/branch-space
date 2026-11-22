@@ -1107,9 +1107,10 @@ export default function App() {
       )}
       {openTask && (() => {
         const task = state.tasks?.tasks.find((t) => t.id === openTask);
-        if (!task || (task.status !== 'waiting' && task.status !== 'failed')) return null;
+        if (!task || (task.status !== 'waiting' && task.status !== 'failed' && task.status !== 'skipped')) return null;
         return (
           <TaskDialog
+            key={task.id}
             task={task}
             dependsOn={task.dependsOn ? state.tasks.tasks.find((t) => t.id === task.dependsOn) : null}
             hasBranch={!!task.branch && state.branches.some((b) => b.name === task.branch)}
@@ -1119,8 +1120,8 @@ export default function App() {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
               setOpenTask(null);
             }}
-            onRetry={async () => {
-              await taskApi('/api/tasks/retry', { id: task.id }, { rethrow: true });
+            onRetry={async (prompt) => {
+              await taskApi('/api/tasks/retry', { id: task.id, prompt }, { rethrow: true });
               setOpenTask(null);
             }}
             onShowBranch={() => {
