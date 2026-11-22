@@ -8,19 +8,43 @@ export const RESTART_EXIT_CODE = 75;
 /**
  * Is there a newer version of the app's own code than the one running?
  * `appDir` is the checkout the server runs from; `branch` is the branch it should follow (usually main).
- * Resolves to { running, latest, behind, available } (shas shortened), or null when it can't tell.
  * `remote`: compare with that remote's copy of the branch instead (see fetchUpdates).
+ * `running`: the version the server started with (see startedVersion). Without it, the copy on disk is taken to be
+ * the one running. With it, a newer copy on disk (installed with `branch-space --update` while the app ran) counts
+ * as an update too: restarting is enough to use it.
+ *
+ * Resolves to { running, latest, behind, available, installed, restartOnly } (shas shortened), or null when it
+ * can't tell. `installed` is the version on disk; `restartOnly` says the version on disk is already the latest, so
+ * restarting needs nothing downloaded.
  */
-export async function checkForUpdate(appDir, branch, { remote = null } = {}) {
+export async function checkForUpdate(appDir, branch, { remote = null, running = null } = {}) {
   const run = async (args) => (await git(args, { cwd: appDir, allowFail: true })).stdout.trim();
-  const running = await run(['rev-parse', '--verify', '-q', 'HEAD']);
+  const onDisk = await run(['rev-parse', '--verify', '-q', 'HEAD']);
+  running = running || onDisk;
   // With `remote` (the installed copy): compare with that remote's copy of the branch, e.g. GitHub's main.
   const ref = remote ? `refs/remotes/${remote}/${branch}` : `refs/heads/${branch}`;
   const latest = await run(['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
   if (!running || !latest) return null;
+  const count = async (from, to) => Number(await run(['rev-list', '--count', `${from}..${to}`])) || 0;
   // "Newer" means main has commits the running version doesn't have.
-  const behind = Number(await run(['rev-list', '--count', `${running}..${latest}`])) || 0;
-  return { running: running.slice(0, 7), latest: latest.slice(0, 7), behind, available: behind > 0 };
+  const behind = await count(running, latest);
+  // A newer version already on disk than the one running (only for the installed copy, which isn't pinned).
+  const diskNewer = !!onDisk && onDisk !== running && (await count(running, onDisk)) > 0;
+  const restartOnly = diskNewer && (await count(onDisk, latest)) === 0;
+  return {
+    running: running.slice(0, 7),
+    latest: latest.slice(0, 7),
+    installed: onDisk ? onDisk.slice(0, 7) : null,
+    behind: Math.max(behind, diskNewer ? await count(running, onDisk) : 0),
+    available: behind > 0 || diskNewer,
+    restartOnly,
+  };
+}
+
+/** The version (full sha) the copy in `appDir` is at now, or null. Call it when the server starts. */
+export async function startedVersion(appDir) {
+  const r = await git(['rev-parse', '--verify', '-q', 'HEAD'], { cwd: appDir, allowFail: true });
+  return r.stdout.trim() || null;
 }
 
 /**
@@ -45,18 +69,26 @@ export async function fetchUpdates(appDir, { branch, remote }) {
   return r.code === 0;
 }
 
-/** Tell bin/branch-space.js which projects to open again after the restart. */
-export function writeReopenFile(file, targets) {
-  fs.writeFileSync(file, JSON.stringify({ projects: targets }));
+/**
+ * Tell bin/branch-space.js which projects to open again after the restart. `download: false` says the newest
+ * version is installed already, so the command only restarts (nothing is downloaded or installed again).
+ */
+export function writeReopenFile(file, targets, { download = true } = {}) {
+  fs.writeFileSync(file, JSON.stringify({ projects: targets, download }));
 }
 
-/** The projects written by writeReopenFile (and remove the file), or [] if there is none. */
+/**
+ * What writeReopenFile wrote (and remove the file): { projects, download }. With no file: no projects, and download.
+ */
 export function readReopenFile(file) {
   try {
-    const { projects } = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Array.isArray(projects) ? projects.filter((p) => typeof p === 'string' && p) : [];
+    const { projects, download } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return {
+      projects: Array.isArray(projects) ? projects.filter((p) => typeof p === 'string' && p) : [],
+      download: download !== false,
+    };
   } catch {
-    return [];
+    return { projects: [], download: true };
   } finally {
     fs.rmSync(file, { force: true });
   }
