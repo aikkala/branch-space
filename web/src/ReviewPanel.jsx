@@ -286,7 +286,8 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
                 <>
                   <p className="muted small">
                     The files this PR changes{codeMap.map.comparedTo && <> compared with <b>{codeMap.map.comparedTo}</b></>}, and the
-                    classes and functions in them. Press ✎ or “Comment” to start a comment about one.
+                    classes and functions in them. Click a function or “See changes” to see the lines that changed; press ✎ or
+                    “Comment” to start a comment about one.
                   </p>
                   <CodeMap map={codeMap.map} onComment={(ref) => addToDraft(`About ${ref}: `)} />
                 </>

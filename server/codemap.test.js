@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { findDefinitions, definitionAt, parseDiff, touchedSymbols, importsInLine, resolveImport, languageOf, fileRole, codeMap, codeMapText } from './codemap.js';
+import { findDefinitions, definitionAt, parseDiff, touchedSymbols, importsInLine, resolveImport, languageOf, fileRole, codeMap, codeMapText, parseHunks, fileDiff } from './codemap.js';
 import { codeMapLayout, NODE_W } from '../web/src/codemapLayout.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -206,4 +206,52 @@ test('the diagram copes with files that use each other in a circle, and draws on
   assert.equal(big.nodes.length, 10);
   assert.equal(big.hidden, 40);
   assert.ok(big.nodes.every((n) => Number(n.file.path.slice(1, -3)) >= 40));
+});
+
+test('reads the changed parts of a diff, with line numbers on each side', () => {
+  const text = [
+    'diff --git a/x.js b/x.js', 'index 1..2 100644', '--- a/x.js', '+++ b/x.js',
+    '@@ -2,3 +2,3 @@ function f() {', ' a', '-b', '+c', ' d', '\\ No newline at end of file',
+  ].join('\n');
+  const { binary, hunks } = parseHunks(text);
+  assert.equal(binary, false);
+  assert.equal(hunks.length, 1);
+  assert.equal(hunks[0].context, 'function f() {');
+  assert.deepEqual(hunks[0].lines.map((l) => [l.t, l.text, l.old, l.new]), [
+    ['same', 'a', 2, 2], ['del', 'b', 3, null], ['add', 'c', null, 3], ['same', 'd', 4, 4],
+  ]);
+  assert.equal(parseHunks('diff --git a/p.png b/p.png\nBinary files a/p.png and b/p.png differ\n').binary, true);
+});
+
+test('shows the changes to one file, or only those to one function', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-diff-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    const fns = (a, b) => [
+      'export function one() {', `  return ${a};`, '}', '', '// a', '// b', '// c', '// d', '// e', '// f', '// g', '// h', '',
+      'export function two() {', `  return ${b};`, '}', '',
+    ].join('\n');
+    await commit(dir, { 'src/m.js': fns(1, 2) }, 'start');
+    await git(['checkout', '-q', '-b', 'feature'], { cwd: dir });
+    await commit(dir, { 'src/m.js': fns(10, 20) }, 'change both');
+    const repo = new Repo(dir);
+    const map = await codeMap(repo, 'main', 'feature');
+    const whole = await fileDiff(repo, map.mergeBase, map.headSha, { path: 'src/m.js' });
+    assert.equal(whole.hunks.length, 2);
+    assert.equal(whole.symbol, null);
+
+    const two = await fileDiff(repo, map.mergeBase, map.headSha, { path: 'src/m.js', symbol: 'two', kind: 'function' });
+    assert.equal(two.symbol.found, true);
+    assert.deepEqual(two.symbol.newLines, [14, 16]);
+    assert.equal(two.hunks.length, 1);
+    const changed = two.hunks[0].lines.filter((l) => l.t !== 'same');
+    assert.deepEqual(changed.map((l) => [l.t, l.text.trim(), l.inside]), [['del', 'return 2;', true], ['add', 'return 20;', true]]);
+
+    // A name that isn't there: all the file's changes, saying so.
+    const missing = await fileDiff(repo, map.mergeBase, map.headSha, { path: 'src/m.js', symbol: 'three', kind: 'function' });
+    assert.equal(missing.symbol.found, false);
+    assert.equal(missing.hunks.length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

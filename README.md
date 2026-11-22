@@ -58,7 +58,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   is a box (green: new, yellow: changed, red: removed, cyan: moved), and an arrow from one file to another means it
   uses that file. A small number on a box says how many files that didn't change depend on it, so you can see
   how far a change reaches. Click a box to pick out what it is connected to. Underneath, each file lists the
-  classes and functions (the named parts of the code) that are new, changed or removed. It is worked out from the
+  classes and functions (the named parts of the code) that are new, changed or removed. Click a class or function
+  to open a window with just its changed lines (taken out in red, put in in green; **Whole file** shows all of the
+  file's changes), or **See changes** on a file for all of them. It is worked out from the
   changes themselves (no Claude needed, so it is quick); unusual code can be missed.
 - **Review a PR**: press **Review** on a PR in *Waiting on GitHub*, or in a branch's PR section in the side panel.
   The review window has three tabs:
@@ -350,7 +352,9 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   updater to switch back to it.
 - `server/codemap.js`: the code map of a change, from git alone: parses `git diff -U0` against the merge base,
   finds classes and functions in the old and new version of each file with per-language patterns (JS/TS, Python,
-  Go, Ruby, Java/Kotlin/C#, Rust, PHP, Swift), and finds who imports whom with one `git grep`.
+  Go, Ruby, Java/Kotlin/C#, Rust, PHP, Swift), and finds who imports whom with one `git grep`. `fileDiff()` (route
+  `GET /diff?from=&to=&path=[&symbol=&kind=]`) gives one file's changes for the diff window (`web/src/DiffDialog.jsx`),
+  optionally only the hunks touching one class or function.
 - `server/review.js`: downloads a PR's code from GitHub (`refs/pull/N/head`, into `refs/branch-space/pr/N`, which
   isn't drawn), and has Claude review it read-only in a temporary checkout; reviews are kept in
   `DATA_DIR/reviews.json`. Posting comments and reviews goes through `gh pr comment` / `gh pr review`

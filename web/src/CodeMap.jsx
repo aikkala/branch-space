@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
 import { codeMapLayout } from './codemapLayout.js';
+import { DiffDialog } from './DiffDialog.jsx';
 
 /**
  * The code map of a change: a diagram of the changed files (arrows show which file uses which), and under it each
@@ -91,7 +92,7 @@ function Diagram({ files, selected, onSelect }) {
 
 const clipText = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-function FileCard({ file, selected, onSelect, onComment }) {
+function FileCard({ file, selected, onSelect, onComment, onDiff }) {
   const label = ROLE_TEXT[file.role];
   return (
     <li className={`cm-file status-${file.status}${selected ? ' on' : ''}`} id={`cm-${file.path}`}>
@@ -100,6 +101,10 @@ function FileCard({ file, selected, onSelect, onComment }) {
         <code className="cm-path" title={file.path}>{basename(file.path)}</code>
         {label && <span className="muted small">{label}</span>}
         <span className="cm-counts"><span className="plus">+{file.added}</span> <span className="minus">−{file.removed}</span></span>
+        {onDiff && (
+          <button className="link cm-see" onClick={(ev) => { ev.stopPropagation(); onDiff(file, null); }}
+                  title="See the lines this change takes out and puts in">See changes</button>
+        )}
         {onComment && (
           <button className="link cm-comment" onClick={(ev) => { ev.stopPropagation(); onComment(`\`${file.path}\``); }}
                   title="Start a comment about this file">Comment</button>
@@ -111,7 +116,11 @@ function FileCard({ file, selected, onSelect, onComment }) {
           {file.symbols.map((s) => (
             <li key={`${s.kind}:${s.qualified}`} className={`cm-symbol status-${s.status}`} title={`${KIND_TEXT[s.kind]} · ${STATUS_TEXT[s.status].toLowerCase()} · +${s.added} −${s.removed}`}>
               <i>{KIND_ICON[s.kind]}</i>
-              <span>{symbolLabel(s)}</span>
+              {onDiff ? (
+                <button className="cm-symbol-name" onClick={() => onDiff(file, s)} title={`See the changes to ${symbolLabel(s)}`}>{symbolLabel(s)}</button>
+              ) : (
+                <span>{symbolLabel(s)}</span>
+              )}
               {onComment && (
                 <button className="link cm-comment" onClick={() => onComment(`\`${file.path}\` › \`${symbolLabel(s)}\``)} title="Start a comment about this">
                   ✎
@@ -148,6 +157,15 @@ function FileCard({ file, selected, onSelect, onComment }) {
  */
 export function CodeMap({ map, onComment }) {
   const [selected, setSelected] = useState(null);
+  const [diff, setDiff] = useState(null); // what the diff window shows
+  const closeDiff = useCallback(() => setDiff(null), []);
+  // The map says which two versions it compares; without them (an older server) there is no diff window.
+  const onDiff = map.mergeBase && map.headSha
+    ? (file, s) => setDiff({
+      from: map.mergeBase, to: map.headSha, path: file.path, oldPath: file.oldPath, status: file.status,
+      symbol: s ? { qualified: s.qualified, kind: s.kind, label: symbolLabel(s) } : null,
+    })
+    : null;
   const select = (p) => {
     setSelected(p);
     if (p) document.getElementById(`cm-${p}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -189,12 +207,13 @@ export function CodeMap({ map, onComment }) {
           <section key={folder || '.'}>
             <h4>{folder || 'Top folder'}</h4>
             <ul>
-              {files.map((f) => <FileCard key={f.path} file={f} selected={f.path === selected} onSelect={select} onComment={onComment} />)}
+              {files.map((f) => <FileCard key={f.path} file={f} selected={f.path === selected} onSelect={select} onComment={onComment} onDiff={onDiff} />)}
             </ul>
           </section>
         ))}
       </div>
       {map.skipped > 0 && <p className="muted small">{map.skipped} more changed file{map.skipped === 1 ? '' : 's'} not shown (only the biggest changes are looked at in detail).</p>}
+      {diff && <DiffDialog target={diff} onClose={closeDiff} onComment={onComment} />}
       <p className="muted small">
         Worked out from the changes themselves. Classes and functions are found with simple patterns, so unusual code can
         be missed.
@@ -218,7 +237,8 @@ export function CodeMapDialog({ branch, onClose, onReview }) {
         <h2>Code map · <span className="branch-name">{branch}</span></h2>
         <p className="muted small">
           What this branch's work touches{map?.comparedTo ? <> compared with <b>{map.comparedTo}</b></> : ''}: the files, and inside them
-          the classes and functions that are new, changed or removed. Click a file to see what it is connected to.
+          the classes and functions that are new, changed or removed. Click a file to see what it is connected to, or a
+          function (or “See changes”) to see the lines that changed.
           {onReview && <> {' '}<button className="link" onClick={onReview}>Review its PR</button></>}
         </p>
         <div className="cm-scroll">
