@@ -562,14 +562,14 @@ export default function App() {
   };
 
   // An open PR clashes with newer changes on GitHub: Claude fixes it on the PR's own branch.
-  // "Continue this task": Claude's job on `branch` stopped part-way; carry on with it on a new branch.
+  // "Continue this task": Claude's job on `branch` stopped part-way; it carries on on the same branch.
   const continueTask = async (branch) => {
     try {
       const { job } = await api('/api/branches/continue', { branch });
       toast(`Claude is continuing the task on ${job.branch}`, 'ok');
       refresh();
       setSelected(job.branch);
-      // The work goes on on a new branch that has everything the old attempt had: offer to tidy the old one away.
+      // (Older versions went on on a new branch: then offer to tidy the old one away.)
       if (offerRemoveOld(branch, job.branch, state?.defaultBranch)) setRemoveOld({ oldBranch: branch, newBranch: job.branch });
     } catch (err) {
       toast(err.message, 'error');
@@ -1019,6 +1019,10 @@ export default function App() {
             clickTask(task);
           }}
           onReview={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+          onAccept={async (pr) => {
+            await api(`/api/prs/${pr.number}/accept`, {});
+            githubOverview.refresh();
+          }}
         />
       )}
 

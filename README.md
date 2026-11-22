@@ -11,10 +11,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
-  branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel starts a new branch
-  from that work (named `<branch>-continued`), where Claude gets the original task again and picks up where the last
-  attempt stopped. Right after, you're asked whether to remove the old attempt (nothing is lost: the new branch has
-  all of its work; **Keep it** leaves it alone, and a removal can be undone from the message that follows).
+  branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel lets Claude carry on
+  on the same branch: it first picks up its own earlier conversation, so it remembers what it was doing; if that
+  can't be done (for example the conversation was lost), it gets the original task again and finishes what is
+  already there. Each earlier attempt (its last message and where its full record is kept) stays listed under
+  **Earlier attempts** in the side panel. To start over from scratch instead, open the task on the task list and
+  choose **Put back in the list**.
 - **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
   **Clear merged branches (N)** button appears in the top bar. It lists them, here and on the remote (for example
   `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the
@@ -58,7 +60,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   is a box (green: new, yellow: changed, red: removed, cyan: moved), and an arrow from one file to another means it
   uses that file. A small number on a box says how many files that didn't change depend on it, so you can see
   how far a change reaches. Click a box to pick out what it is connected to. Underneath, each file lists the
-  classes and functions (the named parts of the code) that are new, changed or removed. It is worked out from the
+  classes and functions (the named parts of the code) that are new, changed or removed. Click a class or function
+  to open a window with just its changed lines (taken out in red, put in in green; **Whole file** shows all of the
+  file's changes), or **See changes** on a file for all of them. It is worked out from the
   changes themselves (no Claude needed, so it is quick); unusual code can be missed.
 - **Review a PR**: press **Review** on a PR in *Waiting on GitHub*, or in a branch's PR section in the side panel.
   The review window has three tabs:
@@ -75,7 +79,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   on a function or **Comment** on a file puts it in the box; **Use Claude's draft comment** fills in a comment Claude
   wrote for the PR's author. Then **Post comment**, **✓ Approve** or **Ask for changes**. Each asks “are you
   sure?” first, because everyone who can see the PR sees it. (GitHub doesn't let you approve your own PR, so those
-  buttons are off for yours.) Accepting a PR still happens on GitHub. Needs the GitHub CLI (`gh`), signed in.
+  buttons are off for yours.) Needs the GitHub CLI (`gh`), signed in.
+- **Accept a PR**: the yellow **Accept** button, in the review window and next to **Review** in *Waiting on GitHub*,
+  puts the PR's changes into the branch it was made for, on GitHub, after an “are you sure?”. It uses a merge commit,
+  or squashes/rebases if the project on GitHub only allows that, and keeps the PR's branch. If GitHub says no (it
+  clashes, it's a draft, the project's rules need an approval or passing checks first), the reason is shown.
 - **Projects on GitHub merge there.** When the project's `origin` is on GitHub, the side panel puts **Create a PR…**
   first, and dropping a branch onto the default branch asks before merging here: *Create a PR instead?* (or, if the
   branch already has a PR, points to it). Merging the same branch both here and on GitHub leaves the default branch
@@ -103,7 +111,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   on that task's branch once it is done. **Autopilot** first has Claude plan the order (and plans again
   whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
   waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
-  finish, or when Claude hits its usage limit (switch it on again later). So that autopilot doesn't leave lots of
+  finish, or when Claude hits its usage limit (it then waits for the limit to reset and carries on with the
+  interrupted task on that task's own branch, the same way as **Continue this task**). So that autopilot doesn't leave lots of
   separate branches off main that are hard to bring in together, it first makes **one new branch**
   (`autopilot/<date>`) from main, or from the branch you pick under the Autopilot switch, and each finished task is
   added to it. Tasks start from that branch, so they already have the earlier tasks' work. If a task's work clashes
@@ -346,7 +355,9 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   updater to switch back to it.
 - `server/codemap.js`: the code map of a change, from git alone: parses `git diff -U0` against the merge base,
   finds classes and functions in the old and new version of each file with per-language patterns (JS/TS, Python,
-  Go, Ruby, Java/Kotlin/C#, Rust, PHP, Swift), and finds who imports whom with one `git grep`.
+  Go, Ruby, Java/Kotlin/C#, Rust, PHP, Swift), and finds who imports whom with one `git grep`. `fileDiff()` (route
+  `GET /diff?from=&to=&path=[&symbol=&kind=]`) gives one file's changes for the diff window (`web/src/DiffDialog.jsx`),
+  optionally only the hunks touching one class or function.
 - `server/review.js`: downloads a PR's code from GitHub (`refs/pull/N/head`, into `refs/branch-space/pr/N`, which
   isn't drawn), and has Claude review it read-only in a temporary checkout; reviews are kept in
   `DATA_DIR/reviews.json`. Posting comments and reviews goes through `gh pr comment` / `gh pr review`

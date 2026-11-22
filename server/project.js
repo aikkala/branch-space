@@ -7,10 +7,10 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { Tasks } from './tasks.js';
-import { canContinue, continuePrompt, continueBranchName, originalTask } from './continue.js';
+import { canContinue } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
-import { codeMap } from './codemap.js';
+import { codeMap, fileDiff } from './codemap.js';
 import { Reviews, fetchPr } from './review.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
@@ -252,6 +252,22 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, comparedTo: job?.baseSha ? job.base : defaultBranch, ...map });
   }));
 
+  // The changes to one file of a code map (the diff window): `from`/`to` are the map's mergeBase/headSha; with
+  // `symbol` (and `kind`) only the changes to that class or function.
+  router.get('/diff', wrap(async (req, res) => {
+    const from = String(req.query.from ?? '');
+    const to = String(req.query.to ?? '');
+    if (!/^[0-9a-f]{40,64}$/i.test(from) || !/^[0-9a-f]{40,64}$/i.test(to)) throw new Error('Those are not commits');
+    const file = String(req.query.path ?? '');
+    if (!file) throw new Error('Which file?');
+    res.json(await fileDiff(repo, from, to, {
+      path: file,
+      oldPath: req.query.oldPath ? String(req.query.oldPath) : null,
+      symbol: req.query.symbol ? String(req.query.symbol) : null,
+      kind: req.query.kind ? String(req.query.kind) : null,
+    }));
+  }));
+
   // One commit, to look at it (clicking a commit dot shows this; making a branch from it is a separate step).
   router.get('/commit', wrap(async (req, res) => {
     const sha = String(req.query.sha ?? '');
@@ -271,25 +287,14 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job });
   }));
 
-  // "Continue this task": Claude's job on `branch` failed or was interrupted; start a new branch from its work
-  // with the original task plus "pick up where the last attempt stopped".
+  // "Continue this task": Claude's job on `branch` failed or was interrupted; Claude carries on on the same branch,
+  // resuming its saved conversation when it can (see Jobs.continueOn). The earlier attempt stays in the job's history.
   router.post('/branches/continue', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    const previous = jobs.list()[branch];
-    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'`);
-    if (!canContinue(previous)) throw new Error(`Claude's task on '${branch}' didn't stop part-way, so there is nothing to continue`);
-    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
     refuseWhileUpdating();
-    const job = await jobs.start({
-      branch: await continueBranchName(branch, (name) => repo.branchExists(name)),
-      base: branch,
-      prompt: continuePrompt(previous),
-      originalPrompt: originalTask(previous),
-      continuedFrom: branch,
-    });
-    jobs.markContinued(branch, job.branch);
+    const job = await jobs.continueOn({ branch });
     // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
-    tasks.continued({ from: branch, branch: job.branch, prompt: originalTask(previous), base: previous.base });
+    tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt });
     broadcast({ type: 'graph' });
     res.json({ job });
   }));
@@ -476,6 +481,14 @@ export async function openProject(repoArg, opts = {}) {
     broadcast({ type: 'graph' });
     return job;
   };
+  // A task stopped by Claude's usage limit carries on on its own branch (null when that work can't be continued).
+  const continueTaskJob = async ({ branch, reason }) => {
+    refuseWhileUpdating();
+    if (!canContinue(jobs.list()[branch]) || !(await repo.branchExists(branch))) return null;
+    const job = await jobs.continueOn({ branch, reason });
+    broadcast({ type: 'graph' });
+    return job;
+  };
   const currentDefault = async () => repo.defaultBranch(await repo.branches());
   // What Claude is told when it plans the order of the waiting tasks (by the button, or by autopilot first).
   const planContext = async () => {
@@ -487,7 +500,7 @@ export async function openProject(repoArg, opts = {}) {
     };
   };
   const autopilotTick = () =>
-    closed ? null : tasks.tick({ startJob: startTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
+    closed ? null : tasks.tick({ startJob: startTaskJob, continueJob: continueTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
       .catch((err) => log.error(`branch-space: autopilot: ${err.message}`));
 
   // Gathering: a finished autopilot task's work is merged into the gathering branch (see server/tasks.js). If it
@@ -593,7 +606,7 @@ export async function openProject(repoArg, opts = {}) {
 
   // Build one task now (whatever its place in the queue).
   router.post('/tasks/start', wrap(async (req, res) => {
-    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, taken: await takenNames() });
+    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, continueJob: continueTaskJob, taken: await takenNames(), defaultBranch: currentDefault });
     res.json({ task, tasks: tasks.view() });
   }));
 
@@ -831,6 +844,12 @@ export async function openProject(repoArg, opts = {}) {
   // Post on a PR on GitHub (a comment, an approval, or asking for changes). The page asks "are you sure?" first.
   router.post('/prs/:number/post', wrap(async (req, res) => {
     const result = await githubOverview.postReview(req.params.number, { action: String(req.body.action ?? 'comment'), body: req.body.body });
+    res.json({ ...result, ...(await githubOverview.prForReview(req.params.number).catch(() => ({}))) });
+  }));
+
+  // Accept a PR on GitHub (its changes go into the branch it was made for). The page asks "are you sure?" first.
+  router.post('/prs/:number/accept', wrap(async (req, res) => {
+    const result = await githubOverview.acceptPr(req.params.number);
     res.json({ ...result, ...(await githubOverview.prForReview(req.params.number).catch(() => ({}))) });
   }));
 

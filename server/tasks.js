@@ -14,7 +14,8 @@ import { PICK_UP } from './continue.js';
  *   starts the waiting tasks by itself, in order, a few at a time, and pauses when Claude hits its
  *   usage limit or nothing more can be started.
  * - When Claude reports its usage limit, autopilot pauses until the limit resets (autopilot.pausedUntil): the task
- *   it was working on goes back to the queue and later picks up from where it stopped (resumeFrom).
+ *   it was working on goes back to the queue and later carries on, on the same branch, from where it stopped
+ *   (resumeFrom; Claude resumes its own conversation when it can, see Jobs.continueOn).
  * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
  *   from the branch the person picked. Tasks that would start from that branch, or from a branch whose work is all
  *   in it already (e.g. merged into main since), start from the gathering branch instead, and each finished task
@@ -25,8 +26,9 @@ import { PICK_UP } from './continue.js';
  *   gatherInto, gathered, gatherTried }
  * (`issue`: { number, url } when it was made from a GitHub issue, else null)
  * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed'.
- * continuing: true while Claude picks up the unfinished work on a new branch ("Continue this task"; status is
- * 'building', the page lists it with the unfinished tasks); continuedFrom: the branch of the attempt it continues.
+ * continuing: true while Claude picks up the unfinished work on its branch ("Continue this task"; status is
+ * 'building', the page lists it with the unfinished tasks); attempt: which attempt at the task this is (2, 3…)
+ * once it has been continued; continuedFrom: (older records) the other branch of the attempt it continues.
  * resumeFrom: while waiting again after Claude hit its usage limit, the branch with the work done so far.
  * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
  * (Claude is fitting it together with the work already gathered), 'clash' (couldn't be added; see note).
@@ -129,7 +131,10 @@ export function limitResetsAt(text, now = Date.now()) {
   return Number.isFinite(t) && t > now && t - now < 8 * 24 * 3600 * 1000 ? t : null;
 }
 
-/** What Claude is asked when a task stopped by the usage limit carries on from `branch`, the work done so far. */
+/**
+ * What Claude is asked when a task stopped by the usage limit carries on from `branch` on a new branch (only when
+ * that work can't be continued on its own branch, e.g. its record of Claude's work is gone).
+ */
 export function resumePrompt(prompt, branch) {
   return [
     String(prompt).trim(),
@@ -356,7 +361,7 @@ export class Tasks extends EventEmitter {
   retry(id) {
     const task = this.get(id);
     if (task.status !== 'failed') throw new Error('Only a task that didn\'t finish can be tried again');
-    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null });
+    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
     this.changed();
     return task;
   }
@@ -462,24 +467,35 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * Where a task's work starts from, and which gathering branch it goes into afterwards: { base, gatherInto }.
+   * Where a task's work starts from, and which gathering branch it goes into afterwards: { base, gatherInto, movedFrom }.
    * Without gathering: the branch of the task it builds on (once that is done), else the branch it was added with.
    * While gathering, a task that would start from the branch the gathering branch was made from starts from the
    * gathering branch instead (so it already has the earlier tasks' work), and so does a task whose earlier task has
    * been added to it, and a task from a branch whose work is all in that branch already (e.g. a branch that has
    * been merged into main since the task was added). A task from a branch with work of its own stays on it.
+   * Without gathering, a task whose starting branch is all in the main line (`defaultBranch`) already, e.g. the
+   * earlier task's branch was accepted into main meanwhile, starts from the main line: it has that work and newer.
+   * `movedFrom` names the branch it would have started from when it was moved for that reason (else null).
    */
-  async baseFor(task) {
+  async baseFor(task, { defaultBranch = null } = {}) {
     const g = this.gathering();
     const dep = task.dependsOn && this.tasks.find((t) => t.id === task.dependsOn);
+    let base = task.base;
     if (dep?.status === 'done' && dep.branch) {
       if (g && dep.gatherInto === g.branch) {
-        return { base: dep.gathered === 'merged' ? g.branch : dep.branch, gatherInto: g.branch };
+        return { base: dep.gathered === 'merged' ? g.branch : dep.branch, gatherInto: g.branch, movedFrom: null };
       }
-      return { base: dep.branch, gatherInto: null };
+      base = dep.branch;
     }
-    if (g && (task.base === g.from || (await this.containedIn(task.base, g.from)))) return { base: g.branch, gatherInto: g.branch };
-    return { base: task.base, gatherInto: null };
+    if (g) {
+      if (base === g.from) return { base: g.branch, gatherInto: g.branch, movedFrom: null };
+      if (base !== g.branch && (await this.containedIn(base, g.from))) return { base: g.branch, gatherInto: g.branch, movedFrom: base };
+      return { base, gatherInto: null, movedFrom: null };
+    }
+    if (defaultBranch && base !== defaultBranch && (await this.containedIn(base, defaultBranch))) {
+      return { base: defaultBranch, gatherInto: null, movedFrom: base };
+    }
+    return { base, gatherInto: null, movedFrom: null };
   }
 
   /** Is all of branch `branch`'s work in branch `into` already? (False when either isn't there or can't be told.) */
@@ -511,21 +527,42 @@ export class Tasks extends EventEmitter {
 
   /**
    * Start Claude on a waiting task. `startJob({ branch, base, prompt })` makes the branch and starts Claude
-   * (see Jobs.start); `taken` lists branch names already in use.
+   * (see Jobs.start); `taken` lists branch names already in use. A task stopped by the usage limit carries on on
+   * its own branch with `continueJob({ branch, reason: 'limit' })` (see Jobs.continueOn), which returns null when
+   * that work can't be continued; then it starts a new branch from that work instead.
    */
-  async start(id, { startJob, taken }) {
+  async start(id, { startJob, continueJob = null, taken, defaultBranch = null }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
     task.status = 'building'; // claimed, so autopilot doesn't start it a second time meanwhile
+    if (task.resumeFrom && continueJob) {
+      let job;
+      try {
+        job = await continueJob({ branch: task.resumeFrom, reason: 'limit' });
+      } catch (err) {
+        task.status = 'waiting';
+        this.changed();
+        throw err;
+      }
+      if (job) {
+        // Same branch, same place to gather into, same starting point: only this attempt is new.
+        Object.assign(task, { branch: task.resumeFrom, startedAt: Date.now(), endedAt: null, note: null, gathered: null, gatherTried: false, resumeFrom: null, attempt: job.attempt ?? null });
+        this.changed();
+        return task;
+      }
+    }
     let base;
     let gatherInto;
+    let movedFrom;
     let prompt = task.prompt;
     try {
-      ({ base, gatherInto } = await this.baseFor(task));
+      const main = typeof defaultBranch === 'function' ? await defaultBranch() : defaultBranch;
+      ({ base, gatherInto, movedFrom } = await this.baseFor(task, { defaultBranch: main }));
       // Stopped by the usage limit last time: carry on from the work done so far, if there is any.
       const from = task.resumeFrom;
       if (from && (!this.repo || (await this.repo.branchExists(from))) && !(await this.containedIn(from, task.startedFrom))) {
         base = from;
+        movedFrom = null;
         prompt = resumePrompt(task.prompt, from);
       }
     } catch (err) {
@@ -541,7 +578,7 @@ export class Tasks extends EventEmitter {
       this.changed();
       throw err;
     }
-    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, gatherInto, gathered: null, gatherTried: false, resumeFrom: null });
+    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, movedFrom: movedFrom ?? null, gatherInto, gathered: null, gatherTried: false, resumeFrom: null });
     this.changed();
     return task;
   }
@@ -571,13 +608,13 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * "Continue this task": Claude picks up the unfinished work on `from` on the new branch `branch`. The task built on
-   * `from` follows the work to the new branch: it shows as being continued (still under "didn't finish" until
+   * "Continue this task": Claude picks up the unfinished work on `from`, on `branch` (the same branch; older
+   * versions used a new one). The task built on `from` follows the work: it shows as being continued (still under "didn't finish" until
    * Claude is done) and becomes done, or didn't-finish again, when that job ends. Work that wasn't started from the
    * list (e.g. a branch made with "New branch") gets a task too, so it shows on the list as well.
    * `title`/`prompt`/`base` describe the task for that case. Returns the task.
    */
-  continued({ from, branch, prompt, base }) {
+  continued({ from, branch = from, prompt, base, attempt }) {
     let task = this.tasks.find((t) => t.branch === from && t.status !== 'waiting');
     if (!task) {
       prompt = String(prompt ?? '').trim() || 'Task';
@@ -596,9 +633,11 @@ export class Tasks extends EventEmitter {
     Object.assign(task, {
       status: 'building',
       continuing: true,
-      continuedFrom: from,
+      continuedFrom: branch === from ? task.continuedFrom ?? null : from,
       branch,
-      startedFrom: from,
+      // On the same branch it still starts where it first did; on a new one, from the unfinished work.
+      startedFrom: branch === from ? task.startedFrom ?? task.base : from,
+      attempt: attempt ?? task.attempt ?? null,
       startedAt: Date.now(),
       endedAt: null,
       note: null,
@@ -664,13 +703,13 @@ export class Tasks extends EventEmitter {
 
   /**
    * Autopilot: start as many waiting tasks as allowed. `isRunning(branch)` tells whether Claude still works on a
-   * branch; `canStart()` throws (e.g. while the app waits to restart) to hold off; `startJob`/`taken()` as in
+   * branch; `canStart()` throws (e.g. while the app waits to restart) to hold off; `startJob`/`continueJob`/`taken()` as in
    * start(). Turns autopilot off when the list is finished or stuck. Safe to call often.
    * `planContext()` (optional) gives startPlan()'s context: with it, autopilot first has Claude plan the order of
    * the waiting tasks, and plans again when new tasks have arrived since; it waits while a plan is being made. If
    * planning fails, it carries on in the list's current order.
    */
-  async tick({ startJob, taken, canStart = () => {}, defaultBranch = null, planContext = null, log = console }) {
+  async tick({ startJob, continueJob = null, taken, canStart = () => {}, defaultBranch = null, planContext = null, log = console }) {
     if (this.ticking) {
       this.tickAgain = true;
       return this.ticking;
@@ -713,7 +752,7 @@ export class Tasks extends EventEmitter {
         const next = startable(this.tasks, this.autopilot.maxParallel - building);
         for (const task of next) {
           try {
-            await this.start(task.id, { startJob, taken: await taken() });
+            await this.start(task.id, { startJob, continueJob, taken: await taken(), defaultBranch });
           } catch (err) {
             log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
             Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });

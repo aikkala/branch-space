@@ -348,6 +348,64 @@ test('continuing an unfinished task keeps it with the unfinished tasks, then mar
   }
 });
 
+test('after a usage limit, autopilot carries on with the task on the same branch', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const one = list.add({ prompt: 'One', base: 'main' });
+    const started = [];
+    const continued = [];
+    let canGoOn = true;
+    const opts = {
+      startJob: async (job) => started.push(job),
+      continueJob: async (job) => (canGoOn ? (continued.push(job), { branch: job.branch, attempt: continued.length + 1 }) : null),
+      taken: async () => started.map((j) => j.branch),
+      log: quiet,
+    };
+    list.setAutopilot({ on: true });
+    await list.tick(opts);
+    const branch = one.branch;
+    one.gatherInto = 'autopilot/x';
+    list.jobEnded({ branch, status: 'failed', summary: 'Claude AI usage limit reached' });
+    assert.equal(one.status, 'waiting');
+
+    list.autopilot.pausedUntil = Date.now() - 1;
+    await list.tick(opts);
+    assert.equal(started.length, 1, 'no new branch');
+    assert.deepEqual(continued, [{ branch, reason: 'limit' }]);
+    assert.deepEqual([one.status, one.branch, one.resumeFrom, one.attempt, one.gatherInto], ['building', branch, null, 2, 'autopilot/x']);
+
+    // Its record of Claude's work is gone: a new branch carries on from the work instead.
+    list.jobEnded({ branch, status: 'failed', summary: 'limit reached' });
+    canGoOn = false;
+    list.autopilot.pausedUntil = Date.now() - 1;
+    await list.tick(opts);
+    assert.equal(started.length, 2);
+    assert.equal(started[1].base, branch);
+    assert.notEqual(one.branch, branch);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('"Continue this task" on the same branch keeps the task where it started', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Add dark mode', base: 'main' });
+    Object.assign(a, { status: 'building', branch: 'feature/dark', startedFrom: 'main' });
+    list.jobEnded({ branch: 'feature/dark', status: 'failed' });
+    list.continued({ from: 'feature/dark', branch: 'feature/dark', attempt: 2 });
+    assert.deepEqual([a.status, a.continuing, a.branch, a.continuedFrom, a.startedFrom, a.attempt], ['building', true, 'feature/dark', null, 'main', 2]);
+    list.jobEnded({ branch: 'feature/dark', status: 'failed' });
+    assert.deepEqual([a.status, a.continuing, a.attempt], ['failed', false, 2]);
+    list.retry(a.id);
+    assert.equal(a.attempt, null, 'trying again starts over');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('continuing work that was not started from the task list puts it on the list', () => {
   const dir = tmp();
   try {
@@ -563,6 +621,62 @@ test('autopilot gathers on one new branch made from main: tasks start there and 
     list.setAutopilot({ gather: false });
     assert.equal(await list.ensureGatherBranch({ defaultBranch: 'main' }), null);
     assert.equal(list.gathering(), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task whose starting branch is already in main starts from main instead', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeRepo(dir);
+    const commit = (msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', msg], { cwd: repoDir });
+    // 'feature/a' has work of its own; 'feature/old' was merged into main, and main has moved on since.
+    await git(['checkout', '-q', '-b', 'feature/old'], { cwd: repoDir });
+    await commit('old work');
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+    await git(['merge', '-q', '--no-ff', '-m', 'merge old', 'feature/old'], { cwd: repoDir });
+    await commit('newer main work');
+    await git(['checkout', '-q', '-b', 'feature/a'], { cwd: repoDir });
+    await commit('a work');
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'));
+    list.setAutopilot({ gather: false });
+    const started = [];
+    const startJob = async (job) => started.push(job);
+    const taken = ['main', 'feature/old', 'feature/a'];
+
+    const fromOld = list.add({ prompt: 'Build on old', base: 'feature/old' });
+    await list.start(fromOld.id, { startJob, taken, defaultBranch: async () => 'main' });
+    assert.equal(started[0].base, 'main', 'feature/old is all in main, which is newer');
+    assert.equal(fromOld.startedFrom, 'main');
+    assert.equal(fromOld.movedFrom, 'feature/old');
+
+    const fromA = list.add({ prompt: 'Build on a', base: 'feature/a' });
+    await list.start(fromA.id, { startJob, taken, defaultBranch: 'main' });
+    assert.equal(started[1].base, 'feature/a', 'a branch with work of its own stays');
+    assert.equal(fromA.movedFrom, null);
+
+    const fromMain = list.add({ prompt: 'Plain', base: 'main' });
+    await list.start(fromMain.id, { startJob, taken, defaultBranch: 'main' });
+    assert.equal(started[2].base, 'main');
+    assert.equal(fromMain.movedFrom, null);
+
+    // Builds on an earlier task whose branch has since been accepted into main: starts from main.
+    const first = list.add({ prompt: 'First', base: 'main' });
+    first.status = 'done';
+    first.branch = 'feature/old';
+    const second = list.add({ prompt: 'Second', base: 'main' });
+    second.dependsOn = first.id;
+    await list.start(second.id, { startJob, taken, defaultBranch: 'main' });
+    assert.equal(started[3].base, 'main');
+    assert.equal(second.movedFrom, 'feature/old');
+
+    // Without knowing the main line, it keeps the old behaviour.
+    const third = list.add({ prompt: 'Third', base: 'feature/old' });
+    await list.start(third.id, { startJob, taken });
+    assert.equal(started[4].base, 'feature/old');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

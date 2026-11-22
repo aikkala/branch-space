@@ -75,7 +75,11 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   ? <> · carries on from {t.resumeFrom}</>
                   : <> · from {t.base}</>
               : t.branch && <> · {t.branch}</>}
+            {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
+              <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
+            )}
             {t.continuedFrom && <> · <span className="task-continued">picks up from {t.continuedFrom}</span></>}
+            {t.attempt > 1 && t.status !== 'waiting' && <> · <span className="task-continued">attempt {t.attempt}</span></>}
             {t.gatherInto && t.gathered === 'merged' && <> · <span className="task-gathered">added to {t.gatherInto}</span></>}
             {t.gatherInto && t.gathered === 'catching-up' && <> · <span className="spinner" />Claude is fitting it in with the work on {t.gatherInto}</>}
             {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}
