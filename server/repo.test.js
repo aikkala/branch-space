@@ -40,6 +40,38 @@ test('counts commits: all of them on the main line, only the new ones elsewhere'
   }
 });
 
+test('finds branches whose work was merged into another branch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await git(['checkout', '-q', '-b', 'gather'], { cwd: dir });
+    await commit(dir, 'g.txt', '1');
+    await git(['checkout', '-q', '-b', 'feature'], { cwd: dir });
+    await commit(dir, 'f.txt', '1');
+    await git(['checkout', '-q', '-b', 'other', 'gather'], { cwd: dir });
+    await commit(dir, 'o.txt', '1');
+    // 'fresh' was only started from gather and has nothing of its own; gather then moves on.
+    await git(['branch', 'fresh', 'gather'], { cwd: dir });
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+
+    const repo = new Repo(dir);
+    await repo.merge('feature', 'gather');
+    const branches = await repo.branches();
+    const found = await repo.mergedInto(branches);
+    assert.deepEqual(found, { feature: ['gather'] });
+    // Only the named branches are checked.
+    assert.deepEqual(await repo.mergedInto(branches, ['other']), {});
+
+    // New work on the merged branch: it is no longer all in gather.
+    await git(['checkout', '-q', 'feature'], { cwd: dir });
+    await commit(dir, 'f.txt', '2');
+    assert.deepEqual(await repo.mergedInto(await repo.branches()), {});
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('removes a branch and can bring it back', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
   const own = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-own-'));

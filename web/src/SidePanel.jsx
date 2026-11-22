@@ -79,6 +79,15 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
       {!isDefault && vs && job?.status !== 'running' && (
         <section>
           <h3>Into {state.defaultBranch}</h3>
+          {state.mergedInto?.[branch]?.length > 0 && (
+            <p>
+              Everything here is already in{' '}
+              {state.mergedInto[branch].map((n, i) => (
+                <span key={n}>{i > 0 && ', '}<b>{n}</b></span>
+              ))}
+              {vs.status !== 'merged' && <>, but not yet in <b>{state.defaultBranch}</b></>}.
+            </p>
+          )}
           {vs.status === 'clean' && !onGitHub && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
           {vs.status === 'clean' && onGitHub && (
             <>
