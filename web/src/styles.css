@@ -307,6 +307,7 @@ button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-c
 }
 .fit { padding: 4px 12px; font-size: 13px; margin-left: auto; }
 button.update { border-color: var(--c-update); color: var(--c-update); }
+button.check-update { color: var(--muted); }
 button.send-main { border-color: var(--c-send-main); color: var(--c-send-main); }
 button.clear-merged { border-color: var(--c-clear-merged); color: var(--c-clear-merged); }
 .clear-heading { margin: 18px 0 6px; font-size: 14px; display: flex; gap: 12px; align-items: baseline; }

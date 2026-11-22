@@ -12,6 +12,7 @@ import {
   writeReopenFile,
   installedSource,
   fetchUpdates,
+  startedVersion,
   Updater,
   RESTART_EXIT_CODE,
 } from './update.js';
@@ -60,7 +61,13 @@ const installed = !updateBranch && process.env.BRANCH_SPACE_SUPERVISED === '1' &
   ? await installedSource(appDir).catch(() => null)
   : null;
 const followBranch = updateBranch ?? installed?.branch ?? null;
-const checkUpdate = () => checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null });
+// The version this server started with. Updates are compared with it, not with the copy on disk: after
+// `branch-space --update` in a terminal, the disk has the new version while the app still runs the old one.
+const runningVersion = followBranch ? await startedVersion(appDir).catch(() => null) : null;
+const checkUpdate = () =>
+  checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null });
+// Whether the restart should download the latest version first (false: it is installed on disk already).
+let downloadOnRestart = true;
 const busyCount = () => [...projects.values()].reduce((n, p) => n + p.busyCount(), 0);
 const updater = followBranch
   ? new Updater({
@@ -70,9 +77,13 @@ const updater = followBranch
         if (installed) {
           // Open the same projects after the restart, the one the app was started with first.
           const order = [...projects.values()].sort((a, b) => (a === home ? -1 : b === home ? 1 : 0));
-          writeReopenFile(reopenFile, order.map((p) => targets.get(p.id) ?? p.path));
+          writeReopenFile(reopenFile, order.map((p) => targets.get(p.id) ?? p.path), { download: downloadOnRestart });
         }
-        console.log(target ? `branch-space: restarting to run the app from ${target}` : 'branch-space: restarting to update the app');
+        console.log(
+          target ? `branch-space: restarting to run the app from ${target}`
+          : installed && !downloadOnRestart ? 'branch-space: restarting to use the new version'
+          : 'branch-space: restarting to update the app',
+        );
         // Let the last job records be saved and the 'restarting' message reach the browsers first.
         setTimeout(() => process.exit(RESTART_EXIT_CODE), 500);
       },
@@ -88,6 +99,17 @@ function fetchLatest() {
 if (installed && FETCH_MINUTES > 0) {
   fetchLatest().then((ok) => ok && updater.emit('status', updater.status()));
   setInterval(() => fetchLatest().then((ok) => ok && updater.emit('status', updater.status())), FETCH_MINUTES * 60000).unref();
+}
+// Notice soon when `branch-space --update` installed a new version while the app runs (only looks at the disk).
+if (installed) {
+  let lastOnDisk = runningVersion;
+  setInterval(async () => {
+    const now = await startedVersion(appDir).catch(() => null);
+    if (now && now !== lastOnDisk) {
+      lastOnDisk = now;
+      updater.emit('status', updater.status());
+    }
+  }, 20000).unref();
 }
 async function updateState(project) {
   if (!updater) return null;
@@ -301,7 +323,20 @@ app.post('/api/update', wrap(async (_req, res) => {
   await fetchLatest();
   const check = await checkUpdate();
   if (!check?.available) throw new Error('The app is already up to date');
-  res.json({ update: { ...check, ...updater.request() } });
+  downloadOnRestart = !check.restartOnly;
+  res.json({ update: { ...(await updateState(null)), ...updater.request() } });
+}));
+
+// "Check for updates now": ask GitHub straight away instead of waiting for the next regular check.
+app.post('/api/update/check', wrap(async (_req, res) => {
+  if (!updater) throw new Error('This copy of the app cannot update itself');
+  const reached = installed ? await fetchLatest() : true;
+  const update = await updateState(null);
+  if (!update) {
+    throw new Error(reached ? "Couldn't tell which version of the app is the latest" : "Couldn't reach GitHub to look for a newer version");
+  }
+  updater.emit('status', updater.status()); // other open pages show the button too
+  res.json({ update, reached });
 }));
 
 app.post('/api/update/cancel', wrap(async (_req, res) => {
