@@ -834,6 +834,12 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ ...result, ...(await githubOverview.prForReview(req.params.number).catch(() => ({}))) });
   }));
 
+  // Accept a PR on GitHub (its changes go into the branch it was made for). The page asks "are you sure?" first.
+  router.post('/prs/:number/accept', wrap(async (req, res) => {
+    const result = await githubOverview.acceptPr(req.params.number);
+    res.json({ ...result, ...(await githubOverview.prForReview(req.params.number).catch(() => ({}))) });
+  }));
+
   // Ask GitHub now whether any PR has been accepted.
   router.post('/prs/check', wrap(async (_req, res) => {
     const changed = await checkPrs();

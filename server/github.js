@@ -3,7 +3,8 @@ import { scrubCredentials } from './remote.js';
 
 /**
  * What is waiting on GitHub: the project's open pull requests ("PRs") and open issues, all of them (not only the
- * PRs made from this app). Read with the GitHub CLI (`gh`); nothing is changed on GitHub.
+ * PRs made from this app). Read with the GitHub CLI (`gh`). Only postReview() and acceptPr() change anything on
+ * GitHub, each after the person confirmed it on the page.
  *
  * Each PR gets a `stage`, the one thing it is waiting for, so the page can group and colour them:
  *   draft     – still being written (marked as a draft)
@@ -185,6 +186,29 @@ export function reviewError(message, action) {
   return msg;
 }
 
+/** Whether GitHub refused a merge only because the project doesn't allow that way of merging. */
+export function isMethodNotAllowed(message) {
+  return /(merge commits|squash merges|rebase merges|merge method).{0,40}not (allowed|enabled)|not allowed.{0,40}(merge commits|squash|rebase)/i.test(String(message ?? ''));
+}
+
+/** A plain-language reason GitHub didn't accept (merge) a PR. */
+export function acceptError(message) {
+  const msg = String(message ?? '');
+  if (/draft/i.test(msg)) return `This PR is still marked as a draft, so it can't be accepted yet. (${msg})`;
+  if (/already (been )?merged|is closed|was closed|not open/i.test(msg)) return `This PR is no longer open. (${msg})`;
+  if (/base branch policy|protected branch|required status check|review(s)? required|approving review/i.test(msg)) {
+    return `The project's rules on GitHub don't allow accepting it yet (for example, it needs an approval or its checks must pass first). (${msg})`;
+  }
+  if (/conflict|not mergeable|merge commit cannot be cleanly created/i.test(msg)) {
+    return `This PR clashes with the branch it should go into, so GitHub can't accept it until that is sorted out. (${msg})`;
+  }
+  if (/permission|not authorized|forbidden|403|must have (write|admin)/i.test(msg)) {
+    return `You don't have permission to accept PRs in this project on GitHub. (${msg})`;
+  }
+  if (isMethodNotAllowed(msg)) return `The project on GitHub doesn't allow accepting PRs from here. (${msg})`;
+  return msg || "GitHub didn't accept the PR";
+}
+
 /**
  * Reads and briefly remembers what is open on GitHub for one project.
  * `repo` is a Repo; `run(cmd, args, { cwd })` runs `gh` (replaceable in tests).
@@ -312,6 +336,29 @@ export class GithubOverview {
     }
     this.last = null; // the PR list may show a different stage now
     return { action, number: n };
+  }
+
+  /**
+   * Accept a PR on GitHub: its changes go into the branch it was made for. Visible to everyone and not easily taken
+   * back, so the page asks "are you sure?" first. Uses a merge commit, or, if the project on GitHub doesn't allow
+   * those, squashes or rebases (whichever it allows). The PR's branch is kept. Resolves to { action, number, how }.
+   */
+  async acceptPr(number) {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n <= 0) throw new Error('That is not a PR number');
+    const github = await this.requireGithub();
+    let lastErr = null;
+    for (const how of ['merge', 'squash', 'rebase']) {
+      try {
+        await this.gh(['pr', 'merge', String(n), '--repo', github, `--${how}`]);
+        this.last = null; // the PR is no longer open
+        return { action: 'accept', number: n, how };
+      } catch (err) {
+        lastErr = err;
+        if (!isMethodNotAllowed(err.message)) break; // only another way of merging could help
+      }
+    }
+    throw new Error(acceptError(lastErr?.message));
   }
 
   async load() {

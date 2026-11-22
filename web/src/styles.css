@@ -17,6 +17,8 @@
   --c-danger-bg: rgba(248, 113, 113, 0.12);
   --c-unfinished: #f87171;
   --c-warning: #fbbf24;
+  --c-warning-bg: rgba(251, 191, 36, 0.12);
+  --c-warning-ink: #1a1b26; /* text on a solid warning-coloured button */
   --c-run-from: #c4b5fd;
   --c-my-version: #f0abfc;
   --c-my-version-bg: rgba(240, 171, 252, 0.14);
@@ -273,6 +275,9 @@ button.wide { width: 100%; margin-top: 4px; }
 .toast-action { margin-left: 12px; padding: 2px 10px; font-size: 13px; }
 button.danger { border-color: var(--c-danger); color: var(--c-danger); background: var(--c-danger-bg); }
 button.danger:hover:not(:disabled) { background: var(--c-danger); color: #fff; }
+/* Something that can't easily be taken back, like accepting a PR on GitHub. */
+button.warning { border-color: var(--c-warning); color: var(--c-warning); background: var(--c-warning-bg); }
+button.warning:hover:not(:disabled) { background: var(--c-warning); color: var(--c-warning-ink); }
 .remove-branch { margin-top: 24px; }
 .pr a { color: var(--c-link); }
 .pr-state { font-weight: 600; }
@@ -541,6 +546,9 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
 .gh-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 0 17px; font-size: 12px; }
 .gh-actions .gh-make-task { font-size: 12px; padding: 3px 10px; }
 .gh-actions .error { margin: 0; font-size: 12px; flex-basis: 100%; }
+.gh-actions .gh-confirm { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px; background: var(--c-warning-bg); }
+.gh-actions .gh-confirm button { font-size: 12px; padding: 3px 10px; }
+.gh-actions .gh-done { color: var(--c-rv-ok); }
 .gh-task-status { font-size: 12px; text-decoration: none; color: var(--c-task-waiting); }
 .gh-task-status.building { color: var(--c-busy); }
 .gh-task-status.done { color: var(--c-gh-task-done); }
