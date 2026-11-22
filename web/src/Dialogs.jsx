@@ -278,15 +278,57 @@ export function MergeHereDialog({ source, target, advice, onCancel, onCreatePr, 
 /**
  * Propose a branch's changes on GitHub as a PR. Optionally run the app from that branch until the PR is accepted.
  * `canRunApp`: the app can switch to the branch (started with npm run self-host).
+ * `onWrite()`: resolves to { title, body } written by Claude from the branch's changes. Asked as soon as the dialog
+ * opens; until it answers (or if it fails) the fields hold `initialTitle` / `initialBody`. Claude's text replaces
+ * them only while the person hasn't edited them yet; otherwise it is offered with "Use Claude's version".
  */
-export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBody, canRunApp, runningFrom, onCancel, onSubmit }) {
+export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBody, canRunApp, runningFrom, onCancel, onSubmit, onWrite }) {
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
   const [runApp, setRunApp] = useState(canRunApp);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Claude writing the text: { status: 'writing' | 'done' | 'failed', title, body, error, used }
+  const [written, setWritten] = useState(onWrite ? { status: 'writing' } : null);
+  const edited = useRef(false);
+  const attempt = useRef(0);
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
+
+  const write = async () => {
+    if (!onWrite) return;
+    const mine = ++attempt.current;
+    setWritten({ status: 'writing' });
+    try {
+      const text = await onWrite();
+      if (mine !== attempt.current) return; // closed, or asked again meanwhile
+      const use = !edited.current;
+      if (use) {
+        setTitle(text.title);
+        setBody(text.body);
+      }
+      setWritten({ status: 'done', ...text, used: use });
+    } catch (err) {
+      if (mine === attempt.current) setWritten({ status: 'failed', error: err.message });
+    }
+  };
+  useEffect(() => {
+    write();
+    return () => {
+      attempt.current++; // ignore an answer that comes after the dialog closed
+    };
+  }, []);
+
+  const useWritten = () => {
+    setTitle(written.title);
+    setBody(written.body);
+    edited.current = false;
+    setWritten({ ...written, used: true });
+  };
+  const edit = (set) => (e) => {
+    edited.current = true;
+    set(e.target.value);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -300,6 +342,35 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
     }
   };
 
+  const writingNote = written && (
+    <div className={`pr-writing ${written.status}`}>
+      {written.status === 'writing' && (
+        <>
+          <span className="spinner" />
+          <span>Claude is reading the changes on <b>{branch}</b> and writing a title and description… You can wait, or start writing your own.</span>
+        </>
+      )}
+      {written.status === 'done' && written.used && (
+        <>
+          <span>✎ Written by Claude from the changes on this branch. Check it and change anything you like before sending.</span>
+          <button type="button" className="link" onClick={write} disabled={busy}>Write again</button>
+        </>
+      )}
+      {written.status === 'done' && !written.used && (
+        <>
+          <span>Claude has written a title and description too. Yours are kept.</span>
+          <button type="button" className="link" onClick={useWritten} disabled={busy}>Use Claude's version</button>
+        </>
+      )}
+      {written.status === 'failed' && (
+        <>
+          <span>Claude couldn't write the text ({written.error}). Below is a first draft made from Claude's task instead.</span>
+          <button type="button" className="link" onClick={write} disabled={busy}>Try again</button>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <Modal onCancel={busy ? () => {} : onCancel}>
       <form onSubmit={submit}>
@@ -308,13 +379,14 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
           This sends <b>{branch}</b> to the project on GitHub and asks for it to be added to <b>{defaultBranch}</b>
           {' '}(a "pull request", or PR). The people looking after the project can then look at it and accept it.
         </p>
+        {writingNote}
         <label>
           Title
-          <input ref={ref} className="plain" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input ref={ref} className="plain" value={title} onChange={edit(setTitle)} />
         </label>
         <label>
           What does it change, and why?
-          <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+          <textarea rows={12} value={body} onChange={edit(setBody)} />
         </label>
         {canRunApp && (
           <label className="check">

@@ -1025,6 +1025,7 @@ export default function App() {
           runningFrom={update?.branch}
           onCancel={() => setPrFor(null)}
           onSubmit={createPr}
+          onWrite={() => api('/api/prs/draft', { branch: prFor })}
         />
       )}
       {askMerge && (

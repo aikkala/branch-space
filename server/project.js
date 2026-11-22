@@ -12,6 +12,7 @@ import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from '
 import { GithubOverview } from './github.js';
 import { codeMap } from './codemap.js';
 import { Reviews, fetchPr } from './review.js';
+import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
@@ -608,6 +609,21 @@ export async function openProject(repoArg, opts = {}) {
     const note = req.body.runApp ? await onPrCreated({ branch, defaultBranch }) : null;
     broadcast({ type: 'graph' });
     res.json({ pr: prs.get(branch) && { branch, ...prs.get(branch) }, note, update: (await appState()).update ?? null });
+  }));
+
+  // Claude writes the title and description for a new PR from what the branch changes (shown in "Create a PR…",
+  // where the person can still edit them). Nothing is sent to GitHub here.
+  router.post('/prs/draft', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    const text = await writePrText(repo, {
+      branch,
+      base: defaultBranch,
+      job: jobs.list()[branch] ?? null,
+      issues: tasks.issuesFor(branch),
+      closingLines: withClosingLines,
+    });
+    res.json(text);
   }));
 
   // Send the newest commits on a branch to its open PR.
