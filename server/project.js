@@ -14,6 +14,7 @@ import { codeMap } from './codemap.js';
 import { Reviews, fetchPr } from './review.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
+import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 
 /**
@@ -173,6 +174,8 @@ export async function openProject(repoArg, opts = {}) {
     const defaultVsShared = await compareWithRemote(repo, defaultBranch).catch(() => null);
     // Open PRs that can no longer go in as they are (for example after another PR was accepted).
     const prVsBase = await prConflicts(repo, prs.list(), branches).catch(() => ({}));
+    // Branches (here and on the remote) whose work is all in the main line, for "Clear merged branches".
+    const merged = await findMerged(repo, { defaultBranch, prs: prs.list(), busy: busyWith, ownWorktrees }).catch(() => null);
     res.json({
       repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
@@ -192,6 +195,7 @@ export async function openProject(repoArg, opts = {}) {
       reviews: Object.fromEntries(reviews.entries),
       tasks: tasks.view(),
       prVsBase,
+      merged,
       ...(await appState()),
     });
   }));
@@ -282,19 +286,107 @@ export async function openProject(repoArg, opts = {}) {
 
   // Remove a branch. What was removed is remembered (until the app restarts) so it can be undone.
   const removed = new Map(); // branch -> { sha, job, ideas }
+  const ownWorktrees = path.join(dataDir, 'worktrees');
+  // Why `branch` can't be removed right now (Claude is busy with it), or null.
+  const busyWith = (branch) => {
+    if (jobs.isRunning(branch)) return `Claude is still working on '${branch}'`;
+    if (chats.isThinking(branch)) return `Claude is replying in the chat about '${branch}'`;
+    if (suggestions.list()[branch]?.status === 'thinking') return `Claude is still thinking of ideas for '${branch}'`;
+    return null;
+  };
+  const removeLocal = async (branch) => {
+    const sha = await repo.removeBranch(branch, { ownWorktrees });
+    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
+    return sha;
+  };
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
-    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
-    if (chats.isThinking(branch)) throw new Error(`Claude is replying in the chat about '${branch}'. Wait for it to finish first.`);
-    if (suggestions.list()[branch]?.status === 'thinking') {
-      throw new Error(`Claude is still thinking of ideas for '${branch}'. Wait for it to finish first.`);
-    }
-    const sha = await repo.removeBranch(branch, { ownWorktrees: path.join(dataDir, 'worktrees') });
-    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
+    const busy = busyWith(branch);
+    if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
+    const sha = await removeLocal(branch);
     broadcast({ type: 'graph' });
     res.json({ branch, sha });
+  }));
+
+  // "Clear merged branches": which branches here and on the remote have work that is all in the main line already
+  // (also sent with the state, as `merged`).
+  const findMergedNow = async () =>
+    findMerged(repo, { defaultBranch: await currentDefault(), prs: prs.list(), busy: busyWith, ownWorktrees });
+
+  // Remove the merged branches picked in the dialog: `local` (names here) and `remote` (like 'origin/feature').
+  // Each is checked again first; ones that are no longer merged (or are busy now) are left alone and reported.
+  const removedRemote = new Map(); // 'origin/feature' -> { remote, branch, sha }
+  router.post('/branches/clear-merged', wrap(async (req, res) => {
+    const wantLocal = new Set((req.body.local ?? []).map(String));
+    const wantRemote = new Set((req.body.remote ?? []).map(String));
+    const now = await findMergedNow();
+    const result = { local: [], remote: [], failed: [] };
+    for (const name of wantLocal) {
+      const b = now.local.find((x) => x.name === name);
+      if (!b) {
+        const skipped = now.skipped.find((x) => x.name === name);
+        result.failed.push({ name, error: skipped ? `${name} was left alone: ${skipped.why}` : `${name} isn't fully in ${now.defaultBranch} any more, so it was left alone` });
+        continue;
+      }
+      try {
+        await removeLocal(name);
+        result.local.push(name);
+      } catch (err) {
+        result.failed.push({ name, error: err.message });
+      }
+    }
+    for (const name of wantRemote) {
+      const r = now.remote.find((x) => x.name === name);
+      if (!r) {
+        const skipped = now.skipped.find((x) => x.name === name);
+        result.failed.push({ name, error: skipped ? `${name} was left alone: ${skipped.why}` : `${name} isn't fully in ${now.defaultBranch} any more, so it was left alone` });
+        continue;
+      }
+      try {
+        await removeRemoteBranch(repo, r);
+        removedRemote.set(name, { remote: r.remote, branch: r.branch, sha: r.sha });
+        result.remote.push(name);
+      } catch (err) {
+        result.failed.push({ name, error: err.message });
+      }
+    }
+    if (result.local.length || result.remote.length) broadcast({ type: 'graph' });
+    res.json(result);
+  }));
+
+  // Undo "Clear merged branches": put the branches back, here and on the remote.
+  router.post('/branches/clear-merged/undo', wrap(async (req, res) => {
+    const result = { local: [], remote: [], failed: [] };
+    for (const branch of (req.body.local ?? []).map(String)) {
+      const saved = removed.get(branch);
+      try {
+        if (!saved) throw new Error(`${branch} can't be brought back (was the app restarted since?)`);
+        await repo.restoreBranch(branch, saved.sha);
+        removed.delete(branch);
+        jobs.restore(saved.job);
+        suggestions.restore(saved.ideas);
+        prs.restore(saved.pr);
+        chats.restore(saved.chat);
+        result.local.push(branch);
+      } catch (err) {
+        result.failed.push({ name: branch, error: err.message });
+      }
+    }
+    for (const name of (req.body.remote ?? []).map(String)) {
+      const saved = removedRemote.get(name);
+      try {
+        if (!saved) throw new Error(`${name} can't be put back (was the app restarted since?)`);
+        await restoreRemoteBranch(repo, saved);
+        removedRemote.delete(name);
+        result.remote.push(name);
+      } catch (err) {
+        result.failed.push({ name, error: err.message });
+      }
+    }
+    broadcast({ type: 'graph' });
+    res.json(result);
   }));
 
   // Undo a removal.
