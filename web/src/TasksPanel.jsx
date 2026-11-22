@@ -76,6 +76,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   : <> · from {t.base}</>
               : t.branch && <> · {t.branch}</>}
             {t.continuedFrom && <> · <span className="task-continued">picks up from {t.continuedFrom}</span></>}
+            {t.attempt > 1 && t.status !== 'waiting' && <> · <span className="task-continued">attempt {t.attempt}</span></>}
             {t.gatherInto && t.gathered === 'merged' && <> · <span className="task-gathered">added to {t.gatherInto}</span></>}
             {t.gatherInto && t.gathered === 'catching-up' && <> · <span className="spinner" />Claude is fitting it in with the work on {t.gatherInto}</>}
             {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}

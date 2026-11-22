@@ -1,7 +1,7 @@
 // Run with: npm test — "Continue this task" on a branch whose Claude job failed or was interrupted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canContinue, continuePrompt, continueBranchName, originalTask, PICK_UP } from './continue.js';
+import { canContinue, continuePrompt, resumeMessage, attemptRecord, attemptNumber, originalTask, PICK_UP } from './continue.js';
 import { canContinue as pageCanContinue, offerRemoveOld } from '../web/src/unfinished.js';
 
 test('only unfinished task jobs can be continued, and the page agrees with the server', () => {
@@ -46,13 +46,23 @@ test('a long last message is shortened to its end', () => {
   assert.match(prompt, /THE END$/);
 });
 
-test('the new branch gets a free "-continued" name without stacking suffixes', async () => {
-  const taken = new Set(['dark-mode-continued', 'dark-mode-continued-2']);
-  const exists = async (n) => taken.has(n);
-  assert.equal(await continueBranchName('search', exists), 'search-continued');
-  assert.equal(await continueBranchName('dark-mode', exists), 'dark-mode-continued-3');
-  assert.equal(await continueBranchName('dark-mode-continued', exists), 'dark-mode-continued-3');
-  assert.equal(await continueBranchName('feature/x-continued-4', exists), 'feature/x-continued');
+test('continuing happens on the same branch: the prompts say so, and a usage limit is named as the reason', () => {
+  const job = { branch: 'feature/dark', status: 'failed', prompt: 'Add a dark mode', summary: 'limit reached' };
+  assert.match(continuePrompt(job), /on this same branch \(`feature\/dark`\)/);
+  assert.match(continuePrompt(job, { reason: 'limit' }), /usage limit/);
+  const resume = resumeMessage(job);
+  assert.ok(resume.includes(PICK_UP));
+  assert.match(resume, /still on branch `feature\/dark`/);
+  assert.doesNotMatch(resume, /Add a dark mode/, 'Claude remembers the task in its own conversation');
+  assert.match(resumeMessage({ ...job, status: 'interrupted' }), /interrupted/);
+});
+
+test('an earlier attempt is kept as its own record, numbered', () => {
+  const job = { id: 'j1', branch: 'b', status: 'failed', prompt: 'P', summary: 'S', log: '/logs/b-1.jsonl', sessionId: 's1', startedAt: 1, endedAt: 2, costUsd: 0.5 };
+  assert.equal(attemptNumber(job), 1);
+  assert.deepEqual(attemptRecord(job, 1), { n: 1, id: 'j1', status: 'failed', prompt: 'P', summary: 'S', log: '/logs/b-1.jsonl', sessionId: 's1', resumed: null, startSha: null, startedAt: 1, endedAt: 2, costUsd: 0.5 });
+  assert.equal(attemptNumber({ attempts: [{}, {}] }), 3);
+  assert.equal(attemptNumber({ attempt: 4, attempts: [{}] }), 4);
 });
 
 test('after continuing, removing the old attempt is offered only when the work went on on another branch', () => {

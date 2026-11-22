@@ -771,3 +771,11 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .suggestion-note.suggestion-waiting { color: var(--c-suggestion-waiting); }
 .suggestion-note.suggestion-accepted { color: var(--c-suggestion-accepted); }
 .suggestion-note.suggestion-turned-down { color: var(--c-suggestion-turned-down); }
+
+/* Earlier, unfinished attempts at a branch's task (side panel). */
+.attempts { margin: 10px 0 6px; }
+.attempts h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.attempt { margin: 4px 0; font-size: 13px; }
+.attempt > summary { cursor: pointer; }
+.attempt .summary { margin-top: 6px; }
+.attempt code { word-break: break-all; }
