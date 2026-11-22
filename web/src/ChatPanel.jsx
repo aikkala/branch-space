@@ -5,6 +5,7 @@ const STARTERS = [
   'What would you improve first in this project?',
   'I have an idea: … What do you think?',
   'Explain in simple terms how this app works.',
+  'Add a task to the list: …',
 ];
 // For a branch Claude built: Claude remembers the work, so ask about it.
 const BUILD_STARTERS = [
@@ -39,8 +40,9 @@ function Reply({ text }) {
  * Claude built, it continues the Claude session that built it, so Claude remembers the work.
  * `chats` is the server's conversations by branch; `onSend(text, branch)` etc. talk to the server.
  */
-export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, onClose, onSend, onStop, onClear, onMakeTask }) {
+export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, onClose, onSend, onStop, onClear, onMakeTask, onShowTasks }) {
   const [text, setText] = useState('');
+  const [drafting, setDrafting] = useState(null); // the reply Claude is re-wording as a task: `${branch}#${index}`
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const listRef = useRef(null);
@@ -68,6 +70,23 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
 
   if (!open || !branch) return <aside className="chat closed" />;
 
+  // "Make a task from this": Claude re-words the reply (and what led to it) as a short task; if that fails, the
+  // form is filled in with the reply and the question as they are.
+  const makeTask = async (i) => {
+    if (drafting) return;
+    const m = messages[i];
+    const key = `${current}#${i}`;
+    setDrafting(key);
+    setError(null);
+    try {
+      await onMakeTask(current, i, m.branch ?? current, { prompt: chatTaskPrompt(messages, i), title: chatTaskTitle(messages, i) });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDrafting(null);
+    }
+  };
+
   const send = async (e) => {
     e?.preventDefault();
     if (!text.trim() || thinking || sending || building) return;
@@ -90,6 +109,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
+  const tasksHint = building ? '' : ' Ask Claude to add a task and it goes on the task list.';
   const starters = job ? BUILD_STARTERS : STARTERS;
 
   return (
@@ -98,7 +118,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
         <h2>Chat about {branch}</h2>
         <button className="close" onClick={onClose} aria-label="Close">×</button>
       </div>
-      <p className="muted small chat-intro">{intro}</p>
+      <p className="muted small chat-intro">{intro}{tasksHint}</p>
       <label className="chat-branch small muted">
         Branch
         <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>
@@ -119,20 +139,39 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
             ))}
           </div>
         )}
-        {messages.map((m, i) => (
-          <div key={i} className={`msg ${m.role}`}>
-            {m.role === 'claude' ? <Reply text={m.text} /> : m.text}
-            {m.role === 'claude' && (
-              <button
-                className="msg-build"
-                onClick={() => onMakeTask(m.branch ?? current, chatTaskPrompt(messages, i), chatTaskTitle(messages, i))}
-                title="Open the new-task form with this part of the conversation filled in, so you can edit it before it goes on the task list"
-              >
-                Make a task from this…
-              </button>
-            )}
-          </div>
-        ))}
+        {messages.map((m, i) =>
+          m.role === 'task' ? (
+            <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
+              {m.error ? (
+                <>Couldn't add the task <b>{m.title || 'Task'}</b>: {m.error}</>
+              ) : (
+                <>
+                  <span className="msg-task-label">Added to the task list</span>
+                  <b>{m.title}</b>
+                  <details>
+                    <summary>What Claude will be asked to do</summary>
+                    <div className="msg-task-prompt">{m.prompt}</div>
+                  </details>
+                  {onShowTasks && <button className="msg-build" onClick={onShowTasks}>Show the task list</button>}
+                </>
+              )}
+            </div>
+          ) : (
+            <div key={i} className={`msg ${m.role}`}>
+              {m.role === 'claude' ? <Reply text={m.text} /> : m.text}
+              {m.role === 'claude' && (
+                <button
+                  className="msg-build"
+                  disabled={!!drafting}
+                  onClick={() => makeTask(i)}
+                  title="Claude writes this part of the conversation up as a short task, then the new-task form opens so you can check it before it goes on the task list"
+                >
+                  {drafting === `${current}#${i}` ? <><span className="spinner" />Writing the task…</> : 'Make a task from this…'}
+                </button>
+              )}
+            </div>
+          ),
+        )}
         {thinking && (
           <div className="msg claude pending">
             <p className="activity"><span className="spinner" />{chat.activity || 'Claude is thinking…'}</p>

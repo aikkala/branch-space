@@ -372,6 +372,23 @@ export default function App() {
     }
   };
 
+  // Ask GitHub for a newer version straight away, instead of waiting for the next regular check.
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const checkForUpdates = async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await api('/api/update/check', {});
+      if (res.update.available) toast(res.update.restartOnly ? 'A new version is installed: restart to use it.' : 'A newer version of the app is available.');
+      else if (!res.reached) toast("Couldn't reach GitHub to check for a newer version. Try again later.", 'warn');
+      else toast('You have the latest version.');
+      refresh();
+    } catch (err) {
+      toast(`Couldn't check for updates: ${err.message}`, 'error');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   const cancelUpdate = async () => {
     try {
       await api('/api/update/cancel', {});
@@ -644,7 +661,16 @@ export default function App() {
     }
   };
   // "Make a task from this" in the chat: the new-task form, filled in, starting from the branch the chat is about.
-  const taskFromChat = (base, prompt, title) => setNewTask({ base, prompt, title, fromChat: true });
+  // Claude first re-words that part of the chat as a short task; if it can't, the form gets the chat text as it is.
+  const taskFromChat = async (chatBranch, index, base, fallback) => {
+    try {
+      const draft = await api('/api/chat/draft-task', { branch: chatBranch, index });
+      setNewTask({ base, prompt: draft.prompt, title: draft.title || undefined, fromChat: true });
+    } catch (err) {
+      toast(`Claude couldn't write the task up (${err.message}), so the chat text is filled in instead.`, 'warn');
+      setNewTask({ base, prompt: fallback.prompt, title: fallback.title, fromChat: true, fromChatRaw: true });
+    }
+  };
 
   // Tell the browser tabs of different projects apart.
   const repoName = state?.repo.name;
@@ -724,24 +750,47 @@ export default function App() {
         )}
         {update?.restarting ? (
           <button className="fit update" disabled>
-            {update.target ? `Switching the app to ${update.target}…` : update.from === 'github' ? 'Installing the latest version and restarting…' : 'Restarting with the latest version…'}
+            {update.target ? `Switching the app to ${update.target}…`
+              : update.restartOnly ? 'Restarting with the new version…'
+              : update.from === 'github' ? 'Installing the latest version and restarting…'
+              : 'Restarting with the latest version…'}
           </button>
         ) : update?.pending ? (
           <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
-            {update.target ? `Switching to ${update.target}` : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+            {update.target ? `Switching to ${update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+          </button>
+        ) : update?.available && update.restartOnly ? (
+          <button
+            className="fit update"
+            onClick={startUpdate}
+            title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
+              'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
+          >
+            Restart to use the new version
           </button>
         ) : update?.available ? (
           <button
             className="fit update"
             onClick={startUpdate}
             title={update.from === 'github'
-              ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the installed version). ` +
+              ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
                 'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
                 'If the new version can\'t be installed, the app keeps the version it has.'
               : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
                 'Restarts the app; if Claude is working, it waits until Claude has finished.'}
           >
             Update app
+          </button>
+        ) : update ? (
+          <button
+            className="fit check-update"
+            onClick={checkForUpdates}
+            disabled={checkingUpdate}
+            title={update.from === 'github'
+              ? 'The app looks for a newer version on GitHub every 15 minutes. Click to look right now.'
+              : `Look right now for a newer version of the app on ${update.branch}.`}
+          >
+            {checkingUpdate ? 'Checking…' : 'Check for updates'}
           </button>
         ) : null}
         {state.repo.github && (
@@ -983,6 +1032,7 @@ export default function App() {
         onStop={stopChat}
         onClear={clearChat}
         onMakeTask={taskFromChat}
+        onShowTasks={() => showTasks(true)}
       />
 
       <TasksPanel
@@ -998,6 +1048,7 @@ export default function App() {
         onResume={() => taskApi('/api/tasks/autopilot/resume', {})}
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
+        onDismissPlan={() => taskApi('/api/tasks/plan/dismiss', {})}
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
@@ -1011,6 +1062,7 @@ export default function App() {
           initialPrompt={newTask.prompt}
           issue={newTask.issue}
           fromChat={newTask.fromChat}
+          fromChatRaw={newTask.fromChatRaw}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}
         />

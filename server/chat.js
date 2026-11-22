@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
-import { spawnClaude, eachLine, describeTool } from './claude.js';
+import { spawnClaude, eachLine, describeTool, runReadOnlyClaude } from './claude.js';
+import { extractObject } from './tasks.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything.
 const CHAT_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
@@ -20,12 +21,83 @@ export function chatSystemPrompt({ branch, defaultBranch }) {
     'around with ideas, think out loud and hear your honest opinion before (or instead of) asking for any work.',
     `The current folder holds the project as it is on branch \`${branch}\`${branch === defaultBranch ? ' (the main line)' : ''}.`,
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
-    'yourself: if an idea is worth building, say so and describe it in a sentence or two; the person can turn it into',
-    'a branch with one click.',
+    'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
+    'Branch Space has a task list: each task is later built by a separate Claude session, on a new branch made from',
+    `\`${branch}\`, and that session will NOT see this chat. When the person asks you to create or add a task (or clearly`,
+    'agrees to your offer to add one), add it by putting this block in your reply, one block per task:',
+    '\n```task\nTitle: <a short title, under 60 characters>\n<the task: a clear, self-contained description of what',
+    'to build or change, including the decisions made in this chat that matter, written so someone who has not seen',
+    'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
+    'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
+    'Only add tasks the person asked for or agreed to; you may offer to add one when an idea seems worth building.',
     'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
     'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see. Use short Markdown',
     'lists only when they really help.',
   ].join(' ');
+}
+
+/**
+ * Take the tasks Claude asked to add (```task blocks: a "Title: …" line, then the description; or JSON with
+ * title/description) out of a reply. Returns { text: the reply without them, tasks: [{ title, prompt }] }.
+ */
+export function takeTasks(reply) {
+  const tasks = [];
+  const text = String(reply ?? '').replace(/```task[^\n]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
+    let title = '';
+    let prompt = '';
+    const json = body.trim().startsWith('{') ? extractObject(body) : null;
+    if (json) {
+      title = String(json.title ?? '').trim();
+      prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
+    } else {
+      const lines = body.split('\n');
+      const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
+      if (at >= 0) {
+        title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
+        lines.splice(at, 1);
+      }
+      prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
+    }
+    if (!prompt) return whole; // not a usable task: leave it in the reply for the person to see
+    tasks.push({ title, prompt });
+    return '';
+  });
+  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), tasks };
+}
+
+/** The request that has Claude re-word part of a chat (Claude's reply at `index` and what led to it) as a task. */
+export function draftTaskPrompt({ messages, index, branch }) {
+  const upTo = messages.slice(0, index + 1).filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task');
+  let transcript = upTo
+    .map((m, i) => `${i === upTo.length - 1 ? '>>> ' : ''}${m.role === 'user' ? 'Person' : 'Claude'}: ${m.text}`)
+    .join('\n\n');
+  if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
+  return [
+    `Below is a chat between a person and Claude about their software project (branch \`${branch}\`). The person wants`,
+    'to put what Claude said in the last message (marked >>>) on their task list. A separate Claude session will',
+    'build the task later and will NOT see this chat, so re-word it as a short, clear, self-contained task:',
+    '- say what should be built or changed, and the decisions from the chat that matter for it;',
+    '- leave out the back-and-forth, greetings, opinions, alternatives that were dropped and unrelated topics;',
+    '- write it as a request from the person ("Add …", "Make …"), usually two to six sentences or a short list;',
+    '- do not invent requirements that were not discussed.',
+    'Do not look at any files; everything you need is below.',
+    '',
+    'Reply with ONLY a JSON object, no other text: {"title": "short title, under 60 characters", "description": "the task"}',
+    '',
+    '--- the chat ---',
+    '',
+    transcript,
+  ].join('\n');
+}
+
+/** Claude's re-worded task: { title, prompt }. A reply that isn't JSON is taken as the description itself. */
+export function parseTaskDraft(reply) {
+  const text = String(reply ?? '').trim();
+  const raw = extractObject(text);
+  const prompt = String(raw?.description ?? raw?.prompt ?? raw?.task ?? '').trim();
+  if (raw && prompt) return { title: String(raw.title ?? '').trim().slice(0, 120), prompt };
+  if (!text) throw new Error('Claude did not write the task');
+  return { title: '', prompt: text };
 }
 
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -49,7 +121,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     parts.push(`${lines.join('\n\n')}\n\n---\n`);
   }
   if (history.length) {
-    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.text}`).join('\n\n');
+    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.role === 'task' ? `(${m.text})` : m.text}`).join('\n\n');
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
   }
@@ -78,11 +150,13 @@ const emptyChat = (branch) => ({
  * - `buildSession(branch)`: `{ sessionId, folder, task, summary }` for the Claude work that made the branch, or null.
  * - `folderFor(branch)`: the folder to chat in when there is no such session.
  * - `busy(branch)`: a reason the branch can't be chatted about right now (Claude is building it), or null.
+ * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
+ * - `runOnce`: runs Claude once read-only (see runReadOnlyClaude), for re-wording part of a chat as a task.
  *
  * Emits 'chat' with (branch, view) whenever a conversation changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null, runOnce = runReadOnlyClaude } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
@@ -90,6 +164,8 @@ export class Chats extends EventEmitter {
     this.buildSession = buildSession;
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.busy = busy;
+    this.addTask = addTask;
+    this.runOnce = runOnce;
     this.file = path.join(dataDir, 'chats.json');
     this.chats = new Map(); // branch -> state
     this.children = new Map(); // branch -> running claude
@@ -211,7 +287,7 @@ export class Chats extends EventEmitter {
 
     const sha = await this.repo.resolve(branch);
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task');
     this.update(branch, {
       status: 'thinking',
       activity: 'Starting Claude…',
@@ -259,6 +335,8 @@ export class Chats extends EventEmitter {
           await this.removeFolder(step.folder).catch(() => {});
           if (!this.chats.has(branch)) return; // forgotten meanwhile
           if (outcome.ok) {
+            const { text: replyText, tasks: asked } = this.addTask ? takeTasks(outcome.text) : { text: outcome.text, tasks: [] };
+            const added = asked.map((t) => this.taskMessage(branch, t));
             this.update(branch, {
               status: 'idle',
               activity: null,
@@ -266,7 +344,11 @@ export class Chats extends EventEmitter {
               sessionId: outcome.sessionId ?? step.resume ?? null,
               folder: step.folder,
               fromBuild: step.fork ? true : step.resume ? this.get(branch).fromBuild : false,
-              messages: [...this.get(branch).messages, { role: 'claude', text: outcome.text, branch, at: Date.now() }],
+              messages: [
+                ...this.get(branch).messages,
+                ...(replyText || !added.length ? [{ role: 'claude', text: replyText, branch, at: Date.now() }] : []),
+                ...added,
+              ],
             });
             return this.save();
           }
@@ -284,6 +366,28 @@ export class Chats extends EventEmitter {
     };
     attempt(0).catch((err) => this.fail(branch, err.message));
     return this.viewOf(branch);
+  }
+
+  /** Put a task Claude was asked to add on the task list; the chat message that says how it went. */
+  taskMessage(branch, { title, prompt }) {
+    try {
+      const task = this.addTask({ title, prompt, base: branch });
+      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
+    } catch (err) {
+      return { role: 'task', error: err.message, title, prompt, text: `Could not add the task "${title || 'Task'}": ${err.message}`, branch, at: Date.now() };
+    }
+  }
+
+  /**
+   * "Make a task from this": Claude re-words its reply at `index` (and what led to it) as a short task for the
+   * task list. Resolves with { title, prompt }; nothing is added yet (the person checks it first).
+   */
+  async draftTask(branch, index) {
+    const messages = this.chats.get(branch)?.messages ?? [];
+    index = Number(index);
+    if (!Number.isInteger(index) || messages[index]?.role !== 'claude') throw new Error('That message is not in the chat any more');
+    const { done } = this.runOnce({ cwd: this.dataDir, prompt: draftTaskPrompt({ messages, index, branch }), bin: this.bin });
+    return parseTaskDraft(await done);
   }
 
   fail(branch, error) {

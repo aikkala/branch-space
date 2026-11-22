@@ -90,7 +90,11 @@ function selfUpdate() {
   if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
   else if (note) console.error(note);
   else if (!updated) console.log('Branch Space is already up to date.');
-  else console.log('Updated. If Branch Space is running, press Update app there, or close it (Ctrl-C) and start it again.');
+  else {
+    console.log('Updated. If Branch Space is already running, it keeps using the old version until it restarts:');
+    console.log('press "Restart to use the new version" at the top of its page (it waits for Claude to finish),');
+    console.log('or close it (Ctrl-C where it runs) and start it again with branch-space.');
+  }
   process.exit(broken || note ? 1 : 0);
 }
 
@@ -194,13 +198,17 @@ function runServer(target, port, { also = [], note = null } = {}) {
 /**
  * Run the server. When it exits asking for an update ("Update app" in the page, once Claude has finished), get the
  * latest version, install it (going back to the previous one if that fails) and start the server again with the
- * projects that were open.
+ * projects that were open. When the newest version is installed already ("Restart to use the new version"), only
+ * start the server again.
  */
 async function serve(target, port) {
   let code = await runServer(target, port);
   while (code === RESTART_EXIT_CODE) {
-    const open = readReopenFile(reopenFile);
-    const { updated, note, broken } = updateInstalledCopy(appDir);
+    const { projects: open, download } = readReopenFile(reopenFile);
+    // `download` is false when the newest version is installed already (with branch-space --update): just restart.
+    const { updated, note, broken } = download
+      ? updateInstalledCopy(appDir)
+      : { updated: true, note: null, broken: false };
     if (broken) {
       console.error(`branch-space: Branch Space could not be installed again. Run ${path.join(appDir, 'scripts', 'install.sh')} to see why.`);
       return 1;

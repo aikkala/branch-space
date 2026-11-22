@@ -75,6 +75,12 @@ export async function openProject(repoArg, opts = {}) {
     buildSession: (branch) => jobs.buildSession(branch),
     folderFor: (branch) => jobs.worktreeFor(branch),
     busy: (branch) => (jobs.isRunning(branch) ? `Claude is still working on '${branch}'. You can chat about it once it has finished.` : null),
+    // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
+    addTask: ({ title, prompt, base }) => {
+      const task = tasks.add({ title, prompt, base });
+      autopilotTick();
+      return task;
+    },
   });
   jobs.folderBusy = (branch) =>
     chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
@@ -445,6 +451,12 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
+  // "Make a task from this": Claude re-words part of the chat as a task, for the new-task form.
+  router.post('/chat/draft-task', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json(await chats.draftTask(branch, req.body.index));
+  }));
+
   router.post('/chat/clear', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     chats.reset(branch);
@@ -551,6 +563,11 @@ export async function openProject(repoArg, opts = {}) {
 
   router.post('/tasks/remove', wrap(async (req, res) => {
     tasks.remove(String(req.body.id));
+    res.json({ tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/plan/dismiss', wrap(async (_req, res) => {
+    tasks.dismissPlan();
     res.json({ tasks: tasks.view() });
   }));
 

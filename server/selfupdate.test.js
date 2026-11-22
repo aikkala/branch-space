@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { checkCopy, updateInstalledCopy } from './selfupdate.js';
-import { checkForUpdate, fetchUpdates, installedSource, readReopenFile, writeReopenFile } from './update.js';
+import { checkForUpdate, fetchUpdates, installedSource, readReopenFile, startedVersion, writeReopenFile } from './update.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 // Stands in for scripts/install.sh: fails when the version says "broken", and records each install.
@@ -112,7 +112,49 @@ test("doesn't update over changes of the person's own", async () => {
 test('remembers which projects to open again after the restart', () => {
   const file = path.join(os.tmpdir(), `branch-space-reopen-test-${process.pid}.json`);
   writeReopenFile(file, ['/home/me/project', 'https://github.com/owner/repo']);
-  assert.deepEqual(readReopenFile(file), ['/home/me/project', 'https://github.com/owner/repo']);
+  assert.deepEqual(readReopenFile(file), { projects: ['/home/me/project', 'https://github.com/owner/repo'], download: true });
   assert.equal(fs.existsSync(file), false);
-  assert.deepEqual(readReopenFile(file), []);
+  assert.deepEqual(readReopenFile(file), { projects: [], download: true });
+
+  // The newest version is installed already: only restart.
+  writeReopenFile(file, ['/home/me/project'], { download: false });
+  assert.deepEqual(readReopenFile(file), { projects: ['/home/me/project'], download: false });
+
+  // Written by an older server: just the projects.
+  fs.writeFileSync(file, JSON.stringify({ projects: ['/a'] }));
+  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true });
+});
+
+test('after `branch-space --update` in a terminal, the running app still offers a restart', async () => {
+  const s = await setup();
+  try {
+    const source = await installedSource(s.app);
+    const running = await startedVersion(s.app);
+    const check = () => checkForUpdate(s.app, 'main', { remote: 'origin', running });
+    assert.deepEqual(
+      { available: (await check()).available, restartOnly: (await check()).restartOnly },
+      { available: false, restartOnly: false },
+    );
+
+    // Someone runs `branch-space --update` while the app runs: the disk has v2, the app still runs v1.
+    await s.publish('v2');
+    assert.equal(updateInstalledCopy(s.app, quiet).updated, true);
+    let c = await check();
+    assert.equal(c.available, true);
+    assert.equal(c.restartOnly, true);
+    assert.equal(c.behind, 1);
+    assert.notEqual(c.installed, c.running);
+    // Compared with the disk (what the app used to do), there would be nothing to offer.
+    assert.equal((await checkForUpdate(s.app, 'main', { remote: 'origin' })).available, false);
+
+    // An even newer version on GitHub: the restart has to download it.
+    await s.publish('v3');
+    assert.equal(await fetchUpdates(s.app, source), true);
+    c = await check();
+    assert.equal(c.available, true);
+    assert.equal(c.restartOnly, false);
+    assert.equal(c.behind, 2);
+  } finally {
+    s.cleanup();
+  }
 });

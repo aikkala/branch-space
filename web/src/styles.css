@@ -35,6 +35,9 @@
   --c-chat-you: rgba(92, 124, 250, 0.22);
   --c-chat-claude: rgba(255, 255, 255, 0.05);
   --c-chat-accent: #c4b5fd;
+  --c-chat-task: rgba(74, 222, 128, 0.08);
+  --c-chat-task-accent: #4ade80;
+  --c-chat-task-failed: #f87171;
   --c-busy: #fbbf24;
   --c-menu-hover: rgba(255, 255, 255, 0.07);
   --c-button: rgba(255, 255, 255, 0.07);
@@ -292,6 +295,14 @@ button.link:hover { background: none; }
 .msg .reply-heading { font-weight: 600; }
 .msg-build { display: block; margin-top: 8px; padding: 3px 10px; font-size: 12.5px; white-space: nowrap; }
 .msg.pending .msg-build { margin-top: 0; }
+.msg-build:disabled { opacity: 0.6; }
+.msg-build .spinner { display: inline-block; margin: 0 6px 0 0; vertical-align: middle; }
+.msg.task { align-self: stretch; display: flex; flex-direction: column; gap: 2px; background: var(--c-chat-task); border-left: 3px solid var(--c-chat-task-accent); white-space: normal; }
+.msg.task.failed { border-left-color: var(--c-chat-task-failed); }
+.msg-task-label { font-size: 12px; color: var(--c-chat-task-accent); }
+.msg.task details { font-size: 12.5px; margin-top: 4px; }
+.msg.task summary { cursor: pointer; opacity: 0.8; }
+.msg-task-prompt { white-space: pre-wrap; margin-top: 4px; opacity: 0.9; }
 .chat-input textarea {
   display: block; width: 100%; font: inherit; font-size: 14px; color: var(--text);
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; resize: none;
@@ -307,6 +318,7 @@ button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-c
 }
 .fit { padding: 4px 12px; font-size: 13px; margin-left: auto; }
 button.update { border-color: var(--c-update); color: var(--c-update); }
+button.check-update { color: var(--muted); }
 button.send-main { border-color: var(--c-send-main); color: var(--c-send-main); }
 button.clear-merged { border-color: var(--c-clear-merged); color: var(--c-clear-merged); }
 .clear-heading { margin: 18px 0 6px; font-size: 14px; display: flex; gap: 12px; align-items: baseline; }
@@ -422,6 +434,9 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks .warning, .tasks .error { margin: 10px 0 0; }
 .tasks .activity { margin: 10px 0 0; }
 .plan-summary { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--c-plan); background: var(--c-plan-bg); border-radius: 0 8px 8px 0; line-height: 1.45; }
+.plan-note { position: relative; padding-right: 26px; }
+.plan-dismiss { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; opacity: 0.6; font-size: 15px; line-height: 1; cursor: pointer; }
+.plan-dismiss:hover { opacity: 1; }
 .tasks-list { overflow-y: auto; margin-top: 8px; min-height: 0; }
 .tasks-list > p { margin: 10px 0; line-height: 1.45; }
 .tasks-list h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 6px; display: flex; justify-content: space-between; align-items: center; }
