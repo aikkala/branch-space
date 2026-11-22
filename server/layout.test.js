@@ -130,3 +130,22 @@ test('names of remote markers on neighbouring commits are moved apart', () => {
   assert.notEqual(rows[0], rows[1]);
   assert.notEqual(rows[1], rows[2]);
 });
+
+import { youAreHereText } from '../web/src/youAreHere.js';
+
+test('the "you are here" pin says where the project folder is, in plain words', () => {
+  let t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 0, behind: null, at: null });
+  assert.equal(t.label, 'You are here · main');
+  assert.deepEqual(t.notes, []);
+
+  t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 2, behind: { count: 3, of: 'origin/main', shared: true }, at: null }, { sharedLabel: 'GitHub' });
+  assert.deepEqual(t.notes.map((n) => n.text), ['3 changes behind GitHub', 'unsaved changes in 2 files']);
+
+  t = youAreHereText({ sha: 'a', branch: null, unsaved: 1, behind: { count: 1, of: 'main', shared: false }, at: null });
+  assert.equal(t.label, 'You are here · a specific save point, not on a branch');
+  assert.deepEqual(t.notes.map((n) => n.text), ['1 change behind main', 'unsaved changes in 1 file']);
+
+  t = youAreHereText({ sha: 'a', branch: null, unsaved: 0, behind: null, at: 'feature' });
+  assert.deepEqual(t.notes.map((n) => n.text), ['same point as feature']);
+  assert.doesNotMatch(t.title + t.label, /HEAD|detached|checkout|upstream/i);
+});

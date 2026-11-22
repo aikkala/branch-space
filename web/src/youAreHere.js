@@ -1,0 +1,41 @@
+// Words for the "you are here" pin: what the project's own folder has open (see Repo.checkout() on the server).
+
+const files = (n) => (n === 1 ? '1 file' : `${n} files`);
+const changes = (n) => (n === 1 ? '1 change' : `${n} changes`);
+
+/**
+ * `checkout`: { sha, branch, unsaved, behind: { count, of, shared } | null, at } from the server.
+ * `sharedLabel`: what to call the shared copy (e.g. 'GitHub'). `folder`: the project folder's path, for the tooltip.
+ * Returns { label, notes: [{ text, warn }], title }.
+ */
+export function youAreHereText(checkout, { sharedLabel = 'the shared copy', folder } = {}) {
+  const { branch, unsaved, behind, at } = checkout;
+  const label = branch ? `You are here · ${branch}` : 'You are here · a specific save point, not on a branch';
+  const notes = [];
+  const title = [];
+  const where = folder ? `Your project folder (${folder})` : 'Your project folder';
+
+  if (branch) {
+    title.push(`${where} is on the branch "${branch}", at this point.`);
+  } else {
+    title.push(`${where} is looking at this exact save point, not at a branch. New work made there won't belong to any branch until one is started from it.`);
+    if (at) notes.push({ text: `same point as ${at}` });
+  }
+
+  if (behind?.count > 0) {
+    if (behind.shared) {
+      notes.push({ text: `${changes(behind.count)} behind ${sharedLabel}`, warn: true });
+      title.push(`${sharedLabel} has ${changes(behind.count)} on "${branch}" that this folder doesn't have yet.`);
+    } else {
+      notes.push({ text: `${changes(behind.count)} behind ${behind.of}`, warn: true });
+      title.push(`"${behind.of}" has moved on since: it has ${changes(behind.count)} newer than this point.`);
+    }
+  }
+
+  if (unsaved > 0) {
+    notes.push({ text: `unsaved changes in ${files(unsaved)}`, warn: true });
+    title.push(`${unsaved === 1 ? 'One file has' : `${unsaved} files have`} changes there that haven't been saved yet (not committed).`);
+  }
+
+  return { label, notes, title: title.join('\n') };
+}

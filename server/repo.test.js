@@ -382,3 +382,114 @@ test('refuses to merge a branch that still has unresolved conflict markers in it
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('reads what the project folder has open: a branch, with unsaved changes and a shared copy that moved on', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    const repo = new Repo(dir);
+    const first = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+
+    assert.deepEqual(await repo.checkout('main'), { sha: first, branch: 'main', unsaved: 0, behind: null, at: null });
+
+    // An edited file and a new file count as unsaved changes.
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
+    fs.writeFileSync(path.join(dir, 'new.txt'), 'new');
+    assert.equal((await repo.checkout('main')).unsaved, 2);
+    assert.equal(await repo.unsavedCount(), 2);
+    await git(['checkout', '-q', '--', 'a.txt'], { cwd: dir });
+    fs.rmSync(path.join(dir, 'new.txt'));
+
+    // The shared copy (origin/main) has two newer commits the folder doesn't have yet.
+    await commit(dir, 'a.txt', '2');
+    await commit(dir, 'a.txt', '3');
+    const newer = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+    await git(['update-ref', 'refs/remotes/origin/main', newer], { cwd: dir });
+    await git(['reset', '-q', '--hard', first], { cwd: dir });
+    await git(['remote', 'add', 'origin', 'https://example.com/project.git'], { cwd: dir });
+    await git(['config', 'branch.main.remote', 'origin'], { cwd: dir });
+    await git(['config', 'branch.main.merge', 'refs/heads/main'], { cwd: dir });
+    const here = await repo.checkout('main');
+    assert.equal(here.branch, 'main');
+    assert.deepEqual(here.behind, { count: 2, of: 'origin/main', shared: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('reads what the project folder has open: a bare commit, not on a branch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    const first = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+    await commit(dir, 'a.txt', '2');
+    await commit(dir, 'a.txt', '3');
+    await commit(dir, 'a.txt', '4');
+    await git(['branch', 'feature', 'HEAD~1'], { cwd: dir });
+    const repo = new Repo(dir);
+
+    // An older commit of main: three changes behind main (main is preferred over the closer 'feature').
+    await git(['checkout', '-q', '--detach', first], { cwd: dir });
+    let here = await repo.checkout('main');
+    assert.equal(here.sha, first);
+    assert.equal(here.branch, null);
+    assert.deepEqual(here.behind, { count: 3, of: 'main', shared: false });
+
+    // Without the main line, the branch that moved on the least is used.
+    here = await repo.checkout('trunk');
+    assert.deepEqual(here.behind, { count: 2, of: 'feature', shared: false });
+
+    // Exactly where a branch is, but not on it.
+    await git(['checkout', '-q', '--detach', 'feature'], { cwd: dir });
+    here = await repo.checkout('main');
+    assert.equal(here.at, 'feature');
+    assert.equal(here.behind, null);
+
+    // A commit no branch has: still pinned, and included in the graph's commits.
+    await commit(dir, 'b.txt', 'loose');
+    here = await repo.checkout('main');
+    assert.equal(here.branch, null);
+    assert.equal(here.behind, null);
+    assert.equal(here.at, null);
+    assert.ok(!(await repo.commits()).some((c) => c.sha === here.sha));
+    assert.ok((await repo.commits(400, [here.sha])).some((c) => c.sha === here.sha));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('notices switching the project folder to another commit even when no branch moves', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await commit(dir, 'a.txt', '2');
+    await git(['branch', 'other'], { cwd: dir });
+    const repo = new Repo(dir);
+    const before = await repo.refsFingerprint({ head: true });
+    const refsOnly = await repo.refsFingerprint();
+
+    await git(['checkout', '-q', 'other'], { cwd: dir }); // same commit, other branch
+    const onOther = await repo.refsFingerprint({ head: true });
+    assert.notEqual(onOther, before);
+
+    await git(['checkout', '-q', '--detach', 'HEAD~1'], { cwd: dir });
+    const detached = await repo.refsFingerprint({ head: true });
+    assert.notEqual(detached, onOther);
+    assert.equal(await repo.refsFingerprint(), refsOnly); // branches themselves never moved
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a folder with no files of its own (bare) has nothing to pin', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '--bare', '-b', 'main'], { cwd: dir });
+    assert.equal(await new Repo(dir).checkout('main'), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

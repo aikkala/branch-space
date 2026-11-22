@@ -149,7 +149,10 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/state', wrap(async (_req, res) => {
     const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
     const defaultBranch = await repo.defaultBranch(branches);
-    const commits = await repo.commits();
+    // The "you are here" pin: what the project's own folder has open. A remote project's clone is ours, not the
+    // user's, so it gets no pin.
+    const checkout = remote ? null : await repo.checkout(defaultBranch).catch(() => null);
+    const commits = await repo.commits(400, checkout ? [checkout.sha] : []);
     // Idle colouring: can each branch merge into the default branch?
     const vsDefault = {};
     await Promise.all(
@@ -192,6 +195,7 @@ export async function openProject(repoArg, opts = {}) {
       commitCounts,
       defaultVsShared,
       commits,
+      checkout,
       vsDefault,
       mergedInto,
       jobs: jobs.list(),
@@ -1022,16 +1026,26 @@ export async function openProject(repoArg, opts = {}) {
     }
   });
 
-  // Pick up branch changes made outside the app (commits by Claude, terminal, git pull…).
-  let fingerprint = await repo.refsFingerprint();
+  // Pick up branch changes made outside the app (commits by Claude, terminal, git pull…), and, for a local project,
+  // switching branches or commits in its own folder. Whether that folder has unsaved changes is checked less often
+  // (git has to look at every file for it).
+  const watchHead = !remote;
+  const unsavedEvery = 4; // ticks
+  let tick = 0;
+  let fingerprint = await repo.refsFingerprint({ head: watchHead });
+  let unsaved = watchHead ? await repo.unsavedCount() : 0;
   timers.push(
     setInterval(async () => {
       try {
-        const next = await repo.refsFingerprint();
-        if (next !== fingerprint) {
-          fingerprint = next;
-          broadcast({ type: 'graph' });
+        const next = await repo.refsFingerprint({ head: watchHead });
+        let changed = next !== fingerprint;
+        fingerprint = next;
+        if (watchHead && ++tick % unsavedEvery === 0) {
+          const now = await repo.unsavedCount();
+          if (now !== unsaved) changed = true;
+          unsaved = now;
         }
+        if (changed) broadcast({ type: 'graph' });
       } catch {
         /* repo briefly locked; try again next tick */
       }
