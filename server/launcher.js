@@ -59,10 +59,11 @@ export function launcherRouter({
   const customiseInfo = () => {
     if (!customise) return null;
     const current = currentCustomisation({ stateDir: customise.stateDir });
-    const suggestion = suggestions?.view() ?? null;
-    if (!current) return { inProgress: false, suggestion };
+    const viewed = suggestions?.view();
+    const suggestion = viewed ? { suggestion: { ...viewed, mine: !!current && viewed.customisationPath === current.path } } : {};
+    if (!current) return { inProgress: false, ...suggestion };
     const openId = openProjects().find((p) => p.path === current.path)?.id ?? null;
-    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId, suggestion };
+    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId, ...suggestion };
   };
 
   router.get('/customise', (_req, res) => res.json({ customisation: customiseInfo() }));

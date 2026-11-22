@@ -13,6 +13,7 @@ import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText } from './youAreHere.js';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
+import { SuggestButtons } from './Suggest.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -754,6 +755,7 @@ export default function App() {
           </button>
         )}
         <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
+        <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
         {update?.restarting ? (
           <button className="fit update" disabled>
             {update.action === 'mine' ? 'Switching to your version…'

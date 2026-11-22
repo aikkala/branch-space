@@ -283,7 +283,7 @@ test('routes: the customise button knows a suggestion is waiting; after the answ
   assert.equal((await call('/suggestion/check', {})).body.suggestion.state, 'turned-down');
   info = (await call('/suggestion/finish', { action: 'keep' })).body.customisation;
   assert.equal(info.inProgress, true);
-  assert.equal(info.suggestion, null);
+  assert.equal(info.suggestion, undefined);
   assert.ok(fs.existsSync(custom.path));
 
   // Discarding while the app runs it is refused.
