@@ -467,24 +467,35 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * Where a task's work starts from, and which gathering branch it goes into afterwards: { base, gatherInto }.
+   * Where a task's work starts from, and which gathering branch it goes into afterwards: { base, gatherInto, movedFrom }.
    * Without gathering: the branch of the task it builds on (once that is done), else the branch it was added with.
    * While gathering, a task that would start from the branch the gathering branch was made from starts from the
    * gathering branch instead (so it already has the earlier tasks' work), and so does a task whose earlier task has
    * been added to it, and a task from a branch whose work is all in that branch already (e.g. a branch that has
    * been merged into main since the task was added). A task from a branch with work of its own stays on it.
+   * Without gathering, a task whose starting branch is all in the main line (`defaultBranch`) already, e.g. the
+   * earlier task's branch was accepted into main meanwhile, starts from the main line: it has that work and newer.
+   * `movedFrom` names the branch it would have started from when it was moved for that reason (else null).
    */
-  async baseFor(task) {
+  async baseFor(task, { defaultBranch = null } = {}) {
     const g = this.gathering();
     const dep = task.dependsOn && this.tasks.find((t) => t.id === task.dependsOn);
+    let base = task.base;
     if (dep?.status === 'done' && dep.branch) {
       if (g && dep.gatherInto === g.branch) {
-        return { base: dep.gathered === 'merged' ? g.branch : dep.branch, gatherInto: g.branch };
+        return { base: dep.gathered === 'merged' ? g.branch : dep.branch, gatherInto: g.branch, movedFrom: null };
       }
-      return { base: dep.branch, gatherInto: null };
+      base = dep.branch;
     }
-    if (g && (task.base === g.from || (await this.containedIn(task.base, g.from)))) return { base: g.branch, gatherInto: g.branch };
-    return { base: task.base, gatherInto: null };
+    if (g) {
+      if (base === g.from) return { base: g.branch, gatherInto: g.branch, movedFrom: null };
+      if (base !== g.branch && (await this.containedIn(base, g.from))) return { base: g.branch, gatherInto: g.branch, movedFrom: base };
+      return { base, gatherInto: null, movedFrom: null };
+    }
+    if (defaultBranch && base !== defaultBranch && (await this.containedIn(base, defaultBranch))) {
+      return { base: defaultBranch, gatherInto: null, movedFrom: base };
+    }
+    return { base, gatherInto: null, movedFrom: null };
   }
 
   /** Is all of branch `branch`'s work in branch `into` already? (False when either isn't there or can't be told.) */
@@ -520,7 +531,7 @@ export class Tasks extends EventEmitter {
    * its own branch with `continueJob({ branch, reason: 'limit' })` (see Jobs.continueOn), which returns null when
    * that work can't be continued; then it starts a new branch from that work instead.
    */
-  async start(id, { startJob, continueJob = null, taken }) {
+  async start(id, { startJob, continueJob = null, taken, defaultBranch = null }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
     task.status = 'building'; // claimed, so autopilot doesn't start it a second time meanwhile
@@ -542,13 +553,16 @@ export class Tasks extends EventEmitter {
     }
     let base;
     let gatherInto;
+    let movedFrom;
     let prompt = task.prompt;
     try {
-      ({ base, gatherInto } = await this.baseFor(task));
+      const main = typeof defaultBranch === 'function' ? await defaultBranch() : defaultBranch;
+      ({ base, gatherInto, movedFrom } = await this.baseFor(task, { defaultBranch: main }));
       // Stopped by the usage limit last time: carry on from the work done so far, if there is any.
       const from = task.resumeFrom;
       if (from && (!this.repo || (await this.repo.branchExists(from))) && !(await this.containedIn(from, task.startedFrom))) {
         base = from;
+        movedFrom = null;
         prompt = resumePrompt(task.prompt, from);
       }
     } catch (err) {
@@ -564,7 +578,7 @@ export class Tasks extends EventEmitter {
       this.changed();
       throw err;
     }
-    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, gatherInto, gathered: null, gatherTried: false, resumeFrom: null });
+    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, movedFrom: movedFrom ?? null, gatherInto, gathered: null, gatherTried: false, resumeFrom: null });
     this.changed();
     return task;
   }
@@ -738,7 +752,7 @@ export class Tasks extends EventEmitter {
         const next = startable(this.tasks, this.autopilot.maxParallel - building);
         for (const task of next) {
           try {
-            await this.start(task.id, { startJob, continueJob, taken: await taken() });
+            await this.start(task.id, { startJob, continueJob, taken: await taken(), defaultBranch });
           } catch (err) {
             log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
             Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });

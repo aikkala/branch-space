@@ -626,6 +626,62 @@ test('autopilot gathers on one new branch made from main: tasks start there and 
   }
 });
 
+test('a task whose starting branch is already in main starts from main instead', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeRepo(dir);
+    const commit = (msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', msg], { cwd: repoDir });
+    // 'feature/a' has work of its own; 'feature/old' was merged into main, and main has moved on since.
+    await git(['checkout', '-q', '-b', 'feature/old'], { cwd: repoDir });
+    await commit('old work');
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+    await git(['merge', '-q', '--no-ff', '-m', 'merge old', 'feature/old'], { cwd: repoDir });
+    await commit('newer main work');
+    await git(['checkout', '-q', '-b', 'feature/a'], { cwd: repoDir });
+    await commit('a work');
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'));
+    list.setAutopilot({ gather: false });
+    const started = [];
+    const startJob = async (job) => started.push(job);
+    const taken = ['main', 'feature/old', 'feature/a'];
+
+    const fromOld = list.add({ prompt: 'Build on old', base: 'feature/old' });
+    await list.start(fromOld.id, { startJob, taken, defaultBranch: async () => 'main' });
+    assert.equal(started[0].base, 'main', 'feature/old is all in main, which is newer');
+    assert.equal(fromOld.startedFrom, 'main');
+    assert.equal(fromOld.movedFrom, 'feature/old');
+
+    const fromA = list.add({ prompt: 'Build on a', base: 'feature/a' });
+    await list.start(fromA.id, { startJob, taken, defaultBranch: 'main' });
+    assert.equal(started[1].base, 'feature/a', 'a branch with work of its own stays');
+    assert.equal(fromA.movedFrom, null);
+
+    const fromMain = list.add({ prompt: 'Plain', base: 'main' });
+    await list.start(fromMain.id, { startJob, taken, defaultBranch: 'main' });
+    assert.equal(started[2].base, 'main');
+    assert.equal(fromMain.movedFrom, null);
+
+    // Builds on an earlier task whose branch has since been accepted into main: starts from main.
+    const first = list.add({ prompt: 'First', base: 'main' });
+    first.status = 'done';
+    first.branch = 'feature/old';
+    const second = list.add({ prompt: 'Second', base: 'main' });
+    second.dependsOn = first.id;
+    await list.start(second.id, { startJob, taken, defaultBranch: 'main' });
+    assert.equal(started[3].base, 'main');
+    assert.equal(second.movedFrom, 'feature/old');
+
+    // Without knowing the main line, it keeps the old behaviour.
+    const third = list.add({ prompt: 'Third', base: 'feature/old' });
+    await list.start(third.id, { startJob, taken });
+    assert.equal(started[4].base, 'feature/old');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a PR from the gathering branch closes the issues of every task added to it', () => {
   const dir = tmp();
   try {
