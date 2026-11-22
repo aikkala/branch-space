@@ -8,6 +8,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs, skipReason, skippable } from './jobs.js';
 import { PICK_UP } from './continue.js';
+import { questionFrom, LET_CLAUDE_DECIDE } from './question.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -26,7 +27,8 @@ async function makeRepo(dir) {
 /**
  * A stand-in for the claude CLI. Each run appends (cwd, args, stdin) to runs.log and leaves a file work-N.txt.
  * It reports the session id in the file `session` (default s1). If the file `limit` exists it stops at the usage
- * limit; if the file `skip` exists it changes nothing and skips the task; asked to resume session "gone", it fails without doing anything (the conversation can't be found).
+ * limit; if the file `skip` exists it changes nothing and skips the task; if the file `ask` exists it does its work
+ * and then stops to ask a question; asked to resume session "gone", it fails without doing anything (the conversation can't be found).
  */
 function fakeClaude(dir) {
   const fake = path.join(dir, 'fake-claude.sh');
@@ -47,6 +49,10 @@ fi
 echo work > "work-$n.txt"
 echo '{"type":"system","subtype":"init","session_id":"'$session'"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Working"}]}}'
+if [ -e "${dir}/ask" ]; then
+  printf '%s\\n' '{"type":"result","result":"I made the page.\\n\\n**QUESTION:** Should the button be blue or green?\\n- blue\\n- green"}'
+  exit 0
+fi
 if [ -e "${dir}/limit" ]; then
   echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached"}'
   exit 1
@@ -229,4 +235,89 @@ test('skipReason reads the SKIPPED line at the end of Claude\'s message', () => 
   assert.equal(skippable({ kind: 'task' }), true);
   assert.equal(skippable({ kind: 'task', attempts: [{ n: 1 }] }), false);
   assert.equal(skippable({ kind: 'resolve' }), false);
+});
+
+test('Claude can stop to ask a question, and carries on in the same conversation and branch once answered', async () => {
+  const { dir, repo, repoDir, jobs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'ask'), '');
+    let done = ended(jobs, 'feature/button');
+    const started = await jobs.start({ branch: 'feature/button', base: 'main', prompt: 'Add a button' });
+    const first = await done;
+    assert.equal(first.status, 'question');
+    assert.equal(first.question, 'Should the button be blue or green?\n- blue\n- green');
+    assert.equal(jobs.isAsking('feature/button'), true);
+    assert.equal(jobs.isUnfinished('feature/button'), true, 'merging it asks first');
+    assert.deepEqual(await filesOn(repoDir, 'feature/button'), ['README.md', 'work-1.txt'], 'the work so far is kept');
+    assert.match(runs(dir)[0], /You may stop and ask the person a question/, 'Claude is told it may ask');
+    await assert.rejects(jobs.continueOn({ branch: 'feature/button' }), /nothing to continue/);
+    await assert.rejects(jobs.answer({ branch: 'feature/button', answer: '  ' }), /Write an answer/);
+
+    fs.rmSync(path.join(dir, 'ask'));
+    done = ended(jobs, 'feature/button');
+    const job = await jobs.answer({ branch: 'feature/button', answer: 'Green, please' });
+    assert.equal(job.branch, 'feature/button');
+    assert.equal(job.log, first.log, 'the log goes on in the same file');
+    assert.equal(job.baseSha, started.baseSha);
+    assert.equal(job.originalPrompt, 'Add a button');
+    assert.deepEqual(job.questions.map((q) => [q.question, q.answer, q.decided]), [[first.question, 'Green, please', false]]);
+    const second = await done;
+    assert.equal(second.status, 'done');
+    assert.equal(second.question, undefined);
+    const run2 = runs(dir)[1];
+    assert.match(run2, /--resume s1/);
+    assert.match(run2, /stdin: The person answered your question:\n\nGreen, please/);
+    assert.deepEqual(await filesOn(repoDir, 'feature/button'), ['README.md', 'work-1.txt', 'work-2.txt']);
+    await assert.rejects(jobs.answer({ branch: 'feature/button', answer: 'x' }), /isn't waiting for an answer/);
+    assert.equal((await repo.branches()).filter((b) => b.name.startsWith('feature/button')).length, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test('the person can let Claude decide; a fresh start gets the task with the questions and answers', async () => {
+  const { dir, jobs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'ask'), '');
+    fs.writeFileSync(path.join(dir, 'session'), 'gone');
+    let done = ended(jobs, 'feature/b');
+    await jobs.start({ branch: 'feature/b', base: 'main', prompt: 'Add a button' });
+    await done;
+    fs.rmSync(path.join(dir, 'ask'));
+    done = ended(jobs, 'feature/b');
+    const job = await jobs.answer({ branch: 'feature/b', decide: true });
+    assert.equal(job.questions[0].decided, true);
+    const second = await done;
+    assert.equal(second.status, 'done');
+    assert.equal(second.resumed, false);
+    const fresh = runs(dir)[2];
+    assert.match(fresh, /stdin: Add a button\n[\s\S]*stopped to ask[\s\S]*Should the button be blue or green\?[\s\S]*Decide for yourself/);
+    assert.doesNotMatch(fresh, /You may skip the task/, 'work may be on the branch already, so it is not skipped');
+    assert.ok(LET_CLAUDE_DECIDE.startsWith('Decide for yourself'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('a conflict fix is not told it may ask', async () => {
+  const { dir, repo, jobs, cleanup } = await setup();
+  try {
+    await repo.run(['branch', 'other', 'main']);
+    const done = ended(jobs, 'resolve/y');
+    await jobs.start({ branch: 'resolve/y', base: 'main', prompt: 'Fix it', kind: 'resolve', mergeSource: 'other' });
+    await done;
+    assert.doesNotMatch(runs(dir)[0], /You may stop and ask/);
+    assert.match(runs(dir)[0], /do not stop to ask questions/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('questionFrom reads the QUESTION line at the end of Claude\'s message', () => {
+  assert.equal(questionFrom('All done'), null);
+  assert.equal(questionFrom(null), null);
+  assert.equal(questionFrom('Did A.\n\nQUESTION: Keep the old page?'), 'Keep the old page?');
+  assert.equal(questionFrom('**QUESTION:** Which one?\n1. this\n2. that**'), 'Which one?\n1. this\n2. that');
+  assert.equal(questionFrom('QUESTION:'), null);
+  assert.equal(questionFrom('Open question: none'), null, 'an ordinary mention is not a question');
 });

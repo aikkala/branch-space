@@ -299,6 +299,17 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job });
   }));
 
+  // Claude stopped its work on `branch` to ask something: the person's answer (or `decide`: let Claude choose) and
+  // Claude carries on on the same branch, in its saved conversation when it can (see Jobs.answer).
+  router.post('/branches/answer', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide });
+    tasks.answered(branch);
+    broadcast({ type: 'graph' });
+    res.json({ job, tasks: tasks.view() });
+  }));
+
   // Remove a branch. What was removed is remembered (until the app restarts) so it can be undone.
   const removed = new Map(); // branch -> { sha, job, ideas }
   const ownWorktrees = path.join(dataDir, 'worktrees');

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { AnswerQuestion } from './Question.jsx';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -630,9 +631,10 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
 
 /**
  * Clicked a task on the list: build it now, or remove it. For a task that didn't finish: try again, or remove it.
+ * For a task Claude stopped to ask about: answer the question (`onAnswer(answer, { decide })`), or remove it.
  * `dependsOn`: the task it was planned to build on, if any.
  */
-export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRemove, onRetry, onShowBranch }) {
+export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRemove, onRetry, onShowBranch, onAnswer }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -650,6 +652,29 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
   // A skipped task can be made clearer before it goes back on the list.
   const [prompt, setPrompt] = useState(task.prompt);
   const depReady = dependsOn?.status === 'done' && dependsOn.branch;
+
+  if (task.status === 'question') {
+    return (
+      <Modal onCancel={onCancel}>
+        <h2>Claude has a question</h2>
+        <p className="muted small">About the task “{task.title}”{hasBranch && <>, on <b>{task.branch}</b></>}:</p>
+        <AnswerQuestion question={task.question} onAnswer={onAnswer} autoFocus />
+        <details className="earlier-questions">
+          <summary>What the task asks for</summary>
+          <blockquote className="task-prompt">{task.prompt}</blockquote>
+        </details>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy} title="Take it off the list (its branch, with the work so far, stays)">
+            {busy === 'remove' ? 'Removing…' : 'Remove task'}
+          </button>
+          <span className="spacer" />
+          {hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
+          <button onClick={onCancel}>Close</button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal onCancel={onCancel}>
