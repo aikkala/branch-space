@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { branchNameFor } from './suggest.js';
+import { PICK_UP } from './continue.js';
 
 /**
  * The task list: things the person wants built, each as its own new branch made from an existing branch.
@@ -12,10 +13,13 @@ import { branchNameFor } from './suggest.js';
  * - Autopilot first has Claude plan the order (again whenever new tasks have arrived since the last plan), then
  *   starts the waiting tasks by itself, in order, a few at a time, and pauses when Claude hits its
  *   usage limit or nothing more can be started.
+ * - When Claude reports its usage limit, autopilot pauses until the limit resets (autopilot.pausedUntil): the task
+ *   it was working on goes back to the queue and later picks up from where it stopped (resumeFrom).
  * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
- *   from the branch the person picked. Tasks that would start from that branch start from the gathering branch
- *   instead, and each finished task is merged into it (see server/project.js). So autopilot's work ends up on one
- *   branch, ready for one PR, instead of many separate branches off main that may clash with each other.
+ *   from the branch the person picked. Tasks that would start from that branch, or from a branch whose work is all
+ *   in it already (e.g. merged into main since), start from the gathering branch instead, and each finished task
+ *   is merged into it (see server/project.js). So autopilot's work ends up on one branch, ready for one PR,
+ *   instead of many separate branches off main that may clash with each other.
  *
  * A task: { id, title, prompt, base, issue, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
  *   gatherInto, gathered, gatherTried }
@@ -23,6 +27,7 @@ import { branchNameFor } from './suggest.js';
  * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed'.
  * continuing: true while Claude picks up the unfinished work on a new branch ("Continue this task"; status is
  * 'building', the page lists it with the unfinished tasks); continuedFrom: the branch of the attempt it continues.
+ * resumeFrom: while waiting again after Claude hit its usage limit, the branch with the work done so far.
  * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
  * (Claude is fitting it together with the work already gathered), 'clash' (couldn't be added; see note).
  */
@@ -31,6 +36,7 @@ const READ_TOOLS = 'Read,Glob,Grep';
 const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task';
 export const MAX_PARALLEL = 3;
 const ALL_DONE = 'All tasks are done.';
+const PAUSED = 'Paused:';
 export const GATHER_PREFIX = 'autopilot';
 
 /** A name for a new gathering branch: autopilot/<date>, with -2, -3… if that is taken. */
@@ -50,7 +56,89 @@ export function titleFor(prompt) {
 
 /** Does Claude's final message say it stopped because of a usage or rate limit? */
 export function looksRateLimited(text) {
-  return /rate.?limit|usage limit|limit (has been )?reached|reached your .*limit|too many requests|\b429\b|overloaded/i.test(String(text ?? ''));
+  return /rate.?limit|usage limit|limit (has been )?reached|reached your .*limit|hit your .*limit|\d+-hour limit|weekly limit|too many requests|\b429\b|overloaded/i.test(String(text ?? ''));
+}
+
+/** How long autopilot waits when Claude doesn't say when its usage limit resets. */
+export const LIMIT_FALLBACK_MS = 60 * 60 * 1000;
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** The calendar date/time of `t` in time zone `tz` (null: this computer's), as numbers. */
+function partsIn(t, tz) {
+  if (!tz) {
+    const d = new Date(t);
+    return { y: d.getFullYear(), mo: d.getMonth(), d: d.getDate(), h: d.getHours(), mi: d.getMinutes() };
+  }
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+  });
+  const p = Object.fromEntries(fmt.formatToParts(t).map((x) => [x.type, Number(x.value)]));
+  return { y: p.year, mo: p.month - 1, d: p.day, h: p.hour % 24, mi: p.minute };
+}
+
+/** The moment that is y-mo-d h:mi in time zone `tz` (null: this computer's). */
+function momentIn({ y, mo, d, h, mi }, tz) {
+  if (!tz) return new Date(y, mo, d, h, mi).getTime();
+  const wall = Date.UTC(y, mo, d, h, mi);
+  const offset = (t) => {
+    const p = partsIn(t, tz);
+    return Date.UTC(p.y, p.mo, p.d, p.h, p.mi) - Math.floor(t / 60000) * 60000;
+  };
+  const first = wall - offset(wall);
+  return wall - offset(first);
+}
+
+/**
+ * When Claude's usage limit resets, from its message (e.g. "You've hit your 5-hour limit · resets 3pm",
+ * "… resets 3:30pm (Europe/Helsinki)", "… resets Nov 23, 9am", "Claude AI usage limit reached|1700000000"), as a
+ * timestamp after `now`, or null when the message doesn't say.
+ */
+export function limitResetsAt(text, now = Date.now()) {
+  text = String(text ?? '');
+  const epoch = text.match(/\|(\d{10})\b/);
+  if (epoch) {
+    const t = Number(epoch[1]) * 1000;
+    return t > now ? t : null;
+  }
+  const m = text.match(/resets?\s+(?:at\s+|on\s+)?(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([^)]+)\))?/i);
+  if (!m || (!m[4] && !m[5])) return null;
+  let tz = m[6]?.trim() || null;
+  if (tz) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    } catch {
+      tz = null;
+    }
+  }
+  let h = Number(m[3]);
+  const mi = Number(m[4] ?? 0);
+  if (m[5]) h = (h % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0);
+  if (h > 23 || mi > 59) return null;
+  const today = partsIn(now, tz);
+  const month = m[1] ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+  if (m[1] && month < 0) return null;
+  let t;
+  if (month >= 0) {
+    t = momentIn({ y: today.y, mo: month, d: Number(m[2]), h, mi }, tz);
+    if (t < now - 24 * 3600 * 1000) t = momentIn({ y: today.y + 1, mo: month, d: Number(m[2]), h, mi }, tz);
+  } else {
+    t = momentIn({ ...today, h, mi }, tz);
+    if (t <= now) t = momentIn({ ...today, d: today.d + 1, h, mi }, tz);
+  }
+  // Something odd (in the past, or weeks away): don't trust it.
+  return Number.isFinite(t) && t > now && t - now < 8 * 24 * 3600 * 1000 ? t : null;
+}
+
+/** What Claude is asked when a task stopped by the usage limit carries on from `branch`, the work done so far. */
+export function resumePrompt(prompt, branch) {
+  return [
+    String(prompt).trim(),
+    '',
+    '---',
+    `${PICK_UP} An earlier attempt at this task (on branch \`${branch}\`) was stopped because Claude reached its usage ` +
+      'limit. This branch starts from its work, so look at what is already done (git log, the code, the tests) and ' +
+      'finish the task from there instead of starting over.',
+  ].join('\n');
 }
 
 /** The request sent to Claude when planning. */
@@ -165,7 +253,8 @@ export class Tasks extends EventEmitter {
     this.plan = { status: 'idle', summary: null, activity: null, error: null, endedAt: null, plannedIds: [] };
     // gather: put the finished work together on one branch; gatherFrom: the branch that one is made from (null: the
     // default branch); gatherBranch/gatherBase: the gathering branch in use and what it was made from.
-    this.autopilot = { on: false, maxParallel: 1, note: null, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null };
+    // pausedUntil: while Claude's usage limit is used up, when autopilot carries on by itself (null: not paused).
+    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null };
     this.nextId = 1;
     this.ticking = null;
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
@@ -250,7 +339,7 @@ export class Tasks extends EventEmitter {
   retry(id) {
     const task = this.get(id);
     if (task.status !== 'failed') throw new Error('Only a task that didn\'t finish can be tried again');
-    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null });
+    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null });
     this.changed();
     return task;
   }
@@ -295,8 +384,28 @@ export class Tasks extends EventEmitter {
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
     if (gather !== undefined) a.gather = !!gather;
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
+    if (on !== undefined) a.pausedUntil = null; // switched on or off by hand: no longer waiting for the limit
     if (on) a.note = null;
+    else if (on === false && a.note?.startsWith(PAUSED)) a.note = null;
     this.changed();
+  }
+
+  /** Pause autopilot until `until` (Claude's usage limit resets then). A later time wins over an earlier one. */
+  pause(until) {
+    const a = this.autopilot;
+    a.pausedUntil = Math.max(a.pausedUntil ?? 0, until);
+    a.note = `${PAUSED} Claude has reached its usage limit. Autopilot carries on by itself when it resets, at ${new Date(a.pausedUntil).toLocaleString()}.`;
+    this.changed();
+  }
+
+  /** Carry on after a pause for the usage limit (when the limit has reset, or the person asks to). */
+  resume() {
+    const a = this.autopilot;
+    if (!a.pausedUntil) return false;
+    a.pausedUntil = null;
+    if (a.note?.startsWith(PAUSED)) a.note = null;
+    this.changed();
+    return true;
   }
 
   /** The gathering branch tasks go into right now: { branch, from }, or null when autopilot isn't gathering. */
@@ -340,9 +449,10 @@ export class Tasks extends EventEmitter {
    * Without gathering: the branch of the task it builds on (once that is done), else the branch it was added with.
    * While gathering, a task that would start from the branch the gathering branch was made from starts from the
    * gathering branch instead (so it already has the earlier tasks' work), and so does a task whose earlier task has
-   * been added to it.
+   * been added to it, and a task from a branch whose work is all in that branch already (e.g. a branch that has
+   * been merged into main since the task was added). A task from a branch with work of its own stays on it.
    */
-  baseFor(task) {
+  async baseFor(task) {
     const g = this.gathering();
     const dep = task.dependsOn && this.tasks.find((t) => t.id === task.dependsOn);
     if (dep?.status === 'done' && dep.branch) {
@@ -351,8 +461,19 @@ export class Tasks extends EventEmitter {
       }
       return { base: dep.branch, gatherInto: null };
     }
-    if (g && task.base === g.from) return { base: g.branch, gatherInto: g.branch };
+    if (g && (task.base === g.from || (await this.containedIn(task.base, g.from)))) return { base: g.branch, gatherInto: g.branch };
     return { base: task.base, gatherInto: null };
+  }
+
+  /** Is all of branch `branch`'s work in branch `into` already? (False when either isn't there or can't be told.) */
+  async containedIn(branch, into) {
+    if (!this.repo || !branch || !into) return false;
+    try {
+      if (!(await this.repo.branchExists(branch)) || !(await this.repo.branchExists(into))) return false;
+      return await this.repo.isAncestor(`refs/heads/${branch}`, `refs/heads/${into}`);
+    } catch {
+      return false;
+    }
   }
 
   /** Record how adding a finished task's work to its gathering branch went. */
@@ -378,17 +499,32 @@ export class Tasks extends EventEmitter {
   async start(id, { startJob, taken }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
-    const { base, gatherInto } = this.baseFor(task);
-    const branch = branchNameFor('feature', task.title, new Set(taken));
     task.status = 'building'; // claimed, so autopilot doesn't start it a second time meanwhile
+    let base;
+    let gatherInto;
+    let prompt = task.prompt;
     try {
-      await startJob({ branch, base, prompt: task.prompt });
+      ({ base, gatherInto } = await this.baseFor(task));
+      // Stopped by the usage limit last time: carry on from the work done so far, if there is any.
+      const from = task.resumeFrom;
+      if (from && (!this.repo || (await this.repo.branchExists(from))) && !(await this.containedIn(from, task.startedFrom))) {
+        base = from;
+        prompt = resumePrompt(task.prompt, from);
+      }
     } catch (err) {
       task.status = 'waiting';
       this.changed();
       throw err;
     }
-    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, gatherInto, gathered: null, gatherTried: false });
+    const branch = branchNameFor('feature', task.title, new Set(taken));
+    try {
+      await startJob({ branch, base, prompt });
+    } catch (err) {
+      task.status = 'waiting';
+      this.changed();
+      throw err;
+    }
+    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, gatherInto, gathered: null, gatherTried: false, resumeFrom: null });
     this.changed();
     return task;
   }
@@ -462,16 +598,29 @@ export class Tasks extends EventEmitter {
     const task = this.tasks.find((t) => t.status === 'building' && t.branch === job.branch);
     if (!task) return null;
     const ok = job.status === 'done';
-    const limited = !ok && looksRateLimited(job.summary);
+    const limited = !ok && job.status !== 'interrupted' && looksRateLimited(job.summary);
+    if (limited && this.autopilot.on) {
+      // Not the task's fault: it goes back to the queue (where it was) and picks up from here once the limit resets.
+      Object.assign(task, {
+        continuing: false,
+        status: 'waiting',
+        resumeFrom: task.branch,
+        branch: null,
+        startedAt: null,
+        endedAt: null,
+        gathered: null,
+        gatherTried: false,
+        note: 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot does.',
+      });
+      this.pause(limitResetsAt(job.summary) ?? Date.now() + LIMIT_FALLBACK_MS);
+      return task;
+    }
     Object.assign(task, {
       continuing: false,
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
       note: ok ? null : limited ? 'Claude hit its usage limit before finishing' : job.status === 'interrupted' ? 'Interrupted when the app restarted' : 'Claude didn\'t finish this task',
     });
-    if (limited && this.autopilot.on) {
-      Object.assign(this.autopilot, { on: false, note: 'Paused: Claude hit its usage limit. Turn autopilot on again later.' });
-    }
     this.changed();
     return task;
   }
@@ -513,6 +662,10 @@ export class Tasks extends EventEmitter {
       do {
         this.tickAgain = false;
         if (!this.autopilot.on) return;
+        if (this.autopilot.pausedUntil) {
+          if (Date.now() < this.autopilot.pausedUntil) return; // waiting for Claude's usage limit to reset
+          this.resume();
+        }
         try {
           canStart();
         } catch {

@@ -940,6 +940,7 @@ export default function App() {
         onClickTask={clickTask}
         onPlan={planTasks}
         onAutopilot={setAutopilot}
+        onResume={() => taskApi('/api/tasks/autopilot/resume', {})}
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
         branches={state.branches.map((b) => b.name)}
