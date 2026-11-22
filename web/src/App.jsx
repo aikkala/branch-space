@@ -202,8 +202,17 @@ export default function App() {
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
   // Every other drop asks "Merge these branches?" first, so a slip of the mouse never merges anything.
   // Work Claude didn't finish (its job failed or was interrupted) always gets the "Merge unfinished work?" question.
+  // A branch with conflicts is never offered for merging: it goes straight to "These branches conflict".
   const mergeOrAsk = async (source, target, { skipAdvice = false } = {}) => {
     const advice = !skipAdvice && mergeAdvice({ source, target, state, remoteSource: remoteNames.has(source), mergeHereOk: mergeHereOk(state.repo.id) });
+    if (advice) {
+      // Conflicts first: there is no point suggesting "Merge here anyway" for a merge that can't happen.
+      const check = await api(`/api/merge-preview?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}`).catch(() => null);
+      if (check?.status === 'conflict') {
+        setConflict({ source, target, files: check.files, unresolved: !!check.unresolved, unfinished: unfinishedWork(state.jobs[source]) });
+        return;
+      }
+    }
     if (advice) {
       setAskMerge({ source, target, advice });
       return;
@@ -220,7 +229,7 @@ export default function App() {
       return;
     }
     if (preview.status === 'merged') toast(`${target} already contains everything in ${source}`);
-    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unfinished: unfinishedWork(state.jobs[source]) });
+    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unresolved: !!preview.unresolved, unfinished: unfinishedWork(state.jobs[source]) });
     else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]) });
   };
 
@@ -241,7 +250,7 @@ export default function App() {
         toast(`Merged ${source} → ${target}`, 'ok', res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null);
       }
       else if (res.status === 'merged') toast(`${target} already contains everything in ${source}`);
-      else if (res.status === 'conflict') setConflict({ source, target, files: res.files });
+      else if (res.status === 'conflict') setConflict({ source, target, files: res.files, unresolved: !!res.unresolved });
       refresh();
     } catch (err) {
       toast(err.message, 'error');

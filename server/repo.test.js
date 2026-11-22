@@ -311,3 +311,42 @@ test('rolling back a checked-out branch updates its files and never loses unsave
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('refuses to merge a branch that still has unresolved conflict markers in it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', 'one\n');
+    // A file on main that legitimately contains marker-like lines (e.g. a test fixture) never blocks anything.
+    await commit(dir, 'fixture.txt', '<<<<<<< ours\nx\n=======\ny\n>>>>>>> theirs\n');
+    await git(['checkout', '-q', '-b', 'half-fixed'], { cwd: dir });
+    // An earlier attempt at sorting out a clash stopped half way and its work was saved as it was.
+    await commit(dir, 'a.txt', '<<<<<<< HEAD\none\n=======\nuno\n>>>>>>> other\n');
+    await commit(dir, 'b.txt', 'fine\n');
+    await git(['checkout', '-q', '-b', 'good', 'main'], { cwd: dir });
+    await commit(dir, 'c.txt', 'fine\n');
+    await commit(dir, 'fixture.txt', '<<<<<<< ours\nx\n=======\nz\n>>>>>>> theirs\n');
+    await git(['checkout', '-q', '--detach'], { cwd: dir });
+
+    const repo = new Repo(dir);
+    const mainBefore = await repo.resolve('main');
+    const check = await repo.mergeCheck('main', 'half-fixed');
+    assert.equal(check.status, 'conflict');
+    assert.equal(check.unresolved, true);
+    assert.deepEqual(check.files, ['a.txt']);
+
+    const result = await repo.merge('half-fixed', 'main');
+    assert.equal(result.status, 'conflict');
+    assert.equal(await repo.resolve('main'), mainBefore, 'main must not move');
+
+    // Once the clash is really sorted out, it merges.
+    await git(['checkout', '-q', 'half-fixed'], { cwd: dir });
+    await commit(dir, 'a.txt', 'uno\n');
+    await git(['checkout', '-q', '--detach'], { cwd: dir });
+    assert.equal((await repo.merge('half-fixed', 'main')).status, 'clean');
+
+    assert.equal((await repo.mergeCheck('main', 'good')).status, 'clean');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

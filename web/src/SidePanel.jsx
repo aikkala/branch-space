@@ -100,7 +100,11 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           {vs.status === 'merged' && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
           {vs.status === 'conflict' && (
             <>
-              <p>Conflicts with <b>{state.defaultBranch}</b> in:</p>
+              <p>
+                {vs.unresolved
+                  ? <>Can't be merged yet: conflicts from earlier were never fully sorted out in:</>
+                  : <>Conflicts with <b>{state.defaultBranch}</b> in:</>}
+              </p>
               <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>
             </>
@@ -256,7 +260,7 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap }
         {vs?.status === 'clean' && <p>Can be brought into <b>{def}</b> cleanly: drag its end-dot onto <b>{def}</b>.</p>}
         {vs?.status === 'conflict' && (
           <>
-            <p>Would conflict with <b>{def}</b> in:</p>
+            <p>{vs.unresolved ? <>Has conflicts that were never fully sorted out in:</> : <>Would conflict with <b>{def}</b> in:</>}</p>
             <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
           </>
         )}
