@@ -150,6 +150,48 @@ export class Repo {
     return counts;
   }
 
+  /**
+   * Which other branches each branch has been merged into: { [branchName]: [otherBranch, ...] }, only listing
+   * branches whose latest commit was taken in by a merge (it is the second parent of a merge commit) and is now
+   * part of another branch. A branch that was only started from another one and has nothing of its own yet is not
+   * "merged" (its latest commit sits on the other branch's own line, not on a merge), so it is left out.
+   * `names` (optional) limits which branches are checked.
+   */
+  async mergedInto(branches, names) {
+    this.mergedIntoCache ??= new Map(); // `${sha}|${other shas}` -> [names]
+    const check = names ? branches.filter((b) => names.includes(b.name)) : branches;
+    const out = {};
+    await Promise.all(
+      check.map(async (b) => {
+        const others = branches.filter((o) => o.name !== b.name && o.sha !== b.sha);
+        if (others.length === 0) return;
+        const key = `${b.sha}|${others.map((o) => `${o.name}:${o.sha}`).sort().join(',')}`;
+        if (!this.mergedIntoCache.has(key)) {
+          let result = [];
+          const { stdout: containing } = await this.run(
+            ['for-each-ref', '--contains', b.sha, '--format=%(refname:short)', 'refs/heads'],
+            { allowFail: true },
+          );
+          const holders = containing.split('\n').filter(Boolean).filter((n) => others.some((o) => o.name === n));
+          if (holders.length) {
+            // Was it brought in by a merge (rather than just being an older point on that branch's own line)?
+            const { stdout: merges } = await this.run(
+              ['rev-list', '--merges', '--parents', ...holders.map((n) => `refs/heads/${n}`), '--not', b.sha],
+              { allowFail: true },
+            );
+            const merged = merges.split('\n').some((line) => line.split(' ').slice(2).includes(b.sha));
+            if (merged) result = holders;
+          }
+          this.mergedIntoCache.set(key, result);
+          if (this.mergedIntoCache.size > 2000) this.mergedIntoCache.delete(this.mergedIntoCache.keys().next().value);
+        }
+        const result = this.mergedIntoCache.get(key);
+        if (result.length) out[b.name] = result;
+      }),
+    );
+    return out;
+  }
+
   async isAncestor(a, b) {
     const { code } = await this.run(['merge-base', '--is-ancestor', a, b], { allowFail: true });
     return code === 0;
@@ -179,9 +221,36 @@ export class Repo {
       else if (code === 1) result = { status: 'conflict', files: [...new Set(lines.slice(1))] };
       else throw new Error(`merge-tree failed for ${target} <- ${source}`);
     }
+    // A branch where an earlier clash was never fully sorted out (for example Claude stopped half way and its
+    // half-done work was saved) still has the clash marks in its files. It merges "cleanly", but would bring
+    // those marks into the target: treat it as a conflict too.
+    if (result.status === 'clean') {
+      const leftover = await this.leftoverConflicts(targetSha, sourceSha);
+      if (leftover.length) result = { status: 'conflict', unresolved: true, files: leftover };
+    }
     this.mergeCache.set(key, result);
     if (this.mergeCache.size > 5000) this.mergeCache.delete(this.mergeCache.keys().next().value);
     return result;
+  }
+
+  /**
+   * Files that `sourceSha` changes (since it split from `targetSha`) which still hold unresolved conflict markers
+   * (lines starting with <<<<<<<, ======= and >>>>>>>), and which `targetSha` doesn't already have marked that way.
+   */
+  async leftoverConflicts(targetSha, sourceSha) {
+    const marked = async (sha) => {
+      const { stdout } = await this.run(
+        ['grep', '-l', '-z', '-I', '--all-match', '-e', '^<<<<<<< ', '-e', '^=======$', '-e', '^>>>>>>> ', sha],
+        { allowFail: true },
+      );
+      return stdout.split('\0').filter(Boolean).map((p) => p.slice(sha.length + 1));
+    };
+    const inSource = await marked(sourceSha);
+    if (inSource.length === 0) return [];
+    const { stdout: diff } = await this.run(['diff', '--name-only', '-z', `${targetSha}...${sourceSha}`], { allowFail: true });
+    const changed = new Set(diff.split('\0').filter(Boolean));
+    const inTarget = new Set(await marked(targetSha));
+    return inSource.filter((f) => changed.has(f) && !inTarget.has(f));
   }
 
   async resolve(ref) {

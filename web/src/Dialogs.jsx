@@ -151,6 +151,101 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
 }
 
 /**
+ * "Clear merged branches": pick which of the branches whose work is already in the main line to remove, here and
+ * on the remote. Branches here are ticked to start with; ones on the remote (GitHub) are not, because removing them
+ * there changes the project for everyone.
+ * `merged`: { defaultBranch, local: [{ name, reason }], remote: [{ name, reason }], skipped: [{ name, why }] }.
+ */
+export function ClearMergedDialog({ merged, remoteLabel, remoteRefills, onCancel, onClear }) {
+  const [local, setLocal] = useState(() => new Set(merged.local.map((b) => b.name)));
+  const [remote, setRemote] = useState(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const main = merged.defaultBranch;
+  const toggle = (set, setSet, name) => {
+    const next = new Set(set);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    setSet(next);
+  };
+  const count = local.size + remote.size;
+  // A branch here comes back at the next "Get latest" while its copy is still on the remote.
+  const comesBack = remoteRefills ? [...local].filter((n) => merged.remote.some((r) => r.branch === n && !remote.has(r.name))) : [];
+  const clear = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onClear({ local: [...local], remote: [...remote] });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  const why = (b) => (b.reason === 'pr-accepted' ? 'its PR was accepted' : `all of it is in ${main}`);
+  const list = (items, set, setSet) => (
+    <div className="clear-list">
+      {items.map((b) => (
+        <label key={b.name} className="check">
+          <input type="checkbox" checked={set.has(b.name)} onChange={() => toggle(set, setSet, b.name)} disabled={busy} />
+          <span><b>{b.name}</b> <span className="muted small">· {why(b)}</span></span>
+        </label>
+      ))}
+    </div>
+  );
+  const all = (items, set, setSet) => {
+    const every = items.every((b) => set.has(b.name));
+    return (
+      <button type="button" className="link small" onClick={() => setSet(new Set(every ? [] : items.map((b) => b.name)))} disabled={busy}>
+        {every ? 'Untick all' : 'Tick all'}
+      </button>
+    );
+  };
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>Clear merged branches</h2>
+      <p className="muted">
+        These branches have nothing that isn't in <b>{main}</b> already, so removing them loses no work. Their notes
+        and Claude's ideas for them go too.
+      </p>
+      {merged.local.length > 0 && (
+        <>
+          <h3 className="clear-heading">Here ({merged.local.length}) {all(merged.local, local, setLocal)}</h3>
+          {list(merged.local, local, setLocal)}
+        </>
+      )}
+      {merged.remote.length > 0 && (
+        <>
+          <h3 className="clear-heading">On {remoteLabel} ({merged.remote.length}) {all(merged.remote, remote, setRemote)}</h3>
+          <p className="warning small">
+            Ticked ones are removed from {remoteLabel} itself, for everyone who works on the project.
+          </p>
+          {list(merged.remote, remote, setRemote)}
+        </>
+      )}
+      {merged.skipped.length > 0 && (
+        <p className="muted small">
+          Left alone: {merged.skipped.map((s) => `${s.name} (${s.why})`).join('; ')}.
+        </p>
+      )}
+      {comesBack.length > 0 && (
+        <p className="warning small">
+          {comesBack.join(', ')} will come back the next time the latest version is downloaded, because {comesBack.length === 1 ? 'its copy is' : 'their copies are'} still
+          on {remoteLabel}. Tick {comesBack.length === 1 ? 'it' : 'them'} under “On {remoteLabel}” too to remove {comesBack.length === 1 ? 'it' : 'them'} for good.
+        </p>
+      )}
+      <p className="muted small">You can undo this for a short while from the message that appears afterwards.</p>
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button onClick={onCancel}>Cancel</button>
+        <button className="danger" onClick={clear} disabled={busy || count === 0}>
+          {busy ? 'Removing…' : count === 1 ? 'Remove 1 branch' : `Remove ${count} branches`}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/**
  * Asked right after "Continue this task" started Claude on a new branch: the old, unfinished attempt is no longer
  * needed (the new branch starts from all of its work), so offer to remove it. Keeping it is the safe default.
  */
@@ -235,19 +330,30 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
   );
 }
 
-export function ConflictDialog({ source, target, files, unfinished = null, onCancel, onResolve }) {
+/**
+ * Merging `source` into `target` is refused because they conflict. `unresolved`: they don't clash with each other,
+ * but `source` still has conflicts from earlier that were never fully sorted out (for example Claude stopped half
+ * way), and merging it would carry them into `target`.
+ */
+export function ConflictDialog({ source, target, files, unresolved = false, unfinished = null, onCancel, onResolve }) {
   return (
     <Modal onCancel={onCancel}>
-      <h2>These branches conflict</h2>
-      <p>
-        <b>{source}</b> and <b>{target}</b> both changed the same parts of {files.length === 1 ? 'this file' : 'these files'}:
-      </p>
+      <h2>{unresolved ? "This branch can't be merged yet" : 'These branches conflict'}</h2>
+      {unresolved ? (
+        <p>
+          <b>{source}</b> still has conflicts from earlier that were never fully sorted out, in {files.length === 1 ? 'this file' : 'these files'}:
+        </p>
+      ) : (
+        <p>
+          <b>{source}</b> and <b>{target}</b> both changed the same parts of {files.length === 1 ? 'this file' : 'these files'}:
+        </p>
+      )}
       <ul className="files">
         {files.map((f) => <li key={f}>{f}</li>)}
       </ul>
       <p className="muted">
-        Claude can do the merge on a new branch made from <b>{target}</b> and resolve the conflicts there.
-        When it is done, drag that branch onto <b>{target}</b>.
+        Merging is blocked until that is fixed. Claude can do the merge on a new branch made from <b>{target}</b> and
+        resolve the conflicts there. When it is done, drag that branch onto <b>{target}</b>.
       </p>
       {unfinished && <p className="unfinished-warning"><b>{source}</b> is marked unfinished. {unfinished.long}</p>}
       <div className="actions">

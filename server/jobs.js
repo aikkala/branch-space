@@ -6,6 +6,11 @@ import { spawnClaude, eachLine, describeTool } from './claude.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 
+// Clash marks committed by an earlier attempt that stopped half way don't show up as a git conflict, so say so.
+const LEFTOVER_MARKERS =
+  'Earlier, unfinished attempts may also have left conflict markers committed in files (lines starting with ' +
+  '<<<<<<<, ======= or >>>>>>>): fix those too. When you are done, no such lines may be left in the files you touched.';
+
 function systemPrompt(job) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
@@ -25,12 +30,14 @@ function systemPrompt(job) {
         : `This branch is proposed as a pull request, but \`${job.mergeSource}\` has moved on and now conflicts with it.`,
       `A merge of \`${job.mergeSource}\` into this branch is in progress. Resolve every conflict so that both sides' ` +
         'intentions are kept, run the tests, then complete the merge with git commit. Do not rewrite or rebase existing commits.',
+      LEFTOVER_MARKERS,
     );
   } else if (job.kind === 'resolve') {
     lines.push(
       '',
       `A merge of \`${job.mergeSource}\` into this branch is in progress and has conflicts.`,
       'Resolve every conflict so that both sides\' intentions are kept, run the tests, then complete the merge with git commit.',
+      LEFTOVER_MARKERS,
     );
   }
   return lines.join('\n');
@@ -273,6 +280,10 @@ export class Jobs extends EventEmitter {
   }
 
   async finish(job, code, stderr) {
+    // Conflicts Claude didn't get to: the work is still saved below, but the job counts as unfinished, so the
+    // branch isn't merged as if it were done (its leftover conflict markers also block merging, see mergeCheck).
+    const { stdout: unmerged } = await git(['diff', '--name-only', '--diff-filter=U'], { cwd: job.worktree, allowFail: true });
+    const unresolved = unmerged.split('\n').filter(Boolean);
     // Safety net: commit anything Claude left uncommitted so the work is not lost.
     const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: job.worktree });
     const { code: midMerge } = await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: job.worktree, allowFail: true });
@@ -286,12 +297,17 @@ export class Jobs extends EventEmitter {
     await this.repo.run(['worktree', 'remove', '--force', job.worktree], { allowFail: true });
 
     const headSha = await this.repo.resolve(job.branch);
-    const ok = code === 0 && !job.claudeError;
+    const ok = code === 0 && !job.claudeError && unresolved.length === 0;
+    const leftNote = unresolved.length
+      ? `Claude stopped before sorting out every conflict. Still unresolved: ${unresolved.join(', ')}.`
+      : null;
     this.update(job, {
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
       activity: ok ? (headSha === (job.startSha ?? job.baseSha) ? 'Finished without committing anything' : 'Finished') : 'Failed',
-      summary: job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`),
+      summary: leftNote
+        ? [leftNote, job.summary].filter(Boolean).join('\n\n')
+        : job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`),
     });
     this.save();
   }

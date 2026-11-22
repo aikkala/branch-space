@@ -15,6 +15,15 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   from that work (named `<branch>-continued`), where Claude gets the original task again and picks up where the last
   attempt stopped. Right after, you're asked whether to remove the old attempt (nothing is lost: the new branch has
   all of its work; **Keep it** leaves it alone, and a removal can be undone from the message that follows).
+- **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
+  **Clear merged branches (N)** button appears in the top bar. It lists them, here and on the remote (for example
+  `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the
+  main line. A branch counts as merged when all of it is in the default branch here or on the remote, or when its PR
+  was accepted and nothing was added to it since (this also catches PRs GitHub squashed into one commit). Branches
+  here are ticked to start with; ones on the remote are not, because removing them there changes the project for
+  everyone. Left out (and listed as "left alone"): branches Claude is busy with, ones with an open PR, ones open in a
+  folder outside the app, and ones with nothing of their own yet. A branch on the remote is only removed if it hasn't
+  changed there since it was last downloaded. **Undo** in the message afterwards brings them all back.
 - **Branches on the remote** (for example `origin/feature`, the shared copy on GitHub) are shown separately from
   the branches here, in cyan. A remote branch with commits that aren't here gets its own **dashed line**; one that
   is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says

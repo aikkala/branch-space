@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld } from './unfinished.js';
@@ -52,6 +52,7 @@ export default function App() {
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
   const [codeMapFor, setCodeMapFor] = useState(null); // the branch whose code map is shown
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
+  const [clearingMerged, setClearingMerged] = useState(false); // the "Clear merged branches" dialog is open
   const [rollingBack, setRollingBack] = useState(null); // { branch, sha, subject }: the "Roll back?" question
   const [removeOld, setRemoveOld] = useState(null); // { oldBranch, newBranch } after "Continue this task"
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
@@ -128,6 +129,8 @@ export default function App() {
     if (name === state.defaultBranch) return 'default';
     // An open PR that clashes with GitHub's main line (e.g. after another PR went in) shows as conflicting too.
     if (prClash(name)) return 'conflict';
+    // Its work already went into another branch (e.g. an autopilot branch): grey, like one merged into the main line.
+    if (state.mergedInto?.[name]?.length) return 'merged';
     return state.vsDefault[name]?.status ?? 'merged';
   };
 
@@ -202,8 +205,17 @@ export default function App() {
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
   // Every other drop asks "Merge these branches?" first, so a slip of the mouse never merges anything.
   // Work Claude didn't finish (its job failed or was interrupted) always gets the "Merge unfinished work?" question.
+  // A branch with conflicts is never offered for merging: it goes straight to "These branches conflict".
   const mergeOrAsk = async (source, target, { skipAdvice = false } = {}) => {
     const advice = !skipAdvice && mergeAdvice({ source, target, state, remoteSource: remoteNames.has(source), mergeHereOk: mergeHereOk(state.repo.id) });
+    if (advice) {
+      // Conflicts first: there is no point suggesting "Merge here anyway" for a merge that can't happen.
+      const check = await api(`/api/merge-preview?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}`).catch(() => null);
+      if (check?.status === 'conflict') {
+        setConflict({ source, target, files: check.files, unresolved: !!check.unresolved, unfinished: unfinishedWork(state.jobs[source]) });
+        return;
+      }
+    }
     if (advice) {
       setAskMerge({ source, target, advice });
       return;
@@ -220,7 +232,7 @@ export default function App() {
       return;
     }
     if (preview.status === 'merged') toast(`${target} already contains everything in ${source}`);
-    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unfinished: unfinishedWork(state.jobs[source]) });
+    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unresolved: !!preview.unresolved, unfinished: unfinishedWork(state.jobs[source]) });
     else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]) });
   };
 
@@ -241,7 +253,7 @@ export default function App() {
         toast(`Merged ${source} → ${target}`, 'ok', res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null);
       }
       else if (res.status === 'merged') toast(`${target} already contains everything in ${source}`);
-      else if (res.status === 'conflict') setConflict({ source, target, files: res.files });
+      else if (res.status === 'conflict') setConflict({ source, target, files: res.files, unresolved: !!res.unresolved });
       refresh();
     } catch (err) {
       toast(err.message, 'error');
@@ -444,6 +456,35 @@ export default function App() {
     refresh();
   };
 
+  // ---- clearing away branches whose work is all in the main line ----------
+  const failedNote = (failed) => failed.map((f) => f.error).join(' ');
+  const clearMerged = async ({ local, remote }) => {
+    const res = await api('/api/branches/clear-merged', { local, remote });
+    setClearingMerged(false);
+    if ([...res.local, ...res.remote].includes(selected)) setSelected(null);
+    const done = res.local.length + res.remote.length;
+    if (done) {
+      toast(`Removed ${plural(done, 'merged branch', 'merged branches')}`, 'ok', {
+        label: 'Undo',
+        run: () => undoClearMerged({ local: res.local, remote: res.remote }),
+      });
+    }
+    if (res.failed.length) toast(`${done ? 'Some were left alone. ' : ''}${failedNote(res.failed)}`, done ? 'warn' : 'error');
+    refresh();
+  };
+
+  const undoClearMerged = async (which) => {
+    try {
+      const res = await api('/api/branches/clear-merged/undo', which);
+      const back = res.local.length + res.remote.length;
+      if (back) toast(`Brought back ${plural(back, 'branch', 'branches')}`, 'ok');
+      if (res.failed.length) toast(failedNote(res.failed), 'error');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   // ---- rolling a branch back to an earlier commit -------------------------
   const rollBack = async ({ branch, sha }, { mode, expectHead }) => {
     const res = await api('/api/rollback', { branch, sha, mode, expectHead });
@@ -632,6 +673,8 @@ export default function App() {
   const { lines, merges, nodes, remoteMarks } = graph;
   const named = lines.filter((l) => l.name);
   const hasRemote = remoteNames.size > 0;
+  const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
+  const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
 
   return (
     <div className="app">
@@ -658,6 +701,15 @@ export default function App() {
             title={sendMainTitle(state.defaultBranch, state.defaultVsShared)}
           >
             {sendingMain ? `Sending ${state.defaultBranch}…` : `Send ${state.defaultBranch} to ${state.defaultVsShared.label} (${state.defaultVsShared.ahead} new)`}
+          </button>
+        )}
+        {mergedCount > 0 && (
+          <button
+            className="fit clear-merged"
+            onClick={() => setClearingMerged(true)}
+            title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
+          >
+            Clear merged branches ({mergedCount})
           </button>
         )}
         {update?.canSwitch && update.branch !== state.defaultBranch && !update.pending && (
@@ -1019,6 +1071,15 @@ export default function App() {
           onRemove={() => removeBranch(removing)}
         />
       )}
+      {clearingMerged && state.merged && (
+        <ClearMergedDialog
+          merged={state.merged}
+          remoteLabel={remoteLabel}
+          remoteRefills={!!state.repo.remote}
+          onCancel={() => setClearingMerged(false)}
+          onClear={clearMerged}
+        />
+      )}
       {removeOld && (
         <RemoveOldAttemptDialog
           {...removeOld}
@@ -1096,7 +1157,7 @@ function Legend({ dragging, defaultBranch, hasRemote }) {
       )}
       <span><i style={{ background: 'var(--c-clean)' }} />merges cleanly</span>
       <span><i style={{ background: 'var(--c-conflict)' }} />conflicts</span>
-      <span><i style={{ background: 'var(--c-merged)' }} />{dragging ? 'already contains it' : 'already merged'}</span>
+      <span><i style={{ background: 'var(--c-merged)' }} />{dragging ? 'already contains it' : 'already merged (into any branch)'}</span>
       <span><i className="pulse" style={{ background: 'var(--c-running)' }} />Claude working</span>
       {hasRemote && (
         <span title="Dashed lines and rings show branches as they are on the remote (the shared copy, e.g. on GitHub). They are never changed from here.">
