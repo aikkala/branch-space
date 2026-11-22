@@ -128,6 +128,8 @@ export default function App() {
     if (name === state.defaultBranch) return 'default';
     // An open PR that clashes with GitHub's main line (e.g. after another PR went in) shows as conflicting too.
     if (prClash(name)) return 'conflict';
+    // Its work already went into another branch (e.g. an autopilot branch): grey, like one merged into the main line.
+    if (state.mergedInto?.[name]?.length) return 'merged';
     return state.vsDefault[name]?.status ?? 'merged';
   };
 
@@ -1105,7 +1107,7 @@ function Legend({ dragging, defaultBranch, hasRemote }) {
       )}
       <span><i style={{ background: 'var(--c-clean)' }} />merges cleanly</span>
       <span><i style={{ background: 'var(--c-conflict)' }} />conflicts</span>
-      <span><i style={{ background: 'var(--c-merged)' }} />{dragging ? 'already contains it' : 'already merged'}</span>
+      <span><i style={{ background: 'var(--c-merged)' }} />{dragging ? 'already contains it' : 'already merged (into any branch)'}</span>
       <span><i className="pulse" style={{ background: 'var(--c-running)' }} />Claude working</span>
       {hasRemote && (
         <span title="Dashed lines and rings show branches as they are on the remote (the shared copy, e.g. on GitHub). They are never changed from here.">
