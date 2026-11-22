@@ -9,7 +9,7 @@ import { WaitingWarning } from './Suggest.jsx';
  * The project menu in the top bar: which projects are open, whether Claude is working in them, and a quick way to
  * go to one, open another or close this one.
  */
-export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
+export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCount = 0, onLinks }) {
   const [open, setOpen] = useState(false);
   const [customisation, setCustomisation] = useState(null);
   const [askCustomise, setAskCustomise] = useState(false);
@@ -100,6 +100,18 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
             <a className="menu-action" href={projectPage(null)} target="_blank" rel="noreferrer" title="Opens the start screen in a new tab">
               Open another project…
             </a>
+            {onLinks && (
+              <button
+                className="menu-action"
+                onClick={() => {
+                  setOpen(false);
+                  onLinks();
+                }}
+                title="Pick other projects this one depends on (for example one in a folder next to it), to see which branch each is on"
+              >
+                Projects this one uses{linkedCount > 0 ? ` (${linkedCount})` : ''}…
+              </button>
+            )}
             {customisation && (
               <button
                 className="menu-action"

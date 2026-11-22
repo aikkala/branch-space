@@ -12,6 +12,8 @@ import { ReviewPanel } from './ReviewPanel.jsx';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
+import { linkedText, linkAnchor, linkGeometry } from './linked.js';
+import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { SuggestButtons } from './Suggest.jsx';
 import { UsageLimits } from './Limits.jsx';
@@ -64,6 +66,7 @@ export default function App() {
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
+  const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -757,6 +760,8 @@ export default function App() {
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) : null;
   const named = lines.filter((l) => l.name);
+  // Where linked projects' lines touch the graph (see linked.js).
+  const linkAt = state.links?.length ? linkAnchor(lines, { jobs: state.jobs, defaultBranch: state.defaultBranch }) : null;
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
   const proposed = prLinks({ lines, prs: state.prs, githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs });
   const hasRemote = remoteNames.size > 0;
@@ -769,7 +774,8 @@ export default function App() {
         <div className="title">
           <span className="logo">⟿</span> Branch Space
           <MyVersionTag myVersion={state.myVersion} />
-          <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject} />
+          <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
+                           linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} />
         </div>
         {state.repo.remote && (
           <button
@@ -900,6 +906,29 @@ export default function App() {
               </feMerge>
             </filter>
           </defs>
+          {/* linked projects: faint lines drifting in from space, touching the work in progress */}
+          {linkAt && state.links.map((link, i) => {
+            const t = linkedText(link, { project: state.repo.name });
+            const at = { x: linkAt.x * view.k + view.x, y: linkAt.y * view.k + view.y };
+            const g = linkGeometry(at, i);
+            const dx = g.end.x - g.start.x;
+            const dy = g.end.y - g.start.y;
+            const f = Math.min(0.8, Math.max(0.2, ((g.touch.x - g.start.x) * dx + (g.touch.y - g.start.y) * dy) / (dx * dx + dy * dy || 1)));
+            const gid = `link-fade-${i}`;
+            return (
+              <g key={link.path} className={`link-line ${t.warning ? 'warn' : ''} ${link.missing ? 'missing' : ''}`}>
+                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={g.start.x} y1={g.start.y} x2={g.end.x} y2={g.end.y}>
+                  <stop offset="0" className="fade-out" />
+                  <stop offset={f} className="fade-in" />
+                  <stop offset="1" className="fade-out" />
+                </linearGradient>
+                <path className="hit" d={g.d} />
+                <path className="strand" d={g.d} style={{ stroke: `url(#${gid})` }} />
+                <circle className="touch" cx={g.touch.x} cy={g.touch.y} r={3} />
+                <title>{t.title}</title>
+              </g>
+            );
+          })}
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
             {/* merge strands */}
             {merges.map((m, i) => (
@@ -1042,6 +1071,22 @@ export default function App() {
               );
             })}
           </g>
+          {/* linked projects' words, above the graph so branch labels don't hide them */}
+          {linkAt && state.links.map((link, i) => {
+            const t = linkedText(link, { project: state.repo.name });
+            const g = linkGeometry({ x: linkAt.x * view.k + view.x, y: linkAt.y * view.k + view.y }, i);
+            const lx = g.label.x + 10;
+            const ly = Math.max(g.label.y, 24);
+            const open = () => link.openId && window.open(projectPage(link.openId), '_blank', 'noopener');
+            return (
+              <g key={link.path} className={`link-line words ${t.warning ? 'warn' : ''} ${link.missing ? 'missing' : ''} ${link.openId ? 'can-open' : ''}`}
+                 onClick={open} onPointerDown={(e) => link.openId && e.stopPropagation()}>
+                <text className="name" x={lx} y={ly}>{t.label}</text>
+                {t.warning && <text className="warning" x={lx} y={ly + 14}>⚠ {t.warning}</text>}
+                <title>{`${t.title}${link.openId ? `\nClick to open ${link.name} in a new tab.` : ''}`}</title>
+              </g>
+            );
+          })}
         </svg>
         {named.filter((l) => !l.remote).length === 1 && (
           <div className="hint">Click a commit dot or a branch to look at it. New branches start from the side panel.</div>
@@ -1129,6 +1174,10 @@ export default function App() {
           }}
           onPosted={() => githubOverview.refresh()}
         />
+      )}
+
+      {linksOpen && (
+        <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
 
       {codeMapFor && (

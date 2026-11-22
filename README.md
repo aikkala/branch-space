@@ -108,6 +108,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   line first); otherwise it shows that point on no branch. A message with **Undo** puts it back. Files with changes
   you haven't committed stop the move (so nothing is carried along by surprise), as do new files that the other
   point would overwrite; branches open in another folder (e.g. where Claude is working) are skipped.
+- **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
+  depends on, e.g. a library in a folder next to it. Each gets a faint line drifting in from the edge of the picture,
+  touching the work in progress (a branch Claude is building, otherwise the main line), saying which branch that
+  project's folder is on; hover for its latest commit and whether it has unsaved changes. When Claude is changing
+  the other project on a different branch than its folder has open, the line turns amber and says so. It updates as
+  the other project changes (right away when it is open in the app too, otherwise every few seconds).
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
