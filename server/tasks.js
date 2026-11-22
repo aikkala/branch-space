@@ -265,6 +265,7 @@ export class Tasks extends EventEmitter {
       Object.assign(this.autopilot, saved.autopilot ?? {});
       this.nextId = saved.nextId ?? this.tasks.length + 1;
       if (this.plan.status === 'thinking') Object.assign(this.plan, { status: 'failed', error: 'Interrupted when the app restarted', activity: null, plannedIds: [] });
+      if (!this.tasks.some((t) => t.status === 'waiting' || t.status === 'building')) this.clearPlanNote();
     } catch {
       /* first run */
     }
@@ -280,6 +281,10 @@ export class Tasks extends EventEmitter {
   }
 
   changed() {
+    // Once every task on the list is done (none waiting or being built), Claude's plan of the order says nothing any more.
+    if ((this.plan.status === 'done' || this.plan.status === 'failed') && !this.tasks.some((t) => t.status === 'waiting' || t.status === 'building')) {
+      this.clearPlanNote();
+    }
     this.save();
     this.emit('tasks', this.view());
   }
@@ -333,6 +338,18 @@ export class Tasks extends EventEmitter {
     const before = this.tasks.length;
     this.tasks = this.tasks.filter((t) => t.status !== 'done');
     if (this.tasks.length !== before) this.changed();
+  }
+
+  /** Forget the plan's summary (or why planning failed). The tasks keep the order Claude gave them. */
+  clearPlanNote() {
+    Object.assign(this.plan, { status: 'idle', summary: null, error: null });
+  }
+
+  /** The "×" on the plan's summary: hide it. */
+  dismissPlan() {
+    if (this.plan.status === 'thinking') return;
+    this.clearPlanNote();
+    this.changed();
   }
 
   /** Put a failed task back in the queue (it gets a fresh branch when it starts again). */

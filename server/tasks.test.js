@@ -120,6 +120,45 @@ test('adds, orders, removes and remembers tasks', () => {
   }
 });
 
+test('the plan summary goes away once every task is done, or when dismissed', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Do A', base: 'main' });
+    const b = list.add({ prompt: 'Do B', base: 'main' });
+    list.applyPlan({ summary: 'A, then B', order: [{ id: a.id }, { id: b.id }] });
+    list.plan.status = 'done';
+    list.changed();
+    assert.equal(list.plan.summary, 'A, then B', 'kept while tasks are waiting');
+
+    a.status = 'done';
+    b.status = 'building';
+    list.changed();
+    assert.equal(list.plan.summary, 'A, then B', 'kept while the last task is being built');
+
+    b.status = 'done';
+    list.changed();
+    assert.equal(list.plan.summary, null);
+    assert.equal(list.plan.status, 'idle');
+    assert.deepEqual(list.tasks.map((t) => t.id), [a.id, b.id], 'the tasks stay');
+
+    // The "×": hide it while tasks are still waiting.
+    const c = list.add({ prompt: 'Do C', base: 'main' });
+    Object.assign(list.plan, { status: 'done', summary: 'Just C' });
+    list.dismissPlan();
+    assert.equal(list.plan.summary, null);
+    assert.equal(c.status, 'waiting');
+    assert.equal(new Tasks(null, dir).plan.summary, null, 'remembered');
+
+    // A summary saved before this change, with nothing left to do, is dropped when the app starts.
+    c.status = 'done';
+    fs.writeFileSync(path.join(dir, 'tasks.json'), JSON.stringify({ tasks: list.tasks, plan: { status: 'done', summary: 'old' } }));
+    assert.equal(new Tasks(null, dir).plan.summary, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('remembers which GitHub issue a task was made from', () => {
   const dir = tmp();
   try {

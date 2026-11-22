@@ -12,7 +12,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onMove, onClearFinished, branches = [], defaultBranch, onShowBranch }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onMove, onClearFinished, onDismissPlan, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
   const all = view?.tasks ?? [];
   const plan = view?.plan ?? {};
@@ -49,6 +49,10 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       </div>
     );
   }
+
+  const dismiss = (
+    <button className="plan-dismiss" onClick={onDismissPlan} aria-label="Hide this" title="Hide this (the order of the tasks stays)">×</button>
+  );
 
   const row = (t, i) => {
     const dep = t.dependsOn && byId.get(t.dependsOn);
@@ -165,12 +169,15 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       {thinking && autopilot.on && <p className="small muted">Autopilot starts building once Claude has planned the order.</p>}
       {thinking && <p className="activity"><span className="spinner" />{plan.activity || 'Claude is planning…'}</p>}
       {plan.status === 'failed' && (
-        <p className="error small">
+        <p className="error small plan-note">
+          {dismiss}
           Couldn't plan the order: {plan.error}
           {autopilot.on && ' Autopilot carries on with the list in its current order.'}
         </p>
       )}
-      {plan.status === 'done' && plan.summary && waiting.length > 0 && <p className="plan-summary small">{plan.summary}</p>}
+      {plan.status === 'done' && plan.summary && (waiting.length > 0 || building.length > 0) && (
+        <p className="plan-summary small plan-note">{dismiss}{plan.summary}</p>
+      )}
 
       <div className="tasks-list">
         {all.length === 0 && (
