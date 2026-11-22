@@ -11,6 +11,7 @@ import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
+import { youAreHereText } from './youAreHere.js';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -697,6 +698,8 @@ export default function App() {
   if (!graph) return <div className="splash">Loading branches…</div>;
 
   const { lines, merges, nodes, remoteMarks } = graph;
+  // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
+  const hereNode = state.checkout ? nodes.get(state.checkout.sha) : null;
   const named = lines.filter((l) => l.name);
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
@@ -873,6 +876,24 @@ export default function App() {
                 <title>{`${m.names.join(', ')}: ${m.names.length === 1 ? 'this branch is' : 'these branches are'} at this point on the remote. Click for details.`}</title>
               </g>
             ))}
+
+            {/* "you are here": the commit the project's own folder has open */}
+            {hereNode && (() => {
+              const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
+              return (
+                <g className={`here-pin ${t.notes.some((n) => n.warn) ? 'warn' : ''}`} transform={`translate(${hereNode.x},${hereNode.y})`}
+                   onClick={(e) => { e.stopPropagation(); selectCommit(hereNode.commit.sha); }}>
+                  <circle className="ring" r={9} />
+                  <path className="pin" d="M0,-8 L-5,-19 A6,6 0 1,1 5,-19 Z" />
+                  <circle className="pin-dot" cy={-22} r={2} />
+                  <text className="name" x={-12} y={-22 - 13 * t.notes.length} textAnchor="end">{t.label}</text>
+                  {t.notes.map((n, i) => (
+                    <text key={i} className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={-22 - 13 * (t.notes.length - 1 - i)} textAnchor="end">{n.text}</text>
+                  ))}
+                  <title>{`${t.title}\nClick to look at this point.`}</title>
+                </g>
+              );
+            })()}
 
             {/* drag ghost */}
             {drag?.moved && (

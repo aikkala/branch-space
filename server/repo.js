@@ -92,10 +92,77 @@ export class Repo {
     return out;
   }
 
-  /** A cheap fingerprint of all branch heads (local and remote), used to detect outside changes. */
-  async refsFingerprint() {
-    const { stdout } = await this.run(['for-each-ref', 'refs/heads', 'refs/remotes', '--format=%(refname) %(objectname)']);
-    return stdout;
+  /**
+   * A cheap fingerprint of all branch heads (local and remote), used to detect outside changes. With `head`, it also
+   * covers what the project's own folder has open (which branch, or which commit when on none), so switching there
+   * shows up even when no branch moves.
+   */
+  async refsFingerprint({ head = false } = {}) {
+    const [{ stdout }, here] = await Promise.all([
+      this.run(['for-each-ref', 'refs/heads', 'refs/remotes', '--format=%(refname) %(objectname)']),
+      head ? this.run(['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'], { allowFail: true }) : null,
+    ]);
+    return here ? `${stdout}HEAD ${here.stdout}` : stdout;
+  }
+
+  /** How many files in the project's own folder have changes nobody has committed yet (including new files). */
+  async unsavedCount() {
+    const { code, stdout } = await this.run(['status', '--porcelain', '--untracked-files=normal'], { allowFail: true });
+    return code === 0 ? stdout.split('\n').filter(Boolean).length : 0;
+  }
+
+  /**
+   * What the project's own folder (not the app's job folders) has open, for the "you are here" pin, or null when there
+   * is no folder with files (a bare repository) or nothing to show yet (no commits). Returns:
+   * - `sha`: the commit the folder is at; `branch`: the branch it is on, or null when it is on a bare commit;
+   * - `unsaved`: how many files have changes not yet committed (including new files);
+   * - `behind`: { count, of, shared } when there are newer commits the folder doesn't have:
+   *   on a branch, the newer commits on its shared copy (`of` is e.g. 'origin/main', `shared` true); on a bare
+   *   commit, how far the nearest branch containing it has moved on since (`of` is that branch). Null otherwise.
+   *   Also `at`: when on a bare commit that some branch points at exactly, that branch's name.
+   */
+  async checkout(defaultBranch) {
+    const { stdout: inside } = await this.run(['rev-parse', '--is-inside-work-tree'], { allowFail: true });
+    if (inside.trim() !== 'true') return null;
+    const { code, stdout: head } = await this.run(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { allowFail: true });
+    if (code !== 0) return null;
+    const sha = head.trim();
+    const { stdout: sym } = await this.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true });
+    const branch = sym.trim() || null;
+    const unsaved = await this.unsavedCount();
+    let behind = null;
+    let at = null;
+    if (branch) {
+      const { code: c, stdout: up } = await this.run(
+        ['rev-parse', '--symbolic-full-name', `${branch}@{upstream}`],
+        { allowFail: true },
+      );
+      const upRef = up.trim();
+      if (c === 0 && upRef.startsWith('refs/remotes/')) {
+        const { stdout: n } = await this.run(['rev-list', '--count', `${sha}..${upRef}`], { allowFail: true });
+        const count = Number(n.trim()) || 0;
+        if (count > 0) behind = { count, of: upRef.replace(/^refs\/remotes\//, ''), shared: true };
+      }
+    } else {
+      const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:short) %(objectname)', 'refs/heads']);
+      const holders = contains.split('\n').filter(Boolean).map((l) => {
+        const [name, tip] = l.split(' ');
+        return { name, tip };
+      });
+      at = holders.find((h) => h.tip === sha && h.name === defaultBranch)?.name ?? holders.find((h) => h.tip === sha)?.name ?? null;
+      if (!at && holders.length) {
+        const counted = await Promise.all(
+          holders.map(async (h) => {
+            const { stdout: n } = await this.run(['rev-list', '--count', `${sha}..${h.tip}`]);
+            return { ...h, count: Number(n.trim()) || 0 };
+          }),
+        );
+        // The main line if it has this commit, otherwise the branch that has moved on the least.
+        counted.sort((p, q) => (q.name === defaultBranch) - (p.name === defaultBranch) || p.count - q.count || p.name.localeCompare(q.name));
+        behind = { count: counted[0].count, of: counted[0].name, shared: false };
+      }
+    }
+    return { sha, branch, unsaved, behind, at };
   }
 
   async defaultBranch(branches) {
@@ -108,11 +175,13 @@ export class Repo {
     return stdout.trim() || [...names][0];
   }
 
-  async commits(limit = 400) {
+  /** The newest `limit` commits on all branches; with `extra` (e.g. the folder's current commit), those too. */
+  async commits(limit = 400, extra = []) {
     const { stdout } = await this.run([
       'log',
       '--branches',
       '--remotes',
+      ...extra,
       '--topo-order',
       `-n${limit}`,
       `--format=%H${SEP}%P${SEP}%ct${SEP}%an${SEP}%s`,
