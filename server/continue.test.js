@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canContinue, continuePrompt, continueBranchName, originalTask, PICK_UP } from './continue.js';
-import { canContinue as pageCanContinue } from '../web/src/unfinished.js';
+import { canContinue as pageCanContinue, offerRemoveOld } from '../web/src/unfinished.js';
 
 test('only unfinished task jobs can be continued, and the page agrees with the server', () => {
   const cases = [
@@ -53,4 +53,12 @@ test('the new branch gets a free "-continued" name without stacking suffixes', a
   assert.equal(await continueBranchName('dark-mode', exists), 'dark-mode-continued-3');
   assert.equal(await continueBranchName('dark-mode-continued', exists), 'dark-mode-continued-3');
   assert.equal(await continueBranchName('feature/x-continued-4', exists), 'feature/x-continued');
+});
+
+test('after continuing, removing the old attempt is offered only when the work went on on another branch', () => {
+  assert.equal(offerRemoveOld('fix-login', 'fix-login-continued', 'main'), true);
+  assert.equal(offerRemoveOld('fix-login', 'fix-login', 'main'), false); // continued on the same branch
+  assert.equal(offerRemoveOld('main', 'main-continued', 'main'), false); // never the main line
+  assert.equal(offerRemoveOld('fix-login', undefined, 'main'), false);
+  assert.equal(offerRemoveOld(undefined, 'x-continued', 'main'), false);
 });

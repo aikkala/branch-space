@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
-import { unfinishedWork } from './unfinished.js';
+import { unfinishedWork, offerRemoveOld } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
@@ -53,6 +53,7 @@ export default function App() {
   const [codeMapFor, setCodeMapFor] = useState(null); // the branch whose code map is shown
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const [rollingBack, setRollingBack] = useState(null); // { branch, sha, subject }: the "Roll back?" question
+  const [removeOld, setRemoveOld] = useState(null); // { oldBranch, newBranch } after "Continue this task"
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
@@ -507,6 +508,8 @@ export default function App() {
       toast(`Claude is continuing the task on ${job.branch}`, 'ok');
       refresh();
       setSelected(job.branch);
+      // The work goes on on a new branch that has everything the old attempt had: offer to tidy the old one away.
+      if (offerRemoveOld(branch, job.branch, state?.defaultBranch)) setRemoveOld({ oldBranch: branch, newBranch: job.branch });
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -1014,6 +1017,17 @@ export default function App() {
           unmergedCount={state.vsDefault[removing]?.status === 'merged' ? 0 : state.commitCounts?.[removing] ?? 0}
           onCancel={() => setRemoving(null)}
           onRemove={() => removeBranch(removing)}
+        />
+      )}
+      {removeOld && (
+        <RemoveOldAttemptDialog
+          {...removeOld}
+          onKeep={() => setRemoveOld(null)}
+          onRemove={async () => {
+            await removeBranch(removeOld.oldBranch);
+            setRemoveOld(null);
+            setSelected(removeOld.newBranch);
+          }}
         />
       )}
       {prFor && (

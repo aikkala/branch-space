@@ -13,7 +13,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
   branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel starts a new branch
   from that work (named `<branch>-continued`), where Claude gets the original task again and picks up where the last
-  attempt stopped.
+  attempt stopped. Right after, you're asked whether to remove the old attempt (nothing is lost: the new branch has
+  all of its work; **Keep it** leaves it alone, and a removal can be undone from the message that follows).
 - **Branches on the remote** (for example `origin/feature`, the shared copy on GitHub) are shown separately from
   the branches here, in cyan. A remote branch with commits that aren't here gets its own **dashed line**; one that
   is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says

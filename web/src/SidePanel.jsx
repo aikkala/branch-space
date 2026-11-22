@@ -138,7 +138,11 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           {job.continuedFrom && (
             <p className="muted small">
               Continues an earlier attempt on{' '}
-              <button type="button" className="link" onClick={() => onSelectBranch(job.continuedFrom)}>{job.continuedFrom}</button>
+              {state.branches?.some((b) => b.name === job.continuedFrom) ? (
+                <button type="button" className="link" onClick={() => onSelectBranch(job.continuedFrom)}>{job.continuedFrom}</button>
+              ) : (
+                <>{job.continuedFrom} (since removed)</>
+              )}
             </p>
           )}
           <p className="muted small">
