@@ -640,3 +640,7 @@ button.link.cm-comment { font-size: 12px; }
 .rv-done { color: var(--c-rv-ok); }
 .rv-panel .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .modal.rv-panel { height: calc(100vh - 48px); }
+/* ---- rolling a branch back to an earlier commit ---- */
+.rollback .wide { margin-top: 6px; }
+.rollback-commits { margin: 6px 0 12px; }
+.rollback-modes { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
