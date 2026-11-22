@@ -583,6 +583,13 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
   --c-cm-bar-fill: #4ade80;
   --c-cm-card: rgba(255, 255, 255, 0.04);
   --c-cm-chip: rgba(255, 255, 255, 0.06);
+  --c-diff-add-bg: rgba(74, 222, 128, 0.13);
+  --c-diff-del-bg: rgba(248, 113, 113, 0.13);
+  --c-diff-add-sign: #4ade80;
+  --c-diff-del-sign: #f87171;
+  --c-diff-gap-bg: rgba(143, 180, 255, 0.07);
+  --c-diff-line-no: #5d6582;
+  --c-diff-bg: #0a0d1d;
   --c-rv-ok: #4ade80;
   --c-rv-talk: #fbbf24;
   --c-rv-changes: #f87171;
@@ -651,6 +658,34 @@ button.link.cm-comment { font-size: 12px; }
 .cm-symbol .cm-comment:hover { opacity: 1; }
 .cm-deps { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 0; color: var(--muted); }
 .cm-deps code { margin-left: 5px; color: var(--text); font-size: 11.5px; }
+
+button.link.cm-see { font-size: 12px; }
+.cm-symbol button.cm-symbol-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: inherit; cursor: pointer; }
+.cm-symbol button.cm-symbol-name:hover { color: var(--c-link); text-decoration: underline; }
+
+/* ---- the changes to one file or function (diff window) ------------------- */
+.backdrop.diff-backdrop { z-index: 30; }
+.modal.diff-panel { position: relative; width: min(1000px, 100%); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
+.diff-panel .close { position: absolute; top: 12px; right: 14px; background: none; border: 0; color: var(--muted); font-size: 22px; }
+.diff-panel h2 { padding-right: 30px; overflow-wrap: anywhere; }
+.diff-panel h2 code { font-size: 17px; }
+.diff-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; }
+.diff-key { font-family: ui-monospace, monospace; font-size: 11px; padding: 0 6px; border-radius: 5px; }
+.diff-key.add { background: var(--c-diff-add-bg); color: var(--c-diff-add-sign); }
+.diff-key.del { background: var(--c-diff-del-bg); color: var(--c-diff-del-sign); }
+.diff-scroll { overflow: auto; min-height: 0; flex: 1; margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--c-diff-bg); }
+.diff-scroll > p { margin: 12px; }
+.diff-table { border-collapse: collapse; width: 100%; font-family: ui-monospace, monospace; font-size: 12.5px; line-height: 1.5; }
+.diff-gap td { background: var(--c-diff-gap-bg); color: var(--muted); font-size: 11.5px; padding: 3px 10px; }
+.diff-gap code { color: var(--text); }
+.diff-no { width: 1%; min-width: 38px; padding: 0 8px; text-align: right; color: var(--c-diff-line-no); user-select: none; vertical-align: top; }
+.diff-text { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 10px 0 4px; }
+.diff-sign { display: inline-block; width: 14px; color: var(--muted); user-select: none; }
+.diff-line.add { background: var(--c-diff-add-bg); }
+.diff-line.add .diff-sign { color: var(--c-diff-add-sign); }
+.diff-line.del { background: var(--c-diff-del-bg); }
+.diff-line.del .diff-sign { color: var(--c-diff-del-sign); }
+.diff-line.outside { opacity: 0.45; }
 
 /* ---- reviewing a PR ------------------------------------------------------- */
 .rv-panel h2 { padding-right: 30px; }

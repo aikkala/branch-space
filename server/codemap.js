@@ -377,6 +377,15 @@ const CODE_GLOBS = Object.keys(EXT_LANG).map((e) => `*${e}`);
 
 // ---- putting it together ----------------------------------------------------------------------------------
 
+/** A file's text at commit `sha` ('' when it isn't there or is too big to look at). */
+async function fileAt(repo, sha, file) {
+  if (!file) return '';
+  const r = await repo.run(['cat-file', '-s', `${sha}:${file}`], { allowFail: true });
+  if (r.code !== 0 || Number(r.stdout) > MAX_FILE_BYTES) return '';
+  const { code, stdout } = await repo.run(['show', `${sha}:${file}`], { allowFail: true });
+  return code === 0 ? stdout : '';
+}
+
 const folderOf = (p) => {
   const d = path.posix.dirname(p);
   return d === '.' ? '' : d;
@@ -402,13 +411,7 @@ export async function codeMap(repo, base, head, { maxFiles = MAX_FILES } = {}) {
   const ranked = [...all].sort((a, b) => b.added + b.removed - (a.added + a.removed));
   const detailed = new Set(ranked.slice(0, maxFiles));
 
-  const show = async (sha, file) => {
-    if (!file) return '';
-    const r = await repo.run(['cat-file', '-s', `${sha}:${file}`], { allowFail: true });
-    if (r.code !== 0 || Number(r.stdout) > MAX_FILE_BYTES) return '';
-    const { code, stdout } = await repo.run(['show', `${sha}:${file}`], { allowFail: true });
-    return code === 0 ? stdout : '';
-  };
+  const show = (sha, file) => fileAt(repo, sha, file);
 
   const files = await Promise.all(all.filter((f) => detailed.has(f)).map(async (f) => {
     const language = f.binary ? null : languageOf(f.path);
@@ -500,6 +503,90 @@ async function addDependencies(repo, sha, files) {
       }
     }
   }
+}
+
+// ---- the changes in one file (the diff window) ------------------------------------------------------------
+
+export const MAX_DIFF_LINES = 4000;
+
+/**
+ * The changed parts ("hunks") of one file's `git diff`: { binary, hunks: [{ oldStart, newStart, context, lines:
+ * [{ t: 'add' | 'del' | 'same', text, old, new }] }] } — `old`/`new` are line numbers in each version (null on
+ * the side the line isn't in); `context` is what git says the hunk is inside of (often a function's first line).
+ */
+export function parseHunks(text) {
+  const hunks = [];
+  let binary = false;
+  let h = null;
+  let oldNo = 0;
+  let newNo = 0;
+  for (const line of String(text).split('\n')) {
+    if (line.startsWith('diff --git ')) h = null; // the next file's header (a move git didn't pair up)
+    if (!h) {
+      if (line.startsWith('Binary files ')) binary = true;
+      if (!line.startsWith('@@')) continue;
+    }
+    if (line.startsWith('@@')) {
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/.exec(line);
+      if (!m) continue;
+      oldNo = +m[1];
+      newNo = +m[2];
+      h = { oldStart: oldNo, newStart: newNo, context: m[3].trim(), lines: [] };
+      hunks.push(h);
+      continue;
+    }
+    const sign = line[0];
+    const body = line.slice(1);
+    if (sign === '+') h.lines.push({ t: 'add', text: body, old: null, new: newNo++ });
+    else if (sign === '-') h.lines.push({ t: 'del', text: body, old: oldNo++, new: null });
+    else if (sign === ' ') h.lines.push({ t: 'same', text: body, old: oldNo++, new: newNo++ });
+    // "\ No newline at end of file" and the empty last line say nothing useful here.
+  }
+  return { binary, hunks };
+}
+
+/**
+ * The changes to one file from commit `from` to `to`, for showing them: { path, oldPath, binary, hunks, truncated,
+ * symbol }. With `symbol` (a class/function's qualified name, `kind` 'class' or anything else for a function),
+ * only the hunks that change it are kept, and each line says whether it is part of it (`inside`); `symbol` in
+ * the result is then { qualified, kind, found, newLines: [first, last] | null, oldLines: [first, last] | null }.
+ */
+export async function fileDiff(repo, from, to, { path: file, oldPath = null, symbol = null, kind = null, context = 4 } = {}) {
+  if (!file) throw new Error('Which file?');
+  const paths = oldPath && oldPath !== file ? [oldPath, file] : [file];
+  const { stdout } = await repo.run(['diff', '--no-color', '--no-ext-diff', `-U${context}`, '--find-renames', from, to, '--', ...paths]);
+  let { binary, hunks } = parseHunks(stdout);
+
+  let focus = null;
+  if (symbol) {
+    const language = languageOf(file);
+    const [newText, oldText] = await Promise.all([fileAt(repo, to, file), fileAt(repo, from, oldPath ?? file)]);
+    const group = (k) => (k === 'class' ? 'class' : 'fn');
+    const find = (text) => findDefinitions(text, language).find((d) => d.qualified === symbol && group(d.kind) === group(kind));
+    const nd = find(newText);
+    const od = find(oldText);
+    const inNew = (n) => nd && n != null && n >= nd.line && n <= nd.end;
+    const inOld = (n) => od && n != null && n >= od.line && n <= od.end;
+    focus = { qualified: symbol, kind, found: !!(nd || od), newLines: nd ? [nd.line, nd.end] : null, oldLines: od ? [od.line, od.end] : null };
+    if (focus.found) {
+      for (const hk of hunks) for (const l of hk.lines) l.inside = l.t === 'del' ? inOld(l.old) : inNew(l.new) || (l.t === 'same' && inOld(l.old));
+      hunks = hunks.filter((hk) => hk.lines.some((l) => l.t !== 'same' && l.inside));
+    }
+  }
+
+  let total = 0;
+  let truncated = false;
+  const kept = [];
+  for (const hk of hunks) {
+    if (total + hk.lines.length > MAX_DIFF_LINES) {
+      truncated = true;
+      if (!kept.length) kept.push({ ...hk, lines: hk.lines.slice(0, MAX_DIFF_LINES) });
+      break;
+    }
+    total += hk.lines.length;
+    kept.push(hk);
+  }
+  return { path: file, oldPath: oldPath && oldPath !== file ? oldPath : null, binary, hunks: kept, truncated, symbol: focus };
 }
 
 /** A few lines describing a code map, for Claude (the review prompt). */

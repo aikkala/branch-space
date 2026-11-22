@@ -10,7 +10,7 @@ import { Tasks } from './tasks.js';
 import { canContinue, continuePrompt, continueBranchName, originalTask } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
-import { codeMap } from './codemap.js';
+import { codeMap, fileDiff } from './codemap.js';
 import { Reviews, fetchPr } from './review.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
@@ -250,6 +250,22 @@ export async function openProject(repoArg, opts = {}) {
     const base = job?.baseSha ?? defaultBranch;
     const map = await codeMap(repo, base, remoteBranch ? remoteBranch.sha : `refs/heads/${branch}`);
     res.json({ branch, comparedTo: job?.baseSha ? job.base : defaultBranch, ...map });
+  }));
+
+  // The changes to one file of a code map (the diff window): `from`/`to` are the map's mergeBase/headSha; with
+  // `symbol` (and `kind`) only the changes to that class or function.
+  router.get('/diff', wrap(async (req, res) => {
+    const from = String(req.query.from ?? '');
+    const to = String(req.query.to ?? '');
+    if (!/^[0-9a-f]{40,64}$/i.test(from) || !/^[0-9a-f]{40,64}$/i.test(to)) throw new Error('Those are not commits');
+    const file = String(req.query.path ?? '');
+    if (!file) throw new Error('Which file?');
+    res.json(await fileDiff(repo, from, to, {
+      path: file,
+      oldPath: req.query.oldPath ? String(req.query.oldPath) : null,
+      symbol: req.query.symbol ? String(req.query.symbol) : null,
+      kind: req.query.kind ? String(req.query.kind) : null,
+    }));
   }));
 
   // One commit, to look at it (clicking a commit dot shows this; making a branch from it is a separate step).
