@@ -192,9 +192,29 @@ Branch Space remembers the customisation (in `~/.branch-space/customisation.json
 now called **Continue customising Branch Space**, opens the same copy. Only one customisation should be in progress at
 a time: when it's done, it is suggested to the official Branch Space, and you wait for it to be accepted before
 starting another. Keep each one to a single idea; ones that mix several unrelated changes are likely to be turned down.
-(This one-at-a-time rule is guidance for now; the app doesn't enforce it. If the copy's folder is deleted, the next
-press starts a fresh one.) The copy's remote is the official repository, not the installed copy, so nothing is ever
+(This one-at-a-time rule is guidance: while a suggestion waits, the button warns that starting another isn't
+recommended, but lets you. If the copy's folder is deleted, the next press starts a fresh one.) The copy's remote is the official repository, not the installed copy, so nothing is ever
 sent into the copy the app runs from.
+
+#### Suggesting it to the official Branch Space
+
+The customised copy's page has **Suggest this to Branch Space** in the top bar. Pressing it checks that GitHub can be
+used on this computer (if the GitHub command-line tool `gh` is missing, or nobody is signed in, it says in plain words
+what to do instead), lists the changes that would be sent, and has Claude write a title and description from them,
+which you can read and change. It reminds you of the rule (one customisation at a time, kept to a single feature) and
+sends nothing until you tick that box and press **Send suggestion**.
+
+Sending puts the main line of your copy on a branch (`suggestion/<title>`) in your own GitHub fork of the official
+repository (made with `gh repo fork` if you don't have one; the official repository's owner sends from the official
+repository itself) and opens a pull request into the official `main`. The button then reads **Suggestion waiting for
+review**, with a link. Branch Space asks GitHub how it stands every ten minutes (or **Check now**), remembering it in
+`~/.branch-space/suggestion.json`:
+
+- **Waiting**: changes made in the copy since can be added to it (**Add my latest changes…**). The **Customise Branch
+  Space** button warns that starting another customisation now isn't recommended.
+- **Accepted**: **Start a new customisation** finishes this one (its folder is deleted if everything in it was sent,
+  otherwise kept) and makes a new copy; if the app runs your version, **Switch to the official version** is offered too.
+- **Turned down**: **Keep my customisation** (change it and suggest it again) or **Discard it** (deletes the copy).
 
 #### Using your customised version
 
@@ -347,8 +367,6 @@ container. The server listens on 127.0.0.1 only and has no authentication.
 
 ## Not done yet
 
-- Customise Branch Space: suggesting it to the official Branch Space from the app, and starting a fresh customisation
-  once one has been accepted
 - GitHub: accepting (merging) PRs from the app, and comments on single lines of code (reviewing, commenting,
   approving and asking for changes work, see above)
 - Answering Claude's questions mid-task (for now it is told to decide and note its assumptions)

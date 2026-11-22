@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, projectPage, projectIdFromPath } from './api.js';
-import { CustomiseDialog, customiseLabel, openCustomisation } from './Customise.jsx';
+import { CustomiseDialog, customiseLabel, openCustomisation, suggestionWaiting } from './Customise.jsx';
+import { WaitingWarning } from './Suggest.jsx';
 
 // Several projects can be open at once, each on its own page (and so in its own browser tab if you like).
 
@@ -12,6 +13,8 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
   const [open, setOpen] = useState(false);
   const [customisation, setCustomisation] = useState(null);
   const [askCustomise, setAskCustomise] = useState(false);
+  const [warnWaiting, setWarnWaiting] = useState(false);
+  const [freshCustomise, setFreshCustomise] = useState(false);
   const [customiseError, setCustomiseError] = useState(null);
   const ref = useRef(null);
 
@@ -26,6 +29,11 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
 
   const customise = async () => {
     setCustomiseError(null);
+    if (suggestionWaiting(customisation)) {
+      setOpen(false);
+      setWarnWaiting(true);
+      return;
+    }
     if (!customisation.inProgress) {
       setOpen(false);
       setAskCustomise(true);
@@ -124,7 +132,22 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose }) {
           </div>
         </div>
       )}
-      {askCustomise && <CustomiseDialog onCancel={() => setAskCustomise(false)} onStarted={() => openCustomisation()} />}
+      {askCustomise && (
+        <CustomiseDialog onCancel={() => setAskCustomise(false)} onStarted={() => openCustomisation({ fresh: freshCustomise })} />
+      )}
+      {warnWaiting && (
+        <WaitingWarning
+          suggestion={customisation.suggestion}
+          inProgress={customisation.inProgress && customisation.openId !== current.id}
+          onCancel={() => setWarnWaiting(false)}
+          onOpen={() => openCustomisation()}
+          onStartAnyway={() => {
+            setWarnWaiting(false);
+            setFreshCustomise(!!customisation.inProgress);
+            setAskCustomise(true);
+          }}
+        />
+      )}
     </span>
   );
 }

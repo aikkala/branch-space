@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { WaitingWarning, suggestionLabel } from './Suggest.jsx';
 
 // "Customise Branch Space": change Branch Space itself, in a separate copy of its code that is opened as a normal
 // project (see server/customise.js). The copy the app runs from is never touched.
@@ -9,9 +10,15 @@ import { Modal } from './Dialogs.jsx';
 export const customiseLabel = (customisation) =>
   customisation?.inProgress ? 'Continue customising Branch Space' : 'Customise Branch Space…';
 
-/** Make the copy (or find the one in progress), open it as a project and go to its page. */
-export async function openCustomisation({ newTab = false } = {}) {
-  const res = await api('/api/launcher/customise', {});
+/** Whether a suggestion sent from a customisation is waiting for review (starting another isn't recommended then). */
+export const suggestionWaiting = (customisation) => customisation?.suggestion?.state === 'waiting';
+
+/**
+ * Make the copy (or find the one in progress), open it as a project and go to its page. With `fresh`, the one in
+ * progress is set aside (not deleted) and a new one is made.
+ */
+export async function openCustomisation({ newTab = false, fresh = false } = {}) {
+  const res = await api('/api/launcher/customise', fresh ? { fresh: true } : {});
   const page = projectPage(res.opened.id);
   if (newTab) window.open(page, '_blank', 'noopener');
   else window.location.assign(page);
@@ -65,6 +72,8 @@ export function CustomiseDialog({ onCancel, onStarted }) {
 /** The start screen's card. `customisation`: { inProgress, name, path, startedAt, openId } or null (not possible). */
 export function CustomiseCard({ customisation }) {
   const [asking, setAsking] = useState(false);
+  const [warning, setWarning] = useState(false);
+  const [fresh, setFresh] = useState(false); // start a new one, setting the one in progress aside
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   if (!customisation) return null;
@@ -94,16 +103,37 @@ export function CustomiseCard({ customisation }) {
           kept just for this.
         </p>
       )}
+      {customisation.suggestion && (
+        <p className={`suggestion-note suggestion-${customisation.suggestion.state}`}>
+          {suggestionLabel(customisation.suggestion)}:{' '}
+          <a href={customisation.suggestion.url} target="_blank" rel="noreferrer">{customisation.suggestion.title}</a>
+          {suggestionWaiting(customisation) && '. Starting another customisation now isn\'t recommended.'}
+          {customisation.suggestion.state === 'accepted' && customisation.inProgress && '. You can start a new customisation: open your customised copy to finish this one.'}
+        </p>
+      )}
       {error && <p className="problem">{error}</p>}
       <button
         className="primary"
-        onClick={() => (customisation.inProgress ? carryOn() : setAsking(true))}
+        onClick={() => (suggestionWaiting(customisation) ? setWarning(true) : customisation.inProgress ? carryOn() : setAsking(true))}
         disabled={busy}
         title={customisation.inProgress ? customisation.path : undefined}
       >
         {busy ? 'Opening…' : customiseLabel(customisation)}
       </button>
-      {asking && <CustomiseDialog onCancel={() => setAsking(false)} onStarted={() => openCustomisation()} />}
+      {asking && <CustomiseDialog onCancel={() => setAsking(false)} onStarted={() => openCustomisation({ fresh })} />}
+      {warning && (
+        <WaitingWarning
+          suggestion={customisation.suggestion}
+          inProgress={customisation.inProgress}
+          onCancel={() => setWarning(false)}
+          onOpen={() => openCustomisation()}
+          onStartAnyway={() => {
+            setWarning(false);
+            setFresh(!!customisation.inProgress);
+            setAsking(true);
+          }}
+        />
+      )}
     </section>
   );
 }

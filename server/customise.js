@@ -42,6 +42,23 @@ export function currentCustomisation({ stateDir = STATE_DIR } = {}) {
   return { ...record, name: path.basename(record.path) };
 }
 
+/**
+ * Stop treating the customisation in progress as the current one, so the button starts a new one. With `remove`,
+ * its folder is deleted too (only ever a folder Branch Space made for customising: one inside `stateDir`).
+ * Resolves with { path, removed } (path null when there was none).
+ */
+export function forgetCustomisation({ stateDir = STATE_DIR, remove = false } = {}) {
+  const current = currentCustomisation({ stateDir });
+  fs.rmSync(recordFile(stateDir), { force: true });
+  if (!current) return { path: null, removed: false };
+  const ours = isInside(current.path, path.resolve(stateDir)) && path.resolve(current.path) !== path.resolve(stateDir);
+  if (remove && ours) {
+    fs.rmSync(current.path, { recursive: true, force: true });
+    return { path: current.path, removed: true };
+  }
+  return { path: current.path, removed: false };
+}
+
 function remember(stateDir, record) {
   fs.mkdirSync(stateDir, { recursive: true });
   fs.writeFileSync(recordFile(stateDir), JSON.stringify(record, null, 2));

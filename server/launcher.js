@@ -12,7 +12,8 @@ import {
   recentProjects,
   repoNameFromUrl,
 } from './projects.js';
-import { currentCustomisation, startCustomisation } from './customise.js';
+import { git } from './git.js';
+import { currentCustomisation, forgetCustomisation, startCustomisation } from './customise.js';
 
 /**
  * The start screen's routes (mounted at /api/launcher): choose a project (a folder on this computer, or a
@@ -22,8 +23,18 @@ import { currentCustomisation, startCustomisation } from './customise.js';
  * `openProjects()` lists the projects open right now.
  * `customise` (optional): { appDir, version, fallbackBranch, stateDir } for "Customise Branch Space" (see customise.js):
  * the folder the app runs from, the version it runs and the branch to use when that folder isn't on one.
+ * `suggestions` (optional): a Suggestions (see contribute.js) for "Suggest this to Branch Space".
+ * `closeFolder(path)` closes a project if it is open (refusing while Claude works in it).
+ * `runsCustomised()` says whether the app runs the person's customised version right now.
  */
-export function launcherRouter({ openFolder, openProjects = () => [], customise = null }) {
+export function launcherRouter({
+  openFolder,
+  openProjects = () => [],
+  customise = null,
+  suggestions = null,
+  closeFolder = async () => {},
+  runsCustomised = () => false,
+}) {
   const router = express.Router();
   let clone = null; // { url, dest, status: 'cloning'|'done'|'failed', progress, error, opened }
 
@@ -48,22 +59,95 @@ export function launcherRouter({ openFolder, openProjects = () => [], customise 
   const customiseInfo = () => {
     if (!customise) return null;
     const current = currentCustomisation({ stateDir: customise.stateDir });
-    if (!current) return { inProgress: false };
+    const viewed = suggestions?.view();
+    const suggestion = viewed ? { suggestion: { ...viewed, mine: !!current && viewed.customisationPath === current.path } } : {};
+    if (!current) return { inProgress: false, ...suggestion };
     const openId = openProjects().find((p) => p.path === current.path)?.id ?? null;
-    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId };
+    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId, ...suggestion };
   };
 
   router.get('/customise', (_req, res) => res.json({ customisation: customiseInfo() }));
 
-  // Make the copy for customising (or find the one in progress) and open it as a project.
-  router.post('/customise', wrap(async (_req, res) => {
+  // Make the copy for customising (or find the one in progress) and open it as a project. With `fresh`, the one in
+  // progress is set aside first (its folder stays where it is) and a new one is started.
+  router.post('/customise', wrap(async (req, res) => {
     if (!customise) throw new Error("This copy of Branch Space can't make a copy of itself for customising.");
+    if (req.body?.fresh && currentCustomisation({ stateDir: customise.stateDir })) {
+      await closeFolder(currentCustomisation({ stateDir: customise.stateDir }).path);
+      forgetCustomisation({ stateDir: customise.stateDir });
+    }
     const { customisation, created } = await startCustomisation(customise.appDir, {
       stateDir: customise.stateDir,
       version: customise.version,
       fallbackBranch: customise.fallbackBranch,
     });
+    // A new customisation starts: an answered suggestion from an earlier one has nothing more to say.
+    if (created && suggestions?.current() && suggestions.current().state !== 'waiting') suggestions.forget();
     res.json({ opened: await openFolder(customisation.path), created, path: customisation.path });
+  }));
+
+  // ---- Suggest this to Branch Space (see contribute.js) ----
+  const needSuggestions = () => {
+    if (!customise || !suggestions) throw new Error("This copy of Branch Space can't send suggestions.");
+    return currentCustomisation({ stateDir: customise.stateDir });
+  };
+
+  router.get('/suggestion', wrap(async (_req, res) => {
+    needSuggestions();
+    res.json({ suggestion: suggestions.view() });
+  }));
+
+  // Before sending: is GitHub ready, and what would be sent? Sends nothing.
+  router.post('/suggestion/prepare', wrap(async (_req, res) => {
+    res.json(await suggestions.prepare(needSuggestions()));
+  }));
+
+  // Claude's title and description, for the person to read and edit. Sends nothing.
+  router.post('/suggestion/draft', wrap(async (_req, res) => {
+    const custom = needSuggestions();
+    if (!custom) throw new Error('There is no customisation to suggest.');
+    res.json(await suggestions.draft(custom));
+  }));
+
+  // Send it: only after the person pressed the button and confirmed in the dialog.
+  router.post('/suggestion/send', wrap(async (req, res) => {
+    const custom = needSuggestions();
+    const { title, body, confirmed } = req.body ?? {};
+    res.json({ suggestion: await suggestions.send(custom, { title, body, confirmed }) });
+  }));
+
+  router.post('/suggestion/check', wrap(async (_req, res) => {
+    needSuggestions();
+    res.json({ suggestion: await suggestions.check() });
+  }));
+
+  // What happens after GitHub's answer:
+  //   keep     – turned down, but keep the customisation (it can be changed and suggested again)
+  //   discard  – throw the customisation away (its folder is deleted)
+  //   new      – accepted: finish this customisation so a new one can be started (its folder is deleted if
+  //              everything in it was sent, otherwise it stays on disk)
+  router.post('/suggestion/finish', wrap(async (req, res) => {
+    const custom = needSuggestions();
+    const action = String(req.body?.action ?? '');
+    const suggestion = suggestions.current();
+    if (action === 'keep') {
+      suggestions.forget();
+      return res.json({ customisation: customiseInfo() });
+    }
+    if (action !== 'discard' && action !== 'new') throw new Error('Unknown choice');
+    if (action === 'new' && suggestion?.state !== 'accepted') throw new Error('Your suggestion has not been accepted yet.');
+    if (action === 'discard' && runsCustomised()) {
+      throw new Error('Branch Space is running your customised version right now. Go back to the official version first, then discard it.');
+    }
+    let remove = action === 'discard';
+    if (custom && action === 'new') {
+      const { stdout } = await git(['rev-parse', '--verify', '-q', `refs/heads/${custom.branch || 'main'}`], { cwd: custom.path, allowFail: true });
+      remove = !!suggestion?.sentSha && stdout.trim() === suggestion.sentSha;
+    }
+    if (custom) await closeFolder(custom.path);
+    const forgotten = forgetCustomisation({ stateDir: customise.stateDir, remove });
+    suggestions.forget();
+    res.json({ customisation: customiseInfo(), keptAt: forgotten.removed ? null : forgotten.path });
   }));
 
   router.get('/browse', wrap(async (req, res) => {
