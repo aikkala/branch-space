@@ -295,8 +295,13 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
           limits: rateLimits.get(),
         }),
         onPrCreated: (info) => runAppFromPr(project, info),
+        openProjectAt: (folder) => [...projects.values()].find((p) => p.path === path.resolve(folder)) ?? null,
       });
       projects.set(project.id, project);
+      // Projects that use this one (linked projects) redraw when it changes.
+      project.onChange(() => {
+        for (const other of projects.values()) if (other !== project && other.links.has(project.path)) other.broadcast({ type: 'graph', linked: true });
+      });
       targets.set(project.id, target);
       if (remember && !isRemoteUrl(target)) rememberProject(project.path);
       console.log(`branch-space: opened ${project.remoteUrl ? `${project.remoteUrl} (clone at ${project.path})` : project.path}`);

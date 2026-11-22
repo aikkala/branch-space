@@ -47,6 +47,10 @@
   --c-here: #f0abfc;
   --c-here-text: #f5d0fe;
   --c-here-warn: #fbbf24;
+  --c-link-line: #7dd3fc; /* faint line from a linked project ("this project uses B") */
+  --c-link-line-peak: 0.38; /* how visible it is where it touches the graph (it fades to nothing at both ends) */
+  --c-link-text: rgba(186, 230, 253, 0.72);
+  --c-link-warn: #fbbf24; /* Claude is changing B somewhere this project doesn't see */
   --c-idea-feature: #8fb4ff;
   --c-idea-fix: #f87171;
   --c-idea-test: #4ade80;
@@ -168,6 +172,25 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .here-pin:hover .ring { stroke-width: 2.6; opacity: 1; }
 /* Dragging the pin onto another commit (to open it in the project folder). */
 .here-pin { cursor: grab; touch-action: none; }
+
+/* linked projects: faint reference lines drifting in from the edge of the view */
+.link-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
+.link-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
+.link-line .fade-out { stop-color: var(--c-link-line); stop-opacity: 0; }
+.link-line .fade-in { stop-color: var(--c-link-line); stop-opacity: var(--c-link-line-peak); }
+.link-line.warn .fade-out, .link-line.warn .fade-in { stop-color: var(--c-link-warn); }
+.link-line .touch { fill: var(--c-link-line); opacity: calc(var(--c-link-line-peak) + 0.2); }
+.link-line.warn .touch { fill: var(--c-link-warn); }
+.link-line text { font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.link-line .name { fill: var(--c-link-text); }
+.link-line .warning { fill: var(--c-link-warn); opacity: 0.85; }
+.link-line.missing .name { fill: var(--muted); font-style: italic; }
+.link-line.words.can-open { cursor: pointer; }
+.link-line.words:hover .name { fill: var(--c-link-line); }
+.link-line:hover .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
+.modal .link-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
+.modal .link-list label.check { margin-top: 10px; }
+.modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
 .here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }
 .here-pin.loose .ring { stroke-dasharray: 3 3; }
