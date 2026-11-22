@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, turnPrompt, chatSystemPrompt } from './chat.js';
+import { Chats, turnPrompt, chatSystemPrompt, takeTasks, draftTaskPrompt, parseTaskDraft } from './chat.js';
 import { sessionFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -44,7 +44,8 @@ if [ -e "${dir}/fail" ]; then echo "No conversation found" >&2; exit 1; fi
 case "$*" in *"--resume gone"*) echo "No conversation found with session ID: gone" >&2; exit 1;; esac
 echo '{"type":"system","subtype":"init","session_id":"s1"}'
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'
-echo '{"type":"result","result":"reply '$n'","session_id":"s1"}'
+if [ -e "${dir}/reply.json" ]; then r=$(cat "${dir}/reply.json"); else r='"reply '$n'"'; fi
+printf '%s\n' '{"type":"result","result":'"$r"',"session_id":"s1"}'
 `,
     { mode: 0o755 },
   );
@@ -239,6 +240,83 @@ test('finds the session id of older work in its log', () => {
     fs.writeFileSync(log, '{"type":"system","subtype":"init","session_id":"abc-123","tools":[]}\n{"type":"result"}\n');
     assert.equal(sessionFromLog(log), 'abc-123');
     assert.equal(sessionFromLog(path.join(dir, 'missing.jsonl')), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('task blocks in a reply become tasks, and the rest of the reply stays', () => {
+  const reply = 'Sure, I added it.\n\n```task\nTitle: Dark mode\nAdd a dark mode toggle in the header.\nRemember the choice.\n```\n\nAnything else?';
+  const { text, tasks } = takeTasks(reply);
+  assert.equal(text, 'Sure, I added it.\n\nAnything else?');
+  assert.deepEqual(tasks, [{ title: 'Dark mode', prompt: 'Add a dark mode toggle in the header.\nRemember the choice.' }]);
+
+  const json = takeTasks('```task\n{"title": "A", "description": "Do A"}\n```\n```task\n**Title:** B\nDo B');
+  assert.deepEqual(json.tasks, [{ title: 'A', prompt: 'Do A' }, { title: 'B', prompt: 'Do B' }]);
+  assert.equal(json.text, '');
+
+  // Ordinary code blocks and empty task blocks are left alone.
+  assert.deepEqual(takeTasks('```js\nx()\n```').tasks, []);
+  assert.equal(takeTasks('```task\nTitle: Nothing\n```').tasks.length, 0);
+  assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /```task/);
+});
+
+test('"Make a task from this" asks Claude to re-word the chat up to that reply', () => {
+  const messages = [
+    { role: 'user', text: 'Hi! Could we have dark mode?' },
+    { role: 'claude', text: 'Yes, a toggle in the header.' },
+    { role: 'user', text: 'Later question' },
+    { role: 'claude', text: 'Later answer' },
+  ];
+  const prompt = draftTaskPrompt({ messages, index: 1, branch: 'main' });
+  assert.match(prompt, /Person: Hi! Could we have dark mode\?/);
+  assert.match(prompt, />>> Claude: Yes, a toggle in the header\./);
+  assert.doesNotMatch(prompt, /Later/);
+  assert.match(prompt, /will NOT see this chat/);
+
+  assert.deepEqual(parseTaskDraft('```json\n{"title": "Dark mode", "description": "Add a toggle."}\n```'), { title: 'Dark mode', prompt: 'Add a toggle.' });
+  assert.deepEqual(parseTaskDraft('Add a toggle.'), { title: '', prompt: 'Add a toggle.' });
+  assert.throws(() => parseTaskDraft('  '), /did not write/);
+});
+
+test('asked in the chat, Claude adds a task to the list; "Make a task" gets a re-worded draft', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const added = [];
+    let drafted = null;
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), {
+      bin: fakeClaude(dir),
+      addTask: (t) => {
+        if (t.title === 'Bad') throw new Error('nope');
+        added.push(t);
+        return { id: String(added.length), title: t.title, prompt: t.prompt };
+      },
+      runOnce: ({ prompt }) => {
+        drafted = prompt;
+        return { done: Promise.resolve('{"title": "Short title", "description": "Do the thing."}'), stop() {} };
+      },
+    });
+    const reply = 'Done.\n```task\nTitle: Dark mode\nAdd dark mode.\n```\n```task\nTitle: Bad\nBroken\n```';
+    fs.writeFileSync(path.join(dir, 'reply.json'), JSON.stringify(reply));
+    await chats.send('Please add a dark mode task', 'feature/extra');
+    let view = await settle(chats, 'feature/extra');
+    assert.deepEqual(added, [{ title: 'Dark mode', prompt: 'Add dark mode.', base: 'feature/extra' }]);
+    assert.deepEqual(view.messages.map((m) => m.role), ['user', 'claude', 'task', 'task']);
+    assert.equal(view.messages[1].text, 'Done.');
+    assert.equal(view.messages[2].taskId, '1');
+    assert.equal(view.messages[3].error, 'nope');
+
+    // The added task is part of the conversation when it has to be repeated.
+    fs.rmSync(path.join(dir, 'reply.json'));
+    Object.assign(chats.get('feature/extra'), { sessionId: null });
+    await chats.send('Thanks', 'feature/extra');
+    view = await settle(chats, 'feature/extra');
+    assert.match(runs(dir).at(-1), /You: \(Added the task "Dark mode" to the task list\)/);
+
+    assert.deepEqual(await chats.draftTask('feature/extra', 1), { title: 'Short title', prompt: 'Do the thing.' });
+    assert.match(drafted, />>> Claude: Done\./);
+    await assert.rejects(chats.draftTask('feature/extra', 0), /not in the chat/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
