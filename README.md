@@ -11,10 +11,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
-  branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel starts a new branch
-  from that work (named `<branch>-continued`), where Claude gets the original task again and picks up where the last
-  attempt stopped. Right after, you're asked whether to remove the old attempt (nothing is lost: the new branch has
-  all of its work; **Keep it** leaves it alone, and a removal can be undone from the message that follows).
+  branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel lets Claude carry on
+  on the same branch: it first picks up its own earlier conversation, so it remembers what it was doing; if that
+  can't be done (for example the conversation was lost), it gets the original task again and finishes what is
+  already there. Each earlier attempt (its last message and where its full record is kept) stays listed under
+  **Earlier attempts** in the side panel. To start over from scratch instead, open the task on the task list and
+  choose **Put back in the list**.
 - **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
   **Clear merged branches (N)** button appears in the top bar. It lists them, here and on the remote (for example
   `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the
@@ -109,7 +111,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   on that task's branch once it is done. **Autopilot** first has Claude plan the order (and plans again
   whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
   waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
-  finish, or when Claude hits its usage limit (switch it on again later). So that autopilot doesn't leave lots of
+  finish, or when Claude hits its usage limit (it then waits for the limit to reset and carries on with the
+  interrupted task on that task's own branch, the same way as **Continue this task**). So that autopilot doesn't leave lots of
   separate branches off main that are hard to bring in together, it first makes **one new branch**
   (`autopilot/<date>`) from main, or from the branch you pick under the Autopilot switch, and each finished task is
   added to it. Tasks start from that branch, so they already have the earlier tasks' work. If a task's work clashes

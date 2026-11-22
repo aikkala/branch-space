@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
+import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber } from './continue.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 
@@ -39,6 +40,9 @@ function systemPrompt(job) {
       'Resolve every conflict so that both sides\' intentions are kept, run the tests, then complete the merge with git commit.',
       LEFTOVER_MARKERS,
     );
+  } else if (job.attempts?.length) {
+    lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
+    lines.push('', `This is attempt ${job.attempts.length + 1} at this task: the earlier attempts' work is already on this branch.`, LEFTOVER_MARKERS);
   }
   return lines.join('\n');
 }
@@ -70,7 +74,8 @@ export class Jobs extends EventEmitter {
   }
 
   save() {
-    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], null, 2));
+    // gotWork only matters while Claude runs (see spawnClaude).
+    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], (key, value) => (key === 'gotWork' ? undefined : value), 2));
   }
 
   list() {
@@ -184,15 +189,51 @@ export class Jobs extends EventEmitter {
     });
   }
 
-  /** Note on an unfinished job that its task goes on, with Claude, on `newBranch` ("Continue this task"). */
-  markContinued(branch, newBranch) {
-    const job = this.jobs.get(branch);
-    if (!job) return;
-    this.update(job, { continuedOn: newBranch });
-    this.save();
+  /**
+   * "Continue this task" (and autopilot after a usage limit): Claude carries on with the unfinished job on `branch`
+   * on the same branch. It first resumes the job's saved Claude conversation, so it remembers what it was doing; if
+   * that can't be done, it gets the task again with a note to finish what is already there (see spawnClaude). The
+   * unfinished attempt's log and summary are kept in the new job's `attempts`, so the branch's history shows them.
+   * `reason`: 'limit' when it stopped at Claude's usage limit.
+   */
+  async continueOn({ branch, reason } = {}) {
+    const repo = this.repo;
+    const previous = this.jobs.get(branch);
+    if (this.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'`);
+    if (!canContinue(previous)) throw new Error(`Claude's task on '${branch}' didn't stop part-way, so there is nothing to continue`);
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
+    const busy = this.folderBusy(branch);
+    if (busy) throw new Error(busy);
+    const worktree = this.worktreeFor(branch);
+    await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
+    const open = (await repo.worktrees()).find((w) => w.branch === branch);
+    // The app stopped while Claude worked: its folder (with anything not yet committed) is still there, so use it.
+    if (open && path.resolve(open.path) !== path.resolve(worktree)) {
+      throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
+    }
+    if (!open) await repo.run(['worktree', 'add', '--force', worktree, branch]);
+    const startSha = await repo.resolve(`refs/heads/${branch}`);
+
+    let sessionId = previous.sessionId ?? null;
+    if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
+    const attempts = [...(previous.attempts ?? []), attemptRecord({ ...previous, sessionId }, attemptNumber(previous))];
+    return this.launch({
+      branch,
+      base: previous.base,
+      baseSha: previous.baseSha, // "changes since" still counts from where the task first started
+      startSha,
+      kind: 'task',
+      prompt: continuePrompt(previous, { reason }),
+      originalPrompt: originalTask(previous),
+      continuedFrom: previous.continuedFrom, // an older record may have continued another branch
+      worktree,
+      attempts,
+      resumeSession: sessionId,
+      resumeText: sessionId ? resumeMessage(previous, { reason }) : null,
+    });
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, resumeSession, resumeText }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -204,7 +245,14 @@ export class Jobs extends EventEmitter {
       purpose,
       prompt,
       originalPrompt, // set when this job continues an unfinished one: the task as first asked
-      continuedFrom, // …and the branch of that unfinished attempt
+      continuedFrom, // …and the branch of that unfinished attempt, when it was another one (older records)
+      // Earlier, unfinished attempts at this task on this branch: [{ n, status, prompt, summary, log, … }].
+      attempts: attempts?.length ? attempts : undefined,
+      attempt: attempts?.length ? attempts.length + 1 : undefined,
+      // While continuing: the saved Claude conversation to pick up first, and the message that carries it on.
+      resumeSession: resumeSession ?? undefined,
+      resumeText: resumeText ?? undefined,
+      resumed: undefined, // true once Claude picked up its conversation, false when it had to start a fresh one
       status: 'running',
       startedAt: Date.now(),
       endedAt: null,
@@ -221,7 +269,13 @@ export class Jobs extends EventEmitter {
     return job;
   }
 
+  /**
+   * Run Claude for `job`. A continued job first resumes its saved conversation (`resumeSession`) with `resumeText`;
+   * if Claude can't pick it up (it stops without doing anything, e.g. the conversation file is gone), it starts
+   * again, fresh, with the full task (`job.prompt`), in the same branch and log.
+   */
   spawnClaude(job) {
+    const resuming = !!job.resumeSession && job.resumed === undefined;
     const args = [
       '-p',
       '--output-format', 'stream-json',
@@ -230,8 +284,10 @@ export class Jobs extends EventEmitter {
       '--allowedTools', ALLOWED_TOOLS,
       '--append-system-prompt', systemPrompt(job),
     ];
-    const child = spawnClaude(args, { cwd: job.worktree, input: job.prompt });
-    const log = fs.createWriteStream(job.log);
+    if (resuming) args.push('--resume', job.resumeSession);
+    job.gotWork = false;
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt });
+    const log = fs.createWriteStream(job.log, { flags: 'a' });
 
     let stderr = '';
     child.stdout.on('data', (chunk) => log.write(chunk));
@@ -240,10 +296,21 @@ export class Jobs extends EventEmitter {
       stderr = (stderr + chunk).slice(-4000);
       log.write(JSON.stringify({ type: 'stderr', text: String(chunk) }) + '\n');
     });
+    let startError = null;
     child.on('error', (err) => {
+      startError = err;
       this.update(job, { activity: `Could not start Claude: ${err.message}` });
     });
     child.on('close', (code) => {
+      if (resuming && !job.gotWork && !startError) {
+        // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
+        log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
+        this.update(job, { resumed: false, summary: null, costUsd: null, claudeError: undefined, activity: 'Starting a fresh conversation with the task…' });
+        this.save();
+        log.on('close', () => this.spawnClaude(job));
+        return;
+      }
+      if (resuming) this.update(job, { resumed: true });
       log.end();
       this.finish(job, code, stderr).catch((err) => {
         this.update(job, { status: 'failed', summary: `${job.summary ?? ''}\n\n${err.message}`.trim() });
@@ -260,6 +327,7 @@ export class Jobs extends EventEmitter {
       return;
     }
     if (ev.type === 'assistant') {
+      job.gotWork = true;
       for (const part of ev.message?.content ?? []) {
         if (part.type === 'text' && part.text.trim()) {
           this.update(job, { activity: part.text.trim().slice(0, 400) });

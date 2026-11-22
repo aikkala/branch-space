@@ -129,11 +129,19 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
 
       {job && (
         <section>
-          <h3>Claude's task <span className={`job-status ${job.status}`}>{unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+          <h3>Claude's task{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''} <span className={`job-status ${job.status}`}>{unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
           {unfinishedWork(job) && (
             <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
           )}
           <blockquote>{job.prompt}</blockquote>
+          {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
+            <p className="muted small">
+              {job.resumed ? 'Claude picked up its earlier conversation, so it remembers what it was doing.' : 'Claude is picking up its earlier conversation…'}
+            </p>
+          )}
+          {job.attempts?.length > 0 && (!job.resumeSession || job.resumed === false) && (
+            <p className="muted small">Claude's earlier conversation couldn't be picked up, so it was given the task again and asked to finish what's already here.</p>
+          )}
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.summary && <div className="summary">{job.summary}</div>}
           {job.status !== 'running' && (
@@ -148,6 +156,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           {canContinue(job) && (
             <ContinueTask job={job} branches={state.branches} onContinue={() => onContinue(branch)} onSelectBranch={onSelectBranch} />
           )}
+          {job.attempts?.length > 0 && <EarlierAttempts attempts={job.attempts} />}
           {job.continuedFrom && (
             <p className="muted small">
               Continues an earlier attempt on{' '}
@@ -203,7 +212,26 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
 }
 
 /** Details of a branch as it is on the remote. Read-only: nothing here changes the remote. */
-/** "Continue this task": start a new branch from this unfinished work, where Claude picks up from where it stopped. */
+/** The earlier, unfinished attempts at this branch's task (the work went on on the same branch), newest first. */
+function EarlierAttempts({ attempts }) {
+  return (
+    <div className="attempts">
+      <h4>Earlier attempts</h4>
+      {[...attempts].reverse().map((a) => (
+        <details key={a.n} className="attempt">
+          <summary>
+            Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : "didn't finish"}</span>
+            <span className="muted"> · {duration(a)}{a.costUsd != null && ` · ≈$${a.costUsd.toFixed(2)}`}</span>
+          </summary>
+          {a.summary ? <div className="summary">{a.summary}</div> : <p className="muted small">Claude didn't say anything at the end of this attempt.</p>}
+          {a.log && <p className="muted small">Full record of this attempt: <code>{a.log}</code></p>}
+        </details>
+      ))}
+    </div>
+  );
+}
+
+/** "Continue this task": Claude carries on with this unfinished work on the same branch, from where it stopped. */
 function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
   const [busy, setBusy] = useState(false);
   const continuedOn = job.continuedOn && (!branches || branches.some((b) => b.name === job.continuedOn)) ? job.continuedOn : null;
@@ -227,7 +255,9 @@ function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
         {busy ? 'Starting…' : continuedOn ? '↻ Continue this task again' : '↻ Continue this task'}
       </button>
       <p className="muted small">
-        Starts a new branch from this work and gives Claude the same task, asking it to pick up where this attempt stopped.
+        Claude carries on right here, on this branch: it picks up its earlier conversation if it can, otherwise it gets the
+        same task and finishes what's already done. To start over from scratch instead, open the task on the task list and
+        choose “Put back in the list”.
       </p>
     </div>
   );

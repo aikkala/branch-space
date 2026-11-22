@@ -1,9 +1,11 @@
-// "Continue this task": when Claude's job on a branch failed or was interrupted, start a new branch from it
-// where Claude gets the original task again plus a note to pick up where the last attempt stopped.
+// "Continue this task": when Claude's job on a branch failed or was interrupted, Claude carries on on the same
+// branch. It first resumes its saved conversation (so it remembers what it was doing, see resumeMessage); if that
+// conversation can't be picked up, it gets the original task again plus a note to look at what is already done
+// (continuePrompt). The earlier attempts are kept on the job record (see attemptRecord).
 
 export const PICK_UP = 'Pick up where the last attempt stopped.';
 
-/** Can Claude's job be continued on a new branch? (It didn't finish, and it was a task, not a PR catch-up.) */
+/** Can Claude's job be continued? (It didn't finish, and it was a task, not a PR catch-up.) */
 export function canContinue(job) {
   return !!job && (job.status === 'failed' || job.status === 'interrupted') && job.kind !== 'catch-up';
 }
@@ -13,26 +15,59 @@ export function originalTask(job) {
   return job.originalPrompt ?? job.prompt;
 }
 
-/** What Claude is asked on the new branch: the original task, the pick-up note and what the last attempt said. */
-export function continuePrompt(job) {
-  const how = job.status === 'interrupted' ? 'was interrupted before it finished' : 'failed part-way';
+/** Why the last attempt stopped, in a few words: `reason` 'limit' when Claude ran into its usage limit. */
+function howItStopped(job, reason) {
+  if (reason === 'limit') return 'was stopped because Claude reached its usage limit';
+  return job.status === 'interrupted' ? 'was interrupted before it finished' : 'failed part-way';
+}
+
+/**
+ * What Claude is asked when its saved conversation can't be resumed: the original task, the pick-up note and what
+ * the last attempt said. The work goes on on the same branch, which already has the earlier attempt's work.
+ */
+export function continuePrompt(job, { reason } = {}) {
   const parts = [
     originalTask(job).trim(),
     '',
     '---',
-    `${PICK_UP} An earlier attempt at this task (on branch \`${job.branch}\`) ${how}. ` +
-      'This branch starts from its work, so look at what is already done (git log, the code, the tests) ' +
-      'and finish the task from there instead of starting over.',
+    `${PICK_UP} An earlier attempt at this task, on this same branch (\`${job.branch}\`), ${howItStopped(job, reason)}. ` +
+      'Its work is already here, so look at what is already done (git log, the code, the tests, any uncommitted ' +
+      'changes) and finish the task from there instead of starting over.',
   ];
   const said = job.summary?.trim();
   if (said) parts.push('', 'The last attempt ended with:', said.length > 2000 ? `…${said.slice(-2000)}` : said);
   return parts.join('\n');
 }
 
-/** A free name for the new branch: `<branch>-continued`, then `-continued-2`, … (never stacking suffixes). */
-export async function continueBranchName(branch, exists) {
-  const stem = branch.replace(/-continued(-\d+)?$/, '');
-  let name = `${stem}-continued`;
-  for (let i = 2; await exists(name); i++) name = `${stem}-continued-${i}`;
-  return name;
+/** The message that carries on Claude's own saved conversation ("you were stopped, please finish"). */
+export function resumeMessage(job, { reason } = {}) {
+  return [
+    `Your work on this task ${howItStopped(job, reason)}. ${PICK_UP}`,
+    `You are still on branch \`${job.branch}\`, and everything you did so far is there (anything you had not ` +
+      'committed yet was saved in a commit). Check where you got to (git log, git status, the tests), then finish ' +
+      'the task, commit your work, and end with the short plain-language summary as before.',
+  ].join('\n\n');
+}
+
+/** What is kept of an earlier, unfinished attempt when the task carries on on the same branch. */
+export function attemptRecord(job, n) {
+  return {
+    n,
+    id: job.id ?? null,
+    status: job.status,
+    prompt: job.prompt ?? null,
+    summary: job.summary ?? null,
+    log: job.log ?? null,
+    sessionId: job.sessionId ?? null,
+    resumed: job.resumed ?? null,
+    startSha: job.startSha ?? null,
+    startedAt: job.startedAt ?? null,
+    endedAt: job.endedAt ?? null,
+    costUsd: job.costUsd ?? null,
+  };
+}
+
+/** Which attempt `job` is: 1 for the first, 2 after one continuation, and so on. */
+export function attemptNumber(job) {
+  return job?.attempt ?? (job?.attempts?.length ?? 0) + 1;
 }

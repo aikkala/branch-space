@@ -7,7 +7,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { Tasks } from './tasks.js';
-import { canContinue, continuePrompt, continueBranchName, originalTask } from './continue.js';
+import { canContinue } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
 import { codeMap, fileDiff } from './codemap.js';
@@ -287,25 +287,14 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job });
   }));
 
-  // "Continue this task": Claude's job on `branch` failed or was interrupted; start a new branch from its work
-  // with the original task plus "pick up where the last attempt stopped".
+  // "Continue this task": Claude's job on `branch` failed or was interrupted; Claude carries on on the same branch,
+  // resuming its saved conversation when it can (see Jobs.continueOn). The earlier attempt stays in the job's history.
   router.post('/branches/continue', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    const previous = jobs.list()[branch];
-    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'`);
-    if (!canContinue(previous)) throw new Error(`Claude's task on '${branch}' didn't stop part-way, so there is nothing to continue`);
-    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
     refuseWhileUpdating();
-    const job = await jobs.start({
-      branch: await continueBranchName(branch, (name) => repo.branchExists(name)),
-      base: branch,
-      prompt: continuePrompt(previous),
-      originalPrompt: originalTask(previous),
-      continuedFrom: branch,
-    });
-    jobs.markContinued(branch, job.branch);
+    const job = await jobs.continueOn({ branch });
     // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
-    tasks.continued({ from: branch, branch: job.branch, prompt: originalTask(previous), base: previous.base });
+    tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt });
     broadcast({ type: 'graph' });
     res.json({ job });
   }));
@@ -492,6 +481,14 @@ export async function openProject(repoArg, opts = {}) {
     broadcast({ type: 'graph' });
     return job;
   };
+  // A task stopped by Claude's usage limit carries on on its own branch (null when that work can't be continued).
+  const continueTaskJob = async ({ branch, reason }) => {
+    refuseWhileUpdating();
+    if (!canContinue(jobs.list()[branch]) || !(await repo.branchExists(branch))) return null;
+    const job = await jobs.continueOn({ branch, reason });
+    broadcast({ type: 'graph' });
+    return job;
+  };
   const currentDefault = async () => repo.defaultBranch(await repo.branches());
   // What Claude is told when it plans the order of the waiting tasks (by the button, or by autopilot first).
   const planContext = async () => {
@@ -503,7 +500,7 @@ export async function openProject(repoArg, opts = {}) {
     };
   };
   const autopilotTick = () =>
-    closed ? null : tasks.tick({ startJob: startTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
+    closed ? null : tasks.tick({ startJob: startTaskJob, continueJob: continueTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
       .catch((err) => log.error(`branch-space: autopilot: ${err.message}`));
 
   // Gathering: a finished autopilot task's work is merged into the gathering branch (see server/tasks.js). If it
@@ -609,7 +606,7 @@ export async function openProject(repoArg, opts = {}) {
 
   // Build one task now (whatever its place in the queue).
   router.post('/tasks/start', wrap(async (req, res) => {
-    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, taken: await takenNames() });
+    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, continueJob: continueTaskJob, taken: await takenNames() });
     res.json({ task, tasks: tasks.view() });
   }));
 

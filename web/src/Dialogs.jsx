@@ -653,7 +653,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
       <h2>{failed ? 'This task didn\'t finish' : 'Build this task?'}</h2>
       <p className="muted">
         {failed
-          ? <>{task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}</>
+          ? <>{task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}Putting it back in the list starts it over, fresh, on a new branch.</>
           : depReady
             ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
             : <>Claude makes a new branch from <b>{task.base}</b> and builds it there.</>}

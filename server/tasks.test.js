@@ -348,6 +348,64 @@ test('continuing an unfinished task keeps it with the unfinished tasks, then mar
   }
 });
 
+test('after a usage limit, autopilot carries on with the task on the same branch', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const one = list.add({ prompt: 'One', base: 'main' });
+    const started = [];
+    const continued = [];
+    let canGoOn = true;
+    const opts = {
+      startJob: async (job) => started.push(job),
+      continueJob: async (job) => (canGoOn ? (continued.push(job), { branch: job.branch, attempt: continued.length + 1 }) : null),
+      taken: async () => started.map((j) => j.branch),
+      log: quiet,
+    };
+    list.setAutopilot({ on: true });
+    await list.tick(opts);
+    const branch = one.branch;
+    one.gatherInto = 'autopilot/x';
+    list.jobEnded({ branch, status: 'failed', summary: 'Claude AI usage limit reached' });
+    assert.equal(one.status, 'waiting');
+
+    list.autopilot.pausedUntil = Date.now() - 1;
+    await list.tick(opts);
+    assert.equal(started.length, 1, 'no new branch');
+    assert.deepEqual(continued, [{ branch, reason: 'limit' }]);
+    assert.deepEqual([one.status, one.branch, one.resumeFrom, one.attempt, one.gatherInto], ['building', branch, null, 2, 'autopilot/x']);
+
+    // Its record of Claude's work is gone: a new branch carries on from the work instead.
+    list.jobEnded({ branch, status: 'failed', summary: 'limit reached' });
+    canGoOn = false;
+    list.autopilot.pausedUntil = Date.now() - 1;
+    await list.tick(opts);
+    assert.equal(started.length, 2);
+    assert.equal(started[1].base, branch);
+    assert.notEqual(one.branch, branch);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('"Continue this task" on the same branch keeps the task where it started', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Add dark mode', base: 'main' });
+    Object.assign(a, { status: 'building', branch: 'feature/dark', startedFrom: 'main' });
+    list.jobEnded({ branch: 'feature/dark', status: 'failed' });
+    list.continued({ from: 'feature/dark', branch: 'feature/dark', attempt: 2 });
+    assert.deepEqual([a.status, a.continuing, a.branch, a.continuedFrom, a.startedFrom, a.attempt], ['building', true, 'feature/dark', null, 'main', 2]);
+    list.jobEnded({ branch: 'feature/dark', status: 'failed' });
+    assert.deepEqual([a.status, a.continuing, a.attempt], ['failed', false, 2]);
+    list.retry(a.id);
+    assert.equal(a.attempt, null, 'trying again starts over');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('continuing work that was not started from the task list puts it on the list', () => {
   const dir = tmp();
   try {
