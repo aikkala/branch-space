@@ -20,7 +20,7 @@ export const acceptConfirmText = (base) =>
   `Accept this PR on GitHub? Its changes go into ${base ? `“${base}”` : 'the branch it was made for'} straight away, and that can't easily be undone.`;
 
 const CHECKS_TEXT = { passing: 'checks passed', pending: 'checks running', failing: 'checks failed' };
-const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on it', done: 'Task done', failed: "Task didn't finish" };
+const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on it', done: 'Task done', failed: "Task didn't finish", skipped: 'Claude skipped the task' };
 
 /**
  * The task made from issue `number`, if any: one still waiting or being built first, else the latest one.

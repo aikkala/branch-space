@@ -594,7 +594,7 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/tasks/retry', wrap(async (req, res) => {
-    tasks.retry(String(req.body.id));
+    tasks.retry(String(req.body.id), { prompt: req.body.prompt });
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
@@ -988,7 +988,14 @@ export async function openProject(repoArg, opts = {}) {
   let lastPush = 0;
   jobs.on('job', (job) => {
     if (job.status !== 'running') {
-      tasks.jobEnded(job);
+      const task = tasks.jobEnded(job);
+      // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
+      // Work started with "New branch" keeps its branch, so its side panel can say why.
+      if (job.status === 'skipped' && task) {
+        removeLocal(job.branch)
+          .then(() => broadcast({ type: 'graph' }))
+          .catch((err) => console.error(`branch-space: could not remove the skipped branch ${job.branch}: ${err.message}`));
+      }
       // Gather finished work first, so autopilot's next tasks start with it.
       gatherPending().finally(() => {
         autopilotTick();

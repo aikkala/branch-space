@@ -61,6 +61,7 @@
   --c-plan-bg: rgba(196, 181, 253, 0.08);
   --c-task-bg: rgba(255, 255, 255, 0.04);
   --c-task-waiting: #8fb4ff;
+  --c-task-skipped: #fbbf24;
   --c-gh-ready: #4ade80;
   --c-gh-review: #8fb4ff;
   --c-gh-changes: #fbbf24;
@@ -211,6 +212,8 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .job-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); text-transform: none; letter-spacing: 0; }
 .job-status.done { color: var(--c-clean); }
 .job-status.failed, .job-status.interrupted { color: var(--c-conflict); }
+.job-status.skipped { color: var(--c-task-skipped); }
+.skip-note { color: var(--c-task-skipped); }
 .commits { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 .commits li { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
 .commits code { color: var(--c-default); font-size: 12px; }
@@ -474,6 +477,8 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task.building { border-left-color: var(--c-running); }
 .task.done { border-left-color: var(--c-clean); opacity: 0.75; }
 .task.failed { border-left-color: var(--c-conflict); }
+.task.skipped { border-left-color: var(--c-task-skipped); }
+.task.skipped .task-note { color: var(--c-task-skipped); }
 .task-main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
 .task-main:hover { background: var(--c-button-hover); }
 .task-title { font-size: 13.5px; font-weight: 600; display: flex; gap: 8px; word-break: break-word; }
@@ -483,6 +488,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task-status .spinner { margin-top: 0; width: 8px; height: 8px; }
 .task-status.done { color: var(--c-clean); }
 .task-status.failed { color: var(--c-conflict); }
+.task-status.skipped { color: var(--c-task-skipped); }
 .task-gathered { color: var(--c-clean); }
 .task-meta .spinner { margin: 0 5px 0 0; width: 8px; height: 8px; display: inline-block; }
 .autopilot-line label { cursor: pointer; }
@@ -493,6 +499,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task-move button { padding: 0 6px; font-size: 12px; line-height: 1.5; background: none; border-color: transparent; color: var(--muted); }
 .task-move button:hover:not(:disabled) { color: var(--text); border-color: var(--border); }
 .task-prompt { margin-top: 14px; max-height: 240px; overflow-y: auto; }
+.task-prompt-edit { margin-top: 14px; width: 100%; min-height: 120px; box-sizing: border-box; }
 .actions .spacer { flex: 1; }
 @media (max-width: 700px) {
   .tasks, .tasks.beside-chat { left: 16px; right: 16px; width: auto; }

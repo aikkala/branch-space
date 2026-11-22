@@ -7,6 +7,19 @@ import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 
+export const SKIP_MARK = 'SKIPPED:';
+
+// A plain task may be turned down instead of built (see skipReason()).
+const SKIP_RULES = [
+  '',
+  'You may skip the task instead of building it, but only when one of these is clearly true:',
+  '- the description is too vague to know what is wanted, and no sensible reading of it is a good guess;',
+  '- it cannot be done as described (e.g. it relies on something this project does not have or cannot do), or cannot be done at all;',
+  '- the project already has this, or something so similar that building it again would add nothing.',
+  'Look at the project first; when in doubt, build it. To skip: change and commit nothing, and make the last line of your',
+  `final message \`${SKIP_MARK} <one or two plain-language sentences saying why, and what would make it doable>\`.`,
+];
+
 // Clash marks committed by an earlier attempt that stopped half way don't show up as a git conflict, so say so.
 const LEFTOVER_MARKERS =
   'Earlier, unfinished attempts may also have left conflict markers committed in files (lines starting with ' +
@@ -43,6 +56,8 @@ function systemPrompt(job) {
   } else if (job.attempts?.length) {
     lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
     lines.push('', `This is attempt ${job.attempts.length + 1} at this task: the earlier attempts' work is already on this branch.`, LEFTOVER_MARKERS);
+  } else {
+    lines.push(...SKIP_RULES);
   }
   return lines.join('\n');
 }
@@ -366,19 +381,49 @@ export class Jobs extends EventEmitter {
 
     const headSha = await this.repo.resolve(job.branch);
     const ok = code === 0 && !job.claudeError && unresolved.length === 0;
+    const nothingCommitted = headSha === (job.startSha ?? job.baseSha);
+    // Work that was committed anyway counts as done: nothing is thrown away.
+    const skipped = ok && nothingCommitted && skippable(job) ? skipReason(job.summary) : null;
+    if (skipped) {
+      this.update(job, { status: 'skipped', endedAt: Date.now(), activity: 'Skipped', skipReason: skipped });
+      this.save();
+      return;
+    }
     const leftNote = unresolved.length
       ? `Claude stopped before sorting out every conflict. Still unresolved: ${unresolved.join(', ')}.`
       : null;
     this.update(job, {
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
-      activity: ok ? (headSha === (job.startSha ?? job.baseSha) ? 'Finished without committing anything' : 'Finished') : 'Failed',
+      activity: ok ? (nothingCommitted ? 'Finished without committing anything' : 'Finished') : 'Failed',
       summary: leftNote
         ? [leftNote, job.summary].filter(Boolean).join('\n\n')
         : job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`),
     });
     this.save();
   }
+}
+
+/** Claude may turn down a fresh, plain task (not a conflict fix, not a continued attempt). */
+export function skippable(job) {
+  return job.kind === 'task' && !job.attempts?.length;
+}
+
+/**
+ * Why Claude skipped the task, from its final message: the text after a `SKIPPED:` line (Claude's own markdown,
+ * like **SKIPPED:** or a leading "- ", is allowed), or null when it didn't skip it.
+ */
+export function skipReason(summary) {
+  if (!summary) return null;
+  const lines = String(summary).split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(/^[\s>*_`#-]*SKIPPED[*_`]*\s*:[*_`]*\s*(.*)$/);
+    if (!m) continue;
+    // The reason may go on over the next lines.
+    const reason = [m[1], ...lines.slice(i + 1)].join(' ').replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
+    return reason || 'Claude didn\'t say why.';
+  }
+  return null;
 }
 
 /** The Claude session id in a job's log (the first event that names one), or null. */

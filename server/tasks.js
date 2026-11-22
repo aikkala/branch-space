@@ -25,7 +25,9 @@ import { PICK_UP } from './continue.js';
  * A task: { id, title, prompt, base, issue, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
  *   gatherInto, gathered, gatherTried }
  * (`issue`: { number, url } when it was made from a GitHub issue, else null)
- * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed'.
+ * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
+ * (Claude looked and didn't build it: too vague, can't be done, or already there; `note` says why; its empty
+ * branch is removed, see server/project.js).
  * continuing: true while Claude picks up the unfinished work on its branch ("Continue this task"; status is
  * 'building', the page lists it with the unfinished tasks); attempt: which attempt at the task this is (2, 3…)
  * once it has been continued; continuedFrom: (older records) the other branch of the attempt it continues.
@@ -237,7 +239,8 @@ export function startable(tasks, slots) {
   for (const t of tasks) {
     if (t.status !== 'waiting') continue;
     const dep = t.dependsOn && byId.get(t.dependsOn);
-    if (dep && dep.status !== 'done') continue;
+    // A skipped earlier task left nothing to build on: start from the task's own branch (see baseFor).
+    if (dep && dep.status !== 'done' && dep.status !== 'skipped') continue;
     // Its earlier task is being fitted in with the gathered work: start once that is sorted out.
     if (dep && dep.gathered === 'catching-up') continue;
     out.push(t);
@@ -357,11 +360,16 @@ export class Tasks extends EventEmitter {
     this.changed();
   }
 
-  /** Put a failed task back in the queue (it gets a fresh branch when it starts again). */
-  retry(id) {
+  /**
+   * Put a failed or skipped task back in the queue (it gets a fresh branch when it starts again). `prompt`: a new
+   * description, e.g. made clearer after Claude skipped it as too vague.
+   */
+  retry(id, { prompt } = {}) {
     const task = this.get(id);
-    if (task.status !== 'failed') throw new Error('Only a task that didn\'t finish can be tried again');
-    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
+    if (task.status !== 'failed' && task.status !== 'skipped') throw new Error('Only a task that didn\'t finish or was skipped can be tried again');
+    prompt = String(prompt ?? '').trim();
+    if (prompt && prompt !== task.prompt) Object.assign(task, { prompt, title: titleFor(prompt) });
+    Object.assign(task, { status: 'waiting', skipReason: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
     this.changed();
     return task;
   }
@@ -649,10 +657,15 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  /** Claude stopped working on `job.branch`: mark its task done or failed. Returns the task, if there is one. */
+  /** Claude stopped working on `job.branch`: mark its task done, failed or skipped. Returns the task, if there is one. */
   jobEnded(job) {
     const task = this.tasks.find((t) => t.status === 'building' && t.branch === job.branch);
     if (!task) return null;
+    if (job.status === 'skipped') {
+      Object.assign(task, { continuing: false, status: 'skipped', endedAt: Date.now(), skipReason: job.skipReason ?? null, note: job.skipReason ?? null, gathered: null });
+      this.changed();
+      return task;
+    }
     const ok = job.status === 'done';
     const limited = !ok && job.status !== 'interrupted' && looksRateLimited(job.summary);
     if (limited && this.autopilot.on) {
@@ -762,12 +775,14 @@ export class Tasks extends EventEmitter {
         }
         if (!next.length && building === 0) {
           const waiting = this.tasks.filter((t) => t.status === 'waiting');
+          const skipped = this.tasks.filter((t) => t.status === 'skipped').length;
+          const skippedNote = skipped ? ` Claude skipped ${skipped === 1 ? 'one task' : `${skipped} tasks`}; the list says why.` : '';
           this.autopilot.on = false;
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
             : this.autopilot.gather && this.autopilot.gatherBranch
-              ? `${ALL_DONE} The finished work is together on ${this.autopilot.gatherBranch}.`
-              : ALL_DONE;
+              ? `${ALL_DONE} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
+              : `${ALL_DONE}${skippedNote}`;
           this.changed();
         }
       } while (this.tickAgain);
