@@ -504,6 +504,15 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
+  // Paused for Claude's usage limit: carry on now instead of waiting for the reset (autopilot also carries on by
+  // itself once the reset time has passed: the 30-second tick below).
+  router.post('/tasks/autopilot/resume', wrap(async (_req, res) => {
+    refuseWhileUpdating();
+    tasks.resume();
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
   // What a merge would do, shown before asking "Merge?".
   router.get('/merge-preview', wrap(async (req, res) => {
     const source = String(req.query.source ?? '');

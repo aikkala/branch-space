@@ -1,12 +1,18 @@
 import { useState } from 'react';
 
+/** "15:00", or "Mon 15:00" when that isn't today. */
+function resetText(date) {
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+}
+
 const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish" };
 
 /**
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onMove, onClearFinished, branches = [], defaultBranch, onShowBranch }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onMove, onClearFinished, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
   const all = view?.tasks ?? [];
   const plan = view?.plan ?? {};
@@ -24,6 +30,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const gatherFrom = autopilot.gatherFrom || defaultBranch;
   // Branches a gathering branch can be made from (not autopilot's own gathering branches).
   const gatherChoices = [...new Set([gatherFrom, ...branches.filter((b) => !b.startsWith('autopilot/'))].filter(Boolean))];
+  const paused = autopilot.on && autopilot.pausedUntil ? new Date(autopilot.pausedUntil) : null;
 
   if (!open) {
     const bits = [];
@@ -36,7 +43,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {building.length + continuing.length > 0 && <span className="spinner" />}
           <b>Tasks</b>
           {bits.length > 0 ? ` · ${bits.join(', ')}` : ' · none yet'}
-          {autopilot.on && <span className="autopilot-tag">Autopilot</span>}
+          {autopilot.on && <span className="autopilot-tag">{paused ? 'Autopilot paused' : 'Autopilot'}</span>}
         </button>
         <button className="tasks-new" onClick={onNew} title="Put a new task on the list">＋ New task</button>
       </div>
@@ -60,7 +67,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             {t.status === 'waiting'
               ? dep
                 ? <> · builds on <i>{dep.title}</i></>
-                : <> · from {t.base}</>
+                : t.resumeFrom
+                  ? <> · carries on from {t.resumeFrom}</>
+                  : <> · from {t.base}</>
               : t.branch && <> · {t.branch}</>}
             {t.continuedFrom && <> · <span className="task-continued">picks up from {t.continuedFrom}</span></>}
             {t.gatherInto && t.gathered === 'merged' && <> · <span className="task-gathered">added to {t.gatherInto}</span></>}
@@ -112,14 +121,22 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <option value={2}>two at a time</option>
             <option value={3}>three at a time</option>
           </select>
-          . It stops when the list is done or Claude reaches its usage limit.
+          . It stops when the list is done, and pauses until the limit resets when Claude reaches its usage limit.
+        </p>
+      )}
+      {paused && (
+        <p className="small warning autopilot-paused">
+          Paused until {resetText(paused)}: Claude has used up its usage allowance for now. Autopilot carries on by itself
+          then, starting with the task it was working on.{' '}
+          <button className="link" onClick={onResume} title="Carry on now instead of waiting (if the limit hasn't reset yet, autopilot pauses again)">Carry on now</button>
         </p>
       )}
       {autopilot.on && gather && autopilot.gatherBranch && (
         <p className="small muted autopilot-line">
           Finished tasks are put together on{' '}
           <button className="link" onClick={() => onShowBranch(autopilot.gatherBranch)} title="Show this branch">{autopilot.gatherBranch}</button>
-          {' '}(made from {autopilot.gatherBase}). When you are happy with it, create one PR from that branch.
+          {' '}(made from {autopilot.gatherBase}), together with tasks from branches that are already part of it. When you
+          are happy with it, create one PR from that branch.
         </p>
       )}
       {!autopilot.on && (
