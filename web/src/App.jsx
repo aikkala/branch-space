@@ -576,6 +576,14 @@ export default function App() {
     }
   };
 
+  // Claude stopped on `branch` to ask something: send the answer (or let it decide); it carries on there.
+  const answerQuestion = async (branch, answer, { decide = false } = {}) => {
+    const res = await api('/api/branches/answer', { branch, answer, decide });
+    if (res.tasks) setTasks(res.tasks);
+    toast(decide ? `Claude decides for itself and carries on with ${branch}` : `Claude got your answer and carries on with ${branch}`, 'ok');
+    refresh();
+  };
+
   const catchUpPr = async (branch) => {
     try {
       await api('/api/prs/catch-up', { branch });
@@ -975,6 +983,7 @@ export default function App() {
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
         onContinue={continueTask}
+        onAnswer={answerQuestion}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
         onNewTask={(base) => setNewTask({ base })}
         onRemove={setRemoving}
@@ -1107,7 +1116,7 @@ export default function App() {
       )}
       {openTask && (() => {
         const task = state.tasks?.tasks.find((t) => t.id === openTask);
-        if (!task || (task.status !== 'waiting' && task.status !== 'failed' && task.status !== 'skipped')) return null;
+        if (!task || !['waiting', 'failed', 'skipped', 'question'].includes(task.status)) return null;
         return (
           <TaskDialog
             key={task.id}
@@ -1127,6 +1136,10 @@ export default function App() {
             onShowBranch={() => {
               setOpenTask(null);
               setSelected(task.branch);
+            }}
+            onAnswer={async (answer, { decide }) => {
+              await answerQuestion(task.branch, answer, { decide });
+              setOpenTask(null);
             }}
           />
         );

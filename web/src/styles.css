@@ -62,6 +62,8 @@
   --c-task-bg: rgba(255, 255, 255, 0.04);
   --c-task-waiting: #8fb4ff;
   --c-task-skipped: #fbbf24;
+  --c-question: #f0abfc;
+  --c-question-bg: rgba(240, 171, 252, 0.08);
   --c-gh-ready: #4ade80;
   --c-gh-review: #8fb4ff;
   --c-gh-changes: #fbbf24;
@@ -214,6 +216,15 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .job-status.failed, .job-status.interrupted { color: var(--c-conflict); }
 .job-status.skipped { color: var(--c-task-skipped); }
 .skip-note { color: var(--c-task-skipped); }
+.job-status.question { color: var(--c-question); }
+.question-box { margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--c-question); background: var(--c-question-bg); border-radius: 6px; }
+.question-text { color: var(--c-question); white-space: pre-wrap; margin: 0 0 6px; }
+.question-answer { width: 100%; min-height: 80px; box-sizing: border-box; margin-top: 6px; }
+.question-box .actions { margin-top: 8px; }
+.question-note { color: var(--c-question); }
+.earlier-questions { margin: 8px 0; font-size: 13px; }
+.earlier-questions summary { cursor: pointer; color: var(--muted); }
+.earlier-question { margin: 6px 0 0 12px; }
 .commits { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 .commits li { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
 .commits code { color: var(--c-default); font-size: 12px; }
@@ -440,6 +451,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks-dock.beside-chat, .tasks.beside-chat { left: 412px; }
 .tasks-pill, .tasks-new { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px; }
 .tasks-pill.autopilot { border-color: var(--c-autopilot); }
+.tasks-pill.asking { border-color: var(--c-question); }
 .tasks-pill .spinner { margin-top: 0; }
 .autopilot-tag { margin-left: 6px; font-size: 11px; color: var(--c-autopilot); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .tasks {
@@ -479,6 +491,9 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task.failed { border-left-color: var(--c-conflict); }
 .task.skipped { border-left-color: var(--c-task-skipped); }
 .task.skipped .task-note { color: var(--c-task-skipped); }
+.task.question { border-left-color: var(--c-question); }
+.task.question .task-note { color: var(--c-question); white-space: pre-wrap; }
+h3.question-head { color: var(--c-question); }
 .task-main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
 .task-main:hover { background: var(--c-button-hover); }
 .task-title { font-size: 13.5px; font-weight: 600; display: flex; gap: 8px; word-break: break-word; }
@@ -489,6 +504,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task-status.done { color: var(--c-clean); }
 .task-status.failed { color: var(--c-conflict); }
 .task-status.skipped { color: var(--c-task-skipped); }
+.task-status.question { color: var(--c-question); }
 .task-gathered { color: var(--c-clean); }
 .task-meta .spinner { margin: 0 5px 0 0; width: 8px; height: 8px; display: inline-block; }
 .autopilot-line label { cursor: pointer; }

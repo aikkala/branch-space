@@ -129,6 +129,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   make the description clearer and **Put back in the list**, or remove it. A task planned to build on a skipped one
   starts from its own branch instead, and autopilot carries on with the rest. (Work started with **New branch** can be
   skipped too; its branch stays, and the side panel says why.) Conflict fixes and continued tasks are never skipped.
+  **Claude may stop to ask you a question** when the answer really matters (the task can be read in clearly different
+  ways, or needs a choice only you can make). It first does and saves the parts that don't depend on the answer; the
+  task then shows under **Claude has a question** at the top of the list (the small Tasks button says so too), and the
+  branch is marked unfinished. Meanwhile Claude goes on with other tasks: autopilot starts the next one, but not tasks
+  planned to build on the asked-about one, and stays on until you answer. Click the task (or open its branch's side
+  panel), write your answer and press **Send answer**, or press **Let Claude decide**. Claude carries on on the same
+  branch, in the same conversation, from where it stopped; earlier questions and answers stay visible in the side
+  panel. Work started with **New branch** can ask too. Conflict fixes never stop to ask.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in

@@ -2,9 +2,18 @@
  * Is the work on a branch unfinished because Claude's job on it failed or was interrupted (e.g. the app was
  * closed while Claude was working)? Such branches are marked in the graph and need a confirmation before merging.
  *
- * Returns null (finished, still running, or no job), or { reason: 'failed' | 'interrupted', text, long }.
+ * Claude stopping part-way to ask a question counts too: its work isn't finished until it has the answer.
+ *
+ * Returns null (finished, still running, or no job), or { reason: 'failed' | 'interrupted' | 'question', text, long }.
  */
 export function unfinishedWork(job) {
+  if (job?.status === 'question') {
+    return {
+      reason: 'question',
+      text: 'Unfinished · Claude has a question',
+      long: 'Claude stopped part-way to ask you something, so the work here isn\'t finished yet. Answer it in the side panel and Claude carries on.',
+    };
+  }
   if (job?.status === 'failed') {
     return {
       reason: 'failed',
@@ -27,7 +36,8 @@ export function unfinishedWork(job) {
  * the existing branch. Keep in step with canContinue in server/continue.js, which checks it again.
  */
 export function canContinue(job) {
-  return !!unfinishedWork(job) && job.kind !== 'catch-up';
+  const why = unfinishedWork(job);
+  return !!why && why.reason !== 'question' && job.kind !== 'catch-up'; // a question is answered instead
 }
 
 /**
