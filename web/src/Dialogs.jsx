@@ -38,7 +38,7 @@ function Modal({ children, onCancel }) {
  * `older` (optional, when starting from a commit): { name, newer } — the branch that has newer work on top of that
  * commit. The dialog then says so and offers to start from that branch's newest version instead.
  */
-export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', fromChat = false, onCancel, onSubmit }) {
+export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', onCancel, onSubmit }) {
   const [start, setStart] = useState({ from: initialFrom, label: initialLabel, older });
   const { from, label } = start;
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -69,7 +69,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
         <h2>{initialPrompt ? 'Build this idea' : 'New branch'}</h2>
         <p className="muted">
           Starting from {label}
-          {fromChat ? ' · Filled in from your chat; trim it down to what you want built' : initialPrompt && ' · Claude wrote this task; change anything you like'}
+          {initialPrompt && ' · Claude wrote this task; change anything you like'}
         </p>
         {start.older && (
           <p className="warning small">
@@ -339,8 +339,9 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
 /**
  * Put a new task on the task list. `branches`: names it can start from.
  * `issue`: { number, url, title } when the task is made from a GitHub issue (its text is in `initialPrompt`).
+ * `fromChat`: the text was filled in from a chat with Claude.
  */
-export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, onCancel, onSubmit }) {
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, fromChat = false, onCancel, onSubmit }) {
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(initialBase && branches.includes(initialBase) ? initialBase : defaultBranch);
   const [busy, setBusy] = useState(false);
@@ -364,7 +365,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   return (
     <Modal onCancel={onCancel}>
       <form onSubmit={submit}>
-        <h2>{issue ? 'New task from an issue' : 'New task'}</h2>
+        <h2>{issue ? 'New task from an issue' : fromChat ? 'New task from the chat' : 'New task'}</h2>
         {issue && (
           <p className="issue-source">
             From issue{' '}
@@ -376,7 +377,9 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         <p className="muted">
           {issue
             ? "The issue's text and comments are below, so Claude knows what is asked. Change or add to it if you like."
-            : 'It goes on the task list.'}{' '}
+            : fromChat
+              ? 'Filled in from your chat; trim it down to what you want built. It goes on the task list.'
+              : 'It goes on the task list.'}{' '}
           When it is built, Claude makes a new branch for it and works there.
         </p>
         <label>
