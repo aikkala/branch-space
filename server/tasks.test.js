@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Tasks, parsePlan, planPrompt, startable, titleFor, looksRateLimited } from './tasks.js';
+import { Tasks, parsePlan, planPrompt, startable, titleFor, looksRateLimited, limitResetsAt, LIMIT_FALLBACK_MS } from './tasks.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-tasks-'));
 const quiet = { error() {}, log() {} };
@@ -31,6 +31,23 @@ test('spots usage-limit failures', () => {
   assert.ok(looksRateLimited('Claude AI usage limit reached|1700000000'));
   assert.ok(looksRateLimited('API Error: 429 rate_limit_error'));
   assert.ok(!looksRateLimited('Tests failed in foo.test.js'));
+  assert.ok(looksRateLimited("You've hit your 5-hour limit · resets 3pm"));
+  assert.ok(looksRateLimited("You've hit your limit · resets 4pm (Europe/Helsinki)"));
+});
+
+test('reads when the usage limit resets', () => {
+  const now = new Date(2026, 10, 22, 13, 20).getTime(); // 22 Nov, 13:20 on this computer's clock
+  assert.equal(limitResetsAt("You've hit your 5-hour limit · resets 3pm", now), new Date(2026, 10, 22, 15, 0).getTime());
+  assert.equal(limitResetsAt('5-hour limit reached ∙ resets 3:30pm', now), new Date(2026, 10, 22, 15, 30).getTime());
+  assert.equal(limitResetsAt('limit reached, resets 9am', now), new Date(2026, 10, 23, 9, 0).getTime(), 'already past today: tomorrow');
+  assert.equal(limitResetsAt('weekly limit reached · resets Nov 25, 9am', now), new Date(2026, 10, 25, 9, 0).getTime());
+  const epoch = Math.floor(now / 1000) + 3600;
+  assert.equal(limitResetsAt(`Claude AI usage limit reached|${epoch}`, now), epoch * 1000);
+  // A named time zone: 3pm in Helsinki (UTC+2 in November) is 13:00 UTC.
+  const utcNow = Date.UTC(2026, 10, 22, 10, 0);
+  assert.equal(limitResetsAt("You've hit your 5-hour limit · resets 3pm (Europe/Helsinki)", utcNow), Date.UTC(2026, 10, 22, 13, 0));
+  assert.equal(limitResetsAt('usage limit reached', now), null, 'no time given');
+  assert.equal(limitResetsAt('resets 3', now), null, 'not clearly a time');
 });
 
 test('reads a plan and repairs unknown, missing and backwards ids', () => {
@@ -186,21 +203,53 @@ test('autopilot pauses when Claude hits its usage limit, and holds off while the
     list.add({ prompt: 'One', base: 'main' });
     list.add({ prompt: 'Two', base: 'main' });
     const started = [];
-    const opts = { startJob: async (job) => started.push(job), taken: async () => [], log: quiet };
-    list.setAutopilot({ on: true });
+    const opts = { startJob: async (job) => started.push(job), taken: async () => started.map((j) => j.branch), log: quiet };
+    list.setAutopilot({ on: true, maxParallel: 2 });
 
     await list.tick({ ...opts, canStart: () => { throw new Error('updating'); } });
     assert.equal(started.length, 0);
 
     await list.tick(opts);
-    assert.equal(started.length, 1, 'one at a time by default');
-    const task = list.jobEnded({ branch: started[0].branch, status: 'failed', summary: 'Claude AI usage limit reached' });
-    assert.equal(task.status, 'failed');
-    assert.match(task.note, /usage limit/);
-    assert.equal(list.autopilot.on, false);
+    assert.equal(started.length, 2);
+    const [one, two] = list.tasks;
+    const before = Date.now();
+    list.jobEnded({ branch: one.branch, status: 'failed', summary: "You've hit your 5-hour limit · resets 3pm" });
+    assert.equal(one.status, 'waiting', 'not failed: it waits for the limit to reset');
+    assert.equal(one.resumeFrom, started[0].branch, 'and remembers the work done so far');
+    assert.match(one.note, /usage limit/);
+    assert.equal(list.autopilot.on, true, 'autopilot stays on, paused');
+    assert.ok(list.autopilot.pausedUntil > before);
     assert.match(list.autopilot.note, /Paused/);
 
-    // Trying again puts it back in the queue.
+    // The other task running at the same time hits the limit too: it also waits, and nothing new starts.
+    list.jobEnded({ branch: two.branch, status: 'failed', summary: 'Claude AI usage limit reached' });
+    assert.equal(two.status, 'waiting');
+    assert.ok(list.autopilot.pausedUntil - Date.now() > LIMIT_FALLBACK_MS - 60000, 'no time given: waits about an hour (or longer)');
+    await list.tick(opts);
+    assert.equal(started.length, 2, 'nothing starts while paused');
+    assert.ok(list.tasks.every((t) => t.status === 'waiting'));
+
+    // Once the reset time has passed, autopilot carries on by itself, from where the work stopped.
+    list.autopilot.pausedUntil = Date.now() - 1;
+    await list.tick(opts);
+    assert.equal(list.autopilot.pausedUntil, null);
+    assert.equal(list.autopilot.note, null);
+    assert.equal(started.length, 4);
+    assert.equal(started[2].base, started[0].branch, 'carries on from the earlier attempt');
+    assert.match(started[2].prompt, /^One\n[\s\S]*Pick up where the last attempt stopped[\s\S]*usage limit/);
+    assert.equal(one.resumeFrom, null);
+
+    // Pressing "Carry on now" ends the pause early.
+    list.jobEnded({ branch: one.branch, status: 'failed', summary: 'limit reached' });
+    assert.ok(list.autopilot.pausedUntil);
+    assert.equal(list.resume(), true);
+    assert.equal(list.autopilot.pausedUntil, null);
+
+    // Without autopilot, a task stopped by the limit is simply marked as not finished.
+    list.setAutopilot({ on: false });
+    const task = list.jobEnded({ branch: two.branch, status: 'failed', summary: 'Claude AI usage limit reached' });
+    assert.equal(task.status, 'failed');
+    assert.match(task.note, /usage limit/);
     list.retry(task.id);
     assert.equal(task.status, 'waiting');
     assert.equal(task.branch, null);
@@ -228,6 +277,46 @@ test('a task that can\'t be started is marked failed and autopilot moves on', as
     assert.equal(list.tasks[0].status, 'failed');
     assert.match(list.tasks[0].note, /no such branch/);
     assert.deepEqual(started.map((j) => j.prompt), ['Fine']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('continuing an unfinished task keeps it with the unfinished tasks, then marks it done on the new branch', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Add dark mode', base: 'main' });
+    Object.assign(a, { status: 'building', branch: 'feature/dark', gatherInto: 'autopilot/x' });
+    list.jobEnded({ branch: 'feature/dark', status: 'failed', summary: 'tests broke' });
+    assert.equal(a.status, 'failed');
+
+    const same = list.continued({ from: 'feature/dark', branch: 'feature/dark-continued', prompt: 'Add dark mode', base: 'main' });
+    assert.equal(same, a, 'the same task follows the work, no new one');
+    assert.equal(list.tasks.length, 1);
+    assert.deepEqual([a.status, a.continuing, a.branch, a.continuedFrom, a.note], ['building', true, 'feature/dark-continued', 'feature/dark', null]);
+
+    // Fails again: back to "didn't finish", now on the newer branch, so it can be continued from there.
+    list.jobEnded({ branch: 'feature/dark-continued', status: 'failed' });
+    assert.deepEqual([a.status, a.continuing], ['failed', false]);
+    list.continued({ from: 'feature/dark-continued', branch: 'feature/dark-continued-2' });
+    list.jobEnded({ branch: 'feature/dark-continued-2', status: 'done' });
+    assert.deepEqual([a.status, a.continuing, a.branch, a.note], ['done', false, 'feature/dark-continued-2', null]);
+    assert.deepEqual(list.toGather().map((t) => t.id), [a.id], 'its work still goes to the gathering branch');
+    assert.equal(new Tasks(null, dir).tasks[0].status, 'done', 'remembered');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('continuing work that was not started from the task list puts it on the list', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.continued({ from: 'feature/x', branch: 'feature/x-continued', prompt: 'Make the logo bigger\nand blue', base: 'main' });
+    assert.deepEqual([t.title, t.base, t.status, t.continuing, t.branch], ['Make the logo bigger', 'main', 'building', true, 'feature/x-continued']);
+    list.jobEnded({ branch: 'feature/x-continued', status: 'done' });
+    assert.equal(t.status, 'done');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -365,7 +454,11 @@ test('autopilot gathers on one new branch made from main: tasks start there and 
   const dir = tmp();
   try {
     const repoDir = await makeRepo(dir);
-    await git(['branch', 'dev'], { cwd: repoDir });
+    // dev has work of its own; 'merged' is a branch whose work is in main already (merged since).
+    await git(['branch', 'merged'], { cwd: repoDir });
+    await git(['checkout', '-q', '-b', 'dev'], { cwd: repoDir });
+    await git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'dev work'], { cwd: repoDir });
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
     const repo = new Repo(repoDir);
     const list = new Tasks(repo, path.join(dir, 'data'));
     assert.equal(list.autopilot.gather, true, 'gathering is on unless switched off');
@@ -373,10 +466,11 @@ test('autopilot gathers on one new branch made from main: tasks start there and 
     const b = list.add({ prompt: 'Add logout', base: 'main' });
     b.dependsOn = a.id;
     const c = list.add({ prompt: 'Polish dev', base: 'dev' });
+    const d = list.add({ prompt: 'Tidy merged', base: 'merged' });
     const started = [];
     const opts = {
       startJob: async (job) => started.push(job),
-      taken: async () => ['main', 'dev', ...started.map((j) => j.branch)],
+      taken: async () => ['main', 'dev', 'merged', ...started.map((j) => j.branch)],
       defaultBranch: async () => 'main',
       log: quiet,
     };
@@ -386,23 +480,26 @@ test('autopilot gathers on one new branch made from main: tasks start there and 
     assert.match(g, /^autopilot\/\d{4}-\d{2}-\d{2}$/);
     assert.equal(list.autopilot.gatherBase, 'main');
     assert.equal(await repo.resolve(g), await repo.resolve('main'), 'made from main');
-    assert.deepEqual(started.map((j) => [j.prompt, j.base]), [['Add login', g], ['Polish dev', 'dev']]);
+    assert.deepEqual(started.map((j) => [j.prompt, j.base]), [['Add login', g], ['Polish dev', 'dev'], ['Tidy merged', g]]);
     assert.equal(a.gatherInto, g);
-    assert.equal(c.gatherInto, null, 'a task from another branch stays on its own');
+    assert.equal(c.gatherInto, null, 'a task from a branch with work of its own stays on its own');
+    assert.equal(d.gatherInto, g, 'a task from a branch that is in main already goes into the gathering branch');
 
     // B builds on A: it waits while A's work is being fitted in, then starts from the gathering branch.
     list.jobEnded({ branch: a.branch, status: 'done' });
     list.setGathered(a.id, 'catching-up', { tried: true });
     await list.tick(opts);
-    assert.equal(started.length, 2);
+    assert.equal(started.length, 3);
     list.setGathered(a.id, 'merged');
     await list.tick(opts);
-    assert.deepEqual([started[2].prompt, started[2].base], ['Add logout', g]);
+    assert.deepEqual([started[3].prompt, started[3].base], ['Add logout', g]);
     assert.equal(b.gatherInto, g);
 
     list.jobEnded({ branch: b.branch, status: 'done' });
     list.setGathered(b.id, 'merged');
     list.jobEnded({ branch: c.branch, status: 'done' });
+    list.jobEnded({ branch: d.branch, status: 'done' });
+    list.setGathered(d.id, 'merged');
     await list.tick(opts);
     assert.equal(list.autopilot.on, false);
     assert.match(list.autopilot.note, new RegExp(`All tasks are done. The finished work is together on ${g}`));

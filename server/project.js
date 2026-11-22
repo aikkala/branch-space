@@ -269,6 +269,8 @@ export async function openProject(repoArg, opts = {}) {
       continuedFrom: branch,
     });
     jobs.markContinued(branch, job.branch);
+    // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
+    tasks.continued({ from: branch, branch: job.branch, prompt: originalTask(previous), base: previous.base });
     broadcast({ type: 'graph' });
     res.json({ job });
   }));
@@ -498,6 +500,15 @@ export async function openProject(repoArg, opts = {}) {
       }
       broadcast({ type: 'graph' });
     }
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
+  // Paused for Claude's usage limit: carry on now instead of waiting for the reset (autopilot also carries on by
+  // itself once the reset time has passed: the 30-second tick below).
+  router.post('/tasks/autopilot/resume', wrap(async (_req, res) => {
+    refuseWhileUpdating();
+    tasks.resume();
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
