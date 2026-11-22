@@ -11,10 +11,10 @@ export function setLimitsStore(store) {
  * Start the Claude Code CLI with `args` in `cwd`, feeding `input` on stdin.
  * Uses the CLI's claude.ai login (subscription), never API credits, unless BRANCH_SPACE_USE_API_KEY=1.
  */
-export function spawnClaude(args, { cwd, input, bin = process.env.CLAUDE_BIN || 'claude' }) {
+export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude' }) {
   const fullArgs = [...args];
   if (process.env.CLAUDE_MODEL) fullArgs.push('--model', process.env.CLAUDE_MODEL);
-  const env = { ...process.env };
+  const env = { ...process.env, ...extraEnv };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;

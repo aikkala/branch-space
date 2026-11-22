@@ -1,0 +1,294 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { git } from './git.js';
+import { Repo } from './repo.js';
+
+/**
+ * Projects a task works against ("this project uses project B", see links.js), one copy per task.
+ *
+ * When a task is made, the person picks, for each project this one uses, which branch of it the task works against:
+ * an existing branch (main by default) or a new branch made from one (for tasks that change B too; it gets the
+ * task's own branch name when the task starts). The choice is kept on the task as `deps`:
+ *   [{ path, branch }]                   an existing branch of the project in folder `path`
+ *   [{ path, from, create: true }]       a new branch, made from `from`
+ *
+ * When Claude starts, each one gets its own folder (a git worktree of B) under the job's data folder, so B's own
+ * folder, the one the person uses, is never switched to another branch, and tasks running side by side never get in
+ * each other's way. A branch can only be open in one folder at a time, so a branch that is already open somewhere
+ * (e.g. main in B's own folder) gets a copy of its latest version that isn't on the branch ("detached"); Claude is
+ * told to make a branch there first if it needs to change B. When Claude is done, anything left uncommitted there is
+ * saved, the copy is removed, and the job remembers which branch of B it used and where that branch was, so the
+ * picture can say when B has moved on since (see depStatus()).
+ *
+ * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn }].
+ */
+
+/** Turn what the browser sent into a clean list of choices, only for linked projects (`linked`: their folders). */
+export function cleanChoices(raw, linked) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const c of raw) {
+    if (!c || typeof c.path !== 'string') continue;
+    const p = path.resolve(c.path);
+    if (!linked.includes(p) || out.some((o) => o.path === p)) continue;
+    if (c.create) {
+      const from = String(c.from ?? '').trim();
+      if (from) out.push({ path: p, from, create: true });
+    } else {
+      const branch = String(c.branch ?? '').trim();
+      if (branch) out.push({ path: p, branch });
+    }
+  }
+  return out;
+}
+
+/** The choices for every linked project: the task's own where it made one, else the project's main line. */
+export async function choicesFor(choices, linked) {
+  const out = [];
+  for (const p of linked) {
+    const own = (choices ?? []).find((c) => path.resolve(c.path) === p);
+    if (own) {
+      out.push(own);
+      continue;
+    }
+    const repo = new Repo(p);
+    if (!(await isProject(repo))) continue; // its folder is gone: nothing to work against
+    const main = await repo.defaultBranch(await repo.branches()).catch(() => null);
+    if (main) out.push({ path: p, branch: main });
+  }
+  return out;
+}
+
+async function isProject(repo) {
+  if (!fs.existsSync(repo.path)) return false;
+  const { code } = await repo.run(['rev-parse', '--git-dir'], { allowFail: true });
+  return code === 0;
+}
+
+/** Where the copies of the projects a job on `branch` uses go. */
+export function copiesFolder(dataDir, branch) {
+  return path.join(dataDir, 'deps', branch.replace(/[^\w.-]+/g, '_'));
+}
+
+/** A branch name in `repo` like `wanted` that isn't taken yet. */
+async function freeName(repo, wanted) {
+  let name = wanted;
+  for (let i = 2; await repo.branchExists(name); i++) name = `${wanted}-${i}`;
+  return name;
+}
+
+/** Open a copy of `branch` of `repo` in `copy`: on the branch itself if it is free, else detached at its tip. */
+async function openCopy(repo, branch, copy) {
+  fs.rmSync(copy, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(copy), { recursive: true });
+  await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
+  const busy = (await repo.worktrees()).some((w) => w.branch === branch);
+  if (!busy) {
+    const { code } = await repo.run(['worktree', 'add', copy, branch], { allowFail: true });
+    if (code === 0) return { detached: false };
+  }
+  await repo.run(['worktree', 'add', '--detach', copy, `refs/heads/${branch}`]);
+  return { detached: true };
+}
+
+/**
+ * Make the copies for a job on `branch` (this project's branch name, also used for new branches of the other
+ * projects). `choices`: see choicesFor(). Returns the job's `deps`. If one can't be made, the ones made so far are
+ * removed again and the error is thrown.
+ */
+export async function openCopies({ choices, branch, dataDir }) {
+  const made = [];
+  const folder = copiesFolder(dataDir, branch);
+  try {
+    for (const c of choices) {
+      const repo = new Repo(c.path);
+      const name = path.basename(c.path);
+      if (!(await isProject(repo))) throw new Error(`${name} (${c.path}) can't be found any more`);
+      let depBranch = c.branch;
+      let created = false;
+      if (c.create) {
+        if (!(await repo.branchExists(c.from))) throw new Error(`${name} has no branch called '${c.from}' to start the new branch from`);
+        depBranch = await freeName(repo, branch);
+        await repo.run(['branch', depBranch, `refs/heads/${c.from}`]);
+        created = true;
+      } else if (!(await repo.branchExists(depBranch))) {
+        throw new Error(`${name} has no branch called '${depBranch}' any more`);
+      }
+      const copy = path.join(folder, made.some((d) => d.name === name) ? `${name}-${made.length + 1}` : name);
+      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy };
+      made.push(dep); // (so a new branch is removed again if the copy fails)
+      const { detached } = await openCopy(repo, depBranch, copy);
+      const startSha = await repo.resolve(`refs/heads/${depBranch}`);
+      Object.assign(dep, { detached, startSha, seenSha: startSha, hadOwn: await hasOwnWork(repo, depBranch) });
+    }
+    return made;
+  } catch (err) {
+    await closeCopies(made, { save: false, dropCreated: true });
+    throw err;
+  }
+}
+
+/**
+ * Carrying on with a job (continue, answer, catch up): open the copies again, on the branches the job used.
+ * Projects whose folder or branch has gone since are left out.
+ */
+export async function reopenCopies({ deps, branch, dataDir }) {
+  const out = [];
+  const folder = copiesFolder(dataDir, branch);
+  for (const d of deps ?? []) {
+    const repo = new Repo(d.path);
+    if (!(await isProject(repo)) || !(await repo.branchExists(d.branch))) continue;
+    const copy = d.copy ?? path.join(folder, d.name);
+    // A copy left behind (the app stopped while Claude worked) still has anything not yet committed: keep using it.
+    const open = (await repo.worktrees()).find((w) => path.resolve(w.path) === path.resolve(copy));
+    let detached = !!d.detached;
+    if (!open) ({ detached } = await openCopy(repo, d.branch, copy));
+    out.push({ ...d, copy, detached });
+  }
+  return out;
+}
+
+/** Whether `branch` has work that isn't in `repo`'s main line. */
+async function hasOwnWork(repo, branch) {
+  const main = await repo.defaultBranch(await repo.branches()).catch(() => null);
+  if (!main || main === branch) return false;
+  return !(await repo.isAncestor(`refs/heads/${branch}`, `refs/heads/${main}`));
+}
+
+/**
+ * Claude is done (or stopped): save what it left uncommitted in each copy (on the copy's branch; a detached copy gets
+ * a new branch named after the job's `branch` first), remember the branch each copy ended on and where it was, and
+ * remove the copies. Returns the job's updated `deps`. `save: false` just removes them; `dropCreated` also removes
+ * branches made for the job (when starting it failed).
+ */
+export async function closeCopies(deps, { branch = null, save = true, dropCreated = false, message = 'WIP: uncommitted changes left by Claude' } = {}) {
+  const out = [];
+  for (const d of deps ?? []) {
+    const repo = new Repo(d.path);
+    const dep = { ...d };
+    const here = d.copy && fs.existsSync(d.copy);
+    try {
+      if (here && save) {
+        const run = (args, opts = {}) => git(args, { cwd: d.copy, allowFail: true, ...opts });
+        const { stdout: head } = await run(['symbolic-ref', '-q', '--short', 'HEAD']);
+        let onBranch = head.trim() || null;
+        const { stdout: dirty } = await run(['status', '--porcelain']);
+        const { stdout: sha } = await run(['rev-parse', 'HEAD']);
+        // Claude changed it without being on a branch: put that on a new branch so it isn't lost.
+        if (!onBranch && (dirty.trim() || (sha.trim() && sha.trim() !== d.startSha))) {
+          const name = await freeName(repo, branch ?? d.branch);
+          await run(['switch', '-c', name]);
+          onBranch = name;
+        }
+        if (dirty.trim()) {
+          await run(['add', '-A']);
+          await run(['commit', '--no-verify', '-m', message]);
+        }
+        if (onBranch && onBranch !== d.branch) Object.assign(dep, { branch: onBranch, created: true, from: d.branch });
+      }
+    } finally {
+      if (d.copy) {
+        await repo.run(['worktree', 'remove', '--force', d.copy], { allowFail: true });
+        fs.rmSync(d.copy, { recursive: true, force: true });
+      }
+    }
+    if (dropCreated && d.created) {
+      await repo.run(['branch', '-D', d.branch], { allowFail: true });
+      continue;
+    }
+    if (await isProject(repo) && (await repo.branchExists(dep.branch))) {
+      dep.seenSha = await repo.resolve(`refs/heads/${dep.branch}`);
+      dep.hadOwn = dep.hadOwn || (await hasOwnWork(repo, dep.branch));
+    }
+    out.push(dep);
+  }
+  return out;
+}
+
+/**
+ * The words added to Claude's instructions: where each copy is and what to do there.
+ */
+export function copiesPrompt(deps) {
+  if (!deps?.length) return [];
+  const lines = ['', 'This project uses other projects. Each has its own copy for this task, which you may read, run and import:'];
+  for (const d of deps) {
+    if (d.detached) {
+      lines.push(
+        `- ${d.name}: \`${d.copy}\`, a copy of its branch \`${d.branch}\` (that branch is open in another folder, so this copy is not ` +
+          `on it). If this task needs changes to ${d.name}, first run \`git switch -c <a new branch name>\` in that folder, then commit there.`,
+      );
+    } else {
+      lines.push(`- ${d.name}: \`${d.copy}\`, on its branch \`${d.branch}\`. If this task needs changes to ${d.name}, commit them there, on that branch.`);
+    }
+  }
+  lines.push(
+    'Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.',
+    'If one of them is installed as a package for this project (for example `pip install -e`, a path dependency or `npm link`), ' +
+      'make sure what you run loads the copy above: PYTHONPATH already points at the copies; for anything else, point to the copy ' +
+      'for your own commands only (an environment variable or command-line option), without changing the shared installation.',
+  );
+  return lines;
+}
+
+/** Folders to put first on PYTHONPATH so a Python project that is installed as a package loads the task's copy. */
+export function importRoots(deps) {
+  const out = [];
+  for (const d of deps ?? []) {
+    if (!d.copy) continue;
+    const src = path.join(d.copy, 'src');
+    out.push(fs.existsSync(src) && fs.statSync(src).isDirectory() ? src : d.copy);
+  }
+  return out;
+}
+
+/** The environment for Claude's process: PYTHONPATH with the copies first. */
+export function copiesEnv(deps, env = process.env) {
+  const roots = importRoots(deps);
+  if (!roots.length) return {};
+  return { PYTHONPATH: [...roots, env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+}
+
+/**
+ * How the branch of another project that a job used is doing now, for the branch's card:
+ * { path, name, branch, from, created, state, newCommits, unmerged, defaultBranch }
+ * state: 'ok', 'moved' (`newCommits` new since the task started, or since Claude last finished), 'merged' (its work
+ * is in that project's main line now), 'gone' (the branch was removed), 'missing' (the project's folder is gone),
+ * 'in-use' (Claude is working with it right now). `unmerged`: the branch has work that isn't in that project's
+ * main line yet (so merging this branch alone may leave the two out of step).
+ */
+export async function depStatus(dep, { running = false } = {}) {
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null };
+  const repo = new Repo(dep.path);
+  if (!(await isProject(repo))) return { ...base, state: 'missing' };
+  const branches = await repo.branches();
+  const main = await repo.defaultBranch(branches).catch(() => null);
+  base.defaultBranch = main;
+  const tip = branches.find((b) => b.name === dep.branch)?.sha;
+  if (!tip) return { ...base, state: 'gone' };
+  const mainTip = branches.find((b) => b.name === main)?.sha;
+  const inMain = main && main !== dep.branch && mainTip ? await repo.isAncestor(tip, mainTip) : main === dep.branch;
+  base.unmerged = main !== dep.branch && !inMain;
+  if (running) return { ...base, state: 'in-use' };
+  if (main !== dep.branch && inMain && dep.hadOwn) return { ...base, state: 'merged' };
+  const seen = dep.seenSha ?? dep.startSha;
+  if (seen && seen !== tip) {
+    const { code, stdout } = await repo.run(['rev-list', '--count', `${seen}..${tip}`], { allowFail: true });
+    const n = code === 0 ? Number(stdout.trim()) : 0;
+    if (n > 0 || code !== 0) return { ...base, state: 'moved', newCommits: n };
+  }
+  return { ...base, state: 'ok' };
+}
+
+/** Remove the branches made in the other projects for a job that added nothing to them. Returns the deps left. */
+export async function dropUnused(deps) {
+  const out = [];
+  for (const d of deps ?? []) {
+    const repo = new Repo(d.path);
+    if (d.created && d.startSha && d.seenSha === d.startSha && (await isProject(repo))) {
+      const { code } = await repo.run(['branch', '-D', d.branch], { allowFail: true });
+      if (code === 0) continue;
+    }
+    out.push(d);
+  }
+  return out;
+}

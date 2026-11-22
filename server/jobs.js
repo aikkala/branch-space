@@ -4,6 +4,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber } from './continue.js';
+import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
 import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -72,6 +73,7 @@ function systemPrompt(job) {
   } else if (skippable(job)) {
     lines.push(...SKIP_RULES);
   }
+  lines.push(...copiesPrompt(job.deps));
   if (job.kind === 'task') lines.push(...QUESTION_RULES);
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
@@ -173,20 +175,27 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, originalPrompt, continuedFrom }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, originalPrompt, continuedFrom, deps: choices = [] }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
 
     const baseSha = await repo.resolve(base);
     const worktree = this.worktreeFor(branch);
-    await repo.run(['branch', branch, baseSha]);
-    await repo.run(['worktree', 'add', '--force', worktree, branch]);
+    // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
+    const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir }) : [];
+    try {
+      await repo.run(['branch', branch, baseSha]);
+      await repo.run(['worktree', 'add', '--force', worktree, branch]);
+    } catch (err) {
+      await closeCopies(deps, { save: false, dropCreated: true });
+      throw err;
+    }
 
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, prompt, originalPrompt, continuedFrom, worktree });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, prompt, originalPrompt, continuedFrom, worktree, deps });
   }
 
   worktreeFor(branch) {
@@ -212,7 +221,9 @@ export class Jobs extends EventEmitter {
     const worktree = this.worktreeFor(branch);
     await repo.run(['worktree', 'add', '--force', worktree, branch]);
     await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
+    const deps = await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
     return this.launch({
+      deps,
       branch,
       base: previous?.base ?? mergeSource,
       baseSha: previous?.baseSha ?? (await repo.run(['merge-base', startSha, mergeSource])).stdout.trim(),
@@ -255,7 +266,9 @@ export class Jobs extends EventEmitter {
     let sessionId = previous.sessionId ?? null;
     if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
     const attempts = [...(previous.attempts ?? []), attemptRecord({ ...previous, sessionId }, attemptNumber(previous))];
+    const deps = await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir });
     return this.launch({
+      deps,
       branch,
       base: previous.base,
       baseSha: previous.baseSha, // "changes since" still counts from where the task first started
@@ -316,13 +329,14 @@ export class Jobs extends EventEmitter {
       questions,
       log: previous.log,
       resumeSession: sessionId,
+      deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir }),
     };
     job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
     job.resumeText = sessionId ? answerMessage(job, reply) : null;
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -352,6 +366,8 @@ export class Jobs extends EventEmitter {
       summary: null,
       costUsd: null,
       worktree,
+      // The other projects this one uses, each in its own copy for this job (see deps.js).
+      deps: deps?.length ? deps : undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
@@ -379,7 +395,7 @@ export class Jobs extends EventEmitter {
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt });
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: copiesEnv(job.deps) });
     const log = fs.createWriteStream(job.log, { flags: 'a' });
 
     let stderr = '';
@@ -456,6 +472,10 @@ export class Jobs extends EventEmitter {
       });
     }
     await this.repo.run(['worktree', 'remove', '--force', job.worktree], { allowFail: true });
+    // The other projects' copies: save what Claude left there too, and note where their branches are now.
+    if (job.deps?.length) {
+      job.deps = await closeCopies(job.deps, { branch: job.branch, message: `WIP: uncommitted changes left by Claude\n\nTask on ${job.branch}: ${job.prompt.slice(0, 300)}` });
+    }
 
     const headSha = await this.repo.resolve(job.branch);
     const ok = code === 0 && !job.claudeError && unresolved.length === 0;
@@ -470,6 +490,8 @@ export class Jobs extends EventEmitter {
     }
     const skipped = ok && nothingCommitted && skippable(job) ? skipReason(job.summary) : null;
     if (skipped) {
+      // Branches made in the other projects for this task, still empty, go too.
+      job.deps = await dropUnused(job.deps);
       this.update(job, { status: 'skipped', endedAt: Date.now(), activity: 'Skipped', skipReason: skipped });
       this.save();
       return;

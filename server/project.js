@@ -18,6 +18,7 @@ import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
+import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
 
@@ -120,6 +121,25 @@ export async function openProject(repoArg, opts = {}) {
         return { ...info, openId: open?.id ?? null };
       }),
     );
+
+  /**
+   * For each branch here whose work used other projects (see deps.js): which branch of each it used, and whether
+   * that branch has moved on, been merged or removed since. `names`: the branches here.
+   */
+  const depsState = async (names) => {
+    const out = {};
+    const all = jobs.list();
+    await Promise.all(
+      names.map(async (name) => {
+        const job = all[name];
+        if (!job?.deps?.length) return;
+        out[name] = await Promise.all(
+          job.deps.map((d) => depStatus(d, { running: job.status === 'running' }).catch(() => ({ ...d, state: 'missing', newCommits: 0, unmerged: false }))),
+        );
+      }),
+    );
+    return out;
+  };
 
   /** How many things Claude is doing in this project right now. */
   const busyCount = () =>
@@ -230,6 +250,7 @@ export async function openProject(repoArg, opts = {}) {
       prVsBase,
       merged,
       links: await linkedState(),
+      depStatus: await depsState(branches.map((b) => b.name)).catch(() => ({})),
       ...(await appState()),
     });
   }));
@@ -304,7 +325,8 @@ export async function openProject(repoArg, opts = {}) {
     if (!prompt?.trim()) throw new Error('Describe what the new branch should do');
     if (!branchName?.trim()) throw new Error('Give the new branch a name');
     refuseWhileUpdating();
-    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim() });
+    const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim(), deps });
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
     broadcast({ type: 'graph' });
@@ -509,10 +531,12 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- the task list ------------------------------------------------------------------------------------------
   const takenNames = async () => (await repo.branches()).map((b) => b.name);
-  const startTaskJob = async ({ branch, base, prompt }) => {
+  const startTaskJob = async ({ branch, base, prompt, deps }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
-    const job = await jobs.start({ branch, base, prompt });
+    // The other projects' branches picked for the task (only for projects still linked), the rest on their main line.
+    const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
+    const job = await jobs.start({ branch, base, prompt, deps: choices });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -610,7 +634,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/tasks', wrap(async (req, res) => {
     const base = String(req.body.base ?? '');
     if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
-    const task = tasks.add({ prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue });
+    const task = tasks.add({ prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()) });
     // Made from one of Claude's ideas: take it off that branch's list.
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     autopilotTick();
@@ -1052,6 +1076,26 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ links: linked, options });
   }));
 
+  // The branches of each linked project, for "which branch should the task work against?" in the new-task form.
+  router.get('/links/branches', wrap(async (_req, res) => {
+    const out = await Promise.all(
+      links.list().map(async (p) => {
+        const name = path.basename(p);
+        try {
+          const other = new Repo(p);
+          await other.validate();
+          const branches = await other.branches();
+          const defaultBranch = await other.defaultBranch(branches);
+          const names = branches.map((b) => b.name).sort((a, b) => (a === defaultBranch ? -1 : b === defaultBranch ? 1 : a.localeCompare(b)));
+          return { path: p, name, defaultBranch, branches: names };
+        } catch {
+          return { path: p, name, missing: true, defaultBranch: null, branches: [] };
+        }
+      }),
+    );
+    res.json({ projects: out });
+  }));
+
   router.post('/links', wrap(async (req, res) => {
     const wanted = Array.isArray(req.body.paths) ? req.body.paths.map(String) : null;
     if (!wanted) throw new Error('Which projects does this one use?');
@@ -1076,10 +1120,15 @@ export async function openProject(repoArg, opts = {}) {
     timers.push(
       setInterval(async () => {
         const unwatched = links.list().filter((p) => !openProjectAt(p));
-        if (closed || checkingLinks || unwatched.length === 0) return;
+        const usesOthers = Object.values(jobs.list()).some((j) => j.deps?.length);
+        if (closed || checkingLinks || (unwatched.length === 0 && !usesOthers)) return;
         checkingLinks = true;
         try {
-          const now = JSON.stringify(await Promise.all(unwatched.map((p) => linkedCheckout(p).catch(() => null))));
+          const now = JSON.stringify([
+            await Promise.all(unwatched.map((p) => linkedCheckout(p).catch(() => null))),
+            // The other projects' branches used by branches here: moved on, merged or removed?
+            usesOthers ? await depsState((await repo.branches()).map((b) => b.name)).catch(() => null) : null,
+          ]);
           if (lastLinked !== null && now !== lastLinked) broadcast({ type: 'graph', linked: true });
           lastLinked = now;
         } finally {
