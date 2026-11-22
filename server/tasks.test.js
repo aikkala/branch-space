@@ -794,3 +794,20 @@ test('a task Claude asks about waits for the answer while autopilot goes on with
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a task remembers which branch of each project it uses works against, and starts Claude with it", async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const deps = [{ path: '/work/bike-fit', create: true, from: 'fix-saddle' }];
+    const t = list.add({ prompt: 'Pedal faster', base: 'main', deps });
+    list.add({ prompt: 'Plain', base: 'main', deps: [] });
+    assert.deepEqual(new Tasks(null, dir).get(t.id).deps, deps, 'kept after a restart');
+    assert.equal(list.tasks[1].deps, null);
+    const started = [];
+    await list.start(t.id, { startJob: async (job) => started.push(job), taken: ['main'] });
+    assert.deepEqual(started[0].deps, deps);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -590,7 +590,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(taken));
     try {
-      await startJob({ branch, base, prompt, deps: task.deps ?? null });
+      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();
