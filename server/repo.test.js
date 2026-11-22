@@ -493,3 +493,75 @@ test('a folder with no files of its own (bare) has nothing to pin', async () => 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('moving the "you are here" pin opens another commit in the project folder, onto a branch when one is there', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  const busy = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-busy-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    const first = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+    await commit(dir, 'a.txt', '2');
+    const second = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+    await git(['branch', 'feature'], { cwd: dir }); // same point as main
+    await git(['branch', 'zz-old', first], { cwd: dir });
+    const repo = new Repo(dir);
+
+    // An older commit only some other branch ends at: onto that branch.
+    let moved = await repo.moveHere({ sha: first, defaultBranch: 'main' });
+    assert.deepEqual(moved, { before: { sha: second, branch: 'main' }, after: { sha: first, branch: 'zz-old' } });
+    assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), '1');
+
+    // A point where both main and feature end: main wins.
+    moved = await repo.moveHere({ sha: second, defaultBranch: 'main' });
+    assert.deepEqual(moved.after, { sha: second, branch: 'main' });
+
+    // Dropping it where it already is changes nothing.
+    moved = await repo.moveHere({ sha: second, defaultBranch: 'main' });
+    assert.deepEqual(moved.before, moved.after);
+
+    // A commit in the middle of a line (no branch ends there): opened on no branch.
+    await commit(dir, 'a.txt', '3');
+    moved = await repo.moveHere({ sha: second, detach: true, defaultBranch: 'main' });
+    assert.deepEqual(moved.after, { sha: second, branch: null });
+    await git(['branch', '-q', '-D', 'zz-old'], { cwd: dir });
+    moved = await repo.moveHere({ sha: first, defaultBranch: 'main' });
+    assert.deepEqual(moved.after, { sha: first, branch: null });
+
+    // Undo goes back onto the branch it was on.
+    moved = await repo.moveHere({ branch: 'main', defaultBranch: 'main' });
+    assert.equal(moved.after.branch, 'main');
+
+    // A branch open in another folder (e.g. Claude's) is skipped: the commit opens on no branch instead.
+    await git(['branch', 'busy', first], { cwd: dir });
+    await git(['worktree', 'add', '-q', path.join(busy, 'wt'), 'busy'], { cwd: dir });
+    moved = await repo.moveHere({ sha: first, defaultBranch: 'main' });
+    assert.deepEqual(moved.after, { sha: first, branch: null });
+    await assert.rejects(repo.moveHere({ branch: 'busy', defaultBranch: 'main' }), /open in another folder/);
+    await repo.moveHere({ branch: 'main', defaultBranch: 'main' });
+
+    // Changes nobody committed yet: refused, and nothing moves.
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'edited');
+    await assert.rejects(repo.moveHere({ sha: first, defaultBranch: 'main' }), /1 file in your project folder has changes/);
+    assert.equal((await repo.checkout('main')).branch, 'main');
+    assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'edited');
+    await git(['checkout', '-q', '--', 'a.txt'], { cwd: dir });
+
+    // A new file (not in any commit) that only lives here comes along; one that would be overwritten stops the move.
+    fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine');
+    moved = await repo.moveHere({ sha: first, defaultBranch: 'main' });
+    assert.equal(moved.after.sha, first);
+    assert.equal(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'mine');
+    fs.rmSync(path.join(dir, 'notes.txt'));
+    await repo.moveHere({ branch: 'main', defaultBranch: 'main' });
+    await commit(dir, 'b.txt', 'on main');
+    await repo.moveHere({ sha: first, defaultBranch: 'main' });
+    fs.writeFileSync(path.join(dir, 'b.txt'), 'mine');
+    await assert.rejects(repo.moveHere({ branch: 'main', defaultBranch: 'main' }), /would overwrite them: b\.txt/);
+
+    await assert.rejects(repo.moveHere({ sha: 'f'.repeat(40), defaultBranch: 'main' }), /isn't in this project/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(busy, { recursive: true, force: true });
+  }
+});

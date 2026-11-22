@@ -11,7 +11,7 @@ import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
-import { youAreHereText } from './youAreHere.js';
+import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { SuggestButtons } from './Suggest.jsx';
 
@@ -47,6 +47,7 @@ export default function App() {
   const [conflict, setConflict] = useState(null); // { source, target, files }
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
+  const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving "you are here"
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
@@ -203,6 +204,50 @@ export default function App() {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+  };
+
+  // ---- drag the "you are here" pin onto another commit to open it in the project folder ---------------------
+  const startPinDrag = (e, hereNode) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const origin = { x: e.clientX, y: e.clientY };
+    let current = { pointer: { x: hereNode.x, y: hereNode.y }, target: null, moved: false };
+    setPinDrag(current);
+    const move = (ev) => {
+      const moved = current.moved || Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) > 8;
+      const pointer = toGraph(ev.clientX, ev.clientY);
+      current = { moved, pointer, target: moved ? nearestCommit(graph.nodes, pointer, 22 / Math.min(view.k, 1)) : null };
+      setPinDrag(current);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setPinDrag(null);
+      if (!current.moved) {
+        selectCommit(hereNode.commit.sha);
+        return;
+      }
+      const target = current.target;
+      if (target && target.commit.sha !== hereNode.commit.sha) moveHere({ sha: target.commit.sha }, target.commit);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // `to`: { sha } (a commit), { sha, detach } or { branch } (Undo). `commit` (optional) names the point in the message.
+  const moveHere = async (to, commit = null) => {
+    try {
+      const { before, after } = await api('/api/move-here', to);
+      refresh();
+      if (before.sha === after.sha && before.branch === after.branch) return;
+      const where = after.branch
+        ? `Your project folder is now on ${after.branch}`
+        : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
+      const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
+      toast(where, 'ok', { label: 'Undo', run: () => moveHere(back) });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
@@ -919,18 +964,32 @@ export default function App() {
             {/* "you are here": the commit the project's own folder has open */}
             {hereNode && (() => {
               const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
+              const dragging = pinDrag?.moved;
+              // While dragging, the pin snaps onto the commit it would go to, or follows the pointer.
+              const at = dragging ? (pinDrag.target ?? pinDrag.pointer) : hereNode;
+              const label = dragging
+                ? pinDrag.target && pinDrag.target.commit.sha !== hereNode.commit.sha
+                  ? `Open “${pinDrag.target.commit.subject.slice(0, 48)}” here`
+                  : 'Drop on a commit to open it in your project folder'
+                : t.label;
+              const notes = dragging ? [] : t.notes;
               return (
-                <g className={`here-pin ${t.notes.some((n) => n.warn) ? 'warn' : ''}`} transform={`translate(${hereNode.x},${hereNode.y})`}
-                   onClick={(e) => { e.stopPropagation(); selectCommit(hereNode.commit.sha); }}>
-                  <circle className="ring" r={9} />
-                  <path className="pin" d="M0,-8 L-5,-19 A6,6 0 1,1 5,-19 Z" />
-                  <circle className="pin-dot" cy={-22} r={2} />
-                  <text className="name" x={-12} y={-22 - 13 * t.notes.length} textAnchor="end">{t.label}</text>
-                  {t.notes.map((n, i) => (
-                    <text key={i} className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={-22 - 13 * (t.notes.length - 1 - i)} textAnchor="end">{n.text}</text>
-                  ))}
-                  <title>{`${t.title}\nClick to look at this point.`}</title>
-                </g>
+                <>
+                  {dragging && <circle className="here-origin" cx={hereNode.x} cy={hereNode.y} r={9} />}
+                  <g className={`here-pin ${notes.some((n) => n.warn) ? 'warn' : ''} ${dragging ? 'dragging' : ''} ${dragging && !pinDrag.target ? 'loose' : ''}`}
+                     transform={`translate(${at.x},${at.y})`}
+                     onPointerDown={(e) => startPinDrag(e, hereNode)}
+                     onClick={(e) => e.stopPropagation()}>
+                    <circle className="ring" r={9} />
+                    <path className="pin" d="M0,-8 L-5,-19 A6,6 0 1,1 5,-19 Z" />
+                    <circle className="pin-dot" cy={-22} r={2} />
+                    <text className="name" x={-12} y={-22 - 13 * notes.length} textAnchor="end">{label}</text>
+                    {notes.map((n, i) => (
+                      <text key={i} className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={-22 - 13 * (notes.length - 1 - i)} textAnchor="end">{n.text}</text>
+                    ))}
+                    {!dragging && <title>{`${t.title}\nClick to look at this point · drag onto another commit to open that one in your project folder instead.`}</title>}
+                  </g>
+                </>
               );
             })()}
 

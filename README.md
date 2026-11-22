@@ -98,6 +98,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   the main line's side panel). It is a normal push that never overwrites anything: if GitHub has newer changes, it
   says so and downloads them so you can drag `origin/main` onto `main` first; if main is protected on GitHub, it
   tells you to go through a PR instead. Nothing is sent unless you press the button.
+- **Move "you are here"**: the pin marks what your project folder has open. Drag it onto another commit dot to
+  open that point in the folder instead. If a branch ends exactly there, the folder goes onto that branch (the main
+  line first); otherwise it shows that point on no branch. A message with **Undo** puts it back. Files with changes
+  you haven't committed stop the move (so nothing is carried along by surprise), as do new files that the other
+  point would overwrite; branches open in another folder (e.g. where Claude is working) are skipped.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
