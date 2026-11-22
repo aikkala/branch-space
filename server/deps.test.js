@@ -255,3 +255,32 @@ echo '{"type":"result","result":"All done"}'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("changes that can't be saved stay in the copy instead of being removed", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    const opened = await openCopies({ choices: [{ path: lib, create: true, from: 'main' }], branch: 'feature/q', dataDir: path.join(dir, 'data') });
+    fs.writeFileSync(path.join(opened[0].copy, 'x.txt'), 'x');
+    // Git doesn't know who is committing, so the commit fails.
+    await git(['config', '--unset', 'user.name'], { cwd: lib });
+    await git(['config', '--unset', 'user.email'], { cwd: lib });
+    await git(['config', 'user.useConfigOnly', 'true'], { cwd: lib });
+    const saved = { g: process.env.GIT_CONFIG_GLOBAL, s: process.env.GIT_CONFIG_NOSYSTEM };
+    process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+    let dep;
+    try {
+      [dep] = await closeCopies(opened, { branch: 'feature/q' });
+    } finally {
+      if (saved.g === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = saved.g;
+      if (saved.s === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+      else process.env.GIT_CONFIG_NOSYSTEM = saved.s;
+    }
+    assert.equal(dep.unsavedIn, opened[0].copy);
+    assert.ok(fs.existsSync(path.join(opened[0].copy, 'x.txt')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

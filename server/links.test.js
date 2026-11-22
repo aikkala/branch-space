@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { linkedText, linkAnchor, linkGeometry } from '../web/src/linked.js';
+import { depText, depMergeWarnings, depLines, depOrigin, depTouch, depGeometry } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -113,52 +113,73 @@ test('a linked project whose folder is gone, or is not a project, is reported as
   }
 });
 
-test('the words on a linked project line say where it is and point out the mismatch with Claude', () => {
-  const base = { name: 'lib', path: '/work/lib', working: [] };
-  let t = linkedText({ ...base, checkout: { sha: 'abcdef1234', branch: 'feature/x', unsaved: 0, at: null, subject: 'Add things' } }, { project: 'app' });
-  assert.equal(t.label, 'lib: on feature/x');
-  assert.equal(t.warning, null);
-  assert.match(t.title, /Add things/);
-  assert.match(t.title, /No unsaved changes/);
+test("a branch's card says which branch of the other project it worked with, and when that is out of step", () => {
+  const base = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle-search', defaultBranch: 'main', newCommits: 0, unmerged: false };
+  let t = depText({ ...base, state: 'ok' }, { branch: 'feature/a', project: 'cyclist' });
+  assert.equal(t.label, 'bike-fit: fix-saddle-search');
+  assert.equal(t.note, null);
+  assert.equal(t.warn, false);
+  assert.match(t.title, /own copy of bike-fit/);
 
-  t = linkedText({ ...base, checkout: { sha: 'abcdef1234', branch: null, unsaved: 3, at: null, subject: 'Old' } }, { project: 'app' });
-  assert.equal(t.label, 'lib: on a specific save point');
-  assert.match(t.title, /3 files have changes/);
-
-  t = linkedText({ ...base, checkout: { sha: 'abcdef1234', branch: null, unsaved: 0, at: 'main', subject: 'x' } });
-  assert.equal(t.label, 'lib: on a specific save point (same as main)');
-
-  t = linkedText(
-    { ...base, checkout: { sha: 'abcdef1234', branch: 'main', unsaved: 0, at: null, subject: 'x' }, working: [{ branch: 'feature/y' }] },
-    { project: 'app' },
-  );
-  assert.equal(t.warning, "Claude is changing lib on feature/y, but app uses lib's main folder on main");
-
-  t = linkedText({ ...base, checkout: null, working: [{ branch: 'a' }, { branch: 'b' }] }, { project: 'app' });
-  assert.match(t.warning, /on a and b, but app uses/);
-
-  t = linkedText({ ...base, missing: true });
-  assert.equal(t.label, "lib: can't be found");
+  t = depText({ ...base, state: 'moved', newCommits: 2 });
+  assert.equal(t.note, '2 new changes since');
+  assert.equal(t.warn, true);
+  t = depText({ ...base, state: 'merged' });
+  assert.equal(t.note, "in bike-fit's main now");
+  assert.equal(t.warn, false);
+  assert.equal(depText({ ...base, state: 'gone' }).note, 'branch removed');
+  assert.equal(depText({ ...base, state: 'in-use' }).note, null);
+  assert.match(depText({ ...base, state: 'ok', created: true, from: 'main' }, { branch: 'feature/a' }).title, /made a new branch of bike-fit, fix-saddle-search \(from main\)/);
+  assert.match(depText({ ...base, state: 'ok', unmerged: true }, { project: 'cyclist' }).title, /bring both in together/);
 });
 
-test('linked project lines touch the branch Claude is working on, else the main line', () => {
+test('merging into the main line warns when the other project branch is not in its main line yet', () => {
+  const depStatus = {
+    'feature/a': [{ name: 'bike-fit', branch: 'fix', defaultBranch: 'main', unmerged: true, state: 'ok' }],
+    'feature/b': [{ name: 'bike-fit', branch: 'main', defaultBranch: 'main', unmerged: false, state: 'moved' }],
+    'feature/c': [{ name: 'bike-fit', branch: 'old', defaultBranch: 'main', unmerged: true, state: 'gone' }],
+  };
+  const w = depMergeWarnings('feature/a', 'main', { depStatus, defaultBranch: 'main' });
+  assert.equal(w.length, 1);
+  assert.match(w[0], /feature\/a works with bike-fit's branch fix, which isn't in bike-fit's main yet/);
+  assert.deepEqual(depMergeWarnings('feature/a', 'feature/x', { depStatus, defaultBranch: 'main' }), [], 'only into the main line');
+  assert.deepEqual(depMergeWarnings('feature/b', 'main', { depStatus, defaultBranch: 'main' }), []);
+  assert.deepEqual(depMergeWarnings('feature/c', 'main', { depStatus, defaultBranch: 'main' }), []);
+  assert.deepEqual(depMergeWarnings('nothing', 'main', { defaultBranch: 'main' }), []);
+});
+
+test('one line from space to each branch that used another project; the same branch of it comes from one place', () => {
+  const fix = { path: '/work/bike-fit', branch: 'fix' };
   const lines = [
     { name: 'main', tip: { x: 100, y: 0 } },
-    { name: 'feature', tip: { x: 200, y: 40 } },
+    { name: 'feature/a', tip: { x: 200, y: 40 } },
+    { name: 'feature/b', tip: { x: 300, y: 80 } },
+    { name: 'feature/c', tip: { x: 400, y: 120 } },
     { name: 'origin/x', remote: true, tip: { x: 300, y: 80 } },
-    { name: null, tip: { x: 1, y: 1 } },
   ];
-  assert.deepEqual(linkAnchor(lines, { defaultBranch: 'main' }), { x: 100, y: 0, branch: 'main' });
-  assert.deepEqual(linkAnchor(lines, { defaultBranch: 'main', jobs: { feature: { status: 'running' } } }), { x: 200, y: 40, branch: 'feature' });
-  assert.equal(linkAnchor([], { defaultBranch: 'main' }), null);
+  const drawn = depLines(lines, {
+    'feature/a': [fix],
+    'feature/b': [fix, { path: '/work/other', branch: 'main' }],
+    'feature/c': [{ path: '/work/bike-fit', branch: 'main' }],
+    'origin/x': [fix],
+  });
+  assert.deepEqual(drawn.map((d) => [d.branch, d.dep.branch, d.slot, d.group]), [
+    ['feature/a', 'fix', 0, 0],
+    ['feature/b', 'fix', 0, 0],
+    ['feature/b', 'main', 1, 1],
+    ['feature/c', 'main', 0, 2],
+  ]);
+  assert.equal(drawn[0].groups, 3);
 
-  // The line comes in from above the view and touches just above the anchor; several lines don't overlap.
-  const a = linkGeometry({ x: 500, y: 300 }, 0);
-  const b = linkGeometry({ x: 500, y: 300 }, 1);
-  assert.ok(a.start.y < 0);
-  assert.equal(a.touch.x, 500);
-  assert.ok(a.touch.y < 300);
-  assert.notEqual(a.start.x, b.start.x);
-  assert.notEqual(a.touch.y, b.touch.y);
-  assert.match(a.d, /^M/);
+  const t0 = depTouch({ x: 200, y: 40 }, 0);
+  const t1 = depTouch({ x: 300, y: 80 }, 1);
+  assert.ok(t0.y < 40 && t1.y < 80 - 24, 'touches just above the end dot, the second a little higher');
+  const o0 = depOrigin([t0, t1], 0);
+  const o1 = depOrigin([t0, t1], 1);
+  assert.ok(o0.y < 0, 'from above the view');
+  assert.ok(o0.x > 300);
+  assert.notEqual(o0.x, o1.x, 'groups come from different places');
+  const g = depGeometry(o0, t0);
+  assert.match(g.d, new RegExp(`^M${o0.x},${o0.y} C.* ${t0.x},${t0.y}$`), 'ends at the branch');
+  assert.ok(g.label.y > o0.y && g.label.y < t0.y);
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { unfinishedWork, canContinue } from './unfinished.js';
 import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
+import { depText } from './linked.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -184,6 +185,22 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
             {job.costUsd != null && ` · ≈$${job.costUsd.toFixed(2)} at API prices`}
             {job.authSource && job.authSource !== 'none' && ` · billed via ${job.authSource}`}
           </p>
+        </section>
+      )}
+
+      {(state.depStatus?.[branch] ?? []).length > 0 && (
+        <section className="side-deps">
+          <h3>Other projects it works with</h3>
+          {state.depStatus[branch].map((dep) => {
+            const t = depText(dep, { branch, project: state.repo?.name });
+            return (
+              <p key={dep.path} className="dep-row" title={t.title}>
+                <span className="dep-name">{t.label}</span>
+                {t.note && <span className={t.warn ? 'dep-warn' : 'muted'}> · {t.note}</span>}
+                <span className="muted small"><br />{t.title.split('\n').slice(0, 1).join('')}</span>
+              </p>
+            );
+          })}
         </section>
       )}
 

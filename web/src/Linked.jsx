@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 
 // "Projects this one uses": pick other projects (from the start screen's list) that this project depends on, e.g. a
-// library in a sibling folder. Each one gets a faint line in the graph showing where its folder is (see linked.js).
+// library in a sibling folder. Tasks then pick a branch of each to work with (see DepPicker.jsx and linked.js).
 
 export function LinkedProjectsDialog({ project, onClose, onSaved }) {
   const [options, setOptions] = useState(null);
@@ -45,9 +45,9 @@ export function LinkedProjectsDialog({ project, onClose, onSaved }) {
     <Modal onCancel={busy ? () => {} : onClose}>
       <h2>Projects {project} uses</h2>
       <p className="muted">
-        Tick the projects that {project} depends on, for example one in a folder next to it. The picture then shows a
-        faint line for each, saying which branch its folder is on, and warns you when Claude is changing it somewhere
-        {' '}{project} doesn't see.
+        Tick the projects that {project} depends on, for example one in a folder next to it. New tasks then ask which
+        branch of each to work with, and Claude gets its own copy of it for every task, so your own folder of it
+        stays as it is. Each branch shows which one it used.
       </p>
       {!options && !error && <p className="muted">Loading…</p>}
       {options && options.length === 0 && (

@@ -165,8 +165,9 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
   const out = [];
   for (const d of deps ?? []) {
     const repo = new Repo(d.path);
-    const dep = { ...d };
+    const dep = { ...d, unsavedIn: undefined };
     const here = d.copy && fs.existsSync(d.copy);
+    let keep = false;
     try {
       if (here && save) {
         const run = (args, opts = {}) => git(args, { cwd: d.copy, allowFail: true, ...opts });
@@ -182,16 +183,19 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
         }
         if (dirty.trim()) {
           await run(['add', '-A']);
-          await run(['commit', '--no-verify', '-m', message]);
+          const { code } = await run(['commit', '--no-verify', '-m', message]);
+          // Couldn't be saved (e.g. git doesn't know who is committing): keep the copy, so nothing is lost.
+          if (code !== 0) keep = true;
         }
         if (onBranch && onBranch !== d.branch) Object.assign(dep, { branch: onBranch, created: true, from: d.branch });
       }
     } finally {
-      if (d.copy) {
+      if (d.copy && !keep) {
         await repo.run(['worktree', 'remove', '--force', d.copy], { allowFail: true });
         fs.rmSync(d.copy, { recursive: true, force: true });
       }
     }
+    if (keep) dep.unsavedIn = d.copy;
     if (dropCreated && d.created) {
       await repo.run(['branch', '-D', d.branch], { allowFail: true });
       continue;
@@ -257,7 +261,7 @@ export function copiesEnv(deps, env = process.env) {
  * main line yet (so merging this branch alone may leave the two out of step).
  */
 export async function depStatus(dep, { running = false } = {}) {
-  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null };
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null };
   const repo = new Repo(dep.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();

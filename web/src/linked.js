@@ -1,97 +1,126 @@
-// Linked projects ("this project uses project B"): the words on each faint line, where it touches this project's
-// graph, and its shape (see linkedCheckout() in server/links.js for what the server sends).
+// Projects this one uses ("this project uses project B"): each branch whose work used B shows which branch of B it
+// worked with, on its card and as a faint line drifting in from space to that branch (see server/deps.js for what
+// the server sends as `depStatus`: branch -> [{ path, name, branch, from, created, state, newCommits, unmerged, … }]).
 
-const files = (n) => (n === 1 ? '1 file' : `${n} files`);
-const list = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+const changes = (n) => (n === 1 ? '1 new change' : `${n} new changes`);
 
-/** Where B's own folder is, in a few words: "main", "a specific save point". */
-function whereText(checkout) {
-  if (!checkout) return 'nothing yet';
-  return checkout.branch ?? 'a specific save point';
+/**
+ * The words for one branch of B used by a branch here: { label, note, warn, title }. `label` is "bike-fit:
+ * fix-saddle-search"; `note` (or null) says it is out of step: moved on, merged, removed. `branch`: the branch here.
+ */
+export function depText(dep, { branch = 'this branch', project = 'this project' } = {}) {
+  const { name } = dep;
+  const label = `${name}: ${dep.branch}`;
+  const title = [
+    dep.created
+      ? `The task on ${branch} made a new branch of ${name}, ${dep.branch}${dep.from ? ` (from ${dep.from})` : ''}, and worked with it.`
+      : `The task on ${branch} worked with ${name}'s branch ${dep.branch}.`,
+    `Claude had its own copy of ${name} for it, so ${name}'s own folder was left as it was.`,
+  ];
+  let note = null;
+  let warn = false;
+  switch (dep.state) {
+    case 'in-use':
+      title.push(`Claude is working with it right now.`);
+      break;
+    case 'moved':
+      note = dep.newCommits ? `${changes(dep.newCommits)} since` : 'changed since';
+      warn = true;
+      title.push(
+        `${dep.branch} has ${dep.newCommits ? changes(dep.newCommits) : 'changed'} since Claude last worked with it, so ${branch} may not fit what is in ${name} now.`,
+      );
+      break;
+    case 'merged':
+      note = `in ${name}'s ${dep.defaultBranch ?? 'main line'} now`;
+      title.push(`Its work has been put into ${name}'s ${dep.defaultBranch ?? 'main line'} since.`);
+      break;
+    case 'gone':
+      note = 'branch removed';
+      warn = true;
+      title.push(`${name} has no branch called ${dep.branch} any more.`);
+      break;
+    case 'missing':
+      note = "can't be found";
+      warn = true;
+      title.push(`${name} isn't in ${dep.path} any more.`);
+      break;
+    default:
+      break;
+  }
+  if (dep.unsavedIn) {
+    note ??= 'unsaved changes left';
+    warn = true;
+    title.push(`Claude left changes to ${name} that couldn't be saved on a branch; they are still in ${dep.unsavedIn}.`);
+  }
+  if (dep.unmerged && dep.state !== 'gone' && dep.state !== 'missing') {
+    title.push(`${dep.branch} has work that isn't in ${name}'s ${dep.defaultBranch ?? 'main line'} yet: bring both in together, so ${project} and ${name} stay in step.`);
+  }
+  return { label, note, warn, title: title.join('\n') };
 }
 
 /**
- * `link`: { name, path, missing, checkout: { sha, branch, unsaved, at, subject } | null, working: [{ branch }] }.
- * `project`: this project's name. Returns { label, warning, title }: `warning` (or null) is the mismatch between
- * where Claude is changing B and what B's folder (the one this project uses) has open.
+ * Warnings for "Merge these branches?": `source` worked with a branch of another project that isn't in that
+ * project's main line yet. Only when merging into this project's main line (`defaultBranch`).
  */
-export function linkedText(link, { project = 'this project' } = {}) {
-  const { name, checkout } = link;
-  if (link.missing) {
-    return {
-      label: `${name}: can't be found`,
-      warning: null,
-      title: `${project} uses ${name}, but there is no project in ${link.path} any more. Unlink it, or link it again from the project menu.`,
-    };
-  }
-  const title = [];
-  let label;
-  if (!checkout) {
-    label = `${name}: nothing saved yet`;
-    title.push(`${name}'s folder (${link.path}) has no saved changes (commits) yet.`);
-  } else if (checkout.branch) {
-    label = `${name}: on ${checkout.branch}`;
-    title.push(`${project} uses ${name}'s folder (${link.path}), which is on the branch "${checkout.branch}".`);
-  } else {
-    label = `${name}: on a specific save point${checkout.at ? ` (same as ${checkout.at})` : ''}`;
-    title.push(`${project} uses ${name}'s folder (${link.path}), which is looking at one exact save point, not at a branch.`);
-  }
-  if (checkout) {
-    title.push(`Latest change there: “${checkout.subject || '(no message)'}” (${checkout.sha.slice(0, 7)})`);
-    title.push(
-      checkout.unsaved > 0
-        ? `${checkout.unsaved === 1 ? 'One file has' : `${files(checkout.unsaved)} have`} changes there that haven't been saved yet (not committed).`
-        : 'No unsaved changes there.',
+export function depMergeWarnings(source, target, { depStatus = {}, defaultBranch } = {}) {
+  if (target !== defaultBranch) return [];
+  return (depStatus[source] ?? [])
+    .filter((d) => d.unmerged && d.state !== 'gone' && d.state !== 'missing')
+    .map(
+      (d) =>
+        `${source} works with ${d.name}'s branch ${d.branch}, which isn't in ${d.name}'s ${d.defaultBranch ?? 'main line'} yet. ` +
+        `Merge that one in ${d.name} too, or ${target} here may expect changes ${d.name}'s ${d.defaultBranch ?? 'main line'} doesn't have.`,
     );
-  }
-  let warning = null;
-  const working = (link.working ?? []).map((w) => w.branch);
-  if (working.length) {
-    const where = checkout?.branch ? `on ${checkout.branch}` : `at ${whereText(checkout)}`;
-    warning = `Claude is changing ${name} on ${list(working)}, but ${project} uses ${name}'s main folder ${where}`;
-    title.push(
-      `${warning}. Claude's changes are made in a separate folder and won't be what ${project} sees until they are ` +
-        `put into ${checkout?.branch ?? 'that folder'} (or that folder is switched to ${working.length === 1 ? 'that branch' : 'one of them'}).`,
-    );
-  }
-  title.push('This line is a reminder of where the other project is, not part of this project\'s history.');
-  return { label, warning, title: title.join('\n') };
 }
 
 /**
- * Where the lines touch this project's graph: the tip of a branch Claude is working on (the work in progress), else
- * the main line's latest commit. `lines`: the layout's lines ({ name, remote, tip: { x, y } }); `jobs`: branch -> job.
- * Returns { x, y, branch } or null.
+ * One faint line per branch here and project it used. `lines`: the layout's lines ({ name, remote, tip: { x, y } });
+ * `depStatus`: see above. Returns [{ key, branch, tip, dep, slot, group, groups }]: `slot` is the dep's place among
+ * the branch's own (so two lines to one branch don't overlap); lines for the same branch of the same project share
+ * a `group` (0, 1, …), so they come from the same place in space; `groups` is how many there are.
  */
-export function linkAnchor(lines, { jobs = {}, defaultBranch } = {}) {
-  const local = lines.filter((l) => l.name && !l.remote && l.tip);
-  const running = local
-    .filter((l) => jobs[l.name]?.status === 'running')
-    .sort((a, b) => (jobs[b.name].startedAt ?? 0) - (jobs[a.name].startedAt ?? 0))[0];
-  const line = running ?? local.find((l) => l.name === defaultBranch) ?? local[0];
-  return line ? { x: line.tip.x, y: line.tip.y, branch: line.name } : null;
+export function depLines(lines, depStatus = {}) {
+  const out = [];
+  const groups = [];
+  for (const l of lines) {
+    if (!l.name || l.remote || !l.tip) continue;
+    (depStatus[l.name] ?? []).forEach((dep, slot) => {
+      const key = `${dep.path}\u0000${dep.branch}`;
+      let group = groups.indexOf(key);
+      if (group < 0) group = groups.push(key) - 1;
+      out.push({ key: `${l.name}\u0000${dep.path}`, branch: l.name, tip: l.tip, dep, slot, group });
+    });
+  }
+  return out.map((d) => ({ ...d, groups: groups.length }));
 }
 
 /**
- * The shape of the `i`-th link's line, in screen coordinates: it drifts in from the top edge of the view, touches
- * `at` (the anchor, in screen coordinates) from a little above, and drifts off to the lower left, fading out.
- * Returns { d, start, touch, end, label } (`label`: where its words go, on the incoming part).
+ * Where a group's lines come from, in screen coordinates: high up, to the right of the branches they go to
+ * (`touches`: their touch points). Groups are spread out sideways.
  */
-export function linkGeometry(at, i = 0) {
-  const touch = { x: at.x, y: at.y - 24 - i * 7 };
-  const start = { x: at.x + 220 + i * 120, y: -20 };
-  const end = { x: at.x - 180 - i * 40, y: at.y + 110 + i * 20 };
-  const c1 = { x: start.x - 10, y: Math.max(start.y + 40, touch.y - 140) };
+export function depOrigin(touches, group = 0) {
+  const x = Math.max(...touches.map((t) => t.x));
+  return { x: x + 220 + group * 130, y: -20 };
+}
+
+/** The point near a branch's end dot where the `slot`-th line touches it (screen coordinates). */
+export function depTouch(tip, slot = 0) {
+  return { x: tip.x, y: tip.y - 24 - slot * 7 };
+}
+
+/**
+ * The shape of one line: from `origin` (in space) curving down to `touch`, where it ends.
+ * Returns { d, label } (`label`: a point high on the curve for the group's words).
+ */
+export function depGeometry(origin, touch) {
+  const c1 = { x: origin.x - 10, y: Math.max(origin.y + 40, touch.y - 140) };
   const c2 = { x: touch.x + 90, y: touch.y };
-  const c3 = { x: touch.x - 90, y: touch.y };
-  const c4 = { x: end.x + 60, y: end.y - 50 };
-  const d = `M${start.x},${start.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${touch.x},${touch.y} C${c3.x},${c3.y} ${c4.x},${c4.y} ${end.x},${end.y}`;
-  // A point high on the incoming curve, well clear of the branches' own labels next to their end dots.
+  const d = `M${origin.x},${origin.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${touch.x},${touch.y}`;
   const t = 0.3;
   const u = 1 - t;
   const label = {
-    x: u * u * u * start.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * touch.x,
-    y: u * u * u * start.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * touch.y,
+    x: u * u * u * origin.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * touch.x,
+    y: u * u * u * origin.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * touch.y,
   };
-  return { d, start, touch, end, label };
+  return { d, label };
 }
