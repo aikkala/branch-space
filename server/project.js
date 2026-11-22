@@ -716,6 +716,21 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, sha: before });
   }));
 
+  // ---- moving the "you are here" pin: open another commit in the project's own folder --------------------------
+  // Body: { sha } (from dragging the pin onto a commit) or { branch } (Undo, back onto the branch it was on).
+  router.post('/move-here', wrap(async (req, res) => {
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no pin to move");
+    const defaultBranch = await repo.defaultBranch();
+    const result = await repo.moveHere({
+      sha: req.body.sha ? String(req.body.sha) : undefined,
+      branch: req.body.branch ? String(req.body.branch) : null,
+      detach: req.body.detach === true,
+      defaultBranch,
+    });
+    broadcast({ type: 'graph' });
+    res.json(result);
+  }));
+
   router.post('/merge', wrap(async (req, res) => {
     const { source, target, unfinishedOk } = req.body;
     if (!(await repo.branchExists(target))) {

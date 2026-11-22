@@ -165,6 +165,73 @@ export class Repo {
     return { sha, branch, unsaved, behind, at };
   }
 
+  /**
+   * Open another commit in the project's own folder (dragging the "you are here" pin). When a branch here points at
+   * exactly that commit, the folder goes onto that branch (the default branch first), so new work carries on there;
+   * otherwise it opens the commit by itself, on no branch. With `branch`, that branch is opened; with `detach`, the
+   * commit is opened on no branch even when a branch points at it (both used by Undo, to go back exactly).
+   * Branches open in another folder (e.g. one where Claude is working) can't be opened twice, so those are skipped.
+   * Refuses when files have changes nobody has committed yet: moving would carry them along to the other point.
+   * Returns { before: { sha, branch }, after: { sha, branch } }.
+   */
+  async moveHere({ sha, branch = null, detach = false, defaultBranch } = {}) {
+    const here = await this.checkout(defaultBranch);
+    if (!here) throw new Error("This project has no folder of its own to move, so there is nothing to move here");
+    const before = { sha: here.sha, branch: here.branch };
+    const { stdout: changed } = await this.run(['status', '--porcelain', '--untracked-files=no']);
+    const changedCount = changed.split('\n').filter(Boolean).length;
+    if (changedCount) {
+      throw new Error(
+        `${changedCount === 1 ? '1 file' : `${changedCount} files`} in your project folder ${changedCount === 1 ? 'has' : 'have'} ` +
+          'changes that aren\'t saved as a commit yet. Save them as a commit (or put them aside) first, then move the pin.',
+      );
+    }
+
+    // Branches open in another folder can't be opened here too.
+    const { stdout: top } = await this.run(['rev-parse', '--show-toplevel']);
+    const real = (p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return path.resolve(p);
+      }
+    };
+    const own = real(top.trim());
+    const elsewhere = new Set((await this.worktrees()).filter((w) => w.branch && real(w.path) !== own).map((w) => w.branch));
+
+    let target = null;
+    if (branch) {
+      if (!(await this.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
+      if (elsewhere.has(branch)) throw new Error(`'${branch}' is open in another folder, so it can't be opened here too`);
+      target = branch;
+    } else {
+      if (typeof sha !== 'string' || !sha) throw new Error('Pick a point to move to');
+      const { code, stdout } = await this.run(['rev-parse', '--verify', '-q', `${sha}^{commit}`], { allowFail: true });
+      if (code !== 0) throw new Error("That point isn't in this project");
+      sha = stdout.trim();
+      const tips = detach ? [] : (await this.branches()).filter((b) => b.sha === sha && !elsewhere.has(b.name)).map((b) => b.name);
+      // Already there: on a branch at that point (or on that point with no branch to go onto) is nothing to do.
+      if (here.sha === sha && (here.branch || !tips.length)) return { before, after: before };
+      tips.sort((p, q) => (q === defaultBranch) - (p === defaultBranch) || p.localeCompare(q));
+      target = tips[0] ?? null;
+    }
+
+    const args = target ? ['checkout', '-q', target, '--'] : ['checkout', '-q', '--detach', sha, '--'];
+    const { code, stderr } = await this.run(args, { allowFail: true });
+    if (code !== 0) {
+      if (/untracked working tree files would be overwritten/i.test(stderr)) {
+        const files = stderr.split('\n').filter((l) => /^\s+\S/.test(l)).map((l) => l.trim());
+        throw new Error(
+          'Some new files in your project folder (not saved in any commit) have the same names as files at that point, ' +
+            `so moving would overwrite them: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ', …' : ''}. Move or remove them first.`,
+        );
+      }
+      throw new Error(`Couldn't move your project folder there: ${stderr.trim() || 'unknown error'}`);
+    }
+    const now = await this.checkout(defaultBranch);
+    return { before, after: { sha: now.sha, branch: now.branch } };
+  }
+
   async defaultBranch(branches) {
     if (process.env.DEFAULT_BRANCH) return process.env.DEFAULT_BRANCH;
     const names = new Set((branches ?? (await this.branches())).map((b) => b.name));
