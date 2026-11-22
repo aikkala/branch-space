@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { chatTaskPrompt, chatTaskTitle } from './chatTask.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -38,7 +39,7 @@ function Reply({ text }) {
  * Claude built, it continues the Claude session that built it, so Claude remembers the work.
  * `chats` is the server's conversations by branch; `onSend(text, branch)` etc. talk to the server.
  */
-export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, onClose, onSend, onStop, onClear, onBuild }) {
+export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, onClose, onSend, onStop, onClear, onMakeTask }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -124,10 +125,10 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
             {m.role === 'claude' && (
               <button
                 className="msg-build"
-                onClick={() => onBuild(m.branch ?? current, buildPrompt(messages, i), questionFor(messages, i)?.text ?? '')}
-                title="Open the new-branch form with this part of the conversation filled in, so you can edit it first"
+                onClick={() => onMakeTask(m.branch ?? current, chatTaskPrompt(messages, i), chatTaskTitle(messages, i))}
+                title="Open the new-task form with this part of the conversation filled in, so you can edit it before it goes on the task list"
               >
-                Make a branch from this…
+                Make a task from this…
               </button>
             )}
           </div>
@@ -165,22 +166,4 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
       </form>
     </aside>
   );
-}
-
-/** The message of the person's that Claude's reply at `index` answers. */
-export function questionFor(messages, index) {
-  for (let i = index - 1; i >= 0; i--) if (messages[i].role === 'user') return messages[i];
-  return null;
-}
-
-/** A task for a new branch, built from Claude's reply at `index` and the question it answered. */
-export function buildPrompt(messages, index) {
-  const reply = messages[index];
-  const question = questionFor(messages, index);
-  return [
-    'Build what we discussed below.',
-    '',
-    question ? `I asked:\n${question.text}\n` : '',
-    `You suggested:\n${reply.text}`,
-  ].filter((x) => x !== '').join('\n');
 }

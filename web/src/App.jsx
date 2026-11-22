@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork } from './unfinished.js';
@@ -25,7 +25,7 @@ const STATUS_COLOR = {
 };
 
 export default function App() {
-  const { state, error, closed, refresh, setIdeas, setChat, setTasks } = useLiveState();
+  const { state, error, closed, refresh, setChat, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const [selected, setSelectedBranch] = useState(null);
@@ -376,25 +376,6 @@ export default function App() {
     refresh();
   };
 
-  // ---- Claude's ideas for the next branches -----------------------------
-  const askForIdeas = async (branch) => {
-    try {
-      const { entry } = await api('/api/suggestions', { branch });
-      setIdeas(entry);
-    } catch (err) {
-      toast(`Couldn't ask Claude for ideas: ${err.message}`, 'error');
-    }
-  };
-
-  const buildIdea = (branch, idea) =>
-    setNewBranch({ from: branch, label: `branch ${branch}`, prompt: idea.prompt, name: idea.name, idea: { branch, id: idea.id } });
-
-  const dismissIdea = async (branch, id) => {
-    const entry = state.suggestions?.[branch];
-    if (entry) setIdeas({ ...entry, ideas: entry.ideas.filter((i) => i.id !== id) });
-    await api('/api/suggestions/dismiss', { branch, id }).catch((err) => toast(err.message, 'error'));
-  };
-
   // ---- the task list ----------------------------------------------------
   const showTasks = (open) => {
     setTasksOpen(open);
@@ -422,15 +403,6 @@ export default function App() {
     else toast('Added to the task list', 'ok');
   };
 
-  const queueIdea = (branch, idea) => {
-    const entry = state.suggestions?.[branch];
-    taskApi('/api/tasks', { prompt: idea.prompt, title: idea.title, base: branch, idea: { branch, id: idea.id } }).then((res) => {
-      if (!res) return;
-      if (entry) setIdeas({ ...entry, ideas: entry.ideas.filter((i) => i.id !== idea.id) });
-      showTasks(true);
-      toast(`Added “${idea.title}” to the task list`, 'ok');
-    });
-  };
 
   const startTask = async (id, { rethrow = false } = {}) => {
     const res = await taskApi('/api/tasks/start', { id }, { rethrow });
@@ -603,14 +575,8 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
-  const buildFromChat = (from, prompt, question) =>
-    setNewBranch({
-      from,
-      label: `branch ${from}`,
-      prompt,
-      name: slugify(question || 'idea from chat', new Set(state.branches.map((b) => b.name))),
-      fromChat: true,
-    });
+  // "Make a task from this" in the chat: the new-task form, filled in, starting from the branch the chat is about.
+  const taskFromChat = (base, prompt, title) => setNewTask({ base, prompt, title, fromChat: true });
 
   // Tell the browser tabs of different projects apart.
   const repoName = state?.repo.name;
@@ -847,11 +813,7 @@ export default function App() {
         onCatchUp={catchUpPr}
         onContinue={continueTask}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
-        onAskIdeas={askForIdeas}
-        onBuildIdea={buildIdea}
-        onQueueIdea={queueIdea}
         onNewTask={(base) => setNewTask({ base })}
-        onDismissIdea={dismissIdea}
         onRemove={setRemoving}
         onChat={openChat}
         onRunFrom={runFrom}
@@ -940,7 +902,7 @@ export default function App() {
         onSend={sendChat}
         onStop={stopChat}
         onClear={clearChat}
-        onBuild={buildFromChat}
+        onMakeTask={taskFromChat}
       />
 
       <TasksPanel
@@ -967,6 +929,7 @@ export default function App() {
           initialBase={newTask.base}
           initialPrompt={newTask.prompt}
           issue={newTask.issue}
+          fromChat={newTask.fromChat}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}
         />
@@ -1003,7 +966,6 @@ export default function App() {
           older={newBranch.older}
           initialPrompt={newBranch.prompt}
           initialName={newBranch.name}
-          fromChat={newBranch.fromChat}
           existing={new Set(state.branches.map((b) => b.name))}
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}
