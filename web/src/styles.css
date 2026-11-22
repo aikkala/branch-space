@@ -32,6 +32,8 @@
   --c-send-main: #67e8f9;
   --c-clear-merged: #a3a8b8;
   --c-pr-open: #c4b5fd;
+  --c-pr-proposed: #c4b5fd; /* dashed line from a branch with an open PR to where it would go in */
+  --c-pr-badge-bg: #1c1833;
   --c-pr-merged: #4ade80;
   --c-pr-closed: #f87171;
   --c-pr-writing-bg: rgba(196, 181, 253, 0.08);
@@ -107,6 +109,7 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .legend i.remote-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--c-remote); }
+.legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
 
 /* ---- stage ------------------------------------------------------------ */
 .stage { position: absolute; inset: 0; }
@@ -172,6 +175,15 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .drag-ghost { fill: none; stroke: var(--c-source); stroke-width: 3; stroke-dasharray: 8 6; animation: flow 0.6s linear infinite; pointer-events: none; }
 .drag-ghost.clean { stroke: var(--c-clean); }
 .drag-ghost.conflict { stroke: var(--c-conflict); }
+
+/* Open PRs: a proposed merge, drawn as a slowly flowing dashed line with a "PR #N" badge. */
+.pr-link { cursor: pointer; }
+.pr-link .hit { fill: none; stroke: transparent; stroke-width: 14; }
+.pr-link .dash { fill: none; stroke: var(--c-pr-proposed); stroke-width: 2.5; stroke-dasharray: 10 7; stroke-linecap: round; opacity: 0.85; animation: pr-flow 1.6s linear infinite; pointer-events: none; }
+@keyframes pr-flow { to { stroke-dashoffset: -34; } }
+.pr-link:hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
+.pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
+.pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
 
 .head .handle { fill: var(--c); stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; cursor: grab; filter: url(#glow); }
 .head .handle:hover { stroke-width: 3.5; }

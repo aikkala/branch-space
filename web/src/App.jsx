@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
@@ -711,6 +711,8 @@ export default function App() {
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) : null;
   const named = lines.filter((l) => l.name);
+  // Open PRs: a dashed line from the branch to where it is proposed to go in.
+  const proposed = prLinks({ lines, prs: state.prs, githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs });
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
@@ -836,7 +838,7 @@ export default function App() {
           {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
         </button>
         <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} />
+        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
       </header>
 
       <div className="stage">
@@ -874,6 +876,22 @@ export default function App() {
                 </g>
               );
             })}
+
+            {/* proposed merges (open PRs) */}
+            {proposed.map((p) => (
+              <g key={`pr-${p.branch}`} className={`pr-link ${selected === p.branch ? 'selected' : ''}`}
+                 onClick={(e) => { e.stopPropagation(); setSelected(p.branch); }}>
+                <path className="hit" d={p.d} />
+                <path className="dash" d={p.d} />
+                {p.number != null && (
+                  <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
+                    <rect x={-textWidth(`PR #${p.number}`, 10.5) / 2 - 6} y={-9} width={textWidth(`PR #${p.number}`, 10.5) + 12} height={18} rx={9} />
+                    <text textAnchor="middle" y={3.5}>PR #{p.number}</text>
+                  </g>
+                )}
+                <title>{`${p.branch} is proposed to go into ${p.base}${p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : ''}. It goes in once the PR is accepted on GitHub. Click for details.`}</title>
+              </g>
+            ))}
 
             {/* commits */}
             {[...nodes.values()].map((n) => (
@@ -1251,7 +1269,7 @@ export default function App() {
   );
 }
 
-function Legend({ dragging, defaultBranch, hasRemote }) {
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
   return (
     <div className="legend">
       {dragging ? (
@@ -1266,6 +1284,11 @@ function Legend({ dragging, defaultBranch, hasRemote }) {
       {hasRemote && (
         <span title="Dashed lines and rings show branches as they are on the remote (the shared copy, e.g. on GitHub). They are never changed from here.">
           <i className="remote-swatch" />on the remote
+        </span>
+      )}
+      {hasProposed && (
+        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there.">
+          <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}
     </div>

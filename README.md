@@ -39,7 +39,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   that fails) they are filled in from Claude's task and summary. If you have started editing by the time Claude is
   done, your text is kept and **Use Claude's version** swaps it in; **Write again** asks for a new version. If you aren't allowed to send branches to the project itself, the branch goes to your
   own copy (fork) of it on GitHub and the PR is opened from there. The side panel then shows the PR's link and
-  whether it is still waiting, accepted or closed (GitHub is asked every two minutes, or press **Check now**). If
+  whether it is still waiting, accepted or closed (GitHub is asked every two minutes, or press **Check now**). While
+  a PR waits, the picture joins the branch to the branch it would go into with a flowing lavender dashed line and a
+  **PR #N** badge (also for open PRs made directly on GitHub, when their branch is in the picture); click it for the
+  branch's details. The line goes away once the PR is accepted or closed. If
   Claude adds more to the branch afterwards, **Send the newest changes** adds them to the same PR. When the app was
   started with `npm run self-host`, you can tick **Run the app from this branch until the PR is accepted**: the app
   restarts on that branch, and once the PR is accepted it brings the default branch up to date from GitHub and
