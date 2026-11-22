@@ -22,7 +22,7 @@ export function slugify(text, existing) {
   return name;
 }
 
-function Modal({ children, onCancel }) {
+export function Modal({ children, onCancel }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onCancel();
     window.addEventListener('keydown', onKey);

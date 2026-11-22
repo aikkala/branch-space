@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, projectPage } from './api.js';
+import { CustomiseCard } from './Customise.jsx';
 
 // The start screen: open a project folder on this computer, or download one from a remote repository. Projects
 // already open are listed first; opening another one keeps them open.
@@ -110,6 +111,10 @@ export default function Launcher() {
         </section>
 
         <CloneCard defaultParent={info.cloneParent} initialClone={info.clone} onOpened={goTo} />
+      </div>
+
+      <div className="launcher-cards customise-row">
+        <CustomiseCard customisation={info.customisation} />
       </div>
     </div>
   );

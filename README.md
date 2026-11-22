@@ -180,6 +180,22 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - Claude keeps working in every open project, whichever one you are looking at.
 - If the app restarts, a tab that still shows a project opens it again by itself.
 
+### Customise Branch Space
+
+Anyone using Branch Space can change Branch Space itself and take part in making it. Press **Customise Branch
+Space…** (on the start screen, or in the project menu). After a short explanation, Branch Space makes its own copy of
+its code in `~/.branch-space/my-branch-space`, starting from the version you are running, and opens it as a normal
+project: describe what you'd like, let Claude build it on branches, then try it and merge it as usual. The copy the
+app runs from (`~/.branch-space/app`) is never changed, so the app you are using stays as it is while you work.
+
+Branch Space remembers the customisation (in `~/.branch-space/customisation.json`), so pressing the button again,
+now called **Continue customising Branch Space**, opens the same copy. Only one customisation should be in progress at
+a time: when it's done, it is suggested to the official Branch Space, and you wait for it to be accepted before
+starting another. Keep each one to a single idea; ones that mix several unrelated changes are likely to be turned down.
+(This one-at-a-time rule is guidance for now; the app doesn't enforce it. If the copy's folder is deleted, the next
+press starts a fresh one.) The copy's remote is the official repository, not the installed copy, so nothing is ever
+sent into the copy the app runs from.
+
 To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
 in the top bar (the app checks every 15 minutes). Pressing it waits until Claude has finished whatever it is doing,
 then downloads the new version, installs it with `scripts/install.sh` and restarts with the same projects open. If
@@ -301,6 +317,8 @@ container. The server listens on 127.0.0.1 only and has no authentication.
 
 ## Not done yet
 
+- Customise Branch Space: running the app from your customised version, and suggesting it to the official Branch
+  Space from the app
 - GitHub: accepting (merging) PRs from the app, and comments on single lines of code (reviewing, commenting,
   approving and asking for changes work, see above)
 - Answering Claude's questions mid-task (for now it is told to decide and note its assumptions)

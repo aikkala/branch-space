@@ -64,6 +64,8 @@ const followBranch = updateBranch ?? installed?.branch ?? null;
 // The version this server started with. Updates are compared with it, not with the copy on disk: after
 // `branch-space --update` in a terminal, the disk has the new version while the app still runs the old one.
 const runningVersion = followBranch ? await startedVersion(appDir).catch(() => null) : null;
+// The version this server runs, whether or not it can update itself ("Customise Branch Space" starts from it).
+const appVersion = runningVersion ?? (await startedVersion(appDir).catch(() => null));
 const checkUpdate = () =>
   checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null });
 // Whether the restart should download the latest version first (false: it is installed on disk already).
@@ -313,6 +315,8 @@ app.use('/api/launcher', launcherRouter({
     return { id: project.id, name: project.name };
   },
   openProjects: summaries,
+  // "Customise Branch Space" copies the code of the version running now (never changing the folder it runs from).
+  customise: { appDir, version: appVersion, fallbackBranch: updateBranch ?? 'main' },
 }));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.

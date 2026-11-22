@@ -682,3 +682,9 @@ button.link.cm-comment { font-size: 12px; }
 .rollback .wide { margin-top: 6px; }
 .rollback-commits { margin: 6px 0 12px; }
 .rollback-modes { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+
+/* "Customise Branch Space" (start screen and project menu) */
+.customise-row { margin-top: 18px; }
+.customise-card .primary { margin-top: 4px; }
+.customise-rules { margin: 12px 0 0; padding-left: 20px; font-size: 14px; color: var(--muted); }
+.customise-rules li { margin-top: 6px; }
