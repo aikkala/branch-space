@@ -1,5 +1,6 @@
 import express from 'express';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
@@ -16,6 +17,9 @@ import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
+import { Links, linkedCheckout } from './links.js';
+import { recentProjects, inspectFolder } from './projects.js';
+import { EventEmitter } from 'node:events';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -45,6 +49,7 @@ export function projectId(repoPath) {
  * - `onBusyChange()`: called when Claude finishes something here (the app may be waiting for that to restart).
  * - `appState()`: resolves with what the app adds to the state (app updates, the list of open projects).
  * - `onPrCreated({ branch, runApp, defaultBranch })`: lets the app switch to run from a PR's branch; returns a note.
+ * - `openProjectAt(path)`: the open project in that folder, or null (for linked projects, see links.js).
  * - `log`: console-like.
  */
 export async function openProject(repoArg, opts = {}) {
@@ -53,9 +58,11 @@ export async function openProject(repoArg, opts = {}) {
     onBusyChange = () => {},
     appState = async () => ({}),
     onPrCreated = async () => null,
+    openProjectAt = () => null,
     log = console,
     syncSeconds = Number(process.env.REMOTE_SYNC_SECONDS ?? 120),
     prCheckSeconds = Number(process.env.PR_CHECK_SECONDS ?? 120),
+    linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -89,14 +96,30 @@ export async function openProject(repoArg, opts = {}) {
   const reviews = new Reviews(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
   tasks.reconcile(jobs.list());
+  // Other projects this one uses (see links.js).
+  const links = new Links(dataDir, repoPath);
   const timers = [];
   const clients = new Set();
   let closed = false;
+  // 'change': the picture of this project changed (projects that link to this one redraw too, see index.js).
+  const changes = new EventEmitter();
 
   function broadcast(msg) {
     const data = JSON.stringify(msg);
     for (const client of clients) if (client.readyState === 1) client.send(data);
+    // (A redraw because a linked project changed is not a change of this project: two projects can use each other.)
+    if (msg.type === 'graph' && !msg.linked) changes.emit('change');
   }
+
+  /** What every linked project has open right now (see linkedCheckout). */
+  const linkedState = () =>
+    Promise.all(
+      links.list().map(async (p) => {
+        const open = openProjectAt(p);
+        const info = await linkedCheckout(p, { jobs: open?.jobs.list() ?? null }).catch(() => ({ path: p, name: path.basename(p), missing: true, checkout: null, working: [] }));
+        return { ...info, openId: open?.id ?? null };
+      }),
+    );
 
   /** How many things Claude is doing in this project right now. */
   const busyCount = () =>
@@ -206,6 +229,7 @@ export async function openProject(repoArg, opts = {}) {
       tasks: tasks.view(),
       prVsBase,
       merged,
+      links: await linkedState(),
       ...(await appState()),
     });
   }));
@@ -297,6 +321,17 @@ export async function openProject(repoArg, opts = {}) {
     tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt });
     broadcast({ type: 'graph' });
     res.json({ job });
+  }));
+
+  // Claude stopped its work on `branch` to ask something: the person's answer (or `decide`: let Claude choose) and
+  // Claude carries on on the same branch, in its saved conversation when it can (see Jobs.answer).
+  router.post('/branches/answer', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide });
+    tasks.answered(branch);
+    broadcast({ type: 'graph' });
+    res.json({ job, tasks: tasks.view() });
   }));
 
   // Remove a branch. What was removed is remembered (until the app restarts) so it can be undone.
@@ -594,7 +629,7 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/tasks/retry', wrap(async (req, res) => {
-    tasks.retry(String(req.body.id));
+    tasks.retry(String(req.body.id), { prompt: req.body.prompt });
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
@@ -703,6 +738,21 @@ export async function openProject(repoArg, opts = {}) {
     await repo.putBack(branch, before, after, { what: 'roll back' });
     broadcast({ type: 'graph' });
     res.json({ branch, sha: before });
+  }));
+
+  // ---- moving the "you are here" pin: open another commit in the project's own folder --------------------------
+  // Body: { sha } (from dragging the pin onto a commit) or { branch } (Undo, back onto the branch it was on).
+  router.post('/move-here', wrap(async (req, res) => {
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no pin to move");
+    const defaultBranch = await repo.defaultBranch();
+    const result = await repo.moveHere({
+      sha: req.body.sha ? String(req.body.sha) : undefined,
+      branch: req.body.branch ? String(req.body.branch) : null,
+      detach: req.body.detach === true,
+      defaultBranch,
+    });
+    broadcast({ type: 'graph' });
+    res.json(result);
   }));
 
   router.post('/merge', wrap(async (req, res) => {
@@ -984,11 +1034,74 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ summary });
   }));
 
+  // ---- linked projects ("this project uses project B") ------------------------------------------------------
+  // The projects that can be linked: the start screen's list, plus any linked one that has dropped off it.
+  router.get('/links', wrap(async (_req, res) => {
+    const recent = await recentProjects();
+    const linked = links.list();
+    const options = recent
+      .filter((r) => path.resolve(r.path) !== repoPath)
+      .map((r) => ({ path: path.resolve(r.path), name: r.name, exists: r.exists, linked: linked.includes(path.resolve(r.path)) }));
+    for (const p of linked) {
+      if (!options.some((o) => o.path === p)) options.push({ path: p, name: path.basename(p), exists: fs.existsSync(p), linked: true });
+    }
+    res.json({ links: linked, options });
+  }));
+
+  router.post('/links', wrap(async (req, res) => {
+    const wanted = Array.isArray(req.body.paths) ? req.body.paths.map(String) : null;
+    if (!wanted) throw new Error('Which projects does this one use?');
+    const already = links.list();
+    for (const p of wanted) {
+      const abs = path.resolve(p);
+      if (abs === repoPath) throw new Error("A project can't use itself");
+      // Newly linked folders must be projects; ones linked before may stay even if their folder has gone.
+      if (!already.includes(abs) && !(await inspectFolder(abs)).isRepo) throw new Error(`${abs} isn't a project folder (a git repository)`);
+    }
+    const saved = links.set(wanted);
+    lastLinked = null;
+    broadcast({ type: 'graph' });
+    res.json({ links: saved });
+  }));
+
+  // Linked projects that aren't open in the app have nobody watching them: look at them now and then. (Open ones
+  // tell this project themselves when they change, see index.js.)
+  let lastLinked = null;
+  let checkingLinks = false;
+  if (linkCheckSeconds > 0) {
+    timers.push(
+      setInterval(async () => {
+        const unwatched = links.list().filter((p) => !openProjectAt(p));
+        if (closed || checkingLinks || unwatched.length === 0) return;
+        checkingLinks = true;
+        try {
+          const now = JSON.stringify(await Promise.all(unwatched.map((p) => linkedCheckout(p).catch(() => null))));
+          if (lastLinked !== null && now !== lastLinked) broadcast({ type: 'graph', linked: true });
+          lastLinked = now;
+        } finally {
+          checkingLinks = false;
+        }
+      }, linkCheckSeconds * 1000),
+    );
+  }
+
   // ---- live updates -----------------------------------------------------------------------------------------
   let lastPush = 0;
+  const lastJobStatus = new Map();
   jobs.on('job', (job) => {
+    if (lastJobStatus.get(job.branch) !== job.status) {
+      lastJobStatus.set(job.branch, job.status);
+      changes.emit('change');
+    }
     if (job.status !== 'running') {
-      tasks.jobEnded(job);
+      const task = tasks.jobEnded(job);
+      // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
+      // Work started with "New branch" keeps its branch, so its side panel can say why.
+      if (job.status === 'skipped' && task) {
+        removeLocal(job.branch)
+          .then(() => broadcast({ type: 'graph' }))
+          .catch((err) => console.error(`branch-space: could not remove the skipped branch ${job.branch}: ${err.message}`));
+      }
       // Gather finished work first, so autopilot's next tasks start with it.
       gatherPending().finally(() => {
         autopilotTick();
@@ -1086,6 +1199,11 @@ export async function openProject(repoArg, opts = {}) {
     tasks,
     router,
     broadcast,
+    links,
+    /** Call `fn` whenever the picture of this project changes (branches move, Claude starts or finishes). */
+    onChange(fn) {
+      changes.on('change', fn);
+    },
     syncRemote,
     busyCount,
     /** A browser tab showing this project connected. */
@@ -1100,6 +1218,7 @@ export async function openProject(repoArg, opts = {}) {
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
     close() {
       closed = true;
+      changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
       broadcast({ type: 'closed' });
       for (const ws of clients) ws.close();

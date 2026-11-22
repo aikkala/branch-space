@@ -16,6 +16,8 @@ import { PICK_UP } from './continue.js';
  * - When Claude reports its usage limit, autopilot pauses until the limit resets (autopilot.pausedUntil): the task
  *   it was working on goes back to the queue and later carries on, on the same branch, from where it stopped
  *   (resumeFrom; Claude resumes its own conversation when it can, see Jobs.continueOn).
+ * - When Claude stops a task to ask something, autopilot goes on with the other tasks (not with ones that build on
+ *   it) and stays on while the question waits for an answer.
  * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
  *   from the branch the person picked. Tasks that would start from that branch, or from a branch whose work is all
  *   in it already (e.g. merged into main since), start from the gathering branch instead, and each finished task
@@ -25,7 +27,11 @@ import { PICK_UP } from './continue.js';
  * A task: { id, title, prompt, base, issue, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
  *   gatherInto, gathered, gatherTried }
  * (`issue`: { number, url } when it was made from a GitHub issue, else null)
- * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed'.
+ * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
+ * (Claude looked and didn't build it: too vague, can't be done, or already there; `note` says why; its empty
+ * branch is removed, see server/project.js), 'question' (Claude stopped part-way to ask the person something:
+ * `question` says what; the work so far stays on its branch, and Claude carries on there once it is answered, see
+ * answered(). Meanwhile it takes no place among the tasks Claude works on, so autopilot goes on with others).
  * continuing: true while Claude picks up the unfinished work on its branch ("Continue this task"; status is
  * 'building', the page lists it with the unfinished tasks); attempt: which attempt at the task this is (2, 3…)
  * once it has been continued; continuedFrom: (older records) the other branch of the attempt it continues.
@@ -39,6 +45,10 @@ const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch
 export const MAX_PARALLEL = 3;
 const ALL_DONE = 'All tasks are done.';
 const PAUSED = 'Paused:';
+const ASKING = 'Waiting for you:';
+
+/** Still in progress: waiting, being built, or waiting for the person's answer to Claude's question. */
+const inProgress = (t) => t.status === 'waiting' || t.status === 'building' || t.status === 'question';
 export const GATHER_PREFIX = 'autopilot';
 
 /** A name for a new gathering branch: autopilot/<date>, with -2, -3… if that is taken. */
@@ -237,7 +247,8 @@ export function startable(tasks, slots) {
   for (const t of tasks) {
     if (t.status !== 'waiting') continue;
     const dep = t.dependsOn && byId.get(t.dependsOn);
-    if (dep && dep.status !== 'done') continue;
+    // A skipped earlier task left nothing to build on: start from the task's own branch (see baseFor).
+    if (dep && dep.status !== 'done' && dep.status !== 'skipped') continue;
     // Its earlier task is being fitted in with the gathered work: start once that is sorted out.
     if (dep && dep.gathered === 'catching-up') continue;
     out.push(t);
@@ -270,7 +281,7 @@ export class Tasks extends EventEmitter {
       Object.assign(this.autopilot, saved.autopilot ?? {});
       this.nextId = saved.nextId ?? this.tasks.length + 1;
       if (this.plan.status === 'thinking') Object.assign(this.plan, { status: 'failed', error: 'Interrupted when the app restarted', activity: null, plannedIds: [] });
-      if (!this.tasks.some((t) => t.status === 'waiting' || t.status === 'building')) this.clearPlanNote();
+      if (!this.tasks.some(inProgress)) this.clearPlanNote();
     } catch {
       /* first run */
     }
@@ -287,7 +298,7 @@ export class Tasks extends EventEmitter {
 
   changed() {
     // Once every task on the list is done (none waiting or being built), Claude's plan of the order says nothing any more.
-    if ((this.plan.status === 'done' || this.plan.status === 'failed') && !this.tasks.some((t) => t.status === 'waiting' || t.status === 'building')) {
+    if ((this.plan.status === 'done' || this.plan.status === 'failed') && !this.tasks.some(inProgress)) {
       this.clearPlanNote();
     }
     this.save();
@@ -357,11 +368,16 @@ export class Tasks extends EventEmitter {
     this.changed();
   }
 
-  /** Put a failed task back in the queue (it gets a fresh branch when it starts again). */
-  retry(id) {
+  /**
+   * Put a failed or skipped task back in the queue (it gets a fresh branch when it starts again). `prompt`: a new
+   * description, e.g. made clearer after Claude skipped it as too vague.
+   */
+  retry(id, { prompt } = {}) {
     const task = this.get(id);
-    if (task.status !== 'failed') throw new Error('Only a task that didn\'t finish can be tried again');
-    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
+    if (task.status !== 'failed' && task.status !== 'skipped') throw new Error('Only a task that didn\'t finish or was skipped can be tried again');
+    prompt = String(prompt ?? '').trim();
+    if (prompt && prompt !== task.prompt) Object.assign(task, { prompt, title: titleFor(prompt) });
+    Object.assign(task, { status: 'waiting', skipReason: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
     this.changed();
     return task;
   }
@@ -408,7 +424,7 @@ export class Tasks extends EventEmitter {
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
     if (on !== undefined) a.pausedUntil = null; // switched on or off by hand: no longer waiting for the limit
     if (on) a.note = null;
-    else if (on === false && a.note?.startsWith(PAUSED)) a.note = null;
+    else if (on === false && (a.note?.startsWith(PAUSED) || a.note?.startsWith(ASKING))) a.note = null;
     this.changed();
   }
 
@@ -438,7 +454,7 @@ export class Tasks extends EventEmitter {
 
   /** Tasks still on their way into `branch` (being built, or being fitted in). */
   inFlightFor(branch) {
-    return this.tasks.filter((t) => t.gatherInto === branch && (t.status === 'building' || (t.status === 'done' && (!t.gathered || t.gathered === 'catching-up'))));
+    return this.tasks.filter((t) => t.gatherInto === branch && (t.status === 'building' || t.status === 'question' || (t.status === 'done' && (!t.gathered || t.gathered === 'catching-up'))));
   }
 
   /**
@@ -649,10 +665,35 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  /** Claude stopped working on `job.branch`: mark its task done or failed. Returns the task, if there is one. */
+  /**
+   * The person answered the question Claude asked on `branch`, and Claude carries on there: its task (if there is
+   * one) is being built again. Returns the task, if there is one.
+   */
+  answered(branch) {
+    const task = this.tasks.find((t) => t.status === 'question' && t.branch === branch);
+    if (!task) return null;
+    Object.assign(task, { status: 'building', question: null, note: null, endedAt: null });
+    this.changed();
+    return task;
+  }
+
+  /**
+   * Claude stopped working on `job.branch`: mark its task done, failed, skipped, or waiting for an answer to Claude's
+   * question. Returns the task, if there is one.
+   */
   jobEnded(job) {
     const task = this.tasks.find((t) => t.status === 'building' && t.branch === job.branch);
     if (!task) return null;
+    if (job.status === 'question') {
+      Object.assign(task, { continuing: false, status: 'question', question: job.question ?? null, note: null, endedAt: Date.now(), gathered: null });
+      this.changed();
+      return task;
+    }
+    if (job.status === 'skipped') {
+      Object.assign(task, { continuing: false, status: 'skipped', endedAt: Date.now(), skipReason: job.skipReason ?? null, note: job.skipReason ?? null, gathered: null });
+      this.changed();
+      return task;
+    }
     const ok = job.status === 'done';
     const limited = !ok && job.status !== 'interrupted' && looksRateLimited(job.summary);
     if (limited && this.autopilot.on) {
@@ -760,14 +801,28 @@ export class Tasks extends EventEmitter {
             this.tickAgain = true;
           }
         }
-        if (!next.length && building === 0) {
+        const asking = this.tasks.filter((t) => t.status === 'question');
+        if (!next.length && building === 0 && asking.length) {
+          // Nothing else to do until the person answers: stay on, so the rest carries on afterwards.
+          const note = `${ASKING} Claude has ${asking.length === 1 ? 'a question about a task' : `questions about ${asking.length} tasks`}. Autopilot carries on once you answer.`;
+          if (this.autopilot.note !== note) {
+            this.autopilot.note = note;
+            this.changed();
+          }
+        } else if (this.autopilot.note?.startsWith(ASKING) && (next.length || building)) {
+          this.autopilot.note = null;
+          this.changed();
+        }
+        if (!next.length && building === 0 && !asking.length) {
           const waiting = this.tasks.filter((t) => t.status === 'waiting');
+          const skipped = this.tasks.filter((t) => t.status === 'skipped').length;
+          const skippedNote = skipped ? ` Claude skipped ${skipped === 1 ? 'one task' : `${skipped} tasks`}; the list says why.` : '';
           this.autopilot.on = false;
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
             : this.autopilot.gather && this.autopilot.gatherBranch
-              ? `${ALL_DONE} The finished work is together on ${this.autopilot.gatherBranch}.`
-              : ALL_DONE;
+              ? `${ALL_DONE} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
+              : `${ALL_DONE}${skippedNote}`;
           this.changed();
         }
       } while (this.tickAgain);

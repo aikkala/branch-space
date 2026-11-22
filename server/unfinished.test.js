@@ -4,13 +4,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { unfinishedWork } from '../web/src/unfinished.js';
+import { unfinishedWork, canContinue } from '../web/src/unfinished.js';
 import { Jobs } from './jobs.js';
 
 test('failed and interrupted jobs count as unfinished work', () => {
   assert.equal(unfinishedWork({ status: 'failed' }).reason, 'failed');
   assert.equal(unfinishedWork({ status: 'interrupted' }).reason, 'interrupted');
   assert.match(unfinishedWork({ status: 'failed' }).text, /Unfinished/);
+});
+
+test('a job waiting for an answer to Claude\'s question is unfinished, but is answered rather than continued', () => {
+  assert.equal(unfinishedWork({ status: 'question' }).reason, 'question');
+  assert.equal(canContinue({ status: 'question', kind: 'task' }), false);
+  assert.equal(canContinue({ status: 'failed', kind: 'task' }), true);
 });
 
 test('finished, running or missing jobs are not unfinished', () => {

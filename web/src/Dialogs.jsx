@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { AnswerQuestion } from './Question.jsx';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -630,9 +631,10 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
 
 /**
  * Clicked a task on the list: build it now, or remove it. For a task that didn't finish: try again, or remove it.
+ * For a task Claude stopped to ask about: answer the question (`onAnswer(answer, { decide })`), or remove it.
  * `dependsOn`: the task it was planned to build on, if any.
  */
-export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRemove, onRetry, onShowBranch }) {
+export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRemove, onRetry, onShowBranch, onAnswer }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -646,33 +648,69 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
     }
   };
   const failed = task.status === 'failed';
+  const skipped = task.status === 'skipped';
+  // A skipped task can be made clearer before it goes back on the list.
+  const [prompt, setPrompt] = useState(task.prompt);
   const depReady = dependsOn?.status === 'done' && dependsOn.branch;
+
+  if (task.status === 'question') {
+    return (
+      <Modal onCancel={onCancel}>
+        <h2>Claude has a question</h2>
+        <p className="muted small">About the task “{task.title}”{hasBranch && <>, on <b>{task.branch}</b></>}:</p>
+        <AnswerQuestion question={task.question} onAnswer={onAnswer} autoFocus />
+        <details className="earlier-questions">
+          <summary>What the task asks for</summary>
+          <blockquote className="task-prompt">{task.prompt}</blockquote>
+        </details>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy} title="Take it off the list (its branch, with the work so far, stays)">
+            {busy === 'remove' ? 'Removing…' : 'Remove task'}
+          </button>
+          <span className="spacer" />
+          {hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
+          <button onClick={onCancel}>Close</button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal onCancel={onCancel}>
-      <h2>{failed ? 'This task didn\'t finish' : 'Build this task?'}</h2>
-      <p className="muted">
+      <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : 'Build this task?'}</h2>
+      {skipped && (
+        <>
+          <p className="skip-note">{task.note || 'Claude looked at the project and decided not to build it.'}</p>
+          <p className="muted small">
+            Nothing was changed. If you still want it, you can make the description clearer below and put it back in
+            the list, or remove it.
+          </p>
+          <textarea className="task-prompt-edit" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="What the task should do" />
+        </>
+      )}
+      {!skipped && <p className="muted">
         {failed
           ? <>{task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}Putting it back in the list starts it over, fresh, on a new branch.</>
           : depReady
             ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
             : <>Claude makes a new branch from <b>{task.base}</b> and builds it there.</>}
-      </p>
-      {!failed && dependsOn && !depReady && (
+      </p>}
+      {!failed && !skipped && dependsOn && !depReady && (
         <p className="warning small">
           It was planned to build on “{dependsOn.title}”, which isn't finished yet. Building it now starts from <b>{task.base}</b> instead.
         </p>
       )}
-      <blockquote className="task-prompt">{task.prompt}</blockquote>
-      {!failed && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
+      {!skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
+      {!failed && !skipped && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}>{busy === 'remove' ? 'Removing…' : 'Remove task'}</button>
         <span className="spacer" />
         <button onClick={onCancel}>Cancel</button>
         {failed && hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
-        {failed ? (
-          <button className="primary" onClick={run('retry', onRetry)} disabled={!!busy}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
+        {failed || skipped ? (
+          <button className="primary" onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
         ) : (
           <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : 'Build it now'}</button>
         )}

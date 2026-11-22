@@ -4,8 +4,34 @@ import path from 'node:path';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber } from './continue.js';
+import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
+
+export const SKIP_MARK = 'SKIPPED:';
+
+// A plain task may be turned down instead of built (see skipReason()).
+const SKIP_RULES = [
+  '',
+  'You may skip the task instead of building it, but only when one of these is clearly true:',
+  '- the description is too vague to know what is wanted, and no sensible reading of it is a good guess;',
+  '- it cannot be done as described (e.g. it relies on something this project does not have or cannot do), or cannot be done at all;',
+  '- the project already has this, or something so similar that building it again would add nothing.',
+  'Look at the project first; when in doubt, build it. To skip: change and commit nothing, and make the last line of your',
+  `final message \`${SKIP_MARK} <one or two plain-language sentences saying why, and what would make it doable>\`.`,
+];
+
+// Any plain task may stop to ask the person something (see questionFrom()), and is carried on with the answer.
+const QUESTION_RULES = [
+  '',
+  'You may stop and ask the person a question instead of guessing, but only when the answer really matters: the',
+  'request can be read in clearly different ways that lead to different results, or a choice is needed that only',
+  'they can make (e.g. what something should say or look like, or whether to remove something), and no sensible',
+  'default exists. Small choices you can make yourself. Before asking, do the parts that don\'t depend on the answer',
+  'and commit them. To ask: commit what you have, and make the last line of your final message',
+  `\`${QUESTION_MARK} <your question, in plain language without code or jargon; offer the options you see>\`.`,
+  'You will get the answer in this same conversation and carry on from where you stopped.',
+];
 
 // Clash marks committed by an earlier attempt that stopped half way don't show up as a git conflict, so say so.
 const LEFTOVER_MARKERS =
@@ -16,7 +42,7 @@ function systemPrompt(job) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this uses a no-code tool and will not read the code, so:',
-    '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.',
+    '- Implement the request completely; make sensible decisions and note them (stop to ask only as described below).',
     '- If the project has tests, run them, and add tests for what you build when that is practical.',
     '- Commit all of your work to this branch with clear commit messages (git add + git commit).',
     '- Never push, never switch branches, never modify other branches.',
@@ -43,7 +69,11 @@ function systemPrompt(job) {
   } else if (job.attempts?.length) {
     lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
     lines.push('', `This is attempt ${job.attempts.length + 1} at this task: the earlier attempts' work is already on this branch.`, LEFTOVER_MARKERS);
+  } else if (skippable(job)) {
+    lines.push(...SKIP_RULES);
   }
+  if (job.kind === 'task') lines.push(...QUESTION_RULES);
+  else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
 }
 
@@ -86,10 +116,18 @@ export class Jobs extends EventEmitter {
     return this.jobs.get(branch)?.status === 'running';
   }
 
-  /** Claude's last job on `branch` failed or was interrupted, so the work there may be unfinished. */
+  /**
+   * Claude's last job on `branch` failed or was interrupted, or Claude stopped to ask something, so the work there
+   * may be unfinished.
+   */
   isUnfinished(branch) {
     const status = this.jobs.get(branch)?.status;
-    return status === 'failed' || status === 'interrupted';
+    return status === 'failed' || status === 'interrupted' || status === 'question';
+  }
+
+  /** Claude stopped its work on `branch` to ask the person something and waits for the answer. */
+  isAsking(branch) {
+    return this.jobs.get(branch)?.status === 'question';
   }
 
   /**
@@ -233,7 +271,58 @@ export class Jobs extends EventEmitter {
     });
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, resumeSession, resumeText }) {
+  /**
+   * The person answered the question Claude stopped to ask on `branch` (`answer`; empty or `decide` lets Claude make
+   * the choice itself). Claude carries on on the same branch: it resumes its saved conversation with the answer, or,
+   * if that can't be picked up, gets the task again with every question and answer so far (see answerPrompt). The
+   * questions and answers are kept on the job (`questions`), and the log goes on in the same file.
+   */
+  async answer({ branch, answer, decide = false } = {}) {
+    const repo = this.repo;
+    const previous = this.jobs.get(branch);
+    if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
+    if (previous?.status !== 'question') throw new Error(`Claude isn't waiting for an answer on '${branch}'`);
+    answer = String(answer ?? '').trim();
+    if (!answer && !decide) throw new Error('Write an answer for Claude, or let Claude decide');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
+    const busy = this.folderBusy(branch);
+    if (busy) throw new Error(busy);
+    const worktree = this.worktreeFor(branch);
+    await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
+    const open = (await repo.worktrees()).find((w) => w.branch === branch);
+    if (open && path.resolve(open.path) !== path.resolve(worktree)) {
+      throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
+    }
+    if (!open) await repo.run(['worktree', 'add', '--force', worktree, branch]);
+    const startSha = await repo.resolve(`refs/heads/${branch}`);
+
+    let sessionId = previous.sessionId ?? null;
+    if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
+    const reply = answer || LET_CLAUDE_DECIDE;
+    const questions = [
+      ...(previous.questions ?? []),
+      { question: previous.question, answer: reply, decided: !answer, askedAt: previous.endedAt ?? null, answeredAt: Date.now() },
+    ];
+    const job = {
+      branch,
+      base: previous.base,
+      baseSha: previous.baseSha, // "changes since" still counts from where the task first started
+      startSha,
+      kind: 'task',
+      originalPrompt: originalTask(previous),
+      continuedFrom: previous.continuedFrom,
+      worktree,
+      attempts: previous.attempts,
+      questions,
+      log: previous.log,
+      resumeSession: sessionId,
+    };
+    job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
+    job.resumeText = sessionId ? answerMessage(job, reply) : null;
+    return this.launch(job);
+  }
+
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -249,6 +338,9 @@ export class Jobs extends EventEmitter {
       // Earlier, unfinished attempts at this task on this branch: [{ n, status, prompt, summary, log, … }].
       attempts: attempts?.length ? attempts : undefined,
       attempt: attempts?.length ? attempts.length + 1 : undefined,
+      // Questions Claude stopped to ask on this task, with the person's answers: [{ question, answer, decided, … }].
+      questions: questions?.length ? questions : undefined,
+      question: undefined, // while waiting for an answer (status 'question'): what Claude asks
       // While continuing: the saved Claude conversation to pick up first, and the message that carries it on.
       resumeSession: resumeSession ?? undefined,
       resumeText: resumeText ?? undefined,
@@ -260,7 +352,8 @@ export class Jobs extends EventEmitter {
       summary: null,
       costUsd: null,
       worktree,
-      log: path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
+      // Carrying on after an answer: the same log goes on (it is opened for appending).
+      log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
     this.jobs.set(branch, job);
     this.save();
@@ -366,19 +459,59 @@ export class Jobs extends EventEmitter {
 
     const headSha = await this.repo.resolve(job.branch);
     const ok = code === 0 && !job.claudeError && unresolved.length === 0;
+    const nothingCommitted = headSha === (job.startSha ?? job.baseSha);
+    // Work that was committed anyway counts as done: nothing is thrown away.
+    // Claude stopped to ask something: the work so far stays on the branch, and it carries on once answered.
+    const question = ok && job.kind === 'task' ? questionFrom(job.summary) : null;
+    if (question) {
+      this.update(job, { status: 'question', endedAt: Date.now(), activity: 'Waiting for your answer', question });
+      this.save();
+      return;
+    }
+    const skipped = ok && nothingCommitted && skippable(job) ? skipReason(job.summary) : null;
+    if (skipped) {
+      this.update(job, { status: 'skipped', endedAt: Date.now(), activity: 'Skipped', skipReason: skipped });
+      this.save();
+      return;
+    }
     const leftNote = unresolved.length
       ? `Claude stopped before sorting out every conflict. Still unresolved: ${unresolved.join(', ')}.`
       : null;
     this.update(job, {
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
-      activity: ok ? (headSha === (job.startSha ?? job.baseSha) ? 'Finished without committing anything' : 'Finished') : 'Failed',
+      activity: ok ? (nothingCommitted ? 'Finished without committing anything' : 'Finished') : 'Failed',
       summary: leftNote
         ? [leftNote, job.summary].filter(Boolean).join('\n\n')
         : job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`),
     });
     this.save();
   }
+}
+
+/**
+ * Claude may turn down a fresh, plain task (not a conflict fix, not a continued attempt, and not one it carries on
+ * after asking a question: that branch may already have work on it).
+ */
+export function skippable(job) {
+  return job.kind === 'task' && !job.attempts?.length && !job.questions?.length;
+}
+
+/**
+ * Why Claude skipped the task, from its final message: the text after a `SKIPPED:` line (Claude's own markdown,
+ * like **SKIPPED:** or a leading "- ", is allowed), or null when it didn't skip it.
+ */
+export function skipReason(summary) {
+  if (!summary) return null;
+  const lines = String(summary).split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(/^[\s>*_`#-]*SKIPPED[*_`]*\s*:[*_`]*\s*(.*)$/);
+    if (!m) continue;
+    // The reason may go on over the next lines.
+    const reason = [m[1], ...lines.slice(i + 1)].join(' ').replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
+    return reason || 'Claude didn\'t say why.';
+  }
+  return null;
 }
 
 /** The Claude session id in a job's log (the first event that names one), or null. */

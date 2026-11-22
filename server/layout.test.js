@@ -131,7 +131,7 @@ test('names of remote markers on neighbouring commits are moved apart', () => {
   assert.notEqual(rows[1], rows[2]);
 });
 
-import { youAreHereText } from '../web/src/youAreHere.js';
+import { youAreHereText, nearestCommit } from '../web/src/youAreHere.js';
 
 test('the "you are here" pin says where the project folder is, in plain words', () => {
   let t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 0, behind: null, at: null });
@@ -148,4 +148,15 @@ test('the "you are here" pin says where the project folder is, in plain words', 
   t = youAreHereText({ sha: 'a', branch: null, unsaved: 0, behind: null, at: 'feature' });
   assert.deepEqual(t.notes.map((n) => n.text), ['same point as feature']);
   assert.doesNotMatch(t.title + t.label, /HEAD|detached|checkout|upstream/i);
+});
+
+test('the dragged "you are here" pin drops onto the nearest commit dot, or nowhere when none is close', () => {
+  const nodes = new Map([
+    ['a', { x: 0, y: 0, commit: { sha: 'a' } }],
+    ['b', { x: 40, y: 0, commit: { sha: 'b' } }],
+  ]);
+  assert.equal(nearestCommit(nodes, { x: 28, y: 5 }).commit.sha, 'b');
+  assert.equal(nearestCommit(nodes, { x: 5, y: -3 }).commit.sha, 'a');
+  assert.equal(nearestCommit(nodes, { x: 20, y: 60 }), null);
+  assert.equal(nearestCommit(nodes, { x: 10, y: 60 }, 80).commit.sha, 'a');
 });

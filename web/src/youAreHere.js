@@ -39,3 +39,20 @@ export function youAreHereText(checkout, { sharedLabel = 'the shared copy', fold
 
   return { label, notes, title: title.join('\n') };
 }
+
+/**
+ * The commit dot closest to `point` (graph coordinates) within `radius`, for dropping the pin onto; null when none is
+ * that close. `nodes`: the layout's Map of sha -> { x, y, commit }.
+ */
+export function nearestCommit(nodes, point, radius = 22) {
+  let best = null;
+  let bestD = radius;
+  for (const n of nodes.values()) {
+    const d = Math.hypot(n.x - point.x, n.y - point.y);
+    if (d <= bestD) {
+      best = n;
+      bestD = d;
+    }
+  }
+  return best;
+}

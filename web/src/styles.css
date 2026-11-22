@@ -32,15 +32,25 @@
   --c-send-main: #67e8f9;
   --c-clear-merged: #a3a8b8;
   --c-pr-open: #c4b5fd;
+  --c-pr-proposed: #c4b5fd; /* dashed line from a branch with an open PR to where it would go in */
+  --c-pr-badge-bg: #1c1833;
   --c-pr-merged: #4ade80;
   --c-pr-closed: #f87171;
   --c-pr-writing-bg: rgba(196, 181, 253, 0.08);
   --c-link: #8fb4ff;
+  --c-usage-ok: #4ade80; /* Claude usage limits: plenty left */
+  --c-usage-warning: #fbbf24; /* …getting close */
+  --c-usage-blocked: #f87171; /* …used up until it starts over */
+  --c-usage-track: rgba(140, 160, 255, 0.16);
   --c-anon: #2e3550;
   --c-remote: #67e8f9;
   --c-here: #f0abfc;
   --c-here-text: #f5d0fe;
   --c-here-warn: #fbbf24;
+  --c-link-line: #7dd3fc; /* faint line from a linked project ("this project uses B") */
+  --c-link-line-peak: 0.38; /* how visible it is where it touches the graph (it fades to nothing at both ends) */
+  --c-link-text: rgba(186, 230, 253, 0.72);
+  --c-link-warn: #fbbf24; /* Claude is changing B somewhere this project doesn't see */
   --c-idea-feature: #8fb4ff;
   --c-idea-fix: #f87171;
   --c-idea-test: #4ade80;
@@ -61,6 +71,9 @@
   --c-plan-bg: rgba(196, 181, 253, 0.08);
   --c-task-bg: rgba(255, 255, 255, 0.04);
   --c-task-waiting: #8fb4ff;
+  --c-task-skipped: #fbbf24;
+  --c-question: #f0abfc;
+  --c-question-bg: rgba(240, 171, 252, 0.08);
   --c-gh-ready: #4ade80;
   --c-gh-review: #8fb4ff;
   --c-gh-changes: #fbbf24;
@@ -104,6 +117,7 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .legend i.remote-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--c-remote); }
+.legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
 
 /* ---- stage ------------------------------------------------------------ */
 .stage { position: absolute; inset: 0; }
@@ -148,7 +162,6 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 /* "You are here": the point the project's own folder has open. */
-.here-pin { cursor: pointer; }
 .here-pin .ring { fill: none; stroke: var(--c-here); stroke-width: 1.6; opacity: 0.8; }
 .here-pin .pin { fill: var(--c-here); stroke: var(--bg); stroke-width: 1.2; }
 .here-pin .pin-dot { fill: var(--bg); }
@@ -157,6 +170,32 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .here-pin .note { fill: var(--muted); font-size: 10.5px; }
 .here-pin .note.warn { fill: var(--c-here-warn); }
 .here-pin:hover .ring { stroke-width: 2.6; opacity: 1; }
+/* Dragging the pin onto another commit (to open it in the project folder). */
+.here-pin { cursor: grab; touch-action: none; }
+
+/* linked projects: faint reference lines drifting in from the edge of the view */
+.link-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
+.link-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
+.link-line .fade-out { stop-color: var(--c-link-line); stop-opacity: 0; }
+.link-line .fade-in { stop-color: var(--c-link-line); stop-opacity: var(--c-link-line-peak); }
+.link-line.warn .fade-out, .link-line.warn .fade-in { stop-color: var(--c-link-warn); }
+.link-line .touch { fill: var(--c-link-line); opacity: calc(var(--c-link-line-peak) + 0.2); }
+.link-line.warn .touch { fill: var(--c-link-warn); }
+.link-line text { font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.link-line .name { fill: var(--c-link-text); }
+.link-line .warning { fill: var(--c-link-warn); opacity: 0.85; }
+.link-line.missing .name { fill: var(--muted); font-style: italic; }
+.link-line.words.can-open { cursor: pointer; }
+.link-line.words:hover .name { fill: var(--c-link-line); }
+.link-line:hover .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
+.modal .link-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
+.modal .link-list label.check { margin-top: 10px; }
+.modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
+.here-pin.dragging { cursor: grabbing; pointer-events: none; }
+.here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }
+.here-pin.loose .ring { stroke-dasharray: 3 3; }
+.here-pin.loose .name { fill: var(--muted); font-weight: 500; }
+.here-origin { fill: none; stroke: var(--c-here); stroke-width: 1.2; stroke-dasharray: 2 3; opacity: 0.5; }
 
 @keyframes flow { to { stroke-dashoffset: -28; } }
 @keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.95; } }
@@ -169,6 +208,15 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 .drag-ghost { fill: none; stroke: var(--c-source); stroke-width: 3; stroke-dasharray: 8 6; animation: flow 0.6s linear infinite; pointer-events: none; }
 .drag-ghost.clean { stroke: var(--c-clean); }
 .drag-ghost.conflict { stroke: var(--c-conflict); }
+
+/* Open PRs: a proposed merge, drawn as a slowly flowing dashed line with a "PR #N" badge. */
+.pr-link { cursor: pointer; }
+.pr-link .hit { fill: none; stroke: transparent; stroke-width: 14; }
+.pr-link .dash { fill: none; stroke: var(--c-pr-proposed); stroke-width: 2.5; stroke-dasharray: 10 7; stroke-linecap: round; opacity: 0.85; animation: pr-flow 1.6s linear infinite; pointer-events: none; }
+@keyframes pr-flow { to { stroke-dashoffset: -34; } }
+.pr-link:hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
+.pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
+.pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
 
 .head .handle { fill: var(--c); stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; cursor: grab; filter: url(#glow); }
 .head .handle:hover { stroke-width: 3.5; }
@@ -211,6 +259,17 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .job-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); text-transform: none; letter-spacing: 0; }
 .job-status.done { color: var(--c-clean); }
 .job-status.failed, .job-status.interrupted { color: var(--c-conflict); }
+.job-status.skipped { color: var(--c-task-skipped); }
+.skip-note { color: var(--c-task-skipped); }
+.job-status.question { color: var(--c-question); }
+.question-box { margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--c-question); background: var(--c-question-bg); border-radius: 6px; }
+.question-text { color: var(--c-question); white-space: pre-wrap; margin: 0 0 6px; }
+.question-answer { width: 100%; min-height: 80px; box-sizing: border-box; margin-top: 6px; }
+.question-box .actions { margin-top: 8px; }
+.question-note { color: var(--c-question); }
+.earlier-questions { margin: 8px 0; font-size: 13px; }
+.earlier-questions summary { cursor: pointer; color: var(--muted); }
+.earlier-question { margin: 6px 0 0 12px; }
 .commits { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 .commits li { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
 .commits code { color: var(--c-default); font-size: 12px; }
@@ -437,6 +496,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks-dock.beside-chat, .tasks.beside-chat { left: 412px; }
 .tasks-pill, .tasks-new { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px; }
 .tasks-pill.autopilot { border-color: var(--c-autopilot); }
+.tasks-pill.asking { border-color: var(--c-question); }
 .tasks-pill .spinner { margin-top: 0; }
 .autopilot-tag { margin-left: 6px; font-size: 11px; color: var(--c-autopilot); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .tasks {
@@ -474,6 +534,11 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task.building { border-left-color: var(--c-running); }
 .task.done { border-left-color: var(--c-clean); opacity: 0.75; }
 .task.failed { border-left-color: var(--c-conflict); }
+.task.skipped { border-left-color: var(--c-task-skipped); }
+.task.skipped .task-note { color: var(--c-task-skipped); }
+.task.question { border-left-color: var(--c-question); }
+.task.question .task-note { color: var(--c-question); white-space: pre-wrap; }
+h3.question-head { color: var(--c-question); }
 .task-main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
 .task-main:hover { background: var(--c-button-hover); }
 .task-title { font-size: 13.5px; font-weight: 600; display: flex; gap: 8px; word-break: break-word; }
@@ -483,6 +548,8 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task-status .spinner { margin-top: 0; width: 8px; height: 8px; }
 .task-status.done { color: var(--c-clean); }
 .task-status.failed { color: var(--c-conflict); }
+.task-status.skipped { color: var(--c-task-skipped); }
+.task-status.question { color: var(--c-question); }
 .task-gathered { color: var(--c-clean); }
 .task-meta .spinner { margin: 0 5px 0 0; width: 8px; height: 8px; display: inline-block; }
 .autopilot-line label { cursor: pointer; }
@@ -493,6 +560,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task-move button { padding: 0 6px; font-size: 12px; line-height: 1.5; background: none; border-color: transparent; color: var(--muted); }
 .task-move button:hover:not(:disabled) { color: var(--text); border-color: var(--border); }
 .task-prompt { margin-top: 14px; max-height: 240px; overflow-y: auto; }
+.task-prompt-edit { margin-top: 14px; width: 100%; min-height: 120px; box-sizing: border-box; }
 .actions .spacer { flex: 1; }
 @media (max-width: 700px) {
   .tasks, .tasks.beside-chat { left: 16px; right: 16px; width: auto; }
@@ -779,3 +847,29 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .attempt > summary { cursor: pointer; }
 .attempt .summary { margin-top: 6px; }
 .attempt code { word-break: break-all; }
+
+/* Claude usage limits (top bar) */
+.usage-limits { position: relative; display: inline-block; margin-left: auto; }
+.usage-button { margin-left: 0; display: inline-flex; align-items: center; gap: 8px; }
+.usage-button.warning { border-color: var(--c-usage-warning); color: var(--c-usage-warning); }
+.usage-button.blocked { border-color: var(--c-usage-blocked); color: var(--c-usage-blocked); }
+.usage-bars { display: inline-flex; flex-direction: column; gap: 2px; }
+.usage-mini { display: block; width: 28px; height: 3px; border-radius: 2px; background: var(--c-usage-track); overflow: hidden; }
+.usage-mini > span, .usage-bar > span { display: block; height: 100%; background: var(--c-usage-ok); border-radius: inherit; }
+.usage-mini.warning > span, .usage-row.warning .usage-bar > span { background: var(--c-usage-warning); }
+.usage-mini.blocked > span, .usage-row.blocked .usage-bar > span { background: var(--c-usage-blocked); }
+.usage-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 320px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); font-size: 13px;
+}
+.usage-menu .menu-heading { margin: 2px 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.usage-row { margin-bottom: 10px; }
+.usage-row-head { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
+.usage-row.warning .usage-percent { color: var(--c-usage-warning); }
+.usage-row.blocked .usage-percent { color: var(--c-usage-blocked); }
+.usage-bar { height: 6px; border-radius: 3px; background: var(--c-usage-track); overflow: hidden; }
+.usage-note { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.usage-explain { margin: 6px 0; font-size: 12.5px; }
+.usage-explain.blocked { color: var(--c-usage-blocked); }
+.usage-footnote { margin: 8px 0 0; color: var(--muted); font-size: 11.5px; }

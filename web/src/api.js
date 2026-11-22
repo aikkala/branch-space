@@ -108,6 +108,7 @@ export function useLiveState() {
         if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'review') setState((s) => (s ? { ...s, reviews: { ...s.reviews, [msg.entry.number]: msg.entry } } : s));
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));
+        if (msg.type === 'limits') setState((s) => (s ? { ...s, limits: msg.limits } : s));
         if (msg.type === 'closed') {
           stopped = true;
           setClosed(true);

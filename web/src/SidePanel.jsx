@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { unfinishedWork, canContinue } from './unfinished.js';
+import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -18,7 +19,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onNewTask, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -129,11 +130,19 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
 
       {job && (
         <section>
-          <h3>Claude's task{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''} <span className={`job-status ${job.status}`}>{unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+          <h3>Claude's task{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
           {unfinishedWork(job) && (
             <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
           )}
-          <blockquote>{job.prompt}</blockquote>
+          {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
+          <blockquote>{job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt}</blockquote>
+          {job.status === 'question' && (
+            <AnswerQuestion key={`${branch}-${job.id}`} question={job.question} onAnswer={(answer, { decide }) => onAnswer(branch, answer, { decide })} />
+          )}
+          <EarlierQuestions questions={job.questions} />
+          {job.status === 'skipped' && (
+            <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
+          )}
           {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
             <p className="muted small">
               {job.resumed ? 'Claude picked up its earlier conversation, so it remembers what it was doing.' : 'Claude is picking up its earlier conversation…'}

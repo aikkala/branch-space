@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
@@ -11,9 +11,12 @@ import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
-import { youAreHereText } from './youAreHere.js';
+import { youAreHereText, nearestCommit } from './youAreHere.js';
+import { linkedText, linkAnchor, linkGeometry } from './linked.js';
+import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { SuggestButtons } from './Suggest.jsx';
+import { UsageLimits } from './Limits.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -47,6 +50,7 @@ export default function App() {
   const [conflict, setConflict] = useState(null); // { source, target, files }
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
+  const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving "you are here"
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
@@ -62,6 +66,7 @@ export default function App() {
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
+  const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -203,6 +208,50 @@ export default function App() {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+  };
+
+  // ---- drag the "you are here" pin onto another commit to open it in the project folder ---------------------
+  const startPinDrag = (e, hereNode) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const origin = { x: e.clientX, y: e.clientY };
+    let current = { pointer: { x: hereNode.x, y: hereNode.y }, target: null, moved: false };
+    setPinDrag(current);
+    const move = (ev) => {
+      const moved = current.moved || Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) > 8;
+      const pointer = toGraph(ev.clientX, ev.clientY);
+      current = { moved, pointer, target: moved ? nearestCommit(graph.nodes, pointer, 22 / Math.min(view.k, 1)) : null };
+      setPinDrag(current);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setPinDrag(null);
+      if (!current.moved) {
+        selectCommit(hereNode.commit.sha);
+        return;
+      }
+      const target = current.target;
+      if (target && target.commit.sha !== hereNode.commit.sha) moveHere({ sha: target.commit.sha }, target.commit);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // `to`: { sha } (a commit), { sha, detach } or { branch } (Undo). `commit` (optional) names the point in the message.
+  const moveHere = async (to, commit = null) => {
+    try {
+      const { before, after } = await api('/api/move-here', to);
+      refresh();
+      if (before.sha === after.sha && before.branch === after.branch) return;
+      const where = after.branch
+        ? `Your project folder is now on ${after.branch}`
+        : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
+      const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
+      toast(where, 'ok', { label: 'Undo', run: () => moveHere(back) });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
@@ -576,6 +625,14 @@ export default function App() {
     }
   };
 
+  // Claude stopped on `branch` to ask something: send the answer (or let it decide); it carries on there.
+  const answerQuestion = async (branch, answer, { decide = false } = {}) => {
+    const res = await api('/api/branches/answer', { branch, answer, decide });
+    if (res.tasks) setTasks(res.tasks);
+    toast(decide ? `Claude decides for itself and carries on with ${branch}` : `Claude got your answer and carries on with ${branch}`, 'ok');
+    refresh();
+  };
+
   const catchUpPr = async (branch) => {
     try {
       await api('/api/prs/catch-up', { branch });
@@ -703,6 +760,10 @@ export default function App() {
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) : null;
   const named = lines.filter((l) => l.name);
+  // Where linked projects' lines touch the graph (see linked.js).
+  const linkAt = state.links?.length ? linkAnchor(lines, { jobs: state.jobs, defaultBranch: state.defaultBranch }) : null;
+  // Open PRs: a dashed line from the branch to where it is proposed to go in.
+  const proposed = prLinks({ lines, prs: state.prs, githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs });
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
@@ -713,7 +774,8 @@ export default function App() {
         <div className="title">
           <span className="logo">⟿</span> Branch Space
           <MyVersionTag myVersion={state.myVersion} />
-          <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject} />
+          <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
+                           linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} />
         </div>
         {state.repo.remote && (
           <button
@@ -809,6 +871,7 @@ export default function App() {
             {checkingUpdate ? 'Checking…' : 'Check for updates'}
           </button>
         ) : null}
+        <UsageLimits limits={state.limits} />
         {state.repo.github && (
           <button
             className={`fit github-toggle${githubOpen ? ' active' : ''}`}
@@ -828,7 +891,7 @@ export default function App() {
           {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
         </button>
         <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} />
+        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
       </header>
 
       <div className="stage">
@@ -843,6 +906,29 @@ export default function App() {
               </feMerge>
             </filter>
           </defs>
+          {/* linked projects: faint lines drifting in from space, touching the work in progress */}
+          {linkAt && state.links.map((link, i) => {
+            const t = linkedText(link, { project: state.repo.name });
+            const at = { x: linkAt.x * view.k + view.x, y: linkAt.y * view.k + view.y };
+            const g = linkGeometry(at, i);
+            const dx = g.end.x - g.start.x;
+            const dy = g.end.y - g.start.y;
+            const f = Math.min(0.8, Math.max(0.2, ((g.touch.x - g.start.x) * dx + (g.touch.y - g.start.y) * dy) / (dx * dx + dy * dy || 1)));
+            const gid = `link-fade-${i}`;
+            return (
+              <g key={link.path} className={`link-line ${t.warning ? 'warn' : ''} ${link.missing ? 'missing' : ''}`}>
+                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={g.start.x} y1={g.start.y} x2={g.end.x} y2={g.end.y}>
+                  <stop offset="0" className="fade-out" />
+                  <stop offset={f} className="fade-in" />
+                  <stop offset="1" className="fade-out" />
+                </linearGradient>
+                <path className="hit" d={g.d} />
+                <path className="strand" d={g.d} style={{ stroke: `url(#${gid})` }} />
+                <circle className="touch" cx={g.touch.x} cy={g.touch.y} r={3} />
+                <title>{t.title}</title>
+              </g>
+            );
+          })}
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
             {/* merge strands */}
             {merges.map((m, i) => (
@@ -866,6 +952,22 @@ export default function App() {
                 </g>
               );
             })}
+
+            {/* proposed merges (open PRs) */}
+            {proposed.map((p) => (
+              <g key={`pr-${p.branch}`} className={`pr-link ${selected === p.branch ? 'selected' : ''}`}
+                 onClick={(e) => { e.stopPropagation(); setSelected(p.branch); }}>
+                <path className="hit" d={p.d} />
+                <path className="dash" d={p.d} />
+                {p.number != null && (
+                  <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
+                    <rect x={-textWidth(`PR #${p.number}`, 10.5) / 2 - 6} y={-9} width={textWidth(`PR #${p.number}`, 10.5) + 12} height={18} rx={9} />
+                    <text textAnchor="middle" y={3.5}>PR #{p.number}</text>
+                  </g>
+                )}
+                <title>{`${p.branch} is proposed to go into ${p.base}${p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : ''}. It goes in once the PR is accepted on GitHub. Click for details.`}</title>
+              </g>
+            ))}
 
             {/* commits */}
             {[...nodes.values()].map((n) => (
@@ -893,18 +995,32 @@ export default function App() {
             {/* "you are here": the commit the project's own folder has open */}
             {hereNode && (() => {
               const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
+              const dragging = pinDrag?.moved;
+              // While dragging, the pin snaps onto the commit it would go to, or follows the pointer.
+              const at = dragging ? (pinDrag.target ?? pinDrag.pointer) : hereNode;
+              const label = dragging
+                ? pinDrag.target && pinDrag.target.commit.sha !== hereNode.commit.sha
+                  ? `Open “${pinDrag.target.commit.subject.slice(0, 48)}” here`
+                  : 'Drop on a commit to open it in your project folder'
+                : t.label;
+              const notes = dragging ? [] : t.notes;
               return (
-                <g className={`here-pin ${t.notes.some((n) => n.warn) ? 'warn' : ''}`} transform={`translate(${hereNode.x},${hereNode.y})`}
-                   onClick={(e) => { e.stopPropagation(); selectCommit(hereNode.commit.sha); }}>
-                  <circle className="ring" r={9} />
-                  <path className="pin" d="M0,-8 L-5,-19 A6,6 0 1,1 5,-19 Z" />
-                  <circle className="pin-dot" cy={-22} r={2} />
-                  <text className="name" x={-12} y={-22 - 13 * t.notes.length} textAnchor="end">{t.label}</text>
-                  {t.notes.map((n, i) => (
-                    <text key={i} className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={-22 - 13 * (t.notes.length - 1 - i)} textAnchor="end">{n.text}</text>
-                  ))}
-                  <title>{`${t.title}\nClick to look at this point.`}</title>
-                </g>
+                <>
+                  {dragging && <circle className="here-origin" cx={hereNode.x} cy={hereNode.y} r={9} />}
+                  <g className={`here-pin ${notes.some((n) => n.warn) ? 'warn' : ''} ${dragging ? 'dragging' : ''} ${dragging && !pinDrag.target ? 'loose' : ''}`}
+                     transform={`translate(${at.x},${at.y})`}
+                     onPointerDown={(e) => startPinDrag(e, hereNode)}
+                     onClick={(e) => e.stopPropagation()}>
+                    <circle className="ring" r={9} />
+                    <path className="pin" d="M0,-8 L-5,-19 A6,6 0 1,1 5,-19 Z" />
+                    <circle className="pin-dot" cy={-22} r={2} />
+                    <text className="name" x={-12} y={-22 - 13 * notes.length} textAnchor="end">{label}</text>
+                    {notes.map((n, i) => (
+                      <text key={i} className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={-22 - 13 * (notes.length - 1 - i)} textAnchor="end">{n.text}</text>
+                    ))}
+                    {!dragging && <title>{`${t.title}\nClick to look at this point · drag onto another commit to open that one in your project folder instead.`}</title>}
+                  </g>
+                </>
               );
             })()}
 
@@ -955,6 +1071,22 @@ export default function App() {
               );
             })}
           </g>
+          {/* linked projects' words, above the graph so branch labels don't hide them */}
+          {linkAt && state.links.map((link, i) => {
+            const t = linkedText(link, { project: state.repo.name });
+            const g = linkGeometry({ x: linkAt.x * view.k + view.x, y: linkAt.y * view.k + view.y }, i);
+            const lx = g.label.x + 10;
+            const ly = Math.max(g.label.y, 24);
+            const open = () => link.openId && window.open(projectPage(link.openId), '_blank', 'noopener');
+            return (
+              <g key={link.path} className={`link-line words ${t.warning ? 'warn' : ''} ${link.missing ? 'missing' : ''} ${link.openId ? 'can-open' : ''}`}
+                 onClick={open} onPointerDown={(e) => link.openId && e.stopPropagation()}>
+                <text className="name" x={lx} y={ly}>{t.label}</text>
+                {t.warning && <text className="warning" x={lx} y={ly + 14}>⚠ {t.warning}</text>}
+                <title>{`${t.title}${link.openId ? `\nClick to open ${link.name} in a new tab.` : ''}`}</title>
+              </g>
+            );
+          })}
         </svg>
         {named.filter((l) => !l.remote).length === 1 && (
           <div className="hint">Click a commit dot or a branch to look at it. New branches start from the side panel.</div>
@@ -975,6 +1107,7 @@ export default function App() {
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
         onContinue={continueTask}
+        onAnswer={answerQuestion}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
         onNewTask={(base) => setNewTask({ base })}
         onRemove={setRemoving}
@@ -1043,6 +1176,10 @@ export default function App() {
         />
       )}
 
+      {linksOpen && (
+        <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
+      )}
+
       {codeMapFor && (
         <CodeMapDialog
           branch={codeMapFor}
@@ -1107,9 +1244,10 @@ export default function App() {
       )}
       {openTask && (() => {
         const task = state.tasks?.tasks.find((t) => t.id === openTask);
-        if (!task || (task.status !== 'waiting' && task.status !== 'failed')) return null;
+        if (!task || !['waiting', 'failed', 'skipped', 'question'].includes(task.status)) return null;
         return (
           <TaskDialog
+            key={task.id}
             task={task}
             dependsOn={task.dependsOn ? state.tasks.tasks.find((t) => t.id === task.dependsOn) : null}
             hasBranch={!!task.branch && state.branches.some((b) => b.name === task.branch)}
@@ -1119,13 +1257,17 @@ export default function App() {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
               setOpenTask(null);
             }}
-            onRetry={async () => {
-              await taskApi('/api/tasks/retry', { id: task.id }, { rethrow: true });
+            onRetry={async (prompt) => {
+              await taskApi('/api/tasks/retry', { id: task.id, prompt }, { rethrow: true });
               setOpenTask(null);
             }}
             onShowBranch={() => {
               setOpenTask(null);
               setSelected(task.branch);
+            }}
+            onAnswer={async (answer, { decide }) => {
+              await answerQuestion(task.branch, answer, { decide });
+              setOpenTask(null);
             }}
           />
         );
@@ -1237,7 +1379,7 @@ export default function App() {
   );
 }
 
-function Legend({ dragging, defaultBranch, hasRemote }) {
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
   return (
     <div className="legend">
       {dragging ? (
@@ -1252,6 +1394,11 @@ function Legend({ dragging, defaultBranch, hasRemote }) {
       {hasRemote && (
         <span title="Dashed lines and rings show branches as they are on the remote (the shared copy, e.g. on GitHub). They are never changed from here.">
           <i className="remote-swatch" />on the remote
+        </span>
+      )}
+      {hasProposed && (
+        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there.">
+          <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}
     </div>

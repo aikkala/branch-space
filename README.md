@@ -39,7 +39,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   that fails) they are filled in from Claude's task and summary. If you have started editing by the time Claude is
   done, your text is kept and **Use Claude's version** swaps it in; **Write again** asks for a new version. If you aren't allowed to send branches to the project itself, the branch goes to your
   own copy (fork) of it on GitHub and the PR is opened from there. The side panel then shows the PR's link and
-  whether it is still waiting, accepted or closed (GitHub is asked every two minutes, or press **Check now**). If
+  whether it is still waiting, accepted or closed (GitHub is asked every two minutes, or press **Check now**). While
+  a PR waits, the picture joins the branch to the branch it would go into with a flowing lavender dashed line and a
+  **PR #N** badge (also for open PRs made directly on GitHub, when their branch is in the picture); click it for the
+  branch's details. The line goes away once the PR is accepted or closed. If
   Claude adds more to the branch afterwards, **Send the newest changes** adds them to the same PR. When the app was
   started with `npm run self-host`, you can tick **Run the app from this branch until the PR is accepted**: the app
   restarts on that branch, and once the PR is accepted it brings the default branch up to date from GitHub and
@@ -56,6 +59,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   checked every two minutes (or press **Check now**). Needs the GitHub CLI (`gh`), signed in.
   Press **Make a task** under an issue to put it on the task list: the issue's text and latest comments become the
   task's description (you can edit it before adding), and the issue then shows its task's progress.
+- **Claude usage** (top bar): how much of your Claude plan's usage limits is used, for the next few hours (the
+  5-hour allowance) and for the week, with a small bar for each. It turns yellow when a limit is getting close and
+  red once one is used up, and then says when Claude can work again. Click it to see when each one starts over.
+  It is updated every time Claude works (in any open project) and remembered when the app restarts; the limits are
+  for your whole Claude account, so work done elsewhere counts too. Not shown when Claude uses an API key.
 - **Code map** (side panel, **◇ Show the code map**): a picture of what a branch's work touches. Each changed file
   is a box (green: new, yellow: changed, red: removed, cyan: moved), and an arrow from one file to another means it
   uses that file. A small number on a box says how many files that didn't change depend on it, so you can see
@@ -95,6 +103,17 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   the main line's side panel). It is a normal push that never overwrites anything: if GitHub has newer changes, it
   says so and downloads them so you can drag `origin/main` onto `main` first; if main is protected on GitHub, it
   tells you to go through a PR instead. Nothing is sent unless you press the button.
+- **Move "you are here"**: the pin marks what your project folder has open. Drag it onto another commit dot to
+  open that point in the folder instead. If a branch ends exactly there, the folder goes onto that branch (the main
+  line first); otherwise it shows that point on no branch. A message with **Undo** puts it back. Files with changes
+  you haven't committed stop the move (so nothing is carried along by surprise), as do new files that the other
+  point would overwrite; branches open in another folder (e.g. where Claude is working) are skipped.
+- **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
+  depends on, e.g. a library in a folder next to it. Each gets a faint line drifting in from the edge of the picture,
+  touching the work in progress (a branch Claude is building, otherwise the main line), saying which branch that
+  project's folder is on; hover for its latest commit and whether it has unsaved changes. When Claude is changing
+  the other project on a different branch than its folder has open, the line turns amber and says so. It updates as
+  the other project changes (right away when it is open in the app too, otherwise every few seconds).
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
@@ -123,6 +142,20 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   work together on one new branch** to keep each task on its own branch instead. A task that didn't finish can be put back
   in the list to try again on a fresh branch. Autopilot carries on after the app restarts, and holds off while the
   app waits to update.
+  **Claude may skip a task** instead of building it, when the description is too vague to know what is wanted, it
+  can't be done as described (or at all), or the project already has it or something very close. It then changes
+  nothing: the task moves to **Skipped by Claude** with Claude's reason, and its empty branch is removed. Click it to
+  make the description clearer and **Put back in the list**, or remove it. A task planned to build on a skipped one
+  starts from its own branch instead, and autopilot carries on with the rest. (Work started with **New branch** can be
+  skipped too; its branch stays, and the side panel says why.) Conflict fixes and continued tasks are never skipped.
+  **Claude may stop to ask you a question** when the answer really matters (the task can be read in clearly different
+  ways, or needs a choice only you can make). It first does and saves the parts that don't depend on the answer; the
+  task then shows under **Claude has a question** at the top of the list (the small Tasks button says so too), and the
+  branch is marked unfinished. Meanwhile Claude goes on with other tasks: autopilot starts the next one, but not tasks
+  planned to build on the asked-about one, and stays on until you answer. Click the task (or open its branch's side
+  panel), write your answer and press **Send answer**, or press **Let Claude decide**. Claude carries on on the same
+  branch, in the same conversation, from where it stopped; earlier questions and answers stay visible in the side
+  panel. Work started with **New branch** can ask too. Conflict fixes never stop to ask.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in

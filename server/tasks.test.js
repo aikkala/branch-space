@@ -697,3 +697,100 @@ test('a PR from the gathering branch closes the issues of every task added to it
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Claude can skip a task: it is marked skipped with the reason, and later tasks go on without it', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Make it nicer', base: 'main' });
+    const b = list.add({ prompt: 'Add logout', base: 'dev' });
+    b.dependsOn = a.id;
+    const started = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      taken: async () => ['main', ...started.map((j) => j.branch)],
+      log: quiet,
+    };
+    list.setAutopilot({ on: true, gather: false });
+    await list.tick(opts);
+    assert.equal(started.length, 1);
+
+    list.jobEnded({ branch: a.branch, status: 'skipped', skipReason: 'Too vague: nicer in what way?' });
+    assert.equal(a.status, 'skipped');
+    assert.equal(a.note, 'Too vague: nicer in what way?');
+    assert.equal(a.skipReason, 'Too vague: nicer in what way?');
+
+    // The task that was to build on it starts from its own branch instead of waiting for ever.
+    await list.tick(opts);
+    assert.deepEqual(started.map((j) => j.base), ['main', 'dev']);
+    list.jobEnded({ branch: b.branch, status: 'done' });
+    await list.tick(opts);
+    assert.equal(list.autopilot.on, false);
+    assert.match(list.autopilot.note, /All tasks are done\. Claude skipped one task/);
+
+    // Put back with a clearer description.
+    assert.throws(() => list.retry(b.id), /didn't finish or was skipped/);
+    list.retry(a.id, { prompt: 'Use larger buttons on the start screen' });
+    assert.equal(a.status, 'waiting');
+    assert.equal(a.prompt, 'Use larger buttons on the start screen');
+    assert.equal(a.title, 'Use larger buttons on the start screen');
+    assert.equal(a.note, null);
+    assert.equal(a.skipReason, null);
+    assert.equal(a.branch, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task Claude asks about waits for the answer while autopilot goes on with the others', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Add a button', base: 'main' });
+    const b = list.add({ prompt: 'Add a footer', base: 'main' });
+    const c = list.add({ prompt: 'Style the button', base: 'main' });
+    c.dependsOn = a.id;
+    const started = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      taken: async () => ['main', ...started.map((j) => j.branch)],
+      log: quiet,
+    };
+    list.setAutopilot({ on: true, gather: false, maxParallel: 1 });
+    await list.tick(opts);
+    assert.equal(started.length, 1);
+
+    list.jobEnded({ branch: a.branch, status: 'question', question: 'Blue or green?' });
+    assert.equal(a.status, 'question');
+    assert.equal(a.question, 'Blue or green?');
+    assert.ok(a.branch, 'it keeps its branch');
+
+    // Its place is free: the next independent task starts, the one building on it waits.
+    await list.tick(opts);
+    assert.equal(started.length, 2);
+    assert.equal(b.status, 'building');
+    assert.equal(c.status, 'waiting');
+    list.jobEnded({ branch: b.branch, status: 'done' });
+    await list.tick(opts);
+    assert.equal(started.length, 2);
+    assert.equal(list.autopilot.on, true, 'autopilot stays on while the question waits');
+    assert.match(list.autopilot.note, /Waiting for you: Claude has a question about a task/);
+
+    // Answered: Claude carries on with it, and afterwards with the task that builds on it.
+    assert.equal(list.answered(a.branch), a);
+    assert.equal(a.status, 'building');
+    assert.equal(a.question, null);
+    await list.tick(opts);
+    assert.equal(list.autopilot.note, null);
+    list.jobEnded({ branch: a.branch, status: 'done' });
+    await list.tick(opts);
+    assert.equal(started.length, 3);
+    assert.equal(started[2].base, a.branch);
+    list.jobEnded({ branch: c.branch, status: 'done' });
+    await list.tick(opts);
+    assert.equal(list.autopilot.on, false);
+    assert.match(list.autopilot.note, /All tasks are done/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

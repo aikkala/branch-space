@@ -222,3 +222,37 @@ export function mergePath(from, to) {
   if (bendX > from.x) d += ` L${bendX},${from.y}`;
   return d + curve({ x: bendX, y: from.y }, to);
 }
+
+/**
+ * Proposed merges: one dashed link per open PR, from the end-dot of the PR's branch to the end-dot of the branch it
+ * asks to go into. `prs` are the PRs made here (`{ [branch]: { number, base, state, title } }`); `githubPrs` are all
+ * open PRs on GitHub (`[{ number, branch, base, title }]`), so PRs made elsewhere show too. A branch or base without
+ * a line here of its own is looked for as `<remote>/<name>` (e.g. `origin/feature`). PRs whose ends aren't both
+ * drawn are left out. Resolves to [{ branch, base, number, title, from, to, d, mid }].
+ */
+export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin' }) {
+  const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
+  const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
+  const open = new Map();
+  for (const pr of githubPrs ?? []) {
+    if (pr?.branch && pr.base && !pr.fromFork) open.set(pr.branch, { number: pr.number, base: pr.base, title: pr.title });
+  }
+  for (const [branch, pr] of Object.entries(prs ?? {})) {
+    if (pr?.state === 'open' && pr.base) open.set(branch, { number: pr.number, base: pr.base, title: pr.title });
+    else open.delete(branch); // accepted or closed here, even if GitHub's list is a little behind
+  }
+  const links = [];
+  for (const [branch, pr] of open) {
+    const src = find(branch);
+    const dst = find(pr.base);
+    if (!src || !dst || src === dst) continue;
+    const from = src.tip;
+    // The change would land at the end of the base branch; if the PR's branch reaches further right, past it.
+    const to = { x: Math.max(dst.tip.x, from.x + DX), y: dst.tip.y };
+    let d = mergePath(from, to);
+    if (to.x > dst.tip.x) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
+    const bendX = Math.max(from.x, to.x - DX);
+    links.push({ branch, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 } });
+  }
+  return links;
+}
