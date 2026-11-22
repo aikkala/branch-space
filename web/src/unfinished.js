@@ -29,3 +29,12 @@ export function unfinishedWork(job) {
 export function canContinue(job) {
   return !!unfinishedWork(job) && job.kind !== 'catch-up';
 }
+
+/**
+ * After "Continue this task" started Claude on `newBranch`, should we ask whether to remove the old attempt on
+ * `oldBranch`? Only when the work went on elsewhere (the new branch has everything the old one had, so removing the
+ * old one loses nothing) and never for the main line.
+ */
+export function offerRemoveOld(oldBranch, newBranch, defaultBranch) {
+  return !!oldBranch && !!newBranch && newBranch !== oldBranch && oldBranch !== defaultBranch;
+}

@@ -151,6 +151,43 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
 }
 
 /**
+ * Asked right after "Continue this task" started Claude on a new branch: the old, unfinished attempt is no longer
+ * needed (the new branch starts from all of its work), so offer to remove it. Keeping it is the safe default.
+ */
+export function RemoveOldAttemptDialog({ oldBranch, newBranch, onKeep, onRemove }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onRemove();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={onKeep}>
+      <h2>Remove the old attempt?</h2>
+      <p>
+        Claude is carrying on with the task on <b>{newBranch}</b>, which starts from everything on <b>{oldBranch}</b>.
+      </p>
+      <p>
+        Do you want to remove <b>{oldBranch}</b>? Its work is kept on <b>{newBranch}</b>, so nothing is lost; only the
+        unfinished attempt and Claude's notes about it disappear from the picture.
+      </p>
+      <p className="muted small">You can undo this for a short while from the message that appears afterwards.</p>
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button onClick={onKeep} disabled={busy}>Keep it</button>
+        <button className="danger" onClick={remove} disabled={busy}>{busy ? 'Removing…' : `Remove ${oldBranch}`}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/**
  * Asked before every merge made by dragging, so a slip of the mouse doesn't merge anything. `preview` is what the
  * server says the merge would do ({ commits, changed }); `warnings` are plain-language notes about easy-to-miss things.
  * `unfinished` (from unfinishedWork()): Claude's job on `source` failed or was interrupted, so the question becomes
