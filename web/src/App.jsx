@@ -264,7 +264,7 @@ export default function App() {
       // Conflicts first: there is no point suggesting "Merge here anyway" for a merge that can't happen.
       const check = await api(`/api/merge-preview?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}`).catch(() => null);
       if (check?.status === 'conflict') {
-        setConflict({ source, target, files: check.files, unresolved: !!check.unresolved, unfinished: unfinishedWork(state.jobs[source]) });
+        setConflict({ source, target, files: check.files, unresolved: !!check.unresolved, unrelated: !!check.unrelated, unfinished: unfinishedWork(state.jobs[source]) });
         return;
       }
     }
@@ -284,7 +284,7 @@ export default function App() {
       return;
     }
     if (preview.status === 'merged') toast(`${target} already contains everything in ${source}`);
-    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unresolved: !!preview.unresolved, unfinished: unfinishedWork(state.jobs[source]) });
+    else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unresolved: !!preview.unresolved, unrelated: !!preview.unrelated, unfinished: unfinishedWork(state.jobs[source]) });
     else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]) });
   };
 
@@ -305,7 +305,7 @@ export default function App() {
         toast(`Merged ${source} → ${target}`, 'ok', res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null);
       }
       else if (res.status === 'merged') toast(`${target} already contains everything in ${source}`);
-      else if (res.status === 'conflict') setConflict({ source, target, files: res.files, unresolved: !!res.unresolved });
+      else if (res.status === 'conflict') setConflict({ source, target, files: res.files, unresolved: !!res.unresolved, unrelated: !!res.unrelated });
       refresh();
     } catch (err) {
       toast(err.message, 'error');

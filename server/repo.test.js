@@ -565,3 +565,26 @@ test('moving the "you are here" pin opens another commit in the project folder, 
     fs.rmSync(busy, { recursive: true, force: true });
   }
 });
+
+test('branches with no history in common show as unmergeable instead of failing', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-unrelated-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', 'one\n');
+    await git(['checkout', '-q', '--orphan', 'fresh'], { cwd: dir });
+    await git(['rm', '-rq', '--cached', '.'], { cwd: dir });
+    await commit(dir, 'b.txt', 'two\n');
+    await git(['checkout', '-q', '--detach'], { cwd: dir });
+
+    const repo = new Repo(dir);
+    const mainBefore = await repo.resolve('main');
+    const check = await repo.mergeCheck('main', 'fresh');
+    assert.equal(check.status, 'conflict');
+    assert.equal(check.unrelated, true);
+    assert.deepEqual(check.files, []);
+    assert.equal((await repo.merge('fresh', 'main')).status, 'conflict');
+    assert.equal(await repo.resolve('main'), mainBefore, 'main must not move');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

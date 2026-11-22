@@ -570,6 +570,10 @@ export async function openProject(repoArg, opts = {}) {
       broadcast({ type: 'graph' });
       return;
     }
+    if (result.unrelated) {
+      tasks.setGathered(task.id, 'clash', { note: `Not added to ${into}: the two have no history in common, so they can't be merged` });
+      return;
+    }
     if (task.gatherTried) {
       tasks.setGathered(task.id, 'clash', { note: `It still clashes with the other work on ${into}. Drag its branch onto ${into} to sort it out.` });
       return;

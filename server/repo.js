@@ -335,7 +335,7 @@ export class Repo {
 
   /**
    * What would happen if `source` were merged into `target`?
-   * status: 'merged' (nothing to do) | 'clean' | 'conflict'
+   * status: 'merged' (nothing to do) | 'clean' | 'conflict'; a conflict has `unrelated: true` when the two share no history.
    */
   async mergeCheck(target, source) {
     const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
@@ -348,14 +348,16 @@ export class Repo {
     } else if (await this.isAncestor(targetSha, sourceSha)) {
       result = { status: 'clean', fastForward: true, files: [] };
     } else {
-      const { code, stdout } = await this.run(
+      const { code, stdout, stderr } = await this.run(
         ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetSha, sourceSha],
         { allowFail: true },
       );
       const lines = stdout.split('\n').filter(Boolean);
       if (code === 0) result = { status: 'clean', tree: lines[0], files: [] };
       else if (code === 1) result = { status: 'conflict', files: [...new Set(lines.slice(1))] };
-      else throw new Error(`merge-tree failed for ${target} <- ${source}`);
+      // The two share no history at all (e.g. a branch started from scratch): git won't merge them.
+      else if (/unrelated histories/.test(stderr)) result = { status: 'conflict', unrelated: true, files: [] };
+      else throw new Error(`merge-tree failed for ${target} <- ${source}: ${stderr.trim()}`);
     }
     // A branch where an earlier clash was never fully sorted out (for example Claude stopped half way and its
     // half-done work was saved) still has the clash marks in its files. It merges "cleanly", but would bring

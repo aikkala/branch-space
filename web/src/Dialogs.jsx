@@ -334,9 +334,27 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
 /**
  * Merging `source` into `target` is refused because they conflict. `unresolved`: they don't clash with each other,
  * but `source` still has conflicts from earlier that were never fully sorted out (for example Claude stopped half
- * way), and merging it would carry them into `target`.
+ * way), and merging it would carry them into `target`. `unrelated`: the two share no history, so git can't merge them.
  */
-export function ConflictDialog({ source, target, files, unresolved = false, unfinished = null, onCancel, onResolve }) {
+export function ConflictDialog({ source, target, files, unresolved = false, unrelated = false, unfinished = null, onCancel, onResolve }) {
+  if (unrelated) {
+    return (
+      <Modal onCancel={onCancel}>
+        <h2>These branches can't be merged</h2>
+        <p>
+          <b>{source}</b> and <b>{target}</b> have no history in common: one was started from scratch rather than
+          branched off the other, so git won't merge them.
+        </p>
+        <p className="muted">
+          To combine them, bring the work over by hand (for example ask Claude, on a new branch made from <b>{target}</b>,
+          to copy over the changes from <b>{source}</b>).
+        </p>
+        <div className="actions">
+          <button className="primary" onClick={onCancel}>OK</button>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal onCancel={onCancel}>
       <h2>{unresolved ? "This branch can't be merged yet" : 'These branches conflict'}</h2>

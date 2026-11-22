@@ -108,7 +108,10 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
             </>
           )}
           {vs.status === 'merged' && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
-          {vs.status === 'conflict' && (
+          {vs.status === 'conflict' && vs.unrelated && (
+            <p>Can't be merged into <b>{state.defaultBranch}</b>: the two have no history in common.</p>
+          )}
+          {vs.status === 'conflict' && !vs.unrelated && (
             <>
               <p>
                 {vs.unresolved
@@ -306,7 +309,8 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap }
         )}
         {vs?.status === 'merged' && <p>Everything in it is already in <b>{def}</b>.</p>}
         {vs?.status === 'clean' && <p>Can be brought into <b>{def}</b> cleanly: drag its end-dot onto <b>{def}</b>.</p>}
-        {vs?.status === 'conflict' && (
+        {vs?.status === 'conflict' && vs.unrelated && <p>Can't be brought into <b>{def}</b>: the two have no history in common.</p>}
+        {vs?.status === 'conflict' && !vs.unrelated && (
           <>
             <p>{vs.unresolved ? <>Has conflicts that were never fully sorted out in:</> : <>Would conflict with <b>{def}</b> in:</>}</p>
             <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
