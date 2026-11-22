@@ -269,6 +269,8 @@ export async function openProject(repoArg, opts = {}) {
       continuedFrom: branch,
     });
     jobs.markContinued(branch, job.branch);
+    // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
+    tasks.continued({ from: branch, branch: job.branch, prompt: originalTask(previous), base: previous.base });
     broadcast({ type: 'graph' });
     res.json({ job });
   }));

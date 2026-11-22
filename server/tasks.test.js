@@ -233,6 +233,46 @@ test('a task that can\'t be started is marked failed and autopilot moves on', as
   }
 });
 
+test('continuing an unfinished task keeps it with the unfinished tasks, then marks it done on the new branch', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Add dark mode', base: 'main' });
+    Object.assign(a, { status: 'building', branch: 'feature/dark', gatherInto: 'autopilot/x' });
+    list.jobEnded({ branch: 'feature/dark', status: 'failed', summary: 'tests broke' });
+    assert.equal(a.status, 'failed');
+
+    const same = list.continued({ from: 'feature/dark', branch: 'feature/dark-continued', prompt: 'Add dark mode', base: 'main' });
+    assert.equal(same, a, 'the same task follows the work, no new one');
+    assert.equal(list.tasks.length, 1);
+    assert.deepEqual([a.status, a.continuing, a.branch, a.continuedFrom, a.note], ['building', true, 'feature/dark-continued', 'feature/dark', null]);
+
+    // Fails again: back to "didn't finish", now on the newer branch, so it can be continued from there.
+    list.jobEnded({ branch: 'feature/dark-continued', status: 'failed' });
+    assert.deepEqual([a.status, a.continuing], ['failed', false]);
+    list.continued({ from: 'feature/dark-continued', branch: 'feature/dark-continued-2' });
+    list.jobEnded({ branch: 'feature/dark-continued-2', status: 'done' });
+    assert.deepEqual([a.status, a.continuing, a.branch, a.note], ['done', false, 'feature/dark-continued-2', null]);
+    assert.deepEqual(list.toGather().map((t) => t.id), [a.id], 'its work still goes to the gathering branch');
+    assert.equal(new Tasks(null, dir).tasks[0].status, 'done', 'remembered');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('continuing work that was not started from the task list puts it on the list', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.continued({ from: 'feature/x', branch: 'feature/x-continued', prompt: 'Make the logo bigger\nand blue', base: 'main' });
+    assert.deepEqual([t.title, t.base, t.status, t.continuing, t.branch], ['Make the logo bigger', 'main', 'building', true, 'feature/x-continued']);
+    list.jobEnded({ branch: 'feature/x-continued', status: 'done' });
+    assert.equal(t.status, 'done');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('after a restart, tasks whose Claude session stopped are marked', () => {
   const dir = tmp();
   try {

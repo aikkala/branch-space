@@ -21,6 +21,8 @@ import { branchNameFor } from './suggest.js';
  *   gatherInto, gathered, gatherTried }
  * (`issue`: { number, url } when it was made from a GitHub issue, else null)
  * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed'.
+ * continuing: true while Claude picks up the unfinished work on a new branch ("Continue this task"; status is
+ * 'building', the page lists it with the unfinished tasks); continuedFrom: the branch of the attempt it continues.
  * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
  * (Claude is fitting it together with the work already gathered), 'clash' (couldn't be added; see note).
  */
@@ -248,7 +250,7 @@ export class Tasks extends EventEmitter {
   retry(id) {
     const task = this.get(id);
     if (task.status !== 'failed') throw new Error('Only a task that didn\'t finish can be tried again');
-    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false });
+    Object.assign(task, { status: 'waiting', note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null });
     this.changed();
     return task;
   }
@@ -415,6 +417,46 @@ export class Tasks extends EventEmitter {
     return [...numbers].sort((a, b) => a - b);
   }
 
+  /**
+   * "Continue this task": Claude picks up the unfinished work on `from` on the new branch `branch`. The task built on
+   * `from` follows the work to the new branch: it shows as being continued (still under "didn't finish" until
+   * Claude is done) and becomes done, or didn't-finish again, when that job ends. Work that wasn't started from the
+   * list (e.g. a branch made with "New branch") gets a task too, so it shows on the list as well.
+   * `title`/`prompt`/`base` describe the task for that case. Returns the task.
+   */
+  continued({ from, branch, prompt, base }) {
+    let task = this.tasks.find((t) => t.branch === from && t.status !== 'waiting');
+    if (!task) {
+      prompt = String(prompt ?? '').trim() || 'Task';
+      task = {
+        id: String(this.nextId++),
+        title: titleFor(prompt),
+        prompt,
+        base: String(base ?? from),
+        issue: null,
+        dependsOn: null,
+        why: null,
+        createdAt: Date.now(),
+      };
+      this.tasks.push(task);
+    }
+    Object.assign(task, {
+      status: 'building',
+      continuing: true,
+      continuedFrom: from,
+      branch,
+      startedFrom: from,
+      startedAt: Date.now(),
+      endedAt: null,
+      note: null,
+      // Its work still goes into the gathering branch it was meant for (once it is done).
+      gathered: null,
+      gatherTried: false,
+    });
+    this.changed();
+    return task;
+  }
+
   /** Claude stopped working on `job.branch`: mark its task done or failed. Returns the task, if there is one. */
   jobEnded(job) {
     const task = this.tasks.find((t) => t.status === 'building' && t.branch === job.branch);
@@ -422,6 +464,7 @@ export class Tasks extends EventEmitter {
     const ok = job.status === 'done';
     const limited = !ok && looksRateLimited(job.summary);
     Object.assign(task, {
+      continuing: false,
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
       note: ok ? null : limited ? 'Claude hit its usage limit before finishing' : job.status === 'interrupted' ? 'Interrupted when the app restarted' : 'Claude didn\'t finish this task',
