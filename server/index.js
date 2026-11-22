@@ -22,6 +22,7 @@ import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { currentCustomisation } from './customise.js';
 import { BACK_SCRIPT, myVersionState } from './myversion.js';
+import { Suggestions } from './contribute.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -251,6 +252,26 @@ function addSelfHostRoutes(project) {
   }));
 }
 
+// ---- suggesting the customisation to the official Branch Space (see contribute.js) ------------------------------
+const suggestions = new Suggestions();
+// Pages show the suggestion's state: tell them when it changes. Look at it now and then even when no page asks.
+suggestions.on('change', () => {
+  for (const p of projects.values()) p.broadcast({ type: 'graph' });
+});
+setInterval(() => suggestions.view(), 60_000).unref();
+
+/**
+ * For the page showing `project`: { isCustomisation, suggestion } when it is the customised copy of Branch Space or a
+ * suggestion is being followed, else null. `suggestion` is the record in contribute.js (asked about again now and then).
+ */
+function customisationState(project) {
+  const custom = currentCustomisation();
+  const isCustomisation = !!custom && !!project && project.path === custom.path;
+  const suggestion = suggestions.view();
+  if (!isCustomisation && !suggestion) return null;
+  return { isCustomisation, suggestion: suggestion && { ...suggestion, mine: !!custom && suggestion.customisationPath === custom.path } };
+}
+
 // ---- opening and closing projects ---------------------------------------------------------------------------
 const summaries = () => [...projects.values()].map((p) => p.summary());
 
@@ -265,7 +286,12 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         cloneDir,
         refuseWhileUpdating,
         onBusyChange: () => updater?.check(),
-        appState: async () => ({ update: await updateState(project), myVersion: myVersion(project), projects: summaries() }),
+        appState: async () => ({
+          update: await updateState(project),
+          myVersion: myVersion(project),
+          customisation: customisationState(project),
+          projects: summaries(),
+        }),
         onPrCreated: (info) => runAppFromPr(project, info),
       });
       projects.set(project.id, project);
@@ -374,6 +400,12 @@ app.use('/api/launcher', launcherRouter({
   openProjects: summaries,
   // "Customise Branch Space" copies the code of the version running now (never changing the folder it runs from).
   customise: { appDir, version: appVersion, fallbackBranch: updateBranch ?? 'main' },
+  suggestions,
+  closeFolder: async (folder) => {
+    const project = [...projects.values()].find((p) => p.path === path.resolve(folder));
+    if (project) close(project);
+  },
+  runsCustomised: () => !!installed?.customised,
 }));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
