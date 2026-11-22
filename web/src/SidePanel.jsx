@@ -18,7 +18,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onNewTask, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -155,16 +155,6 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           ◇ Show the code map
         </button>
       )}
-
-      <Ideas
-        entry={state.suggestions?.[branch]}
-        head={head}
-        busy={job?.status === 'running'}
-        onAsk={() => onAskIdeas(branch)}
-        onBuild={(idea) => onBuildIdea(branch, idea)}
-        onQueue={(idea) => onQueueIdea(branch, idea)}
-        onDismiss={(idea) => onDismissIdea(branch, idea.id)}
-      />
 
       {details && (
         <section>
@@ -360,44 +350,6 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch }) {
       )}
       {!info && !error && <p className="muted">Loading…</p>}
     </aside>
-  );
-}
-
-const KIND_TEXT = { feature: 'New feature', fix: 'Fix', test: 'Tests', cleanup: 'Clean-up', docs: 'Docs' };
-
-/** Claude's ideas for what to build next from this branch. */
-function Ideas({ entry, head, busy, onAsk, onBuild, onQueue, onDismiss }) {
-  const thinking = entry?.status === 'thinking';
-  const ideas = entry?.ideas ?? [];
-  const outdated = entry && head && entry.sha !== head && !thinking;
-  return (
-    <section className="ideas">
-      <h3>Ideas for next branches</h3>
-      {!entry && <p className="muted">Claude can look through the project and suggest features, fixes or tests to build next.</p>}
-      {thinking && <p className="activity"><span className="spinner" />{entry.activity || 'Claude is looking through the project…'}</p>}
-      {entry?.status === 'failed' && <p className="error small">Claude couldn't come up with ideas: {entry.error}</p>}
-      {entry?.status === 'done' && !ideas.length && <p className="muted">No ideas left. Ask again for more.</p>}
-      {ideas.length > 0 && outdated && <p className="muted small">These ideas are from before the latest changes on this branch.</p>}
-      {ideas.map((idea) => (
-        <div key={idea.id} className={`idea ${idea.kind}`}>
-          <div className="idea-top">
-            <span className="kind">{KIND_TEXT[idea.kind] ?? idea.kind}</span>
-            <button className="dismiss" onClick={() => onDismiss(idea)} title="Not interested: remove this idea" aria-label="Remove idea">×</button>
-          </div>
-          <div className="idea-title">{idea.title}</div>
-          {idea.why && <p className="idea-why">{idea.why}</p>}
-          <button className="build" onClick={() => onBuild(idea)} disabled={busy} title={busy ? 'Wait for Claude to finish this branch first' : undefined}>
-            Build this…
-          </button>
-          <button className="build" onClick={() => onQueue(idea)} title="Put it on the task list to build later">
-            Add to tasks
-          </button>
-        </div>
-      ))}
-      <button className="wide" onClick={onAsk} disabled={thinking}>
-        {thinking ? 'Thinking…' : entry ? '✦ Ask Claude for new ideas' : '✦ Suggest next branches'}
-      </button>
-    </section>
   );
 }
 
