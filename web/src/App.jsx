@@ -14,6 +14,7 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { SuggestButtons } from './Suggest.jsx';
+import { UsageLimits } from './Limits.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -864,6 +865,7 @@ export default function App() {
             {checkingUpdate ? 'Checking…' : 'Check for updates'}
           </button>
         ) : null}
+        <UsageLimits limits={state.limits} />
         {state.repo.github && (
           <button
             className={`fit github-toggle${githubOpen ? ' active' : ''}`}

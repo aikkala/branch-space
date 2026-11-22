@@ -59,6 +59,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   checked every two minutes (or press **Check now**). Needs the GitHub CLI (`gh`), signed in.
   Press **Make a task** under an issue to put it on the task list: the issue's text and latest comments become the
   task's description (you can edit it before adding), and the issue then shows its task's progress.
+- **Claude usage** (top bar): how much of your Claude plan's usage limits is used, for the next few hours (the
+  5-hour allowance) and for the week, with a small bar for each. It turns yellow when a limit is getting close and
+  red once one is used up, and then says when Claude can work again. Click it to see when each one starts over.
+  It is updated every time Claude works (in any open project) and remembered when the app restarts; the limits are
+  for your whole Claude account, so work done elsewhere counts too. Not shown when Claude uses an API key.
 - **Code map** (side panel, **◇ Show the code map**): a picture of what a branch's work touches. Each changed file
   is a box (green: new, yellow: changed, red: removed, cyan: moved), and an arrow from one file to another means it
   uses that file. A small number on a box says how many files that didn't change depend on it, so you can see
