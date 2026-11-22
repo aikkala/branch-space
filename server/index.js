@@ -23,6 +23,7 @@ import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { currentCustomisation } from './customise.js';
 import { BACK_SCRIPT, myVersionState } from './myversion.js';
 import { Suggestions } from './contribute.js';
+import { rateLimits } from './limits.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -291,6 +292,7 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
           myVersion: myVersion(project),
           customisation: customisationState(project),
           projects: summaries(),
+          limits: rateLimits.get(),
         }),
         onPrCreated: (info) => runAppFromPr(project, info),
       });
@@ -321,6 +323,12 @@ function close(project) {
   console.log(`branch-space: closed ${project.path}`);
   announceProjects();
 }
+
+// Claude's usage limits are the same for every project: show the newest on every open page.
+rateLimits.useFile(path.join(STATE_DIR, 'limits.json'));
+rateLimits.on('change', (limits) => {
+  for (const p of projects.values()) p.broadcast({ type: 'limits', limits });
+});
 
 /** Tell every open page which projects are open and which are busy (for the project switcher). */
 let lastAnnounced = '';

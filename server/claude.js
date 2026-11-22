@@ -1,4 +1,11 @@
 import { spawn } from 'node:child_process';
+import { rateLimits } from './limits.js';
+
+let limits = rateLimits;
+/** For tests: where spawnClaude reports usage limits. */
+export function setLimitsStore(store) {
+  limits = store;
+}
 
 /**
  * Start the Claude Code CLI with `args` in `cwd`, feeding `input` on stdin.
@@ -15,6 +22,8 @@ export function spawnClaude(args, { cwd, input, bin = process.env.CLAUDE_BIN || 
   const child = spawn(bin, fullArgs, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => {}); // the process may exit before reading its input
   child.stdin.end(input);
+  // Every Claude run says how much of the usage limits is used: keep the latest for the top bar.
+  if (child.stdout) eachLine(child.stdout, (line) => limits.record(line));
   return child;
 }
 
