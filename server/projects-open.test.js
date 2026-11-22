@@ -76,7 +76,7 @@ before(async () => {
   port = await freePort();
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [serverFile, repoA], {
-    env: { ...process.env, HOME: home, PORT: String(port), CLAUDE_BIN: 'false', REMOTE_SYNC_SECONDS: '0', PR_CHECK_SECONDS: '0', REPO: '', BRANCH_SPACE_HOME: '', DATA_DIR: '' },
+    env: { ...process.env, HOME: home, PORT: String(port), CLAUDE_BIN: 'false', REMOTE_SYNC_SECONDS: '0', PR_CHECK_SECONDS: '0', REPO: '', BRANCH_SPACE_HOME: '', DATA_DIR: '', BRANCH_SPACE_ALSO_OPEN: '', BRANCH_SPACE_SUPERVISED: '', BRANCH_SPACE_REOPEN_FILE: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';

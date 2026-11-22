@@ -82,7 +82,8 @@ export async function makeCopy(appDir, dest, { version = null, fallbackBranch = 
     throw new Error(`Couldn't make a copy of Branch Space's code: ${cloned.stderr.trim().split('\n').pop() || 'unknown problem'}`);
   }
 
-  const branch = app.branch || fallbackBranch || 'main';
+  // While the app runs a customised version (myversion.js), its branch isn't the official one.
+  const branch = (app.branch !== 'my-version' && app.branch) || fallbackBranch || 'main';
   const start = version || app.version;
   const startOk = start && (await git(['cat-file', '-e', `${start}^{commit}`], { cwd: dest, allowFail: true })).code === 0;
   await git(['checkout', '--quiet', '-B', branch, ...(startOk ? [start] : [])], { cwd: dest });

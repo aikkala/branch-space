@@ -196,6 +196,36 @@ starting another. Keep each one to a single idea; ones that mix several unrelate
 press starts a fresh one.) The copy's remote is the official repository, not the installed copy, so nothing is ever
 sent into the copy the app runs from.
 
+#### Using your customised version
+
+When you have merged changes into the main line of your customised copy, its page shows **Use my version** in the
+top bar. Pressing it (after a short explanation) waits until Claude has finished, then switches the installed app to
+your version, installs it and restarts with the same projects open. If your version can't be installed (for example
+the page doesn't build), the app goes back to the version it had and says so; if it stops right after starting, the
+app goes back to the official version by itself. After more changes in the copy, the button reads **Use my latest
+version**.
+
+While your version runs, every page shows a **your version** tag next to the app's name and a **Running your
+version · Go back to the official version** button (the start screen says so too). Going back keeps your changes in
+the customised copy, so you can use them again later.
+
+- **Updates**: when the official Branch Space has moved on, **Update app** brings in its changes and keeps yours. If
+  the two clash, the app stays on the version it had and the button changes to **Official update clashes with your
+  changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
+  Space and sort out the clash, then press **Use my latest version**.
+- **Accepted**: once the official Branch Space contains your changes, the button reads **Your changes are in the
+  official version · Switch to it**.
+- **If your version breaks the app**, go back from a terminal: close Branch Space (Ctrl-C where it runs), then run
+  `branch-space --official` and start it again with `branch-space`. If your version broke even that command, run
+  `~/.branch-space/back-to-official.sh` (written when you switched; it only uses git and the official install
+  script). By hand, it does: `cd ~/.branch-space/app && git checkout --force main && scripts/install.sh`.
+
+How it works: your version is kept in the installed copy (`~/.branch-space/app`) on its own branch, `my-version`;
+`~/.branch-space/my-version.json` remembers which branch is the official one. Switching is done by the `branch-space`
+command while the server is stopped, like updates (`server/myversion.js`). Only an app started with the
+`branch-space` command can switch (not `npm run self-host`); one started before this existed needs to be started again
+first.
+
 To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
 in the top bar (the app checks every 15 minutes). Pressing it waits until Claude has finished whatever it is doing,
 then downloads the new version, installs it with `scripts/install.sh` and restarts with the same projects open. If
@@ -317,8 +347,8 @@ container. The server listens on 127.0.0.1 only and has no authentication.
 
 ## Not done yet
 
-- Customise Branch Space: running the app from your customised version, and suggesting it to the official Branch
-  Space from the app
+- Customise Branch Space: suggesting it to the official Branch Space from the app, and starting a fresh customisation
+  once one has been accepted
 - GitHub: accepting (merging) PRs from the app, and comments on single lines of code (reviewing, commenting,
   approving and asking for changes work, see above)
 - Answering Claude's questions mid-task (for now it is told to decide and note its assumptions)
