@@ -178,7 +178,7 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
 }
 
 /** Find the JSON object in Claude's reply: bare, inside a ```json fence, or surrounded by prose. */
-function extractObject(text) {
+export function extractObject(text) {
   const candidates = [];
   const fence = /```(?:json)?\s*([\s\S]*?)```/g;
   for (let m; (m = fence.exec(text)); ) candidates.push(m[1]);
