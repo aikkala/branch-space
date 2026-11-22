@@ -18,7 +18,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAskIdeas, onBuildIdea, onQueueIdea, onNewTask, onDismissIdea, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -37,7 +37,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
   }, [branch, head, job?.status]);
 
   if (open && commit) {
-    return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} />;
+    return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} />;
   }
   if (!open || !branch) return <aside className="panel closed" />;
   if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} />;
@@ -290,7 +290,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * Looking at one commit (what clicking a commit dot shows). Making a branch from it is a deliberate second step,
  * with a note when the commit is an older point and newer work exists on top of it.
  */
-function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch }) {
+function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollback }) {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -309,6 +309,10 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch }) {
   const subject = info?.subject ?? fallback?.subject ?? '';
   const tipOf = info?.branches.filter((b) => b.newer === 0) ?? [];
   const nearest = info?.branches.find((b) => b.newer > 0 && b.name === state.defaultBranch) ?? info?.branches.find((b) => b.newer > 0);
+  // Branches this commit is an older point of, which can be rolled back to it (the main line first).
+  const rollable = (info?.branches ?? [])
+    .filter((b) => b.newer > 0)
+    .sort((a, b) => (b.name === state.defaultBranch) - (a.name === state.defaultBranch));
   return (
     <aside className="panel">
       <button className="close" onClick={onClose} aria-label="Close">×</button>
@@ -356,6 +360,21 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch }) {
               ＋ New branch from this commit…
             </button>
           </section>
+
+          {rollable.length > 0 && (
+            <section className="rollback">
+              <h3>Go back to this point</h3>
+              <p className="muted small">
+                Puts a branch back the way it was at this commit, undoing the work that came after it. You'll see
+                exactly what would be undone before anything changes.
+              </p>
+              {rollable.map((b) => (
+                <button key={b.name} className="wide" onClick={() => onRollback({ branch: b.name, sha: info.sha, subject: info.subject })}>
+                  ↶ Roll {b.name} back to here…
+                </button>
+              ))}
+            </section>
+          )}
         </>
       )}
       {!info && !error && <p className="muted">Loading…</p>}

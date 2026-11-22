@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -455,6 +456,121 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
         ) : (
           <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : 'Build it now'}</button>
         )}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * "Roll back?": put `branch` back the way it was at an earlier commit `sha`. Loads what that would undo from the
+ * server first. Two ways, chosen here:
+ * - 'move': take the newer commits off the branch (not possible once some were sent to GitHub: the next download
+ *   would bring them back);
+ * - 'restore': keep them in the history and add one new commit that puts the files back.
+ * `onRollback({ mode, expectHead })` does it; it throws with a message to show when the server refuses.
+ */
+export function RollbackDialog({ branch, sha, subject, defaultBranch, sharedLabel = 'the shared copy', onCancel, onRollback }) {
+  const [preview, setPreview] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [mode, setMode] = useState('move');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let stale = false;
+    api(`/api/rollback-preview?branch=${encodeURIComponent(branch)}&sha=${encodeURIComponent(sha)}`)
+      .then((p) => {
+        if (stale) return;
+        setPreview(p);
+        if (p.shared > 0) setMode('restore');
+      })
+      .catch((err) => !stale && setLoadError(err.message));
+    return () => {
+      stale = true;
+    };
+  }, [branch, sha]);
+
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onRollback({ mode, expectHead: preview.head });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  const n = preview?.count ?? 0;
+  const commitsWord = (k) => (k === 1 ? '1 commit' : `${k} commits`);
+  const changed = preview?.changed ?? [];
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>Roll {branch} back?</h2>
+      <p>
+        This puts <b>{branch}</b> back the way it was at commit <code>{sha.slice(0, 7)}</code>
+        {subject ? <> — “{subject}”</> : null}.
+      </p>
+      {loadError && <div className="error">{loadError}</div>}
+      {!preview && !loadError && <p className="muted">Working out what would change…</p>}
+      {preview && (
+        <>
+          <p>
+            It undoes the {n === 1 ? 'commit' : `${n} commits`} made after it
+            {changed.length ? `, which changed ${changed.length === 1 ? '1 file' : `${changed.length} files`}` : ''}:
+          </p>
+          <ul className="commits rollback-commits">
+            {preview.commits.slice(0, 8).map((c) => (
+              <li key={c.sha}><code>{c.sha.slice(0, 7)}</code> {c.subject} <span className="muted">· {c.author}, {c.when}</span></li>
+            ))}
+            {n > 8 && <li className="muted">…and {n - 8} more</li>}
+          </ul>
+
+          {preview.shared > 0 ? (
+            <p className="warning small">
+              {preview.shared === n ? (n === 1 ? 'It has' : 'They have') : `${commitsWord(preview.shared)} of them have`} already
+              been sent to {sharedLabel}, so {preview.shared === 1 && n === 1 ? 'it' : 'they'} can't simply be taken off. Instead, a
+              new commit is added on top that puts the files back as they were. Nothing is sent anywhere; you can send it as
+              usual afterwards.
+            </p>
+          ) : (
+            <div className="rollback-modes">
+              <label className="check">
+                <input type="radio" name="rollback-mode" checked={mode === 'move'} onChange={() => setMode('move')} />
+                <span>
+                  <b>Take {n === 1 ? 'it' : 'them'} off {branch}.</b>{' '}
+                  <span className="muted">{branch} ends at this commit again. Other branches that have the same work keep it.</span>
+                </span>
+              </label>
+              <label className="check">
+                <input type="radio" name="rollback-mode" checked={mode === 'restore'} onChange={() => setMode('restore')} />
+                <span>
+                  <b>Keep {n === 1 ? 'it' : 'them'} in the history,</b>{' '}
+                  <span className="muted">and add a new commit that puts the files back as they were. Choose this if others may already have this work.</span>
+                </span>
+              </label>
+            </div>
+          )}
+
+          {branch === defaultBranch && (
+            <p className="muted small">
+              {branch} is the main line: any branch made from it after this commit still has the undone work, and merging such a branch
+              in later brings it back.
+            </p>
+          )}
+          {preview.folder && (
+            <p className="muted small">
+              {branch} is open in the folder {preview.folder}; its files there change to match. Unsaved changes there are
+              kept — if they are in files this would change, nothing happens and you are told.
+            </p>
+          )}
+          <p className="muted small">Nothing is sent anywhere. You can undo this for a short while from the message that appears afterwards.</p>
+        </>
+      )}
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button onClick={onCancel}>Cancel</button>
+        <button className="danger" onClick={go} disabled={busy || !preview}>
+          {busy ? 'Rolling back…' : `Roll ${branch} back`}
+        </button>
       </div>
     </Modal>
   );

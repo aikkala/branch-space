@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork } from './unfinished.js';
@@ -52,6 +52,7 @@ export default function App() {
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
   const [codeMapFor, setCodeMapFor] = useState(null); // the branch whose code map is shown
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
+  const [rollingBack, setRollingBack] = useState(null); // { branch, sha, subject }: the "Roll back?" question
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
@@ -470,6 +471,29 @@ export default function App() {
     refresh();
   };
 
+  // ---- rolling a branch back to an earlier commit -------------------------
+  const rollBack = async ({ branch, sha }, { mode, expectHead }) => {
+    const res = await api('/api/rollback', { branch, sha, mode, expectHead });
+    setRollingBack(null);
+    setSelected(branch);
+    toast(
+      mode === 'restore' ? `Added a commit to ${branch} that puts it back to ${sha.slice(0, 7)}` : `Rolled ${branch} back to ${sha.slice(0, 7)}`,
+      'ok',
+      { label: 'Undo', run: () => undoRollBack(branch, res.before, res.after) },
+    );
+    refresh();
+  };
+
+  const undoRollBack = async (branch, before, after) => {
+    try {
+      await api('/api/rollback/undo', { branch, before, after });
+      toast(`${branch} is back where it was`, 'ok');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   const restoreBranch = async (branch) => {
     try {
       await api('/api/branches/restore', { branch });
@@ -843,6 +867,7 @@ export default function App() {
         onNewBranch={(from) => setNewBranch({ from, label: `branch ${from}` })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
           setNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
+        onRollback={setRollingBack}
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
         onContinue={continueTask}
@@ -1009,6 +1034,16 @@ export default function App() {
           onSubmit={createBranch}
         />
       )}
+      {rollingBack && (
+        <RollbackDialog
+          {...rollingBack}
+          defaultBranch={state.defaultBranch}
+          sharedLabel={state.repo.github ? 'GitHub' : 'the shared copy'}
+          onCancel={() => setRollingBack(null)}
+          onRollback={(opts) => rollBack(rollingBack, opts)}
+        />
+      )}
+
       {removing && (
         <RemoveBranchDialog
           branch={removing}

@@ -105,6 +105,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in
   a folder of your own can't be removed.
+- **Roll a branch back**: click an older commit dot, then **Roll *branch* back to here…** (works for main too). It
+  shows which later commits would be undone and which files change, then either takes those commits off the branch
+  or keeps them and adds one new commit that puts the files back as they were. Once some of them have been sent to
+  GitHub, only the second way is offered (the next download would otherwise bring them back). Nothing is sent
+  anywhere, unsaved changes in a folder where the branch is open are never thrown away, and an **Undo** button
+  appears afterwards. Not while Claude is working on or chatting about that branch.
 - **Chat about a branch**: click a branch's end-dot (or **Chat with Claude** in the top bar, or **Chat with Claude
   about this work** in the side panel) to open a chat on the left about that branch. Every branch has its own
   chat. For a branch Claude built, the chat carries on the very conversation in which Claude built it, so Claude

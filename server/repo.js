@@ -438,8 +438,14 @@ export class Repo {
       const { stdout: tree } = await this.run(['rev-parse', `${target}^{tree}`]);
       const message = `Roll back to ${target.slice(0, 7)} (${preview.subject})\n\n` +
         `Puts the files back as they were at ${target}, undoing ${preview.count === 1 ? 'the 1 commit' : `the ${preview.count} commits`} after it.`;
-      const { stdout: commit } = await this.run(['commit-tree', tree.trim(), '-p', head, '-m', message]);
-      after = commit.trim();
+      const made = await this.run(['commit-tree', tree.trim(), '-p', head, '-m', message], { allowFail: true });
+      if (made.code !== 0) {
+        if (/identity unknown|tell me who you are|unable to auto-detect/i.test(made.stderr)) {
+          throw new Error('Git doesn\'t know your name and email yet, so no commit can be made. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
+        }
+        throw new Error(`Couldn't make the roll back commit: ${made.stderr.trim()}`);
+      }
+      after = made.stdout.trim();
     }
     await this.moveBranch(branch, after, head);
     return { mode, before: head, after };
