@@ -21,8 +21,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch for details, or **drag its end-dot onto a branch here** to bring its changes in. Remote branches are
   never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR or send main, below).
 - **Create a PR…** (side panel) proposes a branch's changes to the project on GitHub: it sends the branch there and
-  opens a pull request into the default branch, with a title and description you can edit first (filled in from
-  Claude's task and summary). If you aren't allowed to send branches to the project itself, the branch goes to your
+  opens a pull request into the default branch, with a title and description you can edit first. As soon as the
+  dialog opens, Claude reads what the branch changes (its commits and the changes themselves) together with the task
+  it was built from, and writes the title and description for the people who will look at the PR; until then (or if
+  that fails) they are filled in from Claude's task and summary. If you have started editing by the time Claude is
+  done, your text is kept and **Use Claude's version** swaps it in; **Write again** asks for a new version. If you aren't allowed to send branches to the project itself, the branch goes to your
   own copy (fork) of it on GitHub and the PR is opened from there. The side panel then shows the PR's link and
   whether it is still waiting, accepted or closed (GitHub is asked every two minutes, or press **Check now**). If
   Claude adds more to the branch afterwards, **Send the newest changes** adds them to the same PR. When the app was
@@ -269,6 +272,9 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   isn't drawn), and has Claude review it read-only in a temporary checkout; reviews are kept in
   `DATA_DIR/reviews.json`. Posting comments and reviews goes through `gh pr comment` / `gh pr review`
   (`server/github.js`).
+- `server/prText.js`: writes a new PR's title and description: gives Claude (`claude -p`, no tools) the branch's
+  commits, diffstat and diff against the default branch (long diffs are cut short) plus the task and summary, and
+  parses its JSON reply (`POST /api/prs/draft`).
 - `server/remote.js`: when `REPO` is a URL, clones it and keeps local branches up to date from `origin`
   (create new ones, fast-forward ones that are behind, leave everything else alone).
 - `web/src/layout.js`: assigns each branch the commits on its first-parent chain, packs branches into lanes,
