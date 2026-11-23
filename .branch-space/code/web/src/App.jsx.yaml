@@ -1,6 +1,5 @@
 description: >
-  One project's page: the picture of branches with its top bar, and everything opened from it (side panel, task
-  list, chat, GitHub, Code Space and the many dialogs).
+  One project's page: the picture of branches with its top bar, and everything opened from it (side panel, task list, chat, GitHub, Code Space and the many dialogs).
 symbols:
   App:
     description: Draws the project's branches as flowing lines and handles what the person does with them.
@@ -10,5 +9,7 @@ symbols:
       - Open the side panel, dialogs and other views and pass their actions to the server
       - Show short messages about what just happened
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
+    fingerprint: "117975e1"
   Legend:
     description: The key to the colours in the corner, which changes while a branch is being dragged.
+    fingerprint: bc7c3ba7

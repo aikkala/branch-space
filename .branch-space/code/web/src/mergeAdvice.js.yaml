@@ -2,5 +2,7 @@ description: Decides when to suggest a PR on GitHub instead of merging into the 
 symbols:
   mergeHereOk:
     description: Whether the person chose "Don't ask again" for this project (kept in the browser).
+    fingerprint: f8418194
   setMergeHereOk:
     description: Remembers or forgets the "Don't ask again" choice for a project.
+    fingerprint: 58d49e89

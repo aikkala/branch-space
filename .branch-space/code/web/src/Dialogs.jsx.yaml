@@ -1,6 +1,6 @@
 description: >
-  The windows that ask or confirm something before a change: making a branch or task, merging, removing, rolling
-  back, creating a PR.
+  The windows that ask or confirm something before a change: making a branch or task, merging, removing, rolling back, creating a PR.
 symbols:
   Modal:
     description: The shared window frame for every dialog; Escape or a click outside cancels it.
+    fingerprint: 65fede65
