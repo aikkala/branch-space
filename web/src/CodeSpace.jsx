@@ -509,7 +509,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   };
 
   return (
-    <div className="codespace" aria-hidden={!active}>
+    <div className={`codespace${comparing ? ' comparing' : ''}`} aria-hidden={!active}>
       <div className="stage" ref={stageRef}>
         <Starfield view={view ?? { x: 0, y: 0 }} />
         <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown}
@@ -713,6 +713,11 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         </div>
       </header>
 
+      <div className="cs-side">
+      {comparing && (
+        <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
+                    onPick={(id) => focus(id)} isPr={!!pr} />
+      )}
       {(model || error) && (
         <div className={`cs-info${k >= FILE_K * 2 && !error ? ' hidden' : ''}`}>
           {error && <p className="error small">{error}</p>}
@@ -742,10 +747,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         </div>
       )}
 
-      {comparing && (
-        <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
-                    onPick={(id) => focus(id)} isPr={!!pr} />
-      )}
+      </div>
 
       {selectedNode && (
         <NodePanel

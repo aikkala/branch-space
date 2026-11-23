@@ -26,6 +26,7 @@
   --c-cs-removed: #f87171; /* …code taken out (drawn as a ghost) */
   --c-cs-desc-changed: #67e8f9; /* …a description written or reworded (the ✎ mark) */
   --c-cs-unchanged: 0.22; /* …how visible unchanged code stays */
+  --c-cs-neutral: #8f9cc4; /* …the colour of every part of the project (so only changes are coloured) */
   --bg: #060814;
   --bg2: #0d1124;
   --panel: rgba(16, 20, 40, 0.92);
@@ -947,7 +948,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-kind-icon.function { color: var(--c-cs-function); }
 .cs-kind-icon.method { color: var(--c-cs-method); }
 
-.cs-info { position: absolute; left: 16px; top: 60px; max-width: 420px; z-index: 4; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); transition: opacity 0.3s; }
+.cs-side { position: absolute; left: 16px; top: 60px; max-width: 420px; z-index: 4; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.cs-info { pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); transition: opacity 0.3s; }
 .cs-info.hidden { opacity: 0; }
 .cs-info p { margin: 2px 0; }
 .cs-summary { font-size: 14px; color: var(--text); }
@@ -1017,7 +1019,10 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-source .ln { display: inline-block; width: 3.4em; padding-right: 0.8em; text-align: right; color: var(--c-cs-line-no); user-select: none; }
 
 /* Code Space, comparing a branch or PR with its base */
-.cs-t-new { --cs: var(--c-cs-new); } .cs-t-changed { --cs: var(--c-cs-changed); } .cs-t-removed { --cs: var(--c-cs-removed); }
+.codespace.comparing :is(.cs-c0, .cs-c1, .cs-c2, .cs-c3, .cs-c4, .cs-c5, .cs-c6, .cs-c7) { --cs: var(--c-cs-neutral); }
+.cs-t-new, .codespace.comparing .cs-t-new { --cs: var(--c-cs-new); }
+.cs-t-changed, .codespace.comparing .cs-t-changed { --cs: var(--c-cs-changed); }
+.cs-t-removed, .codespace.comparing .cs-t-removed { --cs: var(--c-cs-removed); }
 .cs-compare { display: flex; align-items: center; gap: 5px; font-weight: 400; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .cs-compare input { margin: 0; }
 .cs-group.ch-same { opacity: 0.4; }
@@ -1026,7 +1031,7 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-file.ch-new .cs-core, .cs-file.ch-changed .cs-core { stroke-width: 2.5; }
 .cs-file.ch-removed .cs-core { fill: none; stroke: var(--c-cs-removed); stroke-dasharray: 2 2; }
 .cs-file.ch-removed .cs-glow { opacity: 0.45; }
-.cs-file.ch-removed .cs-file-name, .cs-symbol.ch-removed .cs-symbol-name { fill: var(--c-cs-removed); text-decoration: line-through; opacity: 0.85; }
+.cs-file.ch-removed .cs-file-name, .cs-symbol.ch-removed .cs-symbol-name { fill: var(--c-cs-removed); font-style: italic; opacity: 0.85; }
 .cs-symbol.ch-new .cs-dot { fill: var(--c-cs-new); }
 .cs-symbol.ch-changed .cs-dot { fill: var(--c-cs-changed); }
 .cs-symbol.ch-removed .cs-dot { fill: none; stroke: var(--c-cs-removed); stroke-width: 1.2; stroke-dasharray: 2 1.5; }
@@ -1041,7 +1046,7 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-key-change.inside { border: 1.5px solid var(--c-cs-changed); background: none; width: 7px; height: 7px; }
 .cs-legend .cs-key-change.removed { width: 7px !important; height: 7px !important; }
 .cs-change-text.new { color: var(--c-cs-new); } .cs-change-text.changed { color: var(--c-cs-changed); } .cs-change-text.removed { color: var(--c-cs-removed); }
-.cs-changes { position: absolute; left: 16px; bottom: 16px; max-width: 380px; z-index: 4; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
+.cs-changes { pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
 .cs-changes p { margin: 2px 0; }
 .cs-changes-list { max-height: 40vh; overflow: auto; margin-top: 4px; }
 .cs-changes-list .cs-node-link { font-size: 12.5px; word-break: break-all; }

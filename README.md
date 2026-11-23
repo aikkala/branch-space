@@ -79,6 +79,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   picker at the top) doesn't reshuffle anything. Search (`/`) flies to a name, a path or a word from a description.
   Click anything to read what it is for (and whether Claude wrote that, it came from a comment, or it may be out of
   date), what it uses and what uses it, and its code. **← Branches** goes back. See `docs/code-space.md`.
+  **Show what changed** (on for any branch but the main line) colours what the branch changed since it started:
+  new code glows green, changed amber, code taken out shows as red ghosts, reworded descriptions get a ✎, and
+  everything else dims. A box on the left counts and lists the changes, and a changed function's panel shows exactly
+  which lines changed. A PR's review window has **See it in Code Space** to look at a PR the same way.
 - **Review a PR**: press **Review** on a PR in *Waiting on GitHub*, or in a branch's PR section in the side panel.
   The review window has three tabs:
   - **Claude's review**: press **Ask Claude to review** and Claude reads the PR's code, and the parts of the project

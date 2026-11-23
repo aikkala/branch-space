@@ -145,9 +145,29 @@ Comparing two commits (a branch against its base, or a PR) marks nodes **new**, 
 signature differs), **removed**, or **description changed**, using the same per-symbol hashes as the
 fingerprints.
 
+How comparing works (stage 3, `CodeSpace.comparison` and `buildModel`'s `compare`):
+
+- The comparison is from where the two part ways (their merge base) to `ref`, so it shows only what the branch or PR
+  itself changes, not what the main line did meanwhile. Files come from `git diff --name-status --find-renames`.
+- A file is new, changed (its content differs, or it was moved: `oldPath`) or removed. A class or function is new
+  (not in the old version of its file), changed (its fingerprint differs; for a class that means its own lines or
+  its list of methods, not a method's body) or removed. Every class or function of a new file is new.
+- Removed files and symbols come back as nodes with `change: 'removed'` and their old line numbers and descriptions
+  ("ghosts").
+- A description counts as changed when its text (`description`, `responsibilities`, `notes`) was written or
+  reworded since the base; the node then has `descriptionChanged` and `previousDescription` (null when it is new).
+  This happens even when the code didn't change.
+- File nodes have `changedInside` when any of their classes or functions changed (so the view knows even when those
+  weren't sent).
+
 API (per project, like the others, so under `/api/p/<id>/`): `GET /api/codespace?ref=<branch|sha>&only=<paths>`
-returns the model (`ref` defaults to the main line); `base=<branch|sha>` for comparison marks comes with stage 3.
+returns the model (`ref` defaults to the main line). `base=<branch|sha>` adds the comparison marks, and the
+response a `compare` object: `{ base, baseSha, mergeBase, files: { new, changed, removed }, symbols: { … },
+descriptions }`. `compare=1` (without `base`) compares a branch with where it started, the same base as its code
+map (the commit Claude started from, else the main line); `baseLabel` names the base in the response.
 `GET /api/codespace/source?ref=&path=&symbol=` returns one symbol's source (the whole file without `symbol`).
+`GET /api/prs/<n>/codespace?base=&branch=` downloads a PR's code (like the review's code map) and answers
+`{ head, base, comparedTo }`, the two commits to compare.
 
 The model's response: `{ ref, sha, hasFolder, system, nodes, leftovers, counts, omitted, errors }`. File nodes
 also carry `symbolCount` (how many classes and functions the file has, even when they weren't sent). Node ids are
@@ -198,7 +218,9 @@ the usage limit, so the button says so, and it can be limited to chosen subsyste
   **← Branches** returns. (The design also named an end-dot menu, but clicking an end-dot opens the chat and there
   is no menu, so the side panel is the way in.) A picker in Code Space switches to another branch without going
   back; because the layout is stable, the view stays where it is (the selected file stays exactly in place). The
-  PR review view gets the same link in stage 3.
+  PR review view links to it too (**See it in Code Space**, next to the PR's details and under “What it touches”):
+  that opens the PR's code compared with the branch it is meant for, the picker shows “PR #n”, and **← Review**
+  goes back to the review.
 - **Layout:** subsystems are clusters, files are bodies within them, and classes and functions appear
   around their file as you zoom in (semantic zoom: what is drawn depends on the zoom level). Lines are imports
   (later, calls). The layout must be **stable**: the same file sits in the same place on every branch, so
@@ -218,7 +240,10 @@ the usage limit, so the button says so, and it can be limited to chosen subsyste
   - A file's classes and functions sit one after another on a spiral around it, each class followed by its
     methods (with faint lines from the class to them), in name order.
   - Measured on this project: between two commits 24 changed files apart, 3 of ~90 files moved; adding a file
-    moved none. A cluster does move if a cluster placed before it changes size step, or if `system.yaml` regroups
+    moved none.
+  - Comparing never moves anything: removed files (ghosts) are placed after the files that are there, into the room
+    left (and don't count towards their cluster's size); a cluster with only ghosts is placed after all the others;
+    a file's removed classes and functions go at the end of its spiral. A cluster does move if a cluster placed before it changes size step, or if `system.yaml` regroups
     the files (different clusters are a different picture).
 - **Semantic zoom:** far out, clusters with their names and file counts, and lines between clusters; closer, files
   (named once there is room) with lines between files; closer still, classes ◆ and functions ● around each file,
@@ -233,13 +258,24 @@ the usage limit, so the button says so, and it can be limited to chosen subsyste
 - **Comparing (branch vs its base, or a PR):** new things glow green, changed amber, removed show as red
   ghosts, descriptions that changed get a marker, unchanged code dims. Out-of-date descriptions are faded
   everywhere.
+
+  As built: a **Show what changed** switch in the top bar, on when a branch other than the main line is opened (and
+  for a PR); the main line has nothing to compare with, so it has no switch. While comparing, the clusters all take
+  one neutral colour (the palette has greens and ambers too), so only changes are coloured. Ghosts are dashed red
+  outlines with red italic names; a changed description gets a ✎ next to the node. Files and clusters with no change
+  in them dim, the ones with changes inside stay bright. A box on the left sums it up (“Files: 3 new, 5 changed, 1
+  taken out”, the same for classes and functions, and how many descriptions were written or reworded) and lists the
+  changed files to fly to.
 - **Clicking a node** opens a panel: description and where it came from (*written by Claude*, *taken from a
   comment in the code*, *worked out from the code*) and whether it is up to date, responsibilities and notes, the
   way up (cluster › file › class), what it contains, what it uses and what uses it, its source (and, when
   comparing, its diff), and **New task here**, which opens the New task form with this component's context
   attached. Imports are between files, so for a class or function the panel shows what its file uses and is used
   by. A file's whole source is one click away (“Show the file's code”); a class's or function's shows at once.
-  Stage 2 has everything but the diff (stage 3) and New task here (stage 4).
+  When comparing, the panel says what happened (“New: not in main”, “Changed since main”, “Taken out: it is only in
+  main”, “Moved from …”), shows a reworded description's old text, and for changed code a **What changed** section:
+  a class's or function's own changed lines at once, a file's one click away (the same diff as the code map's). A
+  ghost's code is its code before it was taken out. Everything but New task here (stage 4) is built.
 - **Workflows** (from `system.yaml`) can be picked from a list and light up their route through the space.
 
 Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it. The view is
@@ -253,7 +289,10 @@ panel.
    system-prompt section for jobs. No new view yet; tests for extraction, fingerprints and staleness.
 2. **Code Space view** (built). The space, semantic zoom, stable layout, search, the node panel with source, and
    View in Code Space from a branch.
-3. **Comparing.** Branch vs base and PR colours, description changes, linking from the PR review view.
+3. **Comparing** (built). Branch vs base and PR colours, description changes, linking from the PR review view, a
+   symbol's diff in the panel. Along the way the extractor stopped counting the comment above the *next*
+   definition as the end of the one before it (`findDefinitions`), so editing a comment doesn't mark its neighbour as
+   changed (this changes the fingerprints of such definitions once).
 4. **Working from the map.** New task here, the digest in task prompts, Describe this project, and a simple
    comparison of token usage with and without the digest.
 5. **Later.** Workflows drawn as routes, call graphs, architecture rules ("ui must not use physics") shown as
