@@ -6,6 +6,8 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
+import { Starfield } from './Starfield.jsx';
+import { CodeSpace } from './CodeSpace.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
@@ -58,6 +60,7 @@ export default function App() {
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
   const [codeMapFor, setCodeMapFor] = useState(null); // the branch whose code map is shown
+  const [codeSpace, setCodeSpace] = useState(null); // { branch, open }: Code Space (kept once opened, so going back is instant)
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const [clearingMerged, setClearingMerged] = useState(false); // the "Clear merged branches" dialog is open
   const [rollingBack, setRollingBack] = useState(null); // { branch, sha, subject }: the "Roll back?" question
@@ -76,6 +79,11 @@ export default function App() {
     const id = Math.random();
     setToasts((t) => [...t, { id, text, kind, action }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 5000);
+  }, []);
+  // Code Space glides in from the side: put it in place off-screen first, then move it in on the next frames.
+  const openCodeSpace = useCallback((name) => {
+    setCodeSpace((c) => ({ branch: name, open: !!c?.open }));
+    requestAnimationFrame(() => requestAnimationFrame(() => setCodeSpace((c) => c && { ...c, open: true })));
   }, []);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
@@ -781,6 +789,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
       <header className="topbar">
         <div className="title">
           <span className="logo">⟿</span> Branch Space
@@ -1137,7 +1146,23 @@ export default function App() {
         sendingMain={sendingMain}
         onCodeMap={setCodeMapFor}
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+        onCodeSpace={openCodeSpace}
       />
+      </div>
+
+      {codeSpace && (
+        <div className={`code-world${codeSpace.open ? ' here' : ''}`} aria-hidden={!codeSpace.open || undefined}>
+          <CodeSpace
+            active={codeSpace.open}
+            branch={codeSpace.branch}
+            sha={state.branches.find((b) => b.name === codeSpace.branch)?.sha
+              ?? state.remoteBranches?.find((r) => r.name === codeSpace.branch)?.sha ?? null}
+            branches={[...state.branches.map((b) => b.name), ...remoteNames]}
+            onBranch={(name) => setCodeSpace({ branch: name, open: true })}
+            onBack={() => setCodeSpace((c) => ({ ...c, open: false }))}
+          />
+        </div>
+      )}
 
       {githubOpen && (
         <GithubPanel
@@ -1420,31 +1445,6 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
     </div>
   );
 }
-
-// Static stars with slight parallax, so panning feels like moving through space.
-function Starfield({ view }) {
-  const stars = useMemo(
-    () =>
-      Array.from({ length: 260 }, () => ({
-        x: Math.random() * 3000,
-        y: Math.random() * 2000,
-        r: Math.random() * 1.2 + 0.2,
-        o: Math.random() * 0.6 + 0.15,
-        depth: Math.random() * 0.25 + 0.05,
-      })),
-    [],
-  );
-  return (
-    <svg className="stars">
-      {stars.map((s, i) => {
-        const x = (((s.x + view.x * s.depth) % 3000) + 3000) % 3000;
-        const y = (((s.y + view.y * s.depth) % 2000) + 2000) % 2000;
-        return <circle key={i} cx={x} cy={y} r={s.r} opacity={s.o} />;
-      })}
-    </svg>
-  );
-}
-
 
 const TASKS_OPEN_KEY = 'branch-space:tasks-open';
 

@@ -149,7 +149,8 @@ API (per project, like the others, so under `/api/p/<id>/`): `GET /api/codespace
 returns the model (`ref` defaults to the main line); `base=<branch|sha>` for comparison marks comes with stage 3.
 `GET /api/codespace/source?ref=&path=&symbol=` returns one symbol's source (the whole file without `symbol`).
 
-The model's response: `{ ref, sha, hasFolder, system, nodes, leftovers, counts, omitted, errors }`. Node ids are
+The model's response: `{ ref, sha, hasFolder, system, nodes, leftovers, counts, omitted, errors }`. File nodes
+also carry `symbolCount` (how many classes and functions the file has, even when they weren't sent). Node ids are
 the file path for files, `<path>#<Class.method>` for symbols (the same form as workflow steps), `subsystem:<id>`
 for subsystems from `system.yaml` and `folder:<top folder>` for the folder groups. `errors` lists description
 files that aren't valid YAML (they are skipped, never fatal).
@@ -192,32 +193,65 @@ the usage limit, so the button says so, and it can be limited to chosen subsyste
 
 ## The view
 
-- **Getting there:** a branch's side panel and end-dot menu get **View in Code Space**. The camera glides
-  sideways into a second space showing that branch's code; a back control returns to the branches. The PR
-  review view gets the same link.
+- **Getting there:** a branch's side panel (any branch: the main line, Claude's branches, branches on the
+  remote) gets **View in Code Space**. The camera glides sideways into a second space showing that branch's code;
+  **← Branches** returns. (The design also named an end-dot menu, but clicking an end-dot opens the chat and there
+  is no menu, so the side panel is the way in.) A picker in Code Space switches to another branch without going
+  back; because the layout is stable, the view stays where it is (the selected file stays exactly in place). The
+  PR review view gets the same link in stage 3.
 - **Layout:** subsystems are clusters, files are bodies within them, and classes and functions appear
   around their file as you zoom in (semantic zoom: what is drawn depends on the zoom level). Lines are imports
   (later, calls). The layout must be **stable**: the same file sits in the same place on every branch, so
-  switching branches or comparing doesn't reshuffle everything (e.g. positions seeded from the path, then
-  settled; or a deterministic packing of the folder tree).
+  switching branches or comparing doesn't reshuffle everything.
+
+  How it is done (`web/src/codespaceLayout.js`): positions are seeded from the path, then settled.
+  - Inside a cluster, each folder level moves a seed a hashed direction away from its parent folder's seed, and
+    each file gets its own hashed spot in a disk around its folder's seed. Files are placed in path order; one that
+    lands on another moves to the nearest free spot (a spiral search). So a new file only nudges the few files
+    whose spots are right next to it. A cluster's middle is the average of its files' folder seeds, rounded to a
+    coarse grid, so it doesn't drift as files come and go.
+  - Clusters are seeded a hashed direction from the middle of the space and pushed straight outwards, in name
+    order, until clear of the ones placed before.
+  - Sizes come in steps (×√2): a file's room depends on how many classes and functions it has (the model's
+    `symbolCount`, sent even when the symbols themselves aren't), a cluster's on its files. A file gaining a
+    function doesn't push anything.
+  - A file's classes and functions sit one after another on a spiral around it, each class followed by its
+    methods (with faint lines from the class to them), in name order.
+  - Measured on this project: between two commits 24 changed files apart, 3 of ~90 files moved; adding a file
+    moved none. A cluster does move if a cluster placed before it changes size step, or if `system.yaml` regroups
+    the files (different clusters are a different picture).
+- **Semantic zoom:** far out, clusters with their names and file counts, and lines between clusters; closer, files
+  (named once there is room) with lines between files; closer still, classes ◆ and functions ● around each file,
+  named once there is room (classes first). Text stays the same size at every zoom; everything is drawn in screen
+  coordinates and only what is on screen is drawn. Clicking a cluster flies into it; double-clicking anything
+  flies to it.
 - **Same look as the main view:** dark starfield, glowing nodes, soft curved lines.
-- **Search:** type a name or a word from a description; the camera flies to the match.
+- **Search:** type a name, part of a path or words from a description (every word must match; names count most);
+  the camera flies to the match and opens its panel. `/` jumps to the search box. In big projects (when the model
+  left classes and functions out) only the ones loaded so far are found; they load for the files in view as you
+  zoom in.
 - **Comparing (branch vs its base, or a PR):** new things glow green, changed amber, removed show as red
   ghosts, descriptions that changed get a marker, unchanged code dims. Out-of-date descriptions are faded
   everywhere.
-- **Clicking a node** opens a panel: description and where it came from, responsibilities and notes, what it
-  uses and what uses it, its source (and, when comparing, its diff), and **New task here**, which opens the
-  New task form with this component's context attached.
+- **Clicking a node** opens a panel: description and where it came from (*written by Claude*, *taken from a
+  comment in the code*, *worked out from the code*) and whether it is up to date, responsibilities and notes, the
+  way up (cluster › file › class), what it contains, what it uses and what uses it, its source (and, when
+  comparing, its diff), and **New task here**, which opens the New task form with this component's context
+  attached. Imports are between files, so for a class or function the panel shows what its file uses and is used
+  by. A file's whole source is one click away (“Show the file's code”); a class's or function's shows at once.
+  Stage 2 has everything but the diff (stage 3) and New task here (stage 4).
 - **Workflows** (from `system.yaml`) can be picked from a list and light up their route through the space.
 
-Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it.
+Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it. The view is
+`web/src/CodeSpace.jsx`; out-of-date descriptions show as a dashed amber ring in the space and faded text in the
+panel.
 
 ## Stages
 
-1. **Semantic model.** The `.branch-space/` format, whole-tree extraction (reusing `codemap.js`), the merged
+1. **Semantic model** (built). The `.branch-space/` format, whole-tree extraction (reusing `codemap.js`), the merged
    model and its API, fingerprints and staleness, stamping after jobs, `branch-space map confirm`, and the
    system-prompt section for jobs. No new view yet; tests for extraction, fingerprints and staleness.
-2. **Code Space view.** The space, semantic zoom, stable layout, search, the node panel with source, and
+2. **Code Space view** (built). The space, semantic zoom, stable layout, search, the node panel with source, and
    View in Code Space from a branch.
 3. **Comparing.** Branch vs base and PR colours, description changes, linking from the PR review view.
 4. **Working from the map.** New task here, the digest in task prompts, Describe this project, and a simple

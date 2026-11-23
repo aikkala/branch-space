@@ -20,7 +20,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -42,7 +42,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
     return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} />;
   }
   if (!open || !branch) return <aside className="panel closed" />;
-  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} />;
+  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} onCodeSpace={onCodeSpace} />;
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
   const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
@@ -204,6 +204,12 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
         </section>
       )}
 
+      {onCodeSpace && (
+        <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
+                title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
+          ✦ View in Code Space
+        </button>
+      )}
       {!isDefault && (
         <button className="wide codemap-button" onClick={() => onCodeMap(branch)}
                 title="See which files, classes and functions this branch's work touches, and how they connect">
@@ -292,7 +298,7 @@ function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
   );
 }
 
-function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap }) {
+function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, onCodeSpace }) {
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
   const def = state.defaultBranch;
@@ -307,6 +313,12 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap }
       </p>
 
       <button className="primary wide" onClick={() => onNewBranch(remote.name)}>＋ New branch from here</button>
+      {onCodeSpace && (
+        <button className="wide codespace-button" onClick={() => onCodeSpace(remote.name)}
+                title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
+          ✦ View in Code Space
+        </button>
+      )}
       {remote.name !== `origin/${state.defaultBranch}` && (
         <button className="wide" onClick={() => onCodeMap(remote.name)} title="See which files, classes and functions this branch touches">◇ Show the code map</button>
       )}

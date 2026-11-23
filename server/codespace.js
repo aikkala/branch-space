@@ -454,6 +454,7 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       language: f.language,
       role: fileRole(f.path),
       read: !!ex,
+      symbolCount: ex ? ex.symbols.length : 0,
       description: described?.description ?? ex?.docstring ?? null,
       descriptionSource: described?.description ? 'claude' : ex?.docstring ? 'docstring' : null,
       docstring: ex?.docstring ?? null,
