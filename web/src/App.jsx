@@ -489,8 +489,8 @@ export default function App() {
     }
   };
 
-  const addTask = async ({ prompt, base, buildNow, deps }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps }, { rethrow: true });
+  const addTask = async ({ prompt, base, buildNow, deps, focus, useMap }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
     if (buildNow) await startTask(res.task.id);
@@ -1166,6 +1166,15 @@ export default function App() {
             compare={!!codeSpace.compare}
             canCompare={!!codeSpace.pr || codeSpace.branch !== state.defaultBranch}
             onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
+            // "New task here": the task starts from the branch on show (the main line for a PR or a remote branch).
+            onNewTask={(focus) => setNewTask({
+              base: !codeSpace.pr && state.branches.some((b) => b.name === codeSpace.branch) ? codeSpace.branch : state.defaultBranch,
+              focus,
+            })}
+            onDescribing={(job) => {
+              toast(`Claude started describing the project on ${job.branch}`, 'ok');
+              refresh();
+            }}
             backLabel={codeSpace.pr ? '← Review' : '← Branches'}
             onBack={() => {
               const pr = codeSpace.pr;
@@ -1295,6 +1304,7 @@ export default function App() {
           issue={newTask.issue}
           fromChat={newTask.fromChat}
           fromChatRaw={newTask.fromChatRaw}
+          focus={newTask.focus ?? null}
           usesOthers={(state.links?.length ?? 0) > 0}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}

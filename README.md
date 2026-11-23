@@ -83,6 +83,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   new code glows green, changed amber, code taken out shows as red ghosts, reworded descriptions get a ✎, and
   everything else dims. A box on the left counts and lists the changes, and a changed function's panel shows exactly
   which lines changed. A PR's review window has **See it in Code Space** to look at a PR the same way.
+  **New task here** in a panel starts a task about that piece of code. In a project with descriptions, Claude starts
+  every task with a short summary of the project from them (and of the piece of code the task is about), so it
+  needn't look around as much; **Does the map save Claude work?** compares how much Claude used with and without it
+  (untick the summary in the New task form to try without). A project with no descriptions yet gets **Describe this
+  project**: Claude writes them on the branch `code-space/describe`, for the parts you pick.
 - **Review a PR**: press **Review** on a PR in *Waiting on GitHub*, or in a branch's PR section in the side panel.
   The review window has three tabs:
   - **Claude's review**: press **Ask Claude to review** and Claude reads the PR's code, and the parts of the project

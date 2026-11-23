@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Starfield } from './Starfield.jsx';
 import { Hunks } from './DiffDialog.jsx';
+import { Modal } from './Dialogs.jsx';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
@@ -76,8 +77,11 @@ function curve(ax, ay, bx, by) {
  * title, base, branch }) shows a PR's code (downloaded from GitHub) against the branch it is meant for. New code
  * glows green, changed amber, removed shows as red ghosts, changed descriptions get a ✎ and unchanged code dims.
  * `canCompare`: false for the main line (it has nothing to be compared with).
+ *
+ * Working from the map: `onNewTask(focus)` opens the New task form about a node ("New task here"; focus is
+ * { id, kind, name, path, label }); "Describe this project" starts Claude describing it and calls `onDescribing(job)`.
  */
-export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true }) {
+export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true, onNewTask, onDescribing }) {
   const stageRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [model, setModel] = useState(null);
@@ -94,6 +98,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const [searchOpen, setSearchOpen] = useState(false);
   const [pick, setPick] = useState(0);
   const [changesOpen, setChangesOpen] = useState(false);
+  const [describing, setDescribing] = useState(false); // the "Describe this project" form is open
+  const [usageOpen, setUsageOpen] = useState(false);
   const searchRef = useRef(null);
   const [prRefs, setPrRefs] = useState(null); // { head, base, comparedTo }: the PR's code, once downloaded
 
@@ -211,8 +217,12 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       }
       changed.sort((a, b) => (CHANGE_ORDER[a.change] ?? 3) - (CHANGE_ORDER[b.change] ?? 3) || String(a.path).localeCompare(String(b.path)));
     }
-    return { nodes, byId, symbolsOf, filesOf, childrenOf, touched, changed };
+    const groups = nodes.filter((n) => n.kind === 'subsystem' && (filesOf.get(n.id) ?? []).some((f) => f.change !== 'removed'));
+    return { nodes, byId, symbolsOf, filesOf, childrenOf, touched, changed, groups };
   }, [model, extra]);
+  // Parts of the project none of whose files Claude has described yet (for "Describe the rest").
+  const undescribedGroups = useMemo(() => index.groups.filter((g) =>
+    !(index.filesOf.get(g.id) ?? []).some((f) => f.descriptionSource === 'claude')), [index]);
 
   // Where each file's classes and functions go (worked out the first time the file is looked at closely).
   const symbolCache = useMemo(() => new Map(), [layout, index]);
@@ -729,7 +739,19 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             </p>
           )}
           {model && !model.hasFolder && (
-            <p className="muted small">No descriptions written for this project yet: what you see comes from the code and its comments.</p>
+            <>
+              <p className="muted small">No descriptions written for this project yet: what you see comes from the code and its comments.</p>
+              {onDescribing && <button className="cs-describe" onClick={() => setDescribing(true)}>Describe this project…</button>}
+            </>
+          )}
+          {model?.hasFolder && (
+            <p className="small cs-info-actions">
+              {onDescribing && undescribedGroups.length > 0 && (
+                <button className="link" onClick={() => setDescribing(true)}
+                        title={`Parts with no descriptions yet: ${undescribedGroups.map(groupLabel).join(', ')}`}>Describe the rest…</button>
+              )}
+              <button className="link" onClick={() => setUsageOpen((o) => !o)}>Does the map save Claude work?</button>
+            </p>
           )}
           {model?.leftovers?.length > 0 && (
             <p className="muted small" title={model.leftovers.map((l) => `${l.path}${l.symbol ? ` › ${l.symbol}` : ''}`).join('\n')}>
@@ -747,7 +769,22 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         </div>
       )}
 
+      {usageOpen && <UsageBox onClose={() => setUsageOpen(false)} />}
       </div>
+
+      {describing && model && (
+        <DescribeDialog
+          groups={index.groups}
+          filesOf={index.filesOf}
+          existing={model.hasFolder}
+          preselect={model.hasFolder ? undescribedGroups.map((g) => g.id) : null}
+          onCancel={() => setDescribing(false)}
+          onStarted={(job) => {
+            setDescribing(false);
+            onDescribing(job);
+          }}
+        />
+      )}
 
       {selectedNode && (
         <NodePanel
@@ -760,6 +797,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           onZoom={() => focus(selectedNode.id)}
           onNeedSymbols={(p) => loadSymbols([p])}
           onClose={() => setSelected(null)}
+          onNewTask={onNewTask ? () => onNewTask(focusOf(selectedNode)) : null}
         />
       )}
     </div>
@@ -905,7 +943,17 @@ function Source({ sha, node }) {
   );
 }
 
-function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, onClose }) {
+/** What "New task here" tells the New task form about a node: { id, kind, name, path, label }. */
+export function focusOf(n) {
+  const isSymbol = n.kind === 'class' || n.kind === 'function' || n.kind === 'method';
+  const name = isSymbol ? n.qualified ?? n.name : n.name;
+  const label = n.kind === 'subsystem' ? `the part “${n.name}”`
+    : n.kind === 'file' ? `the file ${n.path}`
+    : `the ${n.kind} ${n.kind === 'class' ? name : `${name}()`}`;
+  return { id: n.id, kind: n.kind, name, path: n.path ?? null, label };
+}
+
+function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, onClose, onNewTask }) {
   const n = node;
   const isSymbol = n.kind === 'class' || n.kind === 'function' || n.kind === 'method';
   const file = isSymbol ? index.byId.get(n.path) : n.kind === 'file' ? n : null;
@@ -949,7 +997,12 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, o
           ))}
         </p>
       )}
-      <button className="wide" onClick={onZoom}>Fly to it</button>
+      <div className="cs-panel-actions">
+        <button onClick={onZoom}>Fly to it</button>
+        {onNewTask && !removed && (
+          <button className="primary" onClick={onNewTask} title="Start a task about this part of the code: Claude gets what Code Space knows about it">New task here</button>
+        )}
+      </div>
 
       <section>
         <h3>What it is for</h3>
@@ -1035,5 +1088,133 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, o
         </section>
       )}
     </aside>
+  );
+}
+
+// ---- working from the map: describing the project, and what the map saves ------------------------------------
+
+/** How a part of the project is named to Claude when describing: its folder (`server/`) or its name. */
+const groupLabel = (g) => (g.id.startsWith('folder:') ? (g.path ? `${g.path}/` : 'the top-level files') : g.name);
+
+/**
+ * "Describe this project": Claude writes the project's descriptions on a new branch (code-space/describe), to be
+ * looked over and merged like any other. It reads a lot of the code, so the form says what it may cost and lets
+ * the person pick the parts of the project to describe. `preselect`: the parts ticked at first (all when null).
+ */
+function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStarted }) {
+  const [picked, setPicked] = useState(() => new Set(preselect ?? groups.map((g) => g.id)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const filesIn = (g) => (filesOf.get(g.id) ?? []).filter((f) => f.change !== 'removed').length;
+  const total = groups.reduce((n, g) => n + filesIn(g), 0);
+  const chosen = groups.filter((g) => picked.has(g.id));
+  const chosenFiles = chosen.reduce((n, g) => n + filesIn(g), 0);
+  const toggle = (id) => setPicked((p) => {
+    const next = new Set(p);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  const start = async (e) => {
+    e.preventDefault();
+    if (!chosen.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { job } = await api('/api/codespace/describe', { parts: chosen.map(groupLabel), all: groups.map(groupLabel) });
+      onStarted(job);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={onCancel}>
+      <form onSubmit={start}>
+        <h2>{existing ? 'Describe more of the project' : 'Describe this project'}</h2>
+        <p className="muted">
+          Claude reads through the code and writes short descriptions of what each part is for: first the big picture,
+          then the important files, classes and functions, part by part. It works on a new branch,
+          <b> code-space/describe</b>, made from the main line, which you can look over and merge like any other.
+          {existing && ' The descriptions already written are kept.'}
+        </p>
+        <p className="cs-describe-cost">
+          This can take a while and use a noticeable share of your Claude usage limit
+          {chosenFiles > 0 && <>: Claude will look through {plural(chosenFiles, 'file', 'files')}</>}
+          {chosenFiles < total && <> (of {total.toLocaleString()})</>}. Pick fewer parts to use less.
+        </p>
+        <div className="cs-describe-parts">
+          {groups.map((g) => (
+            <label key={g.id} className="check">
+              <input type="checkbox" checked={picked.has(g.id)} onChange={() => toggle(g.id)} disabled={busy} />
+              <span>{g.name} <span className="muted small">· {plural(filesIn(g), 'file', 'files')}</span></span>
+            </label>
+          ))}
+        </div>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button type="button" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="primary" disabled={busy || !chosen.length}>{busy ? 'Starting…' : 'Start describing'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const tokenText = (n) => (n == null ? '–' : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString()} thousand` : String(Math.round(n)));
+const timeText = (s) => (s == null ? '–' : s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
+
+/**
+ * The simple comparison of how much Claude used on tasks started with the map's summary and without it
+ * (GET /api/codespace/usage; see compareUsage in server/codespace.js).
+ */
+function UsageBox({ onClose }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    api('/api/codespace/usage').then(setData, (err) => setError(err.message));
+  }, []);
+  const row = (label, g) => (
+    <tr>
+      <th scope="row">{label}</th>
+      <td>{g.tasks}</td>
+      <td>{tokenText(g.tokens)}</td>
+      <td>{g.costUsd == null ? '–' : `$${g.costUsd.toFixed(2)}`}</td>
+      <td>{g.turns == null ? '–' : Math.round(g.turns)}</td>
+      <td>{timeText(g.seconds)}</td>
+    </tr>
+  );
+  return (
+    <div className="cs-usage">
+      <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
+      <h3>Does the map save Claude work?</h3>
+      {error && <p className="error small">{error}</p>}
+      {!data && !error && <p className="activity small"><span className="spinner" />Loading…</p>}
+      {data && (
+        <>
+          <p className="muted small">
+            Finished tasks in this project, started with the Code Space summary and without it (untick “Give Claude the
+            Code Space summary” in the New task form). Typical values per task:
+          </p>
+          <table className="cs-usage-table">
+            <thead>
+              <tr><th /><th>Tasks</th><th>Tokens</th><th>Cost</th><th>Steps</th><th>Time</th></tr>
+            </thead>
+            <tbody>
+              {row('With the summary', data.withDigest)}
+              {row('Without it', data.withoutDigest)}
+            </tbody>
+          </table>
+          <p className="small">
+            {data.change == null
+              ? `Too few tasks to tell yet: it needs at least ${data.minEach} of each.`
+              : data.change < 0
+                ? <>With the summary, Claude typically used <b>{Math.round(-data.change * 100)}% fewer</b> tokens.</>
+                : <>With the summary, Claude typically used <b>{Math.round(data.change * 100)}% more</b> tokens.</>}
+          </p>
+          <p className="muted small">Tasks differ a lot, so this is a rough guide: compare similar tasks, and more of them, to be sure.</p>
+        </>
+      )}
+    </div>
   );
 }

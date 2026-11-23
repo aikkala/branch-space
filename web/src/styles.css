@@ -1056,3 +1056,24 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-change-chip.removed { color: var(--c-cs-removed); border-color: var(--c-cs-removed); }
 .cs-desc-before { color: var(--muted); border-left: 2px solid var(--c-cs-desc-changed); padding-left: 8px; }
 .cs-diff { max-height: 50vh; overflow: auto; }
+
+/* Code Space: working from the map (stage 4) */
+.cs-panel-actions { display: flex; gap: 8px; margin-top: 8px; }
+.cs-panel-actions button { flex: 1; }
+.cs-info .cs-describe, .cs-info .cs-info-actions button { pointer-events: auto; }
+.cs-describe { margin-top: 6px; border-color: var(--c-cs-1); color: var(--c-cs-1); }
+.cs-info-actions { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px !important; }
+.cs-describe-cost { border-left: 2px solid var(--c-cs-stale); padding-left: 10px; font-size: 14px; }
+.cs-describe-parts { max-height: 40vh; overflow: auto; }
+.cs-describe-parts label.check { margin-top: 8px; }
+.cs-usage { position: relative; pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(8px); }
+.cs-usage h3 { margin: 0 24px 6px 0; font-size: 14px; }
+.cs-usage p { margin: 6px 0; }
+.cs-usage .close { position: absolute; top: 4px; right: 8px; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }
+.cs-usage-table { border-collapse: collapse; font-size: 13px; width: 100%; }
+.cs-usage-table th, .cs-usage-table td { padding: 3px 6px; text-align: right; white-space: nowrap; }
+.cs-usage-table th[scope="row"] { text-align: left; font-weight: 500; }
+.cs-usage-table thead th { color: var(--muted); font-weight: 500; }
+.task-focus { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-cs-1); }
+.task-focus .link { margin-left: auto; }
+.task-map-note { display: block; }
