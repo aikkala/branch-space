@@ -1,0 +1,10 @@
+description: >
+  Running the app from the person's customised copy ("Use my version"), going back to the official version, and
+  what to do when an official update clashes with the customisation.
+symbols:
+  UseMyVersionDialog:
+    description: Confirms switching the app to the customised version (or to its newest changes), explaining that the app restarts and how to go back.
+  BackToOfficialDialog:
+    description: Confirms going back to the official version; the customised copy and its changes are kept.
+  ClashDialog:
+    description: Explains, step by step, how to sort out an official update that clashes with the person's changes.
