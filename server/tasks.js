@@ -24,7 +24,7 @@ import { PICK_UP } from './continue.js';
  *   is merged into it (see server/project.js). So autopilot's work ends up on one branch, ready for one PR,
  *   instead of many separate branches off main that may clash with each other.
  *
- * A task: { id, title, prompt, base, issue, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
+ * A task: { id, title, prompt, base, issue, deps, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
  *   gatherInto, gathered, gatherTried }
  * (`issue`: { number, url } when it was made from a GitHub issue, else null)
  * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
@@ -311,7 +311,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue }) {
+  add({ prompt, base, title, issue, deps }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -325,6 +325,8 @@ export class Tasks extends EventEmitter {
       issue: Number.isInteger(issueNumber) && issueNumber > 0
         ? { number: issueNumber, url: typeof issue.url === 'string' ? issue.url : null }
         : null,
+      // Which branch of each project this one uses the task works against (see server/deps.js); none: their main lines.
+      deps: Array.isArray(deps) && deps.length ? deps : null,
       dependsOn: null,
       why: null,
       status: 'waiting',
@@ -542,7 +544,7 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * Start Claude on a waiting task. `startJob({ branch, base, prompt })` makes the branch and starts Claude
+   * Start Claude on a waiting task. `startJob({ branch, base, prompt, deps })` makes the branch and starts Claude
    * (see Jobs.start); `taken` lists branch names already in use. A task stopped by the usage limit carries on on
    * its own branch with `continueJob({ branch, reason: 'limit' })` (see Jobs.continueOn), which returns null when
    * that work can't be continued; then it starts a new branch from that work instead.
@@ -588,7 +590,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(taken));
     try {
-      await startJob({ branch, base, prompt });
+      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();

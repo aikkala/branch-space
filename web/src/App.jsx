@@ -12,7 +12,7 @@ import { ReviewPanel } from './ReviewPanel.jsx';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
-import { linkedText, linkAnchor, linkGeometry } from './linked.js';
+import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { SuggestButtons } from './Suggest.jsx';
@@ -451,8 +451,8 @@ export default function App() {
     }
   };
 
-  const createBranch = async ({ from, name, prompt }) => {
-    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea });
+  const createBranch = async ({ from, name, prompt, deps }) => {
+    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps });
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude started on ${job.branch}`, 'ok');
@@ -478,8 +478,8 @@ export default function App() {
     }
   };
 
-  const addTask = async ({ prompt, base, buildNow }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue }, { rethrow: true });
+  const addTask = async ({ prompt, base, buildNow, deps }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
     if (buildNow) await startTask(res.task.id);
@@ -760,8 +760,19 @@ export default function App() {
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) : null;
   const named = lines.filter((l) => l.name);
-  // Where linked projects' lines touch the graph (see linked.js).
-  const linkAt = state.links?.length ? linkAnchor(lines, { jobs: state.jobs, defaultBranch: state.defaultBranch }) : null;
+  // Projects this one uses: a faint line from space to each branch that worked with one (see linked.js). Lines for
+  // the same branch of the same project come from the same place.
+  const depDrawn = (() => {
+    const drawn = depLines(lines, state.depStatus).map((d) => ({
+      ...d,
+      touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),
+      text: depText(d.dep, { branch: d.branch, project: state.repo.name }),
+      openId: state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
+    }));
+    const origins = [];
+    for (const d of drawn) origins[d.group] ??= depOrigin(drawn.filter((o) => o.group === d.group).map((o) => o.touch), d.group);
+    return drawn.map((d) => ({ ...d, origin: origins[d.group], geo: depGeometry(origins[d.group], d.touch) }));
+  })();
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
   const proposed = prLinks({ lines, prs: state.prs, githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs });
   const hasRemote = remoteNames.size > 0;
@@ -906,26 +917,19 @@ export default function App() {
               </feMerge>
             </filter>
           </defs>
-          {/* linked projects: faint lines drifting in from space, touching the work in progress */}
-          {linkAt && state.links.map((link, i) => {
-            const t = linkedText(link, { project: state.repo.name });
-            const at = { x: linkAt.x * view.k + view.x, y: linkAt.y * view.k + view.y };
-            const g = linkGeometry(at, i);
-            const dx = g.end.x - g.start.x;
-            const dy = g.end.y - g.start.y;
-            const f = Math.min(0.8, Math.max(0.2, ((g.touch.x - g.start.x) * dx + (g.touch.y - g.start.y) * dy) / (dx * dx + dy * dy || 1)));
-            const gid = `link-fade-${i}`;
+          {/* projects this one uses: faint lines drifting in from space to the branches that worked with them */}
+          {depDrawn.map((d, i) => {
+            const gid = `dep-fade-${i}`;
             return (
-              <g key={link.path} className={`link-line ${t.warning ? 'warn' : ''} ${link.missing ? 'missing' : ''}`}>
-                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={g.start.x} y1={g.start.y} x2={g.end.x} y2={g.end.y}>
+              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''}`}>
+                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={d.origin.x} y1={d.origin.y} x2={d.touch.x} y2={d.touch.y}>
                   <stop offset="0" className="fade-out" />
-                  <stop offset={f} className="fade-in" />
-                  <stop offset="1" className="fade-out" />
+                  <stop offset="1" className="fade-in" />
                 </linearGradient>
-                <path className="hit" d={g.d} />
-                <path className="strand" d={g.d} style={{ stroke: `url(#${gid})` }} />
-                <circle className="touch" cx={g.touch.x} cy={g.touch.y} r={3} />
-                <title>{t.title}</title>
+                <path className="hit" d={d.geo.d} />
+                <path className="strand" d={d.geo.d} style={{ stroke: `url(#${gid})` }} />
+                <circle className="touch" cx={d.touch.x} cy={d.touch.y} r={3} />
+                <title>{d.text.title}</title>
               </g>
             );
           })}
@@ -1066,24 +1070,34 @@ export default function App() {
                     {job?.status !== 'running' && !unfinished && !prClash(l.name) && state.suggestions?.[l.name]?.status === 'thinking' && (
                       <text className="sub" y={16}>Claude is thinking of ideas…</text>
                     )}
+                    {!l.remote && (state.depStatus?.[l.name] ?? []).map((dep, i) => {
+                      const t = depText(dep, { branch: l.name, project: state.repo.name });
+                      const y = (hasSubLine(l, state, job, unfinished, prClash(l.name)) ? 30 : 16) + 13 * i;
+                      return (
+                        <text key={dep.path} className={`sub dep ${t.warn ? 'warn' : ''}`} y={y}>
+                          {t.label}
+                          {t.note && <tspan className="dep-note" dx={6}>· {t.note}</tspan>}
+                          <title>{t.title}</title>
+                        </text>
+                      );
+                    })}
                   </g>
                 </g>
               );
             })}
           </g>
-          {/* linked projects' words, above the graph so branch labels don't hide them */}
-          {linkAt && state.links.map((link, i) => {
-            const t = linkedText(link, { project: state.repo.name });
-            const g = linkGeometry({ x: linkAt.x * view.k + view.x, y: linkAt.y * view.k + view.y }, i);
-            const lx = g.label.x + 10;
-            const ly = Math.max(g.label.y, 24);
-            const open = () => link.openId && window.open(projectPage(link.openId), '_blank', 'noopener');
+          {/* which project and branch a shared group of lines comes from, above the graph so branch labels don't hide it */}
+          {/* (only where several branches share one: otherwise each branch's own label already says it) */}
+          {depDrawn.filter((d, i) => depDrawn.findIndex((o) => o.group === d.group) === i && depDrawn.filter((o) => o.group === d.group).length > 1).map((d) => {
+            const lx = d.geo.label.x + 10;
+            const ly = Math.max(d.geo.label.y, 72); // below the top bar
+            const warn = depDrawn.some((o) => o.group === d.group && o.text.warn);
+            const open = () => d.openId && window.open(projectPage(d.openId), '_blank', 'noopener');
             return (
-              <g key={link.path} className={`link-line words ${t.warning ? 'warn' : ''} ${link.missing ? 'missing' : ''} ${link.openId ? 'can-open' : ''}`}
-                 onClick={open} onPointerDown={(e) => link.openId && e.stopPropagation()}>
-                <text className="name" x={lx} y={ly}>{t.label}</text>
-                {t.warning && <text className="warning" x={lx} y={ly + 14}>⚠ {t.warning}</text>}
-                <title>{`${t.title}${link.openId ? `\nClick to open ${link.name} in a new tab.` : ''}`}</title>
+              <g key={`words-${d.group}`} className={`link-line words ${warn ? 'warn' : ''} ${d.openId ? 'can-open' : ''}`}
+                 onClick={open} onPointerDown={(e) => d.openId && e.stopPropagation()}>
+                <text className="name" x={lx} y={ly}>{d.text.label}</text>
+                <title>{`${d.dep.name}'s branch ${d.dep.branch}, used by ${depDrawn.filter((o) => o.group === d.group).map((o) => o.branch).join(', ')}.${d.openId ? `\nClick to open ${d.dep.name} in a new tab.` : ''}`}</title>
               </g>
             );
           })}
@@ -1238,6 +1252,7 @@ export default function App() {
           issue={newTask.issue}
           fromChat={newTask.fromChat}
           fromChatRaw={newTask.fromChatRaw}
+          usesOthers={(state.links?.length ?? 0) > 0}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}
         />
@@ -1280,6 +1295,7 @@ export default function App() {
           initialPrompt={newBranch.prompt}
           initialName={newBranch.name}
           existing={new Set(state.branches.map((b) => b.name))}
+          usesOthers={(state.links?.length ?? 0) > 0}
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}
         />
@@ -1434,9 +1450,14 @@ const TASKS_OPEN_KEY = 'branch-space:tasks-open';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+/** Whether a branch's label has a line of small text under its name (see the heads + labels part of the graph). */
+function hasSubLine(l, state, job, unfinished, clash) {
+  return !!(l.remote || job?.status === 'running' || unfinished || clash || state.suggestions?.[l.name]?.status === 'thinking');
+}
+
 /** Plain-language notes shown in "Merge these branches?" about things that are easy to overlook. */
 function mergeWarnings(source, target, state) {
-  const out = [];
+  const out = [...depMergeWarnings(source, target, { depStatus: state.depStatus, defaultBranch: state.defaultBranch })];
   const job = state.jobs?.[source];
   if (job && job.status === 'done' && job.activity === 'Finished without committing anything') out.push(`Claude didn't change anything on ${source}.`);
   const targetPr = state.prs?.[target];
@@ -1528,7 +1549,11 @@ function labelWidth(name, remote, state) {
   else if (job?.status === 'running') sub = `Claude working · ${'x'.repeat(48)}`;
   else if (unfinishedWork(job)) sub = `${unfinishedWork(job).text} — click for details`;
   else if (state.suggestions?.[name]?.status === 'thinking') sub = 'Claude is thinking of ideas…';
-  return Math.max(main, textWidth(sub, 11.5));
+  const deps = remote ? [] : (state.depStatus?.[name] ?? []).map((d) => {
+    const t = depText(d);
+    return textWidth(`${t.label}${t.note ? ` · ${t.note}` : ''}`, 11.5) + 6;
+  });
+  return Math.max(main, textWidth(sub, 11.5), ...deps);
 }
 
 function remoteTitle(name) {

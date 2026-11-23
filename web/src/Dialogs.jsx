@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AnswerQuestion } from './Question.jsx';
 
@@ -40,7 +41,8 @@ export function Modal({ children, onCancel }) {
  * `older` (optional, when starting from a commit): { name, newer } — the branch that has newer work on top of that
  * commit. The dialog then says so and offers to start from that branch's newest version instead.
  */
-export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', onCancel, onSubmit }) {
+export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', usesOthers = false, onCancel, onSubmit }) {
+  const [deps, setDeps] = useState(null);
   const [start, setStart] = useState({ from: initialFrom, label: initialLabel, older });
   const { from, label } = start;
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -58,7 +60,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ from, name: effectiveName, prompt });
+      await onSubmit({ from, name: effectiveName, prompt, deps });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -103,6 +105,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
             }}
           />
         </label>
+        {usesOthers && <DepPicker onChange={setDeps} branch={effectiveName.trim() || null} disabled={busy} />}
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
@@ -576,7 +579,8 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
  * `issue`: { number, url, title } when the task is made from a GitHub issue (its text is in `initialPrompt`).
  * `fromChat`: the text was filled in from a chat with Claude: re-worded by Claude, or (`fromChatRaw`) the chat as it was.
  */
-export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, fromChat = false, fromChatRaw = false, onCancel, onSubmit }) {
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, fromChat = false, fromChatRaw = false, usesOthers = false, onCancel, onSubmit }) {
+  const [deps, setDeps] = useState(null);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(initialBase && branches.includes(initialBase) ? initialBase : defaultBranch);
   const [busy, setBusy] = useState(false);
@@ -590,7 +594,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow });
+      await onSubmit({ prompt, base, buildNow, deps });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -636,6 +640,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
             {branches.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
           </select>
         </label>
+        {usesOthers && <DepPicker onChange={setDeps} disabled={busy} />}
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
@@ -720,6 +725,18 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
         </p>
       )}
       {!skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
+      {!failed && !skipped && task.deps?.length > 0 && (
+        <p className="muted small">
+          Works with{' '}
+          {task.deps.map((d, i) => (
+            <span key={d.path}>
+              {i > 0 && ', '}
+              <b>{d.path.split(/[\\/]/).filter(Boolean).pop()}</b>: {d.create ? `a new branch from ${d.from}` : d.branch}
+            </span>
+          ))}
+          {' '}(in its own copy, made when Claude starts).
+        </p>
+      )}
       {!failed && !skipped && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
       {error && <div className="error">{error}</div>}
       <div className="actions">
