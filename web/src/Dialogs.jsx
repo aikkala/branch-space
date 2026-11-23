@@ -579,14 +579,30 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
  * `issue`: { number, url, title } when the task is made from a GitHub issue (its text is in `initialPrompt`).
  * `fromChat`: the text was filled in from a chat with Claude: re-worded by Claude, or (`fromChatRaw`) the chat as it was.
  */
-export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, fromChat = false, fromChatRaw = false, usesOthers = false, onCancel, onSubmit }) {
+/**
+ * The "New task" form. `focus`: the part of the code it was started from in Code Space ("New task here"):
+ * { id, kind, name, path, label }; it can be taken off. When the branch it starts from has a Code Space map, the
+ * form offers to give Claude the map's summary (on by default; turning it off lets the usage of tasks with and
+ * without it be compared).
+ */
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, fromChat = false, fromChatRaw = false, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit }) {
   const [deps, setDeps] = useState(null);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(initialBase && branches.includes(initialBase) ? initialBase : defaultBranch);
+  const [focus, setFocus] = useState(initialFocus);
+  const [hasMap, setHasMap] = useState(false);
+  const [useMap, setUseMap] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
+  useEffect(() => {
+    let stale = false;
+    api(`/api/codespace/has-map?ref=${encodeURIComponent(base)}`)
+      .then((r) => !stale && setHasMap(!!r.hasMap))
+      .catch(() => !stale && setHasMap(false));
+    return () => { stale = true; };
+  }, [base]);
 
   const submit = async (e, buildNow = false) => {
     e.preventDefault();
@@ -594,7 +610,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow, deps });
+      await onSubmit({ prompt, base, buildNow, deps, focus, useMap: hasMap ? useMap : true });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -604,7 +620,14 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   return (
     <Modal onCancel={onCancel}>
       <form onSubmit={submit}>
-        <h2>{issue ? 'New task from an issue' : fromChat ? 'New task from the chat' : 'New task'}</h2>
+        <h2>{issue ? 'New task from an issue' : fromChat ? 'New task from the chat' : focus ? 'New task here' : 'New task'}</h2>
+        {focus && (
+          <p className="task-focus">
+            <span className="muted">About</span> <b>{focus.label ?? focus.name}</b>
+            {focus.path && focus.kind !== 'file' && <span className="muted small"> in {focus.path}</span>}
+            <button type="button" className="link small" onClick={() => setFocus(null)} title="Don't tie this task to that part of the code">take off</button>
+          </p>
+        )}
         {issue && (
           <p className="issue-source">
             From issue{' '}
@@ -641,6 +664,17 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           </select>
         </label>
         {usesOthers && <DepPicker onChange={setDeps} disabled={busy} />}
+        {hasMap && (
+          <label className="check">
+            <input type="checkbox" checked={useMap} onChange={(e) => setUseMap(e.target.checked)} />
+            <span>
+              Give Claude the Code Space summary of the project{focus ? ' and of this part of it' : ''}
+              <span className="muted small task-map-note">
+                {' '}So Claude needn't look around the project as much. Code Space compares how much Claude used with and without it.
+              </span>
+            </span>
+          </label>
+        )}
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>

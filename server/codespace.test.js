@@ -10,6 +10,7 @@ import {
   extractFile, fingerprint, parseDescriptions, parseSystem, entryStatus, fileStatus, stampText, globToRegExp,
   buildModel, CodeSpace, stampFingerprints, confirmDescriptions, describeStatus, runMapCommand, codeSpacePrompt,
   descriptionPath, sourcePathOf, STAMP_MESSAGE, README_FILE, parseNameStatus,
+  mapDigest, cleanFocus, focusLabel, describePrompt, compareUsage, jobTokens,
 } from './codespace.js';
 
 const PY = [
@@ -434,4 +435,98 @@ test('comparing a branch with its base marks new, changed, removed and re-descri
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---- stage 4: working from the map ----
+
+test('the map digest: summary, parts, and the component a task starts from with its neighbours', async () => {
+  const dir = await makeRepo();
+  try {
+    write(dir, 'src/sim/manager.py', PY);
+    write(dir, 'src/sim/model.py', 'class Rider:\n    pass\n');
+    write(dir, 'src/cli.py', 'from .sim.manager import load\n\ndef main():\n    load(1)\n');
+    write(dir, 'tools/x.py', 'def x():\n    pass\n');
+    await commitAll(dir, 'code');
+    const cs = new CodeSpace(new Repo(dir));
+    assert.equal(await cs.hasMap('main'), false);
+    assert.equal(await cs.digest('main'), null, 'no map, no digest');
+
+    write(dir, '.branch-space/system.yaml', 'summary: Bike fit.\nsubsystems:\n  - id: sim\n    name: Simulation\n    description: Runs the model.\n    files: [src/sim/**]\n');
+    write(dir, '.branch-space/code/src/sim/manager.py.yaml', 'description: Coordinates simulations.\nsymbols:\n  SimulationManager:\n    description: Owns one simulation.\n    notes: Not thread-safe.\n  load:\n    description: Loads a manager.\n');
+    write(dir, '.branch-space/code/src/cli.py.yaml', 'description: The command line.\n');
+    await commitAll(dir, 'map');
+    assert.equal(await cs.hasMap('main'), true);
+
+    const plain = await cs.digest('main');
+    assert.match(plain, /What the project is: Bike fit\./);
+    assert.match(plain, /- Simulation \(src\/sim\/\*\*; 2 files\): Runs the model\./);
+    assert.match(plain, /- tools\/ \(tools\/; 1 file\)$/m, 'folder groups have no made-up description');
+    assert.doesNotMatch(plain, /started from/);
+
+    const cls = await cs.digest('main', { id: 'src/sim/manager.py#SimulationManager', kind: 'class', name: 'SimulationManager', path: 'src/sim/manager.py' });
+    assert.match(cls, /started from the class `SimulationManager` in `src\/sim\/manager\.py`/);
+    assert.match(cls, /What it is for: Owns one simulation\./);
+    assert.match(cls, /Good to know: Not thread-safe\./);
+    assert.match(cls, /Its methods:\n- __init__\n- step: Advance by one action\./);
+    assert.match(cls, /Its file `src\/sim\/manager\.py`: Coordinates simulations\./);
+    assert.match(cls, /Files that use its file:\n- `src\/cli\.py`: The command line\./);
+
+    const file = await cs.digest('main', { id: 'src/sim/manager.py', kind: 'file', name: 'manager.py', path: 'src/sim/manager.py' });
+    assert.match(file, /Its classes and functions:\n- SimulationManager: Owns one simulation\. \(may be out of date\)\n- load: Loads a manager\./);
+
+    const part = await cs.digest('main', { id: 'subsystem:sim', kind: 'subsystem', name: 'Simulation', path: null });
+    assert.match(part, /started from the part of the project “Simulation”/);
+    assert.match(part, /Its files:\n- `src\/sim\/manager\.py`: Coordinates simulations\.\n- `src\/sim\/model\.py`/);
+
+    const gone = await cs.digest('main', { id: 'src/nope.py#f', kind: 'function', name: 'f', path: 'src/nope.py' });
+    assert.match(gone, /not in the code this task starts from/);
+
+    const model = await cs.model('main');
+    assert.ok(mapDigest(model, { maxChars: 120 }).length <= 120, 'kept short');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task\'s starting point from Code Space is cleaned up and named plainly', () => {
+  assert.equal(cleanFocus(null), null);
+  assert.equal(cleanFocus({ id: 'a.js', kind: 'weird' }), null);
+  assert.deepEqual(cleanFocus({ id: ' a.js#f ', kind: 'function', name: 'f', path: 'a.js', extra: 1 }), { id: 'a.js#f', kind: 'function', name: 'f', path: 'a.js' });
+  assert.equal(focusLabel({ id: 'a.js#C.m', kind: 'method', name: 'm', path: 'a.js' }), 'the method `C.m` in `a.js`');
+  assert.equal(focusLabel({ id: 'a.js', kind: 'file', name: 'a.js', path: 'a.js' }), 'the file `a.js`');
+});
+
+test('the Describe this project task: system.yaml first, then the chosen parts', () => {
+  const all = describePrompt();
+  assert.match(all, /First write `\.branch-space\/system\.yaml`/);
+  assert.match(all, /\.branch-space\/code\/<path>\.yaml/);
+  assert.match(all, /Never write signatures/);
+  assert.doesNotMatch(all, /Only describe/);
+  const some = describePrompt({ parts: ['server/'], others: ['web/'], existing: true });
+  assert.match(some, /already there: keep it/);
+  assert.match(some, /Only describe the code of these parts of the project: server\//);
+  assert.match(some, /The rest \(web\/\)/);
+});
+
+test('comparing usage with and without the map digest', () => {
+  const job = (digest, tokens, extra = {}) => ({
+    kind: 'task', status: 'done', map: { digest }, costUsd: tokens / 1e6, startedAt: 1000, endedAt: 61000,
+    usage: { input: 0, cacheWrite: 0, cacheRead: tokens, output: 0, turns: tokens / 1000 }, ...extra,
+  });
+  assert.equal(jobTokens({}), null);
+  const jobs = [
+    job(true, 1000), job(true, 2000), job(true, 3000),
+    job(false, 4000), job(false, 4000),
+    job(true, 1, { purpose: 'describe' }), job(true, 1, { status: 'failed' }), job(true, 1, { attempts: [{}] }),
+    { kind: 'task', status: 'done', usage: { input: 5 } }, // the project had no map
+  ];
+  let c = compareUsage(jobs);
+  assert.equal(c.withDigest.tasks, 3);
+  assert.equal(c.withDigest.tokens, 2000);
+  assert.equal(c.withDigest.turns, 2);
+  assert.equal(c.withDigest.seconds, 60);
+  assert.equal(c.withoutDigest.tokens, 4000);
+  assert.equal(c.change, null, 'too few tasks without the digest to say');
+  c = compareUsage([...jobs, job(false, 4000)]);
+  assert.equal(c.change, -0.5);
 });

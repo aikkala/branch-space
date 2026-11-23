@@ -204,12 +204,46 @@ and its direct neighbours. Claude still opens whatever files it needs.
 Whether this saves tokens must be measured, not assumed: each job already records its usage, so compare
 similar tasks with and without the digest.
 
+As built (stage 4):
+
+- **Which tasks get it:** every new task (from the task list, the New branch form, or New task here) whose starting
+  branch has a `.branch-space/` folder. Conflict fixes and chats don't. A continued or answered task keeps the digest
+  it started with. It goes at the end of the job's system prompt (between `---- The map ----` lines), next to the
+  folder's instructions, rather than into the task text, so the task as shown stays what the person wrote.
+- **What it holds** (`mapDigest` in `server/codespace.js`, at most 8000 characters): the `system.yaml` summary; the
+  parts of the project with their globs (or folder), file counts and descriptions (a folder group's made-up
+  description is left out); and, for a task started from a component, that component: for a class or function its
+  description (marked when it may be out of date), responsibilities, notes and methods, its file's description, and
+  the files its file uses and is used by with their descriptions; for a file its classes and functions instead; for
+  a part of the project its files. Up to 12 neighbours and 25 classes, functions or files per list.
+- **New task here** opens the New task form with an “About the function run() in src/a.py” line (it can be taken
+  off). The task keeps it as `focus` (`{ id, kind, name, path }`) and starts from the branch on show (the main line
+  for a PR or a branch only on the remote). Even without the digest, the system prompt names where the task started.
+- **With and without:** the New task form has **Give Claude the Code Space summary** (ticked; shown when the branch
+  it starts from has a map). Unticking it is how tasks without the digest come about; nothing is withheld
+  automatically. A job records `map: { digest: true|false }` when its project had a map, and `usage` (input, cache
+  writes, cache reads, output tokens and turns, from Claude's final result) next to the cost it already kept.
+- **The comparison** (`compareUsage`, `GET /api/codespace/usage`; **Does the map save Claude work?** in Code Space's
+  info box): finished plain tasks that ran in one go (no continuing, no questions; not Describe this project), in two
+  groups, each with the median tokens, cost, turns and time per task. It says how much fewer or more tokens the tasks
+  with the digest typically used once each group has at least 3 tasks, and that tasks differ a lot.
+
 ### Describing an existing project
 
 A project without the folder gets a **Describe this project** button. It starts an ordinary task on a branch
 (`code-space/describe`) that first writes `system.yaml`, then describes the important code subsystem by
 subsystem. It is reviewed and merged like any other branch. For big projects this costs a noticeable share of
 the usage limit, so the button says so, and it can be limited to chosen subsystems.
+
+As built (stage 4): **Describe this project…** is in Code Space's info box when the branch on show has no folder. It
+opens a form that explains what happens, warns about the usage limit (with how many files Claude will look through),
+and lists the parts of the project (the folder groups, before there is a `system.yaml`) to tick. It starts Claude
+straight away (`POST /api/codespace/describe`), from the main line, on `code-space/describe` (`-2`, `-3`, … when
+taken), rather than putting it on the task list; only one runs at a time. The prompt (`describePrompt`) asks for
+`system.yaml` first (every code file in some subsystem), then one commit per subsystem with the descriptions of the
+important files, classes and functions, leaving out small helpers and anything a good docstring already says, and no
+code changes. Fingerprints are stamped after the job as usual. Once there is a folder, **Describe the rest…** offers
+the same for the parts where Claude hasn't described any file yet (the existing descriptions are kept).
 
 ## The view
 
@@ -275,7 +309,8 @@ the usage limit, so the button says so, and it can be limited to chosen subsyste
   When comparing, the panel says what happened (“New: not in main”, “Changed since main”, “Taken out: it is only in
   main”, “Moved from …”), shows a reworded description's old text, and for changed code a **What changed** section:
   a class's or function's own changed lines at once, a file's one click away (the same diff as the code map's). A
-  ghost's code is its code before it was taken out. Everything but New task here (stage 4) is built.
+  ghost's code is its code before it was taken out. **New task here** sits next to **Fly to it** (not for ghosts);
+  see “Starting from the map” for what it does.
 - **Workflows** (from `system.yaml`) can be picked from a list and light up their route through the space.
 
 Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it. The view is
@@ -293,7 +328,8 @@ panel.
    symbol's diff in the panel. Along the way the extractor stopped counting the comment above the *next*
    definition as the end of the one before it (`findDefinitions`), so editing a comment doesn't mark its neighbour as
    changed (this changes the fingerprints of such definitions once).
-4. **Working from the map.** New task here, the digest in task prompts, Describe this project, and a simple
-   comparison of token usage with and without the digest.
+4. **Working from the map** (built). New task here, the digest in task prompts, Describe this project, and a simple
+   comparison of token usage with and without the digest (see “Starting from the map” and “Describing an existing
+   project” for how each was done).
 5. **Later.** Workflows drawn as routes, call graphs, architecture rules ("ui must not use physics") shown as
    red lines when broken, and the local-only storage option.

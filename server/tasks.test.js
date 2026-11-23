@@ -811,3 +811,23 @@ test("a task remembers which branch of each project it uses works against, and s
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a task started from Code Space passes on what it is about, and whether to leave out the map', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const focus = { id: 'a.js#f', kind: 'function', name: 'f', path: 'a.js' };
+    const a = list.add({ prompt: 'Change f', base: 'main', focus, useMap: false });
+    const b = list.add({ prompt: 'Plain', base: 'main' });
+    const started = [];
+    const startJob = async (job) => started.push(job);
+    await list.start(a.id, { startJob, taken: [] });
+    await list.start(b.id, { startJob, taken: [a.branch] });
+    assert.deepEqual(started[0].focus, focus);
+    assert.equal(started[0].useMap, false);
+    assert.equal('focus' in started[1], false);
+    assert.equal('useMap' in started[1], false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -311,7 +311,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps }) {
+  add({ prompt, base, title, issue, deps, focus = null, useMap = true }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -327,6 +327,10 @@ export class Tasks extends EventEmitter {
         : null,
       // Which branch of each project this one uses the task works against (see server/deps.js); none: their main lines.
       deps: Array.isArray(deps) && deps.length ? deps : null,
+      // Started from Code Space ("New task here"): the component it is about, { id, kind, name, path } (see cleanFocus).
+      focus: focus ?? null,
+      // false: Claude starts without the map digest (to compare its usage with and without, see compareUsage).
+      noMap: useMap === false ? true : undefined,
       dependsOn: null,
       why: null,
       status: 'waiting',
@@ -590,7 +594,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(taken));
     try {
-      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}) });
+      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();
