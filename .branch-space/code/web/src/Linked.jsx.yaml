@@ -1,0 +1,3 @@
+symbols:
+  LinkedProjectsDialog:
+    description: Lets the person tick which other projects this one uses, picked from the projects Branch Space has seen.
