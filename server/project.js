@@ -319,10 +319,21 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space: the semantic model of a branch or commit (`ref`, default: the main line): its subsystems, files,
   // classes and functions with their descriptions and whether those are up to date. `only`: comma-separated files or
   // folders whose classes and functions to include (all, up to a limit, when not given).
+  // Comparing: `base` (a branch or commit) marks what is new, changed or removed since the two parted ways;
+  // `compare=1` without `base` compares a branch with where it started (like its code map).
   router.get('/codespace', wrap(async (req, res) => {
-    const ref = req.query.ref ? String(req.query.ref) : await repo.defaultBranch(await repo.branches());
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    const ref = req.query.ref ? String(req.query.ref) : defaultBranch;
     const only = req.query.only ? String(req.query.only).split(',').map((s) => s.trim()).filter(Boolean) : null;
-    res.json(await codeSpace.model(ref, { only }));
+    let base = req.query.base ? String(req.query.base) : null;
+    let baseLabel = base;
+    if (!base && req.query.compare) {
+      const job = jobs.jobs.get(ref);
+      base = job?.baseSha ?? defaultBranch;
+      baseLabel = job?.baseSha ? job.base ?? 'where it started' : defaultBranch;
+    }
+    if (req.query.baseLabel) baseLabel = String(req.query.baseLabel).slice(0, 200);
+    res.json(await codeSpace.model(ref, { only, base, baseLabel }));
   }));
 
   // Code Space: one class's or function's source at `ref` (`path`, and `symbol` like Class.method; the whole file
@@ -923,6 +934,18 @@ export async function openProject(repoArg, opts = {}) {
     // An accepted PR is compared with its base as it was just before it went in (refs.base is then a commit).
     const comparedTo = /^[0-9a-f]{40}$/.test(refs.base) ? `${base ?? 'the main line'} just before it went in` : refs.base.replace(/^refs\/(remotes|heads)\//, '');
     res.json({ number, comparedTo, ...(await codeMap(repo, refs.base, refs.head)) });
+  }));
+
+  // A PR's code for Code Space: downloads it (like the code map) and says which commits to compare:
+  // { number, head, base, comparedTo }. Code Space then asks for /codespace?ref=<head>&base=<base>.
+  router.get('/prs/:number/codespace', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    const base = req.query.base ? String(req.query.base) : null;
+    const branch = req.query.branch ? String(req.query.branch) : null;
+    const refs = await fetchPr(repo, number, { base, branch });
+    const comparedTo = /^[0-9a-f]{40}$/.test(refs.base) ? `${base ?? 'the main line'} just before it went in` : refs.base.replace(/^refs\/(remotes|heads)\//, '');
+    const sha = async (ref) => (await repo.run(['rev-parse', '--verify', `${ref}^{commit}`])).stdout.trim();
+    res.json({ number, head: await sha(refs.head), base: await sha(refs.base), comparedTo });
   }));
 
   // Ask Claude (read-only) to review a PR's architecture. Nothing is posted on GitHub.

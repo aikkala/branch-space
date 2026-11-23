@@ -139,3 +139,30 @@ test('hash spreads similar names', () => {
   assert.notEqual(hash32('a1') % 360, hash32('a2') % 360);
   assert.equal(hash32('same'), hash32('same'));
 });
+
+test('comparing: things that are gone never move the code that is there', () => {
+  const plain = codeSpaceLayout(project());
+  const ghost = (f) => ({ ...f, change: 'removed' });
+  const withGhosts = codeSpaceLayout(project([
+    group('folder:old'),
+    ghost(file('old/legacy.js', 'folder:old', 4)),
+    ghost(file('server/removed.js', 'folder:server', 5)),
+    ghost(file('server/sub/gone.js', 'folder:server', 1)),
+  ]));
+  for (const [id, f] of plain.files) assert.deepEqual(withGhosts.files.get(id), f, `${id} stays put`);
+  for (const [id, g] of plain.groups) assert.deepEqual(withGhosts.groups.get(id), g, `${id} stays put`);
+  assert.ok(withGhosts.files.has('server/removed.js'));
+  assert.ok(withGhosts.groups.has('folder:old'));
+  const all = [...withGhosts.files.values()];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!overlaps(all[i], all[j], FILE_GAP), 'no overlaps');
+
+  const syms = [
+    { id: 'a#A', kind: 'class', name: 'A', qualified: 'A', parent: 'a' },
+    { id: 'a#A.run', kind: 'method', name: 'run', qualified: 'A.run', parent: 'a#A' },
+    { id: 'a#f', kind: 'function', name: 'f', qualified: 'f', parent: 'a' },
+  ];
+  const before = placeSymbols({ id: 'a', x: 0, y: 0 }, syms);
+  const after = placeSymbols({ id: 'a', x: 0, y: 0 }, [...syms, { id: 'a#A.old', kind: 'method', name: 'old', qualified: 'A.old', parent: 'a#A', change: 'removed' }]);
+  for (const [id, p] of before) assert.deepEqual(after.get(id), p);
+  assert.equal([...after.keys()].pop(), 'a#A.old', 'the ghost goes last');
+});

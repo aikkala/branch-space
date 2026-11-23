@@ -98,6 +98,9 @@ function settle(grid, sx, sy, r, gap, step, turn) {
 
 // ---- files inside a cluster -------------------------------------------------------------------------------
 
+/** Whether a node is a ghost: something that is gone, shown when comparing. */
+export const isGhost = (n) => n?.change === 'removed';
+
 const folderOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 
 /** The folder all of `paths` share ('' when none). */
@@ -120,16 +123,23 @@ export function commonFolder(paths) {
  * parent folder's seed. Returns { at: Map id -> { x, y, r }, radius }.
  */
 export function placeFiles(files) {
-  const root = commonFolder(files.map((f) => f.path));
+  const ghosts = new Set(files.filter(isGhost).map((f) => f.id));
+  // Sizes and the cluster's middle come from the files that are there (all of them in a cluster of only ghosts).
+  const basis = files.every(isGhost) ? files : files.filter((f) => !isGhost(f));
+  const root = commonFolder(basis.map((f) => f.path));
   // How far apart folders are seeded depends on the cluster's size, rounded to steps so it rarely changes.
-  const spread = roundUp(Math.sqrt(Math.max(files.length, 1)) * 34, 60);
+  const spread = roundUp(Math.sqrt(Math.max(basis.length, 1)) * 34, 60);
   const grid = new Grid(64);
   const at = new Map();
   let radius = 0;
-  const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const seeds = []; // each file's folder seed
+  const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  // Files that are gone (comparing) go last, into whatever room is left, so they never move the files that are there.
+  const present = files.filter((f) => !isGhost(f)).sort(byPath);
+  const sorted = [...present, ...files.filter(isGhost).sort(byPath)];
+  const seeds = []; // each file's folder seed (of the files that are there)
   const inFolder = new Map();
-  for (const f of files) inFolder.set(folderOf(f.path), (inFolder.get(folderOf(f.path)) ?? 0) + 1);
+  for (const f of basis) inFolder.set(folderOf(f.path), (inFolder.get(folderOf(f.path)) ?? 0) + 1);
+  const ghostOnly = !present.length;
   for (const f of sorted) {
     const below = folderOf(f.path).slice(root.length).split('/').filter(Boolean);
     let sx = 0;
@@ -141,10 +151,10 @@ export function placeFiles(files) {
       sy += dy * step;
       step *= 0.5;
     }
-    seeds.push([sx, sy]);
+    if (!isGhost(f) || ghostOnly) seeds.push([sx, sy]);
     // Each file has its own spot in a disk around its folder's seed (sized to the folder, in steps), so a new
     // file only pushes the files whose spots are right next to its own.
-    const count = inFolder.get(folderOf(f.path));
+    const count = inFolder.get(folderOf(f.path)) ?? 1;
     const disk = count > 1 ? roundUp(Math.sqrt(count) * 60, 40) : 0;
     const [fx, fy] = direction(`file|${f.path}`);
     const off = disk * Math.sqrt(unit(`off|${f.path}`));
@@ -160,10 +170,10 @@ export function placeFiles(files) {
   // one more file barely moves that point, so the cluster stays put.
   const mx = seeds.length ? Math.round(seeds.reduce((t, p) => t + p[0], 0) / seeds.length / CENTRE_GRID) * CENTRE_GRID : 0;
   const my = seeds.length ? Math.round(seeds.reduce((t, p) => t + p[1], 0) / seeds.length / CENTRE_GRID) * CENTRE_GRID : 0;
-  for (const c of at.values()) {
+  for (const [id, c] of at) {
     c.x -= mx;
     c.y -= my;
-    radius = Math.max(radius, Math.hypot(c.x, c.y) + c.r);
+    if (ghostOnly || !ghosts.has(id)) radius = Math.max(radius, Math.hypot(c.x, c.y) + c.r);
   }
   return { at, radius: roundUp(radius + GROUP_PAD, 60) };
 }
@@ -187,7 +197,9 @@ export function codeSpaceLayout(model) {
   const grid = new Grid(400);
   const groups = new Map();
   const files = new Map();
-  const ids = [...filesOf.keys()].sort();
+  // Clusters with only files that are gone (comparing) go last, so they never push the others.
+  const onlyGhosts = (id) => filesOf.get(id).length > 0 && filesOf.get(id).every(isGhost);
+  const ids = [...filesOf.keys()].sort((a, b) => onlyGhosts(a) - onlyGhosts(b) || (a < b ? -1 : a > b ? 1 : 0));
   for (const id of ids) {
     const { at, radius } = local.get(id);
     // Seeded a hashed way out from the middle, then pushed straight outwards until it is clear of the clusters
@@ -228,13 +240,15 @@ export function placeSymbols(file, symbols) {
   }
   const byName = (a, b) => (a.qualified < b.qualified ? -1 : a.qualified > b.qualified ? 1 : 0);
   const order = [];
-  const walk = (parent, depth) => {
+  // Classes and functions that are gone (comparing) go after all the others, so they don't move them.
+  const walk = (parent, depth, ghosts) => {
     for (const s of (kids.get(parent) ?? []).sort(byName)) {
-      order.push([s, depth]);
-      walk(s.id, depth + 1);
+      if (isGhost(s) === ghosts) order.push([s, depth]);
+      walk(s.id, depth + 1, ghosts);
     }
   };
-  walk(file.id, 0);
+  walk(file.id, 0, false);
+  walk(file.id, 0, true);
   // Symbols whose parent isn't in the list (shouldn't happen): at the end.
   const placed = new Set(order.map(([s]) => s.id));
   for (const s of symbols) if (!placed.has(s.id)) order.push([s, 0]);

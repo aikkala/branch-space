@@ -166,11 +166,14 @@ export function findDefinitions(text, lang) {
     open.push(def);
   }
   close(lines.length);
+  // (` * …` and ` */` lines of a /** … */ block sit one space in.)
+  const outerComment = (line, indent) => /^\s*(\/\/|#|\/\*)/.test(line) ? indentOf(line) <= indent : /^\s*\*/.test(line) && indentOf(line) <= indent + 1;
   for (const d of defs) {
+    if (d.end == null || d.end < d.line) d.end = d.line;
+    // Blank lines after it aren't part of it, nor a comment no deeper than its first line (the next one's comment).
+    while (d.end > d.line && (!lines[d.end - 1].trim() || outerComment(lines[d.end - 1], d.indent))) d.end--;
     delete d.indent;
     delete d.closed;
-    if (d.end == null || d.end < d.line) d.end = d.line;
-    while (d.end > d.line && !lines[d.end - 1].trim()) d.end--; // blank lines after it aren't part of it
   }
   return defs;
 }

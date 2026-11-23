@@ -60,7 +60,9 @@ export default function App() {
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
   const [codeMapFor, setCodeMapFor] = useState(null); // the branch whose code map is shown
-  const [codeSpace, setCodeSpace] = useState(null); // { branch, open }: Code Space (kept once opened, so going back is instant)
+  // { branch, open, compare, pr }: Code Space (kept once opened, so going back is instant). `compare`: show what the
+  // branch changes; `pr` ({ number, title, base, branch }): a PR's code from the review view, instead of a branch.
+  const [codeSpace, setCodeSpace] = useState(null);
   const [removing, setRemoving] = useState(null); // name of the branch the "Remove?" question is about
   const [clearingMerged, setClearingMerged] = useState(false); // the "Clear merged branches" dialog is open
   const [rollingBack, setRollingBack] = useState(null); // { branch, sha, subject }: the "Roll back?" question
@@ -81,10 +83,11 @@ export default function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 5000);
   }, []);
   // Code Space glides in from the side: put it in place off-screen first, then move it in on the next frames.
-  const openCodeSpace = useCallback((name) => {
-    setCodeSpace((c) => ({ branch: name, open: !!c?.open }));
+  // A branch other than the main line opens showing what it changes (compared with where it started).
+  const openCodeSpace = useCallback((name, { pr = null } = {}) => {
+    setCodeSpace((c) => ({ branch: name, open: !!c?.open, compare: !!pr || name !== state?.defaultBranch, pr }));
     requestAnimationFrame(() => requestAnimationFrame(() => setCodeSpace((c) => c && { ...c, open: true })));
-  }, []);
+  }, [state?.defaultBranch]);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
   const graph = useMemo(() => (state ? layout({ ...state, labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null), [state]);
@@ -1155,11 +1158,21 @@ export default function App() {
           <CodeSpace
             active={codeSpace.open}
             branch={codeSpace.branch}
-            sha={state.branches.find((b) => b.name === codeSpace.branch)?.sha
+            pr={codeSpace.pr}
+            sha={codeSpace.pr ? null : state.branches.find((b) => b.name === codeSpace.branch)?.sha
               ?? state.remoteBranches?.find((r) => r.name === codeSpace.branch)?.sha ?? null}
             branches={[...state.branches.map((b) => b.name), ...remoteNames]}
-            onBranch={(name) => setCodeSpace({ branch: name, open: true })}
-            onBack={() => setCodeSpace((c) => ({ ...c, open: false }))}
+            onBranch={(name) => setCodeSpace({ branch: name, open: true, compare: name !== state.defaultBranch, pr: null })}
+            compare={!!codeSpace.compare}
+            canCompare={!!codeSpace.pr || codeSpace.branch !== state.defaultBranch}
+            onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
+            backLabel={codeSpace.pr ? '← Review' : '← Branches'}
+            onBack={() => {
+              const pr = codeSpace.pr;
+              setCodeSpace((c) => ({ ...c, open: false }));
+              // Came from a PR's review: go back to it.
+              if (pr) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
+            }}
           />
         </div>
       )}
@@ -1206,6 +1219,11 @@ export default function App() {
           liveReview={state.reviews?.[reviewing.number] ?? null}
           onClose={() => setReviewing(null)}
           findBranch={findPrBranch}
+          onCodeSpace={(pr) => {
+            setReviewing(null);
+            setGithubOpen(false);
+            openCodeSpace(pr.branch ?? state.defaultBranch, { pr });
+          }}
           onShowBranch={(name) => {
             setReviewing(null);
             setGithubOpen(false);

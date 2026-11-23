@@ -9,7 +9,7 @@ import { Repo } from './repo.js';
 import {
   extractFile, fingerprint, parseDescriptions, parseSystem, entryStatus, fileStatus, stampText, globToRegExp,
   buildModel, CodeSpace, stampFingerprints, confirmDescriptions, describeStatus, runMapCommand, codeSpacePrompt,
-  descriptionPath, sourcePathOf, STAMP_MESSAGE, README_FILE,
+  descriptionPath, sourcePathOf, STAMP_MESSAGE, README_FILE, parseNameStatus,
 } from './codespace.js';
 
 const PY = [
@@ -350,6 +350,87 @@ test('jobs get the Code Space instructions only in projects with a .branch-space
     assert.match(text, /\.branch-space\/system\.yaml/);
     assert.match(text, /branch-space map confirm/);
     assert.match(text, /Never write signatures/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('reads which files changed between two commits', () => {
+  const out = parseNameStatus('M\0a.py\0A\0b.py\0D\0c.py\0R087\0old.py\0new.py\0');
+  assert.deepEqual(out, [
+    { status: 'modified', path: 'a.py', oldPath: null },
+    { status: 'added', path: 'b.py', oldPath: null },
+    { status: 'removed', path: 'c.py', oldPath: null },
+    { status: 'renamed', path: 'new.py', oldPath: 'old.py' },
+  ]);
+});
+
+test('comparing a branch with its base marks new, changed, removed and re-described code', async () => {
+  const dir = await makeRepo();
+  try {
+    write(dir, 'src/app.py', 'class App:\n    def run(self):\n        return 1\n\n    def stop(self):\n        return 0\n\n\ndef helper():\n    pass\n');
+    write(dir, 'src/same.py', 'def same():\n    return 1\n');
+    write(dir, 'src/old.py', 'def gone():\n    return 1\n');
+    write(dir, 'lib/moved.py', 'def moving():\n    return 1\n\n\ndef other():\n    return 2\n');
+    write(dir, '.branch-space/code/src/app.py.yaml', 'symbols:\n  helper:\n    description: Helps.\n');
+    write(dir, '.branch-space/code/src/same.py.yaml', 'symbols:\n  same:\n    description: Same as ever.\n');
+    await commitAll(dir, 'start');
+    await git(['checkout', '-q', '-b', 'work'], { cwd: dir });
+    // run changes, stop goes away, start is new; helper keeps its code but gets a new description.
+    write(dir, 'src/app.py', 'class App:\n    def run(self):\n        return 2\n\n    def start(self):\n        return 3\n\n\ndef helper():\n    pass\n');
+    write(dir, '.branch-space/code/src/app.py.yaml', 'symbols:\n  helper:\n    description: Helps a lot.\n');
+    write(dir, '.branch-space/code/src/same.py.yaml', 'symbols:\n  same:\n    description: Same as ever, really.\n');
+    write(dir, 'src/fresh.py', 'def brand_new():\n    return 1\n');
+    fs.rmSync(path.join(dir, 'src/old.py'));
+    fs.renameSync(path.join(dir, 'lib/moved.py'), path.join(dir, 'src/moved.py'));
+    await commitAll(dir, 'work');
+    // The main line moves on too; that is not part of the branch's changes.
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    write(dir, 'src/same.py', 'def same():\n    return 99\n');
+    await commitAll(dir, 'main moves on');
+
+    const cs = new CodeSpace(new Repo(dir));
+    const plain = await cs.model('work');
+    assert.equal(plain.compare, undefined);
+    assert.equal(plain.nodes.find((n) => n.id === 'src/app.py').change, undefined, 'no marks without a base');
+
+    const m = await cs.model('work', { base: 'main' });
+    const node = (id) => m.nodes.find((n) => n.id === id);
+    assert.equal(m.compare.base, 'main');
+    assert.equal(m.compare.mergeBase, (await git(['rev-parse', 'main~1'], { cwd: dir })).stdout.trim());
+    assert.equal(node('src/app.py').change, 'changed');
+    assert.equal(node('src/app.py#App').change, 'changed', 'a method was added and one removed');
+    assert.equal(node('src/app.py#App.run').change, 'changed');
+    assert.equal(node('src/app.py#App.start').change, 'new');
+    assert.equal(node('src/app.py#App.stop').change, 'removed');
+    assert.equal(node('src/app.py#App.stop').parent, 'src/app.py#App');
+    assert.equal(node('src/app.py#App.stop').line, 5, 'its old place');
+    assert.equal(node('src/app.py#helper').change, null);
+    assert.equal(node('src/app.py#helper').descriptionChanged, true);
+    assert.equal(node('src/app.py#helper').previousDescription, 'Helps.');
+    assert.equal(node('src/same.py').change, null, 'the main line moving on does not count');
+    assert.equal(node('src/same.py#same').descriptionChanged, true, 'descriptions change without code changing');
+    assert.equal(node('src/same.py').changedInside, true, 'so its file is not dimmed');
+    assert.equal(node('src/fresh.py').changedInside, true);
+    assert.equal(node('src/fresh.py').change, 'new');
+    assert.equal(node('src/fresh.py#brand_new').change, 'new');
+    assert.equal(node('src/old.py').change, 'removed');
+    assert.equal(node('src/old.py#gone').change, 'removed');
+    assert.equal(node('src/moved.py').change, 'changed');
+    assert.equal(node('src/moved.py').oldPath, 'lib/moved.py');
+    assert.equal(node('src/moved.py#moving').change, null, 'moved, not changed');
+    assert.ok(!m.nodes.some((n) => n.id === 'lib/moved.py'), 'a moved file is no ghost');
+    assert.equal(node('folder:lib'), undefined, 'nor its old folder');
+    assert.deepEqual(m.compare.files, { new: 1, changed: 2, removed: 1 });
+    assert.deepEqual(m.compare.symbols, { new: 2, changed: 2, removed: 2 });
+    assert.equal(m.compare.descriptions, 2);
+    assert.equal(m.counts.files, 4, 'ghosts are not counted as files');
+
+    // Only some files' classes and functions: the marks come along.
+    const some = await cs.model('work', { base: 'main', only: ['src/app.py'] });
+    assert.equal(some.nodes.find((n) => n.id === 'src/app.py#App.stop').change, 'removed');
+    assert.ok(!some.nodes.some((n) => n.id === 'src/old.py#gone'));
+    assert.equal(some.nodes.find((n) => n.id === 'src/old.py').change, 'removed');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

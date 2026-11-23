@@ -255,3 +255,10 @@ test('shows the changes to one file, or only those to one function', async () =>
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a definition does not run on into the comment of the next one', () => {
+  const js = 'const a = (p) => p + 1;\n\n/**\n * About b.\n */\nfunction b() {\n  return 1;\n  // its own comment\n}\n';
+  assert.deepEqual(findDefinitions(js, 'js').map((d) => [d.name, d.line, d.end]), [['a', 1, 1], ['b', 6, 9]]);
+  const py = 'def c():\n    pass\n    # inside c\n\n# About d.\ndef d():\n    pass\n';
+  assert.deepEqual(findDefinitions(py, 'py').map((d) => [d.name, d.line, d.end]), [['c', 1, 3], ['d', 6, 7]]);
+});

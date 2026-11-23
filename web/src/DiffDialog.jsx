@@ -98,7 +98,7 @@ export function DiffDialog({ target, onClose, onComment }) {
   );
 }
 
-function Hunks({ hunks, focused }) {
+export function Hunks({ hunks, focused }) {
   return (
     <table className="diff-table">
       {hunks.map((h, i) => (
