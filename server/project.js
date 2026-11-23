@@ -12,7 +12,7 @@ import { canContinue } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
 import { codeMap, fileDiff } from './codemap.js';
-import { CodeSpace } from './codespace.js';
+import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
 import { Reviews, fetchPr } from './review.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
@@ -343,6 +343,42 @@ export async function openProject(repoArg, opts = {}) {
     res.json(await codeSpace.source(ref, String(req.query.path ?? ''), req.query.symbol ? String(req.query.symbol) : null));
   }));
 
+  // Code Space: whether a branch (`ref`, default: the main line) has a map Claude can start its tasks from.
+  router.get('/codespace/has-map', wrap(async (req, res) => {
+    const ref = req.query.ref ? String(req.query.ref) : await repo.defaultBranch(await repo.branches());
+    res.json({ ref, hasMap: await codeSpace.hasMap(ref) });
+  }));
+
+  // Code Space: the simple comparison of Claude's usage on tasks started with and without the map digest.
+  router.get('/codespace/usage', wrap(async (_req, res) => {
+    res.json(compareUsage(Object.values(jobs.list())));
+  }));
+
+  // "Describe this project": an ordinary task on `code-space/describe` (or -2, -3, … when taken) that writes the
+  // project's .branch-space/ descriptions. `parts`: the parts of the project to describe (all when empty), out of
+  // `all` (every part's name, so Claude is told which ones to leave out).
+  router.post('/codespace/describe', wrap(async (req, res) => {
+    refuseWhileUpdating();
+    const base = await repo.defaultBranch(await repo.branches());
+    const running = Object.values(jobs.list()).find((j) => j.purpose === 'describe' && j.status === 'running');
+    if (running) throw new Error(`Claude is already describing this project, on ${running.branch}`);
+    const names = (v) => (Array.isArray(v) ? v.map((x) => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 200) : []);
+    const all = names(req.body.all);
+    const parts = names(req.body.parts);
+    const whole = !parts.length || (all.length > 0 && all.every((a) => parts.includes(a)));
+    const taken = new Set(await takenNames());
+    let branch = 'code-space/describe';
+    for (let i = 2; taken.has(branch); i++) branch = `code-space/describe-${i}`;
+    const prompt = describePrompt({
+      parts: whole ? [] : parts,
+      others: whole ? [] : all.filter((a) => !parts.includes(a)),
+      existing: await codeSpace.hasMap(base),
+    });
+    const job = await jobs.start({ branch, base, prompt, purpose: 'describe' });
+    broadcast({ type: 'graph' });
+    res.json({ job });
+  }));
+
   // One commit, to look at it (clicking a commit dot shows this; making a branch from it is a separate step).
   router.get('/commit', wrap(async (req, res) => {
     const sha = String(req.query.sha ?? '');
@@ -356,7 +392,7 @@ export async function openProject(repoArg, opts = {}) {
     if (!branchName?.trim()) throw new Error('Give the new branch a name');
     refuseWhileUpdating();
     const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
-    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim(), deps });
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim(), deps, ...(await mapFor(from)) });
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
     broadcast({ type: 'graph' });
@@ -561,12 +597,12 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- the task list ------------------------------------------------------------------------------------------
   const takenNames = async () => (await repo.branches()).map((b) => b.name);
-  const startTaskJob = async ({ branch, base, prompt, deps }) => {
+  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
     // The other projects' branches picked for the task (only for projects still linked), the rest on their main line.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
-    const job = await jobs.start({ branch, base, prompt, deps: choices });
+    const job = await jobs.start({ branch, base, prompt, deps: choices, ...(await mapFor(base, { focus, useMap })) });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -579,6 +615,20 @@ export async function openProject(repoArg, opts = {}) {
     return job;
   };
   const currentDefault = async () => repo.defaultBranch(await repo.branches());
+  // Code Space (stage 4): what a task starting from `base` gets from the map: { focus, digest, map } for jobs.start.
+  // `map` is set only when `base` has a map ({ digest: false } when the person chose to start without it), so the
+  // usage comparison knows which tasks could have had the digest. Never stops a task from starting.
+  const mapFor = async (base, { focus = null, useMap = true } = {}) => {
+    try {
+      if (!(await codeSpace.hasMap(base))) return { focus: focus ?? undefined };
+      if (!useMap) return { focus: focus ?? undefined, map: { digest: false } };
+      const digest = await codeSpace.digest(base, focus);
+      return { focus: focus ?? undefined, digest: digest ?? undefined, map: { digest: !!digest } };
+    } catch (err) {
+      log.error(`branch-space: map digest: ${err.message}`);
+      return { focus: focus ?? undefined };
+    }
+  };
   // What Claude is told when it plans the order of the waiting tasks (by the button, or by autopilot first).
   const planContext = async () => {
     const branches = await repo.branches();
@@ -664,7 +714,10 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/tasks', wrap(async (req, res) => {
     const base = String(req.body.base ?? '');
     if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
-    const task = tasks.add({ prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()) });
+    const task = tasks.add({
+      prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()),
+      focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false,
+    });
     // Made from one of Claude's ideas: take it off that branch's list.
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     autopilotTick();

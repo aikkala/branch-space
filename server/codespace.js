@@ -761,6 +761,24 @@ export class CodeSpace {
     return { ref, ...model };
   }
 
+  /** Whether `ref` has a `.branch-space/` folder (a map Claude can start from). */
+  async hasMap(ref) {
+    const sha = await this.resolve(ref);
+    const { code } = await this.repo.run(['cat-file', '-e', `${sha}:${FOLDER}`], { allowFail: true });
+    return code === 0;
+  }
+
+  /**
+   * The map digest for a task starting from `ref`, about `focus` (see mapDigest), or null when `ref` has no map.
+   * Only the focus file's classes and functions are read into the model (`only`; the folder itself never has any).
+   */
+  async digest(ref, focus = null) {
+    if (!(await this.hasMap(ref))) return null;
+    const file = focus && focus.kind !== 'subsystem' ? focus.path ?? focus.id.split('#')[0] : null;
+    const model = await this.model(ref, { only: [file ?? FOLDER] });
+    return mapDigest(model, { focus });
+  }
+
   /**
    * What changed from where commit `sha` and `baseSha` part ways (their merge base) to `sha`, for buildModel's
    * `compare`: { mergeBase, changes, removed, baseDescriptions }.
@@ -989,6 +1007,224 @@ export function codeSpacePrompt(worktree) {
     '- Keep descriptions to one to three plain sentences about purpose (optionally `responsibilities` and `notes`).',
     '  Never write signatures, types, imports or fingerprints: Branch Space reads those from the code itself.',
   ];
+}
+
+// ---- working from the map (stage 4) -------------------------------------------------------------------------
+
+export const MAX_DIGEST_CHARS = 8000;
+const DIGEST_SUBSYSTEMS = 30;
+const DIGEST_NEIGHBOURS = 12;
+const DIGEST_SYMBOLS = 25;
+
+/**
+ * What a task is about when it was started from Code Space ("New task here"): the node's { id, kind, name, path }
+ * as sent by the browser, cleaned up (null when there is nothing usable).
+ */
+export function cleanFocus(focus) {
+  if (!focus || typeof focus !== 'object') return null;
+  const str = (v, n = 400) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+  const kind = ['subsystem', 'file', 'class', 'function', 'method'].includes(focus.kind) ? focus.kind : null;
+  const id = str(focus.id);
+  if (!kind || !id) return null;
+  return { id, kind, name: str(focus.name, 200) ?? id, path: str(focus.path) };
+}
+
+const FOCUS_KIND = { subsystem: 'part of the project', file: 'file', class: 'class', function: 'function', method: 'method' };
+
+/** "the function `step` in `src/sim.py`": how the system prompt names a task's starting point. */
+export function focusLabel(focus) {
+  if (!focus) return '';
+  if (focus.kind === 'subsystem') return `the ${FOCUS_KIND.subsystem} “${focus.name}”`;
+  if (focus.kind === 'file') return `the file \`${focus.path ?? focus.id}\``;
+  const name = focus.id.includes('#') ? focus.id.slice(focus.id.indexOf('#') + 1) : focus.name;
+  return `the ${FOCUS_KIND[focus.kind]} \`${name}\` in \`${focus.path ?? focus.id.split('#')[0]}\``;
+}
+
+/** One line for a described node in the digest: "- name: description (may be out of date)". */
+function digestLine(label, node) {
+  const text = node?.description ? `: ${node.description.replace(/\s+/g, ' ').trim()}` : '';
+  return `- ${label}${text}${node?.status === 'stale' && node.descriptionSource === 'claude' ? ' (may be out of date)' : ''}`;
+}
+
+/**
+ * The map digest added to a task's prompt (see docs/code-space.md, "Starting from the map"): the project's summary,
+ * its parts, and, for a task started from a component (`focus`), that component's description and its direct
+ * neighbours' (what its file uses and what uses it). `model` is a CodeSpace model that includes the focus file's
+ * classes and functions. Returns null when the project has no `.branch-space/` folder (no map to start from).
+ */
+export function mapDigest(model, { focus = null, maxChars = MAX_DIGEST_CHARS } = {}) {
+  if (!model?.hasFolder) return null;
+  const byId = new Map(model.nodes.map((n) => [n.id, n]));
+  const out = [
+    `A summary of this project from its Code Space descriptions (\`${FOLDER}/\`), so you needn't explore it from scratch.`,
+    'It is a starting point, not the whole story: open whatever files you need.',
+  ];
+  if (model.system?.summary) out.push('', `What the project is: ${model.system.summary.replace(/\s+/g, ' ').trim()}`);
+
+  const groups = model.nodes.filter((n) => n.kind === 'subsystem');
+  const fileCount = new Map();
+  for (const n of model.nodes) if (n.kind === 'file' && n.change !== 'removed') fileCount.set(n.parent, (fileCount.get(n.parent) ?? 0) + 1);
+  const globsOf = new Map((model.system?.subsystems ?? []).map((s) => [`subsystem:${s.id}`, s.files]));
+  if (groups.length) {
+    out.push('', 'Its parts:');
+    for (const g of groups.slice(0, DIGEST_SUBSYSTEMS)) {
+      const where = globsOf.get(g.id)?.length ? globsOf.get(g.id).join(', ') : g.path ? `${g.path}/` : 'top-level files';
+      const n = fileCount.get(g.id) ?? 0;
+      out.push(digestLine(`${g.name} (${where}; ${n} ${n === 1 ? 'file' : 'files'})`, g.descriptionSource === 'code' ? null : g));
+    }
+    if (groups.length > DIGEST_SUBSYSTEMS) out.push(`- … and ${groups.length - DIGEST_SUBSYSTEMS} more`);
+  }
+
+  if (focus) {
+    const node = byId.get(focus.id);
+    out.push('', `This task was started from ${focusLabel(focus)}.`);
+    if (!node) {
+      out.push('(It is not in the code this task starts from, so look for it by name.)');
+    } else if (node.kind === 'subsystem') {
+      if (node.description && node.descriptionSource !== 'code') out.push(`What it is for: ${node.description}`);
+      const files = model.nodes.filter((n) => n.kind === 'file' && n.parent === node.id);
+      out.push('Its files:');
+      for (const f of files.slice(0, DIGEST_SYMBOLS)) out.push(digestLine(`\`${f.path}\``, f));
+      if (files.length > DIGEST_SYMBOLS) out.push(`- … and ${files.length - DIGEST_SYMBOLS} more`);
+    } else {
+      const file = node.kind === 'file' ? node : byId.get(node.path);
+      if (node !== file) {
+        if (node.description) out.push(`What it is for: ${node.description}${node.status === 'stale' && node.descriptionSource === 'claude' ? ' (may be out of date)' : ''}`);
+        if (node.responsibilities?.length) out.push(`What it does: ${node.responsibilities.join('; ')}`);
+        if (node.notes) out.push(`Good to know: ${node.notes}`);
+        const methods = model.nodes.filter((n) => n.parent === node.id && n.kind === 'method');
+        if (methods.length) {
+          out.push('Its methods:');
+          for (const m of methods.slice(0, DIGEST_SYMBOLS)) out.push(digestLine(m.name, m));
+        }
+      }
+      if (file) {
+        out.push(node === file ? `What it is for: ${file.description ?? '(not described)'}` : `Its file \`${file.path}\`: ${file.description ?? '(not described)'}`);
+        if (node === file) {
+          const symbols = model.nodes.filter((n) => n.path === file.path && n.kind !== 'file' && n.kind !== 'method' && n.change !== 'removed');
+          if (symbols.length) {
+            out.push('Its classes and functions:');
+            for (const s of symbols.slice(0, DIGEST_SYMBOLS)) out.push(digestLine(s.qualified ?? s.name, s));
+            if (symbols.length > DIGEST_SYMBOLS) out.push(`- … and ${symbols.length - DIGEST_SYMBOLS} more`);
+          }
+        }
+        const neighbours = (title, ids) => {
+          if (!ids?.length) return;
+          out.push(title);
+          for (const id of ids.slice(0, DIGEST_NEIGHBOURS)) out.push(digestLine(`\`${id}\``, byId.get(id)));
+          if (ids.length > DIGEST_NEIGHBOURS) out.push(`- … and ${ids.length - DIGEST_NEIGHBOURS} more`);
+        };
+        neighbours(node === file ? 'Files it uses:' : 'Files its file uses:', file.uses);
+        neighbours(node === file ? 'Files that use it:' : 'Files that use its file:', file.usedBy);
+      }
+    }
+  }
+  let text = out.join('\n');
+  if (text.length > maxChars) text = `${text.slice(0, maxChars - 2).replace(/\n[^\n]*$/, '')}\n…`;
+  return text;
+}
+
+/**
+ * What a job's system prompt says about where the task started and what the map shows (the digest), or [] when it
+ * has neither.
+ */
+export function startingPointPrompt({ focus = null, digest = null } = {}) {
+  if (digest) return ['', '---- The map ----', digest, '---- end of the map ----'];
+  if (focus) return ['', `This task was started from ${focusLabel(focus)}.`];
+  return [];
+}
+
+/**
+ * The task "Describe this project" starts on `code-space/describe` (see docs/code-space.md). `parts`: the folders or
+ * parts of the project to describe (all when empty); `others`: the rest, which only go into system.yaml's list.
+ * `existing`: the project already has a `.branch-space/` folder (describe what isn't yet, keep what is there).
+ */
+export function describePrompt({ parts = [], others = [], existing = false } = {}) {
+  const lines = [
+    'Describe this project for Code Space: write short descriptions of what its code is for, in the `.branch-space/` folder.',
+    'Branch Space reads everything else (files, classes, functions, signatures, imports) from the code itself, so write only purpose.',
+    '',
+    existing
+      ? `1. \`${SYSTEM_FILE}\` is already there: keep it, and add to it what is missing (the parts below, the project's summary if it has none).`
+      : `1. First write \`${SYSTEM_FILE}\` and commit it:`,
+    '   ```yaml',
+    '   summary: >',
+    '     One or two plain sentences: what the project is and does.',
+    '   subsystems:',
+    '     - id: simulation             # short, lower case',
+    '       name: Simulation           # plain words',
+    '       description: Builds the rider-and-bike model and runs it.',
+    '       files: [src/sim/**, src/model/**]   # globs; a file belongs to the first subsystem that matches',
+    '   ```',
+    '   Aim for 3 to 12 subsystems that a newcomer would recognise; every code file should match one.',
+    `2. Then, one subsystem at a time, describe its important code in \`${CODE_DIR}/<path>.yaml\` (one file per source file, the`,
+    '   path mirrors the source file), and commit after each subsystem:',
+    '   ```yaml',
+    '   description: Coordinates setting up and running simulations.   # the file as a whole',
+    '   symbols:',
+    '     SimulationManager:                    # the name in the code; methods are Class.method',
+    '       description: Owns one simulation from setup to teardown.',
+    '       responsibilities: [Set up the environment, Step the simulation]   # optional, for things that do several jobs',
+    '       notes: Not thread-safe; one manager per process.                  # optional: assumptions, gotchas',
+    '   ```',
+    '   - Describe what matters: the files, the public and important classes and functions. Leave out small helpers.',
+    '   - Where a good docstring or comment already says what something is for, leave it out: Code Space shows those.',
+    '   - One to three plain sentences about purpose each, not a retelling of the code. Never write signatures, types,',
+    '     imports or fingerprints (Branch Space adds the fingerprints itself after you finish).',
+  ];
+  if (existing) lines.push('   - Leave the descriptions that are already there as they are, unless one is plainly wrong.');
+  if (parts.length) {
+    lines.push(
+      '',
+      `Only describe the code of these parts of the project: ${parts.join(', ')}.`,
+      others.length ? `The rest (${others.join(', ')}) still belongs in system.yaml's subsystems, but write no descriptions for its files.` : '',
+    );
+  }
+  lines.push('', 'Change no code: only files in `.branch-space/`.');
+  return lines.filter((l, i, all) => l !== '' || all[i - 1] !== '').join('\n');
+}
+
+const median = (xs) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** All the tokens one job's run used (input, cache writes and reads, output), or null when it wasn't recorded. */
+export function jobTokens(job) {
+  const u = job?.usage;
+  if (!u) return null;
+  return (u.input ?? 0) + (u.cacheWrite ?? 0) + (u.cacheRead ?? 0) + (u.output ?? 0);
+}
+
+/**
+ * The simple comparison of Claude's usage with and without the map digest (docs/code-space.md, "Starting from the
+ * map"). Counts finished, plain tasks that ran in one go (no continuing or answering) in a project that had a map
+ * (`job.map`), leaving out "Describe this project" itself. For each group: { tasks, tokens, costUsd, turns, seconds }
+ * (medians), and `change`: how much fewer (negative) or more tokens the tasks with the digest typically used, as a
+ * fraction, once both groups have at least `minEach` tasks.
+ */
+export function compareUsage(jobs, { minEach = 3 } = {}) {
+  const groups = { withDigest: [], withoutDigest: [] };
+  for (const j of jobs) {
+    if (j?.kind !== 'task' || j.status !== 'done' || !j.map || j.purpose === 'describe') continue;
+    if (j.attempts?.length || j.questions?.length || jobTokens(j) == null) continue;
+    groups[j.map.digest ? 'withDigest' : 'withoutDigest'].push(j);
+  }
+  const sum = (list) => ({
+    tasks: list.length,
+    tokens: median(list.map(jobTokens)),
+    costUsd: median(list.map((j) => j.costUsd).filter((c) => typeof c === 'number')),
+    turns: median(list.map((j) => j.usage.turns).filter((t) => typeof t === 'number')),
+    seconds: median(list.filter((j) => j.endedAt && j.startedAt).map((j) => Math.round((j.endedAt - j.startedAt) / 1000))),
+  });
+  const withDigest = sum(groups.withDigest);
+  const withoutDigest = sum(groups.withoutDigest);
+  const change = withDigest.tasks >= minEach && withoutDigest.tasks >= minEach && withoutDigest.tokens > 0
+    ? withDigest.tokens / withoutDigest.tokens - 1
+    : null;
+  return { withDigest, withoutDigest, change, minEach };
 }
 
 /**

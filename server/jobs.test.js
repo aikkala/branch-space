@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Jobs, skipReason, skippable } from './jobs.js';
+import { Jobs, skipReason, skippable, usageOf } from './jobs.js';
 import { PICK_UP } from './continue.js';
 import { questionFrom, LET_CLAUDE_DECIDE } from './question.js';
 import { STAMP_MESSAGE } from './codespace.js';
@@ -58,7 +58,7 @@ if [ -e "${dir}/limit" ]; then
   echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached"}'
   exit 1
 fi
-echo '{"type":"result","result":"All done"}'
+echo '{"type":"result","result":"All done","total_cost_usd":0.5,"num_turns":7,"usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":40}}'
 `,
     { mode: 0o755 },
   );
@@ -368,4 +368,36 @@ echo '{"type":"result","result":"All done"}'
     else process.env.CLAUDE_BIN = before;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a job keeps the tokens it used, and a task started from Code Space gets its starting point and the map', async () => {
+  const { dir, jobs, cleanup } = await setup();
+  try {
+    const done = ended(jobs, 'feature/here');
+    const focus = { id: 'src/a.js#run', kind: 'function', name: 'run', path: 'src/a.js' };
+    await jobs.start({ branch: 'feature/here', base: 'main', prompt: 'Make run faster', focus, digest: 'What the project is: A DIGEST TEXT', map: { digest: true } });
+    const job = await done;
+    assert.equal(job.status, 'done');
+    assert.deepEqual(job.usage, { input: 10, cacheWrite: 200, cacheRead: 3000, output: 40, turns: 7 });
+    assert.equal(job.costUsd, 0.5);
+    assert.deepEqual(job.map, { digest: true });
+    assert.deepEqual(job.focus, focus);
+    const args = runs(dir)[0];
+    assert.match(args, /A DIGEST TEXT/);
+    assert.match(args, /---- The map ----/);
+
+    // Without the digest, the starting point is still named.
+    const done2 = ended(jobs, 'feature/plain');
+    await jobs.start({ branch: 'feature/plain', base: 'main', prompt: 'Something', focus, map: { digest: false } });
+    await done2;
+    assert.match(runs(dir)[1], /This task was started from the function `run` in `src\/a\.js`/);
+    assert.doesNotMatch(runs(dir)[1], /---- The map ----/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('usageOf reads the tokens from Claude\'s result', () => {
+  assert.equal(usageOf({ type: 'result' }), null);
+  assert.deepEqual(usageOf({ usage: { input_tokens: 1, output_tokens: 2 }, num_turns: 3 }), { input: 1, cacheWrite: 0, cacheRead: 0, output: 2, turns: 3 });
 });

@@ -6,7 +6,7 @@ import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
-import { codeSpacePrompt, commandFolder, stampFingerprints } from './codespace.js';
+import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -80,6 +80,8 @@ function systemPrompt(job) {
   lines.push(...copiesPrompt(job.deps));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
   lines.push(...codeSpacePrompt(job.worktree));
+  // Started from Code Space ("New task here") and/or with the map digest (see docs/code-space.md, stage 4).
+  if (job.kind === 'task') lines.push(...startingPointPrompt({ focus: job.focus, digest: job.digest }));
   if (job.kind === 'task') lines.push(...QUESTION_RULES);
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
@@ -181,7 +183,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, originalPrompt, continuedFrom, deps: choices = [] }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -201,7 +203,7 @@ export class Jobs extends EventEmitter {
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, prompt, originalPrompt, continuedFrom, worktree, deps });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map });
   }
 
   worktreeFor(branch) {
@@ -280,6 +282,10 @@ export class Jobs extends EventEmitter {
       baseSha: previous.baseSha, // "changes since" still counts from where the task first started
       startSha,
       kind: 'task',
+      purpose: previous.purpose,
+      focus: previous.focus,
+      digest: previous.digest,
+      map: previous.map,
       prompt: continuePrompt(previous, { reason }),
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom, // an older record may have continued another branch
@@ -328,6 +334,10 @@ export class Jobs extends EventEmitter {
       baseSha: previous.baseSha, // "changes since" still counts from where the task first started
       startSha,
       kind: 'task',
+      purpose: previous.purpose,
+      focus: previous.focus,
+      digest: previous.digest,
+      map: previous.map,
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom,
       worktree,
@@ -342,7 +352,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -371,6 +381,12 @@ export class Jobs extends EventEmitter {
       activity: 'Starting Claude…',
       summary: null,
       costUsd: null,
+      usage: null, // the tokens Claude used: { input, cacheWrite, cacheRead, output, turns } (see usageOf)
+      // Code Space (stage 4): the component the task was started from ("New task here"), the map digest given to
+      // Claude, and whether the project had a map when it started ({ digest: true|false }, for compareUsage).
+      focus: focus ?? undefined,
+      digest: digest ?? undefined,
+      map: map ?? undefined,
       worktree,
       // The other projects this one uses, each in its own copy for this job (see deps.js).
       deps: deps?.length ? deps : undefined,
@@ -420,7 +436,7 @@ export class Jobs extends EventEmitter {
       if (resuming && !job.gotWork && !startError) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
         log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
-        this.update(job, { resumed: false, summary: null, costUsd: null, claudeError: undefined, activity: 'Starting a fresh conversation with the task…' });
+        this.update(job, { resumed: false, summary: null, costUsd: null, usage: null, claudeError: undefined, activity: 'Starting a fresh conversation with the task…' });
         this.save();
         log.on('close', () => this.spawnClaude(job));
         return;
@@ -468,6 +484,7 @@ export class Jobs extends EventEmitter {
       this.update(job, {
         summary: ev.result ?? null,
         costUsd: ev.total_cost_usd ?? null,
+        usage: usageOf(ev),
         claudeError: ev.is_error || undefined,
       });
     }
@@ -533,6 +550,20 @@ export class Jobs extends EventEmitter {
     });
     this.save();
   }
+}
+
+/** The tokens a run used, from Claude's final `result` event: { input, cacheWrite, cacheRead, output, turns }, or null. */
+export function usageOf(ev) {
+  const u = ev?.usage;
+  if (!u || typeof u !== 'object') return null;
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  return {
+    input: n(u.input_tokens),
+    cacheWrite: n(u.cache_creation_input_tokens),
+    cacheRead: n(u.cache_read_input_tokens),
+    output: n(u.output_tokens),
+    turns: Number.isFinite(ev.num_turns) ? ev.num_turns : null,
+  };
 }
 
 /**
