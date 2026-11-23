@@ -208,6 +208,9 @@ test('the model groups files into subsystems and links them by imports', () => {
   assert.ok(!limited.nodes.some((n) => n.id.startsWith('src/sim/manager.py#')));
   assert.ok(limited.nodes.some((n) => n.id === 'src/sim/model.py#Rider'));
   assert.equal(limited.omitted.symbols, 4);
+  // Files say how many classes and functions they have even when those weren't sent (the view sizes them by it).
+  assert.equal(limited.nodes.find((n) => n.id === 'src/sim/manager.py').symbolCount, 4);
+  assert.equal(limited.nodes.find((n) => n.id === 'setup.py').symbolCount, 0);
 });
 
 // ---- with a real repository -------------------------------------------------------------------------------

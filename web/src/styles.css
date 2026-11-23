@@ -1,4 +1,26 @@
 :root {
+  /* Code Space: one colour per part of the project (picked by a hash of its name), and the kinds of code */
+  --c-cs-0: #8fb4ff;
+  --c-cs-1: #c4b5fd;
+  --c-cs-2: #67e8f9;
+  --c-cs-3: #4ade80;
+  --c-cs-4: #fbbf24;
+  --c-cs-5: #f0abfc;
+  --c-cs-6: #fda4af;
+  --c-cs-7: #a5b4fc;
+  --c-cs-core: #f4f6ff; /* the bright middle of a file */
+  --c-cs-class: #fde68a;
+  --c-cs-function: #bae6fd;
+  --c-cs-method: #94a3b8;
+  --c-cs-edge: rgba(160, 180, 255, 0.28);
+  --c-cs-edge-on: #c7d2fe;
+  --c-cs-group-edge: rgba(160, 180, 255, 0.35);
+  --c-cs-member: rgba(200, 210, 255, 0.18);
+  --c-cs-stale: #fbbf24;
+  --c-cs-selected: #ffffff;
+  --c-cs-source-bg: rgba(0, 0, 0, 0.3);
+  --c-cs-line-no: #4b5475;
+  --c-cs-result-on: rgba(255, 255, 255, 0.08);
   --bg: #060814;
   --bg2: #0d1124;
   --panel: rgba(16, 20, 40, 0.92);
@@ -98,7 +120,7 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 
 .splash { display: grid; place-items: center; height: 100%; color: var(--muted); }
 
-.app { position: relative; height: 100%; }
+.app { position: relative; height: 100%; overflow: hidden; }
 
 /* ---- top bar ---------------------------------------------------------- */
 .topbar {
@@ -884,3 +906,107 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .usage-explain { margin: 6px 0; font-size: 12.5px; }
 .usage-explain.blocked { color: var(--c-usage-blocked); }
 .usage-footnote { margin: 8px 0 0; color: var(--muted); font-size: 11.5px; }
+
+/* ---- Code Space ------------------------------------------------------- */
+/* The branches and Code Space sit side by side; going between them glides the camera sideways. */
+.branch-world, .code-world { position: absolute; inset: 0; transition: translate 0.9s cubic-bezier(0.65, 0, 0.35, 1); }
+.branch-world.away { translate: -100% 0; pointer-events: none; }
+.code-world { translate: 100% 0; pointer-events: none; }
+.code-world.here { translate: 0 0; pointer-events: auto; }
+.codespace { position: absolute; inset: 0; }
+button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
+
+.cs-topbar { justify-content: flex-start; }
+.cs-title { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.cs-title .spinner { margin: 0; }
+.cs-back { margin-left: 0; }
+.cs-heading { letter-spacing: 0.02em; }
+.cs-branch { background: var(--c-button); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; max-width: 240px; }
+.cs-search { position: relative; flex: 1 1 260px; max-width: 440px; }
+.cs-search input { width: 100%; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13.5px; }
+.cs-search input:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
+.cs-results { position: absolute; top: 36px; left: 0; right: 0; margin: 0; padding: 6px; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px); max-height: 60vh; overflow: auto; }
+.cs-results li { display: flex; gap: 8px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.cs-results li.on { background: var(--c-cs-result-on); }
+.cs-result-text { min-width: 0; }
+.cs-result-desc { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.cs-legend { margin-left: auto; }
+.cs-legend .cs-kind-icon { font-size: 11px; }
+.cs-key-edge { width: 18px !important; height: 0 !important; border-radius: 0 !important; border-top: 2px solid var(--c-cs-edge-on); }
+.cs-key-stale { border: 1.5px dashed var(--c-cs-stale); background: none; }
+
+.cs-kind-icon { display: inline-block; width: 1.1em; text-align: center; }
+.cs-kind-icon.subsystem { color: var(--c-cs-1); }
+.cs-kind-icon.file { color: var(--c-cs-core); }
+.cs-kind-icon.class { color: var(--c-cs-class); }
+.cs-kind-icon.function { color: var(--c-cs-function); }
+.cs-kind-icon.method { color: var(--c-cs-method); }
+
+.cs-info { position: absolute; left: 16px; top: 60px; max-width: 420px; z-index: 4; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); transition: opacity 0.3s; }
+.cs-info.hidden { opacity: 0; }
+.cs-info p { margin: 2px 0; }
+.cs-summary { font-size: 14px; color: var(--text); }
+.cs-stale-text { color: var(--c-cs-stale); }
+.cs-hint { pointer-events: none; }
+
+.cs-graph text { pointer-events: none; user-select: none; }
+.cs-c0 { --cs: var(--c-cs-0); } .cs-c1 { --cs: var(--c-cs-1); } .cs-c2 { --cs: var(--c-cs-2); } .cs-c3 { --cs: var(--c-cs-3); }
+.cs-c4 { --cs: var(--c-cs-4); } .cs-c5 { --cs: var(--c-cs-5); } .cs-c6 { --cs: var(--c-cs-6); } .cs-c7 { --cs: var(--c-cs-7); }
+.cs-halo-in { stop-color: var(--cs); stop-opacity: 0.13; }
+.cs-halo-mid { stop-color: var(--cs); stop-opacity: 0.07; }
+.cs-halo-out { stop-color: var(--cs); stop-opacity: 0; }
+.cs-glow-in { stop-color: var(--cs); stop-opacity: 0.55; }
+
+.cs-group { cursor: pointer; }
+.cs-rim { fill: none; stroke: var(--cs); stroke-opacity: 0.14; stroke-width: 1; stroke-dasharray: 2 6; }
+.cs-group:hover .cs-rim, .cs-group.on .cs-rim { stroke-opacity: 0.45; }
+.cs-group.dim { opacity: 0.45; }
+.cs-group-name { fill: var(--cs); text-anchor: middle; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; opacity: 0.8; }
+.cs-group-name.far { font-size: 16px; opacity: 1; }
+.cs-group-count { fill: var(--muted); text-anchor: middle; font-size: 12px; }
+
+.cs-edge { fill: none; stroke: var(--c-cs-edge); stroke-width: 1.2; stroke-linecap: round; transition: stroke 0.2s; }
+.cs-edge.group { stroke: var(--c-cs-group-edge); stroke-width: 2; }
+.cs-edges.has-lit .cs-edge:not(.on) { stroke-opacity: 0.35; }
+.cs-edge.on { stroke: var(--c-cs-edge-on); stroke-width: 1.8; }
+
+.cs-file { cursor: pointer; transition: opacity 0.2s; }
+.cs-file .cs-core { fill: var(--c-cs-core); stroke: var(--cs); stroke-width: 2; }
+.cs-file .cs-glow { pointer-events: none; }
+.cs-file.undescribed .cs-core { fill: var(--cs); }
+.cs-file.dim { opacity: 0.35; }
+.cs-file-name { fill: var(--text); text-anchor: middle; font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.cs-file-name.big { font-size: 13px; font-weight: 600; }
+.cs-ring { fill: none; stroke: var(--c-cs-selected); stroke-width: 1.5; }
+.cs-stale-ring { fill: none; stroke: var(--c-cs-stale); stroke-width: 1.2; stroke-dasharray: 2 2; opacity: 0.8; }
+
+.cs-member-line { stroke: var(--c-cs-member); stroke-width: 1; }
+.cs-symbol { cursor: pointer; }
+.cs-symbol .cs-hit { fill: transparent; }
+.cs-symbol .cs-dot { fill: var(--c-cs-function); }
+.cs-symbol.class .cs-dot { fill: var(--c-cs-class); }
+.cs-symbol.method .cs-dot { fill: var(--c-cs-method); }
+.cs-symbol.stale .cs-dot { opacity: 0.6; }
+.cs-symbol:hover .cs-dot { stroke: var(--c-cs-selected); stroke-width: 1; }
+.cs-symbol-name { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.cs-symbol.method .cs-symbol-name { fill: var(--muted); }
+
+.cs-panel { width: 380px; }
+.cs-panel .branch-name { display: flex; gap: 6px; align-items: baseline; }
+.cs-where { word-break: break-all; }
+.cs-trail { color: var(--muted); }
+.cs-desc { font-size: 15px; }
+.cs-desc.stale { opacity: 0.55; }
+.cs-source-of { color: var(--muted); }
+.cs-status.fresh { color: var(--c-clean); }
+.cs-status.stale { color: var(--c-cs-stale); }
+.cs-resp { margin: 4px 0; padding-left: 20px; font-size: 14px; }
+.cs-notes { border-left: 2px solid var(--c-cs-stale); padding-left: 8px; }
+.cs-links { list-style: none; margin: 0; padding: 0; }
+.cs-links.nested { padding-left: 18px; }
+.cs-node-link { background: none; border: 0; padding: 3px 4px; color: var(--text); font-size: 13.5px; text-align: left; cursor: pointer; width: 100%; border-radius: 6px; }
+.cs-node-link:hover { background: var(--c-menu-hover); }
+.cs-h3-gap { margin-top: 14px !important; }
+.cs-source { background: var(--c-cs-source-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 0; font-size: 12px; line-height: 1.5; overflow: auto; max-height: 50vh; margin: 0; }
+.cs-source-line { display: block; padding-right: 10px; white-space: pre; }
+.cs-source .ln { display: inline-block; width: 3.4em; padding-right: 0.8em; text-align: right; color: var(--c-cs-line-no); user-select: none; }

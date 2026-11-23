@@ -1,0 +1,840 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from './api.js';
+import { Starfield } from './Starfield.jsx';
+import {
+  codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
+} from './codespaceLayout.js';
+
+/**
+ * Code Space (see docs/code-space.md): a branch's code as a space. Parts of the project are clouds, files are
+ * glowing bodies inside them, and zooming in on a file shows its classes and functions around it (semantic zoom:
+ * what is drawn depends on how far you are zoomed in). Lines show which files use which. Clicking something opens
+ * a panel with what it is for, where that description came from, what it uses and its code.
+ *
+ * Everything is drawn in screen coordinates (positions × zoom + pan), so text stays the same size at every zoom
+ * and only what is on screen is drawn.
+ */
+
+const FILE_K = 0.22; // files are drawn from this zoom on
+const SYMBOL_K = 1.5; // classes and functions from this zoom on
+const GROUP_EDGE_K = 0.6; // lines between parts of the project, below this zoom
+const FILE_EDGE_K = 0.3; // lines between files, from this zoom on
+const MAX_FILE_DOTS = 2500;
+const MAX_EDGES = 1500;
+const PALETTE = 8; // --c-cs-0 … --c-cs-7
+const TOPBAR = 64;
+const PANEL_W = 392;
+const FLIGHT_MS = 850;
+
+export const KIND_TEXT = {
+  subsystem: 'Part of the project',
+  file: 'File',
+  class: 'Class (a group of related code)',
+  function: 'Function',
+  method: 'Method (a function inside a class)',
+};
+const KIND_ICON = { subsystem: '◌', file: '●', class: '◆', function: 'ƒ', method: '·' };
+export const SOURCE_TEXT = {
+  claude: 'Written by Claude',
+  docstring: 'Taken from a comment in the code',
+  code: 'Worked out from the code',
+};
+export const STATUS_TEXT = {
+  fresh: 'Up to date',
+  stale: 'May be out of date: the code has changed since this was written',
+  undescribed: 'Not described yet',
+};
+
+const colourOf = (groupId) => hash32(String(groupId)) % PALETTE;
+const clip = (s, n) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s);
+const smooth = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const symbolLabel = (n) => (n.kind === 'class' ? n.name : `${n.name}()`);
+
+/** A soft curve from a to b, bending to one side (so a→b and b→a don't sit on top of each other). */
+function curve(ax, ay, bx, by) {
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  const dx = bx - ax;
+  const dy = by - ay;
+  return `M${ax},${ay} Q${mx - dy * 0.18},${my + dx * 0.18} ${bx},${by}`;
+}
+
+/**
+ * The Code Space of `branch` (any branch or commit). `sha`: the branch's current commit, so the space reloads when
+ * Claude adds work; `branches`: names for the branch picker; `onBranch(name)` switches; `onBack()` returns to the
+ * branches. `active`: whether this space is the one on screen (keyboard shortcuts only work then).
+ */
+export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
+  const stageRef = useRef(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [model, setModel] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [extra, setExtra] = useState(() => new Map()); // file path -> symbol nodes loaded later (big projects)
+  const requested = useRef(new Set());
+  const [view, setViewState] = useState(null);
+  const viewRef = useRef(null);
+  const flight = useRef(null);
+  const [selected, setSelected] = useState(null);
+  const [hover, setHover] = useState(null);
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pick, setPick] = useState(0);
+  const searchRef = useRef(null);
+
+  const setView = useCallback((v) => {
+    const next = typeof v === 'function' ? v(viewRef.current) : v;
+    viewRef.current = next;
+    setViewState(next);
+  }, []);
+  const stopFlight = () => {
+    if (flight.current) cancelAnimationFrame(flight.current);
+    flight.current = null;
+  };
+
+  // ---- loading ----------------------------------------------------------------------------------------------
+  useEffect(() => {
+    if (!branch) return undefined;
+    let stale = false;
+    setLoading(true);
+    api(`/api/codespace?ref=${encodeURIComponent(branch)}`)
+      .then((m) => {
+        if (stale) return;
+        setModel((old) => (old?.sha === m.sha ? old : m));
+        setError(null);
+      })
+      .catch((err) => !stale && setError(err.message))
+      .finally(() => !stale && setLoading(false));
+    return () => {
+      stale = true;
+    };
+  }, [branch, sha]);
+
+  useEffect(() => {
+    setExtra(new Map());
+    requested.current = new Set();
+  }, [model?.sha]);
+
+  // Classes and functions of `paths` that weren't sent with the model (big projects send them as you zoom in).
+  const loadSymbols = useCallback((paths) => {
+    if (!model || !paths.length) return;
+    const want = paths.filter((p) => !requested.current.has(p)).slice(0, 40);
+    if (!want.length) return;
+    for (const p of want) requested.current.add(p);
+    const forSha = model.sha;
+    api(`/api/codespace?ref=${forSha}&only=${want.map(encodeURIComponent).join(',')}`)
+      .then((m) => {
+        setExtra((old) => {
+          const next = new Map(old);
+          for (const p of want) next.set(p, []);
+          for (const n of m.nodes) if (n.path && n.id.includes('#') && next.has(n.path)) next.get(n.path).push(n);
+          return next;
+        });
+      })
+      .catch(() => {
+        for (const p of want) requested.current.delete(p);
+      });
+  }, [model]);
+
+  // ---- the model, indexed -------------------------------------------------------------------------------------
+  const layout = useMemo(() => (model ? codeSpaceLayout(model) : null), [model]);
+  const index = useMemo(() => {
+    const nodes = model ? [...model.nodes] : [];
+    for (const list of extra.values()) nodes.push(...list);
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const symbolsOf = new Map(); // file id -> its classes and functions
+    const filesOf = new Map(); // subsystem id -> its files
+    const childrenOf = new Map();
+    for (const n of nodes) {
+      if (n.kind === 'file') {
+        if (!filesOf.has(n.parent)) filesOf.set(n.parent, []);
+        filesOf.get(n.parent).push(n);
+      } else if (n.kind !== 'subsystem') {
+        if (!symbolsOf.has(n.path)) symbolsOf.set(n.path, []);
+        symbolsOf.get(n.path).push(n);
+      }
+      if (n.parent) {
+        if (!childrenOf.has(n.parent)) childrenOf.set(n.parent, []);
+        childrenOf.get(n.parent).push(n);
+      }
+    }
+    return { nodes, byId, symbolsOf, filesOf, childrenOf };
+  }, [model, extra]);
+
+  // Where each file's classes and functions go (worked out the first time the file is looked at closely).
+  const symbolCache = useMemo(() => new Map(), [layout, index]);
+  const symbolsAt = useCallback((fileId) => {
+    if (symbolCache.has(fileId)) return symbolCache.get(fileId);
+    const f = layout?.files.get(fileId);
+    const syms = index.symbolsOf.get(fileId);
+    const at = f && syms?.length ? placeSymbols({ id: fileId, ...f }, syms) : new Map();
+    symbolCache.set(fileId, at);
+    return at;
+  }, [layout, index, symbolCache]);
+
+  const positionOf = useCallback((id) => {
+    if (!layout) return null;
+    if (layout.groups.has(id)) return layout.groups.get(id);
+    if (layout.files.has(id)) return layout.files.get(id);
+    const n = index.byId.get(id);
+    if (!n?.path) return null;
+    const p = symbolsAt(n.path).get(id);
+    return p ? { ...p, r: 4 } : null;
+  }, [layout, index, symbolsAt]);
+
+  // ---- camera -----------------------------------------------------------------------------------------------
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      setSize({ width: r.width, height: r.height });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const areaFor = useCallback((withPanel) => {
+    const panel = withPanel && size.width > 800 ? PANEL_W : 0;
+    return { left: 0, top: TOPBAR, width: Math.max(size.width - panel, 100), height: Math.max(size.height - TOPBAR, 100) };
+  }, [size]);
+
+  const fitAll = useCallback(() => {
+    if (!layout || !size.width) return;
+    stopFlight();
+    setView(fitView(layout.bounds, areaFor(!!selected), 2.5));
+  }, [layout, size, selected, areaFor, setView]);
+
+  // Show everything the first time; after that the view stays put when switching branches (same file, same place).
+  useEffect(() => {
+    if (layout && size.width && !viewRef.current) setView(fitView(layout.bounds, areaFor(false), 2.5));
+  }, [layout, size, areaFor, setView]);
+
+  // Another branch (or new work on this one): the layout is stable, so the view usually still shows the same
+  // code. Keep what is selected exactly where it was on screen; if nothing at all is in view any more (e.g. the
+  // other branch groups its files differently), show everything.
+  const prevLayout = useRef(null);
+  useEffect(() => {
+    const before = prevLayout.current;
+    prevLayout.current = layout;
+    const v = viewRef.current;
+    if (!before || !layout || !v || before === layout) return;
+    const sel = selected && index.byId.get(selected);
+    if (selected && !sel) setSelected(null);
+    const anchor = sel ? (sel.kind === 'subsystem' || sel.kind === 'file' ? sel.id : sel.path) : null;
+    const was = anchor && (before.groups.get(anchor) ?? before.files.get(anchor));
+    const now = anchor && (layout.groups.get(anchor) ?? layout.files.get(anchor));
+    if (was && now) {
+      stopFlight();
+      setView({ ...v, x: v.x + (was.x - now.x) * v.k, y: v.y + (was.y - now.y) * v.k });
+      return;
+    }
+    const W = size.width;
+    const H = size.height;
+    const seen = [...layout.groups.values()].some((g) => {
+      const X = g.x * v.k + v.x;
+      const Y = g.y * v.k + v.y;
+      const R = g.r * v.k;
+      return X + R > 0 && X - R < W && Y + R > 0 && Y - R < H;
+    });
+    if (!seen && W) {
+      stopFlight();
+      setView(fitView(layout.bounds, areaFor(!!sel), 2.5));
+    }
+  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const flyTo = useCallback((target) => {
+    stopFlight();
+    const from = viewRef.current;
+    if (!from) {
+      setView(target);
+      return;
+    }
+    const area = areaFor(true);
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / FLIGHT_MS);
+      setView(flightView(from, target, t, area));
+      flight.current = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    flight.current = requestAnimationFrame(step);
+  }, [areaFor, setView]);
+  useEffect(() => stopFlight, []);
+
+  /** Fly to node `id` at a zoom that shows it well, and (unless `select` is false) open its panel. */
+  const focus = useCallback((id, { select = true } = {}) => {
+    const n = index.byId.get(id);
+    const p = positionOf(id);
+    if (!n || !p) return;
+    if (select) setSelected(id);
+    const area = areaFor(select || !!selected);
+    const fitR = Math.min(area.width, area.height) * 0.42;
+    let k;
+    if (n.kind === 'subsystem') k = Math.min(SYMBOL_K * 0.9, fitR / p.r);
+    else if (n.kind === 'file') k = Math.max(SYMBOL_K * 1.4, Math.min(6, fitR / p.r));
+    else k = 6.5;
+    if (n.kind === 'file' && n.symbolCount > 0 && !index.symbolsOf.has(n.id)) loadSymbols([n.id]);
+    flyTo(viewAt(p.x, p.y, clampK(k), area));
+  }, [index, positionOf, areaFor, selected, flyTo, loadSymbols]);
+
+  const onWheel = (e) => {
+    if (!viewRef.current) return;
+    stopFlight();
+    const r = stageRef.current.getBoundingClientRect();
+    const px = e.clientX - r.left;
+    const py = e.clientY - r.top;
+    setView((v) => {
+      const k = clampK(v.k * Math.exp(-e.deltaY * 0.0015));
+      return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k };
+    });
+  };
+
+  // Dragging anywhere that isn't a file or a class/function moves around; a click without moving selects the part
+  // of the project under the pointer (or closes the panel on empty space).
+  const onPointerDown = (e) => {
+    if (e.button !== 0 || e.target.closest('[data-pick]') || !viewRef.current) return;
+    stopFlight();
+    const start = { cx: e.clientX, cy: e.clientY, ...viewRef.current };
+    const groupId = e.target.closest('[data-group]')?.dataset.group ?? null;
+    let moved = false;
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - start.cx, ev.clientY - start.cy) < 4) return;
+      moved = true;
+      setView((v) => ({ ...v, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy }));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (moved) return;
+      if (groupId) focus(groupId);
+      else setSelected(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // ---- keyboard -----------------------------------------------------------------------------------------------
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKey = (e) => {
+      if (document.querySelector('.backdrop')) return; // a dialog is open
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === 'Escape' && !typing) {
+        if (selected) setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, selected]);
+
+  // ---- search -------------------------------------------------------------------------------------------------
+  const results = useMemo(() => (query.trim() ? searchNodes(index.nodes, query, 8) : []), [index, query]);
+  useEffect(() => setPick(0), [query]);
+  const choose = (n) => {
+    if (!n) return;
+    setSearchOpen(false);
+    searchRef.current?.blur();
+    focus(n.id);
+  };
+
+  // ---- what is on screen --------------------------------------------------------------------------------------
+  const k = view?.k ?? 1;
+  const sx = (x) => x * k + (view?.x ?? 0);
+  const sy = (y) => y * k + (view?.y ?? 0);
+  const onScreen = (x, y, r, m = 40) => {
+    const X = sx(x);
+    const Y = sy(y);
+    const R = r * k;
+    return X + R > -m && X - R < size.width + m && Y + R > -m && Y - R < size.height + m;
+  };
+
+  // Files on screen (and, when zoomed in, their classes and functions).
+  const visibleFiles = useMemo(() => {
+    if (!layout || !view || k < FILE_K * 0.7) return [];
+    const out = [];
+    for (const [id, f] of layout.files) if (onScreen(f.x, f.y, f.r)) out.push(id);
+    return out;
+  }, [layout, view, size]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Big projects: ask for the classes and functions of the files in view that weren't sent yet.
+  useEffect(() => {
+    if (!model?.omitted?.symbols || k < SYMBOL_K) return undefined;
+    const t = setTimeout(() => {
+      const missing = visibleFiles.filter((id) => (index.byId.get(id)?.symbolCount ?? 0) > 0 && !index.symbolsOf.has(id));
+      loadSymbols(missing);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [visibleFiles, k, model, index, loadSymbols]);
+
+  const focusId = hover ?? selected;
+  const focusNode = focusId ? index.byId.get(focusId) : null;
+  // The file (or part of the project) whose lines light up: a class or function lights up its file's lines.
+  const litId = focusNode && focusNode.kind !== 'subsystem' && focusNode.kind !== 'file' ? focusNode.path : focusId;
+  const lit = useMemo(() => {
+    const n = litId ? index.byId.get(litId) : null;
+    return n ? new Set([n.id, ...n.uses, ...n.usedBy]) : null;
+  }, [litId, index]);
+
+  const g = layout;
+  const groupNodes = index.nodes.filter((n) => n.kind === 'subsystem');
+  const fileAlpha = smooth(FILE_K * 0.7, FILE_K * 1.5, k);
+  const symbolAlpha = smooth(SYMBOL_K * 0.85, SYMBOL_K * 1.3, k);
+  const groupEdgeAlpha = 1 - smooth(GROUP_EDGE_K * 0.6, GROUP_EDGE_K, k);
+  const fileEdgeAlpha = smooth(FILE_EDGE_K * 0.7, FILE_EDGE_K * 1.4, k);
+  const tooMany = visibleFiles.length > MAX_FILE_DOTS;
+
+  const edges = [];
+  if (g && view) {
+    if (groupEdgeAlpha > 0) {
+      for (const n of groupNodes) {
+        const a = g.groups.get(n.id);
+        for (const to of n.uses) {
+          const b = g.groups.get(to);
+          if (!a || !b) continue;
+          edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on: lit && (lit.has(n.id) && lit.has(to)) && (litId === n.id || litId === to), alpha: groupEdgeAlpha, group: true });
+        }
+      }
+    }
+    if (fileEdgeAlpha > 0 && !tooMany) {
+      const seen = new Set();
+      const addEdge = (from, to) => {
+        const key = `${from}>${to}`;
+        if (seen.has(key) || edges.length > MAX_EDGES) return;
+        seen.add(key);
+        const a = g.files.get(from);
+        const b = g.files.get(to);
+        if (!a || !b) return;
+        edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on: litId === from || litId === to, alpha: fileEdgeAlpha });
+      };
+      // The lit file's lines first, so they are never the ones left out.
+      const litNode = litId && index.byId.get(litId);
+      if (litNode?.kind === 'file') {
+        for (const to of litNode.uses) addEdge(litId, to);
+        for (const from of litNode.usedBy) addEdge(from, litId);
+      }
+      for (const id of visibleFiles) {
+        const n = index.byId.get(id);
+        if (!n) continue;
+        for (const to of n.uses) addEdge(id, to);
+        for (const from of n.usedBy) addEdge(from, id);
+      }
+    }
+  }
+
+  const fileCore = Math.min(10, Math.max(2.4, 5 * k));
+  const symbolsDrawn = [];
+  if (g && view && symbolAlpha > 0 && !tooMany) {
+    for (const id of visibleFiles) {
+      const at = symbolsAt(id);
+      for (const [sid, p] of at) {
+        const n = index.byId.get(sid);
+        if (!n || !onScreen(p.x, p.y, 2, 120)) continue;
+        const parent = n.parent && at.get(n.parent);
+        symbolsDrawn.push({ n, p, parent });
+      }
+    }
+  }
+  const symbolRoom = SYMBOL_STEP * k;
+
+  const selectedNode = selected ? index.byId.get(selected) : null;
+  const counts = model?.counts;
+
+  return (
+    <div className="codespace" aria-hidden={!active}>
+      <div className="stage" ref={stageRef}>
+        <Starfield view={view ?? { x: 0, y: 0 }} />
+        <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown}
+             onDoubleClick={(e) => {
+               const id = e.target.closest('[data-pick]')?.dataset.pick ?? e.target.closest('[data-group]')?.dataset.group;
+               if (id) focus(id);
+             }}>
+          <defs>
+            {Array.from({ length: PALETTE }, (_, i) => (
+              <radialGradient key={i} id={`cs-halo-${i}`} className={`cs-c${i}`}>
+                <stop offset="0" className="cs-halo-in" />
+                <stop offset="0.55" className="cs-halo-mid" />
+                <stop offset="1" className="cs-halo-out" />
+              </radialGradient>
+            ))}
+            {Array.from({ length: PALETTE }, (_, i) => (
+              <radialGradient key={`f${i}`} id={`cs-glow-${i}`} className={`cs-c${i}`}>
+                <stop offset="0" className="cs-glow-in" />
+                <stop offset="1" className="cs-halo-out" />
+              </radialGradient>
+            ))}
+          </defs>
+
+          {/* parts of the project: soft clouds */}
+          {g && view && groupNodes.map((n) => {
+            const p = g.groups.get(n.id);
+            if (!p || !onScreen(p.x, p.y, p.r)) return null;
+            const c = colourOf(n.id);
+            const R = p.r * k;
+            const files = index.filesOf.get(n.id)?.length ?? 0;
+            const far = k < FILE_K;
+            const ty = far ? (R > 40 ? sy(p.y) : sy(p.y) - R - 8) : Math.min(sy(p.y) + R - 14, Math.max(sy(p.y) - R + 26, TOPBAR + 34));
+            return (
+              <g key={n.id} className={`cs-group cs-c${c}${selected === n.id ? ' on' : ''}${lit && !lit.has(n.id) && focusNode?.kind === 'subsystem' ? ' dim' : ''}`} data-group={n.id}
+                 onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}>
+                <circle cx={sx(p.x)} cy={sy(p.y)} r={R} fill={`url(#cs-halo-${c})`} className="cs-cloud" />
+                <circle cx={sx(p.x)} cy={sy(p.y)} r={R} className="cs-rim" />
+                {R > 6 && (
+                  <text x={sx(p.x)} y={ty} className={`cs-group-name${far ? ' far' : ''}`}>{clip(n.name, Math.max(20, Math.floor(R / 5)))}</text>
+                )}
+                {far && R > 40 && (
+                  <text x={sx(p.x)} y={ty + 18} className="cs-group-count">{plural(files, 'file', 'files')}</text>
+                )}
+                <title>{`${n.name}${n.description ? `\n${n.description}` : ''}\n${plural(files, 'file', 'files')} · click to look inside`}</title>
+              </g>
+            );
+          })}
+
+          {/* lines: what uses what */}
+          <g className={`cs-edges${lit ? ' has-lit' : ''}`}>
+            {edges.map((e) => (
+              <path key={e.key} d={e.d} className={`cs-edge${e.group ? ' group' : ''}${e.on ? ' on' : ''}`} style={{ opacity: e.on ? 1 : e.alpha }} />
+            ))}
+          </g>
+
+          {/* files */}
+          {g && view && fileAlpha > 0 && !tooMany && (
+            <g style={{ opacity: fileAlpha }}>
+              {visibleFiles.map((id) => {
+                const n = index.byId.get(id);
+                const f = g.files.get(id);
+                if (!n || !f) return null;
+                const c = colourOf(n.parent);
+                const X = sx(f.x);
+                const Y = sy(f.y);
+                const room = 2 * f.r * k;
+                const isOn = selected === id;
+                const showName = room > 64 || isOn || hover === id;
+                const big = symbolAlpha > 0.5;
+                const dim = lit && !lit.has(id) && !(focusNode && focusNode.path === id);
+                return (
+                  <g key={id} className={`cs-file cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${dim ? ' dim' : ''}`} data-pick={id}
+                     onClick={() => setSelected(id)}
+                     onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover((h) => (h === id ? null : h))}>
+                    <circle cx={X} cy={Y} r={fileCore * 3.2} fill={`url(#cs-glow-${c})`} className="cs-glow" />
+                    <circle cx={X} cy={Y} r={fileCore} className="cs-core" />
+                    {isOn && <circle cx={X} cy={Y} r={fileCore + 5} className="cs-ring" />}
+                    {n.status === 'stale' && <circle cx={X} cy={Y} r={fileCore + 3} className="cs-stale-ring" />}
+                    {showName && (
+                      <text x={X} y={big ? Y - fileCore - 8 : Y + fileCore + 14} className={`cs-file-name${big ? ' big' : ''}`}>
+                        {clip(n.name, Math.max(10, Math.floor(room / 7)))}
+                      </text>
+                    )}
+                    <title>{`${n.path}${n.description ? `\n${n.description}` : ''}${n.symbolCount ? `\n${plural(n.symbolCount, 'class or function', 'classes and functions')}` : ''}`}</title>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* classes and functions */}
+          {symbolsDrawn.length > 0 && (
+            <g style={{ opacity: symbolAlpha }}>
+              {symbolsDrawn.map(({ n, p, parent }) => parent && (
+                <line key={`l${n.id}`} x1={sx(parent.x)} y1={sy(parent.y)} x2={sx(p.x)} y2={sy(p.y)} className="cs-member-line" />
+              ))}
+              {symbolsDrawn.map(({ n, p }) => {
+                const X = sx(p.x);
+                const Y = sy(p.y);
+                const isOn = selected === n.id;
+                const size = Math.min(7, Math.max(2, (n.kind === 'method' ? 2.2 : 3) * Math.sqrt(k)));
+                const showName = isOn || hover === n.id || symbolRoom > 58 || (n.kind === 'class' && symbolRoom > 30);
+                const c = colourOf(index.byId.get(n.path)?.parent);
+                return (
+                  <g key={n.id} className={`cs-symbol ${n.kind} cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}`} data-pick={n.id}
+                     onClick={() => setSelected(n.id)}
+                     onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}>
+                    <circle cx={X} cy={Y} r={Math.max(size * 2.2, 7)} className="cs-hit" />
+                    {n.kind === 'class'
+                      ? <rect x={X - size} y={Y - size} width={size * 2} height={size * 2} transform={`rotate(45 ${X} ${Y})`} className="cs-dot" />
+                      : <circle cx={X} cy={Y} r={size} className="cs-dot" />}
+                    {isOn && <circle cx={X} cy={Y} r={size + 5} className="cs-ring" />}
+                    {n.status === 'stale' && <circle cx={X} cy={Y} r={size + 3} className="cs-stale-ring" />}
+                    {showName && <text x={X + size + 5} y={Y + 4} className="cs-symbol-name">{clip(symbolLabel(n), 28)}</text>}
+                    <title>{`${KIND_TEXT[n.kind]}: ${n.qualified ?? n.name}${n.description ? `\n${n.description}` : ''}`}</title>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+        </svg>
+
+        {view && model && (
+          <div className="hint cs-hint">
+            {loading ? 'Loading…'
+              : tooMany ? 'Zoom in to see the files.'
+              : k < FILE_K ? 'Each cloud is a part of the project. Scroll to zoom in, or click one to fly in.'
+              : k < SYMBOL_K ? 'Zoom in on a file to see its classes and functions. Click anything to read about it.'
+              : 'Click a class or function to read about it and see its code.'}
+          </div>
+        )}
+      </div>
+
+      <header className="topbar cs-topbar">
+        <div className="cs-title">
+          <button className="fit cs-back" onClick={onBack} title="Back to the branches">← Branches</button>
+          <span className="cs-heading">Code Space</span>
+          <select className="cs-branch" value={branch ?? ''} onChange={(e) => onBranch(e.target.value)} title="Whose code to show">
+            {!branches.includes(branch) && branch && <option value={branch}>{branch}</option>}
+            {branches.map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+          {loading && <span className="spinner" title="Loading" />}
+        </div>
+        <div className="cs-search">
+          <input ref={searchRef} value={query} placeholder="Search names and descriptions  ( / )"
+                 onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); }}
+                 onFocus={(e) => { e.target.select(); setSearchOpen(true); }}
+                 onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
+                 onKeyDown={(e) => {
+                   if (e.key === 'ArrowDown') { e.preventDefault(); setPick((p) => Math.min(p + 1, results.length - 1)); }
+                   else if (e.key === 'ArrowUp') { e.preventDefault(); setPick((p) => Math.max(p - 1, 0)); }
+                   else if (e.key === 'Enter') choose(results[pick]);
+                   else if (e.key === 'Escape') { setQuery(''); e.currentTarget.blur(); }
+                 }} />
+          {searchOpen && query.trim() && (
+            <ul className="cs-results">
+              {results.length === 0 && <li className="muted small">Nothing matches “{query.trim()}”.</li>}
+              {results.map((n, i) => (
+                <li key={n.id} className={i === pick ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); choose(n); }} onMouseEnter={() => setPick(i)}>
+                  <span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span>
+                  <span className="cs-result-text">
+                    <b>{n.kind === 'subsystem' || n.kind === 'file' ? n.name : n.qualified ?? n.name}</b>
+                    {n.path && n.kind !== 'file' && <span className="muted small"> · {n.path}</span>}
+                    {n.kind === 'file' && n.path !== n.name && <span className="muted small"> · {n.path}</span>}
+                    {n.description && <span className="cs-result-desc">{clip(n.description, 110)}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <button className="fit" onClick={fitAll} title="Show the whole project">Show all</button>
+        <div className="legend cs-legend">
+          <span><span className="cs-kind-icon file">●</span> file</span>
+          <span><span className="cs-kind-icon class">◆</span> class</span>
+          <span><span className="cs-kind-icon function">●</span> function</span>
+          <span><i className="cs-key-edge" /> uses</span>
+          <span><i className="cs-key-stale" /> may be out of date</span>
+        </div>
+      </header>
+
+      {(model || error) && (
+        <div className={`cs-info${k >= FILE_K * 2 && !error ? ' hidden' : ''}`}>
+          {error && <p className="error small">{error}</p>}
+          {model?.system?.summary && <p className="cs-summary">{model.system.summary}</p>}
+          {counts && (
+            <p className="muted small">
+              {plural(counts.files, 'file', 'files')} · {plural(counts.symbols, 'class or function', 'classes and functions')}
+              {counts.described > 0 && <> · {plural(counts.fresh, 'description', 'descriptions')} up to date{counts.stale > 0 && <>, <span className="cs-stale-text">{counts.stale} may be out of date</span></>}</>}
+            </p>
+          )}
+          {model && !model.hasFolder && (
+            <p className="muted small">No descriptions written for this project yet: what you see comes from the code and its comments.</p>
+          )}
+          {model?.leftovers?.length > 0 && (
+            <p className="muted small" title={model.leftovers.map((l) => `${l.path}${l.symbol ? ` › ${l.symbol}` : ''}`).join('\n')}>
+              {plural(model.leftovers.length, 'description is', 'descriptions are')} about code that is no longer there.
+            </p>
+          )}
+          {model?.omitted?.symbols > 0 && (
+            <p className="muted small">Big project: classes and functions load as you zoom in, so search finds only those loaded so far.</p>
+          )}
+          {model?.errors?.length > 0 && (
+            <p className="error small" title={model.errors.map((e) => `${e.path}: ${e.error}`).join('\n')}>
+              {plural(model.errors.length, 'description file could', 'description files could')} not be read and {model.errors.length === 1 ? 'was' : 'were'} skipped.
+            </p>
+          )}
+        </div>
+      )}
+
+      {selectedNode && (
+        <NodePanel
+          key={selectedNode.id}
+          node={selectedNode}
+          index={index}
+          sha={model?.sha}
+          onPick={(id) => focus(id)}
+          onZoom={() => focus(selectedNode.id)}
+          onNeedSymbols={(p) => loadSymbols([p])}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---- the panel about one node -------------------------------------------------------------------------------
+
+function NodeLink({ id, index, onPick }) {
+  const n = index.byId.get(id);
+  if (!n) return null;
+  return (
+    <button className="cs-node-link" onClick={() => onPick(id)} title={n.description ?? n.path ?? n.name}>
+      <span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span>
+      {n.kind === 'class' || n.kind === 'function' || n.kind === 'method' ? symbolLabel(n) : n.name}
+      {n.kind === 'file' && n.path !== n.name && <span className="muted small"> {n.path.slice(0, n.path.length - n.name.length)}</span>}
+    </button>
+  );
+}
+
+function LinkList({ ids, index, onPick, max = 30 }) {
+  const sorted = [...ids].sort((a, b) => String(index.byId.get(a)?.name ?? a).localeCompare(String(index.byId.get(b)?.name ?? b)));
+  return (
+    <ul className="cs-links">
+      {sorted.slice(0, max).map((id) => <li key={id}><NodeLink id={id} index={index} onPick={onPick} /></li>)}
+      {sorted.length > max && <li className="muted small">and {sorted.length - max} more</li>}
+    </ul>
+  );
+}
+
+function Source({ sha, node }) {
+  const isFile = node.kind === 'file';
+  const [show, setShow] = useState(!isFile);
+  const [src, setSrc] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!show || !sha) return undefined;
+    let stale = false;
+    const symbol = isFile ? '' : `&symbol=${encodeURIComponent(node.qualified)}`;
+    api(`/api/codespace/source?ref=${sha}&path=${encodeURIComponent(node.path)}${symbol}`)
+      .then((s) => !stale && setSrc(s))
+      .catch((err) => !stale && setError(err.message));
+    return () => {
+      stale = true;
+    };
+  }, [show, sha, node, isFile]);
+  if (!show) return <button className="wide" onClick={() => setShow(true)}>Show the file's code</button>;
+  if (error) return <p className="error small">{error}</p>;
+  if (!src) return <p className="activity small"><span className="spinner" />Loading the code…</p>;
+  const lines = src.text.split('\n');
+  return (
+    <>
+      <pre className="cs-source">
+        {lines.map((l, i) => (
+          <span key={i} className="cs-source-line"><span className="ln">{src.line + i}</span>{l || ' '}{'\n'}</span>
+        ))}
+      </pre>
+      {src.truncated && <p className="muted small">Only the first {lines.length} lines are shown.</p>}
+    </>
+  );
+}
+
+function NodePanel({ node, index, sha, onPick, onZoom, onNeedSymbols, onClose }) {
+  const n = node;
+  const isSymbol = n.kind === 'class' || n.kind === 'function' || n.kind === 'method';
+  const file = isSymbol ? index.byId.get(n.path) : n.kind === 'file' ? n : null;
+  const missingSymbols = n.kind === 'file' && n.symbolCount > 0 && !index.symbolsOf.has(n.id);
+  useEffect(() => {
+    if (missingSymbols) onNeedSymbols(n.id);
+  }, [missingSymbols, n.id, onNeedSymbols]);
+
+  const trail = [];
+  for (let p = n.parent && index.byId.get(n.parent); p; p = p.parent && index.byId.get(p.parent)) trail.unshift(p);
+  const children = (index.childrenOf.get(n.id) ?? []).filter((c) => n.kind !== 'subsystem' || c.kind === 'file');
+  const uses = (isSymbol ? file?.uses : n.uses) ?? [];
+  const usedBy = (isSymbol ? file?.usedBy : n.usedBy) ?? [];
+  const where = n.path && n.kind !== 'subsystem'
+    ? `${n.path}${n.line ? `, line ${n.line}${n.end && n.end !== n.line ? `–${n.end}` : ''}` : ''}`
+    : null;
+
+  return (
+    <aside className="panel cs-panel">
+      <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
+      <h2 className="branch-name"><span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span> {isSymbol ? symbolLabel(n) : n.name}</h2>
+      <div className="chip">{KIND_TEXT[n.kind]}</div>
+      {where && <p className="muted small cs-where">{where}</p>}
+      {trail.length > 0 && (
+        <p className="small cs-trail">
+          In{' '}
+          {trail.map((t, i) => (
+            <span key={t.id}>
+              {i > 0 && ' › '}
+              <button className="link" onClick={() => onPick(t.id)}>{t.name}</button>
+            </span>
+          ))}
+        </p>
+      )}
+      <button className="wide" onClick={onZoom}>Fly to it</button>
+
+      <section>
+        <h3>What it is for</h3>
+        {n.description ? (
+          <>
+            <p className={`cs-desc${n.status === 'stale' ? ' stale' : ''}`}>{n.description}</p>
+            <p className="small cs-source-of">
+              {SOURCE_TEXT[n.descriptionSource] ?? ''}
+              {n.status && n.status !== 'undescribed' && n.descriptionSource === 'claude' && (
+                <span className={`cs-status ${n.status}`}> · {STATUS_TEXT[n.status]}</span>
+              )}
+            </p>
+          </>
+        ) : (
+          <p className="muted">
+            Not described yet.{n.kind !== 'subsystem' && ' Claude adds short descriptions of the important parts as part of its tasks.'}
+          </p>
+        )}
+        {n.responsibilities?.length > 0 && (
+          <>
+            <p className="small muted">What it does:</p>
+            <ul className="cs-resp">{n.responsibilities.map((r, i) => <li key={i}>{r}</li>)}</ul>
+          </>
+        )}
+        {n.notes && <p className="small cs-notes"><b>Good to know:</b> {n.notes}</p>}
+        {n.descriptionError && <p className="error small">Its descriptions file could not be read: {n.descriptionError}</p>}
+        {n.kind === 'file' && n.read === false && (
+          <p className="muted small">This file is too big (or the project has too many files) to look inside it.</p>
+        )}
+      </section>
+
+      {n.kind === 'subsystem' && (
+        <section>
+          <h3>Files ({children.length})</h3>
+          <LinkList ids={children.map((c) => c.id)} index={index} onPick={onPick} max={60} />
+        </section>
+      )}
+      {(n.kind === 'file' || n.kind === 'class') && (children.length > 0 || missingSymbols) && (
+        <section>
+          <h3>{n.kind === 'file' ? 'Classes and functions' : 'Methods'}</h3>
+          {missingSymbols && !children.length ? <p className="activity small"><span className="spinner" />Loading…</p> : (
+            <ul className="cs-links">
+              {[...children].sort((a, b) => (a.line ?? 0) - (b.line ?? 0)).map((c) => (
+                <li key={c.id}>
+                  <NodeLink id={c.id} index={index} onPick={onPick} />
+                  {c.kind === 'class' && (index.childrenOf.get(c.id)?.length ?? 0) > 0 && (
+                    <ul className="cs-links nested">
+                      {[...index.childrenOf.get(c.id)].sort((a, b) => (a.line ?? 0) - (b.line ?? 0)).map((m) => <li key={m.id}><NodeLink id={m.id} index={index} onPick={onPick} /></li>)}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {(uses.length > 0 || usedBy.length > 0) && (
+        <section>
+          <h3>{isSymbol ? 'Its file uses' : 'Uses'}</h3>
+          {uses.length ? <LinkList ids={uses} index={index} onPick={onPick} /> : <p className="muted small">Nothing else in the project.</p>}
+          <h3 className="cs-h3-gap">{isSymbol ? 'Its file is used by' : 'Used by'}</h3>
+          {usedBy.length ? <LinkList ids={usedBy} index={index} onPick={onPick} /> : <p className="muted small">Nothing else in the project.</p>}
+        </section>
+      )}
+
+      {(isSymbol || (n.kind === 'file' && n.language)) && (
+        <section>
+          <h3>The code</h3>
+          <Source sha={sha} node={n} />
+        </section>
+      )}
+    </aside>
+  );
+}

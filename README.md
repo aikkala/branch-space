@@ -72,6 +72,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   to open a window with just its changed lines (taken out in red, put in in green; **Whole file** shows all of the
   file's changes), or **See changes** on a file for all of them. It is worked out from the
   changes themselves (no Claude needed, so it is quick); unusual code can be missed.
+- **Code Space** (side panel, **✦ View in Code Space**): the camera glides sideways into a second space that
+  shows a branch's whole code the way the main view shows branches. The parts of the project are glowing clouds,
+  files are bodies inside them and lines show which files use which; zoom in on a file and its classes and
+  functions appear around it. The same file is in the same place on every branch, so switching branches (the
+  picker at the top) doesn't reshuffle anything. Search (`/`) flies to a name, a path or a word from a description.
+  Click anything to read what it is for (and whether Claude wrote that, it came from a comment, or it may be out of
+  date), what it uses and what uses it, and its code. **← Branches** goes back. See `docs/code-space.md`.
 - **Review a PR**: press **Review** on a PR in *Waiting on GitHub*, or in a branch's PR section in the side panel.
   The review window has three tabs:
   - **Claude's review**: press **Ask Claude to review** and Claude reads the PR's code, and the parts of the project
