@@ -2,7 +2,7 @@ symbols:
   selfUpdate:
     description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use."
   resolveProject:
-    description: Checks what was typed after the command: a web address is passed on as it is, a folder must exist and be a git project.
+    description: Checks what was typed after the command. A web address is passed on as it is, a folder must exist and be a git project.
   runServer:
     description: Starts the server once as a child process and resolves with how it exited.
     notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart.

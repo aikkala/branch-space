@@ -1,4 +1,4 @@
-description: Shows a branch's or PR's code map: a diagram of the changed files and a card for each with what changed in it.
+description: Shows a branch's or PR's code map, as a diagram of the changed files and a card for each with what changed in it.
 symbols:
   Diagram:
     description: The boxes-and-arrows picture of changed files; picking a file highlights what it is connected to.
