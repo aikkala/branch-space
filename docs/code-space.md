@@ -1,0 +1,209 @@
+# Code Space
+
+A second view next to the branch graph that shows a branch's *code* the way the main view shows branches:
+pieces of code floating in space, with lines between the ones that use each other. You can zoom from the
+whole system down to a single function, see what a branch or PR changed, and start a task from any piece of
+code.
+
+It is backed by a **semantic model**: short descriptions of what each part of the code is *for*, kept in a
+`.branch-space/` folder in the project and updated by Claude as part of every task. Everything that can be read
+straight from the code (files, classes, functions, signatures, imports) is **not** written down; Branch Space
+extracts it fresh every time.
+
+This document is the design. Build it in the stages at the end; each stage should be useful on its own.
+
+## Goals
+
+- Understand an unfamiliar codebase, or a branch, without reading its source.
+- Review a branch or PR as "which capabilities changed" rather than "which lines changed", with the source one
+  click away.
+- Give Claude a compact, accurate picture of the project when it starts a task, so it reads fewer files.
+- Start work from the code itself: click a component, describe the change, a task starts with that context.
+
+Non-goals for now: sequence diagrams, state machines, data-flow views, LLM "confidence scores", and describing
+every function in the project.
+
+## Principles
+
+1. **Never write down what the code already says.** Signatures, inputs/outputs, imports and the list of
+   classes and functions are extracted. Hand-maintained copies go stale and cost tokens to maintain.
+2. **Facts and descriptions are kept apart, and the view says which is which.** Every piece of text shown is
+   labelled *from the code*, *from a docstring/comment*, or *written by Claude*.
+3. **Staleness is detected, not guessed.** Each description stores a fingerprint of the code it describes.
+   When that code changes and the description isn't updated, the description shows as "may be out of date".
+4. **Small files, so parallel branches don't clash.** Descriptions are spread over one file per source file.
+   Two tasks only conflict on descriptions when they change the same source file anyway.
+5. **Describe what matters.** Public and important code gets a description; trivial helpers don't. Good
+   docstrings are reused rather than repeated.
+6. **Updated in small steps,** as part of each task, never regenerated wholesale.
+
+## The `.branch-space/` folder
+
+Committed with the project's code, so descriptions travel with branches and a PR's description changes are
+themselves part of the review.
+
+```
+.branch-space/
+  README.md                      # one paragraph: what this folder is, written by Branch Space
+  system.yaml                    # the big picture: what the project is, its subsystems, its workflows
+  code/
+    src/sim/manager.py.yaml      # descriptions for src/sim/manager.py (path mirrors the source file)
+    server/repo.js.yaml
+    ...
+```
+
+### `system.yaml`
+
+```yaml
+summary: >
+  Simulates a cyclist on a bike to find a good bike fit.
+subsystems:
+  - id: simulation
+    name: Simulation
+    description: Builds the rider-and-bike model and runs it.
+    files: [src/sim/**, src/model/**]        # globs; a file belongs to the first subsystem that matches
+  - id: optimisation
+    name: Fit search
+    description: Searches for the saddle and bar positions that suit the rider best.
+    files: [src/opt/**]
+workflows:                                  # optional; a named route through the code, drawn as a lit-up path
+  - id: fit-search
+    name: Search for a fit
+    description: From a rider's measurements to a recommended setup.
+    steps: [src/cli.py#main, src/opt/search.py#run, src/sim/manager.py#SimulationManager.step]
+```
+
+Files that match no subsystem are grouped by their top-level folder.
+
+### `code/<path>.yaml`
+
+```yaml
+description: Coordinates setting up and running simulations.      # the file as a whole
+symbols:
+  SimulationManager:
+    description: Owns one simulation from setup to teardown.
+    responsibilities:                       # optional, for classes/modules that do several things
+      - Set up the environment from a configuration
+      - Step the simulation and keep its state
+    notes: Not thread-safe; one manager per process.                # optional: assumptions, invariants, gotchas
+    fingerprint: 9f2c41d0                   # written by Branch Space, never by hand
+  SimulationManager.step:
+    description: Advances the simulation by one action and returns what the rider observes.
+    fingerprint: 03be77a1
+```
+
+- Keys are the names the extractor finds; methods are `Class.method`.
+- Only `description`, `responsibilities` and `notes` are written by Claude. No signatures, types, imports or
+  dependency lists.
+- Descriptions are one to three plain sentences about *purpose*, not a retelling of the implementation.
+
+### Fingerprints and staleness
+
+A fingerprint is a short hash of the symbol's code (its definition line and body, with whitespace collapsed),
+computed by Branch Space with the same extractor the view uses.
+
+- **After every Claude job**, Branch Space stamps a fresh fingerprint on every entry whose text the job
+  changed, and commits that as a small follow-up commit ("Update Code Space fingerprints").
+- To confirm that an existing description still holds without rewording it, Claude runs
+  `branch-space map confirm <path>#<symbol>` (also stamps it).
+- When the view loads, each entry is:
+  - **fresh**: the fingerprint matches the code;
+  - **may be out of date**: the code changed since the description was written (shown faded);
+  - **no longer in the code**: the symbol is gone (shown in a "leftovers" list, and the next job touching that
+    file should remove it);
+  - **not described**: code with no entry (fine for small helpers; a hint for important ones).
+- Renamed or moved files: git's rename detection moves the descriptions with them.
+
+### Projects you don't own
+
+Committing `.branch-space/` isn't always welcome (a contribution to someone else's repo). A later option keeps
+the folder in Branch Space's own data folder for that project instead. In-repo is the default and the only
+mode in the first stages.
+
+## The model Branch Space builds
+
+For a given commit, merge:
+
+1. **Extracted structure** (from `server/codemap.js`, applied to the whole tree, not just a diff): files,
+   classes, functions, methods, their definition lines, and file-to-file imports. Cached per file by its git
+   blob id, so a commit only re-reads files that changed. Later: calls between functions (e.g. via
+   web-tree-sitter) where they can be worked out reliably.
+2. **Docstrings and leading comments** of each symbol, where the language has them.
+3. **Descriptions** from `.branch-space/`, with their status (fresh, out of date, …).
+
+Each node in the model: `{ id, kind: subsystem|file|class|function|method, name, path, line, parent,
+description, descriptionSource: code|docstring|claude, status, uses: [ids], usedBy: [ids] }`.
+
+Comparing two commits (a branch against its base, or a PR) marks nodes **new**, **changed** (body or
+signature differs), **removed**, or **description changed**, using the same per-symbol hashes as the
+fingerprints.
+
+Suggested API (per project, like the others): `GET /api/codespace?ref=<branch|sha>&base=<branch|sha>` returns the
+model (with comparison marks when `base` is given), and `GET /api/codespace/source?ref=&path=&symbol=` returns one
+symbol's source.
+
+Large projects: cap what is sent at each level (subsystems and files always; classes and functions of the
+files in view), and say when something was left out.
+
+## Claude's part
+
+When a project has a `.branch-space/` folder, every job's system prompt gets a short section:
+
+- Before exploring the code, read `.branch-space/system.yaml` and the descriptions of the files the task is
+  likely to touch; use them to decide where to work.
+- When you add, change or remove a public or important class or function, add, update or remove its entry in
+  `.branch-space/code/<path>.yaml`. If a description is still right after your change, confirm it with
+  `branch-space map confirm`.
+- New subsystem, or a file that belongs elsewhere? Update `system.yaml`.
+- Keep descriptions short and about purpose. Never write signatures, types, imports or fingerprints.
+
+### Starting from the map (saving tokens)
+
+Instead of letting Claude discover the project from scratch, a task's prompt can include a compact digest:
+the system summary, the list of subsystems, and the descriptions of the component the task was started from
+and its direct neighbours. Claude still opens whatever files it needs.
+
+Whether this saves tokens must be measured, not assumed: each job already records its usage, so compare
+similar tasks with and without the digest.
+
+### Describing an existing project
+
+A project without the folder gets a **Describe this project** button. It starts an ordinary task on a branch
+(`code-space/describe`) that first writes `system.yaml`, then describes the important code subsystem by
+subsystem. It is reviewed and merged like any other branch. For big projects this costs a noticeable share of
+the usage limit, so the button says so, and it can be limited to chosen subsystems.
+
+## The view
+
+- **Getting there:** a branch's side panel and end-dot menu get **View in Code Space**. The camera glides
+  sideways into a second space showing that branch's code; a back control returns to the branches. The PR
+  review view gets the same link.
+- **Layout:** subsystems are clusters, files are bodies within them, and classes and functions appear
+  around their file as you zoom in (semantic zoom: what is drawn depends on the zoom level). Lines are imports
+  (later, calls). The layout must be **stable**: the same file sits in the same place on every branch, so
+  switching branches or comparing doesn't reshuffle everything (e.g. positions seeded from the path, then
+  settled; or a deterministic packing of the folder tree).
+- **Same look as the main view:** dark starfield, glowing nodes, soft curved lines.
+- **Search:** type a name or a word from a description; the camera flies to the match.
+- **Comparing (branch vs its base, or a PR):** new things glow green, changed amber, removed show as red
+  ghosts, descriptions that changed get a marker, unchanged code dims. Out-of-date descriptions are faded
+  everywhere.
+- **Clicking a node** opens a panel: description and where it came from, responsibilities and notes, what it
+  uses and what uses it, its source (and, when comparing, its diff), and **New task here**, which opens the
+  New task form with this component's context attached.
+- **Workflows** (from `system.yaml`) can be picked from a list and light up their route through the space.
+
+Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it.
+
+## Stages
+
+1. **Semantic model.** The `.branch-space/` format, whole-tree extraction (reusing `codemap.js`), the merged
+   model and its API, fingerprints and staleness, stamping after jobs, `branch-space map confirm`, and the
+   system-prompt section for jobs. No new view yet; tests for extraction, fingerprints and staleness.
+2. **Code Space view.** The space, semantic zoom, stable layout, search, the node panel with source, and
+   View in Code Space from a branch.
+3. **Comparing.** Branch vs base and PR colours, description changes, linking from the PR review view.
+4. **Working from the map.** New task here, the digest in task prompts, Describe this project, and a simple
+   comparison of token usage with and without the digest.
+5. **Later.** Workflows drawn as routes, call graphs, architecture rules ("ui must not use physics") shown as
+   red lines when broken, and the local-only storage option.
