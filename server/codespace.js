@@ -386,6 +386,18 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const topFolder = (p) => (p.includes('/') ? p.slice(0, p.indexOf('/')) : '');
 
+/** A class or function that is no longer in the code (comparing): a 'removed' node with its old place and text. */
+function ghostSymbol(file, s, parent, baseDescribed) {
+  const e = baseDescribed?.symbols?.[s.qualified] ?? null;
+  return {
+    id: `${file}#${s.qualified}`, kind: s.kind, name: s.name, qualified: s.qualified, path: file, line: s.line, end: s.end,
+    parent: parent ? `${file}#${parent}` : file,
+    description: e?.description ?? s.docstring, descriptionSource: e?.description ? 'claude' : s.docstring ? 'docstring' : null,
+    docstring: s.docstring, responsibilities: e?.responsibilities ?? null, notes: e?.notes ?? null, status: null,
+    fingerprint: s.fingerprint, uses: [], usedBy: [], change: 'removed', descriptionChanged: false, previousDescription: null,
+  };
+}
+
 /**
  * Merge what was read from the code with the descriptions into Code Space's model (see docs/code-space.md).
  *
@@ -397,8 +409,15 @@ const topFolder = (p) => (p.includes('/') ? p.slice(0, p.indexOf('/')) : '');
  * Returns { system, nodes, leftovers, counts, omitted }. Nodes: { id, kind: subsystem|file|class|function|method,
  * name, path, line, end, parent, description, descriptionSource: code|docstring|claude|null, docstring,
  * responsibilities, notes, status: fresh|stale|undescribed|null, uses, usedBy }.
+ *
+ * Comparing (stage 3): `compare` is { changes: Map path -> { status: added|modified|renamed, oldPath, before
+ * (extractFile() of the old version, or null) }, removed: [{ path, language, extraction }] (files that are gone),
+ * baseDescriptions: Map source path -> parseDescriptions() at the base }. Then every file and symbol node also has
+ * `change`: new|changed|removed|null and `descriptionChanged` (with `previousDescription`); removed files and
+ * symbols come back as nodes with change 'removed' (ghosts, with their old line numbers), and the result has
+ * `changes`: { files: { new, changed, removed }, symbols: { new, changed, removed }, descriptions }.
  */
-export function buildModel({ files, descriptions = new Map(), system = null, allPaths = null, only = null, maxSymbols = MAX_SYMBOL_NODES }) {
+export function buildModel({ files, descriptions = new Map(), system = null, allPaths = null, only = null, maxSymbols = MAX_SYMBOL_NODES, compare = null }) {
   const nodes = [];
   const byId = new Map();
   const add = (n) => {
@@ -416,7 +435,8 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
     add({ id: `subsystem:${s.id}`, kind: 'subsystem', name: s.name, path: null, line: null, end: null, parent: null, description: s.description, descriptionSource: s.description ? 'claude' : null, docstring: null, responsibilities: null, notes: null, status: null, uses: [], usedBy: [] });
   }
   const parentOf = new Map();
-  for (const f of files) {
+  const ghosts = compare?.removed ?? [];
+  for (const f of [...files, ...ghosts]) {
     const s = subsystemOf(f.path);
     if (s) {
       parentOf.set(f.path, `subsystem:${s.id}`);
@@ -440,9 +460,32 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
   let symbolBudget = maxSymbols;
   const leftovers = [];
 
+  // Comparing: what changed, and whether its description did.
+  const changes = compare ? { files: { new: 0, changed: 0, removed: 0 }, symbols: { new: 0, changed: 0, removed: 0 }, descriptions: 0 } : null;
+  const baseDescs = compare?.baseDescriptions ?? new Map();
+  // A description counts as changed when it was written or reworded (removing one shows as the code's own text).
+  const descChanged = (now, before) => entryText(now) !== entryText(before) && !!(now?.description || now?.responsibilities || now?.notes);
+  const markDescription = (node, now, before) => {
+    const changed = descChanged(now, before);
+    node.descriptionChanged = changed;
+    node.previousDescription = changed ? before?.description ?? null : null;
+    return changed;
+  };
+  const symbolChange = (s, before, fileChange) => {
+    if (!compare || !fileChange) return null;
+    if (fileChange === 'new') return 'new';
+    if (!before) return null; // the old version couldn't be read (too big): no telling
+    const old = before.get(s.qualified);
+    if (!old) return 'new';
+    return old.fingerprint === s.fingerprint ? null : 'changed';
+  };
+
   for (const f of files) {
     const described = descriptions.get(f.path) ?? null;
     const ex = f.extraction;
+    const ch = compare?.changes?.get(f.path) ?? null;
+    const fileChange = !compare || !ch ? null : ch.status === 'added' ? 'new' : 'changed';
+    const baseDescribed = ch ? (ch.status === 'added' ? null : baseDescs.get(ch.oldPath ?? f.path) ?? null) : baseDescs.get(f.path) ?? null;
     const fileNode = add({
       id: f.path,
       kind: 'file',
@@ -466,11 +509,34 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       uses: [],
       usedBy: [],
     });
+    if (compare) {
+      fileNode.change = fileChange;
+      if (ch?.oldPath) fileNode.oldPath = ch.oldPath;
+      if (fileChange) changes.files[fileChange]++;
+      if (markDescription(fileNode, { description: described?.description }, { description: baseDescribed?.description })) changes.descriptions++;
+    }
     if (!ex) {
       omitted.files++;
       continue;
     }
     const symByName = new Map(ex.symbols.map((s) => [s.qualified, s]));
+    const before = ch?.before ? new Map(ch.before.symbols.map((s) => [s.qualified, s])) : null;
+    // Classes and functions that were in the old version of the file but aren't any more.
+    const gone = before ? ch.before.symbols.filter((s) => !symByName.has(s.qualified)) : [];
+    if (compare) {
+      let inside = 0;
+      for (const s of ex.symbols) {
+        const c = symbolChange(s, before, fileChange);
+        if (c) changes.symbols[c]++;
+        if (c) inside++;
+        if (descChanged(described?.symbols?.[s.qualified], baseDescribed?.symbols?.[s.qualified])) {
+          changes.descriptions++;
+          inside++;
+        }
+      }
+      changes.symbols.removed += gone.length;
+      fileNode.changedInside = inside + gone.length > 0;
+    }
     for (const [name, e] of Object.entries(described?.symbols ?? {})) {
       counts.described++;
       const st = entryStatus(e, symByName.get(name));
@@ -490,7 +556,7 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       symbolBudget--;
       const e = described?.symbols?.[s.qualified] ?? null;
       const text = e?.description ?? null;
-      add({
+      const node = add({
         id: `${f.path}#${s.qualified}`,
         kind: s.kind,
         name: s.name,
@@ -509,6 +575,47 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
         uses: [],
         usedBy: [],
       });
+      if (compare) {
+        node.change = symbolChange(s, before, fileChange);
+        markDescription(node, e, baseDescribed?.symbols?.[s.qualified]);
+      }
+    }
+    for (const s of gone) {
+      if (symbolBudget <= 0) {
+        omitted.symbols++;
+        continue;
+      }
+      symbolBudget--;
+      add(ghostSymbol(f.path, s, symByName.has(s.parent) || gone.some((g) => g.qualified === s.parent) ? s.parent : null, baseDescribed));
+    }
+  }
+
+  // Comparing: files that are gone, as ghosts with their old classes and functions.
+  for (const f of ghosts) {
+    const baseDescribed = baseDescs.get(f.path) ?? null;
+    const syms = f.extraction?.symbols ?? [];
+    changes.files.removed++;
+    changes.symbols.removed += syms.length;
+    add({
+      id: f.path, kind: 'file', name: path.posix.basename(f.path), path: f.path, line: null, end: null,
+      parent: parentOf.get(f.path), language: f.language, role: fileRole(f.path), read: !!f.extraction, symbolCount: syms.length,
+      description: baseDescribed?.description ?? f.extraction?.docstring ?? null,
+      descriptionSource: baseDescribed?.description ? 'claude' : f.extraction?.docstring ? 'docstring' : null,
+      docstring: f.extraction?.docstring ?? null, responsibilities: null, notes: null, status: null, descriptionError: null,
+      uses: [], usedBy: [], change: 'removed', descriptionChanged: false, previousDescription: null,
+    });
+    if (!inScope(f.path)) {
+      omitted.symbols += syms.length;
+      continue;
+    }
+    const names = new Set(syms.map((s) => s.qualified));
+    for (const s of syms) {
+      if (symbolBudget <= 0) {
+        omitted.symbols++;
+        continue;
+      }
+      symbolBudget--;
+      add(ghostSymbol(f.path, s, names.has(s.parent) ? s.parent : null, baseDescribed));
     }
   }
 
@@ -546,7 +653,31 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
     leftovers,
     counts,
     omitted,
+    ...(changes ? { changes } : {}),
   };
+}
+
+/**
+ * The files that differ between two commits (`git diff --name-status -z --find-renames` output):
+ * [{ status: added|modified|renamed|removed, path, oldPath }].
+ */
+export function parseNameStatus(text) {
+  const parts = String(text ?? '').split('\0');
+  const out = [];
+  for (let i = 0; i < parts.length; i++) {
+    const code = parts[i];
+    if (!code) continue;
+    const letter = code[0];
+    if (letter === 'R' || letter === 'C') {
+      const oldPath = parts[++i];
+      const p = parts[++i];
+      out.push(letter === 'R' ? { status: 'renamed', path: p, oldPath } : { status: 'added', path: p, oldPath: null });
+    } else {
+      const p = parts[++i];
+      out.push({ status: letter === 'A' ? 'added' : letter === 'D' ? 'removed' : 'modified', path: p, oldPath: null });
+    }
+  }
+  return out;
 }
 
 /**
@@ -590,10 +721,11 @@ export class CodeSpace {
    * The model at `ref` (a branch or commit): { ref, sha, hasFolder, system, nodes, leftovers, counts, omitted,
    * errors: [{ path, error }] }. `only`: paths/folders whose classes and functions to include (see buildModel).
    */
-  async model(ref, { only = null, maxSymbols = MAX_SYMBOL_NODES } = {}) {
+  async model(ref, { only = null, maxSymbols = MAX_SYMBOL_NODES, base = null, baseLabel = null } = {}) {
     const sha = await this.resolve(ref);
-    const key = `${sha}|${only?.join(',') ?? ''}|${maxSymbols}`;
-    if (this.models.has(key)) return { ref, ...this.models.get(key) };
+    const baseSha = base ? await this.resolve(base) : null;
+    const key = `${sha}|${only?.join(',') ?? ''}|${maxSymbols}|${baseSha ?? ''}`;
+    if (this.models.has(key)) return { ref, ...this.models.get(key), ...(baseSha ? { compare: { ...this.models.get(key).compare, base: baseLabel ?? base } } : {}) };
     const tree = await listTree(this.repo, sha);
     const allPaths = new Set(tree.map((t) => t.path));
     const code = tree.filter((t) => t.type === 'blob' && !t.path.startsWith(`${FOLDER}/`) && languageOf(t.path));
@@ -612,15 +744,51 @@ export class CodeSpace {
     const system = sysEntry ? (await this.parse([sysEntry], parseSystem))[0] : null;
     if (system?.error) errors.push({ path: SYSTEM_FILE, error: system.error });
 
+    const compare = baseSha ? await this.comparison(sha, baseSha) : null;
+
     const model = {
       sha,
       hasFolder: tree.some((t) => t.path.startsWith(`${FOLDER}/`)),
-      ...buildModel({ files, descriptions, system, allPaths, only, maxSymbols }),
+      ...buildModel({ files, descriptions, system, allPaths, only, maxSymbols, compare }),
       errors,
     };
+    if (compare) {
+      model.compare = { base: baseLabel ?? base, baseSha, mergeBase: compare.mergeBase, ...model.changes };
+      delete model.changes;
+    }
     this.models.set(key, model);
     trim(this.models, 8);
     return { ref, ...model };
+  }
+
+  /**
+   * What changed from where commit `sha` and `baseSha` part ways (their merge base) to `sha`, for buildModel's
+   * `compare`: { mergeBase, changes, removed, baseDescriptions }.
+   */
+  async comparison(sha, baseSha) {
+    const mb = await this.repo.run(['merge-base', baseSha, sha], { allowFail: true });
+    if (mb.code !== 0) throw new Error('These two have no history in common, so there is nothing to compare');
+    const mergeBase = mb.stdout.trim();
+    const { stdout } = await this.repo.run(['diff', '--name-status', '-z', '--no-ext-diff', '--find-renames', mergeBase, sha]);
+    const diff = parseNameStatus(stdout).filter((d) => !d.path.startsWith(`${FOLDER}/`) && languageOf(d.path));
+    const baseTree = await listTree(this.repo, mergeBase);
+    const baseByPath = new Map(baseTree.filter((t) => t.type === 'blob').map((t) => [t.path, t]));
+    // The old versions of the files that changed or went away (only the readable ones).
+    const oldOf = (d) => baseByPath.get(d.status === 'renamed' ? d.oldPath : d.path);
+    const olds = diff.map((d) => (d.status === 'added' ? null : oldOf(d))).filter((t) => t && t.size <= MAX_FILE_BYTES).slice(0, MAX_TREE_FILES);
+    const oldExtractions = await this.extract(olds.map((t) => ({ blob: t.blob, language: languageOf(t.path) })));
+    const exOf = new Map(olds.map((t, i) => [t.path, oldExtractions[i]]));
+    const changes = new Map();
+    const removed = [];
+    for (const d of diff) {
+      const oldPath = d.status === 'renamed' ? d.oldPath : d.path;
+      if (d.status === 'removed') removed.push({ path: d.path, language: languageOf(d.path), extraction: exOf.get(d.path) ?? null });
+      else changes.set(d.path, { status: d.status, oldPath: d.status === 'renamed' ? d.oldPath : null, before: d.status === 'added' ? null : exOf.get(oldPath) ?? null });
+    }
+    const descFiles = baseTree.filter((t) => t.type === 'blob' && sourcePathOf(t.path));
+    const parsed = await this.parse(descFiles, parseDescriptions);
+    const baseDescriptions = new Map(descFiles.map((t, i) => [sourcePathOf(t.path), parsed[i]]));
+    return { mergeBase, changes, removed, baseDescriptions };
   }
 
   /**

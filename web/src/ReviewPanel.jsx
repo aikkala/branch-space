@@ -203,7 +203,7 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
  * The review window for PR `number`. `liveReview` is Claude's review entry from the live state (it updates while
  * Claude works); `hint` is what is already known about the PR ({ title, branch, base }) to show while loading.
  */
-export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted }) {
+export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('review');
@@ -233,6 +233,10 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   const conversation = data?.conversation ?? [];
   const stage = PR_STAGES.find((s) => s.key === pr.stage);
   const branchHere = findBranch?.(pr.branch);
+  // Code Space shows the PR's code with what it adds, changes and takes out coloured in.
+  const toCodeSpace = onCodeSpace && (pr.base || hint?.base)
+    ? () => onCodeSpace({ number, title: pr.title, base: pr.base ?? hint.base, branch: pr.branch ?? hint?.branch ?? null })
+    : null;
 
   const addToDraft = (text) => {
     setDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${text}` : text));
@@ -262,6 +266,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
           {data && pr.state !== 'open' ? <b>{pr.state === 'merged' ? 'Accepted' : 'Closed'}</b> : stage && <><i className={`gh-dot stage-pr-${stage.key}`} /> {stage.label}</>}
           {pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">Open on GitHub</a></>}
           {branchHere && <> · <button className="link" onClick={() => onShowBranch(branchHere)}>Show branch</button></>}
+          {toCodeSpace && <> · <button className="link" onClick={toCodeSpace} title="See the PR's code as a space, with what it adds, changes and takes out coloured in">See it in Code Space</button></>}
         </p>
         {error && <p className="error small">{error}</p>}
 
@@ -290,6 +295,12 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
                     “Comment” to start a comment about one.
                   </p>
                   <CodeMap map={codeMap.map} onComment={(ref) => addToDraft(`About ${ref}: `)} />
+                  {toCodeSpace && (
+                    <p className="muted small">
+                      To see these changes in the context of the whole project, with what each part is for,{' '}
+                      <button className="link" onClick={toCodeSpace}>open the PR in Code Space</button>.
+                    </p>
+                  )}
                 </>
               )}
             </section>

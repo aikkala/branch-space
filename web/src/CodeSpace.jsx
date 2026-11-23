@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Starfield } from './Starfield.jsx';
+import { Hunks } from './DiffDialog.jsx';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
@@ -44,6 +45,11 @@ export const STATUS_TEXT = {
   stale: 'May be out of date: the code has changed since this was written',
   undescribed: 'Not described yet',
 };
+// Comparing: what happened to a file, class or function.
+export const CHANGE_TEXT = { new: 'New', changed: 'Changed', removed: 'Taken out' };
+const CHANGE_ORDER = { new: 0, changed: 1, removed: 2 };
+
+const PR_OPTION = ' PR'; // the branch picker's entry for the PR being looked at (branch names can't have spaces)
 
 const colourOf = (groupId) => hash32(String(groupId)) % PALETTE;
 const clip = (s, n) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s);
@@ -63,9 +69,15 @@ function curve(ax, ay, bx, by) {
 /**
  * The Code Space of `branch` (any branch or commit). `sha`: the branch's current commit, so the space reloads when
  * Claude adds work; `branches`: names for the branch picker; `onBranch(name)` switches; `onBack()` returns to the
- * branches. `active`: whether this space is the one on screen (keyboard shortcuts only work then).
+ * branches (or to the PR review, `backLabel`). `active`: whether this space is the one on screen (keyboard shortcuts
+ * only work then).
+ *
+ * Comparing (`compare`, toggled with `onCompare`): a branch is shown against where it started; `pr` ({ number,
+ * title, base, branch }) shows a PR's code (downloaded from GitHub) against the branch it is meant for. New code
+ * glows green, changed amber, removed shows as red ghosts, changed descriptions get a ✎ and unchanged code dims.
+ * `canCompare`: false for the main line (it has nothing to be compared with).
  */
-export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
+export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true }) {
   const stageRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [model, setModel] = useState(null);
@@ -81,7 +93,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [pick, setPick] = useState(0);
+  const [changesOpen, setChangesOpen] = useState(false);
   const searchRef = useRef(null);
+  const [prRefs, setPrRefs] = useState(null); // { head, base, comparedTo }: the PR's code, once downloaded
 
   const setView = useCallback((v) => {
     const next = typeof v === 'function' ? v(viewRef.current) : v;
@@ -94,14 +108,40 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
   };
 
   // ---- loading ----------------------------------------------------------------------------------------------
+  // A PR: download its code first (and find out what to compare it with).
+  const prNumber = pr?.number ?? null;
   useEffect(() => {
-    if (!branch) return undefined;
+    setPrRefs(null);
+    if (!prNumber) return undefined;
     let stale = false;
     setLoading(true);
-    api(`/api/codespace?ref=${encodeURIComponent(branch)}`)
+    const q = new URLSearchParams();
+    if (pr.base) q.set('base', pr.base);
+    if (pr.branch) q.set('branch', pr.branch);
+    api(`/api/prs/${prNumber}/codespace?${q}`)
+      .then((r) => !stale && setPrRefs(r))
+      .catch((err) => {
+        if (stale) return;
+        setError(err.message);
+        setLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [prNumber]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ref = pr ? prRefs?.head : branch;
+  const compareQuery = !compare ? ''
+    : pr ? (prRefs ? `&base=${prRefs.base}&baseLabel=${encodeURIComponent(prRefs.comparedTo)}` : '')
+    : '&compare=1';
+  useEffect(() => {
+    if (!ref) return undefined;
+    let stale = false;
+    setLoading(true);
+    api(`/api/codespace?ref=${encodeURIComponent(ref)}${compareQuery}`)
       .then((m) => {
         if (stale) return;
-        setModel((old) => (old?.sha === m.sha ? old : m));
+        setModel((old) => (old?.sha === m.sha && old?.compare?.mergeBase === m.compare?.mergeBase ? old : m));
         setError(null);
       })
       .catch((err) => !stale && setError(err.message))
@@ -109,12 +149,12 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
     return () => {
       stale = true;
     };
-  }, [branch, sha]);
+  }, [ref, compareQuery, sha]);
 
   useEffect(() => {
     setExtra(new Map());
     requested.current = new Set();
-  }, [model?.sha]);
+  }, [model]);
 
   // Classes and functions of `paths` that weren't sent with the model (big projects send them as you zoom in).
   const loadSymbols = useCallback((paths) => {
@@ -122,8 +162,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
     const want = paths.filter((p) => !requested.current.has(p)).slice(0, 40);
     if (!want.length) return;
     for (const p of want) requested.current.add(p);
-    const forSha = model.sha;
-    api(`/api/codespace?ref=${forSha}&only=${want.map(encodeURIComponent).join(',')}`)
+    const forBase = model.compare ? `&base=${model.compare.mergeBase}` : '';
+    api(`/api/codespace?ref=${model.sha}${forBase}&only=${want.map(encodeURIComponent).join(',')}`)
       .then((m) => {
         setExtra((old) => {
           const next = new Map(old);
@@ -159,7 +199,19 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
         childrenOf.get(n.parent).push(n);
       }
     }
-    return { nodes, byId, symbolsOf, filesOf, childrenOf };
+    // Comparing: everything that changed, and the files and parts of the project with a change in them (the rest dims).
+    const touched = new Set();
+    const changed = [];
+    if (model?.compare) {
+      for (const n of nodes) {
+        // `changedInside`: a file with changes to its classes and functions (sent even when they weren't).
+        if (!n.change && !n.descriptionChanged && !n.changedInside) continue;
+        if (n.kind === 'file') changed.push(n);
+        for (let p = n; p && !touched.has(p.id); p = byId.get(p.parent)) touched.add(p.id);
+      }
+      changed.sort((a, b) => (CHANGE_ORDER[a.change] ?? 3) - (CHANGE_ORDER[b.change] ?? 3) || String(a.path).localeCompare(String(b.path)));
+    }
+    return { nodes, byId, symbolsOf, filesOf, childrenOf, touched, changed };
   }, [model, extra]);
 
   // Where each file's classes and functions go (worked out the first time the file is looked at closely).
@@ -442,6 +494,19 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
 
   const selectedNode = selected ? index.byId.get(selected) : null;
   const counts = model?.counts;
+  // Comparing: the class names that colour a node by what happened to it ('' when not comparing).
+  const comparing = !!model?.compare;
+  const changeClass = (n) => {
+    if (!comparing) return '';
+    const parts = [n.change ? `ch-${n.change} cs-t-${n.change}` : index.touched.has(n.id) ? 'ch-inside' : 'ch-same'];
+    if (n.descriptionChanged) parts.push('ch-desc');
+    return ` ${parts.join(' ')}`;
+  };
+  const changeTitle = (n) => {
+    if (!comparing) return '';
+    const what = [n.change && CHANGE_TEXT[n.change], n.descriptionChanged && 'description changed'].filter(Boolean).join(', ');
+    return what ? `\n${what[0].toUpperCase()}${what.slice(1)}` : '';
+  };
 
   return (
     <div className="codespace" aria-hidden={!active}>
@@ -460,8 +525,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
                 <stop offset="1" className="cs-halo-out" />
               </radialGradient>
             ))}
-            {Array.from({ length: PALETTE }, (_, i) => (
-              <radialGradient key={`f${i}`} id={`cs-glow-${i}`} className={`cs-c${i}`}>
+            {[...Array.from({ length: PALETTE }, (_, i) => i), 'new', 'changed', 'removed'].map((i) => (
+              <radialGradient key={`f${i}`} id={`cs-glow-${i}`} className={typeof i === 'number' ? `cs-c${i}` : `cs-t-${i}`}>
                 <stop offset="0" className="cs-glow-in" />
                 <stop offset="1" className="cs-halo-out" />
               </radialGradient>
@@ -478,7 +543,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
             const far = k < FILE_K;
             const ty = far ? (R > 40 ? sy(p.y) : sy(p.y) - R - 8) : Math.min(sy(p.y) + R - 14, Math.max(sy(p.y) - R + 26, TOPBAR + 34));
             return (
-              <g key={n.id} className={`cs-group cs-c${c}${selected === n.id ? ' on' : ''}${lit && !lit.has(n.id) && focusNode?.kind === 'subsystem' ? ' dim' : ''}`} data-group={n.id}
+              <g key={n.id} className={`cs-group cs-c${c}${selected === n.id ? ' on' : ''}${lit && !lit.has(n.id) && focusNode?.kind === 'subsystem' ? ' dim' : ''}${comparing && !index.touched.has(n.id) ? ' ch-same' : ''}`} data-group={n.id}
                  onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}>
                 <circle cx={sx(p.x)} cy={sy(p.y)} r={R} fill={`url(#cs-halo-${c})`} className="cs-cloud" />
                 <circle cx={sx(p.x)} cy={sy(p.y)} r={R} className="cs-rim" />
@@ -516,19 +581,20 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
                 const big = symbolAlpha > 0.5;
                 const dim = lit && !lit.has(id) && !(focusNode && focusNode.path === id);
                 return (
-                  <g key={id} className={`cs-file cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${dim ? ' dim' : ''}`} data-pick={id}
+                  <g key={id} className={`cs-file cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${dim ? ' dim' : ''}${changeClass(n)}`} data-pick={id}
                      onClick={() => setSelected(id)}
                      onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover((h) => (h === id ? null : h))}>
-                    <circle cx={X} cy={Y} r={fileCore * 3.2} fill={`url(#cs-glow-${c})`} className="cs-glow" />
+                    <circle cx={X} cy={Y} r={fileCore * (comparing && n.change ? 4.2 : 3.2)} fill={`url(#cs-glow-${comparing && n.change ? n.change : c})`} className="cs-glow" />
                     <circle cx={X} cy={Y} r={fileCore} className="cs-core" />
                     {isOn && <circle cx={X} cy={Y} r={fileCore + 5} className="cs-ring" />}
                     {n.status === 'stale' && <circle cx={X} cy={Y} r={fileCore + 3} className="cs-stale-ring" />}
+                    {comparing && n.descriptionChanged && <text x={X + fileCore + 2} y={Y - fileCore - 1} className="cs-desc-mark">✎</text>}
                     {showName && (
                       <text x={X} y={big ? Y - fileCore - 8 : Y + fileCore + 14} className={`cs-file-name${big ? ' big' : ''}`}>
                         {clip(n.name, Math.max(10, Math.floor(room / 7)))}
                       </text>
                     )}
-                    <title>{`${n.path}${n.description ? `\n${n.description}` : ''}${n.symbolCount ? `\n${plural(n.symbolCount, 'class or function', 'classes and functions')}` : ''}`}</title>
+                    <title>{`${n.path}${n.description ? `\n${n.description}` : ''}${n.symbolCount ? `\n${plural(n.symbolCount, 'class or function', 'classes and functions')}` : ''}${changeTitle(n)}`}</title>
                   </g>
                 );
               })}
@@ -539,7 +605,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
           {symbolsDrawn.length > 0 && (
             <g style={{ opacity: symbolAlpha }}>
               {symbolsDrawn.map(({ n, p, parent }) => parent && (
-                <line key={`l${n.id}`} x1={sx(parent.x)} y1={sy(parent.y)} x2={sx(p.x)} y2={sy(p.y)} className="cs-member-line" />
+                <line key={`l${n.id}`} x1={sx(parent.x)} y1={sy(parent.y)} x2={sx(p.x)} y2={sy(p.y)} className={`cs-member-line${comparing && n.change === 'removed' ? ' ghost' : ''}`} />
               ))}
               {symbolsDrawn.map(({ n, p }) => {
                 const X = sx(p.x);
@@ -549,7 +615,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
                 const showName = isOn || hover === n.id || symbolRoom > 58 || (n.kind === 'class' && symbolRoom > 30);
                 const c = colourOf(index.byId.get(n.path)?.parent);
                 return (
-                  <g key={n.id} className={`cs-symbol ${n.kind} cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}`} data-pick={n.id}
+                  <g key={n.id} className={`cs-symbol ${n.kind} cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${changeClass(n)}`} data-pick={n.id}
                      onClick={() => setSelected(n.id)}
                      onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}>
                     <circle cx={X} cy={Y} r={Math.max(size * 2.2, 7)} className="cs-hit" />
@@ -558,8 +624,10 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
                       : <circle cx={X} cy={Y} r={size} className="cs-dot" />}
                     {isOn && <circle cx={X} cy={Y} r={size + 5} className="cs-ring" />}
                     {n.status === 'stale' && <circle cx={X} cy={Y} r={size + 3} className="cs-stale-ring" />}
+                    {comparing && n.change && <circle cx={X} cy={Y} r={size + 3.5} className="cs-change-ring" />}
+                    {comparing && n.descriptionChanged && <text x={X - size - 11} y={Y - size + 1} className="cs-desc-mark">✎</text>}
                     {showName && <text x={X + size + 5} y={Y + 4} className="cs-symbol-name">{clip(symbolLabel(n), 28)}</text>}
-                    <title>{`${KIND_TEXT[n.kind]}: ${n.qualified ?? n.name}${n.description ? `\n${n.description}` : ''}`}</title>
+                    <title>{`${KIND_TEXT[n.kind]}: ${n.qualified ?? n.name}${n.description ? `\n${n.description}` : ''}${changeTitle(n)}`}</title>
                   </g>
                 );
               })}
@@ -580,13 +648,21 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
 
       <header className="topbar cs-topbar">
         <div className="cs-title">
-          <button className="fit cs-back" onClick={onBack} title="Back to the branches">← Branches</button>
+          <button className="fit cs-back" onClick={onBack} title={pr ? 'Back to the review of this PR' : 'Back to the branches'}>{backLabel}</button>
           <span className="cs-heading">Code Space</span>
-          <select className="cs-branch" value={branch ?? ''} onChange={(e) => onBranch(e.target.value)} title="Whose code to show">
-            {!branches.includes(branch) && branch && <option value={branch}>{branch}</option>}
+          <select className="cs-branch" value={pr ? PR_OPTION : branch ?? ''} onChange={(e) => e.target.value !== PR_OPTION && onBranch(e.target.value)} title="Whose code to show">
+            {pr && <option value={PR_OPTION}>{`PR #${pr.number}${pr.title ? `: ${clip(pr.title, 40)}` : ''}`}</option>}
+            {!pr && !branches.includes(branch) && branch && <option value={branch}>{branch}</option>}
             {branches.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
-          {loading && <span className="spinner" title="Loading" />}
+          {canCompare && onCompare && (
+            <label className="cs-compare" title={pr ? 'Colour what this PR adds, changes and takes out, compared with the branch it is meant for'
+              : 'Colour what this branch adds, changes and takes out, compared with where it started'}>
+              <input type="checkbox" checked={compare} onChange={(e) => onCompare(e.target.checked)} />
+              Show what changed
+            </label>
+          )}
+          {loading && <span className="spinner" title={pr && !prRefs ? 'Downloading the PR' : 'Loading'} />}
         </div>
         <div className="cs-search">
           <input ref={searchRef} value={query} placeholder="Search names and descriptions  ( / )"
@@ -621,8 +697,19 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
           <span><span className="cs-kind-icon file">●</span> file</span>
           <span><span className="cs-kind-icon class">◆</span> class</span>
           <span><span className="cs-kind-icon function">●</span> function</span>
-          <span><i className="cs-key-edge" /> uses</span>
-          <span><i className="cs-key-stale" /> may be out of date</span>
+          {comparing ? (
+            <>
+              <span><i className="cs-key-change new" /> new</span>
+              <span><i className="cs-key-change changed" /> changed</span>
+              <span><i className="cs-key-change removed" /> taken out</span>
+              <span><span className="cs-desc-key">✎</span> description changed</span>
+            </>
+          ) : (
+            <>
+              <span><i className="cs-key-edge" /> uses</span>
+              <span><i className="cs-key-stale" /> may be out of date</span>
+            </>
+          )}
         </div>
       </header>
 
@@ -655,17 +742,67 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack }) {
         </div>
       )}
 
+      {comparing && (
+        <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
+                    onPick={(id) => focus(id)} isPr={!!pr} />
+      )}
+
       {selectedNode && (
         <NodePanel
           key={selectedNode.id}
           node={selectedNode}
           index={index}
           sha={model?.sha}
+          compare={model?.compare ?? null}
           onPick={(id) => focus(id)}
           onZoom={() => focus(selectedNode.id)}
           onNeedSymbols={(p) => loadSymbols([p])}
           onClose={() => setSelected(null)}
         />
+      )}
+    </div>
+  );
+}
+
+// ---- comparing: the summary of what changed ------------------------------------------------------------------
+
+/** "2 new, 1 changed" from { new, changed, removed } (only what isn't zero), or null when nothing changed. */
+function changeSummary(c) {
+  const parts = ['new', 'changed', 'removed'].filter((k) => c?.[k] > 0)
+    .map((k) => <span key={k} className={`cs-change-text ${k}`}>{c[k].toLocaleString()} {k === 'removed' ? 'taken out' : k}</span>);
+  return parts.length ? parts.reduce((acc, p, i) => (i ? [...acc, ', ', p] : [p]), []) : null;
+}
+
+/** What a branch or PR changes, compared with its base, with a list of the files to fly to. */
+function ChangesBox({ compare, changed, open, onToggle, onPick, isPr }) {
+  const files = changeSummary(compare.files);
+  const symbols = changeSummary(compare.symbols);
+  return (
+    <div className="cs-changes">
+      <p className="small">
+        <b>{isPr ? 'What this PR changes' : 'What this branch changes'}</b> compared with <b>{compare.base}</b>
+      </p>
+      {!changed.length && <p className="muted small">No changes to the code{isPr ? '' : ' yet'}.</p>}
+      {files && <p className="small">Files: {files}</p>}
+      {symbols && <p className="small">Classes and functions: {symbols}</p>}
+      {compare.descriptions > 0 && (
+        <p className="small"><span className="cs-desc-key">✎</span> {plural(compare.descriptions, 'description', 'descriptions')} written or reworded</p>
+      )}
+      {changed.length > 0 && (
+        <button className="link small" onClick={onToggle}>{open ? 'Hide the list' : `List the files (${changed.length})`}</button>
+      )}
+      {open && (
+        <ul className="cs-links cs-changes-list">
+          {changed.slice(0, 300).map((n) => (
+            <li key={n.id}>
+              <button className="cs-node-link" onClick={() => onPick(n.id)} title={n.change ? CHANGE_TEXT[n.change] : 'Changes inside'}>
+                <i className={`cs-key-change ${n.change ?? 'inside'}`} /> {n.path}
+                {n.descriptionChanged && <span className="cs-desc-key"> ✎</span>}
+              </button>
+            </li>
+          ))}
+          {changed.length > 300 && <li className="muted small">and {changed.length - 300} more</li>}
+        </ul>
       )}
     </div>
   );
@@ -692,6 +829,45 @@ function LinkList({ ids, index, onPick, max = 30 }) {
       {sorted.slice(0, max).map((id) => <li key={id}><NodeLink id={id} index={index} onPick={onPick} /></li>)}
       {sorted.length > max && <li className="muted small">and {sorted.length - max} more</li>}
     </ul>
+  );
+}
+
+/** Comparing: the lines of a class, function or file that changed (taken out in red, put in in green). */
+function Changes({ from, to, node, oldPath }) {
+  const isFile = node.kind === 'file';
+  const [show, setShow] = useState(!isFile);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!show) return undefined;
+    let stale = false;
+    const q = new URLSearchParams({ from, to, path: node.path });
+    if (oldPath) q.set('oldPath', oldPath);
+    if (!isFile) {
+      q.set('symbol', node.qualified);
+      q.set('kind', node.kind);
+    }
+    api(`/api/diff?${q}`)
+      .then((d) => !stale && setData(d))
+      .catch((err) => !stale && setError(err.message));
+    return () => {
+      stale = true;
+    };
+  }, [show, from, to, node, oldPath, isFile]);
+  if (!show) return <button className="wide" onClick={() => setShow(true)}>Show what changed in the file</button>;
+  if (error) return <p className="error small">{error}</p>;
+  if (!data) return <p className="activity small"><span className="spinner" />Getting the changes…</p>;
+  if (data.binary) return <p className="muted small">This isn't a text file, so its changes can't be shown.</p>;
+  if (!data.hunks.length) return <p className="muted small">{oldPath ? 'It was only moved; the code is the same.' : 'Only spacing changed.'}</p>;
+  return (
+    <div className="cs-diff">
+      <p className="muted small">
+        <span className="diff-key del">taken out</span> <span className="diff-key add">put in</span>
+        {!isFile && data.symbol && !data.symbol.found && ' · all the changes in its file (its exact place couldn’t be found)'}
+      </p>
+      <Hunks hunks={data.hunks} focused={!isFile && !!data.symbol?.found} />
+      {data.truncated && <p className="muted small">The changes are long; only the first part is shown.</p>}
+    </div>
   );
 }
 
@@ -727,7 +903,7 @@ function Source({ sha, node }) {
   );
 }
 
-function NodePanel({ node, index, sha, onPick, onZoom, onNeedSymbols, onClose }) {
+function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, onClose }) {
   const n = node;
   const isSymbol = n.kind === 'class' || n.kind === 'function' || n.kind === 'method';
   const file = isSymbol ? index.byId.get(n.path) : n.kind === 'file' ? n : null;
@@ -742,14 +918,23 @@ function NodePanel({ node, index, sha, onPick, onZoom, onNeedSymbols, onClose })
   const uses = (isSymbol ? file?.uses : n.uses) ?? [];
   const usedBy = (isSymbol ? file?.usedBy : n.usedBy) ?? [];
   const where = n.path && n.kind !== 'subsystem'
-    ? `${n.path}${n.line ? `, line ${n.line}${n.end && n.end !== n.line ? `–${n.end}` : ''}` : ''}`
+    ? `${n.path}${n.line ? `, line ${n.line}${n.end && n.end !== n.line ? `–${n.end}` : ''}` : ''}${compare && n.change === 'removed' ? ' (before it was taken out)' : ''}`
     : null;
+  const removed = compare && n.change === 'removed';
+  const oldPath = file?.oldPath ?? null;
+  const changeChip = compare && n.change && {
+    new: `New: not in ${compare.base}`,
+    changed: oldPath && n.kind === 'file' ? `Moved from ${oldPath}` : `Changed since ${compare.base}`,
+    removed: `Taken out: it is only in ${compare.base}`,
+  }[n.change];
 
   return (
     <aside className="panel cs-panel">
       <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
       <h2 className="branch-name"><span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span> {isSymbol ? symbolLabel(n) : n.name}</h2>
       <div className="chip">{KIND_TEXT[n.kind]}</div>
+      {changeChip && <div className={`chip cs-change-chip ${n.change}`}>{changeChip}</div>}
+      {compare && !n.change && n.changedInside && <div className="chip cs-change-chip inside">Some of its classes or functions changed</div>}
       {where && <p className="muted small cs-where">{where}</p>}
       {trail.length > 0 && (
         <p className="small cs-trail">
@@ -769,6 +954,12 @@ function NodePanel({ node, index, sha, onPick, onZoom, onNeedSymbols, onClose })
         {n.description ? (
           <>
             <p className={`cs-desc${n.status === 'stale' ? ' stale' : ''}`}>{n.description}</p>
+            {compare && n.descriptionChanged && (
+              <p className="small cs-desc-before">
+                <span className="cs-desc-key">✎</span>{' '}
+                {n.previousDescription ? <>Reworded. Before: “{n.previousDescription}”</> : `Newly described (since ${compare.base})`}
+              </p>
+            )}
             <p className="small cs-source-of">
               {SOURCE_TEXT[n.descriptionSource] ?? ''}
               {n.status && n.status !== 'undescribed' && n.descriptionSource === 'claude' && (
@@ -829,10 +1020,16 @@ function NodePanel({ node, index, sha, onPick, onZoom, onNeedSymbols, onClose })
         </section>
       )}
 
+      {compare && n.change === 'changed' && (isSymbol || n.language) && (
+        <section>
+          <h3>What changed</h3>
+          <Changes from={compare.mergeBase} to={sha} node={n} oldPath={oldPath} />
+        </section>
+      )}
       {(isSymbol || (n.kind === 'file' && n.language)) && (
         <section>
-          <h3>The code</h3>
-          <Source sha={sha} node={n} />
+          <h3>{removed ? 'The code, before it was taken out' : 'The code'}</h3>
+          <Source sha={removed ? compare.mergeBase : sha} node={n} />
         </section>
       )}
     </aside>
