@@ -100,15 +100,22 @@ symbols:
 ### Fingerprints and staleness
 
 A fingerprint is a short hash of the symbol's code (its definition line and body, with whitespace collapsed),
-computed by Branch Space with the same extractor the view uses.
+computed by Branch Space with the same extractor the view uses. For a class, its methods' bodies are left out (their
+first lines are kept): changing inside a method makes that method's description out of date, not the whole class's,
+while adding, removing or renaming a method does change the class. A file's own `description` has no fingerprint;
+it counts as up to date while the file exists.
 
-- **After every Claude job**, Branch Space stamps a fresh fingerprint on every entry whose text the job
-  changed, and commits that as a small follow-up commit ("Update Code Space fingerprints").
+- **After every Claude job** that committed something, Branch Space stamps a fresh fingerprint on every entry whose
+  text (`description`, `responsibilities`, `notes`) the job changed or added, and commits that as a small follow-up
+  commit ("Update Code Space fingerprints"). The same commit adds `README.md` to the folder if it is missing.
 - To confirm that an existing description still holds without rewording it, Claude runs
-  `branch-space map confirm <path>#<symbol>` (also stamps it).
+  `branch-space map confirm <path>#<symbol>` (also stamps it; a `<path>` alone confirms every entry of that file
+  whose code is still there). `branch-space map status [<path>…]` lists the entries that are out of date or gone.
+  Jobs get this copy of Branch Space's `branch-space` command first on their `PATH`.
 - When the view loads, each entry is:
   - **fresh**: the fingerprint matches the code;
-  - **may be out of date**: the code changed since the description was written (shown faded);
+  - **may be out of date**: the code changed since the description was written, or it was never stamped
+    (shown faded);
   - **no longer in the code**: the symbol is gone (shown in a "leftovers" list, and the next job touching that
     file should remove it);
   - **not described**: code with no entry (fine for small helpers; a hint for important ones).
@@ -138,12 +145,22 @@ Comparing two commits (a branch against its base, or a PR) marks nodes **new**, 
 signature differs), **removed**, or **description changed**, using the same per-symbol hashes as the
 fingerprints.
 
-Suggested API (per project, like the others): `GET /api/codespace?ref=<branch|sha>&base=<branch|sha>` returns the
-model (with comparison marks when `base` is given), and `GET /api/codespace/source?ref=&path=&symbol=` returns one
-symbol's source.
+API (per project, like the others, so under `/api/p/<id>/`): `GET /api/codespace?ref=<branch|sha>&only=<paths>`
+returns the model (`ref` defaults to the main line); `base=<branch|sha>` for comparison marks comes with stage 3.
+`GET /api/codespace/source?ref=&path=&symbol=` returns one symbol's source (the whole file without `symbol`).
+
+The model's response: `{ ref, sha, hasFolder, system, nodes, leftovers, counts, omitted, errors }`. Node ids are
+the file path for files, `<path>#<Class.method>` for symbols (the same form as workflow steps), `subsystem:<id>`
+for subsystems from `system.yaml` and `folder:<top folder>` for the folder groups. `errors` lists description
+files that aren't valid YAML (they are skipped, never fatal).
 
 Large projects: cap what is sent at each level (subsystems and files always; classes and functions of the
-files in view), and say when something was left out.
+files in view), and say when something was left out. Stage 1: at most 6000 code files are read per commit (the rest
+are listed with `read: false`), and at most 5000 classes and functions are sent; `only=<files or folders>`
+(comma-separated) picks whose classes and functions to send, and `omitted` says how many were left out.
+
+The implementation is `server/codespace.js` (YAML is read and rewritten with the `yaml` package, which keeps the
+files' layout and comments when fingerprints are stamped).
 
 ## Claude's part
 

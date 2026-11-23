@@ -1,0 +1,353 @@
+// Run with: npm test — Code Space's semantic model: extraction, fingerprints, staleness, stamping, map confirm.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { git } from './git.js';
+import { Repo } from './repo.js';
+import {
+  extractFile, fingerprint, parseDescriptions, parseSystem, entryStatus, fileStatus, stampText, globToRegExp,
+  buildModel, CodeSpace, stampFingerprints, confirmDescriptions, describeStatus, runMapCommand, codeSpacePrompt,
+  descriptionPath, sourcePathOf, STAMP_MESSAGE, README_FILE,
+} from './codespace.js';
+
+const PY = [
+  '"""Runs simulations of a rider on a bike."""', // 1
+  'import numpy',
+  'from .model import Rider',
+  '',
+  '',
+  'class SimulationManager:', // 6
+  '    """Owns one simulation."""',
+  '',
+  '    def __init__(self, config):', // 9
+  '        self.config = config',
+  '',
+  '    def step(self, action):', // 12
+  '        """Advance by one action.',
+  '',
+  '        More detail here.',
+  '        """',
+  '        return self.config',
+  '',
+  '',
+  '# Builds a manager from a file.', // 20
+  'def load(path):',
+  '    return SimulationManager(path)',
+].join('\n');
+
+const JS = [
+  '/**', // 1
+  ' * The repo helpers.',
+  ' */',
+  '',
+  "import { git } from './git.js';", // 5
+  '',
+  '/** Everything about the repository. */',
+  'export class Repo {', // 8
+  '  // The branches, newest first.',
+  '  async branches() {', // 10
+  '    return [];',
+  '  }',
+  '}',
+  '',
+  '// ---- helpers ----',
+  'export function plain(a) {', // 16
+  '  return a;',
+  '}',
+].join('\n');
+
+test('extracts classes, methods and functions with docstrings, comments and imports', () => {
+  const py = extractFile(PY, 'py');
+  const by = Object.fromEntries(py.symbols.map((s) => [s.qualified, s]));
+  assert.deepEqual(Object.keys(by), ['SimulationManager', 'SimulationManager.__init__', 'SimulationManager.step', 'load']);
+  assert.equal(by['SimulationManager.step'].kind, 'method');
+  assert.equal(by['SimulationManager.step'].line, 12);
+  assert.equal(by.SimulationManager.docstring, 'Owns one simulation.');
+  assert.equal(by['SimulationManager.step'].docstring, 'Advance by one action.', 'only the first paragraph');
+  assert.equal(by.load.docstring, 'Builds a manager from a file.', 'a leading comment when there is no docstring');
+  assert.equal(by['SimulationManager.__init__'].docstring, null);
+  assert.equal(py.docstring, 'Runs simulations of a rider on a bike.');
+  assert.deepEqual(py.imports, ['numpy', '.model']);
+  for (const s of py.symbols) assert.match(s.fingerprint, /^[0-9a-f]{8}$/);
+
+  const js = extractFile(JS, 'js');
+  const jby = Object.fromEntries(js.symbols.map((s) => [s.qualified, s]));
+  assert.equal(js.docstring, 'The repo helpers.');
+  assert.equal(jby.Repo.docstring, 'Everything about the repository.');
+  assert.equal(jby['Repo.branches'].docstring, 'The branches, newest first.');
+  assert.equal(jby.plain.docstring, null, 'a section divider is not a description');
+  assert.deepEqual(js.imports, ['./git.js']);
+});
+
+test('fingerprints ignore whitespace but notice real changes; a class ignores its methods\' bodies', () => {
+  assert.equal(fingerprint('def f(x):\n    return x'), fingerprint('def f(x):\n        return   x\n'));
+  assert.notEqual(fingerprint('def f(x):\n    return x'), fingerprint('def f(x):\n    return x + 1'));
+
+  const before = Object.fromEntries(extractFile(PY, 'py').symbols.map((s) => [s.qualified, s.fingerprint]));
+  const bodyChanged = Object.fromEntries(extractFile(PY.replace('return self.config', 'return self.config * 2'), 'py').symbols.map((s) => [s.qualified, s.fingerprint]));
+  assert.notEqual(bodyChanged['SimulationManager.step'], before['SimulationManager.step']);
+  assert.equal(bodyChanged.SimulationManager, before.SimulationManager, 'a change inside a method leaves the class as it was');
+  assert.equal(bodyChanged.load, before.load);
+
+  const renamed = Object.fromEntries(extractFile(PY.replace('def step(', 'def advance('), 'py').symbols.map((s) => [s.qualified, s.fingerprint]));
+  assert.notEqual(renamed.SimulationManager, before.SimulationManager, 'renaming a method changes the class');
+
+  const moved = Object.fromEntries(extractFile('\n\n\n' + PY, 'py').symbols.map((s) => [s.qualified, s.fingerprint]));
+  assert.deepEqual(moved, before, 'moving code down the file is not a change');
+});
+
+test('reads description files and tells fresh, out of date, gone and undescribed apart', () => {
+  const ex = extractFile(PY, 'py');
+  const fp = Object.fromEntries(ex.symbols.map((s) => [s.qualified, s.fingerprint]));
+  const yaml = [
+    'description: Coordinates running simulations.',
+    'symbols:',
+    '  SimulationManager:',
+    '    description: Owns one simulation from setup to teardown.',
+    '    responsibilities:',
+    '      - Set up the environment',
+    '      - Step the simulation',
+    '    notes: Not thread-safe.',
+    `    fingerprint: ${fp.SimulationManager}`,
+    '  SimulationManager.step:',
+    '    description: Advances the simulation.',
+    '    fingerprint: deadbeef',
+    '  load: Builds a manager.',
+    '  Gone.method:',
+    '    description: Used to exist.',
+    `    fingerprint: ${fp.load}`,
+  ].join('\n');
+  const d = parseDescriptions(yaml);
+  assert.equal(d.error, null);
+  assert.equal(d.description, 'Coordinates running simulations.');
+  assert.deepEqual(d.symbols.SimulationManager.responsibilities, ['Set up the environment', 'Step the simulation']);
+  assert.equal(d.symbols.load.description, 'Builds a manager.', 'a bare string is a description');
+
+  const by = new Map(ex.symbols.map((s) => [s.qualified, s]));
+  assert.equal(entryStatus(d.symbols.SimulationManager, by.get('SimulationManager')), 'fresh');
+  assert.equal(entryStatus(d.symbols['SimulationManager.step'], by.get('SimulationManager.step')), 'stale');
+  assert.equal(entryStatus(d.symbols.load, by.get('load')), 'stale', 'never stamped');
+  assert.equal(entryStatus(d.symbols['Gone.method'], by.get('Gone.method')), 'gone');
+
+  const st = fileStatus(ex, d);
+  assert.deepEqual(st.undescribed, ['SimulationManager.__init__']);
+  assert.deepEqual(Object.fromEntries(st.entries.map((e) => [e.symbol, e.status])), {
+    SimulationManager: 'fresh', 'SimulationManager.step': 'stale', load: 'stale', 'Gone.method': 'gone',
+  });
+
+  assert.match(parseDescriptions('symbols: [unclosed').error, /Not valid YAML/);
+});
+
+test('stamping keeps the file\'s layout and comments', () => {
+  const yaml = '# kept\ndescription: A file.\nsymbols:\n  run:\n    description: Runs it.   # also kept\n  bare: Just text.\n';
+  const out = stampText(yaml, { run: 'aaaa1111', bare: 'bbbb2222', missing: 'cccc3333' });
+  assert.match(out, /^# kept/);
+  assert.match(out, /# also kept/);
+  const d = parseDescriptions(out);
+  assert.equal(d.symbols.run.fingerprint, 'aaaa1111');
+  assert.equal(d.symbols.bare.fingerprint, 'bbbb2222');
+  assert.equal(d.symbols.bare.description, 'Just text.');
+  assert.equal(d.symbols.missing, undefined, 'no entry is made up');
+  assert.equal(stampText(out, { run: 'aaaa1111' }), out, 'nothing to change');
+});
+
+test('globs from system.yaml', () => {
+  assert.ok(globToRegExp('src/sim/**').test('src/sim/a/b.py'));
+  assert.ok(globToRegExp('src/sim/**').test('src/sim/b.py'));
+  assert.ok(!globToRegExp('src/sim/**').test('src/simple.py'));
+  assert.ok(globToRegExp('server/').test('server/x.js'));
+  assert.ok(globToRegExp('server').test('server/x.js'));
+  assert.ok(globToRegExp('**/*.test.js').test('server/a.test.js'));
+  assert.ok(globToRegExp('**/*.test.js').test('a.test.js'));
+  assert.ok(globToRegExp('web/*.{js,jsx}').test('web/a.jsx'));
+  assert.ok(!globToRegExp('web/*.js').test('web/src/a.js'));
+});
+
+test('paths of description files mirror the source files', () => {
+  assert.equal(descriptionPath('src/sim/manager.py'), '.branch-space/code/src/sim/manager.py.yaml');
+  assert.equal(sourcePathOf('.branch-space/code/src/sim/manager.py.yaml'), 'src/sim/manager.py');
+  assert.equal(sourcePathOf('.branch-space/system.yaml'), null);
+});
+
+test('the model groups files into subsystems and links them by imports', () => {
+  const files = [
+    { path: 'src/sim/manager.py', language: 'py', extraction: extractFile(PY, 'py') },
+    { path: 'src/sim/model.py', language: 'py', extraction: extractFile('class Rider:\n    pass\n', 'py') },
+    { path: 'tools/run.py', language: 'py', extraction: extractFile('from src.sim.manager import load\n', 'py') },
+    { path: 'setup.py', language: 'py', extraction: extractFile('', 'py') },
+  ];
+  const system = parseSystem('summary: Bike fit.\nsubsystems:\n  - id: simulation\n    name: Simulation\n    description: Runs it.\n    files: [src/sim/**]\n');
+  const descriptions = new Map([
+    ['src/sim/manager.py', parseDescriptions('description: Coordinates.\nsymbols:\n  load:\n    description: Loads.\n')],
+    ['src/old.py', parseDescriptions('description: Old.\nsymbols:\n  f: Gone.\n')],
+  ]);
+  const m = buildModel({ files, descriptions, system });
+  const by = Object.fromEntries(m.nodes.map((n) => [n.id, n]));
+  assert.equal(m.system.summary, 'Bike fit.');
+  assert.equal(by['subsystem:simulation'].descriptionSource, 'claude');
+  assert.equal(by['src/sim/manager.py'].parent, 'subsystem:simulation');
+  assert.equal(by['tools/run.py'].parent, 'folder:tools', 'files matching no subsystem go by their top folder');
+  assert.equal(by['setup.py'].parent, 'folder:');
+  assert.equal(by['src/sim/manager.py'].description, 'Coordinates.');
+  assert.equal(by['src/sim/model.py'].descriptionSource, null);
+  assert.equal(by['src/sim/manager.py#SimulationManager.step'].parent, 'src/sim/manager.py#SimulationManager');
+  assert.equal(by['src/sim/manager.py#SimulationManager.step'].descriptionSource, 'docstring');
+  assert.equal(by['src/sim/manager.py#load'].descriptionSource, 'claude');
+  assert.equal(by['src/sim/manager.py#load'].status, 'stale');
+  assert.equal(by['src/sim/manager.py#SimulationManager'].status, 'undescribed');
+  assert.deepEqual(by['src/sim/manager.py'].uses, ['src/sim/model.py']);
+  assert.deepEqual(by['src/sim/manager.py'].usedBy, ['tools/run.py']);
+  assert.deepEqual(by['folder:tools'].uses, ['subsystem:simulation']);
+  assert.deepEqual(m.leftovers.map((l) => `${l.path}#${l.symbol}`), ['src/old.py#null', 'src/old.py#f']);
+  assert.equal(m.counts.gone, 1);
+  assert.equal(m.counts.stale, 1);
+
+  const limited = buildModel({ files, descriptions, system, only: ['src/sim/model.py'] });
+  assert.ok(!limited.nodes.some((n) => n.id.startsWith('src/sim/manager.py#')));
+  assert.ok(limited.nodes.some((n) => n.id === 'src/sim/model.py#Rider'));
+  assert.equal(limited.omitted.symbols, 4);
+});
+
+// ---- with a real repository -------------------------------------------------------------------------------
+
+async function makeRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-codespace-'));
+  await git(['init', '-q', '-b', 'main'], { cwd: dir });
+  await git(['config', 'user.name', 'T'], { cwd: dir });
+  await git(['config', 'user.email', 't@example.com'], { cwd: dir });
+  return dir;
+}
+const write = (dir, file, text) => {
+  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  fs.writeFileSync(path.join(dir, file), text);
+};
+const commitAll = async (dir, msg) => {
+  await git(['add', '-A'], { cwd: dir });
+  await git(['commit', '-q', '-m', msg], { cwd: dir });
+  return (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+};
+
+test('the whole-tree model of a commit, read once per file', async () => {
+  const dir = await makeRepo();
+  try {
+    write(dir, 'src/sim/manager.py', PY);
+    write(dir, 'src/sim/model.py', 'class Rider:\n    pass\n');
+    write(dir, 'README.md', 'hi');
+    write(dir, '.branch-space/system.yaml', 'summary: Bike fit.\nsubsystems:\n  - id: sim\n    name: Simulation\n    files: [src/sim/**]\n');
+    write(dir, '.branch-space/code/src/sim/manager.py.yaml', 'description: Coordinates.\nsymbols:\n  load: Loads.\n');
+    const first = await commitAll(dir, 'one');
+    const cs = new CodeSpace(new Repo(dir));
+    const m = await cs.model('main');
+    assert.equal(m.sha, first);
+    assert.equal(m.hasFolder, true);
+    assert.deepEqual(m.errors, []);
+    const ids = m.nodes.map((n) => n.id);
+    assert.ok(ids.includes('subsystem:sim'));
+    assert.ok(ids.includes('src/sim/manager.py#SimulationManager.step'));
+    assert.ok(!ids.includes('README.md'), 'only code files');
+    assert.ok(!ids.some((i) => i.startsWith('.branch-space')));
+    assert.equal(cs.extractions.size, 2);
+
+    write(dir, 'src/sim/model.py', 'class Rider:\n    def pedal(self):\n        pass\n');
+    write(dir, '.branch-space/code/src/sim/manager.py.yaml', 'symbols: [broken');
+    await commitAll(dir, 'two');
+    const m2 = await cs.model('main');
+    assert.equal(cs.extractions.size, 3, 'only the changed file was read again');
+    assert.ok(m2.nodes.some((n) => n.id === 'src/sim/model.py#Rider.pedal'));
+    assert.equal(m2.errors[0].path, '.branch-space/code/src/sim/manager.py.yaml');
+    assert.equal((await cs.model(first)).sha, first, 'an older commit still works');
+
+    const src = await cs.source('main', 'src/sim/manager.py', 'SimulationManager.step');
+    assert.equal(src.line, 12);
+    assert.match(src.text, /^ {4}def step/);
+    await assert.rejects(cs.source('main', 'src/sim/manager.py', 'Nope'), /There is no Nope/);
+    await assert.rejects(cs.model('--all'), /Which branch/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('after a job, descriptions whose text changed get fresh fingerprints in a follow-up commit', async () => {
+  const dir = await makeRepo();
+  try {
+    write(dir, 'app.py', 'def run():\n    return 1\n\n\ndef stop():\n    return 0\n');
+    write(dir, '.branch-space/system.yaml', 'summary: An app.\n');
+    write(dir, '.branch-space/code/app.py.yaml', 'symbols:\n  run:\n    description: Runs the app.\n    fingerprint: 00000000\n');
+    const start = await commitAll(dir, 'start');
+    assert.equal((await stampFingerprints({ cwd: dir, from: start })).committed, true, 'the README is added');
+    assert.ok(fs.existsSync(path.join(dir, README_FILE)));
+    const afterReadme = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+
+    // "Claude" changes both functions but only rewrites stop's description (a new entry).
+    write(dir, 'app.py', 'def run():\n    return 2\n\n\ndef stop():\n    return -1\n');
+    write(dir, '.branch-space/code/app.py.yaml', 'symbols:\n  run:\n    description: Runs the app.\n    fingerprint: 00000000\n  stop:\n    description: Stops the app.\n  ghost:\n    description: Not in the code.\n');
+    await commitAll(dir, 'work');
+    const r = await stampFingerprints({ cwd: dir, from: afterReadme });
+    assert.equal(r.stamped, 1);
+    assert.equal(r.committed, true);
+    assert.equal((await git(['log', '-1', '--format=%s'], { cwd: dir })).stdout.trim(), STAMP_MESSAGE);
+    const d = parseDescriptions(fs.readFileSync(path.join(dir, '.branch-space/code/app.py.yaml'), 'utf8'));
+    const ex = new Map(extractFile(fs.readFileSync(path.join(dir, 'app.py'), 'utf8'), 'py').symbols.map((s) => [s.qualified, s]));
+    assert.equal(entryStatus(d.symbols.stop, ex.get('stop')), 'fresh');
+    assert.equal(entryStatus(d.symbols.run, ex.get('run')), 'stale', 'an unchanged description stays out of date');
+    assert.equal(d.symbols.ghost.fingerprint, null);
+    assert.equal((await git(['status', '--porcelain'], { cwd: dir })).stdout, '');
+
+    const again = await stampFingerprints({ cwd: dir, from: (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim() });
+    assert.equal(again.committed, false, 'nothing to do, no commit');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('branch-space map confirm and status', async () => {
+  const dir = await makeRepo();
+  try {
+    write(dir, 'src/app.py', 'class App:\n    def run(self):\n        return 1\n\n\ndef helper():\n    pass\n');
+    write(dir, '.branch-space/code/src/app.py.yaml', 'symbols:\n  App:\n    description: The app.\n  App.run:\n    description: Runs.\n  old:\n    description: Gone.\n');
+    await commitAll(dir, 'start');
+    const lines = [];
+    const out = (l) => lines.push(l);
+    assert.equal(await runMapCommand(['status'], { cwd: dir, out, err: out }), 0);
+    assert.deepEqual(lines, [
+      'src/app.py#App: may be out of date',
+      'src/app.py#App.run: may be out of date',
+      'src/app.py#old: no longer in the code',
+    ]);
+
+    // From inside src/, with a path relative to there.
+    const done = await confirmDescriptions(['app.py#App.run'], { cwd: path.join(dir, 'src') });
+    assert.deepEqual(done.map((d) => d.symbol), ['App.run']);
+    assert.deepEqual((await describeStatus([], { cwd: dir })).map((s) => s.symbol), ['App', 'old']);
+
+    await assert.rejects(confirmDescriptions(['src/app.py#helper'], { cwd: dir }), /no entry for helper/);
+    await assert.rejects(confirmDescriptions(['src/app.py#old'], { cwd: dir }), /remove its entry/);
+    await assert.rejects(confirmDescriptions(['src/none.py#x'], { cwd: dir }), /no descriptions yet/);
+
+    // A whole file: every entry whose code is still there.
+    lines.length = 0;
+    assert.equal(await runMapCommand(['confirm', 'src/app.py'], { cwd: dir, out, err: out }), 0);
+    assert.deepEqual(lines, ['Confirmed src/app.py#App', 'Confirmed src/app.py#App.run']);
+    assert.deepEqual((await describeStatus(['src'], { cwd: dir })).map((s) => s.status), ['gone']);
+    assert.equal(await runMapCommand(['confirm'], { cwd: dir, out, err: out }), 2);
+    assert.equal(await runMapCommand(['nonsense'], { cwd: dir, out, err: out }), 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('jobs get the Code Space instructions only in projects with a .branch-space folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-prompt-'));
+  try {
+    assert.deepEqual(codeSpacePrompt(dir), []);
+    fs.mkdirSync(path.join(dir, '.branch-space'));
+    const text = codeSpacePrompt(dir).join('\n');
+    assert.match(text, /\.branch-space\/system\.yaml/);
+    assert.match(text, /branch-space map confirm/);
+    assert.match(text, /Never write signatures/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

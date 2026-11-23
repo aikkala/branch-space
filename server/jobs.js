@@ -1,13 +1,17 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
+import { codeSpacePrompt, commandFolder, stampFingerprints } from './codespace.js';
 import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
+// The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
+const BIN_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'branch-space.js');
 
 export const SKIP_MARK = 'SKIPPED:';
 
@@ -74,6 +78,8 @@ function systemPrompt(job) {
     lines.push(...SKIP_RULES);
   }
   lines.push(...copiesPrompt(job.deps));
+  // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
+  lines.push(...codeSpacePrompt(job.worktree));
   if (job.kind === 'task') lines.push(...QUESTION_RULES);
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
@@ -395,7 +401,7 @@ export class Jobs extends EventEmitter {
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: copiesEnv(job.deps) });
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job) });
     const log = fs.createWriteStream(job.log, { flags: 'a' });
 
     let stderr = '';
@@ -426,6 +432,17 @@ export class Jobs extends EventEmitter {
         this.save();
       });
     });
+  }
+
+  /** Extra environment for Claude's process: the other projects' copies, and the `branch-space` command on PATH. */
+  jobEnv(job) {
+    const env = copiesEnv(job.deps);
+    try {
+      env.PATH = [commandFolder(this.dataDir, BIN_SCRIPT), process.env.PATH].filter(Boolean).join(path.delimiter);
+    } catch {
+      /* without it, Claude can still edit the descriptions; fingerprints are stamped after the job anyway */
+    }
+    return env;
   }
 
   onEvent(job, line) {
@@ -470,6 +487,13 @@ export class Jobs extends EventEmitter {
         cwd: job.worktree,
         allowFail: true,
       });
+    }
+    // Code Space: fresh fingerprints on the descriptions Claude wrote or changed, as a small follow-up commit.
+    // Only after work was committed: a job that changed nothing (skipped, or stopped at once) gets no commit either.
+    const { stdout: workHead } = await git(['rev-parse', 'HEAD'], { cwd: job.worktree, allowFail: true });
+    if (unresolved.length === 0 && workHead.trim() && workHead.trim() !== (job.startSha ?? job.baseSha)) {
+      const stamped = await stampFingerprints({ cwd: job.worktree, from: job.startSha ?? job.baseSha }).catch(() => null);
+      if (stamped?.committed) job.stampedFingerprints = stamped.stamped;
     }
     await this.repo.run(['worktree', 'remove', '--force', job.worktree], { allowFail: true });
     // The other projects' copies: save what Claude left there too, and note where their branches are now.

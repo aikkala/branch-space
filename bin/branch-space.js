@@ -30,6 +30,8 @@ Usage:
   branch-space                  Start, and choose a project in the browser
   branch-space <folder>         Open the git project in <folder> (branch-space . for the folder you are in)
   branch-space <git-url>        Open a project by its remote address (Branch Space keeps its own copy)
+  branch-space map …            Keep the Code Space descriptions in .branch-space/ in step with the code
+                                (branch-space map help for more)
 
 Several projects can be open at once, each in its own browser tab. If Branch Space is already running, the project
 is opened there, next to the others.
@@ -45,6 +47,11 @@ Options:
 
 // ---- arguments --------------------------------------------------------------------------------------------------
 const argv = process.argv.slice(2);
+// `branch-space map …`: keep the Code Space descriptions in step with the code (run by Claude during a task).
+if (argv[0] === 'map') {
+  const { runMapCommand } = await import('../server/codespace.js');
+  process.exit(await runMapCommand(argv.slice(1)));
+}
 let project = null;
 let preferredPort = Number(process.env.PORT || 3001);
 let openBrowser = process.env.BRANCH_SPACE_NO_OPEN !== '1';

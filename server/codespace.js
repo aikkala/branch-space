@@ -1,0 +1,876 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import YAML from 'yaml';
+import { git } from './git.js';
+import { findDefinitions, importsInLine, resolveImport, languageOf, fileRole } from './codemap.js';
+
+/**
+ * Code Space's semantic model (see docs/code-space.md): the classes and functions of a whole commit, read straight
+ * from the code with codemap.js, merged with the short descriptions Claude keeps in the project's `.branch-space/`
+ * folder, and whether each description still matches the code (its fingerprint).
+ *
+ * Also: stamping fingerprints after a Claude job, `branch-space map confirm`, and the part of a job's system prompt
+ * that tells Claude about the folder.
+ */
+
+export const FOLDER = '.branch-space';
+export const CODE_DIR = `${FOLDER}/code`;
+export const SYSTEM_FILE = `${FOLDER}/system.yaml`;
+export const README_FILE = `${FOLDER}/README.md`;
+export const STAMP_MESSAGE = 'Update Code Space fingerprints';
+
+export const README_TEXT = `# Code Space descriptions
+
+This folder is kept by Branch Space. \`system.yaml\` says what the project is for and which parts it has;
+\`code/<path>.yaml\` holds short descriptions of what the classes and functions in \`<path>\` are for. Only purpose is
+written down here: names, signatures and imports are read from the code itself. Each description carries a
+fingerprint of the code it describes, so Branch Space can tell when the code has changed since it was written.
+Fingerprints are written by Branch Space (or \`branch-space map confirm\`), never by hand.
+`;
+
+const MAX_FILE_BYTES = 400_000; // bigger files are listed but not read
+export const MAX_TREE_FILES = 6000; // code files read in detail per commit
+export const MAX_SYMBOL_NODES = 5000; // classes and functions sent at once (see buildModel)
+const MAX_DOC_CHARS = 600;
+const TEXT_FIELDS = ['description', 'responsibilities', 'notes'];
+
+// ---- paths ------------------------------------------------------------------------------------------------
+
+/** Where the descriptions of source file `file` live: `.branch-space/code/<file>.yaml`. */
+export const descriptionPath = (file) => `${CODE_DIR}/${file}.yaml`;
+
+/** The source file a descriptions file is about, or null when it isn't one. */
+export function sourcePathOf(descPath) {
+  const prefix = `${CODE_DIR}/`;
+  if (!descPath.startsWith(prefix) || !descPath.endsWith('.yaml')) return null;
+  return descPath.slice(prefix.length, -'.yaml'.length) || null;
+}
+
+// ---- fingerprints -----------------------------------------------------------------------------------------
+
+/** A short hash of some code, with all whitespace collapsed (so re-indenting doesn't count as a change). */
+export function fingerprint(code) {
+  const norm = String(code).replace(/\s+/g, ' ').trim();
+  return createHash('sha1').update(norm).digest('hex').slice(0, 8);
+}
+
+/**
+ * The code a symbol's fingerprint is taken of: its definition line and body. For a class, the bodies of its
+ * methods are left out (only their first lines are kept), so changing inside a method makes the method's
+ * description out of date, not the whole class's; adding, removing or renaming a method does change the class.
+ */
+export function symbolCode(lines, def, defs) {
+  const children = def.kind === 'class' ? defs.filter((d) => d.parent === def.qualified && d.line > def.line && d.line <= def.end) : [];
+  const out = [];
+  for (let n = def.line; n <= def.end; n++) {
+    const inChild = children.find((c) => n > c.line && n <= c.end);
+    if (!inChild) out.push(lines[n - 1] ?? '');
+  }
+  return out.join('\n');
+}
+
+// ---- docstrings and leading comments ----------------------------------------------------------------------
+
+const tidyDoc = (parts) => {
+  const kept = [];
+  for (const p of parts) {
+    if (/^\s*@\w/.test(p)) break; // @param, @returns…: the signature says that
+    kept.push(p.trim());
+  }
+  const text = kept.join(' ').replace(/\s+/g, ' ').trim();
+  if (!/[A-Za-z0-9]/.test(text)) return null;
+  if (/^-{2,}.*-{2,}$/.test(text)) return null; // a section divider, "---- reading a diff ----"
+  if (/^(eslint|@ts-|prettier-ignore|istanbul|noqa|type:|pylint|TODO\b|FIXME\b)/i.test(text)) return null;
+  return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS - 1)}…` : text;
+};
+
+/** A Python string literal starting at line index `i` ('"""…"""', "'…'"), or null. */
+function pyString(lines, i) {
+  const first = lines[i] ?? '';
+  const m = /^\s*[rRuUbBfF]{0,2}("""|'''|"|')/.exec(first);
+  if (!m) return null;
+  const q = m[1];
+  const start = first.indexOf(q) + q.length;
+  const rest = first.slice(start);
+  const close = rest.indexOf(q);
+  if (close >= 0) return tidyDoc([rest.slice(0, close)]);
+  if (q.length === 1) return null;
+  const parts = [rest];
+  for (let j = i + 1; j < lines.length && j < i + 200; j++) {
+    const k = lines[j].indexOf(q);
+    if (k >= 0) {
+      parts.push(lines[j].slice(0, k));
+      return tidyDoc(parts.join('\n').split(/\n\s*\n/)[0].split('\n'));
+    }
+    parts.push(lines[j]);
+  }
+  return null;
+}
+
+/** The comment just above line index `i` (skipping decorators), cleaned up, or null. */
+function commentAbove(lines, i, lang) {
+  let j = i - 1;
+  while (j >= 0 && /^\s*@/.test(lines[j])) j--;
+  if (j < 0) return null;
+  if (/\*\/\s*$/.test(lines[j])) {
+    let k = j;
+    while (k >= 0 && !lines[k].includes('/*')) k--;
+    if (k < 0) return null;
+    const parts = lines.slice(k, j + 1).map((l) => l.replace(/^\s*\/\*+!?/, '').replace(/\*+\/\s*$/, '').replace(/^\s*\*+ ?/, ''));
+    return tidyDoc(parts);
+  }
+  const prefix = lang === 'py' || lang === 'rb' ? /^\s*#+ ?/ : /^\s*\/\/[/!]* ?/;
+  const parts = [];
+  while (j >= 0 && prefix.test(lines[j])) {
+    if (lang === 'py' && /^\s*#!/.test(lines[j])) break;
+    parts.unshift(lines[j].replace(prefix, ''));
+    j--;
+  }
+  return parts.length ? tidyDoc(parts) : null;
+}
+
+/** The docstring of a Python definition starting at line index `i` (its body's first statement), or null. */
+function pyDocstring(lines, i) {
+  let j = i;
+  // The signature may go over several lines; the body starts after the line ending in ':'.
+  while (j < lines.length && j < i + 30 && !/:\s*(#.*)?$/.test(lines[j])) j++;
+  j++;
+  while (j < lines.length && !lines[j].trim()) j++;
+  return pyString(lines, j);
+}
+
+/** What the top of a file says about it: a Python module docstring, or a comment block before the code. */
+function fileDocstring(lines, lang) {
+  let i = 0;
+  while (i < lines.length && (!lines[i].trim() || /^#!/.test(lines[i]) || (lang === 'py' && /^\s*#/.test(lines[i])))) i++;
+  if (lang === 'py') return pyString(lines, i);
+  // A block comment at the very top, followed by a blank line (so it isn't the first definition's comment).
+  const first = lines[i] ?? '';
+  const isComment = lang === 'rb' ? /^\s*#/ : /^\s*(\/\*|\/\/)/;
+  if (!isComment.test(first)) return null;
+  let j = i;
+  if (/^\s*\/\*/.test(first)) {
+    while (j < lines.length && !lines[j].includes('*/')) j++;
+  } else {
+    while (j + 1 < lines.length && isComment.test(lines[j + 1])) j++;
+  }
+  if ((lines[j + 1] ?? '').trim()) return null;
+  return commentAbove(lines, j + 1, lang);
+}
+
+// ---- extracting one file ----------------------------------------------------------------------------------
+
+/**
+ * Everything Code Space reads from one file's text: { symbols: [{ name, qualified, kind, parent, line, end,
+ * fingerprint, docstring }], imports: [raw specifiers], docstring }. Symbols whose qualified name appears twice
+ * (overloads, getter and setter) keep only the first.
+ */
+export function extractFile(text, lang) {
+  const src = String(text ?? '');
+  const lines = src.split('\n');
+  const defs = findDefinitions(src, lang);
+  const seen = new Set();
+  const symbols = [];
+  for (const d of defs) {
+    if (seen.has(d.qualified)) continue;
+    seen.add(d.qualified);
+    const idx = d.line - 1;
+    const docstring = (lang === 'py' ? pyDocstring(lines, idx) : null) ?? commentAbove(lines, idx, lang);
+    symbols.push({
+      name: d.name,
+      qualified: d.qualified,
+      kind: d.kind,
+      parent: d.parent,
+      line: d.line,
+      end: d.end,
+      fingerprint: fingerprint(symbolCode(lines, d, defs)),
+      docstring,
+    });
+  }
+  const imports = [];
+  for (const line of lines) for (const spec of importsInLine(line, lang)) if (!imports.includes(spec)) imports.push(spec);
+  return { symbols, imports, docstring: fileDocstring(lines, lang) };
+}
+
+// ---- the descriptions files -------------------------------------------------------------------------------
+
+const asText = (v) => (v == null ? null : typeof v === 'string' ? v.trim() || null : String(v));
+const asList = (v) => (Array.isArray(v) ? v.map(asText).filter(Boolean) : asText(v) ? [asText(v)] : null);
+
+/**
+ * One `code/<path>.yaml`: { description, symbols: { [qualified]: { description, responsibilities, notes,
+ * fingerprint } }, error }. A file that isn't valid YAML gives `error` (and nothing else), never throws.
+ */
+export function parseDescriptions(text) {
+  let data;
+  try {
+    data = YAML.parse(String(text ?? '')) ?? {};
+  } catch (err) {
+    return { description: null, symbols: {}, error: `Not valid YAML: ${err.message.split('\n')[0]}` };
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) return { description: null, symbols: {}, error: 'Expected a description and a list of symbols' };
+  const symbols = {};
+  for (const [name, entry] of Object.entries(data.symbols ?? {})) {
+    const e = entry && typeof entry === 'object' ? entry : { description: entry };
+    symbols[name] = {
+      description: asText(e.description),
+      responsibilities: asList(e.responsibilities),
+      notes: asText(e.notes),
+      fingerprint: asText(e.fingerprint),
+    };
+  }
+  return { description: asText(data.description), symbols, error: null };
+}
+
+/** `system.yaml`: { summary, subsystems: [{ id, name, description, files }], workflows: [...], error }. */
+export function parseSystem(text) {
+  let data;
+  try {
+    data = YAML.parse(String(text ?? '')) ?? {};
+  } catch (err) {
+    return { summary: null, subsystems: [], workflows: [], error: `Not valid YAML: ${err.message.split('\n')[0]}` };
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) data = {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const subsystems = list(data.subsystems)
+    .filter((s) => s && typeof s === 'object')
+    .map((s, i) => ({
+      id: asText(s.id) ?? `subsystem-${i + 1}`,
+      name: asText(s.name) ?? asText(s.id) ?? `Part ${i + 1}`,
+      description: asText(s.description),
+      files: asList(s.files) ?? [],
+    }));
+  const workflows = list(data.workflows)
+    .filter((w) => w && typeof w === 'object')
+    .map((w, i) => ({
+      id: asText(w.id) ?? `workflow-${i + 1}`,
+      name: asText(w.name) ?? asText(w.id) ?? `Workflow ${i + 1}`,
+      description: asText(w.description),
+      steps: asList(w.steps) ?? [],
+    }));
+  return { summary: asText(data.summary), subsystems, workflows, error: null };
+}
+
+/**
+ * Whether a description still matches the code: 'fresh' (its fingerprint matches), 'stale' (the code changed
+ * since, or it was never stamped), or 'gone' (the code has no such symbol any more). `symbol` from extractFile().
+ */
+export function entryStatus(entry, symbol) {
+  if (!symbol) return 'gone';
+  return entry?.fingerprint && entry.fingerprint === symbol.fingerprint ? 'fresh' : 'stale';
+}
+
+/**
+ * How the descriptions of one file compare with its code: { entries: [{ symbol, status, description }],
+ * undescribed: [qualified names with no entry] }. `extraction` from extractFile(), `described` from
+ * parseDescriptions().
+ */
+export function fileStatus(extraction, described) {
+  const byName = new Map((extraction?.symbols ?? []).map((s) => [s.qualified, s]));
+  const entries = Object.entries(described?.symbols ?? {}).map(([name, e]) => ({
+    symbol: name,
+    status: entryStatus(e, byName.get(name)),
+    description: e.description,
+  }));
+  const undescribed = [...byName.keys()].filter((n) => !described?.symbols?.[n]);
+  return { entries, undescribed };
+}
+
+/** The descriptions' own text of an entry (what Claude writes), to tell whether a job changed it. */
+const entryText = (e) => JSON.stringify(TEXT_FIELDS.map((k) => e?.[k] ?? null));
+
+/**
+ * Write fingerprints into a descriptions file's text, keeping its layout and comments. `stamps`: { [qualified]:
+ * fingerprint }. Returns the new text (the same text when nothing changed).
+ */
+export function stampText(text, stamps) {
+  const doc = YAML.parseDocument(String(text ?? ''));
+  if (doc.errors.length) return text;
+  let changed = false;
+  for (const [name, fp] of Object.entries(stamps)) {
+    const node = doc.getIn(['symbols', name], true);
+    if (!node) continue;
+    if (YAML.isScalar(node)) {
+      // `name: some description` (a bare string): turn it into a map with the description in it.
+      doc.setIn(['symbols', name], doc.createNode({ description: node.value, fingerprint: fp }));
+      changed = true;
+    } else if (YAML.isMap(node) && node.get('fingerprint') !== fp) {
+      node.set('fingerprint', fp);
+      changed = true;
+    }
+  }
+  return changed ? doc.toString({ lineWidth: 0 }) : text;
+}
+
+// ---- reading many files from git at once ------------------------------------------------------------------
+
+/** The texts of git objects `ids` (Map id -> string), read in one `git cat-file --batch`. */
+export function readBlobs(cwd, ids) {
+  if (!ids.length) return Promise.resolve(new Map());
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', ['cat-file', '--batch'], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const chunks = [];
+    let stderr = '';
+    child.stdout.on('data', (c) => chunks.push(c));
+    child.stderr.on('data', (c) => (stderr += c));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code !== 0) return reject(new Error(`git cat-file failed: ${stderr.trim()}`));
+      const buf = Buffer.concat(chunks);
+      const out = new Map();
+      let pos = 0;
+      while (pos < buf.length) {
+        const nl = buf.indexOf(10, pos);
+        if (nl < 0) break;
+        const header = buf.toString('utf8', pos, nl).split(' ');
+        pos = nl + 1;
+        if (header[1] === 'missing') continue;
+        const size = Number(header[2]);
+        out.set(header[0], buf.toString('utf8', pos, pos + size));
+        pos += size + 1;
+      }
+      resolve(out);
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(ids.join('\n') + '\n');
+  });
+}
+
+/** Every file at commit `sha`: [{ path, blob, size, type }]. */
+export async function listTree(repo, sha) {
+  const { stdout } = await repo.run(['ls-tree', '-r', '-l', '-z', sha]);
+  const out = [];
+  for (const row of stdout.split('\0')) {
+    const tab = row.indexOf('\t');
+    if (tab < 0) continue;
+    const [, type, blob, size] = row.slice(0, tab).trim().split(/\s+/);
+    out.push({ path: row.slice(tab + 1), blob, size: Number(size) || 0, type });
+  }
+  return out;
+}
+
+// ---- globs ------------------------------------------------------------------------------------------------
+
+/** A file glob from system.yaml ('src/sim/**', '*.py', 'server/') as a RegExp over project paths. */
+export function globToRegExp(glob) {
+  let g = String(glob).trim().replace(/^\.\//, '').replace(/^\//, '');
+  if (g.endsWith('/')) g += '**';
+  if (!/[*?[{]/.test(g)) return new RegExp(`^${escapeRe(g)}(/.*)?$`); // a plain folder or file
+  let re = '';
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === '*' && g[i + 1] === '*') {
+      i++;
+      if (g[i + 1] === '/') {
+        i++;
+        re += '(?:.*/)?';
+      } else re += '.*';
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else if (c === '{') {
+      const close = g.indexOf('}', i);
+      if (close < 0) re += '\\{';
+      else {
+        re += `(?:${g.slice(i + 1, close).split(',').map(escapeRe).join('|')})`;
+        i = close;
+      }
+    } else re += escapeRe(c);
+  }
+  return new RegExp(`^${re}$`);
+}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ---- the model --------------------------------------------------------------------------------------------
+
+const topFolder = (p) => (p.includes('/') ? p.slice(0, p.indexOf('/')) : '');
+
+/**
+ * Merge what was read from the code with the descriptions into Code Space's model (see docs/code-space.md).
+ *
+ * `files`: [{ path, language, extraction (from extractFile, or null when it wasn't read) }]; `descriptions`: Map
+ * source path -> parseDescriptions(); `system`: parseSystem() or null; `allPaths`: every path in the commit (for
+ * resolving imports). Options: `only` (paths or folders whose classes and functions to include; default all, up to
+ * `maxSymbols`).
+ *
+ * Returns { system, nodes, leftovers, counts, omitted }. Nodes: { id, kind: subsystem|file|class|function|method,
+ * name, path, line, end, parent, description, descriptionSource: code|docstring|claude|null, docstring,
+ * responsibilities, notes, status: fresh|stale|undescribed|null, uses, usedBy }.
+ */
+export function buildModel({ files, descriptions = new Map(), system = null, allPaths = null, only = null, maxSymbols = MAX_SYMBOL_NODES }) {
+  const nodes = [];
+  const byId = new Map();
+  const add = (n) => {
+    nodes.push(n);
+    byId.set(n.id, n);
+    return n;
+  };
+  const counts = { files: files.length, symbols: 0, described: 0, fresh: 0, stale: 0, gone: 0 };
+  const omitted = { files: 0, symbols: 0 };
+
+  // Subsystems: from system.yaml, then a group per top-level folder for the files that match none.
+  const rules = (system?.subsystems ?? []).map((s) => ({ s, res: s.files.map(globToRegExp) }));
+  const subsystemOf = (p) => rules.find((r) => r.res.some((re) => re.test(p)))?.s ?? null;
+  for (const s of system?.subsystems ?? []) {
+    add({ id: `subsystem:${s.id}`, kind: 'subsystem', name: s.name, path: null, line: null, end: null, parent: null, description: s.description, descriptionSource: s.description ? 'claude' : null, docstring: null, responsibilities: null, notes: null, status: null, uses: [], usedBy: [] });
+  }
+  const parentOf = new Map();
+  for (const f of files) {
+    const s = subsystemOf(f.path);
+    if (s) {
+      parentOf.set(f.path, `subsystem:${s.id}`);
+      continue;
+    }
+    const top = topFolder(f.path);
+    const id = `folder:${top}`;
+    if (!byId.has(id)) {
+      add({
+        id, kind: 'subsystem', name: top ? `${top}/` : 'Top-level files', path: top || null, line: null, end: null, parent: null,
+        description: top ? `Everything in the ${top} folder.` : 'Files at the top of the project.', descriptionSource: 'code',
+        docstring: null, responsibilities: null, notes: null, status: null, uses: [], usedBy: [],
+      });
+    }
+    parentOf.set(f.path, id);
+  }
+
+  const inScope = only?.length
+    ? (p) => only.some((o) => p === o || p.startsWith(o.endsWith('/') ? o : `${o}/`))
+    : () => true;
+  let symbolBudget = maxSymbols;
+  const leftovers = [];
+
+  for (const f of files) {
+    const described = descriptions.get(f.path) ?? null;
+    const ex = f.extraction;
+    const fileNode = add({
+      id: f.path,
+      kind: 'file',
+      name: path.posix.basename(f.path),
+      path: f.path,
+      line: null,
+      end: null,
+      parent: parentOf.get(f.path),
+      language: f.language,
+      role: fileRole(f.path),
+      read: !!ex,
+      description: described?.description ?? ex?.docstring ?? null,
+      descriptionSource: described?.description ? 'claude' : ex?.docstring ? 'docstring' : null,
+      docstring: ex?.docstring ?? null,
+      responsibilities: null,
+      notes: null,
+      // A file's own description has no fingerprint: it counts as up to date while the file is there.
+      status: described?.description ? 'fresh' : 'undescribed',
+      descriptionError: described?.error ?? null,
+      uses: [],
+      usedBy: [],
+    });
+    if (!ex) {
+      omitted.files++;
+      continue;
+    }
+    const symByName = new Map(ex.symbols.map((s) => [s.qualified, s]));
+    for (const [name, e] of Object.entries(described?.symbols ?? {})) {
+      counts.described++;
+      const st = entryStatus(e, symByName.get(name));
+      counts[st]++;
+      if (st === 'gone') leftovers.push({ path: f.path, symbol: name, description: e.description });
+    }
+    counts.symbols += ex.symbols.length;
+    if (!inScope(f.path)) {
+      omitted.symbols += ex.symbols.length;
+      continue;
+    }
+    for (const s of ex.symbols) {
+      if (symbolBudget <= 0) {
+        omitted.symbols++;
+        continue;
+      }
+      symbolBudget--;
+      const e = described?.symbols?.[s.qualified] ?? null;
+      const text = e?.description ?? null;
+      add({
+        id: `${f.path}#${s.qualified}`,
+        kind: s.kind,
+        name: s.name,
+        qualified: s.qualified,
+        path: f.path,
+        line: s.line,
+        end: s.end,
+        parent: s.parent && symByName.has(s.parent) ? `${f.path}#${s.parent}` : fileNode.id,
+        description: text ?? s.docstring,
+        descriptionSource: text ? 'claude' : s.docstring ? 'docstring' : null,
+        docstring: s.docstring,
+        responsibilities: e?.responsibilities ?? null,
+        notes: e?.notes ?? null,
+        status: e ? entryStatus(e, s) : 'undescribed',
+        fingerprint: s.fingerprint,
+        uses: [],
+        usedBy: [],
+      });
+    }
+  }
+
+  // Descriptions of files that aren't in the code any more.
+  const present = new Set(files.map((f) => f.path));
+  for (const [p, d] of descriptions) {
+    if (present.has(p)) continue;
+    if (d.description) leftovers.push({ path: p, symbol: null, description: d.description });
+    for (const [name, e] of Object.entries(d.symbols)) {
+      counts.described++;
+      counts.gone++;
+      leftovers.push({ path: p, symbol: name, description: e.description });
+    }
+  }
+
+  // Which files use which (imports), and between subsystems.
+  const pathSet = allPaths instanceof Set ? allPaths : new Set(allPaths ?? files.map((f) => f.path));
+  const link = (a, b) => {
+    if (!a || !b || a === b) return;
+    if (!a.uses.includes(b.id)) a.uses.push(b.id);
+    if (!b.usedBy.includes(a.id)) b.usedBy.push(a.id);
+  };
+  for (const f of files) {
+    for (const spec of f.extraction?.imports ?? []) {
+      const target = resolveImport(spec, f.path, pathSet, f.language);
+      if (!target || target === f.path || !byId.has(target)) continue;
+      link(byId.get(f.path), byId.get(target));
+      link(byId.get(parentOf.get(f.path)), byId.get(parentOf.get(target)));
+    }
+  }
+
+  return {
+    system: system ? { summary: system.summary, subsystems: system.subsystems, workflows: system.workflows, error: system.error } : null,
+    nodes,
+    leftovers,
+    counts,
+    omitted,
+  };
+}
+
+/**
+ * Code Space's model for the commits of one project. What was read from each file is kept by its git blob id, so
+ * looking at another commit only reads the files that differ.
+ */
+export class CodeSpace {
+  constructor(repo, { maxCached = 20000 } = {}) {
+    this.repo = repo;
+    this.extractions = new Map(); // blob id -> extractFile() result
+    this.parsed = new Map(); // blob id -> parsed descriptions
+    this.models = new Map(); // `${sha}|${only}` -> model
+    this.maxCached = maxCached;
+  }
+
+  async resolve(ref) {
+    if (!ref || String(ref).startsWith('-')) throw new Error('Which branch or commit?');
+    const { code, stdout } = await this.repo.run(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], { allowFail: true });
+    if (code !== 0) throw new Error(`There is no branch or commit called '${ref}'`);
+    return stdout.trim();
+  }
+
+  /** extractFile() for many blobs, reading only the ones not seen before. */
+  async extract(entries) {
+    const missing = entries.filter((e) => !this.extractions.has(e.blob));
+    const texts = await readBlobs(this.repo.path, [...new Set(missing.map((e) => e.blob))]);
+    for (const e of missing) this.extractions.set(e.blob, extractFile(texts.get(e.blob) ?? '', e.language));
+    trim(this.extractions, this.maxCached);
+    return entries.map((e) => this.extractions.get(e.blob));
+  }
+
+  async parse(entries, parser) {
+    const missing = entries.filter((e) => !this.parsed.has(e.blob));
+    const texts = await readBlobs(this.repo.path, [...new Set(missing.map((e) => e.blob))]);
+    for (const e of missing) this.parsed.set(e.blob, parser(texts.get(e.blob) ?? ''));
+    trim(this.parsed, this.maxCached);
+    return entries.map((e) => this.parsed.get(e.blob));
+  }
+
+  /**
+   * The model at `ref` (a branch or commit): { ref, sha, hasFolder, system, nodes, leftovers, counts, omitted,
+   * errors: [{ path, error }] }. `only`: paths/folders whose classes and functions to include (see buildModel).
+   */
+  async model(ref, { only = null, maxSymbols = MAX_SYMBOL_NODES } = {}) {
+    const sha = await this.resolve(ref);
+    const key = `${sha}|${only?.join(',') ?? ''}|${maxSymbols}`;
+    if (this.models.has(key)) return { ref, ...this.models.get(key) };
+    const tree = await listTree(this.repo, sha);
+    const allPaths = new Set(tree.map((t) => t.path));
+    const code = tree.filter((t) => t.type === 'blob' && !t.path.startsWith(`${FOLDER}/`) && languageOf(t.path));
+    const readable = code.filter((t) => t.size <= MAX_FILE_BYTES).slice(0, MAX_TREE_FILES);
+    const readSet = new Set(readable);
+    const extractions = await this.extract(readable.map((t) => ({ blob: t.blob, language: languageOf(t.path) })));
+    const exOf = new Map(readable.map((t, i) => [t, extractions[i]]));
+    const files = code.map((t) => ({ path: t.path, language: languageOf(t.path), extraction: readSet.has(t) ? exOf.get(t) : null }));
+
+    const descFiles = tree.filter((t) => t.type === 'blob' && sourcePathOf(t.path));
+    const parsedDescs = await this.parse(descFiles, parseDescriptions);
+    const descriptions = new Map(descFiles.map((t, i) => [sourcePathOf(t.path), parsedDescs[i]]));
+    const errors = descFiles.map((t, i) => (parsedDescs[i].error ? { path: t.path, error: parsedDescs[i].error } : null)).filter(Boolean);
+
+    const sysEntry = tree.find((t) => t.path === SYSTEM_FILE && t.type === 'blob');
+    const system = sysEntry ? (await this.parse([sysEntry], parseSystem))[0] : null;
+    if (system?.error) errors.push({ path: SYSTEM_FILE, error: system.error });
+
+    const model = {
+      sha,
+      hasFolder: tree.some((t) => t.path.startsWith(`${FOLDER}/`)),
+      ...buildModel({ files, descriptions, system, allPaths, only, maxSymbols }),
+      errors,
+    };
+    this.models.set(key, model);
+    trim(this.models, 8);
+    return { ref, ...model };
+  }
+
+  /**
+   * One symbol's source at `ref` (or the whole file without `symbol`): { path, symbol, kind, line, end, language,
+   * text, truncated }.
+   */
+  async source(ref, file, symbol = null) {
+    if (!file) throw new Error('Which file?');
+    const sha = await this.resolve(ref);
+    const r = await this.repo.run(['cat-file', '-s', `${sha}:${file}`], { allowFail: true });
+    if (r.code !== 0) throw new Error(`There is no file called ${file} there`);
+    if (Number(r.stdout) > MAX_FILE_BYTES) throw new Error(`${file} is too big to show`);
+    const { stdout: text } = await this.repo.run(['show', `${sha}:${file}`]);
+    const language = languageOf(file);
+    const lines = text.split('\n');
+    if (!symbol) {
+      const truncated = lines.length > 4000;
+      return { path: file, symbol: null, kind: 'file', line: 1, end: Math.min(lines.length, 4000), language, text: lines.slice(0, 4000).join('\n'), truncated };
+    }
+    const def = findDefinitions(text, language).find((d) => d.qualified === symbol);
+    if (!def) throw new Error(`There is no ${symbol} in ${file} there`);
+    return { path: file, symbol, kind: def.kind, line: def.line, end: def.end, language, text: lines.slice(def.line - 1, def.end).join('\n'), truncated: false };
+  }
+}
+
+function trim(map, max) {
+  while (map.size > max) map.delete(map.keys().next().value);
+}
+
+// ---- stamping after a job, and `branch-space map confirm` -------------------------------------------------
+
+/** Read a file in a working folder, or null when it isn't there. */
+const readIn = (cwd, file) => {
+  try {
+    return fs.readFileSync(path.join(cwd, file), 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * After a Claude job in the working folder `cwd`: put a fresh fingerprint on every description whose text changed
+ * since commit `from` (new entries too), and commit that as a small follow-up commit. Also adds the folder's
+ * README.md if it is missing. Descriptions whose code is gone are left alone (they show as leftovers).
+ * Resolves with { stamped: n, files: [descriptions files changed], committed }.
+ */
+export async function stampFingerprints({ cwd, from }) {
+  if (!fs.existsSync(path.join(cwd, FOLDER))) return { stamped: 0, files: [], committed: false };
+  const { stdout } = await git(['diff', '--name-only', '--no-renames', '-z', from, 'HEAD', '--', CODE_DIR], { cwd, allowFail: true });
+  const changedFiles = stdout.split('\0').filter((p) => sourcePathOf(p));
+  let stamped = 0;
+  const written = [];
+  for (const descPath of changedFiles) {
+    const now = readIn(cwd, descPath);
+    if (now == null) continue; // removed
+    const before = (await git(['show', `${from}:${descPath}`], { cwd, allowFail: true }));
+    const oldParsed = before.code === 0 ? parseDescriptions(before.stdout) : { symbols: {} };
+    const newParsed = parseDescriptions(now);
+    if (newParsed.error) continue;
+    const src = sourcePathOf(descPath);
+    const lang = languageOf(src);
+    const text = readIn(cwd, src);
+    if (text == null || !lang) continue;
+    const symbols = new Map(extractFile(text, lang).symbols.map((s) => [s.qualified, s]));
+    const stamps = {};
+    for (const [name, e] of Object.entries(newParsed.symbols)) {
+      const sym = symbols.get(name);
+      if (!sym) continue;
+      if (entryText(e) === entryText(oldParsed.symbols?.[name]) && oldParsed.symbols?.[name]) continue;
+      if (e.fingerprint !== sym.fingerprint) stamps[name] = sym.fingerprint;
+    }
+    if (!Object.keys(stamps).length) continue;
+    const out = stampText(now, stamps);
+    if (out === now) continue;
+    fs.writeFileSync(path.join(cwd, descPath), out);
+    stamped += Object.keys(stamps).length;
+    written.push(descPath);
+  }
+  if (readIn(cwd, README_FILE) == null) {
+    fs.writeFileSync(path.join(cwd, README_FILE), README_TEXT);
+    written.push(README_FILE);
+  }
+  if (!written.length) return { stamped, files: [], committed: false };
+  await git(['add', '--', ...written], { cwd });
+  const r = await git(['commit', '--no-verify', '-q', '-m', STAMP_MESSAGE, '--', ...written], { cwd, allowFail: true });
+  return { stamped, files: written, committed: r.code === 0 };
+}
+
+/** The top of the git project that `cwd` is in. */
+async function projectRoot(cwd) {
+  const { code, stdout } = await git(['rev-parse', '--show-toplevel'], { cwd, allowFail: true });
+  if (code !== 0) throw new Error('This is not inside a git project');
+  return stdout.trim();
+}
+
+/** `some/file.py#Class.method` (relative to `cwd`) -> { file (from the project's top), symbol }. */
+function parseTarget(target, cwd, root) {
+  const hash = target.indexOf('#');
+  const fileArg = hash >= 0 ? target.slice(0, hash) : target;
+  const symbol = hash >= 0 ? target.slice(hash + 1) || null : null;
+  const abs = path.resolve(cwd, fileArg);
+  const file = path.relative(root, abs).split(path.sep).join('/');
+  if (!fileArg || file.startsWith('..')) throw new Error(`${target}: name a file in this project, like src/app.py#App.run`);
+  return { file, symbol };
+}
+
+/**
+ * `branch-space map confirm <path>#<symbol>…`: say that descriptions are still right for the code as it is now
+ * (in the working folder), by giving them a fresh fingerprint. A path without `#symbol` confirms every
+ * description of that file whose code is still there. Resolves with [{ file, symbol, fingerprint }].
+ */
+export async function confirmDescriptions(targets, { cwd = process.cwd() } = {}) {
+  const root = await projectRoot(cwd);
+  const byFile = new Map();
+  for (const t of targets) {
+    const { file, symbol } = parseTarget(t, cwd, root);
+    if (!byFile.has(file)) byFile.set(file, []);
+    byFile.get(file).push(symbol);
+  }
+  const done = [];
+  for (const [file, wanted] of byFile) {
+    const descPath = descriptionPath(file);
+    const yamlText = readIn(root, descPath);
+    if (yamlText == null) throw new Error(`${file} has no descriptions yet (${descPath}). Write them first.`);
+    const parsed = parseDescriptions(yamlText);
+    if (parsed.error) throw new Error(`${descPath}: ${parsed.error}`);
+    const text = readIn(root, file);
+    if (text == null) throw new Error(`There is no file ${file}`);
+    const lang = languageOf(file);
+    if (!lang) throw new Error(`Branch Space can't read the classes and functions of ${file}`);
+    const symbols = new Map(extractFile(text, lang).symbols.map((s) => [s.qualified, s]));
+    const names = wanted.includes(null) ? Object.keys(parsed.symbols).filter((n) => symbols.has(n)) : wanted;
+    const stamps = {};
+    for (const name of names) {
+      if (!parsed.symbols[name]) throw new Error(`${descPath} has no entry for ${name}. Add a description first.`);
+      const sym = symbols.get(name);
+      if (!sym) throw new Error(`${file} has no ${name} any more: remove its entry instead.`);
+      stamps[name] = sym.fingerprint;
+      done.push({ file, symbol: name, fingerprint: sym.fingerprint });
+    }
+    const out = stampText(yamlText, stamps);
+    if (out !== yamlText) fs.writeFileSync(path.join(root, descPath), out);
+  }
+  return done;
+}
+
+/**
+ * `branch-space map status [path…]`: how the descriptions in the working folder compare with the code: one line
+ * per description that is out of date or whose code is gone. Resolves with [{ file, symbol, status }].
+ */
+export async function describeStatus(paths = [], { cwd = process.cwd() } = {}) {
+  const root = await projectRoot(cwd);
+  const codeDir = path.join(root, CODE_DIR);
+  const out = [];
+  const walk = (dir) => {
+    let list = [];
+    try {
+      list = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    return list.flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : d.name.endsWith('.yaml') ? [path.join(dir, d.name)] : []));
+  };
+  const wanted = paths.map((p) => parseTarget(p, cwd, root).file);
+  for (const abs of walk(codeDir)) {
+    const descPath = path.relative(root, abs).split(path.sep).join('/');
+    const file = sourcePathOf(descPath);
+    if (wanted.length && !wanted.some((w) => file === w || file.startsWith(`${w}/`))) continue;
+    const parsed = parseDescriptions(readIn(root, descPath));
+    if (parsed.error) {
+      out.push({ file, symbol: null, status: 'error', error: parsed.error });
+      continue;
+    }
+    const text = readIn(root, file);
+    const lang = languageOf(file);
+    const ex = text != null && lang ? extractFile(text, lang) : { symbols: [] };
+    if (text == null) out.push({ file, symbol: null, status: 'gone' });
+    for (const e of fileStatus(ex, parsed).entries) if (e.status !== 'fresh') out.push({ file, symbol: e.symbol, status: e.status });
+  }
+  return out;
+}
+
+// ---- Claude's part ----------------------------------------------------------------------------------------
+
+/** The lines added to a job's system prompt when its project has a `.branch-space/` folder (else []). */
+export function codeSpacePrompt(worktree) {
+  if (!worktree || !fs.existsSync(path.join(worktree, FOLDER))) return [];
+  return [
+    '',
+    `This project describes its code in the \`${FOLDER}/\` folder (Code Space):`,
+    `- Before exploring the code, read \`${SYSTEM_FILE}\` and the descriptions of the files the task is likely to touch`,
+    `  (\`${CODE_DIR}/<path>.yaml\` for the file <path>); use them to decide where to work.`,
+    '- When you add, change or remove a public or important class or function, add, update or remove its entry in',
+    `  \`${CODE_DIR}/<path>.yaml\` (keys are the names in the code; methods are \`Class.method\`). Remove entries whose code is gone.`,
+    '  If a description is still right after your change, confirm it with `branch-space map confirm <path>#<name>`.',
+    '  `branch-space map status` lists descriptions that may be out of date.',
+    `- New subsystem, or a file that belongs elsewhere? Update \`${SYSTEM_FILE}\`.`,
+    '- Keep descriptions to one to three plain sentences about purpose (optionally `responsibilities` and `notes`).',
+    '  Never write signatures, types, imports or fingerprints: Branch Space reads those from the code itself.',
+  ];
+}
+
+/**
+ * A folder with a `branch-space` command in it, for putting first on a job's PATH, so `branch-space map confirm`
+ * runs this copy of Branch Space. Returns the folder.
+ */
+export function commandFolder(dataDir, binScript) {
+  const dir = path.join(dataDir, 'bin');
+  fs.mkdirSync(dir, { recursive: true });
+  const sh = `#!/bin/sh\nexec "${process.execPath}" "${binScript}" "$@"\n`;
+  const shFile = path.join(dir, 'branch-space');
+  if (readIn(dir, 'branch-space') !== sh) fs.writeFileSync(shFile, sh, { mode: 0o755 });
+  if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'branch-space.cmd'), `@"${process.execPath}" "${binScript}" %*\r\n`);
+  return dir;
+}
+
+// ---- the `branch-space map` command -----------------------------------------------------------------------
+
+export const MAP_HELP = `branch-space map: keep the Code Space descriptions in .branch-space/ in step with the code.
+
+  branch-space map confirm <path>#<name>…   The descriptions are still right for the code as it is now:
+                                           give them a fresh fingerprint. <name> is a class or function,
+                                           methods as Class.method. A <path> alone confirms all of that file.
+  branch-space map status [<path>…]         List descriptions that may be out of date, or whose code is gone.
+`;
+
+/** Run `branch-space map …` with `args`; resolves with the exit code. */
+export async function runMapCommand(args, { cwd = process.cwd(), out = console.log, err = console.error } = {}) {
+  const [cmd, ...rest] = args;
+  try {
+    if (cmd === 'confirm') {
+      if (!rest.length) {
+        err('Which descriptions? For example: branch-space map confirm src/app.py#App.run');
+        return 2;
+      }
+      for (const d of await confirmDescriptions(rest, { cwd })) out(`Confirmed ${d.file}#${d.symbol}`);
+      return 0;
+    }
+    if (cmd === 'status') {
+      const list = await describeStatus(rest, { cwd });
+      if (!list.length) out('All descriptions match the code.');
+      for (const s of list) {
+        const what = s.symbol ? `${s.file}#${s.symbol}` : s.file;
+        out(`${what}: ${s.status === 'stale' ? 'may be out of date' : s.status === 'gone' ? 'no longer in the code' : s.error}`);
+      }
+      return 0;
+    }
+    (cmd && cmd !== 'help' && cmd !== '--help' && cmd !== '-h' ? err : out)(MAP_HELP);
+    return cmd && cmd !== 'help' && cmd !== '--help' && cmd !== '-h' ? 2 : 0;
+  } catch (e) {
+    err(`branch-space map: ${e.message}`);
+    return 1;
+  }
+}

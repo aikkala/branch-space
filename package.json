@@ -28,7 +28,8 @@
   },
   "dependencies": {
     "express": "^4.22.3",
-    "ws": "^8.23.0"
+    "ws": "^8.23.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",
