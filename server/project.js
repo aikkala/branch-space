@@ -12,6 +12,7 @@ import { canContinue } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
 import { codeMap, fileDiff } from './codemap.js';
+import { CodeSpace } from './codespace.js';
 import { Reviews, fetchPr } from './review.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
@@ -96,6 +97,8 @@ export async function openProject(repoArg, opts = {}) {
   const githubOverview = new GithubOverview(repo);
   const reviews = new Reviews(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
+  // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
+  const codeSpace = new CodeSpace(repo);
   tasks.reconcile(jobs.list());
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
@@ -311,6 +314,22 @@ export async function openProject(repoArg, opts = {}) {
       symbol: req.query.symbol ? String(req.query.symbol) : null,
       kind: req.query.kind ? String(req.query.kind) : null,
     }));
+  }));
+
+  // Code Space: the semantic model of a branch or commit (`ref`, default: the main line): its subsystems, files,
+  // classes and functions with their descriptions and whether those are up to date. `only`: comma-separated files or
+  // folders whose classes and functions to include (all, up to a limit, when not given).
+  router.get('/codespace', wrap(async (req, res) => {
+    const ref = req.query.ref ? String(req.query.ref) : await repo.defaultBranch(await repo.branches());
+    const only = req.query.only ? String(req.query.only).split(',').map((s) => s.trim()).filter(Boolean) : null;
+    res.json(await codeSpace.model(ref, { only }));
+  }));
+
+  // Code Space: one class's or function's source at `ref` (`path`, and `symbol` like Class.method; the whole file
+  // without it).
+  router.get('/codespace/source', wrap(async (req, res) => {
+    const ref = req.query.ref ? String(req.query.ref) : await repo.defaultBranch(await repo.branches());
+    res.json(await codeSpace.source(ref, String(req.query.path ?? ''), req.query.symbol ? String(req.query.symbol) : null));
   }));
 
   // One commit, to look at it (clicking a commit dot shows this; making a branch from it is a separate step).

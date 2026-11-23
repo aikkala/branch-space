@@ -9,6 +9,7 @@ import { Repo } from './repo.js';
 import { Jobs, skipReason, skippable } from './jobs.js';
 import { PICK_UP } from './continue.js';
 import { questionFrom, LET_CLAUDE_DECIDE } from './question.js';
+import { STAMP_MESSAGE } from './codespace.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -320,4 +321,51 @@ test('questionFrom reads the QUESTION line at the end of Claude\'s message', () 
   assert.equal(questionFrom('**QUESTION:** Which one?\n1. this\n2. that**'), 'Which one?\n1. this\n2. that');
   assert.equal(questionFrom('QUESTION:'), null);
   assert.equal(questionFrom('Open question: none'), null, 'an ordinary mention is not a question');
+});
+
+test('in a project with a .branch-space folder, Claude is told about it and its descriptions are stamped afterwards', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-jobs-cs-'));
+  const before = process.env.CLAUDE_BIN;
+  // Changes app.py, describes run(), and checks that `branch-space` is on its PATH.
+  const fake = path.join(dir, 'fake-claude.sh');
+  fs.writeFileSync(
+    fake,
+    `#!/bin/sh
+cat > /dev/null
+echo "args: $*" > "${dir}/args.log"
+command -v branch-space > "${dir}/which.log"
+printf 'def run():\\n    return 2\\n' > app.py
+mkdir -p .branch-space/code
+printf 'symbols:\\n  run:\\n    description: Runs the app.\\n' > .branch-space/code/app.py.yaml
+git add -A && git -c user.name=T -c user.email=t@example.com commit -q -m "Describe run"
+echo '{"type":"result","result":"All done"}'
+`,
+    { mode: 0o755 },
+  );
+  process.env.CLAUDE_BIN = fake;
+  try {
+    const repoDir = await makeRepo(dir);
+    fs.writeFileSync(path.join(repoDir, 'app.py'), 'def run():\n    return 1\n');
+    fs.mkdirSync(path.join(repoDir, '.branch-space', 'code'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, '.branch-space', 'system.yaml'), 'summary: An app.\n');
+    await git(['add', '-A'], { cwd: repoDir });
+    await commit(repoDir, 'describe');
+    const jobs = new Jobs(new Repo(repoDir), path.join(dir, 'data'));
+    const done = ended(jobs, 'feature/run');
+    await jobs.start({ branch: 'feature/run', base: 'main', prompt: 'Make run return 2' });
+    const job = await done;
+    assert.equal(job.status, 'done');
+    assert.match(fs.readFileSync(path.join(dir, 'args.log'), 'utf8'), /branch-space map confirm/);
+    assert.match(fs.readFileSync(path.join(dir, 'which.log'), 'utf8'), /data\/bin\/branch-space/);
+    const log = (await git(['log', '--format=%s', 'feature/run'], { cwd: repoDir })).stdout.split('\n');
+    assert.equal(log[0], STAMP_MESSAGE);
+    assert.equal(log[1], 'Describe run');
+    const yaml = (await git(['show', 'feature/run:.branch-space/code/app.py.yaml'], { cwd: repoDir })).stdout;
+    assert.match(yaml, /fingerprint: [0-9a-f]{8}/);
+    assert.equal(job.stampedFingerprints, 1);
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_BIN;
+    else process.env.CLAUDE_BIN = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
