@@ -1,0 +1,8 @@
+description: The start screen, shown before a project is open.
+symbols:
+  Launcher:
+    description: Lists the projects already open and recent ones, checks that the tools Branch Space needs are there, and opens a folder or a download.
+  FolderBrowser:
+    description: A simple folder picker that walks this computer's folders, for choosing a project to open.
+  CloneCard:
+    description: Downloads a project from a web address (for example GitHub) into a chosen folder, then opens it.
