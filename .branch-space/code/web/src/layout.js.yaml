@@ -1,1 +1,11 @@
-description: Works out where every commit, branch line, merge and PR link of the picture goes on screen.
+description: >
+  Works out where every commit, branch line, merge and PR link of the picture goes on screen. It can fold away older history, so only recent commits are drawn and lines come in out of a fade on the left.
+symbols:
+  layout:
+    description: >
+      Places the commits and branch lines of the picture, packing lines into as few rows as fit. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade.
+    fingerprint: d86eb2ad
+  foldPoint:
+    description: >
+      Decides where the drawn history starts: about the newest commits asked for, but never hiding a branch's newest commit or the commit the project folder has open, and not bothering to fold away only a handful.
+    fingerprint: 76be0ff7

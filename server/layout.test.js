@@ -160,3 +160,76 @@ test('the dragged "you are here" pin drops onto the nearest commit dot, or nowhe
   assert.equal(nearestCommit(nodes, { x: 20, y: 60 }), null);
   assert.equal(nearestCommit(nodes, { x: 10, y: 60 }, 80).commit.sha, 'a');
 });
+
+// A long main line: m0 … m(n-1), each on top of the last.
+const mainLine = (n) => Array.from({ length: n }, (_, i) => c(`m${i}`, ...(i ? [`m${i - 1}`] : [])));
+
+test('older history is folded away: only the newest commits are drawn, and the main line fades in from the left', () => {
+  const commits = mainLine(100);
+  const g = layout({ commits, branches: [{ name: 'main', sha: 'm99' }], defaultBranch: 'main', recent: 40 });
+  assert.equal(g.nodes.size, 40);
+  assert.ok(!g.nodes.has('m59') && g.nodes.has('m60'));
+  assert.equal(g.nodes.get('m60').x, 0, 'the first commit drawn starts the picture');
+  assert.deepEqual(g.history, { hidden: 60, start: { x: g.minX, y: 0 } });
+  const main = g.lines.find((l) => l.name === 'main');
+  assert.ok(main.cut);
+  assert.deepEqual(main.points[0], g.history.start, 'the main line comes in out of the fade');
+  assert.ok(g.minX < 0);
+
+  const all = layout({ commits, branches: [{ name: 'main', sha: 'm99' }], defaultBranch: 'main' });
+  assert.equal(all.nodes.size, 100);
+  assert.equal(all.history, null);
+  assert.equal(all.minX, 0);
+});
+
+test('folding never hides a branch, the open commit, or just a handful of commits', () => {
+  const commits = mainLine(100);
+  commits.splice(6, 0, c('old1', 'm5')); // oldest first, as git lists them
+  commits.push(c('f1', 'm80'));
+  const branches = [
+    { name: 'main', sha: 'm99' },
+    { name: 'old', sha: 'old1' }, // made long ago
+    { name: 'fresh', sha: 'f1' },
+  ];
+  // `old`'s newest commit is near the start, so the history it needs stays.
+  const g = layout({ commits, branches, defaultBranch: 'main', recent: 10 });
+  assert.ok(g.nodes.has('old1') && g.nodes.has('m6'));
+  const named = Object.fromEntries(g.lines.filter((l) => l.name).map((l) => [l.name, l]));
+  assert.ok(named.old && named.fresh && named.main);
+
+  // Without it, a recent branch that forked before the fold drifts in from the fade instead.
+  const commits2 = [...mainLine(100), c('f1', 'm50'), c('f2', 'f1')];
+  const h = layout({ commits: commits2, branches: [{ name: 'main', sha: 'm99' }, { name: 'fresh', sha: 'f2' }], defaultBranch: 'main', recent: 10 });
+  const fresh = h.lines.find((l) => l.name === 'fresh');
+  assert.ok(h.nodes.has('f1') && h.nodes.has('f2'));
+  assert.ok(!h.nodes.has('m50'));
+  assert.ok(fresh.cut);
+  assert.equal(fresh.points[0].x, h.minX);
+  assert.notEqual(fresh.lane, 0);
+
+  // Lines whose commits are all in the folded-away past aren't drawn at all, nor merges from them.
+  assert.ok(!h.lines.some((l) => l.points.length === 0));
+  assert.ok(h.merges.every((m) => m.from && m.to));
+
+  // The commit the project folder has open stays, however old.
+  const k = layout({ commits, branches: [{ name: 'main', sha: 'm99' }], defaultBranch: 'main', recent: 10, keep: ['m30'] });
+  assert.ok(k.nodes.has('m30') && !k.nodes.has('m29'));
+
+  // Folding away only a couple of commits isn't worth the fade.
+  const few = layout({ commits: mainLine(42), branches: [{ name: 'main', sha: 'm41' }], defaultBranch: 'main', recent: 40 });
+  assert.equal(few.history, null);
+  assert.equal(few.nodes.size, 42);
+});
+
+test('folded-away anonymous strands give their lanes back, so the picture gets shorter', () => {
+  // Many old side lines (branches merged and removed long ago), then a long quiet stretch of the main line.
+  const commits = [c('m0')];
+  for (let i = 1; i <= 8; i++) commits.push(c(`s${i}`, `m${i - 1}`), c(`m${i}`, `m${i - 1}`, `s${i}`));
+  for (let i = 9; i < 70; i++) commits.push(c(`m${i}`, `m${i - 1}`));
+  const branches = [{ name: 'main', sha: 'm69' }];
+  const all = layout({ commits, branches, defaultBranch: 'main' });
+  const folded = layout({ commits, branches, defaultBranch: 'main', recent: 40 });
+  assert.ok(all.maxY - all.minY > 0);
+  assert.equal(folded.maxY - folded.minY, 0, 'only the main line is left');
+  assert.equal(folded.lines.length, 1);
+});

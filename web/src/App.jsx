@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, DX } from './layout.js';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
@@ -45,6 +45,8 @@ export default function App() {
   const { state, error, closed, refresh, setChat, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
+  // How many of the newest commits the picture shows; older history fades away to the left until clicked.
+  const [recent, setRecent] = useState(RECENT_COMMITS);
   const [selected, setSelectedBranch] = useState(null);
   const [selectedCommit, setSelectedCommit] = useState(null); // sha of the commit being looked at
   // Looking at a branch and looking at a commit share the side panel: picking one closes the other.
@@ -105,7 +107,21 @@ export default function App() {
   }, [state?.defaultBranch]);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
-  const graph = useMemo(() => (state ? layout({ ...state, labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null), [state]);
+  const graph = useMemo(
+    () => (state ? layout({ ...state, recent, keep: state.checkout ? [state.checkout.sha] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
+    [state, recent],
+  );
+
+  // Showing more (or less) history moves where the picture starts. If the person has panned or zoomed, keep what
+  // they were looking at in place; otherwise the picture is fitted again anyway.
+  const shownFrom = useRef(null);
+  useLayoutEffect(() => {
+    const from = graph?.from ?? 0;
+    if (shownFrom.current != null && from !== shownFrom.current && userMoved.current) {
+      setView((v) => ({ ...v, x: v.x - (shownFrom.current - from) * DX * v.k }));
+    }
+    shownFrom.current = from;
+  }, [graph]);
 
   // Fit the graph to the canvas (newest commits win if it's too wide). Keeps
   // re-fitting on resize until the user pans or zooms themselves.
@@ -116,11 +132,14 @@ export default function App() {
     if (!W || !H) return;
     const panel = (selected || selectedCommit) && W > 700 ? 380 : 0;
     const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
-    const usableW = W - panel - chatW - 260; // room for labels on the right
+    const historyW = graph.history ? 130 : 0; // room for the "earlier commits" label on the left
+    const usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
     const usableH = H - 160;
-    const k = Math.max(0.4, Math.min(1.3, usableW / Math.max(graph.width, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
-    const left = 60 + chatW;
-    const x = graph.width * k < usableW ? left + (usableW - graph.width * k) / 2 : left + usableW - graph.width * k;
+    const minX = graph.minX ?? 0; // the faded-away past, when older history is folded
+    const span = graph.width - minX;
+    const k = Math.max(0.4, Math.min(1.3, usableW / Math.max(span, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
+    const left = 60 + chatW + historyW;
+    const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
   }, [graph, selected, selectedCommit, chatDocked]);
 
@@ -812,9 +831,9 @@ export default function App() {
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
-  const { lines, merges, nodes, remoteMarks } = graph;
+  const { lines, merges, nodes, remoteMarks, history } = graph;
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
-  const hereNode = state.checkout ? nodes.get(state.checkout.sha) : null;
+  const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
   // Projects this one uses: a faint line from space to each branch that worked with one (see linked.js). Lines for
   // the same branch of the same project come from the same place.
@@ -992,6 +1011,17 @@ export default function App() {
             );
           })}
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+            {/* older history folded away: lines fade out to the left, into space */}
+            {history && (
+              <mask id="history-fade" maskUnits="userSpaceOnUse" x={-1e6} y={-1e6} width={2e6} height={2e6}>
+                <linearGradient id="history-fade-grad" gradientUnits="userSpaceOnUse" x1={history.start.x} y1={0} x2={-DX * 0.15} y2={0}>
+                  <stop offset="0" stopColor="#fff" stopOpacity={0} />
+                  <stop offset="1" stopColor="#fff" stopOpacity={1} />
+                </linearGradient>
+                <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="url(#history-fade-grad)" />
+              </mask>
+            )}
+            <g mask={history ? 'url(#history-fade)' : undefined}>
             {/* merge strands */}
             {merges.map((m, i) => (
               <path key={i} className="merge-strand" d={mergePath(m.from, m.to, theme.shape)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
@@ -1017,6 +1047,30 @@ export default function App() {
                 </g>
               );
             })}
+            </g>
+
+            {/* the way back into older history: click the faded start of the main line to see more of it */}
+            {history && (
+              <g className="history-tail" onClick={(e) => { e.stopPropagation(); setRecent((r) => Math.max(r, (graph.nodes.size || 0)) + HISTORY_STEP); }}>
+                <rect className="hit" x={history.start.x - 12} y={-22} width={-history.start.x + 4} height={44} rx={10} />
+                {/* kept readable however far the picture is zoomed out */}
+                <g transform={`translate(${history.start.x - 10},0) scale(${1 / Math.min(view.k, 1)})`}>
+                  <text className="more" y={0} textAnchor="end">
+                    {history.hidden} earlier {history.hidden === 1 ? 'commit' : 'commits'}
+                  </text>
+                  <text className="hint" y={14} textAnchor="end">click to show more</text>
+                </g>
+                <title>{`Older history is folded away to keep the picture tidy. Click to show up to ${HISTORY_STEP} earlier commits.`}</title>
+              </g>
+            )}
+            {recent > RECENT_COMMITS && (history || nodes.size > RECENT_COMMITS + 3) && (
+              <g className="history-tail fold" onClick={(e) => { e.stopPropagation(); setRecent(RECENT_COMMITS); }}>
+                <g transform={`translate(${history ? history.start.x - 10 : -16},0) scale(${1 / Math.min(view.k, 1)})`}>
+                  <text className="hint" y={history ? 28 : 4} textAnchor="end">fold away older history</text>
+                </g>
+                <title>Hide the older commits again, so the picture shows only recent work.</title>
+              </g>
+            )}
 
             {/* proposed merges (open PRs) */}
             {proposed.map((p) => (
