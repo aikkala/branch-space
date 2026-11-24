@@ -76,6 +76,16 @@ test('the request says the build is done, or repeats what was built and the chat
   assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /do not change anything/);
 });
 
+test('a chat that continues the session that built the branch is reminded every message how to add tasks', () => {
+  assert.doesNotMatch(turnPrompt({ text: 'Hi', branch: 'main' }), /```task/, 'a fresh chat has it in its standing instructions');
+  const first = turnPrompt({ text: 'Add it as a task', branch: 'b', fromBuild: true });
+  assert.match(first, /```task\nTitle:/);
+  assert.match(first, /new branch made from `b`/);
+  assert.ok(first.endsWith('Add it as a task'));
+  assert.match(turnPrompt({ text: 'And this too', branch: 'b', continuesBuild: true }), /```task\nTitle:/);
+  assert.match(chatSystemPrompt({ branch: 'b', defaultBranch: 'main' }), /```task\nTitle:/);
+});
+
 test('each branch has its own chat; a built branch continues the session that built it', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
   try {
@@ -102,6 +112,8 @@ test('each branch has its own chat; a built branch continues the session that bu
     assert.match(first, /--allowedTools Read,Glob,Grep/);
     assert.match(first, /files: .*extra.txt/);
     assert.match(first, /Your work above is finished/);
+    assert.match(first.split('stdin:')[1], /```task/, 'the build session is told how to add tasks');
+    assert.match(first, /--disallowedTools \S*TaskCreate/, "Claude Code's own to-do tools aren't mistaken for the task list");
     assert.equal(cwdOf(first), buildFolder);
     assert.ok(!fs.existsSync(buildFolder), 'the folder is put away between messages, so Claude can work there again');
 
@@ -111,6 +123,7 @@ test('each branch has its own chat; a built branch continues the session that bu
     const second = runs(dir)[1];
     assert.match(second, /--resume s1/);
     assert.doesNotMatch(second, /--fork-session/);
+    assert.match(second.split('stdin:')[1], /```task/, 'later messages in that session are reminded too');
     assert.equal(cwdOf(second), buildFolder);
     assert.equal(view.fromBuild, true);
 
@@ -119,6 +132,7 @@ test('each branch has its own chat; a built branch continues the session that bu
     const mainView = await settle(chats, 'main');
     const third = runs(dir)[2];
     assert.doesNotMatch(third, /--resume/);
+    assert.doesNotMatch(third.split('stdin:')[1], /```task/, 'a fresh chat has it in its standing instructions only');
     assert.match(third, /files: README.md \n/);
     assert.notEqual(cwdOf(third), buildFolder);
     assert.equal(mainView.messages.length, 2);
