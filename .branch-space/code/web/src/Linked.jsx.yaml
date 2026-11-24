@@ -1,0 +1,4 @@
+description: The window where the person picks which other projects this project uses.
+symbols:
+  LinkedProjectsDialog:
+    description: Lets the person tick projects from the start screen's list and saves the choice.

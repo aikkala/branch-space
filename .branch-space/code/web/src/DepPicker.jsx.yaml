@@ -1,0 +1,6 @@
+description: >
+  Part of the new-task and new-branch forms: for each project this one uses, which branch of it the task should
+  work against, or a new branch made from one.
+symbols:
+  DepPicker:
+    description: Shows one choice per linked project, starting on each project's main line.

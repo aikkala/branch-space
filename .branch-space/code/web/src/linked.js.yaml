@@ -1,0 +1,3 @@
+description: >
+  Words and line shapes for showing, in the branch picture, which branch of another project each branch here
+  worked with, and warnings when merging branches that used different ones.
