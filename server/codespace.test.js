@@ -506,6 +506,45 @@ test('the Describe this project task: system.yaml first, then the chosen parts',
   assert.match(some, /already there: keep it/);
   assert.match(some, /Only describe the code of these parts of the project: server\//);
   assert.match(some, /The rest \(web\/\)/);
+  assert.doesNotMatch(some, /partly described/);
+});
+
+test('Describe the rest: in a partly described part, only the files without a description', () => {
+  const p = describePrompt({
+    parts: ['server/', 'Tests'], others: ['web/'], existing: true,
+    missing: { 'server/': ['server/jobs.js', 'server/tasks.js'], Tests: [] },
+  });
+  assert.match(p, /already there: keep it, and add to it/);
+  assert.match(p, /Only describe the code of these parts of the project: server\/, Tests/);
+  assert.match(p, /This part is already partly described\. In it, describe only the files listed/);
+  assert.match(p, /- server\/: `server\/jobs\.js`, `server\/tasks\.js`/);
+  assert.doesNotMatch(p, /- Tests:/, 'a part with nothing listed is described as before');
+  assert.match(p, /Leave the description files that are already there as they are/);
+  assert.match(p, /small helper/);
+  assert.match(p, /Change no code/);
+  // Every part chosen: no "only these parts", but the missing files are still listed.
+  const whole = describePrompt({ existing: true, missing: { 'server/': ['server/index.js'], 'web/': ['web/src/api.js'] } });
+  assert.doesNotMatch(whole, /Only describe the code/);
+  assert.match(whole, /These parts are already partly described/);
+  assert.match(whole, /- server\/: `server\/index\.js`\n- web\/: `web\/src\/api\.js`/);
+});
+
+test('how far along describing each part is counts only code files', async () => {
+  const { partProgress, partsToDescribe, progressText } = await import('../web/src/describeProgress.js');
+  const f = (path, extra = {}) => ({ id: path, kind: 'file', path, language: path.endsWith('.js') ? 'js' : null, descriptionSource: null, ...extra });
+  const server = [
+    f('server/a.js', { descriptionSource: 'claude' }), f('server/b.js', { descriptionSource: 'docstring' }), f('server/c.js'),
+    f('server/gone.js', { change: 'removed' }), f('server/package.json'),
+  ];
+  const web = [f('web/x.js', { descriptionSource: 'claude' }), f('web/styles.css')];
+  const docs = [f('docs/readme.md')];
+  assert.deepEqual(partProgress(server), { total: 3, described: 1, missing: ['server/b.js', 'server/c.js'] });
+  const groups = [{ id: 'folder:server' }, { id: 'folder:web' }, { id: 'folder:docs' }];
+  const filesOf = new Map([['folder:server', server], ['folder:web', web], ['folder:docs', docs]]);
+  assert.deepEqual(partsToDescribe(groups, filesOf).map((p) => p.group.id), ['folder:server']);
+  assert.equal(progressText({ total: 14, described: 12 }), '12 of 14 files described');
+  assert.equal(progressText({ total: 2, described: 2 }), 'all 2 files described');
+  assert.equal(progressText({ total: 0, described: 0 }), 'no code files');
 });
 
 test('comparing usage with and without the map digest', () => {

@@ -6,6 +6,7 @@ import { Modal } from './Dialogs.jsx';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
+import { partProgress, partsToDescribe, progressText } from './describeProgress.js';
 
 /**
  * Code Space (see docs/code-space.md): a branch's code as a space. Parts of the project are clouds, files are
@@ -220,9 +221,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     const groups = nodes.filter((n) => n.kind === 'subsystem' && (filesOf.get(n.id) ?? []).some((f) => f.change !== 'removed'));
     return { nodes, byId, symbolsOf, filesOf, childrenOf, touched, changed, groups };
   }, [model, extra]);
-  // Parts of the project none of whose files Claude has described yet (for "Describe the rest").
-  const undescribedGroups = useMemo(() => index.groups.filter((g) =>
-    !(index.filesOf.get(g.id) ?? []).some((f) => f.descriptionSource === 'claude')), [index]);
+  // Parts of the project with code files Claude hasn't described yet (for "Describe the rest").
+  const undescribedGroups = useMemo(() => partsToDescribe(index.groups, index.filesOf), [index]);
 
   // Where each file's classes and functions go (worked out the first time the file is looked at closely).
   const symbolCache = useMemo(() => new Map(), [layout, index]);
@@ -748,7 +748,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             <p className="small cs-info-actions">
               {onDescribing && undescribedGroups.length > 0 && (
                 <button className="link" onClick={() => setDescribing(true)}
-                        title={`Parts with no descriptions yet: ${undescribedGroups.map(groupLabel).join(', ')}`}>Describe the rest…</button>
+                        title={`Parts with files not described yet: ${undescribedGroups.map((p) => `${groupLabel(p.group)} (${progressText(p)})`).join(', ')}`}>Describe the rest…</button>
               )}
               <button className="link" onClick={() => setUsageOpen((o) => !o)}>Does the map save Claude work?</button>
             </p>
@@ -777,7 +777,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           groups={index.groups}
           filesOf={index.filesOf}
           existing={model.hasFolder}
-          preselect={model.hasFolder ? undescribedGroups.map((g) => g.id) : null}
+          preselect={model.hasFolder ? undescribedGroups.map((p) => p.group.id) : null}
           onCancel={() => setDescribing(false)}
           onStarted={(job) => {
             setDescribing(false);
@@ -1100,15 +1100,21 @@ const groupLabel = (g) => (g.id.startsWith('folder:') ? (g.path ? `${g.path}/` :
  * "Describe this project": Claude writes the project's descriptions on a new branch (code-space/describe), to be
  * looked over and merged like any other. It reads a lot of the code, so the form says what it may cost and lets
  * the person pick the parts of the project to describe. `preselect`: the parts ticked at first (all when null).
+ * When the project already has descriptions (`existing`), each part says how many of its code files are described,
+ * and Claude is told which files of a partly described part still need one.
  */
 function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStarted }) {
   const [picked, setPicked] = useState(() => new Set(preselect ?? groups.map((g) => g.id)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const progress = useMemo(() => new Map(groups.map((g) => [g.id, partProgress(filesOf.get(g.id) ?? [])])), [groups, filesOf]);
+  // A partly described part: only the code files it is missing; otherwise all its files.
+  const partly = (g) => existing && progress.get(g.id).described > 0 && progress.get(g.id).missing.length > 0;
   const filesIn = (g) => (filesOf.get(g.id) ?? []).filter((f) => f.change !== 'removed').length;
+  const toLook = (g) => (partly(g) ? progress.get(g.id).missing.length : filesIn(g));
   const total = groups.reduce((n, g) => n + filesIn(g), 0);
   const chosen = groups.filter((g) => picked.has(g.id));
-  const chosenFiles = chosen.reduce((n, g) => n + filesIn(g), 0);
+  const chosenFiles = chosen.reduce((n, g) => n + toLook(g), 0);
   const toggle = (id) => setPicked((p) => {
     const next = new Set(p);
     if (next.has(id)) next.delete(id);
@@ -1121,7 +1127,8 @@ function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStar
     setBusy(true);
     setError(null);
     try {
-      const { job } = await api('/api/codespace/describe', { parts: chosen.map(groupLabel), all: groups.map(groupLabel) });
+      const missing = Object.fromEntries(chosen.filter(partly).map((g) => [groupLabel(g), progress.get(g.id).missing]));
+      const { job } = await api('/api/codespace/describe', { parts: chosen.map(groupLabel), all: groups.map(groupLabel), missing });
       onStarted(job);
     } catch (err) {
       setError(err.message);
@@ -1136,7 +1143,7 @@ function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStar
           Claude reads through the code and writes short descriptions of what each part is for: first the big picture,
           then the important files, classes and functions, part by part. It works on a new branch,
           <b> code-space/describe</b>, made from the main line, which you can look over and merge like any other.
-          {existing && ' The descriptions already written are kept.'}
+          {existing && ' The descriptions already written are kept: in a part that is partly described, Claude only describes the files that have no description yet.'}
         </p>
         <p className="cs-describe-cost">
           This can take a while and use a noticeable share of your Claude usage limit
@@ -1147,7 +1154,7 @@ function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStar
           {groups.map((g) => (
             <label key={g.id} className="check">
               <input type="checkbox" checked={picked.has(g.id)} onChange={() => toggle(g.id)} disabled={busy} />
-              <span>{g.name} <span className="muted small">· {plural(filesIn(g), 'file', 'files')}</span></span>
+              <span>{g.name} <span className="muted small">· {existing ? progressText(progress.get(g.id)) : plural(filesIn(g), 'file', 'files')}</span></span>
             </label>
           ))}
         </div>

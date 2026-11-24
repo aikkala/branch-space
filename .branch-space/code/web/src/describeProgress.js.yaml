@@ -1,0 +1,12 @@
+description: >
+  Works out how far along describing each part of the project is, for Code Space's "Describe the rest…": how many of a part's code files Claude has described and which still need a description.
+symbols:
+  partProgress:
+    description: Counts a part's code files (not styles, settings or docs) and lists the ones with no description from Claude.
+    fingerprint: cc333e4f
+  partsToDescribe:
+    description: The parts of the project that still have code files without a description from Claude.
+    fingerprint: b507aa37
+  progressText:
+    description: Says how far along a part is in plain words, such as "12 of 14 files described".
+    fingerprint: 2b2af4ae

@@ -1138,8 +1138,10 @@ export function startingPointPrompt({ focus = null, digest = null } = {}) {
  * The task "Describe this project" starts on `code-space/describe` (see docs/code-space.md). `parts`: the folders or
  * parts of the project to describe (all when empty); `others`: the rest, which only go into system.yaml's list.
  * `existing`: the project already has a `.branch-space/` folder (describe what isn't yet, keep what is there).
+ * `missing`: for parts that are already partly described, part name -> the paths of its code files that have no
+ * description yet; Claude describes only those files in that part.
  */
-export function describePrompt({ parts = [], others = [], existing = false } = {}) {
+export function describePrompt({ parts = [], others = [], existing = false, missing = {} } = {}) {
   const lines = [
     'Describe this project for Code Space: write short descriptions of what its code is for, in the `.branch-space/` folder.',
     'Branch Space reads everything else (files, classes, functions, signatures, imports) from the code itself, so write only purpose.',
@@ -1178,6 +1180,20 @@ export function describePrompt({ parts = [], others = [], existing = false } = {
       '',
       `Only describe the code of these parts of the project: ${parts.join(', ')}.`,
       others.length ? `The rest (${others.join(', ')}) still belongs in system.yaml's subsystems, but write no descriptions for its files.` : '',
+    );
+  }
+  const partly = Object.entries(missing ?? {}).filter(([, files]) => files?.length);
+  if (partly.length) {
+    lines.push(
+      '',
+      partly.length === 1
+        ? 'This part is already partly described. In it, describe only the files listed, which have no description yet:'
+        : 'These parts are already partly described. In them, describe only the files listed, which have no description yet:',
+    );
+    for (const [part, files] of partly) lines.push(`- ${part}: ${files.map((f) => `\`${f}\``).join(', ')}`);
+    lines.push(
+      'Leave the description files that are already there as they are (do not rewrite, reorder or remove them), and add',
+      'nothing to files not listed. If a listed file is a small helper not worth describing, it is fine to leave it out.',
     );
   }
   lines.push('', 'Change no code: only files in `.branch-space/`.');
