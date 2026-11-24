@@ -1,0 +1,3 @@
+description: >
+  Checks which branch a new task starts from, and the New task form's note when it builds on a branch that is not
+  in the main line yet.
