@@ -30,6 +30,7 @@ import { fetchPr, prRef } from './review.js';
 import { git } from './git.js';
 import { Suggestions } from './contribute.js';
 import { rateLimits } from './limits.js';
+import { IssueReports, reportRouter } from './report.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -583,6 +584,9 @@ app.use('/api/launcher', launcherRouter({
   },
   runsCustomised: () => !!installed?.customised,
 }));
+
+// "Report an issue" in Settings: write an issue for Branch Space's GitHub project, alone or with Claude, and send it.
+app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion })));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
 app.post('/api/update', wrap(async (_req, res) => {

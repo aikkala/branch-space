@@ -1,0 +1,31 @@
+description: >
+  "Report an issue": puts a problem or idea on Branch Space's own GitHub project as an issue, written by the person or by Claude in a short chat, and sent only when the person confirms it.
+symbols:
+  IssueReports:
+    description: Says whether issues can be sent from this computer, has Claude reply in the chat (looking at Branch Space's code read-only) and sends the finished issue with GitHub's helper program.
+    notes: When GitHub's helper program is missing or nobody is signed in, the page is given GitHub's own "new issue" page with the text filled in instead.
+    fingerprint: 9ae0e1b9
+  reportRouter:
+    description: The app-wide routes the "Report an issue" window uses, to check GitHub, chat with Claude and send the issue.
+    fingerprint: cac1e4e3
+  reportPrompt:
+    description: Tells Claude how to help the person, which questions make a useful issue, and how to write the finished issue so the app can take it out of the reply.
+    fingerprint: 327b45cb
+  parseReply:
+    description: Splits Claude's reply into what it says to the person and the issue it wrote, if any.
+    fingerprint: 64cd2f2e
+  newIssueUrl:
+    description: GitHub's "new issue" page for the project with the title and text filled in, shortened when very long.
+    fingerprint: 5d0c8e21
+  issueText:
+    description: The issue as sent, with a closing line saying it came from Branch Space and which version.
+    fingerprint: 684267cf
+  issueFooter:
+    description: The closing line added to every issue, naming the Branch Space version when known.
+    fingerprint: e671fa1e
+  findIssue:
+    description: Finds the new issue's address and number in what GitHub's helper program printed.
+    fingerprint: cc0b5f81
+  cleanMessages:
+    description: Tidies the chat the page sends before it goes to Claude, dropping empty messages and keeping only the latest ones.
+    fingerprint: 4d2cfaad

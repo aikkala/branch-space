@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
+import { ReportIssueDialog } from './ReportIssue.jsx';
 
-// The Settings window: choices about how Branch Space looks and works: the theme, and looking for a newer version of
-// the app (the top bar only shows "Update app" once one has been found).
+// The Settings window: choices about how Branch Space looks and works: the theme, looking for a newer version of
+// the app (the top bar only shows "Update app" once one has been found), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -19,6 +20,9 @@ export function useTheme() {
 
 export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate }) {
   const current = useTheme();
+  const [reporting, setReporting] = useState(false);
+  // "Report an issue" takes the window's place (one window at a time); closing it comes back to Settings.
+  if (reporting) return <ReportIssueDialog onClose={() => setReporting(false)} />;
   return (
     <Modal onCancel={onClose}>
       <div className="settings">
@@ -38,6 +42,13 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate 
           </div>
         </section>
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} />}
+        <section>
+          <h3>Report an issue</h3>
+          <div className="update-row">
+            <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or let Claude write it with you.</p>
+            <button onClick={() => setReporting(true)}>Report an issue…</button>
+          </div>
+        </section>
       </div>
       <div className="actions">
         <button className="primary" onClick={onClose}>Done</button>

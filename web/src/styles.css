@@ -1353,3 +1353,19 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .theme-preview .line path { filter: none; }
 .theme-preview .merge-strand { stroke-width: 2; }
 @media (max-width: 520px) { .theme-list { grid-template-columns: 1fr; } }
+
+/* "Report an issue" (ReportIssue.jsx, opened from Settings) */
+.report p { font-size: 13.5px; }
+.report-modes { display: flex; gap: 6px; margin: 12px 0 4px; }
+.report-modes button { flex: 1; font-size: 13.5px; padding: 7px 10px; opacity: 0.75; }
+.report-modes button.on { opacity: 1; border-color: var(--c-chat-accent); background: var(--c-chat-you); }
+.report-messages { max-height: 38vh; overflow-y: auto; margin: 10px -4px; padding: 0 4px; display: flex; flex-direction: column; gap: 10px; }
+.report-input textarea { width: 100%; resize: vertical; }
+.report-input-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+.report-input-buttons button { font-size: 13px; padding: 5px 12px; }
+.report-fields { margin-top: 4px; }
+.report-note { margin: 12px 0 0; }
+.report-error { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: var(--c-warning-bg); font-size: 13px; }
+.report-error p { margin: 0 0 6px; }
+.report-error p:last-child { margin-bottom: 0; }
+.report-confirm { margin: 14px 0 0; color: var(--c-warning); }

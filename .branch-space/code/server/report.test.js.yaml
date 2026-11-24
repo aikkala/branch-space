@@ -1,0 +1,2 @@
+description: >
+  Checks "Report an issue": reading the issue out of Claude's reply, the text and address sent to GitHub, the help shown when GitHub can't be used, and the routes.
