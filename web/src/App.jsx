@@ -10,6 +10,7 @@ import { SidePanel } from './SidePanel.jsx';
 import { Starfield } from './Starfield.jsx';
 import { CodeSpace } from './CodeSpace.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
+import { loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { CodeMapDialog } from './CodeMap.jsx';
@@ -57,6 +58,10 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
+  // Where the chat sits: its usual place on the left, moved/resized (`box`), or filling the window (`full`).
+  const [chatPlace, setChatPlace] = useState(loadPlacement);
+  useEffect(() => savePlacement(chatPlace), [chatPlace]);
+  const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
@@ -101,14 +106,14 @@ export default function App() {
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
     const panel = (selected || selectedCommit) && W > 700 ? 380 : 0;
-    const chatW = chatOpen && W > 700 ? 400 : 0; // the chat sits on the left
+    const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
     const usableW = W - panel - chatW - 260; // room for labels on the right
     const usableH = H - 160;
     const k = Math.max(0.4, Math.min(1.3, usableW / Math.max(graph.width, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
     const left = 60 + chatW;
     const x = graph.width * k < usableW ? left + (usableW - graph.width * k) / 2 : left + usableW - graph.width * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, selectedCommit, chatOpen]);
+  }, [graph, selected, selectedCommit, chatDocked]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
@@ -1277,6 +1282,8 @@ export default function App() {
         branches={state.branches}
         defaultBranch={state.defaultBranch}
         onChangeBranch={setChatBranch}
+        placement={chatPlace}
+        onPlacement={setChatPlace}
         onClose={() => setChatOpen(false)}
         onSend={sendChat}
         onStop={stopChat}
@@ -1290,7 +1297,7 @@ export default function App() {
         open={tasksOpen}
         onOpen={() => showTasks(true)}
         onMinimize={() => showTasks(false)}
-        chatOpen={chatOpen}
+        chatOpen={chatDocked}
         onNew={() => setNewTask({ base: selected })}
         onClickTask={clickTask}
         onPlan={planTasks}

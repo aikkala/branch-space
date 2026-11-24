@@ -1,0 +1,10 @@
+description: >
+  Reads Claude's replies written in Markdown (headings, lists, code, quotes, tables, bold, links) into a small tree that Markdown.jsx draws.
+symbols:
+  parseMarkdown:
+    description: Splits a reply into blocks such as headings, paragraphs, lists, code and tables.
+    notes: Never produces HTML, so nothing in a reply can run on the page; only web and email links become links.
+    fingerprint: 34a2ebe6
+  parseInline:
+    description: Finds bold, italic, code, crossed-out text and links within a line of text.
+    fingerprint: d1c50b10

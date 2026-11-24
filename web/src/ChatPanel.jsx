@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { chatTaskPrompt, chatTaskTitle } from './chatTask.js';
+import { Markdown } from './Markdown.jsx';
+import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -14,39 +16,52 @@ const BUILD_STARTERS = [
   'How can I try this out?',
 ];
 
-/** **bold** and `code` inside a line of Claude's reply; everything else stays plain text. */
-function inline(text) {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
-    if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={i}>{part.slice(2, -2)}</b>;
-    if (/^`[^`]+`$/.test(part)) return <code key={i}>{part.slice(1, -1)}</code>;
-    return part;
-  });
+const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+/** The size of the area the panel is placed in (the page under the top bar's level: the whole app), kept up to date. */
+function useArea(ref, open) {
+  const [area, setArea] = useState(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const measure = () => {
+      const parent = ref.current?.offsetParent;
+      setArea(parent ? { W: parent.clientWidth, H: parent.clientHeight } : { W: window.innerWidth, H: window.innerHeight });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [ref, open]);
+  return area;
 }
 
-/** Headings (#) shown as bold lines; the rest keeps its line breaks. */
-function Reply({ text }) {
-  return text.split('\n').map((line, i) => {
-    const heading = line.match(/^#{1,6}\s+(.*)$/);
-    return (
-      <div key={i} className={heading ? 'reply-heading' : undefined}>
-        {line ? inline(heading ? heading[1] : line) : ' '}
-      </div>
-    );
-  });
-}
+const Icon = ({ d }) => (
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+const ICON_FULL = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
+const ICON_SMALL = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
+const ICON_DOCK = 'M2.5 2.5h11v11h-11zM6.5 2.5v11';
 
 /**
  * A conversation with Claude about one branch, without building anything. Each branch has its own; for a branch
  * Claude built, it continues the Claude session that built it, so Claude remembers the work.
+ * The panel can be dragged by its title, resized from its edges and made to fill the window (`placement`, kept by
+ * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
  * `chats` is the server's conversations by branch; `onSend(text, branch)` etc. talk to the server.
  */
-export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, onClose, onSend, onStop, onClear, onMakeTask, onShowTasks }) {
+export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onClear, onMakeTask, onShowTasks }) {
   const [text, setText] = useState('');
   const [drafting, setDrafting] = useState(null); // the reply Claude is re-wording as a task: `${branch}#${index}`
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const panelRef = useRef(null);
+  const [dragging, setDragging] = useState(null); // 'move' or the edge being resized, while the pointer is down
+  const [liveBox, setLiveBox] = useState(null); // where the panel is while being dragged; the page hears on release
+  const area = useArea(panelRef, open);
+  const { box, full } = placement;
 
   const chat = chats?.[branch];
   const job = jobs?.[branch];
@@ -62,13 +77,67 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
 
   useEffect(() => setError(null), [branch]);
 
+  // Escape leaves full screen (unless a window such as the new-task form is open on top of it).
+  useEffect(() => {
+    if (!open || !full) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('.backdrop')) onPlacement?.({ box, full: false });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, full, box, onPlacement]);
+
   // Keep the newest message in view.
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, thinking, chat?.activity, open, branch]);
 
-  if (!open || !branch) return <aside className="chat closed" />;
+  if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
+
+  // Drag the title to move the panel, or an edge/corner (`edge`) to resize it. From its usual place, the panel
+  // starts from where it is drawn now.
+  const startDrag = (e, edge) => {
+    if (e.button !== 0 || full || !onPlacement) return;
+    if (!edge && e.target.closest('button, select, input, textarea, a')) return;
+    const el = panelRef.current;
+    const parent = el?.offsetParent;
+    if (!parent) return;
+    e.preventDefault();
+    const pr = parent.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const W = parent.clientWidth;
+    const H = parent.clientHeight;
+    const start = { x: r.left - pr.left, y: r.top - pr.top, w: r.width, h: r.height };
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let moved = !!edge;
+    let last = null;
+    setDragging(edge || 'move');
+    const move = (ev) => {
+      const dx = ev.clientX - sx;
+      const dy = ev.clientY - sy;
+      if (!moved && Math.hypot(dx, dy) < 4) return; // a click on the title isn't a move
+      moved = true;
+      last = edge ? resizeBox(start, edge, dx, dy, W, H) : moveBox(start, dx, dy, W, H);
+      setLiveBox(last);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setDragging(null);
+      setLiveBox(null);
+      if (last) onPlacement({ box: last, full: false });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  const toggleFull = () => onPlacement?.({ box, full: !full });
+  const shown = liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
+  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' } : undefined;
+  const where = full ? ' full' : box || liveBox ? ' floating' : '';
 
   // "Make a task from this": Claude re-words the reply (and what led to it) as a short task; if that fails, the
   // form is filled in with the reply and the question as they are.
@@ -113,10 +182,25 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
   const starters = job ? BUILD_STARTERS : STARTERS;
 
   return (
-    <aside className="chat">
-      <div className="chat-head">
+    <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={style}>
+      <div
+        className="chat-head"
+        onPointerDown={(e) => startDrag(e)}
+        onDoubleClick={(e) => { if (!e.target.closest('button, select')) toggleFull(); }}
+        title={full ? 'Double-click to make the chat smaller again' : 'Drag to move the chat; double-click to fill the window'}
+      >
         <h2>Chat about {branch}</h2>
-        <button className="close" onClick={onClose} aria-label="Close">×</button>
+        <div className="chat-head-buttons">
+          {box && !full && (
+            <button className="chat-icon" onClick={() => onPlacement?.({ box: null, full: false })} title="Put the chat back in its usual place on the left" aria-label="Put the chat back in its usual place">
+              <Icon d={ICON_DOCK} />
+            </button>
+          )}
+          <button className="chat-icon" onClick={toggleFull} title={full ? 'Make the chat smaller again (Esc)' : 'Fill the window with the chat'} aria-label={full ? 'Leave full screen' : 'Full screen'}>
+            <Icon d={full ? ICON_SMALL : ICON_FULL} />
+          </button>
+          <button className="close" onClick={onClose} aria-label="Close">×</button>
+        </div>
       </div>
       <p className="muted small chat-intro">{intro}{tasksHint}</p>
       <label className="chat-branch small muted">
@@ -158,7 +242,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
             </div>
           ) : (
             <div key={i} className={`msg ${m.role}`}>
-              {m.role === 'claude' ? <Reply text={m.text} /> : m.text}
+              {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
               {m.role === 'claude' && (
                 <button
                   className="msg-build"
@@ -203,6 +287,9 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
           </button>
         </div>
       </form>
+      {!full && RESIZE_EDGES.map((edge) => (
+        <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
+      ))}
     </aside>
   );
 }
