@@ -23,7 +23,8 @@ import { currentCustomisation, forgetCustomisation, startCustomisation } from '.
  * `openProjects()` lists the projects open right now.
  * `customise` (optional): { appDir, version, fallbackBranch, stateDir } for "Customise Branch Space" (see customise.js):
  * the folder the app runs from, the version it runs and the branch to use when that folder isn't on one.
- * `suggestions` (optional): a Suggestions (see contribute.js) for "Suggest this to Branch Space".
+ * `suggestions` (optional): a Suggestions (see contribute.js) for "Suggest this to Branch Space" (a branch of the
+ * customised copy, or its whole main line).
  * `closeFolder(path)` closes a project if it is open (refusing while Claude works in it).
  * `runsCustomised()` says whether the app runs the person's customised version right now.
  */
@@ -59,11 +60,16 @@ export function launcherRouter({
   const customiseInfo = () => {
     if (!customise) return null;
     const current = currentCustomisation({ stateDir: customise.stateDir });
-    const viewed = suggestions?.view();
-    const suggestion = viewed ? { suggestion: { ...viewed, mine: !!current && viewed.customisationPath === current.path } } : {};
-    if (!current) return { inProgress: false, ...suggestion };
+    const mine = (r) => ({ ...r, mine: !!current && r.customisationPath === current.path });
+    const all = (suggestions?.viewAll() ?? []).map(mine);
+    const main = all.findLast((r) => !r.branch);
+    const followed = {
+      ...(main ? { suggestion: main } : {}),
+      ...(all.length ? { suggestions: all } : {}),
+    };
+    if (!current) return { inProgress: false, ...followed };
     const openId = openProjects().find((p) => p.path === current.path)?.id ?? null;
-    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId, ...suggestion };
+    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId, ...followed };
   };
 
   router.get('/customise', (_req, res) => res.json({ customisation: customiseInfo() }));
@@ -92,33 +98,49 @@ export function launcherRouter({
     return currentCustomisation({ stateDir: customise.stateDir });
   };
 
+  // A branch of the customised copy (`branch` in the body), or without one, its whole main line.
+  const branchOf = (req) => (req.body?.branch ? String(req.body.branch) : null);
+
   router.get('/suggestion', wrap(async (_req, res) => {
     needSuggestions();
-    res.json({ suggestion: suggestions.view() });
+    res.json({ suggestion: suggestions.view(), suggestions: suggestions.list() });
   }));
 
   // Before sending: is GitHub ready, and what would be sent? Sends nothing.
-  router.post('/suggestion/prepare', wrap(async (_req, res) => {
-    res.json(await suggestions.prepare(needSuggestions()));
+  router.post('/suggestion/prepare', wrap(async (req, res) => {
+    res.json(await suggestions.prepare(needSuggestions(), { branch: branchOf(req) }));
   }));
 
   // Claude's title and description, for the person to read and edit. Sends nothing.
-  router.post('/suggestion/draft', wrap(async (_req, res) => {
+  router.post('/suggestion/draft', wrap(async (req, res) => {
     const custom = needSuggestions();
     if (!custom) throw new Error('There is no customisation to suggest.');
-    res.json(await suggestions.draft(custom));
+    res.json(await suggestions.draft(custom, { branch: branchOf(req) }));
   }));
 
   // Send it: only after the person pressed the button and confirmed in the dialog.
   router.post('/suggestion/send', wrap(async (req, res) => {
     const custom = needSuggestions();
     const { title, body, confirmed } = req.body ?? {};
-    res.json({ suggestion: await suggestions.send(custom, { title, body, confirmed }) });
+    res.json({ suggestion: await suggestions.send(custom, { branch: branchOf(req), title, body, confirmed }) });
   }));
 
-  router.post('/suggestion/check', wrap(async (_req, res) => {
+  // Ask GitHub now: the suggestion with pull request `number`, or without one, the whole main line's.
+  router.post('/suggestion/check', wrap(async (req, res) => {
     needSuggestions();
-    res.json({ suggestion: await suggestions.check() });
+    const number = req.body?.number == null ? null : Number(req.body.number);
+    res.json({ suggestion: await suggestions.check(number) });
+  }));
+
+  // Stop following a branch's suggestion once it has been answered (the main line's is finished below).
+  router.post('/suggestion/forget', wrap(async (req, res) => {
+    needSuggestions();
+    const record = suggestions.byNumber(req.body?.number);
+    if (!record) return res.json({ customisation: customiseInfo() });
+    if (!record.branch) throw new Error('Finish the suggestion of your whole version from its own window.');
+    if (record.state === 'waiting') throw new Error('This suggestion is still waiting for review.');
+    suggestions.forget(record.number);
+    res.json({ customisation: customiseInfo() });
   }));
 
   // What happens after GitHub's answer:

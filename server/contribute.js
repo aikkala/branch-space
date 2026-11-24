@@ -7,26 +7,36 @@ import { scrubCredentials } from './remote.js';
 import { STATE_DIR } from './projects.js';
 
 /**
- * "Suggest this to Branch Space": send the person's customisation (see customise.js) to the official repository as a
- * GitHub pull request, then follow it until it is accepted or turned down.
+ * "Suggest this to Branch Space": send the person's work in their customised copy (see customise.js) to the official
+ * repository as GitHub pull requests, then follow each until it is accepted or turned down.
  *
- * What is sent is the main line of the customised copy, compared with the official main line. It goes to a branch in
- * the person's own GitHub copy of the official repository (their "fork", made with `gh repo fork` if they don't have
- * one yet; the official repository's owner sends from the official repository itself), and the pull request asks the
- * official repository to take it into its main branch.
+ * Two things can be suggested:
+ * - a branch of the customised copy ("Suggest this to Branch Space" in its side panel): only that branch's own changes,
+ *   compared with the official main line. When the branch starts from work on the customised copy's main line that the
+ *   official version doesn't have, its own changes are put on top of the official main line as one commit, so nothing
+ *   else goes with them. Several branches can be suggested and followed at the same time.
+ * - the whole main line of the customised copy (the original way, kept for people who use it).
+ *
+ * Each suggestion goes to its own branch in the person's own GitHub copy of the official repository (their "fork",
+ * made with `gh repo fork` if they don't have one yet; the official repository's owner sends from the official
+ * repository itself), and its pull request asks the official repository to take it into its main branch.
  *
  * Nothing is sent without the person pressing the button and confirming (`send()` refuses without `confirmed`).
  *
- * The suggestion is remembered in <state dir>/suggestion.json, apart from the customisation's own record, so it keeps
- * being followed even if the person starts another customisation while it waits:
- *   { github, number, url, title, base, head, fork, sentSha, customisationPath, sentAt, updatedAt, state, checkedAt,
- *     checkError }
- * where `state` is 'waiting' | 'accepted' | 'turned-down'.
+ * The suggestions are remembered in <state dir>/suggestions.json (a list), apart from the customisation's own record,
+ * so they keep being followed even if the person starts another customisation while they wait:
+ *   { github, number, url, title, base, head, fork, branch, sentSha, pushedSha, customisationPath, sentAt, updatedAt,
+ *     state, checkedAt, checkError, mergedSha }
+ * where `branch` is null for the whole main line, `sentSha` is the tip of what was suggested when it was last sent (to
+ * tell when it has new changes), `pushedSha` what was sent to GitHub, `state` is 'waiting' | 'accepted' |
+ * 'turned-down' and `mergedSha` the commit the official repository took it in as (once accepted).
+ * Older versions kept one suggestion in <state dir>/suggestion.json: it is moved into the list when first read.
  */
 
 /** The official repository on GitHub, when the customised copy doesn't say otherwise. */
 export const OFFICIAL_GITHUB = 'aikkala/branch-space';
-const RECORD = 'suggestion.json';
+const RECORDS = 'suggestions.json';
+const OLD_RECORD = 'suggestion.json';
 const CHECK_EVERY_MS = 10 * 60_000;
 const MAX_DIFF = 60_000;
 const MAX_POST = 60_000;
@@ -89,6 +99,20 @@ export function headBranchName(title, now = Date.now()) {
   return `suggestion/${slug || `customisation-${new Date(now).toISOString().slice(0, 10)}`}`;
 }
 
+/** `name`, or `name-2`, `name-3`… when one of `taken` already has it. */
+export function uniqueName(name, taken = []) {
+  const used = new Set(taken);
+  if (!used.has(name)) return name;
+  for (let i = 2; ; i++) if (!used.has(`${name}-${i}`)) return `${name}-${i}`;
+}
+
+/** Whether two suggestion records are for the same thing: the whole main line, or one branch of one customised copy. */
+export function sameSlot(a, b) {
+  if (!a || !b) return false;
+  if ((a.branch ?? null) !== (b.branch ?? null)) return false;
+  return !a.branch || a.customisationPath === b.customisationPath;
+}
+
 /** "owner/name" from `gh repo fork`'s words ("Created fork x/y", "x/y already exists"), or null. */
 export function forkFromOutput(text) {
   const s = String(text ?? '');
@@ -99,11 +123,12 @@ export function forkFromOutput(text) {
 }
 
 /** The request sent to Claude to write the suggestion's title and description. */
-export function suggestionPrompt({ github, base, commits = [], diffstat = '', diff = '' }) {
+export function suggestionPrompt({ github, base, branch = null, commits = [], diffstat = '', diff = '' }) {
   return [
     `Write the title and description of a GitHub pull request that suggests a change to Branch Space (${github}),`,
     `proposing to add it to \`${base}\`. Someone using Branch Space customised it for themselves and wants to offer the`,
-    'change to the official version. The maintainer decides whether to accept it. Say in plain language what the change',
+    `change to the official version${branch ? ` (it was built on their branch \`${branch}\`)` : ''}.`,
+    'The maintainer decides whether to accept it. Say in plain language what the change',
     'does for someone using Branch Space and why it is useful, then briefly how it works and how it was checked (only',
     "what the commits and changes show; don't invent testing that isn't there). Mention anything a reviewer should look",
     'at closely or that is left unfinished. Keep it short and concrete; use Markdown headings or bullet points where',
@@ -132,12 +157,15 @@ const clip = (text, max, note) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- the suggestion --------------------------------------------------------------------------------------------
+
+// ---- the suggestions -------------------------------------------------------------------------------------------
 
 /**
- * Sends and follows the suggestion. Everything that talks to GitHub or git goes through `run(cmd, args, { cwd })`
+ * Sends and follows the suggestions. Everything that talks to GitHub or git goes through `run(cmd, args, { cwd })`
  * (replaceable in tests); `ask(prompt)` asks Claude for the text (by default `claude -p` with no tools);
  * `repoUrl(fullName)` is where git sends to and fetches from ("owner/name" on GitHub by default).
+ *
+ * Methods that take `branch` work on that branch's suggestion; without it, on the whole main line's.
  */
 export class Suggestions extends EventEmitter {
   constructor({
@@ -159,37 +187,92 @@ export class Suggestions extends EventEmitter {
     this.now = now;
     this.checkEveryMs = checkEveryMs;
     this.wait = wait;
-    this.checking = null;
-    this.sending = null;
+    this.checking = new Map(); // number → promise
+    this.sending = new Map(); // what is being sent → promise
+    this.included = new Map(); // what includedIn() found out lately
   }
 
   get file() {
-    return path.join(this.stateDir, RECORD);
+    return path.join(this.stateDir, RECORDS);
   }
 
-  /** The suggestion sent last, or null. */
-  current() {
+  /** Every suggestion being followed, oldest first. */
+  list() {
     try {
-      const record = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      return record && typeof record.number === 'number' ? record : null;
+      const records = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      return Array.isArray(records) ? records.filter((r) => r && typeof r.number === 'number') : [];
     } catch {
-      return null;
+      return this.moveOldRecord();
     }
   }
 
-  save(record) {
+  /** The one suggestion an older version remembered, moved into the list (it was always the whole main line). */
+  moveOldRecord() {
+    const old = path.join(this.stateDir, OLD_RECORD);
+    let record = null;
+    try {
+      record = JSON.parse(fs.readFileSync(old, 'utf8'));
+    } catch {
+      return [];
+    }
+    const records = record && typeof record.number === 'number' ? [{ ...record, branch: null }] : [];
+    this.write(records);
+    fs.rmSync(old, { force: true });
+    return records;
+  }
+
+  write(records) {
     fs.mkdirSync(this.stateDir, { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(record, null, 2));
+    const tmp = `${this.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(records, null, 2));
+    fs.renameSync(tmp, this.file);
+    return records;
+  }
+
+  /** The whole main line's suggestion, or null. */
+  current() {
+    return this.list().findLast((r) => !r.branch) ?? null;
+  }
+
+  /** The suggestion of `branch` in the customised copy at `customisationPath`, or null. */
+  forBranch(customisationPath, branch) {
+    return this.list().findLast((r) => r.branch === branch && r.customisationPath === customisationPath) ?? null;
+  }
+
+  /** The suggestion with this pull request number, or null. */
+  byNumber(number) {
+    return this.list().find((r) => r.number === Number(number)) ?? null;
+  }
+
+  /** Remember `record`, in place of an earlier one for the same thing (or the same pull request). */
+  save(record) {
+    const records = this.list().filter((r) => !sameSlot(r, record) && !(r.number === record.number && r.github === record.github));
+    this.write([...records, record]);
     return record;
   }
 
-  /** Stop following the suggestion (after it was accepted or turned down, and the person moved on). */
-  forget() {
-    fs.rmSync(this.file, { force: true });
+  /** Change the remembered suggestion `number` (if it is still remembered). */
+  patch(number, changes) {
+    const records = this.list();
+    const i = records.findIndex((r) => r.number === number);
+    if (i < 0) return null;
+    records[i] = { ...records[i], ...changes };
+    this.write(records);
+    return records[i];
+  }
+
+  /**
+   * Stop following a suggestion (after it was accepted or turned down, and the person moved on): the one with this
+   * pull request `number`, or without one, the whole main line's.
+   */
+  forget(number = null) {
+    const records = this.list();
+    const kept = number == null ? records.filter((r) => r.branch) : records.filter((r) => r.number !== Number(number));
+    if (kept.length !== records.length) this.write(kept);
     this.emit('change', null);
   }
 
-  /** Whether a suggestion is waiting for review (the "Customise" button warns then). */
+  /** Whether the whole main line's suggestion is waiting for review (the "Customise" button warns then). */
   waiting() {
     return this.current()?.state === 'waiting';
   }
@@ -215,6 +298,10 @@ export class Suggestions extends EventEmitter {
     return r.code === 0 ? r.stdout.trim() : '';
   }
 
+  async isAncestor(cwd, a, b) {
+    return (await this.git(cwd, ['merge-base', '--is-ancestor', a, b], { allowFail: true })).code === 0;
+  }
+
   /** Can GitHub be used here? { ok, login } or { ok: false, problem, help }. */
   async signedIn() {
     const status = ghProblem(await this.runCmd(this.ghBin, ['auth', 'status', '--hostname', 'github.com'], {}));
@@ -235,12 +322,16 @@ export class Suggestions extends EventEmitter {
   }
 
   /**
-   * What the customisation changes compared with the official main line: { github, base, baseRef, sha, commits,
-   * diffstat, diff }. Asks GitHub for the latest official version first (if that fails, uses what the copy knows).
+   * What would be sent, compared with the official main line: { github, base, baseRef, branch, sha, from, onTop,
+   * commits, diffstat, diff }. `sha` is the tip of what is suggested (the branch, or the main line), `from` where its
+   * own changes start, and `onTop` says they must be put on top of the official main line before sending (the branch
+   * starts from work the official version doesn't have). Asks GitHub for the latest official version first (if that
+   * fails, uses what the copy knows).
    */
-  async changes(custom) {
+  async changes(custom, { branch = null } = {}) {
     const github = await this.officialFor(custom);
     const base = custom.branch || 'main';
+    if (branch === base) throw new Error(`${base} is your copy's main line. Suggest a branch, or the whole of your version from the top bar.`);
     const latest = `refs/branch-space/official/${base}`;
     await this.git(custom.path, ['fetch', '--quiet', '--no-tags', this.repoUrl(github), `+refs/heads/${base}:${latest}`], { allowFail: true });
     let baseRef = null;
@@ -250,38 +341,58 @@ export class Suggestions extends EventEmitter {
         break;
       }
     }
-    const sha = await this.out(custom.path, ['rev-parse', '--verify', '-q', `refs/heads/${base}^{commit}`]);
-    if (!sha) throw new Error(`Your customised copy has no ${base} line to send.`);
-    if (!baseRef) return { github, base, baseRef: null, sha, commits: [], diffstat: '', diff: '' };
+    const sha = await this.out(custom.path, ['rev-parse', '--verify', '-q', `refs/heads/${branch ?? base}^{commit}`]);
+    if (!sha) throw new Error(branch ? `There is no branch called ${branch} in your customised copy.` : `Your customised copy has no ${base} line to send.`);
+    const empty = { github, base, baseRef, branch, sha, from: baseRef, onTop: false, commits: [], diffstat: '', diff: '' };
+    if (!baseRef) return empty;
+
+    let from = baseRef;
+    let onTop = false;
+    if (branch) {
+      // Only the branch's own changes: from where it left the customised copy's main line (or, once it is merged
+      // there, from where it left the official one).
+      const mainSha = await this.out(custom.path, ['rev-parse', '--verify', '-q', `refs/heads/${base}^{commit}`]);
+      let start = mainSha ? await this.out(custom.path, ['merge-base', mainSha, sha]) : '';
+      if (!start || start === sha) start = await this.out(custom.path, ['merge-base', baseRef, sha]);
+      if (start && !(await this.isAncestor(custom.path, start, baseRef))) {
+        from = start;
+        onTop = true;
+      }
+    }
     const [log, stat, diff] = await Promise.all([
-      this.out(custom.path, ['log', '--no-merges', '--reverse', '-n100', '--format=%s%n%b%x1e', `${baseRef}..${sha}`]),
-      this.out(custom.path, ['diff', '--stat=100', `${baseRef}...${sha}`]),
-      this.out(custom.path, ['diff', '--no-color', '--no-ext-diff', `${baseRef}...${sha}`]),
+      this.out(custom.path, ['log', '--no-merges', '--reverse', '-n100', '--format=%s%n%b%x1e', `${from}..${sha}`]),
+      this.out(custom.path, ['diff', '--stat=100', `${from}...${sha}`]),
+      this.out(custom.path, ['diff', '--no-color', '--no-ext-diff', `${from}...${sha}`]),
     ]);
     return {
-      github,
-      base,
-      baseRef,
-      sha,
+      ...empty,
+      from,
+      onTop,
       commits: log.split('\x1e').map((c) => c.trim()).filter(Boolean),
       diffstat: stat,
       diff: clip(diff, MAX_DIFF, '[…the rest of the changes are cut short; see the list of changed files above]'),
     };
   }
 
+  /** The suggestion `changes` belong to (the branch's or the main line's) for `custom`, or null. */
+  recordFor(custom, branch) {
+    return branch ? this.forBranch(custom.path, branch) : this.current();
+  }
+
   /**
    * Everything the "Suggest" dialog needs before anything is sent: { signedIn, changes: { count, list, files },
-   * github, base, suggestion }. When GitHub can't be used, `signedIn` is { ok: false, problem, help }.
+   * github, base, branch, unsent, suggestion }. When GitHub can't be used, `signedIn` is { ok: false, problem, help }.
    */
-  async prepare(custom) {
+  async prepare(custom, { branch = null } = {}) {
     if (!custom) throw new Error('There is no customisation to suggest. Press "Customise Branch Space…" to start one.');
-    const [signedIn, changes] = await Promise.all([this.signedIn(), this.changes(custom)]);
+    const [signedIn, changes] = await Promise.all([this.signedIn(), this.changes(custom, { branch })]);
     const files = changes.diffstat.split('\n').filter((l) => l.includes('|')).length;
-    const suggestion = this.current();
+    const suggestion = this.recordFor(custom, branch);
     return {
       signedIn,
       github: changes.github,
       base: changes.base,
+      branch,
       changes: { count: changes.commits.length, list: changes.commits.map((c) => c.split('\n')[0]), files },
       // Changes made since the waiting suggestion was sent (they can be added to it).
       unsent: suggestion?.state === 'waiting' && suggestion.customisationPath === custom.path && suggestion.sentSha !== changes.sha,
@@ -290,10 +401,10 @@ export class Suggestions extends EventEmitter {
   }
 
   /** Claude's title and description for the suggestion: { title, body } (the person can edit both). */
-  async draft(custom) {
-    const changes = await this.changes(custom);
-    if (!changes.commits.length && !changes.diffstat) throw new Error('Your customised copy has no changes to suggest yet.');
-    const prompt = suggestionPrompt({ github: changes.github, base: changes.base, ...changes });
+  async draft(custom, { branch = null } = {}) {
+    const changes = await this.changes(custom, { branch });
+    if (!changes.commits.length && !changes.diffstat) throw new Error(nothingText(branch));
+    const prompt = suggestionPrompt(changes);
     const reply = await (this.ask ?? ((p) => askClaude(p, { cwd: custom.path })))(prompt);
     const { title, body } = parsePrText(reply);
     return { title, body: withSignature(body) };
@@ -309,6 +420,26 @@ export class Suggestions extends EventEmitter {
       throw new Error(`Couldn't make your own copy of Branch Space on GitHub: ${plainGithubError(text)}`);
     }
     return forkFromOutput(text) || `${login}/${name}`;
+  }
+
+  /**
+   * The commit to send for `changes`: the tip itself, or (when `onTop`) one new commit with the branch's own changes
+   * on top of the official main line, made by the same person as the branch's last change.
+   */
+  async commitToSend(cwd, changes, title) {
+    if (!changes.onTop) return changes.sha;
+    const merged = await this.git(cwd, ['merge-tree', '--write-tree', '--no-messages', `--merge-base=${changes.from}`, changes.baseRef, changes.sha], { allowFail: true });
+    if (merged.code !== 0) {
+      throw new Error(
+        `The changes on ${changes.branch} clash with the latest official Branch Space, so they can't be sent by themselves. ` +
+          'Ask Claude on this branch to bring in the latest official Branch Space and sort out where they clash, then try again.',
+      );
+    }
+    const tree = merged.stdout.trim().split('\n')[0];
+    const [name, email] = (await this.out(cwd, ['log', '-1', '--format=%an%x00%ae', changes.sha])).split('\0');
+    const id = name && email ? ['-c', `user.name=${name}`, '-c', `user.email=${email}`] : [];
+    const message = [title, '', ...changes.commits.map((c) => `- ${c.split('\n')[0]}`)].join('\n');
+    return (await this.git(cwd, [...id, 'commit-tree', tree, '-p', changes.baseRef, '-m', message])).stdout.trim();
   }
 
   /** Send `sha` to branch `head` of `fork`; a brand new fork can take a little while to be ready, so try a few times. */
@@ -329,32 +460,33 @@ export class Suggestions extends EventEmitter {
   }
 
   /**
-   * Send the customisation: { title, body, confirmed }. Without `confirmed: true` nothing is sent. If a suggestion
-   * from this customisation is waiting already, its newest changes are added to it instead of making a new one.
-   * Resolves with the suggestion record.
+   * Send a suggestion: { branch, title, body, confirmed }. Without `confirmed: true` nothing is sent. If the same
+   * thing's suggestion (the branch's, or the main line's) from this customisation is waiting already, its newest
+   * changes are added to it instead of making a new one. Resolves with the suggestion record.
    */
-  async send(custom, { title, body, confirmed } = {}) {
+  async send(custom, { branch = null, title, body, confirmed } = {}) {
     if (confirmed !== true) throw new Error('Nothing was sent: please confirm first.');
     if (!custom) throw new Error('There is no customisation to suggest.');
-    if (this.sending) throw new Error('Your suggestion is already being sent.');
-    this.sending = this.doSend(custom, { title, body }).finally(() => {
-      this.sending = null;
-    });
-    return this.sending;
+    const key = branch ? `${custom.path}\n${branch}` : '';
+    if (this.sending.has(key)) throw new Error('This suggestion is already being sent.');
+    const sending = this.doSend(custom, { branch: branch || null, title, body }).finally(() => this.sending.delete(key));
+    this.sending.set(key, sending);
+    return sending;
   }
 
-  async doSend(custom, { title, body }) {
+  async doSend(custom, { branch, title, body }) {
     const signedIn = await this.signedIn();
     if (!signedIn.ok) throw Object.assign(new Error(signedIn.help), { problem: signedIn.problem });
-    const changes = await this.changes(custom);
-    if (!changes.commits.length && !changes.diffstat) throw new Error('Your customised copy has no changes to suggest yet.');
+    const changes = await this.changes(custom, { branch });
+    if (!changes.commits.length && !changes.diffstat) throw new Error(nothingText(branch));
 
-    const previous = this.current();
+    const previous = this.recordFor(custom, branch);
     const adding = previous?.state === 'waiting' && previous.customisationPath === custom.path;
     if (adding) {
       // Same suggestion, newer changes: GitHub shows them on the waiting suggestion.
-      await this.push(custom.path, previous.fork, changes.sha, previous.head);
-      return this.changed(this.save({ ...previous, sentSha: changes.sha, updatedAt: this.now() }));
+      const sha = await this.commitToSend(custom.path, changes, previous.title);
+      await this.push(custom.path, previous.fork, sha, previous.head);
+      return this.changed(this.save({ ...previous, sentSha: changes.sha, pushedSha: sha, updatedAt: this.now() }));
     }
 
     const cleanTitle = String(title ?? '').replace(/\s+/g, ' ').trim();
@@ -363,8 +495,11 @@ export class Suggestions extends EventEmitter {
     if (text.length > MAX_POST) throw new Error(`The description is too long for GitHub (${text.length} characters; at most ${MAX_POST}).`);
 
     const fork = await this.ensureFork(changes.github, signedIn.login);
-    const head = headBranchName(cleanTitle, this.now());
-    await this.push(custom.path, fork, changes.sha, head);
+    // Each suggestion on its own branch on GitHub (a new one for a suggestion sent again after it was turned down).
+    const taken = this.list().filter((r) => r.fork === fork && !sameSlot(r, { branch, customisationPath: custom.path })).map((r) => r.head);
+    const head = uniqueName(headBranchName(cleanTitle, this.now()), taken);
+    const sha = await this.commitToSend(custom.path, changes, cleanTitle);
+    await this.push(custom.path, fork, sha, head);
 
     const forkOwner = fork.split('/')[0];
     const headRef = fork === changes.github ? head : `${forkOwner}:${head}`;
@@ -384,13 +519,16 @@ export class Suggestions extends EventEmitter {
       base: changes.base,
       head,
       fork,
+      branch,
       sentSha: changes.sha,
+      pushedSha: sha,
       customisationPath: custom.path,
       sentAt: at,
       updatedAt: at,
       state: 'waiting',
       checkedAt: at,
       checkError: null,
+      mergedSha: null,
     }));
   }
 
@@ -399,32 +537,79 @@ export class Suggestions extends EventEmitter {
     return record;
   }
 
-  /** Ask GitHub how the suggestion stands, and remember it. Resolves with the record (or null if there is none). */
-  async check() {
-    const record = this.current();
+  /**
+   * Ask GitHub how a suggestion stands (the one with this pull request `number`, or without one, the whole main
+   * line's), and remember it. Resolves with the record (or null if there is none).
+   */
+  async check(number = null) {
+    const record = number == null ? this.current() : this.byNumber(number);
     if (!record) return null;
-    this.checking ??= (async () => {
-      try {
-        const pr = JSON.parse(await this.gh(['pr', 'view', String(record.number), '--repo', record.github, '--json', 'state,url,title']));
-        const state = suggestionState(pr.state);
-        const saved = this.save({ ...this.current(), state, url: pr.url || record.url, checkedAt: this.now(), checkError: null });
-        if (state !== record.state) this.emit('change', saved);
-        return saved;
-      } catch (err) {
-        return this.save({ ...this.current(), checkedAt: this.now(), checkError: err.message });
-      }
-    })().finally(() => {
-      this.checking = null;
-    });
-    return this.checking;
+    if (!this.checking.has(record.number)) {
+      const checking = (async () => {
+        try {
+          const pr = JSON.parse(await this.gh(['pr', 'view', String(record.number), '--repo', record.github, '--json', 'state,url,title,mergeCommit']));
+          const state = suggestionState(pr.state);
+          const saved = this.patch(record.number, {
+            state,
+            url: pr.url || record.url,
+            mergedSha: pr.mergeCommit?.oid ?? null,
+            checkedAt: this.now(),
+            checkError: null,
+          });
+          if (saved && state !== record.state) this.emit('change', saved);
+          return saved;
+        } catch (err) {
+          return this.patch(record.number, { checkedAt: this.now(), checkError: err.message });
+        }
+      })().finally(() => this.checking.delete(record.number));
+      this.checking.set(record.number, checking);
+    }
+    return this.checking.get(record.number);
   }
 
-  /** The record as it is, asking GitHub again in the background now and then while it waits. */
-  view() {
-    const record = this.current();
-    if (record?.state === 'waiting' && this.now() - (record.checkedAt ?? 0) >= this.checkEveryMs && !this.checking) {
-      this.check().catch(() => {});
+  /** Wait for the checks running now (for tests). */
+  async settled() {
+    await Promise.all([...this.checking.values()]);
+  }
+
+  /**
+   * Every suggestion as it is, asking GitHub again in the background now and then while one waits (and once about an
+   * accepted one sent by an older version, to learn how the official repository took it in).
+   */
+  viewAll() {
+    const records = this.list();
+    for (const r of records) {
+      const due = r.state === 'waiting' ? this.now() - (r.checkedAt ?? 0) >= this.checkEveryMs : r.state === 'accepted' && r.mergedSha === undefined;
+      if (due && !this.checking.has(r.number)) this.check(r.number).catch(() => {});
     }
-    return record;
+    return records;
+  }
+
+  /** The whole main line's suggestion as it is (see viewAll). */
+  view() {
+    this.viewAll();
+    return this.current();
+  }
+
+  /**
+   * Whether an accepted suggestion has reached this computer's Branch Space (installed in `appDir`): 'running' when
+   * the version running now (`running`) has it, 'update' when the official version downloaded for the next update
+   * has it (at `officialRef`), else null.
+   */
+  async includedIn(record, { appDir, running = 'HEAD', officialRef = null }) {
+    const sha = record?.state === 'accepted' ? record.mergedSha : null;
+    if (!sha || !appDir) return null;
+    const key = `${appDir}\n${running}\n${sha}`;
+    const known = this.included.get(key);
+    if (known && (known.value === 'running' || this.now() - known.at < 60_000)) return known.value;
+    let value = null;
+    if ((await this.git(appDir, ['cat-file', '-e', `${sha}^{commit}`], { allowFail: true })).code === 0) {
+      if (await this.isAncestor(appDir, sha, running || 'HEAD')) value = 'running';
+      else if (officialRef && (await this.isAncestor(appDir, sha, officialRef))) value = 'update';
+    }
+    this.included.set(key, { value, at: this.now() });
+    return value;
   }
 }
+
+const nothingText = (branch) => (branch ? `${branch} has no changes to suggest yet.` : 'Your customised copy has no changes to suggest yet.');

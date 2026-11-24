@@ -15,6 +15,8 @@ import {
   headBranchName,
   forkFromOutput,
   suggestionPrompt,
+  uniqueName,
+  sameSlot,
   NO_GH_TEXT,
   SIGNED_OUT_TEXT,
 } from './contribute.js';
@@ -55,10 +57,11 @@ async function setup() {
   await commit(customisation.path, 'clock.js', 'tick', 'Show a clock in the top bar');
 
   // A pretend GitHub: `gh` answers from `calls`/`prState`; git talks to the bare repos under `hub`.
-  const gh = { calls: [], login: 'someone', prState: 'OPEN', signedIn: true, installed: true, prs: 0 };
+  const gh = { calls: [], login: 'someone', prState: 'OPEN', prStates: {}, mergeCommits: {}, signedIn: true, installed: true, prs: 0 };
   const repoUrl = (name) => path.join(hub, `${name}.git`);
   const run = async (cmd, args, opts) => {
-    if (cmd === 'git') return runCommand('git', args.filter((a, i) => !(args[i - 1] === '-c' || a === '-c')), opts);
+    // (GitHub's sign-in helper isn't there in tests: leave it out.)
+    if (cmd === 'git') return runCommand('git', args.filter((a, i) => !/^credential\./.test(a) && !(a === '-c' && /^credential\./.test(args[i + 1] ?? ''))), opts);
     if (!gh.installed) return { code: 'ENOENT', stdout: '', stderr: '' };
     gh.calls.push(args);
     const [a, b] = args;
@@ -76,11 +79,17 @@ async function setup() {
       return { code: 0, stdout: `https://github.com/aikkala/branch-space/pull/${41 + gh.prs}\n`, stderr: '' };
     }
     if (a === 'pr' && b === 'view') {
-      return { code: 0, stdout: JSON.stringify({ state: gh.prState, url: `https://github.com/aikkala/branch-space/pull/${args[2]}`, title: 'x' }), stderr: '' };
+      const oid = gh.mergeCommits[args[2]];
+      return {
+        code: 0,
+        stdout: JSON.stringify({ state: gh.prStates[args[2]] ?? gh.prState, url: `https://github.com/aikkala/branch-space/pull/${args[2]}`, title: 'x', mergeCommit: oid ? { oid } : null }),
+        stderr: '',
+      };
     }
     return { code: 1, stdout: '', stderr: `unexpected gh ${args.join(' ')}` };
   };
   let t = 1_000_000;
+  const prompts = [];
   const suggestions = new Suggestions({
     stateDir,
     run,
@@ -88,11 +97,11 @@ async function setup() {
     now: () => t,
     wait: async () => {},
     ask: async (prompt) => {
-      assert.match(prompt, /Show a clock in the top bar/);
+      prompts.push(prompt);
       return JSON.stringify({ title: 'Show a clock in the top bar', body: 'Adds a clock.' });
     },
   });
-  return { tmp, hub, officialBare, stateDir, appDir, custom: customisation, gh, suggestions, tick: (ms) => (t += ms), repoUrl };
+  return { tmp, hub, officialBare, stateDir, appDir, custom: customisation, gh, suggestions, tick: (ms) => (t += ms), repoUrl, prompts };
 }
 
 test('small helpers', () => {
@@ -113,6 +122,13 @@ test('small helpers', () => {
   const prompt = suggestionPrompt({ github: 'aikkala/branch-space', base: 'main', commits: ['Add a clock'], diffstat: ' a | 1 +', diff: '+x' });
   assert.match(prompt, /aikkala\/branch-space/);
   assert.match(prompt, /- Add a clock/);
+  assert.match(suggestionPrompt({ github: 'a/b', base: 'main', branch: 'feature/dark' }), /their branch `feature\/dark`/);
+  assert.equal(uniqueName('suggestion/x', ['suggestion/y']), 'suggestion/x');
+  assert.equal(uniqueName('suggestion/x', ['suggestion/x', 'suggestion/x-2']), 'suggestion/x-3');
+  assert.equal(sameSlot({ branch: null, customisationPath: '/a' }, { customisationPath: '/b' }), true);
+  assert.equal(sameSlot({ branch: 'x', customisationPath: '/a' }, { branch: 'x', customisationPath: '/a' }), true);
+  assert.equal(sameSlot({ branch: 'x', customisationPath: '/a' }, { branch: 'x', customisationPath: '/b' }), false);
+  assert.equal(sameSlot({ branch: 'x', customisationPath: '/a' }, { branch: null, customisationPath: '/a' }), false);
 });
 
 test('explains plainly when GitHub isn\'t installed or nobody is signed in, and sends nothing', async () => {
@@ -149,7 +165,7 @@ test('never sends without confirmation', async () => {
 });
 
 test('drafts the text, makes a fork, sends the changes and opens the suggestion, then follows it', async () => {
-  const { tmp, gh, suggestions, custom, repoUrl, tick } = await setup();
+  const { tmp, gh, suggestions, custom, repoUrl, tick, prompts } = await setup();
   try {
     const ready = await suggestions.prepare(custom);
     assert.equal(ready.signedIn.ok, true);
@@ -157,6 +173,7 @@ test('drafts the text, makes a fork, sends the changes and opens the suggestion,
     assert.deepEqual(ready.changes, { count: 1, list: ['Show a clock in the top bar'], files: 1 });
 
     const draft = await suggestions.draft(custom);
+    assert.match(prompts.at(-1), /Show a clock in the top bar/);
     assert.equal(draft.title, 'Show a clock in the top bar');
     assert.match(draft.body, /Adds a clock\.\n\n_Made with Branch Space\._/);
 
@@ -194,7 +211,7 @@ test('drafts the text, makes a fork, sends the changes and opens the suggestion,
     tick(11 * 60_000);
     gh.prState = 'MERGED';
     suggestions.view();
-    await suggestions.checking;
+    await suggestions.settled();
     assert.equal(suggestions.current().state, 'accepted');
     assert.equal(suggestions.waiting(), false);
     assert.deepEqual(changes, ['waiting', 'waiting', 'accepted']);
@@ -232,6 +249,178 @@ test('says there is nothing to send before any change is made', async () => {
     assert.equal((await suggestions.prepare(custom)).changes.count, 0);
     await assert.rejects(suggestions.draft(custom), /no changes/);
     await assert.rejects(suggestions.send(custom, { title: 'x', confirmed: true }), /no changes/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+/** Make `branch` in `dir` from `from`, with one change. Resolves with its tip. */
+async function branchWith(dir, branch, from, file, text, message) {
+  await git(['checkout', '-q', '-b', branch, from], { cwd: dir });
+  const sha = await commit(dir, file, text, message);
+  await git(['checkout', '-q', 'main'], { cwd: dir });
+  return sha;
+}
+
+const filesAt = async (dir, rev) => (await out(dir, ['ls-tree', '--name-only', rev])).split('\n').sort();
+
+test('a branch is suggested on its own: only its changes, on top of the official main line', async () => {
+  const { tmp, gh, suggestions, custom, repoUrl, prompts, officialBare } = await setup();
+  try {
+    // The customised main line has "Show a clock" (not in the official version); the branch adds a dark theme on top.
+    const tip = await branchWith(custom.path, 'feature/dark', 'main', 'dark.js', 'dark', 'Add a dark theme');
+
+    const ready = await suggestions.prepare(custom, { branch: 'feature/dark' });
+    assert.equal(ready.branch, 'feature/dark');
+    assert.deepEqual(ready.changes, { count: 1, list: ['Add a dark theme'], files: 1 });
+    assert.equal(ready.suggestion, null);
+    await suggestions.draft(custom, { branch: 'feature/dark' });
+    assert.match(prompts.at(-1), /Add a dark theme/);
+    assert.doesNotMatch(prompts.at(-1), /Show a clock/);
+
+    const sent = await suggestions.send(custom, { branch: 'feature/dark', title: 'Add a dark theme', body: 'Dark.', confirmed: true });
+    assert.equal(sent.branch, 'feature/dark');
+    assert.equal(sent.head, 'suggestion/add-a-dark-theme');
+    assert.equal(sent.sentSha, tip);
+    const fork = repoUrl('someone/branch-space');
+    const pushed = await out(fork, ['rev-parse', 'suggestion/add-a-dark-theme']);
+    assert.equal(sent.pushedSha, pushed);
+    // One commit on top of the official main line, with the branch's file and without the main line's clock.
+    assert.equal(await out(fork, ['rev-parse', `${pushed}^`]), await out(officialBare, ['rev-parse', 'main']));
+    assert.deepEqual(await filesAt(fork, pushed), ['app.js', 'dark.js']);
+    assert.match(await out(fork, ['log', '-1', '--format=%B', pushed]), /^Add a dark theme\n\n- Add a dark theme/);
+
+    // The whole main line can still be suggested next to it, as its own suggestion.
+    const whole = await suggestions.send(custom, { title: 'Show a clock', body: '', confirmed: true });
+    assert.equal(whole.branch, null);
+    assert.notEqual(whole.number, sent.number);
+    assert.equal(suggestions.current().number, whole.number);
+    assert.equal(suggestions.forBranch(custom.path, 'feature/dark').number, sent.number);
+    assert.equal(suggestions.list().length, 2);
+
+    // New changes on the branch are offered, and added to the branch's own suggestion.
+    assert.equal((await suggestions.prepare(custom, { branch: 'feature/dark' })).unsent, false);
+    await git(['checkout', '-q', 'feature/dark'], { cwd: custom.path });
+    const newer = await commit(custom.path, 'dark.js', 'darker', 'Make it darker');
+    await git(['checkout', '-q', 'main'], { cwd: custom.path });
+    assert.equal((await suggestions.prepare(custom, { branch: 'feature/dark' })).unsent, true);
+    assert.equal((await suggestions.prepare(custom)).unsent, false); // the main line's suggestion didn't change
+    const added = await suggestions.send(custom, { branch: 'feature/dark', confirmed: true });
+    assert.equal(added.number, sent.number);
+    assert.equal(added.sentSha, newer);
+    assert.equal(gh.prs, 2);
+    const again = await out(fork, ['rev-parse', 'suggestion/add-a-dark-theme']);
+    assert.equal(await out(fork, ['show', `${again}:dark.js`]), 'darker');
+    assert.deepEqual(await filesAt(fork, again), ['app.js', 'dark.js']);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a branch made from the official main line is sent as it is; several are followed at once', async () => {
+  const { tmp, gh, suggestions, custom, repoUrl } = await setup();
+  try {
+    const a = await branchWith(custom.path, 'feature/a', 'origin/main', 'a.js', 'a', 'Add a');
+    const b = await branchWith(custom.path, 'feature/b', 'origin/main', 'b.js', 'b', 'Add b');
+    const sentA = await suggestions.send(custom, { branch: 'feature/a', title: 'Same title', body: '', confirmed: true });
+    const sentB = await suggestions.send(custom, { branch: 'feature/b', title: 'Same title', body: '', confirmed: true });
+    assert.equal(sentA.pushedSha, a); // nothing to move: its own commits go as they are
+    assert.equal(sentB.head, 'suggestion/same-title-2'); // each on its own branch on GitHub
+    assert.equal(await out(repoUrl('someone/branch-space'), ['rev-parse', 'suggestion/same-title-2']), b);
+    assert.deepEqual(suggestions.list().map((r) => [r.branch, r.number]), [['feature/a', 42], ['feature/b', 43]]);
+
+    // Each is checked on its own; an accepted one learns how it was taken in.
+    gh.prStates[43] = 'MERGED';
+    gh.mergeCommits[43] = b;
+    assert.equal((await suggestions.check(43)).state, 'accepted');
+    assert.equal(suggestions.byNumber(43).mergedSha, b);
+    assert.equal(suggestions.byNumber(42).state, 'waiting');
+    // The main line has no suggestion: checking it says so.
+    assert.equal(await suggestions.check(), null);
+
+    // Turned down: sending the branch again makes a new suggestion in its place.
+    gh.prStates[42] = 'CLOSED';
+    await suggestions.check(42);
+    const anew = await suggestions.send(custom, { branch: 'feature/a', title: 'Better title', body: '', confirmed: true });
+    assert.equal(anew.number, 44);
+    assert.equal(anew.state, 'waiting');
+    assert.deepEqual(suggestions.list().map((r) => r.number), [43, 44]);
+
+    suggestions.forget(43);
+    assert.deepEqual(suggestions.list().map((r) => r.number), [44]);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a branch that clashes with the official version is not sent, with a plain explanation', async () => {
+  const { tmp, gh, suggestions, custom, officialBare } = await setup();
+  try {
+    // The customised main line changes app.js; so does the official version since; the branch builds on the former.
+    await commit(custom.path, 'app.js', 'mine', 'Change the app');
+    await branchWith(custom.path, 'feature/x', 'main', 'app.js', 'mine and more', 'Change the app more');
+    const work = path.join(tmp, 'official-work');
+    await git(['clone', '-q', officialBare, work]);
+    await commit(work, 'app.js', 'theirs', 'Official change');
+    await git(['push', '-q', 'origin', 'main'], { cwd: work });
+    await assert.rejects(
+      suggestions.send(custom, { branch: 'feature/x', title: 'X', body: '', confirmed: true }),
+      /clash with the latest official Branch Space/,
+    );
+    assert.equal(gh.prs, 0);
+    assert.equal(suggestions.list().length, 0);
+    await assert.rejects(suggestions.prepare(custom, { branch: 'main' }), /main line/);
+    await assert.rejects(suggestions.prepare(custom, { branch: 'nope' }), /no branch called nope/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('the one suggestion older versions remembered is kept and followed', async () => {
+  const { tmp, gh, suggestions, stateDir, custom } = await setup();
+  try {
+    const old = { github: 'aikkala/branch-space', number: 7, url: 'https://github.com/aikkala/branch-space/pull/7', title: 'Old', base: 'main', head: 'suggestion/old', fork: 'someone/branch-space', sentSha: 'abc', customisationPath: custom.path, sentAt: 1, updatedAt: 1, state: 'waiting', checkedAt: 1, checkError: null };
+    fs.writeFileSync(path.join(stateDir, 'suggestion.json'), JSON.stringify(old));
+    assert.equal(suggestions.current().number, 7);
+    assert.equal(suggestions.current().branch, null);
+    assert.equal(fs.existsSync(path.join(stateDir, 'suggestion.json')), false);
+    assert.equal(suggestions.list().length, 1);
+    assert.equal(suggestions.waiting(), true);
+    // An accepted one from before is asked about once, to learn how it was taken in.
+    gh.prState = 'MERGED';
+    gh.mergeCommits[7] = 'f'.repeat(40);
+    suggestions.view();
+    await suggestions.settled();
+    assert.equal(suggestions.current().mergedSha, 'f'.repeat(40));
+    const calls = gh.calls.length;
+    suggestions.view();
+    assert.equal(gh.calls.length, calls); // only once
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('says when an accepted suggestion has arrived with an official update', async () => {
+  const { tmp, gh, suggestions, custom, appDir, officialBare } = await setup();
+  try {
+    const tip = await branchWith(custom.path, 'feature/a', 'origin/main', 'a.js', 'a', 'Add a');
+    const sent = await suggestions.send(custom, { branch: 'feature/a', title: 'Add a', body: '', confirmed: true });
+    gh.prState = 'MERGED';
+    gh.mergeCommits[sent.number] = tip;
+    const accepted = await suggestions.check(sent.number);
+    const opts = { appDir, running: 'HEAD', officialRef: 'refs/remotes/origin/main' };
+    assert.equal(await suggestions.includedIn(accepted, opts), null); // not on this computer yet
+    // The official repository takes it in; the app downloads the update…
+    await git(['fetch', '-q', custom.path, `${tip}:refs/heads/accepted`], { cwd: officialBare });
+    await git(['update-ref', 'refs/heads/main', tip], { cwd: officialBare });
+    await git(['fetch', '-q', officialBare, '+refs/heads/main:refs/remotes/origin/main'], { cwd: appDir });
+    suggestions.included.clear();
+    assert.equal(await suggestions.includedIn(accepted, opts), 'update');
+    // …and runs it.
+    await git(['merge', '-q', '--ff-only', 'origin/main'], { cwd: appDir });
+    suggestions.included.clear();
+    assert.equal(await suggestions.includedIn(accepted, opts), 'running');
+    assert.equal(await suggestions.includedIn({ ...accepted, state: 'waiting' }, opts), null);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -353,4 +542,30 @@ test('routes: starting afresh sets the customisation in progress aside', async (
   assert.notEqual(fresh.body.path, custom.path);
   assert.ok(fs.existsSync(custom.path)); // set aside, not deleted
   assert.deepEqual(closed, [custom.path]);
+});
+
+test('routes: branches are suggested and followed one by one, next to the whole main line', async (t) => {
+  const { tmp, gh, suggestions, custom, stateDir, appDir } = await setup();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const call = await serve(t, { customise: { appDir, stateDir }, suggestions });
+  await branchWith(custom.path, 'feature/a', 'main', 'a.js', 'a', 'Add a');
+
+  const ready = await call('/suggestion/prepare', { branch: 'feature/a' });
+  assert.deepEqual(ready.body.changes.list, ['Add a']);
+  const sent = await call('/suggestion/send', { branch: 'feature/a', title: 'Add a', body: 'A', confirmed: true });
+  assert.equal(sent.body.suggestion.branch, 'feature/a');
+  await call('/suggestion/send', { title: 'Everything', body: '', confirmed: true });
+
+  let info = (await call('/customise')).body.customisation;
+  assert.equal(info.suggestion.title, 'Everything');
+  assert.deepEqual(info.suggestions.map((r) => [r.branch, r.mine]), [['feature/a', true], [null, true]]);
+
+  // A waiting suggestion can't be forgotten; an answered branch one can, leaving the rest.
+  assert.match((await call('/suggestion/forget', { number: 42 })).body.error, /still waiting/);
+  gh.prStates[42] = 'CLOSED';
+  assert.equal((await call('/suggestion/check', { number: 42 })).body.suggestion.state, 'turned-down');
+  assert.equal((await call('/suggestion/check', {})).body.suggestion.number, 43);
+  assert.match((await call('/suggestion/forget', { number: 43 })).body.error, /own window/);
+  info = (await call('/suggestion/forget', { number: 42 })).body.customisation;
+  assert.deepEqual(info.suggestions.map((r) => r.number), [43]);
 });
