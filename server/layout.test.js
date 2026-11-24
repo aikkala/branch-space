@@ -233,3 +233,63 @@ test('folded-away anonymous strands give their lanes back, so the picture gets s
   assert.equal(folded.maxY - folded.minY, 0, 'only the main line is left');
   assert.equal(folded.lines.length, 1);
 });
+
+test('an older short side line reuses a lane next to the main line when that lane is only busy later on', () => {
+  // Main m0…m20. An old side line off m2 (its branch removed after merging), a recent one off m15, and a
+  // named branch off m17.
+  const commits = mainLine(21);
+  commits.splice(3, 0, c('old', 'm2'));
+  commits[4] = c('m3', 'm2', 'old');
+  commits.push(c('new', 'm15'), c('f1', 'm17'));
+  commits.find((x) => x.sha === 'm16').parents.push('new');
+  const g = layout({ commits, branches: [{ name: 'main', sha: 'm20' }, { name: 'feature', sha: 'f1' }], defaultBranch: 'main', labelWidth: () => 60 });
+  const laneOf = (sha) => g.lines.find((l) => l.headSha === sha).lane;
+  assert.equal(laneOf('old'), 1, 'the old line sits right next to the main line');
+  assert.equal(laneOf('new'), 1, 'the recent line shares that lane, further right');
+  assert.notEqual(laneOf('f1'), 0);
+  assert.ok(Math.max(...g.lines.map((l) => l.lane)) <= 2, 'no line is pushed far out');
+});
+
+test('lines that overlap left to right never share a lane', () => {
+  // A long, busy history: side lines of different lengths, some named, most merged and removed.
+  let seed = 7;
+  const rnd = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % n);
+  const commits = [c('m0')];
+  const branches = [];
+  let m = 0;
+  for (let i = 1; i <= 60; i++) {
+    const len = 1 + rnd(5);
+    let prev = `m${m}`;
+    for (let k = 0; k < len; k++) {
+      commits.push(c(`s${i}_${k}`, prev));
+      prev = `s${i}_${k}`;
+    }
+    if (rnd(4) === 0) branches.push({ name: `feature/thing-${i}`, sha: prev });
+    else {
+      commits.push(c(`m${m + 1}`, `m${m}`, prev));
+      m++;
+    }
+    if (rnd(2)) {
+      commits.push(c(`m${m + 1}`, `m${m}`));
+      m++;
+    }
+  }
+  branches.push({ name: 'main', sha: `m${m}` });
+  const W = 120;
+  const labelWidth = () => W;
+  for (const recent of [Infinity, 40]) {
+    const g = layout({ commits, branches, defaultBranch: 'main', labelWidth, recent });
+    const ranges = g.lines.map((l) => {
+      const xs = l.points.map((p) => p.x);
+      const end = Math.max(...xs) + (l.name && l.tip ? LABEL_DX + W : 0);
+      return { l, x0: Math.min(...xs), x1: end };
+    });
+    for (const a of ranges) {
+      if (a.l.lane === 0) assert.equal(a.l.name, 'main', 'lane 0 is only for the main line');
+      for (const b of ranges) {
+        if (a === b || a.l.lane !== b.l.lane) continue;
+        assert.ok(a.x1 < b.x0 || b.x1 < a.x0, `${a.l.name ?? a.l.headSha} and ${b.l.name ?? b.l.headSha} overlap on lane ${a.l.lane}`);
+      }
+    }
+  }
+});

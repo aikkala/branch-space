@@ -3,8 +3,8 @@ description: >
 symbols:
   layout:
     description: >
-      Places the commits and branch lines of the picture, packing lines into as few rows as fit. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade.
-    fingerprint: d86eb2ad
+      Places the commits and branch lines of the picture, putting each line (oldest first) in the row nearest the main line that is free for its whole stretch, name included. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade.
+    fingerprint: 8dd20650
   foldPoint:
     description: >
       Decides where the drawn history starts: about the newest commits asked for, but never hiding a branch's newest commit or the commit the project folder has open, and not bothering to fold away only a handful.
