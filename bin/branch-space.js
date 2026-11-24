@@ -16,7 +16,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectFolder, rememberProject } from '../server/projects.js';
 import { isRemoteUrl } from '../server/remote.js';
-import { applyRestart, runsMyVersion, updateMyVersion, useOfficialVersion } from '../server/myversion.js';
+import {
+  TRYING_UPDATE_NOTE,
+  applyRestart,
+  runsCustomised,
+  runsMyVersion,
+  runsTriedBranch,
+  stopTrying,
+  updateMyVersion,
+  useOfficialVersion,
+} from '../server/myversion.js';
 import { checkCopy, updateInstalledCopy } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
 
@@ -40,7 +49,7 @@ Options:
   --port <n>     Port to use (default 3001, or the next free one)
   --no-open      Don't open the browser
   --update       Get the latest version of Branch Space and install it
-  --official     Go back to the official version of Branch Space (after "Use my version")
+  --official     Go back to the official version of Branch Space (after "Use my version" or "Try this branch")
   -h, --help     Show this help
   -v, --version  Show the version
 `;
@@ -97,8 +106,7 @@ function selfUpdate() {
     console.error(checked.error);
     process.exit(1);
   }
-  // Running a customised version: bring in the official changes, keeping the customisation.
-  const { updated, note, broken } = runsMyVersion(appDir) ? updateMyVersion(appDir) : updateInstalledCopy(appDir);
+  const { updated, note, broken } = updateApp();
   if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
   else if (note) console.error(note);
   else if (!updated) console.log('Branch Space is already up to date.');
@@ -110,9 +118,18 @@ function selfUpdate() {
   process.exit(broken || note ? 1 : 0);
 }
 
+/**
+ * Get the latest version and install it. Running a customised version: bring in the official changes, keeping the
+ * customisation. Trying a branch: nothing (the person goes back first).
+ */
+function updateApp() {
+  if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false };
+  return runsMyVersion(appDir) ? updateMyVersion(appDir) : updateInstalledCopy(appDir);
+}
+
 /** `branch-space --official`: go back to the official version, for when a customised version broke the app. */
 function backToOfficial() {
-  if (!runsMyVersion(appDir)) {
+  if (!runsCustomised(appDir)) {
     useOfficialVersion(appDir); // tidies up what is left of an earlier switch, if anything
     console.log('Branch Space is already running the official version.');
     process.exit(0);
@@ -121,7 +138,7 @@ function backToOfficial() {
   if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
   else if (note) console.error(note);
   else if (switched) {
-    console.log('Branch Space is back on the official version. Your customised copy is kept as it was.');
+    console.log('Branch Space is back on the official version. Your customised copy (and its branches) is kept as it was.');
     console.log('If Branch Space is running, close it (Ctrl-C where it runs) and start it again with: branch-space');
   }
   process.exit(broken || note ? 1 : 0);
@@ -236,9 +253,10 @@ function runServer(target, port, { also = [], note = null } = {}) {
  * latest version, install it (going back to the previous one if that fails) and start the server again with the
  * projects that were open. When the newest version is installed already ("Restart to use the new version"), only
  * start the server again. When it asks to switch to the person's customised version ("Use my version") or back to the
- * official one, do that instead (see server/myversion.js).
+ * official one, or to try a branch of the customisation ("Try this branch"), do that instead (see server/myversion.js).
  *
- * If a customised version stops by itself right after it was switched to, go back to the official version.
+ * If a customised version stops by itself right after it was switched to, go back to the official version (or, for a
+ * tried branch, to what the app ran before).
  */
 async function serve(target, port) {
   let started = Date.now();
@@ -248,9 +266,12 @@ async function serve(target, port) {
   for (;;) {
     if (code !== RESTART_EXIT_CODE) {
       const quickly = Date.now() - started < 60000;
-      if (!(justSwitched && code !== 0 && quickly && !stopping && runsMyVersion(appDir))) return code;
-      console.error('branch-space: your customised version stopped right after it started; going back to the official version…');
-      const back = useOfficialVersion(appDir);
+      if (!(justSwitched && code !== 0 && quickly && !stopping && runsCustomised(appDir))) return code;
+      const trying = runsTriedBranch(appDir);
+      console.error(trying
+        ? 'branch-space: the branch you are trying stopped right after it started; going back to the version from before…'
+        : 'branch-space: your customised version stopped right after it started; going back to the official version…');
+      const back = trying ? stopTrying(appDir) : useOfficialVersion(appDir);
       if (!back.switched) {
         console.error(`branch-space: ${back.note || 'could not go back to the official version.'} Run: branch-space --official`);
         return code;
@@ -259,7 +280,9 @@ async function serve(target, port) {
       started = Date.now();
       code = await runServer(null, port, {
         also: open.length ? open : target ? [target] : [],
-        note: 'Your customised version stopped right after it started, so Branch Space went back to the official version. Ask Claude to fix it in your customised copy, then try again.',
+        note: trying
+          ? 'The branch you tried stopped right after it started, so Branch Space went back to the version from before. Ask Claude to fix it on that branch, then try again.'
+          : 'Your customised version stopped right after it started, so Branch Space went back to the official version. Ask Claude to fix it in your customised copy, then try again.',
       });
       continue;
     }
@@ -268,25 +291,25 @@ async function serve(target, port) {
     const { download, action } = reopen;
     let changed, note, broken;
     if (action) {
-      ({ changed, note, broken } = applyRestart(appDir, { action, customisation: reopen.customisation }));
+      ({ changed, note, broken } = applyRestart(appDir, { action, customisation: reopen.customisation, tryBranch: reopen.tryBranch }));
     } else if (!download) {
       // The newest version is installed already (with branch-space --update): just restart.
       ({ changed, note, broken } = { changed: true, note: null, broken: false });
     } else {
-      // Running a customised version: bring in the official changes, keeping the customisation.
-      const r = runsMyVersion(appDir) ? updateMyVersion(appDir) : updateInstalledCopy(appDir);
+      const r = updateApp();
       ({ note, broken } = r);
       changed = r.updated;
     }
     if (broken) {
       console.error(`branch-space: Branch Space could not be installed again. Run ${path.join(appDir, 'scripts', 'install.sh')} to see why.`);
-      if (action === 'mine') console.error('branch-space: to go back to the official version, run: branch-space --official');
+      if (action === 'mine' || action === 'try') console.error('branch-space: to go back to the official version, run: branch-space --official');
       return 1;
     }
     if (note) console.error(`branch-space: ${note}`);
-    justSwitched = action === 'mine' && changed;
+    justSwitched = (action === 'mine' || action === 'try') && changed;
     console.log(
-      justSwitched ? 'branch-space: starting your customised version…'
+      action === 'try' && changed ? `branch-space: starting the branch ${reopen.tryBranch}…`
+      : justSwitched ? 'branch-space: starting your customised version…'
       : action === 'official' && changed ? 'branch-space: starting the official version…'
       : changed ? 'branch-space: starting the new version…'
       : 'branch-space: starting again…',

@@ -308,6 +308,18 @@ export class GithubOverview {
   }
 
   /**
+   * How PR `number` stands, cheaply (for following a PR the app is trying): resolves to
+   * { state: 'open' | 'merged' | 'closed', headSha, base }.
+   */
+  async prStatus(number) {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n <= 0) throw new Error('That is not a PR number');
+    const github = await this.requireGithub();
+    const raw = JSON.parse(await this.gh(['pr', 'view', String(n), '--repo', github, '--json', 'state,headRefOid,baseRefName']));
+    return { state: String(raw.state ?? 'OPEN').toLowerCase(), headSha: raw.headRefOid ?? null, base: raw.baseRefName ?? null };
+  }
+
+  /**
    * Post on a PR, visible to everyone on GitHub. `action`: 'comment' (a plain comment), 'approve', or 'changes'
    * (ask for changes; needs text). Resolves to { action, number }.
    */

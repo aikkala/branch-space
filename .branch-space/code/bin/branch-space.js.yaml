@@ -1,9 +1,9 @@
 description: >
-  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself or switches between the official and a customised version.
+  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy.
 symbols:
   selfUpdate:
-    description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use."
-    fingerprint: b61445ff
+    description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use (not while a branch is being tried)."
+    fingerprint: 94ed2e94
   resolveProject:
     description: Checks what was typed after the command. A web address is passed on as it is, a folder must exist and be a git project.
     fingerprint: 1be6a3ae
@@ -13,5 +13,5 @@ symbols:
     fingerprint: e04a35d8
   serve:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
-    notes: If a customised version stops by itself right after being switched to, it goes back to the official version.
-    fingerprint: 2ee7469b
+    notes: If a customised version stops by itself right after being switched to, it goes back to the official version; a tried branch goes back to what ran before.
+    fingerprint: 62ccf4eb

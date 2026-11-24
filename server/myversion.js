@@ -12,6 +12,11 @@
 // customisation (a merge in the installed copy). If they clash, nothing changes and the clash is remembered, so the app
 // can say so until the official version moves on again.
 //
+// "Try this branch" (in the customised copy's side panel) runs one of the customisation's branches before it is merged
+// into its main line: the branch is copied into the installed copy as TRY_BRANCH, the same way. The record remembers
+// which branch it is and what the app ran before (the person's version or the official one), so the app can go back to
+// that. While a branch is being tried, "Update app" waits: the person goes back first.
+//
 // A record in <state dir>/my-version.json says which branch is the official one and where the customisation is. The
 // installed copy's current branch is what says whether a customised version is running (so if someone switches it by
 // hand, the record is simply ignored). A small script, <state dir>/back-to-official.sh, is written when switching, so
@@ -27,6 +32,10 @@ import { checkCopy } from './selfupdate.js';
 export const MY_BRANCH = 'my-version';
 /** Where the installed copy keeps the last version of the customisation it was given (to tell when it is accepted). */
 export const MY_SOURCE_REF = 'refs/branch-space/my-version-source';
+/** The installed copy's branch while one of the customisation's branches is being tried. */
+export const TRY_BRANCH = 'trying-a-branch';
+/** Where the installed copy keeps the version of the tried branch it was given. */
+export const TRY_SOURCE_REF = 'refs/branch-space/try-source';
 const RECORD = 'my-version.json';
 export const BACK_SCRIPT = 'back-to-official.sh';
 
@@ -80,10 +89,21 @@ export const currentBranch = (appDir) => out(appDir, ['symbolic-ref', '-q', '--s
 /** Is the installed copy running a customised version? */
 export const runsMyVersion = (appDir) => currentBranch(appDir) === MY_BRANCH;
 
+/** Is the installed copy trying a branch of the customisation? */
+export const runsTriedBranch = (appDir) => currentBranch(appDir) === TRY_BRANCH;
+
+/** Is the installed copy running anything but the official version (the customised version, or a tried branch)? */
+export const runsCustomised = (appDir) => [MY_BRANCH, TRY_BRANCH].includes(currentBranch(appDir));
+
+/** Why "Update app" doesn't happen while a branch is being tried. */
+export const TRYING_UPDATE_NOTE =
+  'Branch Space is trying a branch right now, so it was not updated. Go back to your version (or the official version) ' +
+  'first, then update.';
+
 /** The official branch the installed copy follows (or followed before switching to the customised version). */
 export function officialBranch(appDir, stateDir = STATE_DIR) {
   const branch = currentBranch(appDir);
-  if (branch && branch !== MY_BRANCH) return branch;
+  if (branch && branch !== MY_BRANCH && branch !== TRY_BRANCH) return branch;
   return readRecord(stateDir).officialBranch || 'main';
 }
 
@@ -148,6 +168,29 @@ function installOrGoBack(appDir, { install, stdio, log, previous, previousBranch
 }
 
 /**
+ * What to put back when switching fails: the record and back script as they were, and the customised version's
+ * branch where it was (or gone, if it wasn't there).
+ */
+function remember(appDir, stateDir) {
+  const record = readRecord(stateDir);
+  const branch = currentBranch(appDir);
+  const mine = sha(appDir, `refs/heads/${MY_BRANCH}`);
+  const sources = [MY_SOURCE_REF, TRY_SOURCE_REF].map((ref) => [ref, sha(appDir, ref)]);
+  return () => {
+    for (const [ref, was] of sources) gitSync(appDir, was ? ['update-ref', ref, was] : ['update-ref', '-d', ref]);
+    if (mine) gitSync(appDir, ['branch', '--quiet', '-f', MY_BRANCH, mine]);
+    else if (currentBranch(appDir) !== MY_BRANCH) gitSync(appDir, ['branch', '--quiet', '-D', MY_BRANCH]);
+    if (branch !== TRY_BRANCH && currentBranch(appDir) !== TRY_BRANCH) gitSync(appDir, ['branch', '--quiet', '-D', TRY_BRANCH]);
+    if (branch === MY_BRANCH || branch === TRY_BRANCH) {
+      writeRecord(stateDir, record);
+      writeBackScript(appDir, stateDir, record.officialBranch || officialBranch(appDir, stateDir));
+    } else {
+      clearRecord(stateDir);
+    }
+  };
+}
+
+/**
  * "Use my version": switch the installed copy to the main line of the customisation in `customPath` (its branch
  * `customBranch`), and install it. If it can't be installed, the installed copy goes back to what it had.
  *
@@ -162,6 +205,8 @@ export function useMyVersion(appDir, { customPath, customBranch = 'main', stateD
   const previous = sha(appDir, 'HEAD');
   const previousBranch = currentBranch(appDir);
   const official = officialBranch(appDir, stateDir);
+  const before = readRecord(stateDir);
+  const putBack = remember(appDir, stateDir);
 
   log('branch-space: getting your customised version…');
   const fetched = gitSync(appDir, ['fetch', '--quiet', '--no-tags', customPath, `+refs/heads/${customBranch}:${MY_SOURCE_REF}`]);
@@ -172,38 +217,89 @@ export function useMyVersion(appDir, { customPath, customBranch = 'main', stateD
   // Already running exactly this version: nothing to do.
   if (previousBranch === MY_BRANCH && previous === mine) return { switched: false, note: null, broken: false };
 
-  // When the app already runs a customised version, keep the official changes it brought in since (see updateMyVersion):
-  // if the newer customisation includes them anyway this is just the customisation.
+  // When the app already runs a customised version (or tries a branch, coming from it), keep the official changes it
+  // brought in since (see updateMyVersion): if the newer customisation includes them anyway this is just the
+  // customisation.
   let target = mine;
-  if (previousBranch === MY_BRANCH && !isAncestor(appDir, previous, mine)) {
-    const merged = mergeInto(appDir, mine, previous, 'Keep the official changes the app already had');
+  const had = previousBranch === MY_BRANCH ? previous
+    : previousBranch === TRY_BRANCH && before.trying?.from === 'mine' ? sha(appDir, `refs/heads/${MY_BRANCH}`)
+    : null;
+  if (had && !isAncestor(appDir, had, mine)) {
+    const merged = mergeInto(appDir, mine, had, 'Keep the official changes the app already had');
     if (merged) target = merged;
   }
   gitSync(appDir, ['checkout', '--quiet', '--force', '-B', MY_BRANCH, target]);
-  const record = { ...readRecord(stateDir), officialBranch: official, customPath, customBranch, since: Date.now(), clash: null };
+  const record = { ...before, officialBranch: official, customPath, customBranch, since: Date.now(), clash: null, trying: null };
   writeRecord(stateDir, record);
   writeBackScript(appDir, stateDir, official);
 
   log('branch-space: installing your version…');
-  const { ok, broken } = installOrGoBack(appDir, {
-    install,
-    stdio,
-    log,
-    previous,
-    previousBranch,
-    onFail: () => {
-      if (previousBranch !== MY_BRANCH) {
-        gitSync(appDir, ['branch', '--quiet', '-D', MY_BRANCH]);
-        clearRecord(stateDir);
-      }
-    },
-  });
-  if (ok) return { switched: true, note: null, broken: false };
+  const { ok, broken } = installOrGoBack(appDir, { install, stdio, log, previous, previousBranch, onFail: putBack });
+  if (ok) {
+    if (previousBranch === TRY_BRANCH) gitSync(appDir, ['branch', '--quiet', '-D', TRY_BRANCH]);
+    return { switched: true, note: null, broken: false };
+  }
   return {
     switched: false,
     note: "Your customised version couldn't be installed (it may not build), so the app is still running the version it had before. Ask Claude to fix it in your customised copy, then try again.",
     broken,
   };
+}
+
+/**
+ * "Try this branch": switch the installed copy to branch `branch` of the customisation in `customPath`, as it is (before
+ * it is merged into the customisation's main line), and install it. If it can't be installed, the installed copy goes
+ * back to what it had. The record remembers what the app ran before ('mine' or 'official'), to go back to.
+ *
+ * Resolves to { switched, note, broken } like useMyVersion.
+ */
+export function tryBranch(appDir, { customPath, branch, stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log }) {
+  const problem = cannotSwitch(appDir);
+  if (problem) return { switched: false, note: problem, broken: false };
+  if (!customPath || !fs.existsSync(path.join(customPath, '.git'))) {
+    return { switched: false, note: "Your customised copy of Branch Space couldn't be found, so the app is still running the version it had.", broken: false };
+  }
+  if (!branch) return { switched: false, note: 'Which branch? Nothing was tried.', broken: false };
+  const previous = sha(appDir, 'HEAD');
+  const previousBranch = currentBranch(appDir);
+  const official = officialBranch(appDir, stateDir);
+  const before = readRecord(stateDir);
+  const putBack = remember(appDir, stateDir);
+  const from = previousBranch === MY_BRANCH ? 'mine' : previousBranch === TRY_BRANCH ? before.trying?.from ?? 'official' : 'official';
+
+  log(`branch-space: getting ${branch} from your customised copy…`);
+  const fetched = gitSync(appDir, ['fetch', '--quiet', '--no-tags', customPath, `+refs/heads/${branch}:${TRY_SOURCE_REF}`]);
+  if (fetched.code !== 0) {
+    return { switched: false, note: `The branch ${branch} couldn't be read from your customised copy (it may have been removed), so the app is still running the version it had.`, broken: false };
+  }
+  const tip = sha(appDir, TRY_SOURCE_REF);
+  if (previousBranch === TRY_BRANCH && previous === tip && before.trying?.branch === branch) return { switched: false, note: null, broken: false };
+
+  gitSync(appDir, ['checkout', '--quiet', '--force', '-B', TRY_BRANCH, tip]);
+  writeRecord(stateDir, { ...before, officialBranch: official, customPath, trying: { branch, from, since: Date.now() } });
+  writeBackScript(appDir, stateDir, official);
+
+  log(`branch-space: installing ${branch}…`);
+  const { ok, broken } = installOrGoBack(appDir, { install, stdio, log, previous, previousBranch, onFail: putBack });
+  if (ok) return { switched: true, note: null, broken: false };
+  return {
+    switched: false,
+    note: `The branch ${branch} couldn't be installed (it may not build), so the app is still running the version it had before. Ask Claude to fix it on that branch, then try again.`,
+    broken,
+  };
+}
+
+/**
+ * Stop trying a branch (for example because it stopped right after it started): go back to what the app ran before,
+ * the person's version or the official one. Resolves to { switched, note, broken }.
+ */
+export function stopTrying(appDir, { stateDir = STATE_DIR, ...opts } = {}) {
+  const r = readRecord(stateDir);
+  if (r.trying?.from === 'mine' && r.customPath) {
+    const res = useMyVersion(appDir, { stateDir, customPath: r.customPath, customBranch: r.customBranch ?? 'main', ...opts });
+    if (res.switched) return res;
+  }
+  return useOfficialVersion(appDir, { stateDir, ...opts });
 }
 
 /**
@@ -223,10 +319,11 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
   if (!fs.existsSync(path.join(appDir, '.git'))) {
     return { switched: false, note: `This copy of Branch Space (${appDir}) wasn't installed from git, so it can't switch versions.`, broken: false };
   }
-  if (!runsMyVersion(appDir)) {
+  if (!runsCustomised(appDir)) {
     clearRecord(stateDir);
     return { switched: false, note: null, broken: false };
   }
+  const previousBranch = currentBranch(appDir);
   const official = officialBranch(appDir, stateDir);
   if (!sha(appDir, `refs/heads/${official}`)) {
     return { switched: false, note: `The official version (${official}) is missing from ${appDir}, so the app couldn't go back to it.`, broken: false };
@@ -241,11 +338,16 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
   if (latest && isAncestor(appDir, 'HEAD', latest)) gitSync(appDir, ['merge', '--ff-only', '--quiet', latest]);
 
   log('branch-space: installing the official version…');
-  const { ok, broken } = installOrGoBack(appDir, { install, stdio, log, previous, previousBranch: MY_BRANCH });
+  const { ok, broken } = installOrGoBack(appDir, { install, stdio, log, previous, previousBranch });
   if (!ok) {
-    return { switched: false, note: "The official version couldn't be installed, so the app is still running your customised version.", broken };
+    return {
+      switched: false,
+      note: `The official version couldn't be installed, so the app is still running ${previousBranch === TRY_BRANCH ? 'the branch it was trying' : 'your customised version'}.`,
+      broken,
+    };
   }
   gitSync(appDir, ['branch', '--quiet', '-D', MY_BRANCH]);
+  gitSync(appDir, ['branch', '--quiet', '-D', TRY_BRANCH]);
   clearRecord(stateDir);
   return { switched: true, note: null, broken: false };
 }
@@ -255,6 +357,7 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
  * customised version. If they clash, nothing changes and the clash is remembered (see myVersionState).
  */
 export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log }) {
+  if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false, clash: false };
   const problem = cannotSwitch(appDir);
   if (problem) return { updated: false, note: problem, broken: false, clash: false };
   const official = officialBranch(appDir, stateDir);
@@ -304,23 +407,30 @@ export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTAL
 }
 
 /**
- * What to do when the server asks to restart (see the reopen file in update.js): 'mine', 'official', or an update.
+ * What to do when the server asks to restart (see the reopen file in update.js): 'mine', 'official', 'try' (with
+ * `tryBranch`), or an update.
  * Resolves to { changed, note, broken } (`changed`: a different version is now installed).
  */
 export function applyRestart(appDir, { action = null, stateDir = STATE_DIR, ...opts }) {
   if (action === 'mine') {
     const r = readRecord(stateDir);
-    const custom = opts.customisation ?? {};
+    const { customisation, tryBranch: _ignored, ...rest } = opts;
+    const custom = customisation ?? {};
     const res = useMyVersion(appDir, {
       stateDir,
       customPath: custom.path ?? r.customPath,
       customBranch: custom.branch ?? r.customBranch ?? 'main',
-      ...opts,
+      ...rest,
     });
     return { changed: res.switched, note: res.note, broken: res.broken };
   }
   if (action === 'official') {
     const res = useOfficialVersion(appDir, { stateDir, ...opts });
+    return { changed: res.switched, note: res.note, broken: res.broken };
+  }
+  if (action === 'try') {
+    const { customisation, tryBranch: branch, ...rest } = opts;
+    const res = tryBranch(appDir, { stateDir, customPath: customisation?.path ?? readRecord(stateDir).customPath, branch, ...rest });
     return { changed: res.switched, note: res.note, broken: res.broken };
   }
   return null; // an ordinary update: see updateInstalledCopy (or updateMyVersion when a customised version runs)
@@ -330,16 +440,18 @@ export function applyRestart(appDir, { action = null, stateDir = STATE_DIR, ...o
 
 /**
  * How the installed copy stands with the customised version:
- * { running, officialBranch, newer, accepted, clash, customPath }
- * - `running`: the app runs a customised version.
+ * { running, officialBranch, newer, accepted, clash, customPath, trying }
+ * - `running`: the app runs a customised version (or tries a branch of it).
  * - `newer`: the customisation's main line (`customPath`, branch `customBranch`) has changes the app doesn't run yet.
  * - `accepted`: the official version already contains the customisation (so it's safe to go back to it).
  * - `clash`: the last update clashed with the customisation, and the official version hasn't moved on since.
  */
 export function myVersionState(appDir, { stateDir = STATE_DIR, customPath = null, customBranch = 'main' } = {}) {
   if (!fs.existsSync(path.join(appDir, '.git'))) return null;
-  const running = runsMyVersion(appDir);
   const record = readRecord(stateDir);
+  const tryingNow = runsTriedBranch(appDir);
+  const running = runsMyVersion(appDir) || tryingNow;
+  const mineBefore = tryingNow && record.trying?.from === 'mine';
   const official = officialBranch(appDir, stateDir);
   const remote = officialRemote(appDir, official);
   const officialTip = sha(appDir, `refs/remotes/${remote}/${official}`) || sha(appDir, `refs/heads/${official}`);
@@ -351,12 +463,12 @@ export function myVersionState(appDir, { stateDir = STATE_DIR, customPath = null
   const customTip = customPath && fs.existsSync(path.join(customPath, '.git')) ? sha(customPath, `refs/heads/${customBranch}`) : null;
   if (customTip && head) {
     const known = (rev) => !!rev && gitSync(customPath, ['cat-file', '-e', `${rev}^{commit}`]).code === 0;
-    const base = running ? sha(appDir, MY_SOURCE_REF) : sha(customPath, `refs/remotes/origin/${customBranch}`) || head;
+    const base = (running && !tryingNow) || mineBefore ? sha(appDir, MY_SOURCE_REF) : sha(customPath, `refs/remotes/origin/${customBranch}`) || head;
     newer = known(base) ? count(customPath, base, customTip) : base === customTip ? 0 : 1;
   }
 
   let accepted = false;
-  if (running && officialTip && head) {
+  if (running && !tryingNow && officialTip && head) {
     const source = sha(appDir, MY_SOURCE_REF);
     if (source && isAncestor(appDir, source, officialTip)) accepted = true;
     else {
@@ -367,6 +479,37 @@ export function myVersionState(appDir, { stateDir = STATE_DIR, customPath = null
     }
   }
 
-  const clash = running && record.clash && record.clash.official === officialTip ? true : false;
-  return { running, officialBranch: official, newer, accepted, clash, customPath: record.customPath ?? customPath };
+  const clash = running && !tryingNow && record.clash && record.clash.official === officialTip ? true : false;
+  const where = record.customPath ?? customPath;
+  return {
+    running,
+    officialBranch: official,
+    newer,
+    accepted,
+    clash,
+    customPath: where,
+    trying: tryingNow ? triedState(appDir, { record, customPath: where, customBranch: record.customBranch ?? customBranch }) : null,
+  };
+}
+
+/**
+ * While a branch of the customisation is being tried: { branch, from, merged, gone, newer }.
+ * - `from`: what the app ran before ('mine' or 'official'), to go back to.
+ * - `merged`: the tried version is in the customisation's main line now, so the person's version has it.
+ * - `gone`: the branch was removed from the customised copy (and isn't merged).
+ * - `newer`: how many changes the branch has that the app isn't trying yet.
+ */
+export function triedState(appDir, { record, customPath, customBranch = 'main' }) {
+  const branch = record.trying?.branch ?? null;
+  const from = record.trying?.from === 'mine' ? 'mine' : 'official';
+  const tried = sha(appDir, TRY_SOURCE_REF) || sha(appDir, 'HEAD');
+  const state = { branch, from, merged: false, gone: false, newer: 0 };
+  if (!branch || !customPath || !fs.existsSync(path.join(customPath, '.git')) || !tried) return state;
+  const known = gitSync(customPath, ['cat-file', '-e', `${tried}^{commit}`]).code === 0;
+  const main = sha(customPath, `refs/heads/${customBranch}`);
+  state.merged = known && !!main && isAncestor(customPath, tried, main);
+  const tip = sha(customPath, `refs/heads/${branch}`);
+  state.gone = !tip && !state.merged;
+  if (tip && tip !== tried) state.newer = known ? count(customPath, tried, tip) || 1 : 1;
+  return state;
 }

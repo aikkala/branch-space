@@ -18,8 +18,9 @@ subsystems:
     name: Branch picture
     description: >
       The main view: branches drawn as flowing lines, the side panel for a branch or commit, and the windows for
-      making, merging and removing branches.
-    files: [web/src/App.jsx, web/src/layout.js, web/src/Starfield.jsx, web/src/youAreHere.js, web/src/SidePanel.jsx, web/src/keepWorking.js,
+      making, merging and removing branches. Also the Settings window and the themes it offers (space, jungle,
+      circuit board, sewer).
+    files: [web/src/App.jsx, web/src/layout.js, web/src/Starfield.jsx, web/src/Backdrop.jsx, web/src/themes.js, web/src/Settings.jsx, web/src/youAreHere.js, web/src/SidePanel.jsx, web/src/keepWorking.js,
       web/src/Dialogs.jsx, web/src/mergeAdvice.js, web/src/unfinished.js, web/src/styles.css]
   - id: git
     name: Git and branches
@@ -65,6 +66,6 @@ subsystems:
     name: Customising Branch Space
     description: >
       Changing Branch Space itself with Branch Space: a personal copy to customise, running the app from it,
-      suggesting changes back, and updating the installed app.
+      suggesting changes back, updating the installed app, and trying a branch or a PR in the app before it is merged.
     files: [server/customise.js, server/myversion.js, server/contribute.js, server/update.js, server/selfupdate.js,
-      web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/Suggest.jsx]
+      web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/Suggest.jsx, web/src/Trying.jsx]

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, DX } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
@@ -7,7 +7,9 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
-import { Starfield } from './Starfield.jsx';
+import { Backdrop } from './Backdrop.jsx';
+import { SettingsDialog, useTheme } from './Settings.jsx';
+import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 import { loadPlacement, savePlacement } from './chatPlacement.js';
@@ -19,6 +21,7 @@ import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
+import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons } from './Suggest.jsx';
 import { UsageLimits } from './Limits.jsx';
 
@@ -33,6 +36,9 @@ const STATUS_COLOR = {
   anon: 'var(--c-anon)',
   remote: 'var(--c-remote)',
 };
+
+// One leaf on a vine (the Jungle theme), growing from the line at 0,0 towards +x and up; flipped to grow down.
+const LEAF = 'M0,0 C2,-6 7,-10 13,-11 C11,-6 7,-2 0,0 Z';
 
 export default function App() {
   const { state, error, closed, refresh, setChat, setTasks } = useLiveState();
@@ -78,6 +84,8 @@ export default function App() {
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
   const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const theme = useTheme();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -424,22 +432,17 @@ export default function App() {
     }
   };
 
-  // Run the app from another branch, to try out what Claude built there.
-  const runFrom = async (branch) => {
-    try {
-      let res = await api('/api/run-from', { branch });
-      if (res.confirm) {
-        if (!window.confirm(res.confirm)) return;
-        res = await api('/api/run-from', { branch, confirmed: true });
-      }
-      if (!res.update.restarting) {
-        toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
-      }
-      refresh();
-    } catch (err) {
-      toast(`Couldn't switch the app to ${branch}: ${err.message}`, 'error');
-    }
-  };
+  // "Try this branch" (or a PR): run the app itself from it, to try out what was built there (see Trying.jsx).
+  const trying = useTry({
+    toast,
+    refresh,
+    busyAll,
+    onReview: (number) => setReviewing({ number, hint: {} }),
+  });
+  const tryIt = trying.tryIt;
+  // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
+  const tryPr = update?.canTryRefs ? (pr) => tryIt({ pr: pr.number }, `PR #${pr.number}`) : null;
+  const triedPr = update?.tried?.kind === 'pr' ? update.tried.number : null;
 
   // Ask GitHub for a newer version straight away, instead of waiting for the next regular check.
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -844,23 +847,14 @@ export default function App() {
             Clear merged branches ({mergedCount})
           </button>
         )}
-        {update?.canSwitch && update.branch !== state.defaultBranch && !update.pending && (
-          <button
-            className="fit run-from"
-            onClick={() => runFrom(state.defaultBranch)}
-            title={`The app itself is running from the branch ${update.branch}, not ${state.defaultBranch}. Click to go back to ${state.defaultBranch}.`}
-          >
-            App runs from {update.branch}
-            {state.prs?.[update.branch]?.state === 'open' && state.prs[update.branch].runApp && ' until its PR is accepted'} · Back to {state.defaultBranch}
-          </button>
-        )}
+        <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
         <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
         <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
         {update?.restarting ? (
           <button className="fit update" disabled>
             {update.action === 'mine' ? 'Switching to your version…'
               : update.action === 'official' ? 'Going back to the official version…'
-              : update.target ? `Switching the app to ${update.target}…`
+              : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
               : update.restartOnly ? 'Restarting with the new version…'
               : update.from === 'github' ? 'Installing the latest version and restarting…'
               : 'Restarting with the latest version…'}
@@ -869,9 +863,9 @@ export default function App() {
           <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
             {update.action === 'mine' ? 'Switching to your version'
               : update.action === 'official' ? 'Going back to the official version'
-              : update.target ? `Switching to ${update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+              : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
           </button>
-        ) : update?.available && update.restartOnly ? (
+        ) : update?.available && update.restartOnly && !update.trying ? (
           <button
             className="fit update"
             onClick={startUpdate}
@@ -879,6 +873,14 @@ export default function App() {
               'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
           >
             Restart to use the new version
+          </button>
+        ) : update?.available && update.trying ? (
+          <button
+            className="fit check-update"
+            onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
+            title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
+          >
+            Update after going back
           </button>
         ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
           <button
@@ -928,11 +930,14 @@ export default function App() {
         >
           {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
         </button>
+        <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="Choose how Branch Space looks">
+          Settings
+        </button>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
       </header>
 
       <div className="stage">
-        <Starfield view={view} />
+        <Backdrop kind={theme.backdrop} view={view} />
         <svg ref={svgRef} className="graph" onWheel={onWheel} onPointerDown={startPan}>
           <defs>
             <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
@@ -962,14 +967,14 @@ export default function App() {
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
             {/* merge strands */}
             {merges.map((m, i) => (
-              <path key={i} className="merge-strand" d={mergePath(m.from, m.to)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
+              <path key={i} className="merge-strand" d={mergePath(m.from, m.to, theme.shape)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
             ))}
 
             {/* branch lines */}
             {lines.map((l) => {
               const status = statusOf(l.name);
               const color = STATUS_COLOR[status];
-              const d = flowPath(l.points);
+              const d = flowPath(l.points, theme.shape);
               const isOver = drag?.over === l.name;
               const cls = `line ${status} ${l.remote ? 'remote' : ''} ${selected === l.name ? 'selected' : ''} ${isOver ? 'over' : ''}`;
               return (
@@ -979,6 +984,9 @@ export default function App() {
                   <path className="glow" d={d} filter="url(#glow)" />
                   <path className="core" d={d} />
                   {l.name && !l.remote && <path className="flow" d={d} />}
+                  {theme.leaves && !l.remote && vineLeaves(l.points, { dx: DX }).map((f, i) => (
+                    <path key={i} className="leaf" d={LEAF} transform={`translate(${f.x},${f.y}) scale(1,${f.side})`} />
+                  ))}
                 </g>
               );
             })}
@@ -1056,7 +1064,7 @@ export default function App() {
 
             {/* drag ghost */}
             {drag?.moved && (
-              <path className={`drag-ghost ${drag.over ? statusOf(drag.over) : ''}`} d={mergePath(drag.from, drag.pointer)} />
+              <path className={`drag-ghost ${drag.over ? statusOf(drag.over) : ''}`} d={mergePath(drag.from, drag.pointer, theme.shape)} />
             )}
 
             {/* heads + labels */}
@@ -1152,7 +1160,7 @@ export default function App() {
         onNewTask={(base) => setNewTask({ base })}
         onRemove={setRemoving}
         onChat={openChat}
-        onRunFrom={runFrom}
+        onTry={tryIt}
         onCreatePr={setPrFor}
         onUpdatePr={updatePr}
         onCheckPrs={checkPrs}
@@ -1231,6 +1239,8 @@ export default function App() {
             await api(`/api/prs/${pr.number}/accept`, {});
             githubOverview.refresh();
           }}
+          onTry={tryPr}
+          triedPr={triedPr}
         />
       )}
 
@@ -1253,9 +1263,13 @@ export default function App() {
             setSelected(name);
           }}
           onPosted={() => githubOverview.refresh()}
+          onTry={tryPr}
+          triedPr={triedPr}
         />
       )}
+      {trying.dialog}
 
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}

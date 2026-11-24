@@ -4,7 +4,9 @@ import { Modal } from './Dialogs.jsx';
 
 // Running Branch Space from the person's customised version ("Use my version"), and going back to the official
 // version (see server/myversion.js). `myVersion` comes from the server's state:
-// { running, canSwitch, isCustomisation, newer, accepted, clash, backScript }.
+// { running, canSwitch, isCustomisation, newer, accepted, clash, backScript, trying }.
+// While a branch of the customised copy is being tried ("Try this branch", see Trying.jsx), `trying` is
+// { branch, from: 'mine' | 'official', merged, gone, newer }, and the top bar offers the ways back.
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -96,7 +98,12 @@ export function BackToOfficialDialog({ myVersion, busyAll = 0, onCancel, onDone 
   return (
     <Modal onCancel={busy ? () => {} : onCancel}>
       <h2>Go back to the official version?</h2>
-      {myVersion.accepted ? (
+      {myVersion.trying ? (
+        <p>
+          Branch Space stops trying {myVersion.trying.branch ?? 'the branch'} and runs the official version again. The
+          branch and the rest of your customised copy are kept, so you can try it or use your version again later.
+        </p>
+      ) : myVersion.accepted ? (
         <p>
           Good news: your changes are now part of the official Branch Space, so you can go back to it without losing them.
         </p>
@@ -116,6 +123,45 @@ export function BackToOfficialDialog({ myVersion, busyAll = 0, onCancel, onDone 
         <button className="primary" onClick={go} disabled={busy}>
           {busy ? 'Switching…' : 'Go back to the official version'}
         </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** While trying a branch: go back to the person's version (the main line of their customised copy). */
+function BackToMineDialog({ myVersion, busyAll, onCancel, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const t = myVersion.trying;
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await requestSwitch('/api/update/my-version');
+      if (res) onDone(res);
+      else setBusy(false);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={busy ? () => {} : onCancel}>
+      <h2>Go back to your version?</h2>
+      <p>
+        {t?.merged
+          ? `${t.branch} is merged into the main line of your customised copy now, so your version has it.`
+          : `Branch Space stops trying ${t?.branch ?? 'the branch'} and runs your version again: what is on the main line of your customised copy.`}
+        {' '}The branch itself is kept as it is.
+      </p>
+      <p>
+        The app restarts with the same projects open
+        {busyAll > 0 ? ` (it first waits for Claude to finish the ${plural(busyAll, 'job', 'jobs')} still running)` : ''}.
+      </p>
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <button onClick={onCancel} disabled={busy}>Not now</button>
+        <button className="primary" onClick={go} disabled={busy}>{busy ? 'Switching…' : 'Back to my version'}</button>
       </div>
     </Modal>
   );
@@ -147,9 +193,16 @@ function ClashDialog({ myVersion, onClose }) {
   );
 }
 
-/** A small tag by the app's name while it runs a customised version (shown on every page). */
+/** A small tag by the app's name while it runs a customised version or tries a branch (shown on every page). */
 export function MyVersionTag({ myVersion }) {
   if (!myVersion?.running) return null;
+  if (myVersion.trying) {
+    return (
+      <span className="my-version-tag trying" title={`Branch Space is trying the branch ${myVersion.trying.branch ?? ''} of your customised copy: not your version, and not the official one.`}>
+        trying a branch
+      </span>
+    );
+  }
   return (
     <span className="my-version-tag" title="Branch Space is running your customised version, not the official one.">
       your version
@@ -162,7 +215,7 @@ export function MyVersionTag({ myVersion }) {
  * to do when an official update clashes. Hidden while the app waits to restart (the update button says so then).
  */
 export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh }) {
-  const [dialog, setDialog] = useState(null); // 'use' | 'back' | 'clash'
+  const [dialog, setDialog] = useState(null); // 'use' | 'back' | 'mine' | 'clash'
   if (!myVersion) return null;
   const waiting = update?.pending || update?.restarting;
   const done = (res, text) => {
@@ -170,6 +223,63 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh })
     if (!res.update?.restarting) toast(text, 'warn');
     refresh();
   };
+  const t = myVersion.trying;
+  const dialogs = (
+    <>
+      {dialog === 'mine' && (
+        <BackToMineDialog
+          myVersion={myVersion}
+          busyAll={busyAll}
+          onCancel={() => setDialog(null)}
+          onDone={(res) => done(res, `The app will go back to your version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
+        />
+      )}
+      {dialog === 'back' && (
+        <BackToOfficialDialog
+          myVersion={myVersion}
+          busyAll={busyAll}
+          onCancel={() => setDialog(null)}
+          onDone={(res) => done(res, `The app will go back to the official version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
+        />
+      )}
+    </>
+  );
+  if (t) {
+    // Trying a branch: say so, with the ways back (offered first once the branch is merged or removed).
+    if (waiting) return dialogs;
+    const name = t.branch ?? 'a branch';
+    const toMine = t.from === 'mine' || t.merged;
+    return (
+      <>
+        {t.merged ? (
+          <button className="fit my-version-accepted" onClick={() => setDialog('mine')}
+                  title={`${name} is merged into the main line of your customised copy now. Click to go back to your version, which has it.`}>
+            {name} is in your version now · Back to my version
+          </button>
+        ) : t.gone ? (
+          <button className="fit my-version-accepted" onClick={() => setDialog(toMine ? 'mine' : 'back')}
+                  title={`${name} was removed from your customised copy. Click to go back to ${toMine ? 'your version' : 'the official version'}.`}>
+            {name} was removed · Back to {toMine ? 'my version' : 'the official version'}
+          </button>
+        ) : (
+          <span className="trying-label" title={`Branch Space is running the code on the branch ${name} of your customised copy, to try it before it is merged.`}>
+            Trying {name}
+          </span>
+        )}
+        {!t.merged && !(t.gone && toMine) && t.from === 'mine' && (
+          <button className="fit my-version-back" onClick={() => setDialog('mine')} title="Stop trying this branch and run your version again (the main line of your customised copy).">
+            Back to my version
+          </button>
+        )}
+        {!(t.gone && !toMine) && (
+          <button className="fit my-version-back" onClick={() => setDialog('back')} title="Stop trying this branch and run the official Branch Space again.">
+            Back to the official version
+          </button>
+        )}
+        {dialogs}
+      </>
+    );
+  }
   const canUse = myVersion.isCustomisation && myVersion.canSwitch && myVersion.newer > 0;
   return (
     <>
@@ -206,14 +316,7 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh })
           onDone={(res) => done(res, `The app will switch to your version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
         />
       )}
-      {dialog === 'back' && (
-        <BackToOfficialDialog
-          myVersion={myVersion}
-          busyAll={busyAll}
-          onCancel={() => setDialog(null)}
-          onDone={(res) => done(res, `The app will go back to the official version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
-        />
-      )}
+      {dialogs}
       {dialog === 'clash' && <ClashDialog myVersion={myVersion} onClose={() => setDialog(null)} />}
     </>
   );
@@ -232,9 +335,11 @@ export function MyVersionNotice() {
   if (!myVersion?.running) return null;
   return (
     <section className="card my-version-notice">
-      <h2>You are running your own version of Branch Space</h2>
+      <h2>{myVersion.trying ? `Branch Space is trying the branch ${myVersion.trying.branch ?? ''}` : 'You are running your own version of Branch Space'}</h2>
       <p className="muted">
-        {myVersion.accepted
+        {myVersion.trying
+          ? 'It runs the code on that branch of your customised copy. Open your customised copy to go back to your version.'
+          : myVersion.accepted
           ? 'Your changes are now part of the official Branch Space, so you can switch back to it without losing them.'
           : 'Branch Space is running the version from your customised copy, not the official one.'}
       </p>

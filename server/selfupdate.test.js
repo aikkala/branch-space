@@ -112,7 +112,7 @@ test("doesn't update over changes of the person's own", async () => {
 test('remembers which projects to open again after the restart', () => {
   const file = path.join(os.tmpdir(), `branch-space-reopen-test-${process.pid}.json`);
   writeReopenFile(file, ['/home/me/project', 'https://github.com/owner/repo']);
-  const none = { action: null, customisation: null };
+  const none = { action: null, customisation: null, tryBranch: null };
   assert.deepEqual(readReopenFile(file), { projects: ['/home/me/project', 'https://github.com/owner/repo'], download: true, ...none });
   assert.equal(fs.existsSync(file), false);
   assert.deepEqual(readReopenFile(file), { projects: [], download: true, ...none });
@@ -123,9 +123,15 @@ test('remembers which projects to open again after the restart', () => {
 
   // Switching to the customised version, and back.
   writeReopenFile(file, ['/a'], { action: 'mine', customisation: { path: '/c', branch: 'main' } });
-  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, action: 'mine', customisation: { path: '/c', branch: 'main' } });
+  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, action: 'mine', customisation: { path: '/c', branch: 'main' }, tryBranch: null });
   writeReopenFile(file, ['/a'], { action: 'official' });
-  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, action: 'official', customisation: null });
+  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, action: 'official', customisation: null, tryBranch: null });
+
+  // Trying a branch of the customisation; without the branch there is nothing to try.
+  writeReopenFile(file, ['/a'], { action: 'try', customisation: { path: '/c', branch: 'main' }, tryBranch: 'feature/x' });
+  assert.deepEqual(readReopenFile(file), { projects: ['/a'], download: true, action: 'try', customisation: { path: '/c', branch: 'main' }, tryBranch: 'feature/x' });
+  writeReopenFile(file, ['/a'], { action: 'try' });
+  assert.equal(readReopenFile(file).action, null);
 
   // Written by an older server: just the projects.
   fs.writeFileSync(file, JSON.stringify({ projects: ['/a'] }));

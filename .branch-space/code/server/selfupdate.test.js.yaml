@@ -1,2 +1,2 @@
 description: >
-  Checks updating the installed copy of Branch Space, including going back when a new version won't install.
+  Checks updating the installed copy of Branch Space, including going back when a new version won't install, and the notes left for the restart.

@@ -7,4 +7,5 @@ symbols:
       - Turn an issue into a task
       - Gather a PR in full for Claude's review
       - Post a comment or review, and accept a PR
-    fingerprint: d6abe906
+      - Say cheaply how a PR the app is trying stands (open, accepted or closed)
+    fingerprint: cd984a31

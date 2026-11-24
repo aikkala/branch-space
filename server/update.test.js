@@ -5,7 +5,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
-import { checkForUpdate, canSwitchFrom, writeBranchFile, Updater } from './update.js';
+import {
+  checkForUpdate,
+  canSwitchFrom,
+  describeTried,
+  fetchRemoteBranch,
+  isOwnRemoteBranch,
+  othersCodeWarning,
+  writeBranchFile,
+  Updater,
+} from './update.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -114,4 +123,85 @@ test('knows which branches can switch back, and writes the branch file', async (
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---- trying a branch or a PR (self-host) ---------------------------------------------------------------------------
+
+test('says in words what the app is trying', () => {
+  assert.deepEqual(describeTried('feature/x'), { kind: 'branch', ref: 'refs/heads/feature/x', label: 'feature/x', branch: 'feature/x', number: null });
+  assert.deepEqual(describeTried('refs/remotes/origin/feature-x'), {
+    kind: 'remote', ref: 'refs/remotes/origin/feature-x', label: 'origin/feature-x', branch: 'origin/feature-x', number: null,
+  });
+  assert.deepEqual(describeTried('refs/branch-space/pr/12'), { kind: 'pr', ref: 'refs/branch-space/pr/12', label: 'PR #12', branch: null, number: 12 });
+  assert.equal(describeTried(null), null);
+});
+
+test('warns plainly before trying someone else\'s code', () => {
+  const pr = othersCodeWarning({ label: 'PR #12', author: 'octocat', pr: 12 });
+  assert.match(pr, /octocat's code/);
+  assert.match(pr, /your files/);
+  assert.match(pr, /signed in/);
+  assert.match(pr, /review it first/);
+  assert.match(othersCodeWarning({ label: 'origin/x' }), /someone else's code/);
+});
+
+test('can try a branch from GitHub or a PR: downloads it, follows it for updates and knows whose it is', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-try-'));
+  const github = path.join(dir, 'github.git');
+  const repo = path.join(dir, 'repo');
+  const other = path.join(dir, 'other');
+  const runner = path.join(dir, 'runner');
+  try {
+    await git(['init', '-q', '--bare', '-b', 'main', github]);
+    await git(['clone', '-q', github, repo]);
+    await git(['checkout', '-q', '-b', 'main'], { cwd: repo });
+    await git(['config', 'user.email', 'test@example.com'], { cwd: repo }); // as commit() signs
+    fs.mkdirSync(path.join(repo, 'server'));
+    await commit(repo, 'server/index.js', 'process.env.BRANCH_SPACE_BRANCH_FILE');
+    await git(['push', '-q', 'origin', 'main'], { cwd: repo });
+
+    // Someone else pushes a branch, and a PR's code (GitHub keeps it under refs/pull/N/head).
+    await git(['clone', '-q', github, other]);
+    await git(['checkout', '-q', '-b', 'feature-x'], { cwd: other });
+    await git(['-c', 'user.name=Other', '-c', 'user.email=other@example.com', 'commit', '-q', '--allow-empty', '-m', 'theirs'], { cwd: other });
+    await git(['push', '-q', 'origin', 'feature-x', 'feature-x:refs/pull/7/head'], { cwd: other });
+
+    const ref = await fetchRemoteBranch(repo, 'origin/feature-x');
+    assert.equal(ref, 'refs/remotes/origin/feature-x');
+    assert.equal(await isOwnRemoteBranch(repo, 'origin/feature-x'), false);
+    assert.equal(await canSwitchFrom(repo, ref), true);
+    await assert.rejects(fetchRemoteBranch(repo, 'origin/no-such-branch'), /Couldn't download origin\/no-such-branch/);
+
+    // The person's own branch on GitHub.
+    await git(['push', '-q', 'origin', 'main:mine'], { cwd: repo });
+    await fetchRemoteBranch(repo, 'origin/mine');
+    assert.equal(await isOwnRemoteBranch(repo, 'origin/mine'), true);
+
+    // The app runs from the PR's downloaded code (like scripts/self-host.sh does), and is offered the newer version
+    // once it has been downloaded again.
+    const pr = 'refs/branch-space/pr/7';
+    await git(['fetch', '-q', 'origin', `+refs/pull/7/head:${pr}`], { cwd: repo });
+    await git(['worktree', 'add', '-q', '--detach', runner, pr], { cwd: repo });
+    assert.equal((await checkForUpdate(runner, pr)).available, false);
+    await git(['-c', 'user.name=Other', '-c', 'user.email=other@example.com', 'commit', '-q', '--allow-empty', '-m', 'more'], { cwd: other });
+    await git(['push', '-q', 'origin', 'feature-x:refs/pull/7/head'], { cwd: other });
+    await git(['fetch', '-q', 'origin', `+refs/pull/7/head:${pr}`], { cwd: repo });
+    const check = await checkForUpdate(runner, pr);
+    assert.equal(check.available, true);
+    assert.equal(check.behind, 1);
+
+    // The branch file can hold the full ref.
+    const file = path.join(dir, 'runner.branch');
+    writeBranchFile(file, pr);
+    assert.equal(fs.readFileSync(file, 'utf8').trim(), pr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('trying a branch of the customisation restarts with it', () => {
+  const restarts = [];
+  const u = new Updater({ isBusy: () => false, restart: (target, action) => restarts.push([target, action]) });
+  assert.deepEqual(u.request('feature/x', 'try'), { pending: true, restarting: true, target: 'feature/x', action: 'try' });
+  assert.deepEqual(restarts, [['feature/x', 'try']]);
 });

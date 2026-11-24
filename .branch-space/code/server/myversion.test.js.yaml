@@ -1,2 +1,2 @@
 description: >
-  Checks running the person's customised version of Branch Space, going back to the official one, and updating a customised version.
+  Checks running the person's customised version of Branch Space, going back to the official one, updating a customised version, and trying a branch of the customised copy and going back from it.

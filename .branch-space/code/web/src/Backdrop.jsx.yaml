@@ -1,0 +1,15 @@
+description: >
+  What is drawn behind the branch picture for the chosen theme: stars, a jungle with fronds and fireflies, a circuit board or a brick tunnel with drips. Each shifts a little when the picture is panned.
+symbols:
+  Backdrop:
+    description: Picks the background for the theme in use.
+    fingerprint: 89fc42d3
+  Jungle:
+    description: Dark leaves and blinking fireflies at different depths.
+    fingerprint: 8830c760
+  Circuit:
+    description: A repeating circuit-board pattern of faint wires, holes and chips.
+    fingerprint: 9c1ec322
+  Bricks:
+    description: A repeating brick wall with drops of water running down.
+    fingerprint: 873ee556

@@ -96,7 +96,7 @@ function StageBar({ items, stages, kind }) {
 }
 
 /** A PR or an issue: title, who and how long, and a bar showing how long it has been waiting next to the others. */
-function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, onTaskFromIssue, onShowTask, onReview, onAccept }) {
+function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr }) {
   const [making, setMaking] = useState(false);
   const [error, setError] = useState(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
@@ -156,12 +156,19 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
           {branchHere && <button className="link" onClick={() => onShowBranch(branchHere)} title="Show this branch in the picture">Show branch</button>}
         </div>
       )}
-      {kind === 'pr' && (onReview || onAccept) && (
+      {kind === 'pr' && (onReview || onAccept || onTry) && (
         <div className="gh-actions">
           {onReview && (
             <button className="gh-make-task" onClick={() => onReview(item)}
                     title="Look at what this PR changes, have Claude review how it fits the project, and comment, approve, ask for changes or accept it">
               Review
+            </button>
+          )}
+          {onTry && triedPr === item.number && <span className="gh-done">The app is trying it now.</span>}
+          {onTry && triedPr !== item.number && !confirmAccept && (
+            <button className="gh-make-task" onClick={() => onTry(item)}
+                    title="Run Branch Space itself from this PR's code, to try it before it is accepted. The app restarts with the same projects open (once Claude has finished); you can go back at any time.">
+              Try it
             </button>
           )}
           {onAccept && !accepted && !confirmAccept && (
@@ -201,7 +208,7 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
   );
 }
 
-function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty, tasks, onTaskFromIssue, onShowTask, onReview, onAccept }) {
+function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty, tasks, onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr }) {
   return (
     <section className="gh-col">
       <h3>{title} <span className="gh-count">{items.length}</span></h3>
@@ -219,7 +226,8 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
                   <Item key={item.number} item={item} kind={kind} stage={s} now={now} oldest={oldest}
                         branchHere={kind === 'pr' ? findBranch(item.branch) : null} onShowBranch={onShowBranch}
                         task={kind === 'issue' ? taskForIssue(tasks, item.number) : null}
-                        onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} onReview={onReview} onAccept={onAccept} />
+                        onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} onReview={onReview} onAccept={onAccept}
+                        onTry={onTry} triedPr={triedPr} />
                 ))}
               </ul>
             </div>
@@ -237,9 +245,10 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
  * `onTaskFromIssue(number)` starts a new task from an issue (rejects with a reason it couldn't);
  * `tasks` is the task list, so issues that already have a task say so; `onShowTask(task)` shows one.
  * `onReview(pr)` opens the review view for a PR; `onAccept(pr)` accepts it on GitHub (after the "are you sure?" here;
- * rejects with a reason GitHub said no).
+ * rejects with a reason GitHub said no). `onTry(pr)` tries the PR in the app (see Trying.jsx), when the app can;
+ * `triedPr` is the number of the PR the app is trying.
  */
-export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept }) {
+export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr }) {
   const { data, loading, refresh } = overview;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -286,7 +295,8 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
             </p>
             <div className="gh-cols">
               <Column title="PRs" items={prs} stages={PR_STAGES} kind="pr" now={now} oldest={oldest}
-                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open PRs." onReview={onReview} onAccept={onAccept} />
+                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open PRs." onReview={onReview} onAccept={onAccept}
+                      onTry={onTry} triedPr={triedPr} />
               <Column title="Issues" items={issues} stages={ISSUE_STAGES} kind="issue" now={now} oldest={oldest}
                       findBranch={findBranch} onShowBranch={onShowBranch} empty="No open issues."
                       tasks={tasks} onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} />
