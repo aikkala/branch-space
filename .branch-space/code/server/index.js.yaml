@@ -6,7 +6,7 @@ symbols:
   open:
     description: Opens a project (or returns it when it is open already) and wires it to the app-wide state such as updates, the customised version and usage limits.
     notes: Opening the same project twice at the same time gives both callers the same project.
-    fingerprint: bbf16737
+    fingerprint: cf669ef5
   close:
     description: Closes an open project, refusing while Claude still works in it or when it is the app's own project the app runs from.
     fingerprint: 09b7f1ea
@@ -32,8 +32,8 @@ symbols:
     description: Now and then, finds out whether the PR or branch the self-hosted app tries was accepted, closed or merged, and downloads a changed PR again.
     fingerprint: 2b92c38e
   customisationState:
-    description: What a project's page shows about a customised Branch Space and a suggestion sent back from it.
-    fingerprint: 1c53c45f
+    description: What a project's page shows about a customised Branch Space and the suggestions sent back from it (each branch's and the whole main line's), including whether an accepted one has reached the Branch Space running here.
+    fingerprint: "31425863"
   announceProjects:
     description: Tells every open page which projects are open and which of them Claude is busy in, for the project switcher.
     fingerprint: d5b4d7f1

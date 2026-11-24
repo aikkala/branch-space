@@ -1,2 +1,2 @@
 description: >
-  Checks "Suggest this to Branch Space": nothing is sent without confirmation, and a confirmed suggestion goes out as a pull request that is followed.
+  Checks "Suggest this to Branch Space": nothing is sent without confirmation, a confirmed suggestion goes out as a pull request that is followed, a branch is sent with only its own changes next to others, and accepted suggestions are noticed once they reach the installed app.

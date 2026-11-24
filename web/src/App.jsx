@@ -22,7 +22,8 @@ import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings }
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
-import { SuggestButtons } from './Suggest.jsx';
+import { SuggestButtons, useSuggest } from './Suggest.jsx';
+import { branchSuggestion, branchTag } from './suggestions.js';
 import { UsageLimits } from './Limits.jsx';
 
 const STATUS_COLOR = {
@@ -440,6 +441,8 @@ export default function App() {
     onReview: (number) => setReviewing({ number, hint: {} }),
   });
   const tryIt = trying.tryIt;
+  // "Suggest this to Branch Space" for a branch of the customised copy (or all of it), and how each suggestion stands.
+  const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, busyAll, toast, refresh });
   // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
   const tryPr = update?.canTryRefs ? (pr) => tryIt({ pr: pr.number }, `PR #${pr.number}`) : null;
   const triedPr = update?.tried?.kind === 'pr' ? update.tried.number : null;
@@ -849,7 +852,7 @@ export default function App() {
         )}
         <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
         <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
-        <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
+        <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />
         {update?.restarting ? (
           <button className="fit update" disabled>
             {update.action === 'mine' ? 'Switching to your version…'
@@ -1093,6 +1096,11 @@ export default function App() {
                         <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
                       )}
                       {sync && <tspan className="sync" dx={8}>{sync.text}</tspan>}
+                      {!l.remote && state.customisation?.isCustomisation && branchTag(branchSuggestion(state.customisation, l.name)) && (
+                        <tspan className={`suggestion-tag suggestion-${branchSuggestion(state.customisation, l.name).state}`} dx={8}>
+                          {branchTag(branchSuggestion(state.customisation, l.name))}
+                        </tspan>
+                      )}
                       <title>{l.remote ? remoteTitle(l.name) : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title].filter(Boolean).join('\n')}</title>
                     </text>
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
@@ -1161,6 +1169,7 @@ export default function App() {
         onRemove={setRemoving}
         onChat={openChat}
         onTry={tryIt}
+        suggest={suggest}
         onCreatePr={setPrFor}
         onUpdatePr={updatePr}
         onCheckPrs={checkPrs}
@@ -1268,6 +1277,7 @@ export default function App() {
         />
       )}
       {trying.dialog}
+      {suggest.dialog}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {linksOpen && (

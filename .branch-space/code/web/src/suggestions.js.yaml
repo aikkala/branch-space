@@ -1,0 +1,18 @@
+description: >
+  Plain words for suggestions sent to the official Branch Space: their state, the tag on a branch, whether an accepted one has arrived, and the top bar's summary.
+symbols:
+  branchSuggestion:
+    description: Finds a branch's own suggestion from the customisation in progress.
+    fingerprint: 5f89bdf7
+  hasNewChanges:
+    description: Tells whether a branch changed after its waiting suggestion was sent.
+    fingerprint: fea80b85
+  branchTag:
+    description: The few words shown after a branch's name in the picture about its suggestion.
+    fingerprint: c2d70085
+  includedText:
+    description: What to say about an accepted suggestion reaching this computer's Branch Space.
+    fingerprint: 81426a59
+  suggestionsSummary:
+    description: The top bar's summary of the branches' suggestions, saying first when one is now included.
+    fingerprint: b9d4fec2

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { WaitingWarning, suggestionLabel } from './Suggest.jsx';
+import { suggestionsSummary } from './suggestions.js';
 
 // "Customise Branch Space": change Branch Space itself, in a separate copy of its code that is opened as a normal
 // project (see server/customise.js). The copy the app runs from is never touched.
@@ -109,6 +110,11 @@ export function CustomiseCard({ customisation }) {
           <a href={customisation.suggestion.url} target="_blank" rel="noreferrer">{customisation.suggestion.title}</a>
           {suggestionWaiting(customisation) && '. Starting another customisation now isn\'t recommended.'}
           {customisation.suggestion.state === 'accepted' && customisation.inProgress && '. You can start a new customisation: open your customised copy to finish this one.'}
+        </p>
+      )}
+      {suggestionsSummary(customisation.suggestions ?? []) && (
+        <p className={`suggestion-note suggestion-${suggestionsSummary(customisation.suggestions).state}`}>
+          {suggestionsSummary(customisation.suggestions).text}
         </p>
       )}
       {error && <p className="problem">{error}</p>}
