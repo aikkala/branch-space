@@ -1,5 +1,6 @@
 description: >
   The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed. Also "Describe this project" (with each part's progress when describing the rest) and the usage comparison.
+notes: Zoomed in close, the info box beside the map folds down to a small tab with a short summary; clicking the tab opens it again.
 symbols:
   NodePanel:
     description: >

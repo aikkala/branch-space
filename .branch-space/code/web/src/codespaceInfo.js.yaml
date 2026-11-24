@@ -1,0 +1,16 @@
+description: >
+  Decides when Code Space's info box folds down to a small tab as you zoom in close, and what the tab says. Kept apart from the page so it can be tested.
+symbols:
+  infoZoom:
+    description: Follows the zoom, folding the box past the line and forgetting that the person opened it once they zoom back out.
+    notes: Unfolds only a little below the line it folds at, so scrolling near the line doesn't make it flicker.
+    fingerprint: a31f1804
+  infoOpen:
+    description: Records that the person opened the box from its tab, or closed it again.
+    fingerprint: 39f32639
+  infoFolded:
+    description: Whether only the tab shows; an error message is never folded away.
+    fingerprint: 83487abe
+  infoTabText:
+    description: The tab's short summary, such as "12 files · not described yet" or how many descriptions are up to date.
+    fingerprint: ddc4e608

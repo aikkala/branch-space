@@ -1,0 +1,2 @@
+description: >
+  Checks when Code Space's info box folds down to a tab as you zoom, that it stays open once opened, that errors always show, and what the tab says.
