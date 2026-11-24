@@ -1,11 +1,13 @@
 description: >
-  Remembers which other projects this one uses, and reports what each of them has open right now so the branch
-  picture can show it.
+  Remembers which other projects this one uses, and reports what each of them has open right now so the branch picture can show it.
 symbols:
   Links:
     description: The saved list of projects this project uses, kept in the project's data folder.
     notes: The project itself and duplicates are never kept.
+    fingerprint: 90bbe6cb
   Links.add:
     description: Adds one project to the list and saves it.
+    fingerprint: 86ba4b0d
   Links.remove:
     description: Takes one project off the list and saves it.
+    fingerprint: 7153eaf3
