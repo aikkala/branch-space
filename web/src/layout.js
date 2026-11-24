@@ -124,28 +124,40 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
     visible.push(ch);
   }
 
-  // Pack chains into lanes so lines that don't overlap in x can share a lane.
-  const laneEnds = [Infinity]; // lane 0 is the default branch's, forever
+  // Pack chains into lanes so lines that don't overlap in x can share a lane, as close to the main line as there
+  // is room. Each lane keeps the stretches of x it is busy for, so an old line can still use the empty stretch
+  // before a newer one on a lane near the main line.
   for (const ch of visible) {
     const ghost = ch.ghost;
     const headX = ghost ? (idx.get(ch.headSha) ?? 0) + 0.9 : idx.get(ch.own.at(-1));
     const startX = ch.cut ? from - HISTORY_FADE : ch.forkSha ? idx.get(ch.forkSha) : idx.get(ch.own[0]) ?? headX;
     ch.span = [startX, headX];
-    if (ch.id === 0) {
-      ch.lane = 0;
-      continue;
-    }
-    let lane = laneEnds.findIndex((end) => end < startX - 0.5);
-    if (lane === -1) lane = laneEnds.length;
     // Named branches stick out a little past their last commit (the end-dot) and have their name written after
-    // that, so reserve room for both: the next line on this lane may only start once the name has ended.
+    // that, so reserve room for both: no other line on this lane may start before the name has ended.
     let end = headX + 0.6;
     if (ch.name) {
       const tipX = headX + (ghost ? 0 : TIP);
       const labelEnd = tipX + (LABEL_DX + labelWidth(ch.name, { remote: !!ch.remote }) + LABEL_GAP) / DX;
       end = Math.max(end + (ghost ? 0 : TIP), labelEnd + 0.5);
     }
-    laneEnds[lane] = end;
+    ch.busy = [startX, end];
+  }
+  // Oldest start first (then by name, named lines before unnamed ones), so adding a branch moves few lines.
+  const order = visible
+    .filter((ch) => ch.id !== 0)
+    .sort((p, q) => p.busy[0] - q.busy[0] || (p.name == null) - (q.name == null) || (p.name ?? '').localeCompare(q.name ?? '') || p.id - q.id);
+  const lanes = [null]; // lane 0 is the default branch's, forever; others: list of busy [from, to] stretches
+  for (const ch of visible) if (ch.id === 0) ch.lane = 0;
+  for (const ch of order) {
+    const [s, e] = ch.busy;
+    // Keep half a column clear between lines sharing a lane.
+    const free = (busy) => busy && busy.every(([bs, be]) => e < bs - 0.5 || be < s - 0.5);
+    let lane = lanes.findIndex(free);
+    if (lane === -1) {
+      lane = lanes.length;
+      lanes.push([]);
+    }
+    lanes[lane].push(ch.busy);
     ch.lane = lane;
   }
 
