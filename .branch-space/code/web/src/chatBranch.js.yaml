@@ -1,0 +1,6 @@
+description: >
+  Decides which branch the chat is about. The top bar's chat starts on the main line, a branch's side panel asks for that branch, and selecting a branch in the picture never changes it.
+symbols:
+  chatBranchFor:
+    description: Gives the branch the chat should show, the one asked for if it still exists and otherwise the main line.
+    fingerprint: a2957772
