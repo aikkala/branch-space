@@ -1,0 +1,1 @@
+description: The one place the server runs the git command; every other git read or change goes through it.

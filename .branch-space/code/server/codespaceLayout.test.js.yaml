@@ -1,0 +1,2 @@
+description: >
+  Checks Code Space's picture: it stays the same for the same code, nothing overlaps, and files keep their place between branches.

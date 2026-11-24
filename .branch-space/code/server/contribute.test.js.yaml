@@ -1,0 +1,2 @@
+description: >
+  Checks "Suggest this to Branch Space": nothing is sent without confirmation, and a confirmed suggestion goes out as a pull request that is followed.

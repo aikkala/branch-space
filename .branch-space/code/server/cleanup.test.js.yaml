@@ -1,0 +1,2 @@
+description: >
+  Checks finding branches whose work is already in the main line, here and on the shared copy, and removing and putting them back safely.

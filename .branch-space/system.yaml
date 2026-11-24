@@ -5,14 +5,14 @@ summary: >
 subsystems:
   - id: tests
     name: Tests
-    description: Automated checks for the server and the page's pure logic, run with npm test.
+    description: Automated checks for the server and the page's pure logic, run with `npm test`.
     files: [server/*.test.js]
   - id: app
     name: App and projects
     description: >
       Starts Branch Space, keeps several projects open at once, and shows the start screen where a project is
       opened or downloaded. Also how the page talks to the server.
-    files: [bin/**, vite.config.js, web/index.html, web/src/main.jsx, web/src/api.js, web/src/Launcher.jsx,
+    files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/src/main.jsx, web/src/api.js, web/src/Launcher.jsx,
       web/src/Projects.jsx, server/index.js, server/project.js, server/launcher.js, server/projects.js]
   - id: picture
     name: Branch picture

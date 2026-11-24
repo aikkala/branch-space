@@ -1,0 +1,2 @@
+description: >
+  Checks which branches count as unfinished because Claude's work on them failed, was interrupted or is waiting for an answer.

@@ -1,4 +1,5 @@
+description: The window where the person picks which other projects this project uses.
 symbols:
   LinkedProjectsDialog:
-    description: Lets the person tick which other projects this one uses, picked from the projects Branch Space has seen.
+    description: Lets the person tick which other projects this one uses, picked from the projects Branch Space has seen, and saves the choice.
     fingerprint: 4ff0c97c
