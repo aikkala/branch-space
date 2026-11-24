@@ -3,21 +3,20 @@ import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { BackToOfficialDialog } from './MyVersion.jsx';
 import { openCustomisation } from './Customise.jsx';
+import { branchSuggestion, hasNewChanges, includedText, suggestionLabel, suggestionsSummary } from './suggestions.js';
 
-// "Suggest this to Branch Space": offer the person's customisation to the official Branch Space on GitHub, then
-// follow it until it is accepted or turned down (see server/contribute.js). Nothing is sent until the person presses
-// "Send suggestion" in the dialog, after ticking that it is a single feature.
+// "Suggest this to Branch Space": offer a branch of the person's customised copy (or the whole of its main line) to
+// the official Branch Space on GitHub, then follow each suggestion until it is accepted or turned down (see
+// server/contribute.js). Nothing is sent until the person presses "Send suggestion" in the dialog, after ticking that
+// it is a single feature.
 //
-// `customisation` comes from the server's state: { isCustomisation, suggestion } where `suggestion` is
-// { number, url, title, state: 'waiting' | 'accepted' | 'turned-down', checkedAt, checkError, mine } or null.
+// `customisation` comes from the server's state: { isCustomisation, suggestion, suggestions } where `suggestions` are
+// all the suggestions followed ({ number, url, title, branch, state: 'waiting' | 'accepted' | 'turned-down',
+// checkedAt, checkError, sentSha, mine, included }) and `suggestion` the whole main line's, or null.
+
+export { suggestionLabel };
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
-/** A short, plain name for the suggestion's state. */
-export const suggestionLabel = (s) =>
-  s?.state === 'accepted' ? 'Your suggestion was accepted'
-  : s?.state === 'turned-down' ? 'Your suggestion was turned down'
-  : 'Your suggestion is waiting for review';
 
 /** The rule, shown before sending and when starting another customisation. */
 function OneFeatureRule() {
@@ -47,8 +46,11 @@ function GithubHelp({ signedIn, onRetry, busy }) {
   );
 }
 
-/** "Suggest this to Branch Space": check, let Claude draft the text, let the person edit it, confirm, send. */
-function SuggestDialog({ onCancel, onSent }) {
+/**
+ * "Suggest this to Branch Space": check, let Claude draft the text, let the person edit it, confirm, send. For
+ * `branch`, or without one, the whole main line of the customised copy.
+ */
+function SuggestDialog({ branch = null, onCancel, onSent }) {
   const [ready, setReady] = useState(null); // what /prepare said
   const [checking, setChecking] = useState(true);
   const [title, setTitle] = useState('');
@@ -64,7 +66,7 @@ function SuggestDialog({ onCancel, onSent }) {
     setDrafting(true);
     setDraftNote(null);
     try {
-      const res = await api('/api/launcher/suggestion/draft', {});
+      const res = await api('/api/launcher/suggestion/draft', { branch });
       setTitle(res.title);
       setBody(res.body);
       setEdited(false);
@@ -79,7 +81,7 @@ function SuggestDialog({ onCancel, onSent }) {
     setChecking(true);
     setError(null);
     try {
-      const res = await api('/api/launcher/suggestion/prepare', {});
+      const res = await api('/api/launcher/suggestion/prepare', { branch });
       setReady(res);
       if (andDraft && res.changes.count > 0 && !res.unsent) draft();
     } catch (err) {
@@ -98,7 +100,7 @@ function SuggestDialog({ onCancel, onSent }) {
     setSending(true);
     setError(null);
     try {
-      const res = await api('/api/launcher/suggestion/send', { title, body, confirmed: true });
+      const res = await api('/api/launcher/suggestion/send', { branch, title, body, confirmed: true });
       onSent(res.suggestion, adding);
     } catch (err) {
       setError(err.message);
@@ -120,7 +122,9 @@ function SuggestDialog({ onCancel, onSent }) {
   } else if (!ready.signedIn.ok) {
     content = <GithubHelp signedIn={ready.signedIn} onRetry={() => check({ andDraft: true })} busy={checking} />;
   } else if (nothing) {
-    content = (
+    content = branch ? (
+      <p>There is nothing to suggest on {branch} yet: it has no changes that the official Branch Space doesn't have.</p>
+    ) : (
       <p>
         There is nothing to suggest yet. Ask Claude for a change in this copy and put it on the main line first; then
         come back here.
@@ -131,8 +135,8 @@ function SuggestDialog({ onCancel, onSent }) {
       <>
         <p>
           Your suggestion <a href={ready.suggestion.url} target="_blank" rel="noreferrer">{ready.suggestion.title}</a> is
-          waiting for review. You have made changes since you sent it. Add them to it, so the people reviewing it see
-          the latest version?
+          waiting for review. You have made changes {branch ? `on ${branch} ` : ''}since you sent it. Add them to it, so
+          the people reviewing it see the latest version?
         </p>
         <OneFeatureRule />
         <label className="check">
@@ -145,9 +149,16 @@ function SuggestDialog({ onCancel, onSent }) {
     content = (
       <>
         <p className="muted">
-          This sends what is on the main line of your customised copy to the official Branch Space on GitHub, as a
-          suggestion. Branch Space's maintainers can then look at it, and accept it or turn it down. Your changes and the
-          text below will be public on GitHub.
+          {branch ? (
+            <>
+              This sends the changes on the branch <b>{branch}</b> to the official Branch Space on GitHub, as a
+              suggestion of its own: only what this branch changes, not the rest of your customised copy.
+            </>
+          ) : (
+            'This sends what is on the main line of your customised copy to the official Branch Space on GitHub, as a suggestion.'
+          )}{' '}
+          Branch Space's maintainers can then look at it, and accept it or turn it down. Your changes and the text below
+          will be public on GitHub.
         </p>
         <OneFeatureRule />
         <details className="suggest-changes">
@@ -176,7 +187,7 @@ function SuggestDialog({ onCancel, onSent }) {
         </div>
         <label>
           Title
-          <input className="plain" value={title} onChange={editField(setTitle)} disabled={busy} placeholder={drafting ? 'Claude is writing…' : 'What does your customisation do?'} />
+          <input className="plain" value={title} onChange={editField(setTitle)} disabled={busy} placeholder={drafting ? 'Claude is writing…' : branch ? 'What does this branch do?' : 'What does your customisation do?'} />
         </label>
         <label>
           What does it do, and why is it useful?
@@ -184,7 +195,7 @@ function SuggestDialog({ onCancel, onSent }) {
         </label>
         <label className="check">
           <input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} disabled={busy} />
-          <span>This is one customisation, about a single feature</span>
+          <span>{branch ? 'This branch is about a single feature' : 'This is one customisation, about a single feature'}</span>
         </label>
       </>
     );
@@ -194,7 +205,9 @@ function SuggestDialog({ onCancel, onSent }) {
   return (
     <Modal onCancel={busy ? () => {} : onCancel}>
       <form onSubmit={send}>
-        <h2>{adding ? 'Add your latest changes to your suggestion?' : 'Suggest this to Branch Space'}</h2>
+        <h2>
+          {adding ? 'Add your latest changes to your suggestion?' : branch ? `Suggest ${branch} to Branch Space` : 'Suggest all of your version to Branch Space'}
+        </h2>
         {content}
         {error && <div className="error">{error}</div>}
         <div className="actions">
@@ -210,7 +223,10 @@ function SuggestDialog({ onCancel, onSent }) {
   );
 }
 
-/** How the suggestion stands, with what the person can do next. */
+/**
+ * How a suggestion stands, with what the person can do next. For the whole main line: finish the customisation once
+ * it is answered (keep, discard, start anew). For a branch: add new changes, suggest it again, or stop following it.
+ */
 function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onSuggestMore }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -229,9 +245,10 @@ function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onS
       setBusy(null);
     }
   };
+  const s = current ?? suggestion;
   const checkNow = () => act('check', async () => {
-    const res = await api('/api/launcher/suggestion/check', {});
-    setCurrent(res.suggestion);
+    const res = await api('/api/launcher/suggestion/check', { number: s.number });
+    setCurrent((was) => ({ ...was, ...res.suggestion }));
     onChanged();
   });
   const finish = (action) => api('/api/launcher/suggestion/finish', { action });
@@ -252,34 +269,47 @@ function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onS
     if (res.keptAt) window.alert(`Your old customised copy had changes that weren't part of the suggestion, so it was kept here: ${res.keptAt}`);
     await openCustomisation();
   });
+  const stopFollowing = () => act('forget', async () => {
+    await api('/api/launcher/suggestion/forget', { number: s.number });
+    onChanged();
+    onCancel();
+  });
 
-  const s = current ?? suggestion;
   const link = <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>;
+  const of = s.branch ? <> of the branch <b>{s.branch}</b></> : null;
+  const included = includedText(s);
   return (
     <Modal onCancel={busy ? () => {} : onCancel}>
       <h2>{suggestionLabel(s)}</h2>
       {s.state === 'waiting' && (
         <>
-          <p>Your suggestion {link} has been sent and is waiting for Branch Space's maintainers to look at it.</p>
+          <p>Your suggestion {link}{of} has been sent and is waiting for Branch Space's maintainers to look at it.</p>
           <p className="muted">
-            Branch Space checks on it from time to time and tells you when it is accepted or turned down. Until then,
-            starting another customisation isn't recommended.
+            Branch Space checks on it from time to time and tells you when it is accepted or turned down.
+            {!s.branch && ' Until then, starting another customisation isn\'t recommended.'}
           </p>
         </>
       )}
       {s.state === 'accepted' && (
         <>
-          <p>Good news: your suggestion {link} was accepted, and is now part of the official Branch Space.</p>
-          <p>You can start a new customisation now{myVersion?.running ? ', and switch back to the official version (it has your changes)' : ''}.</p>
+          <p>Good news: your suggestion {link}{of} was accepted, and is now part of the official Branch Space.</p>
+          {included && <p className={s.included === 'running' ? 'suggestion-note suggestion-accepted' : undefined}>{included}</p>}
+          {!s.branch && (
+            <p>You can start a new customisation now{myVersion?.running ? ', and switch back to the official version (it has your changes)' : ''}.</p>
+          )}
         </>
       )}
       {s.state === 'turned-down' && (
         <>
-          <p>Your suggestion {link} was turned down. You can read why on GitHub.</p>
-          <p>
-            You can keep your customisation (change it and suggest it again, or just keep using it) or discard it.
-            {myVersion?.running && ' Branch Space is running your version right now: go back to the official version before discarding it.'}
-          </p>
+          <p>Your suggestion {link}{of} was turned down. You can read why on GitHub.</p>
+          {s.branch ? (
+            <p>You can change the branch and suggest it again, or just keep using it yourself.</p>
+          ) : (
+            <p>
+              You can keep your customisation (change it and suggest it again, or just keep using it) or discard it.
+              {myVersion?.running && ' Branch Space is running your version right now: go back to the official version before discarding it.'}
+            </p>
+          )}
         </>
       )}
       <p className="muted small">
@@ -293,15 +323,23 @@ function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onS
         {s.state === 'waiting' && s.mine && onSuggestMore && (
           <button onClick={onSuggestMore} disabled={!!busy}>Add my latest changes…</button>
         )}
-        {s.state === 'accepted' && myVersion?.running && (
+        {s.branch && s.state !== 'waiting' && (
+          <button onClick={stopFollowing} disabled={!!busy} title="Stop showing this suggestion. It stays on GitHub.">
+            {busy === 'forget' ? 'Stopping…' : 'Stop following it'}
+          </button>
+        )}
+        {s.branch && s.state === 'turned-down' && s.mine && onSuggestMore && (
+          <button className="primary" onClick={onSuggestMore} disabled={!!busy}>Suggest it again…</button>
+        )}
+        {!s.branch && s.state === 'accepted' && myVersion?.running && (
           <button onClick={() => setBackDialog(true)} disabled={!!busy}>Switch to the official version</button>
         )}
-        {s.state === 'accepted' && (
+        {!s.branch && s.state === 'accepted' && (
           <button className="primary" onClick={startNew} disabled={!!busy}>
             {busy === 'new' ? 'Starting…' : 'Start a new customisation'}
           </button>
         )}
-        {s.state === 'turned-down' && (
+        {!s.branch && s.state === 'turned-down' && (
           <>
             <button className="danger" onClick={discard} disabled={!!busy || myVersion?.running}>
               {busy === 'discard' ? 'Discarding…' : 'Discard it'}
@@ -325,52 +363,164 @@ function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onS
   );
 }
 
+const stateWords = { waiting: 'Waiting for review', accepted: 'Accepted', 'turned-down': 'Turned down' };
+
+/** Every suggestion followed, each with its branch and how it stands; click one for more. */
+function SuggestionsDialog({ suggestions, onOpen, onCancel }) {
+  return (
+    <Modal onCancel={onCancel}>
+      <h2>Your suggestions to Branch Space</h2>
+      <ul className="suggestion-list">
+        {suggestions.map((r) => (
+          <li key={r.number}>
+            <button className="link" onClick={() => onOpen(r)}>{r.title}</button>
+            <span className="muted small"> · {r.branch ? `from ${r.branch}` : 'all of your version'}</span>
+            <span className={`suggestion-note suggestion-${r.state}`}> · {stateWords[r.state] ?? r.state}</span>
+            {r.state === 'accepted' && r.included === 'running' && <span className="suggestion-note suggestion-accepted"> · in your Branch Space now</span>}
+            {r.state === 'accepted' && r.included === 'update' && <span className="muted small"> · comes with the next update</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="actions">
+        <button onClick={onCancel}>Close</button>
+      </div>
+    </Modal>
+  );
+}
+
 /**
- * The top bar's part: "Suggest this to Branch Space" in the customised copy, and once sent, how the suggestion stands
- * (on any page while it's being followed).
+ * The suggestion windows, usable from anywhere on the page (the side panel, the top bar): `suggestBranch(branch)`
+ * opens the "Suggest" window for a branch (or with null, for the whole main line), `showSuggestion(record)` how one
+ * stands, `showAll()` the list. Render `dialog` somewhere.
  */
-export function SuggestButtons({ customisation, myVersion, update, busyAll, toast, refresh }) {
-  const [dialog, setDialog] = useState(null); // 'send' | 'status'
+export function useSuggest({ customisation, myVersion, busyAll, toast, refresh }) {
+  const [open, setOpen] = useState(null); // { kind: 'send', branch } | { kind: 'status', number, record } | { kind: 'list' }
+  const list = customisation?.suggestions ?? (customisation?.suggestion ? [customisation.suggestion] : []);
+  const close = () => setOpen(null);
+  const suggestBranch = (branch = null) => setOpen({ kind: 'send', branch });
+  const showSuggestion = (record) => setOpen({ kind: 'status', number: record.number, record });
+  const showAll = () => setOpen({ kind: 'list' });
+
+  let dialog = null;
+  if (open?.kind === 'send') {
+    dialog = (
+      <SuggestDialog
+        branch={open.branch}
+        onCancel={close}
+        onSent={(suggestion, added) => {
+          setOpen({ kind: 'status', number: suggestion.number, record: { ...suggestion, mine: true } });
+          toast(added ? 'Your latest changes were added to your suggestion.' : 'Your suggestion was sent. It is waiting for review.', 'info');
+          refresh();
+        }}
+      />
+    );
+  } else if (open?.kind === 'status') {
+    const record = list.find((r) => r.number === open.number) ?? open.record;
+    dialog = (
+      <StatusDialog
+        suggestion={record}
+        myVersion={myVersion}
+        busyAll={busyAll}
+        onCancel={close}
+        onChanged={refresh}
+        onSuggestMore={customisation?.isCustomisation || record.branch ? () => suggestBranch(record.branch ?? null) : null}
+      />
+    );
+  } else if (open?.kind === 'list') {
+    dialog = <SuggestionsDialog suggestions={list} onOpen={showSuggestion} onCancel={close} />;
+  }
+  return { suggestBranch, showSuggestion, showAll, dialog };
+}
+
+/**
+ * The top bar's part: "Suggest all of my version" in the customised copy, how that suggestion stands once sent, a
+ * summary of the branches' suggestions, and while a branch is being tried, the way to suggest it.
+ */
+export function SuggestButtons({ customisation, myVersion, update, suggest }) {
   if (!customisation || update?.pending || update?.restarting) return null;
   const s = customisation.suggestion;
-  const canSuggest = customisation.isCustomisation && (!s || (s.mine && s.state === 'waiting'));
+  const summary = suggestionsSummary(customisation.suggestions ?? []);
+  const branchOnes = (customisation.suggestions ?? []).filter((r) => r.branch);
+  const tried = myVersion?.trying?.branch && !myVersion.trying.gone ? myVersion.trying.branch : null;
+  const triedSuggestion = tried ? branchSuggestion(customisation, tried) : null;
   return (
     <>
+      {tried && !triedSuggestion && (
+        <button
+          className="fit suggest"
+          onClick={() => suggest.suggestBranch(tried)}
+          title={`Offer the changes on ${tried} to the official Branch Space, so everyone can have them. You see and can change what is sent first.`}
+        >
+          Suggest {tried} to Branch Space
+        </button>
+      )}
       {customisation.isCustomisation && !s && (
         <button
           className="fit suggest"
-          onClick={() => setDialog('send')}
-          title="Offer your customisation to the official Branch Space, so everyone can have it. You see and can change what is sent first."
+          onClick={() => suggest.suggestBranch(null)}
+          title="Offer everything on the main line of your customised copy to the official Branch Space, as one suggestion. To suggest one feature, use its branch's “Suggest this to Branch Space” instead."
         >
-          Suggest this to Branch Space
+          Suggest all of my version
         </button>
       )}
       {s && (customisation.isCustomisation || s.state !== 'waiting') && (
-        <button className={`fit suggestion-${s.state}`} onClick={() => setDialog('status')} title="Click to see how your suggestion stands, and what you can do next.">
+        <button className={`fit suggestion-${s.state}`} onClick={() => suggest.showSuggestion(s)} title="Click to see how the suggestion of your whole version stands, and what you can do next.">
           {s.state === 'waiting' ? 'Suggestion waiting for review' : s.state === 'accepted' ? 'Suggestion accepted' : 'Suggestion turned down'}
         </button>
       )}
-      {dialog === 'send' && canSuggest && (
-        <SuggestDialog
-          onCancel={() => setDialog(null)}
-          onSent={(suggestion, added) => {
-            setDialog('status');
-            toast(added ? 'Your latest changes were added to your suggestion.' : 'Your suggestion was sent. It is waiting for review.', 'info');
-            refresh();
-          }}
-        />
-      )}
-      {dialog === 'status' && s && (
-        <StatusDialog
-          suggestion={s}
-          myVersion={myVersion}
-          busyAll={busyAll}
-          onCancel={() => setDialog(null)}
-          onChanged={refresh}
-          onSuggestMore={customisation.isCustomisation ? () => setDialog('send') : null}
-        />
+      {summary && (customisation.isCustomisation || tried || branchOnes.some((r) => r.state !== 'waiting')) && (
+        <button
+          className={`fit suggestion-${summary.state}`}
+          onClick={() => (branchOnes.length === 1 ? suggest.showSuggestion(branchOnes[0]) : suggest.showAll())}
+          title={summary.title}
+        >
+          {summary.text}
+        </button>
       )}
     </>
+  );
+}
+
+/**
+ * The side panel's part for a branch of the customised copy: "Suggest this to Branch Space", or how its suggestion
+ * stands, with the new changes to add to it.
+ */
+export function SuggestBranch({ branch, state, running, suggest }) {
+  const c = state.customisation;
+  if (!c?.isCustomisation || !suggest || branch === state.defaultBranch) return null;
+  const record = branchSuggestion(c, branch);
+  const sha = state.branches.find((b) => b.name === branch)?.sha;
+  if (!record) {
+    return (
+      <button
+        className="wide"
+        onClick={() => suggest.suggestBranch(branch)}
+        disabled={running}
+        title={running
+          ? 'Wait for Claude to finish this branch first'
+          : 'Offer this branch\'s changes to the official Branch Space, as a suggestion of its own. You see and can change what is sent first. Trying the branch first is a good idea.'}
+      >
+        Suggest this to Branch Space
+      </button>
+    );
+  }
+  return (
+    <div className="branch-suggestion">
+      <p className={`suggestion-note suggestion-${record.state}`}>
+        {suggestionLabel(record)}:{' '}
+        <button className="link" onClick={() => suggest.showSuggestion(record)}>{record.title}</button>
+        {record.state === 'accepted' && record.included === 'running' && '. It is in your Branch Space now.'}
+      </p>
+      {hasNewChanges(record, sha) && (
+        <button className="wide" onClick={() => suggest.suggestBranch(branch)} disabled={running}
+                title="This branch has changes made after it was suggested. Add them to the suggestion, so the reviewers see the latest version.">
+          Add the new changes to the suggestion
+        </button>
+      )}
+      {record.state === 'turned-down' && (
+        <button className="wide" onClick={() => suggest.suggestBranch(branch)} disabled={running}>Suggest it again</button>
+      )}
+    </div>
   );
 }
 
