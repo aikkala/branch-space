@@ -655,12 +655,6 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
-  // "Make a task from this": Claude re-words part of the chat as a task, for the new-task form.
-  router.post('/chat/draft-task', wrap(async (req, res) => {
-    const branch = String(req.body.branch ?? '');
-    res.json(await chats.draftTask(branch, req.body.index));
-  }));
-
   router.post('/chat/clear', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     chats.reset(branch);

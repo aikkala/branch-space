@@ -608,7 +608,6 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
 /**
  * Put a new task on the task list. `branches`: names it can start from.
  * `issue`: { number, url, title } when the task is made from a GitHub issue (its text is in `initialPrompt`).
- * `fromChat`: the text was filled in from a chat with Claude: re-worded by Claude, or (`fromChatRaw`) the chat as it was.
  */
 /**
  * The "New task" form. `focus`: the part of the code it was started from in Code Space ("New task here"):
@@ -616,7 +615,7 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
  * form offers to give Claude the map's summary (on by default; turning it off lets the usage of tasks with and
  * without it be compared).
  */
-export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, fromChat = false, fromChatRaw = false, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit }) {
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit }) {
   const [deps, setDeps] = useState(null);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(initialBase && branches.includes(initialBase) ? initialBase : defaultBranch);
@@ -651,7 +650,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   return (
     <Modal onCancel={onCancel}>
       <form onSubmit={submit}>
-        <h2>{issue ? 'New task from an issue' : fromChat ? 'New task from the chat' : focus ? 'New task here' : 'New task'}</h2>
+        <h2>{issue ? 'New task from an issue' : focus ? 'New task here' : 'New task'}</h2>
         {focus && (
           <p className="task-focus">
             <span className="muted">About</span> <b>{focus.label ?? focus.name}</b>
@@ -670,11 +669,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         <p className="muted">
           {issue
             ? "The issue's text and comments are below, so Claude knows what is asked. Change or add to it if you like."
-            : fromChat
-              ? fromChatRaw
-                ? 'Filled in from your chat; trim it down to what you want built. It goes on the task list.'
-                : 'Claude wrote this up from your chat. Change anything you like; it goes on the task list.'
-              : 'It goes on the task list.'}{' '}
+            : 'It goes on the task list.'}{' '}
           When it is built, Claude makes a new branch for it and works there.
         </p>
         <label>

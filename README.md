@@ -201,13 +201,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   can't be found any more, Claude is told the task and its summary instead.) While the chat is open it follows the
   branch you click; the **Branch** menu switches too. Claude can read the branch and look things up on the web, but
   it changes nothing and no branch is made; you can't chat about a branch while Claude is still working on it. Each
-  chat is remembered, also across restarts, until you press **New chat**. If a reply is worth building, **Make a
-  task from this…** has Claude write that part of the chat up as a short, self-contained task and opens the
-  new-task form with it (starting from the branch you were chatting about), so you can check it first; it then goes
-  on the task list, or is built right away with **Add and build now**. (If Claude can't write it up, the form is
-  filled in with your question and Claude's answer as they were.) You can also simply ask Claude in the chat to add
-  a task ("add a task for this"): Claude puts it straight on the task list, starting from the branch the chat is
-  about, and the chat shows what was added.
+  chat is remembered, also across restarts, until you press **New chat**. When you talk about something that could
+  be built (a feature, a fix, a change), Claude offers to put it on the task list; say yes, or simply ask ("add a
+  task for this"), and Claude writes it up as a short, self-contained task and puts it straight on the task list,
+  starting from the branch the chat is about. The chat shows what was added.
 
 ## Install and start
 

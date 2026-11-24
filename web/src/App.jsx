@@ -795,18 +795,6 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
-  // "Make a task from this" in the chat: the new-task form, filled in, starting from the branch the chat is about.
-  // Claude first re-words that part of the chat as a short task; if it can't, the form gets the chat text as it is.
-  const taskFromChat = async (chatBranch, index, base, fallback) => {
-    try {
-      const draft = await api('/api/chat/draft-task', { branch: chatBranch, index });
-      setNewTask({ base, prompt: draft.prompt, title: draft.title || undefined, fromChat: true });
-    } catch (err) {
-      toast(`Claude couldn't write the task up (${err.message}), so the chat text is filled in instead.`, 'warn');
-      setNewTask({ base, prompt: fallback.prompt, title: fallback.title, fromChat: true, fromChatRaw: true });
-    }
-  };
-
   // Tell the browser tabs of different projects apart.
   const repoName = state?.repo.name;
   useEffect(() => {
@@ -1392,7 +1380,6 @@ export default function App() {
         onSend={sendChat}
         onStop={stopChat}
         onClear={clearChat}
-        onMakeTask={taskFromChat}
         onShowTasks={() => showTasks(true)}
       />
 
@@ -1422,8 +1409,6 @@ export default function App() {
           initialBase={newTask.base}
           initialPrompt={newTask.prompt}
           issue={newTask.issue}
-          fromChat={newTask.fromChat}
-          fromChatRaw={newTask.fromChatRaw}
           focus={newTask.focus ?? null}
           usesOthers={(state.links?.length ?? 0) > 0}
           onCancel={() => setNewTask(null)}

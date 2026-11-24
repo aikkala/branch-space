@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
-import { spawnClaude, eachLine, describeTool, runReadOnlyClaude } from './claude.js';
+import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything.
@@ -29,7 +29,11 @@ export function chatSystemPrompt({ branch, defaultBranch }) {
     'to build or change, including the decisions made in this chat that matter, written so someone who has not seen',
     'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
-    'Only add tasks the person asked for or agreed to; you may offer to add one when an idea seems worth building.',
+    'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
+    'something done, or asks about a feature, a bug fix, an improvement or a change that could be built, end your reply',
+    'with a short offer to put it on the task list (for example "Want me to add this as a task?"). The app has no',
+    'other way to turn this chat into a task, so do not leave it to the person to ask. Do not offer again for',
+    'something already added or declined.',
     'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
     'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see. Use short Markdown',
     'lists only when they really help.',
@@ -63,41 +67,6 @@ export function takeTasks(reply) {
     return '';
   });
   return { text: text.replace(/\n{3,}/g, '\n\n').trim(), tasks };
-}
-
-/** The request that has Claude re-word part of a chat (Claude's reply at `index` and what led to it) as a task. */
-export function draftTaskPrompt({ messages, index, branch }) {
-  const upTo = messages.slice(0, index + 1).filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task');
-  let transcript = upTo
-    .map((m, i) => `${i === upTo.length - 1 ? '>>> ' : ''}${m.role === 'user' ? 'Person' : 'Claude'}: ${m.text}`)
-    .join('\n\n');
-  if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
-  return [
-    `Below is a chat between a person and Claude about their software project (branch \`${branch}\`). The person wants`,
-    'to put what Claude said in the last message (marked >>>) on their task list. A separate Claude session will',
-    'build the task later and will NOT see this chat, so re-word it as a short, clear, self-contained task:',
-    '- say what should be built or changed, and the decisions from the chat that matter for it;',
-    '- leave out the back-and-forth, greetings, opinions, alternatives that were dropped and unrelated topics;',
-    '- write it as a request from the person ("Add …", "Make …"), usually two to six sentences or a short list;',
-    '- do not invent requirements that were not discussed.',
-    'Do not look at any files; everything you need is below.',
-    '',
-    'Reply with ONLY a JSON object, no other text: {"title": "short title, under 60 characters", "description": "the task"}',
-    '',
-    '--- the chat ---',
-    '',
-    transcript,
-  ].join('\n');
-}
-
-/** Claude's re-worded task: { title, prompt }. A reply that isn't JSON is taken as the description itself. */
-export function parseTaskDraft(reply) {
-  const text = String(reply ?? '').trim();
-  const raw = extractObject(text);
-  const prompt = String(raw?.description ?? raw?.prompt ?? raw?.task ?? '').trim();
-  if (raw && prompt) return { title: String(raw.title ?? '').trim().slice(0, 120), prompt };
-  if (!text) throw new Error('Claude did not write the task');
-  return { title: '', prompt: text };
 }
 
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -151,12 +120,11 @@ const emptyChat = (branch) => ({
  * - `folderFor(branch)`: the folder to chat in when there is no such session.
  * - `busy(branch)`: a reason the branch can't be chatted about right now (Claude is building it), or null.
  * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
- * - `runOnce`: runs Claude once read-only (see runReadOnlyClaude), for re-wording part of a chat as a task.
  *
  * Emits 'chat' with (branch, view) whenever a conversation changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null, runOnce = runReadOnlyClaude } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
@@ -165,7 +133,6 @@ export class Chats extends EventEmitter {
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.busy = busy;
     this.addTask = addTask;
-    this.runOnce = runOnce;
     this.file = path.join(dataDir, 'chats.json');
     this.chats = new Map(); // branch -> state
     this.children = new Map(); // branch -> running claude
@@ -376,18 +343,6 @@ export class Chats extends EventEmitter {
     } catch (err) {
       return { role: 'task', error: err.message, title, prompt, text: `Could not add the task "${title || 'Task'}": ${err.message}`, branch, at: Date.now() };
     }
-  }
-
-  /**
-   * "Make a task from this": Claude re-words its reply at `index` (and what led to it) as a short task for the
-   * task list. Resolves with { title, prompt }; nothing is added yet (the person checks it first).
-   */
-  async draftTask(branch, index) {
-    const messages = this.chats.get(branch)?.messages ?? [];
-    index = Number(index);
-    if (!Number.isInteger(index) || messages[index]?.role !== 'claude') throw new Error('That message is not in the chat any more');
-    const { done } = this.runOnce({ cwd: this.dataDir, prompt: draftTaskPrompt({ messages, index, branch }), bin: this.bin });
-    return parseTaskDraft(await done);
   }
 
   fail(branch, error) {

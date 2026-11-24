@@ -1,7 +1,7 @@
 description: >
-  Talking with Claude about a branch without changing anything, and turning part of the conversation into a task. The panel can be dragged by its title, resized from its edges and corners, and made to fill the window; Claude's replies are shown as formatted text.
+  Talking with Claude about a branch without changing anything; Claude offers to put ideas worth building on the task list. The panel can be dragged by its title, resized from its edges and corners, and made to fill the window; Claude's replies are shown as formatted text.
 symbols:
   ChatPanel:
     description: The chat panel for one branch at a time, with its messages, the box to write in and the buttons to move it back to its usual place or fill the window.
     notes: While it is dragged it moves on its own; the page only hears where it ended up when the mouse is let go, so the branch picture isn't redrawn on every movement.
-    fingerprint: da5cd3b7
+    fingerprint: 2f371d37
