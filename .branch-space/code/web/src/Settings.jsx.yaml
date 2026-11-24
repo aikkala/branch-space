@@ -1,9 +1,9 @@
 description: >
-  The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, and the place to look for a newer version of the app.
+  The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, the place to look for a newer version of the app, and the way to report a problem or idea.
 symbols:
   SettingsDialog:
-    description: The Settings window with a card per theme (clicking one switches to it straight away) and, when the app can update itself, the App updates section.
-    fingerprint: a5667636
+    description: The Settings window with a card per theme (clicking one switches to it straight away), the App updates section when the app can update itself, and the "Report an issue" button, whose window takes Settings' place until closed.
+    fingerprint: bdd95504
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb

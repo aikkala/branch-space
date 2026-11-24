@@ -971,7 +971,7 @@ export default function App() {
           </div>
           <div className="tb-group">
             <UsageLimits limits={state.limits} />
-            <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="How Branch Space looks, and checking for a newer version of the app">
+            <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="How Branch Space looks, checking for a newer version of the app, and reporting a problem or idea">
               <span aria-hidden="true">⚙</span> Settings
             </button>
           </div>
