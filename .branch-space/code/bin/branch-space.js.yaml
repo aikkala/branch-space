@@ -1,6 +1,5 @@
 description: >
-  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the
-  server when the app updates itself or switches between the official and a customised version.
+  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself or switches between the official and a customised version.
 symbols:
   selfUpdate:
     description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use."
@@ -15,3 +14,4 @@ symbols:
   serve:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
     notes: If a customised version stops by itself right after being switched to, it goes back to the official version.
+    fingerprint: 2ee7469b

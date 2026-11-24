@@ -3,3 +3,4 @@ description: >
 symbols:
   limitsView:
     notes: An allowance whose reset time has passed counts as empty again, since Claude hasn't reported anything newer.
+    fingerprint: cffaa1b7

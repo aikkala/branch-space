@@ -1,10 +1,12 @@
 description: >
-  What the start screen needs to find a project: the recently opened ones, browsing folders, checking that git and
-  Claude Code are ready, and downloading a project from GitHub.
+  What the start screen needs to find a project: the recently opened ones, browsing folders, checking that git and Claude Code are ready, and downloading a project from GitHub.
 symbols:
   rememberProject:
     description: Puts a project at the top of the recently opened list, which keeps the last twelve.
+    fingerprint: 3d1c28ac
   recentProjects:
     description: The recently opened projects for the start screen, marking the ones whose folder is gone or no longer a git project.
+    fingerprint: 63bec06f
   cloneRepo:
     notes: Refuses to download into a folder that already has files in it, and turns git's errors into plain explanations.
+    fingerprint: 530c2359

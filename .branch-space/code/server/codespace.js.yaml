@@ -1,7 +1,5 @@
 description: >
-  The heart of Code Space: reads a whole commit's files, classes and functions, joins them with the descriptions in
-  .branch-space/, and tells which descriptions still match the code. Also the `branch-space map` command and what
-  Claude's jobs are told about the descriptions.
+  The heart of Code Space: reads a whole commit's files, classes and functions, joins them with the descriptions in .branch-space/, and tells which descriptions still match the code. Also the `branch-space map` command and what Claude's jobs are told about the descriptions.
 symbols:
   CodeSpace:
     description: Code Space for one project, answering the page's questions about any branch or commit.
@@ -10,5 +8,7 @@ symbols:
       - Show the code of one file or function
       - Give a task started from Code Space a short summary of the map around its starting point
     notes: What was read from each file is kept by its content, so moving to another branch only reads files that differ.
+    fingerprint: c20d4a51
   buildModel:
     description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing.
+    fingerprint: df40c384

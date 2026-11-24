@@ -1,9 +1,10 @@
 description: >
-  Works out, from git alone, which files, classes and functions a branch's or PR's changes touch and how the
-  touched files use each other, and shows the changes to one file or one function.
+  Works out, from git alone, which files, classes and functions a branch's or PR's changes touch and how the touched files use each other, and shows the changes to one file or one function.
 symbols:
   codeMap:
     description: The code map of everything that changed between two commits, for the side panel and for PR reviews.
     notes: Only the first files are looked at in detail; the rest are counted, so very large changes stay quick.
+    fingerprint: ea3d2ab4
   fileDiff:
     description: The changes to one file, or to one class or function in it, for the window that shows them.
+    fingerprint: e27f43f1

@@ -1,6 +1,5 @@
 description: >
-  "Suggest this to Branch Space": sends the person's customised Branch Space to the official project as a pull
-  request, written by Claude and confirmed by the person, and follows it until it is accepted or turned down.
+  "Suggest this to Branch Space": sends the person's customised Branch Space to the official project as a pull request, written by Claude and confirmed by the person, and follows it until it is accepted or turned down.
 symbols:
   Suggestions:
     description: The one suggestion sent from a customisation, kept between restarts.
@@ -9,3 +8,4 @@ symbols:
       - Have Claude write the title and description
       - Send the changes from the person's own GitHub copy and open the pull request
       - Follow the pull request on GitHub
+    fingerprint: d5666ab5
