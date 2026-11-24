@@ -848,28 +848,54 @@ export default function App() {
   return (
     <div className="app">
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
-      <header className="topbar">
-        <div className="title">
-          <span className="logo">⟿</span> Branch Space
-          <MyVersionTag myVersion={state.myVersion} />
-          <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
-                           linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} />
+      {/* Three columns: the project and its clean-up on the left, PRs & issues and the chat in the true middle, the rest
+          on the right; the legend on a line of its own below. On narrow windows the middle pair drops to its own line
+          (see .branch-topbar in styles.css). */}
+      <header className="topbar branch-topbar">
+        <div className="topbar-start">
+          <div className="title">
+            <span className="logo">⟿</span> Branch Space
+            <MyVersionTag myVersion={state.myVersion} />
+            <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
+                             linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} />
+          </div>
+          {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
+          <div className="tb-group topbar-left">
+            {mergedCount > 0 && (
+              <button
+                className="fit clear-merged"
+                onClick={() => setClearingMerged(true)}
+                title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
+              >
+                Clear merged ({mergedCount})
+              </button>
+            )}
+            <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
+          </div>
         </div>
-        {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
-        <div className="tb-group topbar-left">
-          {mergedCount > 0 && (
+        {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. */}
+        <div className="tb-group topbar-middle">
+          {state.repo.github && (
             <button
-              className="fit clear-merged"
-              onClick={() => setClearingMerged(true)}
-              title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
+              className={`fit github-toggle${githubOpen ? ' active' : ''}`}
+              onClick={() => setGithubOpen((o) => !o)}
+              title="See the PRs and issues waiting on GitHub"
             >
-              Clear merged ({mergedCount})
+              {githubOverview.data && !githubOverview.data.error
+                ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
+                : 'PRs & issues'}
             </button>
           )}
-          <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
+          <button
+            className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
+            onClick={() => (chatOpen ? setChatOpen(false) : openChat(chatTarget))}
+            title="Talk with Claude about a branch without changing it. Each branch has its own chat; for a branch Claude built, Claude remembers the work. You can also click a branch's end-dot."
+          >
+            {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
+          </button>
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
-            going on), and the always-there tools. Empty groups are hidden (see .tb-group in styles.css). */}
+            going on), and the always-there tools (usage and Settings). Empty groups are hidden (see .tb-group in styles.css). */}
         <div className="topbar-actions">
           <div className="tb-group">
             {state.repo.remote && (
@@ -949,24 +975,6 @@ export default function App() {
           </div>
           <div className="tb-group">
             <UsageLimits limits={state.limits} />
-            {state.repo.github && (
-              <button
-                className={`fit github-toggle${githubOpen ? ' active' : ''}`}
-                onClick={() => setGithubOpen((o) => !o)}
-                title="See the PRs and issues waiting on GitHub"
-              >
-                {githubOverview.data && !githubOverview.data.error
-                  ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
-                  : 'PRs & issues'}
-              </button>
-            )}
-            <button
-              className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
-              onClick={() => (chatOpen ? setChatOpen(false) : openChat(chatTarget))}
-              title="Talk with Claude about a branch without changing it. Each branch has its own chat; for a branch Claude built, Claude remembers the work. You can also click a branch's end-dot."
-            >
-              {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
-            </button>
             <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="How Branch Space looks, and checking for a newer version of the app">
               <span aria-hidden="true">⚙</span> Settings
             </button>
