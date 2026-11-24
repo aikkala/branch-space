@@ -3,4 +3,9 @@ description: >
 symbols:
   Chats.send:
     notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead.
-    fingerprint: 68fc2b81
+    fingerprint: 31fd8c76
+  taskHowTo:
+    description: >
+      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds.
+    notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
+    fingerprint: 883e471e

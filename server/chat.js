@@ -7,11 +7,29 @@ import { extractObject } from './tasks.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything.
 const CHAT_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
-const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,Task';
+// Claude Code's own to-do tools are blocked too: they are not Branch Space's task list (see taskHowTo).
+const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,Task,TodoWrite,TaskCreate,TaskUpdate,TaskList,TaskGet,TaskStop';
 const MAX_MESSAGE = 20000;
 // When a conversation can't be continued directly, at most this much of it is repeated to Claude.
 const MAX_TRANSCRIPT = 30000;
 const MAX_CONTEXT = 6000;
+
+/**
+ * How Claude puts a task on Branch Space's task list from the chat: a ```task block in its reply, which the app
+ * takes out and adds (see takeTasks).
+ */
+export function taskHowTo(branch) {
+  return [
+    'Branch Space has a task list: each task is later built by a separate Claude session, on a new branch made from',
+    `\`${branch}\`, and that session will NOT see this chat. When the person asks you to create, start or add a task (or`,
+    'clearly agrees to your offer to add one), add it by putting this block in your reply, one block per task:',
+    '\n```task\nTitle: <a short title, under 60 characters>\n<the task: a clear, self-contained description of what',
+    'to build or change, including the decisions made in this chat that matter, written so someone who has not seen',
+    'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
+    'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
+    'This works in every chat, about any branch, even though you cannot change files here.',
+  ].join(' ');
+}
 
 /** Standing instructions for every turn of the chat. */
 export function chatSystemPrompt({ branch, defaultBranch }) {
@@ -22,13 +40,8 @@ export function chatSystemPrompt({ branch, defaultBranch }) {
     `The current folder holds the project as it is on branch \`${branch}\`${branch === defaultBranch ? ' (the main line)' : ''}.`,
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
-    'Branch Space has a task list: each task is later built by a separate Claude session, on a new branch made from',
-    `\`${branch}\`, and that session will NOT see this chat. When the person asks you to create or add a task (or clearly`,
-    'agrees to your offer to add one), add it by putting this block in your reply, one block per task:',
-    '\n```task\nTitle: <a short title, under 60 characters>\n<the task: a clear, self-contained description of what',
-    'to build or change, including the decisions made in this chat that matter, written so someone who has not seen',
-    'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
-    'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
+    taskHowTo(branch),
+    'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
     'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
     'something done, or asks about a feature, a bug fix, an improvement or a change that could be built, end your reply',
     'with a short offer to put it on the task list (for example "Want me to add this as a task?"). The app has no',
@@ -76,15 +89,23 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  * - `fromBuild`: this is the first message, continuing the Claude session that built the branch.
  * - `build`: what Claude was asked to do on the branch and what it reported, for when that session can't be continued.
  * - `history`: the conversation so far, repeated when it can't be continued directly.
+ * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
+ *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
+ *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [] }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild }) {
   const parts = [];
   if (fromBuild) {
     parts.push(
       `(Your work above is finished and saved on branch \`${branch}\`. The folder shows the branch as it is now, which ` +
         'may include later changes. I would like to talk about it; please do not change anything.)\n',
     );
-  } else if (build?.task) {
+  }
+  if (continuesBuild) {
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch)})\n`);
+  }
+  // (A continued build session already knows what was built.)
+  if (!fromBuild && build?.task) {
     const lines = [`Some background: Claude built branch \`${branch}\` earlier. It was asked to:\n${clip(build.task, MAX_CONTEXT)}`];
     if (build.summary) lines.push(`When it finished it reported:\n${clip(build.summary, MAX_CONTEXT)}`);
     parts.push(`${lines.join('\n\n')}\n\n---\n`);
@@ -295,7 +316,8 @@ export class Chats extends EventEmitter {
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, build: step.resume ? null : build, history: step.history ?? [] });
+      const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [] });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
