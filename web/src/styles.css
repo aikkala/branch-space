@@ -1060,8 +1060,14 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-kind-icon.method { color: var(--c-cs-method); }
 
 .cs-side { position: absolute; left: 16px; top: 60px; max-width: 420px; z-index: 4; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.cs-info { pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); transition: opacity 0.3s; }
-.cs-info.hidden { opacity: 0; }
+.cs-info { position: relative; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
+/* Zoomed in close, the info box folds down to a small tab; clicking it opens the box again. */
+.cs-info-tab { pointer-events: auto; align-self: flex-start; display: flex; align-items: center; gap: 8px; max-width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; backdrop-filter: blur(8px); color: var(--muted); font-size: 12.5px; text-align: left; cursor: pointer; }
+.cs-info-tab:hover { color: var(--text); background: var(--c-menu-hover); }
+.cs-info-tab-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-info-tab-arrow { font-size: 11px; }
+.cs-info-close { pointer-events: auto; float: right; margin: -2px -6px 0 8px; background: none; border: 0; padding: 0 4px; color: var(--muted); font-size: 12px; cursor: pointer; border-radius: 6px; }
+.cs-info-close:hover { color: var(--text); background: var(--c-menu-hover); }
 .cs-info p { margin: 2px 0; }
 .cs-summary { font-size: 14px; color: var(--text); }
 .cs-stale-text { color: var(--c-cs-stale); }

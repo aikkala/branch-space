@@ -7,6 +7,7 @@ import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
 import { partProgress, partsToDescribe, progressText } from './describeProgress.js';
+import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
 
 /**
  * Code Space (see docs/code-space.md): a branch's code as a space. Parts of the project are clouds, files are
@@ -19,6 +20,7 @@ import { partProgress, partsToDescribe, progressText } from './describeProgress.
  */
 
 const FILE_K = 0.22; // files are drawn from this zoom on
+const INFO_FOLD_K = FILE_K * 2; // zoomed in this far, the info box folds down to a small tab
 const SYMBOL_K = 1.5; // classes and functions from this zoom on
 const GROUP_EDGE_K = 0.6; // lines between parts of the project, below this zoom
 const FILE_EDGE_K = 0.3; // lines between files, from this zoom on
@@ -101,6 +103,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const [changesOpen, setChangesOpen] = useState(false);
   const [describing, setDescribing] = useState(false); // the "Describe this project" form is open
   const [usageOpen, setUsageOpen] = useState(false);
+  const [info, setInfo] = useState(INFO_START); // the info box: folded to a tab when zoomed in, unless opened
   const searchRef = useRef(null);
   const [prRefs, setPrRefs] = useState(null); // { head, base, comparedTo }: the PR's code, once downloaded
 
@@ -405,6 +408,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
   // ---- what is on screen --------------------------------------------------------------------------------------
   const k = view?.k ?? 1;
+  useEffect(() => setInfo((s) => infoZoom(s, k, INFO_FOLD_K)), [k]);
   const sx = (x) => x * k + (view?.x ?? 0);
   const sy = (y) => y * k + (view?.y ?? 0);
   const onScreen = (x, y, r, m = 40) => {
@@ -728,8 +732,23 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
                     onPick={(id) => focus(id)} isPr={!!pr} />
       )}
-      {(model || error) && (
-        <div className={`cs-info${k >= FILE_K * 2 && !error ? ' hidden' : ''}`}>
+      {(model || error) && infoFolded(info, !!error) && (
+        <button className="cs-info-tab" onClick={() => setInfo((s) => infoOpen(s, true))}
+                title="Show the summary, the counts and what you can do from here">
+          <span className="cs-info-tab-text">
+            {infoTabText(counts, !!model?.hasFolder).map((p, i) => (
+              <span key={i} className={p.stale ? 'cs-stale-text' : ''}>{i > 0 && ' · '}{p.text}</span>
+            ))}
+          </span>
+          <span className="cs-info-tab-arrow" aria-hidden="true">▾</span>
+        </button>
+      )}
+      {(model || error) && !infoFolded(info, !!error) && (
+        <div className="cs-info">
+          {info.zoomedIn && info.opened && (
+            <button className="cs-info-close" onClick={() => setInfo((s) => infoOpen(s, false))}
+                    title="Fold this box down to a small tab" aria-label="Fold this box down">▴</button>
+          )}
           {error && <p className="error small">{error}</p>}
           {model?.system?.summary && <p className="cs-summary">{model.system.summary}</p>}
           {counts && (
