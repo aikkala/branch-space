@@ -1,0 +1,2 @@
+description: >
+  Checks "Continue this task" after Claude's work failed or was interrupted: what Claude is told and that it carries on on the same branch.

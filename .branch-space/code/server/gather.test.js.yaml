@@ -1,0 +1,2 @@
+description: >
+  Checks autopilot end to end with a stand-in for Claude: finished tasks are gathered onto one branch.

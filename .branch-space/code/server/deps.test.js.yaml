@@ -1,0 +1,2 @@
+description: >
+  Checks each task's own copy of the projects this one uses: only linked projects are kept, and branches made for nothing are removed again.

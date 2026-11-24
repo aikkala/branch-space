@@ -1,0 +1,2 @@
+description: >
+  Checks how the branch picture is laid out: remote branches, lanes, labels that don't overlap, and the "you are here" pin.

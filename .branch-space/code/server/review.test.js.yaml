@@ -1,0 +1,2 @@
+description: >
+  Checks reviewing a pull request with Claude, and posting comments, reviews and acceptances through GitHub.

@@ -1,0 +1,2 @@
+description: >
+  Checks making a pull request from a branch: sending it to GitHub, reusing an existing one, going through a fork, and explaining what is missing.

@@ -1,0 +1,2 @@
+description: >
+  Checks linked projects: saving the list, spotting folders that are gone, warning before merges, and the lines drawn to branches that used them.

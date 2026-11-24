@@ -1,0 +1,2 @@
+description: >
+  Checks the in-app update and branch switch: when an update is offered, and when the app restarts.
