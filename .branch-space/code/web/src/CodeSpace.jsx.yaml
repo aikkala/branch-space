@@ -1,0 +1,14 @@
+description: >
+  The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed. Also "Describe this project" and the usage comparison.
+symbols:
+  NodePanel:
+    description: >
+      The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it, its changes when comparing, its code, and "New task here".
+    notes: Asks for a file's classes and functions when they weren't sent with the first load (big projects).
+    fingerprint: 640b6e2d
+  Source:
+    description: Loads and shows the code of a file, class or function on request.
+    fingerprint: 640acdd0
+  LinkList:
+    description: A list of links to other parts of the space, cut short when it gets long.
+    fingerprint: 30cca646

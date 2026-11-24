@@ -1,0 +1,10 @@
+description: >
+  The panel on the right with details and actions for whatever is picked in the picture: a branch here, a branch on the remote, or a single commit.
+symbols:
+  SidePanel:
+    description: Shows a branch's state, what Claude did on it, its PR and the buttons for what can be done with it next.
+    notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes.
+    fingerprint: fde5100e
+  RemotePanel:
+    description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed.
+    fingerprint: 964287b7

@@ -1,0 +1,3 @@
+description: >
+  Settings for building the page (web/ into dist/) and for the development server, which passes requests and live
+  updates on to the Branch Space server.
