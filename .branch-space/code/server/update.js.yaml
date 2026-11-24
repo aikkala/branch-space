@@ -1,0 +1,3 @@
+description: >
+  How the running app notices a newer version of itself and restarts to use it once Claude has finished its work,
+  and the notes it leaves for whatever starts it again.

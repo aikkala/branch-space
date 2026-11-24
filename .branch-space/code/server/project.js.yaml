@@ -1,0 +1,12 @@
+description: >
+  One open project: its repository together with Claude's jobs, tasks, chats, PRs, reviews and linked projects, the routes the page uses for it, and its live updates.
+symbols:
+  openProject:
+    description: Opens a project folder (or a clone of a web address) and returns everything the server needs to run it.
+    responsibilities:
+      - Set up the project's jobs, tasks, chats, ideas, PRs, reviews and links
+      - Answer the page's requests under /api/p/<id>/
+      - Tell the open browser tabs when branches, Claude's work, chats or reviews change
+      - Notice changes made outside the app, and keep a downloaded project in step with GitHub
+    notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
+    fingerprint: 3fec540f

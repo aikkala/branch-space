@@ -1,0 +1,27 @@
+description: >
+  The Branch Space server. It keeps several projects open at once, serves the page, sends each browser tab the live updates of its project, and handles updating the app itself and switching which version it runs.
+notes: >
+  Keep the BRANCH_SPACE_* markers in this file: update.js looks for them to tell what an older or newer version of the server can do.
+symbols:
+  open:
+    description: Opens a project (or returns it when it is open already) and wires it to the app-wide state such as updates, the customised version and usage limits.
+    notes: Opening the same project twice at the same time gives both callers the same project.
+    fingerprint: 5a8035eb
+  close:
+    description: Closes an open project, refusing while Claude still works in it or when it is the app's own project the app runs from.
+    fingerprint: 09b7f1ea
+  updateState:
+    description: What a project's page shows about updating the app, or nothing when this copy can't update itself.
+    fingerprint: 0a04cbb4
+  runAppFromPr:
+    description: After a PR is made with "run the app from this branch", asks the app to restart on that branch until the PR is accepted.
+    fingerprint: 5b8b59c2
+  addSelfHostRoutes:
+    description: Lets the app's own project switch which branch the app runs from, and switch back to the main line once a PR it ran from is accepted.
+    fingerprint: 0a30cb5e
+  customisationState:
+    description: What a project's page shows about a customised Branch Space and a suggestion sent back from it.
+    fingerprint: 1c53c45f
+  announceProjects:
+    description: Tells every open page which projects are open and which of them Claude is busy in, for the project switcher.
+    fingerprint: d5b4d7f1

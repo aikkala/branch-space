@@ -1,0 +1,3 @@
+description: >
+  Claude's read-only reviews of PRs: it looks at how a PR fits into the project's structure and what looks risky,
+  without changing or posting anything.

@@ -1,0 +1,3 @@
+description: >
+  Remembers how much of Claude's usage allowance is used, as last reported by Claude Code, so every open page can
+  show it.
