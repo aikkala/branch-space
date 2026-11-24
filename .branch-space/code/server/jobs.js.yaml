@@ -5,14 +5,19 @@ symbols:
     responsibilities:
       - Make a branch and its folder and start Claude on a task, a clash to sort out or a PR to bring up to date
       - Carry on unfinished work and work that stopped for a question
+      - Stop Claude part-way when the person asks, keeping the work done so far
       - Take a new request on an existing branch, building on the work already there
       - Notice when Claude skipped a task or asked something, and save whatever it left uncommitted
       - Keep job records across restarts
-    fingerprint: 84a96c80
+    fingerprint: f8d9ee77
+  Jobs.stop:
+    description: >
+      "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch.
+    fingerprint: 6078a470
   Jobs.finish:
-    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question or didn't finish.
+    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question, was stopped by the person or didn't finish.
     notes: Commits anything Claude left uncommitted so no work is lost, and leaves a job with clashes it didn't sort out as unfinished.
-    fingerprint: ced99e42
+    fingerprint: fee0b42b
   Jobs.workOn:
     description: >
       "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there.

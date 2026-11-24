@@ -4,7 +4,7 @@
  *
  * Claude stopping part-way to ask a question counts too: its work isn't finished until it has the answer.
  *
- * Returns null (finished, still running, or no job), or { reason: 'failed' | 'interrupted' | 'question', text, long }.
+ * Returns null (finished, still running, or no job), or { reason: 'failed' | 'interrupted' | 'stopped' | 'question', text, long }.
  */
 export function unfinishedWork(job) {
   if (job?.status === 'question') {
@@ -19,6 +19,13 @@ export function unfinishedWork(job) {
       reason: 'failed',
       text: 'Unfinished · Claude failed',
       long: "Claude's work on this branch failed part-way, so it may be unfinished or broken.",
+    };
+  }
+  if (job?.status === 'stopped') {
+    return {
+      reason: 'stopped',
+      text: 'Unfinished · You stopped Claude',
+      long: 'You stopped Claude before it finished, so the work may be unfinished.',
     };
   }
   if (job?.status === 'interrupted') {
@@ -38,6 +45,11 @@ export function unfinishedWork(job) {
 export function canContinue(job) {
   const why = unfinishedWork(job);
   return !!why && why.reason !== 'question' && job.kind !== 'catch-up'; // a question is answered instead
+}
+
+/** Can this unfinished task be started over from another branch? Keep in step with canRestart in server/continue.js. */
+export function canRestart(job) {
+  return canContinue(job) && (job.kind ?? 'task') === 'task';
 }
 
 /**

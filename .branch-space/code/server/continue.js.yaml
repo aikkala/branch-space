@@ -1,6 +1,12 @@
 description: >
-  The wording and records for "Continue this task", when Claude carries on unfinished work on the same branch.
+  The wording and records for "Continue this task", when Claude carries on unfinished work (failed, interrupted or stopped by the person) on the same branch, and the rules for starting such a task over from another branch.
 symbols:
   earlierTask:
     description: What is kept of a branch's last task when Claude starts a new request on that same branch, so the branch's history still shows it.
     fingerprint: 182fb5be
+  canRestart:
+    description: Whether an unfinished task can be started over from another branch ("Start over from…"); only plain tasks can, not clash fixes.
+    fingerprint: 517f3905
+  restartChoices:
+    description: The other linked projects' branches an unfinished task used, as choices for starting it over the same way.
+    fingerprint: db0308f4

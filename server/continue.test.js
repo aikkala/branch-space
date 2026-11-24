@@ -1,13 +1,14 @@
 // Run with: npm test — "Continue this task" on a branch whose Claude job failed or was interrupted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canContinue, continuePrompt, resumeMessage, attemptRecord, attemptNumber, originalTask, PICK_UP } from './continue.js';
-import { canContinue as pageCanContinue, offerRemoveOld } from '../web/src/unfinished.js';
+import { canContinue, canRestart, restartChoices, continuePrompt, resumeMessage, attemptRecord, attemptNumber, originalTask, PICK_UP } from './continue.js';
+import { canContinue as pageCanContinue, canRestart as pageCanRestart, unfinishedWork, offerRemoveOld } from '../web/src/unfinished.js';
 
 test('only unfinished task jobs can be continued, and the page agrees with the server', () => {
   const cases = [
     [{ status: 'failed', kind: 'task' }, true],
     [{ status: 'interrupted', kind: 'task' }, true],
+    [{ status: 'stopped', kind: 'task' }, true],
     [{ status: 'failed', kind: 'resolve' }, true],
     [{ status: 'failed', kind: 'catch-up' }, false],
     [{ status: 'done', kind: 'task' }, false],
@@ -71,4 +72,40 @@ test('after continuing, removing the old attempt is offered only when the work w
   assert.equal(offerRemoveOld('main', 'main-continued', 'main'), false); // never the main line
   assert.equal(offerRemoveOld('fix-login', undefined, 'main'), false);
   assert.equal(offerRemoveOld(undefined, 'x-continued', 'main'), false);
+});
+
+test('a task stopped by the person, failed or interrupted can be started over from another branch; the page agrees', () => {
+  const cases = [
+    [{ status: 'stopped', kind: 'task' }, true],
+    [{ status: 'failed', kind: 'task' }, true],
+    [{ status: 'interrupted', kind: 'task' }, true],
+    [{ status: 'stopped', kind: 'resolve' }, false],
+    [{ status: 'failed', kind: 'catch-up' }, false],
+    [{ status: 'question', kind: 'task' }, false],
+    [{ status: 'running', kind: 'task' }, false],
+    [{ status: 'done', kind: 'task' }, false],
+    [undefined, false],
+  ];
+  for (const [job, expected] of cases) {
+    assert.equal(canRestart(job), expected, JSON.stringify(job));
+    assert.equal(pageCanRestart(job), expected, JSON.stringify(job));
+  }
+  assert.equal(unfinishedWork({ status: 'stopped' }).reason, 'stopped');
+});
+
+test('starting over keeps the other projects as they were chosen', () => {
+  assert.deepEqual(restartChoices({}), []);
+  assert.deepEqual(
+    restartChoices({ deps: [
+      { path: '/a', name: 'a', branch: 'dev', created: false, copy: '/x/a' },
+      { path: '/b', name: 'b', branch: 'feature/x', created: true, from: 'main', copy: '/x/b' },
+    ] }),
+    [{ path: '/a', branch: 'dev' }, { path: '/b', from: 'main', create: true }],
+  );
+});
+
+test('a stopped task is resumed with a note that the person stopped it', () => {
+  const job = { branch: 'feature/x', status: 'stopped', prompt: 'Add a dark mode' };
+  assert.match(resumeMessage(job), /stopped part-way by the person/);
+  assert.match(continuePrompt(job), /stopped part-way by the person/);
 });

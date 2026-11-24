@@ -672,6 +672,33 @@ export class Tasks extends EventEmitter {
   }
 
   /**
+   * "Start over from another branch": the unfinished work on `branch` was thrown away and Claude starts the same task
+   * afresh on a branch of the same name made from `base`. The task built there (if there is one) is being built again,
+   * now from `base`. Returns the task, if there is one.
+   */
+  restarted({ branch, base }) {
+    const task = this.tasks.find((t) => t.branch === branch && t.status !== 'waiting');
+    if (!task) return null;
+    Object.assign(task, {
+      status: 'building',
+      base: String(base),
+      startedFrom: String(base),
+      continuing: false,
+      continuedFrom: null,
+      attempt: null,
+      question: null,
+      skipReason: null,
+      note: null,
+      startedAt: Date.now(),
+      endedAt: null,
+      gathered: null,
+      gatherTried: false,
+    });
+    this.changed();
+    return task;
+  }
+
+  /**
    * The person answered the question Claude asked on `branch`, and Claude carries on there: its task (if there is
    * one) is being built again. Returns the task, if there is one.
    */
@@ -701,7 +728,7 @@ export class Tasks extends EventEmitter {
       return task;
     }
     const ok = job.status === 'done';
-    const limited = !ok && job.status !== 'interrupted' && looksRateLimited(job.summary);
+    const limited = !ok && job.status !== 'interrupted' && job.status !== 'stopped' && looksRateLimited(job.summary);
     if (limited && this.autopilot.on) {
       // Not the task's fault: it goes back to the queue (where it was) and picks up from here once the limit resets.
       Object.assign(task, {
@@ -722,7 +749,7 @@ export class Tasks extends EventEmitter {
       continuing: false,
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
-      note: ok ? null : limited ? 'Claude hit its usage limit before finishing' : job.status === 'interrupted' ? 'Interrupted when the app restarted' : 'Claude didn\'t finish this task',
+      note: ok ? null : limited ? 'Claude hit its usage limit before finishing' : job.status === 'stopped' ? 'You stopped this task' : job.status === 'interrupted' ? 'Interrupted when the app restarted' : 'Claude didn\'t finish this task',
     });
     this.changed();
     return task;

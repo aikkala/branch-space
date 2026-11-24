@@ -29,7 +29,8 @@ async function makeRepo(dir) {
  * A stand-in for the claude CLI. Each run appends (cwd, args, stdin) to runs.log and leaves a file work-N.txt.
  * It reports the session id in the file `session` (default s1). If the file `limit` exists it stops at the usage
  * limit; if the file `skip` exists it changes nothing and skips the task; if the file `ask` exists it does its work
- * and then stops to ask a question; asked to resume session "gone", it fails without doing anything (the conversation can't be found).
+ * and then stops to ask a question; if the file `slow` exists it commits its work, leaves another file uncommitted and
+ * keeps working for a long time (until it is stopped); asked to resume session "gone", it fails without doing anything (the conversation can't be found).
  */
 function fakeClaude(dir) {
   const fake = path.join(dir, 'fake-claude.sh');
@@ -50,6 +51,12 @@ fi
 echo work > "work-$n.txt"
 echo '{"type":"system","subtype":"init","session_id":"'$session'"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Working"}]}}'
+if [ -e "${dir}/slow" ]; then
+  git add -A >/dev/null 2>&1; git -c user.name=T -c user.email=t@example.com commit -q -m "half way" >/dev/null 2>&1
+  echo more > "more-$n.txt"
+  echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Half way"}]}}'
+  sleep 30
+fi
 if [ -e "${dir}/ask" ]; then
   printf '%s\\n' '{"type":"result","result":"I made the page.\\n\\n**QUESTION:** Should the button be blue or green?\\n- blue\\n- green"}'
   exit 0
@@ -471,6 +478,52 @@ test('a job keeps the tokens it used, and a task started from Code Space gets it
     await done2;
     assert.match(runs(dir)[1], /This task was started from the function `run` in `src\/a\.js`/);
     assert.doesNotMatch(runs(dir)[1], /---- The map ----/);
+  } finally {
+    cleanup();
+  }
+});
+
+/** Wait until Claude's (slow) job on `branch` is half way. */
+function working(jobs, branch) {
+  return new Promise((resolve) => {
+    const on = (job) => {
+      if (job.branch === branch && job.activity === 'Half way') {
+        jobs.off('job', on);
+        resolve(job);
+      }
+    };
+    jobs.on('job', on);
+  });
+}
+
+test('Claude can be stopped part-way: the work so far is kept, and the task can be continued', async () => {
+  const { dir, repoDir, jobs, cleanup } = await setup();
+  try {
+    assert.throws(() => jobs.stop('feature/dark'), /isn't working/);
+    fs.writeFileSync(path.join(dir, 'slow'), '');
+    const busy = working(jobs, 'feature/dark');
+    let done = ended(jobs, 'feature/dark');
+    await jobs.start({ branch: 'feature/dark', base: 'main', prompt: 'Add a dark mode' });
+    await busy;
+    const t0 = Date.now();
+    jobs.stop('feature/dark');
+    const stopped = await done;
+    assert.ok(Date.now() - t0 < 4000, 'stops at once, without waiting for Claude to finish');
+    assert.equal(stopped.status, 'stopped');
+    assert.equal(stopped.activity, 'Stopped');
+    assert.equal(stopped.stopRequested, undefined);
+    assert.match(stopped.summary, /You stopped Claude/);
+    assert.equal(jobs.isUnfinished('feature/dark'), true);
+    assert.deepEqual(await filesOn(repoDir, 'feature/dark'), ['README.md', 'more-1.txt', 'work-1.txt'], 'committed and uncommitted work is kept');
+    assert.ok(!fs.existsSync(stopped.worktree), 'its folder is tidied away');
+
+    fs.rmSync(path.join(dir, 'slow'));
+    done = ended(jobs, 'feature/dark');
+    const job = await jobs.continueOn({ branch: 'feature/dark' });
+    assert.equal(job.attempts[0].status, 'stopped');
+    const again = await done;
+    assert.equal(again.status, 'done');
+    assert.match(runs(dir)[1], /stopped part-way by the person/);
   } finally {
     cleanup();
   }

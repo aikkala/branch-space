@@ -657,6 +657,30 @@ export default function App() {
     }
   };
 
+  // "Stop": Claude ends its work on `branch` now; the work so far is kept (it can be continued or started over).
+  const stopTask = async (branch) => {
+    try {
+      await api('/api/branches/stop', { branch });
+      toast(`Stopping Claude on ${branch}. The work so far is kept.`, 'ok');
+    } catch (err) {
+      toast(err.message, 'error');
+      throw err;
+    }
+  };
+
+  // "Start over from another branch": the unfinished work on `branch` goes, and the same task starts again from `from`.
+  const restartTask = async (branch, from) => {
+    try {
+      const res = await api('/api/branches/restart', { branch, from });
+      if (res.tasks) setTasks(res.tasks);
+      toast(`Claude is starting the task on ${branch} again, from ${from}`, 'ok');
+      refresh();
+      setSelected(branch);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   // Claude stopped on `branch` to ask something: send the answer (or let it decide); it carries on there.
   const answerQuestion = async (branch, answer, { decide = false } = {}) => {
     const res = await api('/api/branches/answer', { branch, answer, decide });
@@ -1163,6 +1187,8 @@ export default function App() {
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
         onContinue={continueTask}
+        onStop={stopTask}
+        onRestart={restartTask}
         onAnswer={answerQuestion}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
         onNewTask={(base) => setNewTask({ base })}
