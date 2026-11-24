@@ -22,7 +22,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   the work done so far is kept on the branch, and the branch counts as unfinished: continue it, or start it over
   from another branch.
 - **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
-  **Clear merged branches (N)** button appears in the top bar. It lists them, here and on the remote (for example
+  **Clear merged (N)** button appears in the top bar. It lists them, here and on the remote (for example
   `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the
   main line. A branch counts as merged when all of it is in the default branch here or on the remote, or when its PR
   was accepted and nothing was added to it since (this also catches PRs GitHub squashed into one commit). Branches
@@ -329,7 +329,7 @@ command while the server is stopped, like updates (`server/myversion.js`). Only 
 first.
 
 To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
-in the top bar (the app checks every 15 minutes). Pressing it waits until Claude has finished whatever it is doing,
+in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,
 then downloads the new version, installs it with `scripts/install.sh` and restarts with the same projects open. If
 the new version can't be installed, the app goes back to the version it had and says so. (Copies installed before
 this button existed need one update by hand: `branch-space --update`, then restart it.) `branch-space --update`

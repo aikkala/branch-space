@@ -852,121 +852,123 @@ export default function App() {
           <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
                            linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} />
         </div>
-        {state.repo.remote && (
-          <button
-            className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
-            onClick={getLatest}
-            disabled={syncing}
-            title={syncTitle(state.repo.remote)}
-          >
-            {syncing ? 'Getting latest…' : 'Get latest'}
-          </button>
-        )}
-        {state.defaultVsShared?.ahead > 0 && (
-          <button
-            className="fit send-main"
-            onClick={sendMain}
-            disabled={sendingMain}
-            title={sendMainTitle(state.defaultBranch, state.defaultVsShared)}
-          >
-            {sendingMain ? `Sending ${state.defaultBranch}…` : `Send ${state.defaultBranch} to ${state.defaultVsShared.label} (${state.defaultVsShared.ahead} new)`}
-          </button>
-        )}
-        {mergedCount > 0 && (
-          <button
-            className="fit clear-merged"
-            onClick={() => setClearingMerged(true)}
-            title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
-          >
-            Clear merged branches ({mergedCount})
-          </button>
-        )}
-        <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
-        <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
-        <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />
-        {update?.restarting ? (
-          <button className="fit update" disabled>
-            {update.action === 'mine' ? 'Switching to your version…'
-              : update.action === 'official' ? 'Going back to the official version…'
-              : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
-              : update.restartOnly ? 'Restarting with the new version…'
-              : update.from === 'github' ? 'Installing the latest version and restarting…'
-              : 'Restarting with the latest version…'}
-          </button>
-        ) : update?.pending ? (
-          <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
-            {update.action === 'mine' ? 'Switching to your version'
-              : update.action === 'official' ? 'Going back to the official version'
-              : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
-          </button>
-        ) : update?.available && update.restartOnly && !update.trying ? (
-          <button
-            className="fit update"
-            onClick={startUpdate}
-            title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
-              'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
-          >
-            Restart to use the new version
-          </button>
-        ) : update?.available && update.trying ? (
-          <button
-            className="fit check-update"
-            onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
-            title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
-          >
-            Update after going back
-          </button>
-        ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
-          <button
-            className="fit update"
-            onClick={startUpdate}
-            title={update.customised
-              ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
-                'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
-                'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
-              : update.from === 'github'
-              ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
-                'If the new version can\'t be installed, the app keeps the version it has.'
-              : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                'Restarts the app; if Claude is working, it waits until Claude has finished.'}
-          >
-            Update app
-          </button>
-        ) : update ? (
-          <button
-            className="fit check-update"
-            onClick={checkForUpdates}
-            disabled={checkingUpdate}
-            title={update.from === 'github'
-              ? 'The app looks for a newer version on GitHub every 15 minutes. Click to look right now.'
-              : `Look right now for a newer version of the app on ${update.branch}.`}
-          >
-            {checkingUpdate ? 'Checking…' : 'Check for updates'}
-          </button>
-        ) : null}
-        <UsageLimits limits={state.limits} />
-        {state.repo.github && (
-          <button
-            className={`fit github-toggle${githubOpen ? ' active' : ''}`}
-            onClick={() => setGithubOpen((o) => !o)}
-            title="See the PRs and issues waiting on GitHub"
-          >
-            {githubOverview.data && !githubOverview.data.error
-              ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
-              : 'PRs & issues'}
-          </button>
-        )}
-        <button
-          className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
-          onClick={() => (chatOpen ? setChatOpen(false) : openChat(chatTarget))}
-          title="Talk with Claude about a branch without changing it. Each branch has its own chat; for a branch Claude built, Claude remembers the work. You can also click a branch's end-dot."
-        >
-          {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
-        </button>
-        <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="Choose how Branch Space looks">
-          Settings
-        </button>
+        {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
+        <div className="tb-group topbar-left">
+          {mergedCount > 0 && (
+            <button
+              className="fit clear-merged"
+              onClick={() => setClearingMerged(true)}
+              title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
+            >
+              Clear merged ({mergedCount})
+            </button>
+          )}
+          <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
+        </div>
+        {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
+            going on), and the always-there tools. Empty groups are hidden (see .tb-group in styles.css). */}
+        <div className="topbar-actions">
+          <div className="tb-group">
+            {state.repo.remote && (
+              <button
+                className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
+                onClick={getLatest}
+                disabled={syncing}
+                title={syncTitle(state.repo.remote)}
+              >
+                {syncing ? 'Getting latest…' : 'Get latest'}
+              </button>
+            )}
+            {state.defaultVsShared?.ahead > 0 && (
+              <button
+                className="fit send-main"
+                onClick={sendMain}
+                disabled={sendingMain}
+                title={sendMainTitle(state.defaultBranch, state.defaultVsShared)}
+              >
+                {sendingMain ? `Sending ${state.defaultBranch}…` : `Send ${state.defaultBranch} to ${state.defaultVsShared.label} (${state.defaultVsShared.ahead} new)`}
+              </button>
+            )}
+          </div>
+          <div className="tb-group">
+            <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
+            <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />
+            {update?.restarting ? (
+              <button className="fit update" disabled>
+                {update.action === 'mine' ? 'Switching to your version…'
+                  : update.action === 'official' ? 'Going back to the official version…'
+                  : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
+                  : update.restartOnly ? 'Restarting with the new version…'
+                  : update.from === 'github' ? 'Installing the latest version and restarting…'
+                  : 'Restarting with the latest version…'}
+              </button>
+            ) : update?.pending ? (
+              <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
+                {update.action === 'mine' ? 'Switching to your version'
+                  : update.action === 'official' ? 'Going back to the official version'
+                  : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+              </button>
+            ) : update?.available && update.restartOnly && !update.trying ? (
+              <button
+                className="fit update"
+                onClick={startUpdate}
+                title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
+                  'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
+              >
+                Restart to use the new version
+              </button>
+            ) : update?.available && update.trying ? (
+              <button
+                className="fit check-update"
+                onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
+                title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
+              >
+                Update after going back
+              </button>
+            ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
+              <button
+                className="fit update"
+                onClick={startUpdate}
+                title={update.customised
+                  ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
+                    'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                    'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
+                  : update.from === 'github'
+                  ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                    'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                    'If the new version can\'t be installed, the app keeps the version it has.'
+                  : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                    'Restarts the app; if Claude is working, it waits until Claude has finished.'}
+              >
+                Update app
+              </button>
+            ) : null}
+          </div>
+          <div className="tb-group">
+            <UsageLimits limits={state.limits} />
+            {state.repo.github && (
+              <button
+                className={`fit github-toggle${githubOpen ? ' active' : ''}`}
+                onClick={() => setGithubOpen((o) => !o)}
+                title="See the PRs and issues waiting on GitHub"
+              >
+                {githubOverview.data && !githubOverview.data.error
+                  ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
+                  : 'PRs & issues'}
+              </button>
+            )}
+            <button
+              className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
+              onClick={() => (chatOpen ? setChatOpen(false) : openChat(chatTarget))}
+              title="Talk with Claude about a branch without changing it. Each branch has its own chat; for a branch Claude built, Claude remembers the work. You can also click a branch's end-dot."
+            >
+              {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
+            </button>
+            <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="How Branch Space looks, and checking for a newer version of the app">
+              <span aria-hidden="true">⚙</span> Settings
+            </button>
+          </div>
+        </div>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
       </header>
 
@@ -1347,7 +1349,7 @@ export default function App() {
       {trying.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} />}
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
