@@ -672,6 +672,8 @@ h3.question-head { color: var(--c-question); }
 .task-move { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding-right: 4px; }
 .task-move button { padding: 0 6px; font-size: 12px; line-height: 1.5; background: none; border-color: transparent; color: var(--muted); }
 .task-move button:hover:not(:disabled) { color: var(--text); border-color: var(--border); }
+.task-edit { align-self: center; margin-right: 4px; padding: 0 6px; font-size: 13px; line-height: 1.5; background: none; border-color: transparent; color: var(--muted); }
+.task-edit:hover { color: var(--text); border-color: var(--border); }
 .task-prompt { margin-top: 14px; max-height: 240px; overflow-y: auto; }
 .task-prompt-edit { margin-top: 14px; width: 100%; min-height: 120px; box-sizing: border-box; }
 .actions .spacer { flex: 1; }

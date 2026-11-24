@@ -4,3 +4,7 @@ symbols:
   Modal:
     description: The shared window frame for every dialog; Escape or a click outside cancels it.
     fingerprint: 65fede65
+  TaskDialog:
+    description: >
+      The window for a task clicked on the list: build it now, edit its description or starting branch, put an unfinished or skipped task back in the list, answer Claude's question, or remove it.
+    fingerprint: c5ac0ceb

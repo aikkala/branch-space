@@ -742,6 +742,38 @@ test('Claude can skip a task: it is marked skipped with the reason, and later ta
   }
 });
 
+test('a waiting task can be edited, and is planned in again', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Add a dark mode', base: 'main' });
+    const b = list.add({ prompt: 'Add a help page', base: 'main' });
+    list.plan.plannedIds = [a.id, b.id];
+    a.why = 'Small, so first';
+    assert.equal(list.needsPlan(), false);
+
+    list.edit(a.id, { prompt: '  Add a dark mode toggle in Settings\nwith a moon icon ' });
+    assert.equal(a.prompt, 'Add a dark mode toggle in Settings\nwith a moon icon');
+    assert.equal(a.title, 'Add a dark mode toggle in Settings');
+    assert.equal(a.why, null);
+    assert.equal(list.needsPlan(), true);
+
+    list.edit(b.id, { base: 'dev' });
+    assert.equal(b.base, 'dev');
+    assert.equal(b.prompt, 'Add a help page');
+
+    assert.throws(() => list.edit(a.id, { prompt: '   ' }), /Describe what the task should do/);
+    b.status = 'building';
+    assert.throws(() => list.edit(b.id, { prompt: 'Something else' }), /still waiting/);
+
+    // Saved, so it survives a restart.
+    const again = new Tasks(null, dir);
+    assert.equal(again.get(a.id).prompt, 'Add a dark mode toggle in Settings\nwith a moon icon');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a task Claude asks about waits for the answer while autopilot goes on with the others', async () => {
   const dir = tmp();
   try {

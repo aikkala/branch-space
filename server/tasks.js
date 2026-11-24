@@ -389,6 +389,34 @@ export class Tasks extends EventEmitter {
   }
 
   /**
+   * Change a waiting task: its description (`prompt`) and/or the branch it starts from (`base`). A changed task is
+   * planned in again (autopilot replans before starting it, like a new task).
+   */
+  edit(id, { prompt, base } = {}) {
+    const task = this.get(id);
+    if (task.status !== 'waiting') throw new Error('Only a task that is still waiting can be changed');
+    let changed = false;
+    if (prompt != null) {
+      prompt = String(prompt).trim();
+      if (!prompt) throw new Error('Describe what the task should do');
+      if (prompt !== task.prompt) {
+        Object.assign(task, { prompt, title: titleFor(prompt) });
+        changed = true;
+      }
+    }
+    if (base != null && String(base) && String(base) !== task.base) {
+      task.base = String(base);
+      changed = true;
+    }
+    if (!changed) return task;
+    // Claude's reason for its place in the list was about the old description.
+    task.why = null;
+    this.plan.plannedIds = (this.plan.plannedIds ?? []).filter((x) => x !== task.id);
+    this.changed();
+    return task;
+  }
+
+  /**
    * Put the waiting tasks in the order of `ids` (others keep their place in front). Ids not mentioned keep their
    * relative order after the ones that are.
    */

@@ -795,6 +795,15 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
+  // Change a waiting task's description or starting branch.
+  router.post('/tasks/edit', wrap(async (req, res) => {
+    const base = req.body.base == null ? null : String(req.body.base);
+    if (base && !(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
+    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base });
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
   router.post('/tasks/plan/dismiss', wrap(async (_req, res) => {
     tasks.dismissPlan();
     res.json({ tasks: tasks.view() });

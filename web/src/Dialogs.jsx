@@ -690,11 +690,13 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
 }
 
 /**
- * Clicked a task on the list: build it now, or remove it. For a task that didn't finish: try again, or remove it.
- * For a task Claude stopped to ask about: answer the question (`onAnswer(answer, { decide })`), or remove it.
- * `dependsOn`: the task it was planned to build on, if any.
+ * Clicked a task on the list: build it now, change it ("Edit": its description and the branch it starts from,
+ * `onEdit({ prompt, base })`), or remove it. For a task that didn't finish: try again (its description can be
+ * changed first), or remove it. For a task Claude stopped to ask about: answer the question
+ * (`onAnswer(answer, { decide })`), or remove it. `dependsOn`: the task it was planned to build on, if any.
+ * `editing`: open straight in edit mode (the list's "Edit" button).
  */
-export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRemove, onRetry, onShowBranch, onAnswer }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, onCancel, onBuild, onRemove, onRetry, onEdit, onShowBranch, onAnswer }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -709,8 +711,32 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
   };
   const failed = task.status === 'failed';
   const skipped = task.status === 'skipped';
-  // A skipped task can be made clearer before it goes back on the list.
+  const waiting = task.status === 'waiting';
+  // A skipped task can be made clearer before it goes back on the list; a waiting or unfinished one after "Edit".
   const [prompt, setPrompt] = useState(task.prompt);
+  const [base, setBase] = useState(task.base);
+  const [editing, setEditing] = useState(startEditing && (waiting || failed));
+  const editRef = useRef(null);
+  useEffect(() => {
+    if (!editing) return;
+    const el = editRef.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, [editing]);
+  const stopEditing = () => {
+    setEditing(false);
+    setPrompt(task.prompt);
+    setBase(task.base);
+    setError(null);
+  };
+  const unchanged = prompt.trim() === task.prompt && base === task.base;
+  const save = run('save', async () => {
+    await onEdit({ prompt, base: base !== task.base ? base : undefined });
+    setBusy(null);
+    setEditing(false);
+  });
+  // Branches the task can start from: the list, plus its own if that has gone since.
+  const baseChoices = branches.includes(task.base) ? branches : [task.base, ...branches];
   const depReady = dependsOn?.status === 'done' && dependsOn.branch;
 
   if (task.status === 'question') {
@@ -732,6 +758,39 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
           {hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
           <button onClick={onCancel}>Close</button>
         </div>
+      </Modal>
+    );
+  }
+
+  if (editing && waiting) {
+    return (
+      <Modal onCancel={onCancel}>
+        <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && prompt.trim()) save(); }}>
+          <h2>Change this task</h2>
+          <label>
+            What should be done?
+            <textarea
+              ref={editRef}
+              className="task-prompt-edit"
+              rows={8}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.currentTarget.form.requestSubmit()}
+            />
+          </label>
+          <label>
+            Start from
+            <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)}>
+              {baseChoices.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
+            </select>
+          </label>
+          {error && <div className="error">{error}</div>}
+          <div className="actions">
+            <span className="spacer" />
+            <button type="button" onClick={stopEditing} disabled={!!busy}>Don't change</button>
+            <button type="submit" className="primary" disabled={!!busy || unchanged || !prompt.trim()}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button>
+          </div>
+        </form>
       </Modal>
     );
   }
@@ -761,7 +820,9 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
           It was planned to build on “{dependsOn.title}”, which isn't finished yet. Building it now starts from <b>{task.base}</b> instead.
         </p>
       )}
-      {!skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
+      {failed && editing
+        ? <textarea ref={editRef} className="task-prompt-edit" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="What the task should do" />
+        : !skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
       {!failed && !skipped && task.deps?.length > 0 && (
         <p className="muted small">
           Works with{' '}
@@ -780,9 +841,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, onCancel, onBuild, onRe
         <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}>{busy === 'remove' ? 'Removing…' : 'Remove task'}</button>
         <span className="spacer" />
         <button onClick={onCancel}>Cancel</button>
+        {(waiting || (failed && !editing)) && (
+          <button onClick={() => setEditing(true)} disabled={!!busy} title={waiting ? 'Change what the task asks for, or the branch it starts from' : 'Change what the task asks for before putting it back in the list'}>Edit</button>
+        )}
         {failed && hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
         {failed || skipped ? (
-          <button className="primary" onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
+          <button className="primary" onClick={run('retry', () => onRetry(skipped || editing ? prompt : undefined))} disabled={!!busy || ((skipped || editing) && !prompt.trim())}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
         ) : (
           <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : 'Build it now'}</button>
         )}
