@@ -13,5 +13,5 @@ symbols:
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
     fingerprint: "b61599ae"
   Legend:
-    description: The key to the colours in the corner, which changes while a branch is being dragged.
+    description: The key to the line colours, a line under the top bar on the right, which changes while a branch is being dragged.
     fingerprint: bc7c3ba7

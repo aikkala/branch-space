@@ -19,6 +19,31 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
   A project's page is `/p/<id>/`; `api.js` sends its `/api/…` requests to that project (see `apiUrl`).
 - Tests: `npm test` (Node's built-in runner, `server/*.test.js`).
 
+## Code Space descriptions
+
+This project describes its code in the `.branch-space/` folder. Branch Space jobs are told this in their setup
+(`codeSpacePrompt` in `server/codespace.js`); keep the two in line. Full rules: `docs/code-space.md`.
+
+- Before exploring the code, read `.branch-space/system.yaml` and the descriptions of the files you'll touch
+  (`.branch-space/code/<path>.yaml` for the file `<path>`); use them to decide where to work.
+- When you add, change or remove a public or important class or function, add, update or remove its entry there
+  (keys are the names in the code; methods are `Class.method`). Remove entries whose code is gone.
+  If a description is still right after your change, confirm it with `branch-space map confirm <path>#<name>`.
+  `branch-space map status` lists descriptions that may be out of date.
+- New area of the app, or a file that belongs elsewhere? Update `.branch-space/system.yaml`.
+- Keep descriptions to one to three plain sentences about purpose (optionally `responsibilities` and `notes`).
+  Never write signatures, types, imports or fingerprints: Branch Space reads those from the code itself.
+
+Where `branch-space map` runs: inside Branch Space jobs, a `branch-space` command is first on the `PATH`. Outside a
+job, run it through this copy from the project folder (after `npm install`; the web page need not be built):
+
+```bash
+node bin/branch-space.js map status
+node bin/branch-space.js map confirm web/src/App.jsx#App
+```
+
+(If Branch Space is installed, a plain `branch-space map …` works too, but runs the installed copy, not this one.)
+
 ## Checking your work
 
 Run these before committing:
