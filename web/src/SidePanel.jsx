@@ -23,7 +23,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onNewTask, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -83,9 +83,12 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           ↻ Continue work on this branch
         </button>
       )}
-      <button className="wide" onClick={() => onNewTask(branch)} title="Put a task on the task list, to be built later (by you, or by autopilot)">
-        ＋ Add a task for later
-      </button>
+      {onCodeSpace && (
+        <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
+                title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
+          ✦ View in Code Space
+        </button>
+      )}
 
       <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} />
       <SuggestBranch branch={branch} state={state} running={job?.status === 'running'} suggest={suggest} />
@@ -222,12 +225,6 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
         </section>
       )}
 
-      {onCodeSpace && (
-        <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
-                title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
-          ✦ View in Code Space
-        </button>
-      )}
       {!isDefault && (
         <button className="wide codemap-button" onClick={() => onCodeMap(branch)}
                 title="See which files, classes and functions this branch's work touches, and how they connect">

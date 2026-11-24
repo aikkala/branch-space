@@ -1239,7 +1239,6 @@ export default function App() {
         onRestart={restartTask}
         onAnswer={answerQuestion}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
-        onNewTask={(base) => setNewTask({ base })}
         onRemove={setRemoving}
         onChat={openChat}
         onTry={tryIt}
@@ -1401,7 +1400,7 @@ export default function App() {
         onMinimize={() => showTasks(false)}
         chatOpen={chatDocked}
         // Always the main line: a branch is often selected only to look at it, and its unmerged work shouldn't
-        // quietly come along. "Add a task for later" in a branch's side panel starts from that branch instead.
+        // quietly come along. "New task here" in Code Space starts from the branch on show there instead.
         onNew={() => setNewTask({ base: state.defaultBranch })}
         onClickTask={clickTask}
         onPlan={planTasks}

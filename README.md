@@ -152,8 +152,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch until you use them or ask again.
 - **Tasks** (bottom-left corner): a list of things you'd like built, each of which becomes its own new branch. It
   stays small (just a button) until you click it. **＋ New task** asks what should be done and which branch to start
-  from (it starts from the main line, whatever is selected in the picture); you can also add a task from a branch's side
-  panel (**＋ Add a task for later**), which starts from that branch. When a task starts from any branch other than
+  from (it starts from the main line, whatever is selected in the picture, but you can pick another branch there).
+  When a task starts from any branch other than
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main
   line yet. Click a waiting task to **Build it now** or **Remove task**; the ↑ ↓ arrows change the order
   by hand. **✦ Plan the order** lets Claude look at the project (reading only) and re-arrange the waiting tasks:
