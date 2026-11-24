@@ -1,2 +1,6 @@
 description: >
   The wording and records for "Continue this task", when Claude carries on unfinished work on the same branch.
+symbols:
+  earlierTask:
+    description: What is kept of a branch's last task when Claude starts a new request on that same branch, so the branch's history still shows it.
+    fingerprint: 182fb5be

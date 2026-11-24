@@ -1,0 +1,3 @@
+description: >
+  Checks when "Keep working on this branch" is offered: for an ordinary branch, but not for the main line, a branch
+  Claude is busy with or waiting on, or one whose PR was already accepted.

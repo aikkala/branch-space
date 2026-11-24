@@ -408,6 +408,21 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job });
   }));
 
+  // "Keep working on this branch": a new request that Claude builds on the existing `branch` itself, on top of the
+  // work already there, instead of on a new branch made from it (see Jobs.workOn).
+  router.post('/branches/work-on', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const prompt = String(req.body.prompt ?? '');
+    if (!prompt.trim()) throw new Error('Describe what Claude should do on this branch');
+    refuseWhileUpdating();
+    const mainBranch = await repo.defaultBranch(await repo.branches());
+    const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
+    const job = await jobs.workOn({ branch, prompt, mainBranch, deps, ...(await mapFor(branch)) });
+    if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
+    broadcast({ type: 'graph' });
+    res.json({ job });
+  }));
+
   // "Continue this task": Claude's job on `branch` failed or was interrupted; Claude carries on on the same branch,
   // resuming its saved conversation when it can (see Jobs.continueOn). The earlier attempt stays in the job's history.
   router.post('/branches/continue', wrap(async (req, res) => {

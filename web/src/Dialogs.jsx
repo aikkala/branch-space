@@ -40,8 +40,11 @@ export function Modal({ children, onCancel }) {
 /**
  * `older` (optional, when starting from a commit): { name, newer } — the branch that has newer work on top of that
  * commit. The dialog then says so and offers to start from that branch's newest version instead.
+ * `onKeepWorking` (optional, for a branch Claude can work on itself, see keepWorking.js): the dialog then also offers
+ * "Keep working on <branch>", where Claude adds the work to that branch instead of making a new one. A new branch
+ * stays the default.
  */
-export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', usesOthers = false, onCancel, onSubmit }) {
+export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', usesOthers = false, onCancel, onSubmit, onKeepWorking = null }) {
   const [deps, setDeps] = useState(null);
   const [start, setStart] = useState({ from: initialFrom, label: initialLabel, older });
   const { from, label } = start;
@@ -50,17 +53,22 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
   const [nameTouched, setNameTouched] = useState(!!initialName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // 'new': a new branch from `from` (the default); 'here': Claude keeps working on the branch `from` itself.
+  const [where, setWhere] = useState('new');
   const ref = useRef(null);
 
   useEffect(() => ref.current?.focus(), []);
   const effectiveName = nameTouched ? name : slugify(prompt, existing);
+  // Only while the dialog still starts from the branch it was opened for (not an older point of another one).
+  const here = !!onKeepWorking && from === initialFrom && where === 'here';
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ from, name: effectiveName, prompt, deps });
+      if (here) await onKeepWorking({ branch: from, prompt, deps });
+      else await onSubmit({ from, name: effectiveName, prompt, deps });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -70,11 +78,32 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
   return (
     <Modal onCancel={onCancel}>
       <form onSubmit={submit}>
-        <h2>{initialPrompt ? 'Build this idea' : 'New branch'}</h2>
+        <h2>{initialPrompt ? 'Build this idea' : here ? `Keep working on ${from}` : 'New branch'}</h2>
         <p className="muted">
-          Starting from {label}
+          {here ? <>Claude adds to <b>{from}</b> itself</> : <>Starting from {label}</>}
           {initialPrompt && ' · Claude wrote this task; change anything you like'}
         </p>
+        {onKeepWorking && from === initialFrom && (
+          <div className="work-where">
+            <label className="check">
+              <input type="radio" name="work-where" checked={where === 'new'} onChange={() => setWhere('new')} disabled={busy} />
+              <span>
+                <b>Make a new branch from {from}.</b>{' '}
+                <span className="muted">It starts with everything on {from}, which itself stays as it is.</span>
+              </span>
+            </label>
+            <label className="check">
+              <input type="radio" name="work-where" checked={where === 'here'} onChange={() => setWhere('here')} disabled={busy} />
+              <span>
+                <b>Keep working on {from}.</b>{' '}
+                <span className="muted">
+                  Claude builds on the work already there and adds to this branch, with no new branch. Good for
+                  follow-ups and fixes to the same piece of work.
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
         {start.older && (
           <p className="warning small">
             This is an older point: <b>{start.older.name}</b> has {start.older.newer === 1 ? '1 newer commit' : `${start.older.newer} newer commits`} after
@@ -85,7 +114,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
           </p>
         )}
         <label>
-          What should this branch do?
+          {here ? 'What should Claude do on this branch now?' : 'What should this branch do?'}
           <textarea
             ref={ref}
             rows={7}
@@ -95,22 +124,24 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
           />
         </label>
-        <label>
-          Branch name
-          <input
-            value={effectiveName}
-            onChange={(e) => {
-              setNameTouched(true);
-              setName(e.target.value);
-            }}
-          />
-        </label>
-        {usesOthers && <DepPicker onChange={setDeps} branch={effectiveName.trim() || null} disabled={busy} />}
+        {!here && (
+          <label>
+            Branch name
+            <input
+              value={effectiveName}
+              onChange={(e) => {
+                setNameTouched(true);
+                setName(e.target.value);
+              }}
+            />
+          </label>
+        )}
+        {usesOthers && <DepPicker onChange={setDeps} branch={(here ? from : effectiveName.trim()) || null} disabled={busy} />}
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
-          <button type="submit" className="primary" disabled={busy || !prompt.trim() || !effectiveName.trim()}>
-            {busy ? 'Starting…' : 'Let Claude build it'}
+          <button type="submit" className="primary" disabled={busy || !prompt.trim() || (!here && !effectiveName.trim())}>
+            {busy ? 'Starting…' : here ? `Let Claude work on ${from}` : 'Let Claude build it'}
           </button>
         </div>
       </form>

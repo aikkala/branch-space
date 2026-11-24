@@ -52,7 +52,12 @@ export function prTextPrompt({ branch, base, commits = [], diffstat = '', diff =
     'points where they help. Do not add a "Closes #N" line or a sign-off; those are added separately.',
     '',
   ];
-  if (task) lines.push('The task the work was built from:', clip(task, MAX_TASK), '');
+  // Claude kept working on the branch with new requests ("Keep working on this branch"): the earlier ones too.
+  const before = (job?.earlier ?? []).filter((e) => e.kind !== 'resolve' && e.kind !== 'catch-up' && e.prompt?.trim() && e.status !== 'skipped');
+  if (before.length) {
+    lines.push('Earlier tasks on the same branch (oldest first):', ...before.map((e) => `- ${clip(e.prompt, MAX_TASK).replace(/\n+/g, '\n  ')}`), '');
+  }
+  if (task) lines.push(before.length ? 'The latest task:' : 'The task the work was built from:', clip(task, MAX_TASK), '');
   if (job?.summary?.trim()) lines.push('What Claude said when it finished the work:', clip(job.summary, MAX_SUMMARY), '');
   if (issues.length) lines.push(`It resolves GitHub issue${issues.length > 1 ? 's' : ''} ${issues.map((n) => `#${n}`).join(', ')}.`, '');
   lines.push(

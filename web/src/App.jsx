@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
+import { canKeepWorking } from './keepWorking.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
@@ -467,6 +468,15 @@ export default function App() {
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude started on ${job.branch}`, 'ok');
+    refresh();
+  };
+
+  // "Keep working on this branch": the same window, but Claude adds the work to the branch itself.
+  const keepWorking = async ({ branch, prompt, deps }) => {
+    const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps });
+    setNewBranch(null);
+    setSelected(job.branch);
+    toast(`Claude is working on ${job.branch} again`, 'ok');
     refresh();
   };
 
@@ -1351,6 +1361,7 @@ export default function App() {
           usesOthers={(state.links?.length ?? 0) > 0}
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}
+          onKeepWorking={canKeepWorking(newBranch.from, state) ? keepWorking : null}
         />
       )}
       {rollingBack && (

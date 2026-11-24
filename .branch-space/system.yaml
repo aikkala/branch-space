@@ -19,7 +19,7 @@ subsystems:
     description: >
       The main view: branches drawn as flowing lines, the side panel for a branch or commit, and the windows for
       making, merging and removing branches.
-    files: [web/src/App.jsx, web/src/layout.js, web/src/Starfield.jsx, web/src/youAreHere.js, web/src/SidePanel.jsx,
+    files: [web/src/App.jsx, web/src/layout.js, web/src/Starfield.jsx, web/src/youAreHere.js, web/src/SidePanel.jsx, web/src/keepWorking.js,
       web/src/Dialogs.jsx, web/src/mergeAdvice.js, web/src/unfinished.js, web/src/styles.css]
   - id: git
     name: Git and branches
