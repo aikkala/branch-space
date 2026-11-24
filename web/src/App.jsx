@@ -501,7 +501,7 @@ export default function App() {
     refresh();
   };
 
-  // "Keep working on this branch": the same window, but Claude adds the work to the branch itself.
+  // "Continue work on this branch": the new-branch window, but Claude adds the work to the branch itself.
   const keepWorking = async ({ branch, prompt, deps }) => {
     const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps });
     setNewBranch(null);
@@ -1225,6 +1225,7 @@ export default function App() {
         status={selected ? statusOf(selected) : null}
         onClose={() => setSelected(null)}
         onNewBranch={(from) => setNewBranch({ from, label: `branch ${from}` })}
+        onKeepWorking={(branch) => setNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
           setNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
         onRollback={setRollingBack}
@@ -1458,7 +1459,7 @@ export default function App() {
           usesOthers={(state.links?.length ?? 0) > 0}
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}
-          onKeepWorking={canKeepWorking(newBranch.from, state) ? keepWorking : null}
+          onKeepWorking={newBranch.here && canKeepWorking(newBranch.from, state) ? keepWorking : null}
         />
       )}
       {rollingBack && (

@@ -916,9 +916,6 @@ button.link.cm-see { font-size: 12px; }
 .rollback-commits { margin: 6px 0 12px; }
 .rollback-modes { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
 
-/* New branch window: a new branch, or keep working on this one */
-.work-where { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
-
 /* "Customise Branch Space" (start screen and project menu) */
 .customise-row { margin-top: 18px; }
 .customise-card .primary { margin-top: 4px; }

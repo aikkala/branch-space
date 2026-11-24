@@ -23,7 +23,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onNewTask, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onNewTask, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -74,9 +74,15 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
       <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
 
       <button className="primary wide" onClick={() => onNewBranch(branch)}
-              title={canKeepWorking(branch, state) ? 'Give Claude something new to build: on a new branch from here, or on this branch itself' : undefined}>
+              title="Give Claude something new to build on a new branch, starting with everything on this one">
         ＋ New branch from here
       </button>
+      {canKeepWorking(branch, state) && (
+        <button className="wide" onClick={() => onKeepWorking(branch)}
+                title="Give Claude more to do on this branch itself: it builds on the work already here, with no new branch">
+          ↻ Continue work on this branch
+        </button>
+      )}
       <button className="wide" onClick={() => onNewTask(branch)} title="Put a task on the task list, to be built later (by you, or by autopilot)">
         ＋ Add a task for later
       </button>
