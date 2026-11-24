@@ -7,6 +7,9 @@
 // local branch has gets its own line (drawn dashed by the UI); one whose newest commit is already on a local line
 // becomes a small marker on that commit instead (`remoteMarks`), unless it is exactly where its local branch of
 // the same name is (then the local label says so).
+//
+// Older history can be folded away (`recent`): only the newest commits are drawn, and lines that began before them
+// come in from the left out of a fade (see `history` in the result). x = 0 is then the first commit still drawn.
 
 export const DX = 64;
 export const DY = 78;
@@ -26,13 +29,23 @@ export const textWidth = (text, fontSize) => String(text ?? '').length * fontSiz
 /** Fallback when the caller doesn't say how wide a label is: the name plus a short "· 3 new commits". */
 const defaultLabelWidth = (name) => textWidth(name, 13.5) + 100;
 
+/** How far (in DX) a line drifts in from the faded-out past when older history is folded away. */
+export const HISTORY_FADE = 3;
+/** How many of the newest commits are drawn until the person asks for more, and how many more each click shows. */
+export const RECENT_COMMITS = 40;
+export const HISTORY_STEP = 40;
+/** Folding away fewer than this many commits isn't worth it: then everything is drawn. */
+const MIN_FOLD = 4;
+
 const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY : (lane / 2) * DY);
 
 /**
  * `labelWidth(name, { remote })` (optional): how wide, in px, the label drawn next to that branch's end-dot is.
  * Lanes are packed so no line starts under another branch's label.
+ * `recent` (optional): draw only about this many of the newest commits; older ones are folded away. The newest
+ * commit of every branch here and the commits in `keep` (e.g. the one the project folder has open) always stay.
  */
-export function layout({ commits, branches, remoteBranches = [], defaultBranch, labelWidth = defaultLabelWidth }) {
+export function layout({ commits, branches, remoteBranches = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [] }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -94,13 +107,29 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
     chains.push({ id, name: null, headSha: c.sha, ...claim(id, c.sha) });
   }
 
-  // Pack chains into lanes so lines that don't overlap in x can share a lane.
-  const laneEnds = [Infinity]; // lane 0 is the default branch's, forever
+  // Fold away older history: everything before `from` is left out.
+  const from = foldPoint(commits.length, recent, [...branches.map((b) => b.sha), ...keep].map((sha) => idx.get(sha)));
+  const shown = (sha) => (idx.get(sha) ?? -1) >= from;
+  const X = (i) => (i - from) * DX;
+  const visible = [];
   for (const ch of chains) {
     const ghost = ch.own.length === 0;
-    const headX = ghost ? (idx.get(ch.headSha) ?? 0) + 0.9 : idx.get(ch.own.at(-1));
-    const startX = ch.forkSha ? idx.get(ch.forkSha) : idx.get(ch.own[0]) ?? headX;
+    if (ghost ? !shown(ch.headSha) : !shown(ch.own.at(-1))) continue; // wholly in the folded-away past
+    const own = ch.own.filter(shown);
+    // A line whose start is folded away drifts in from the faded past instead of curving out of its parent.
+    ch.cut = own.length < ch.own.length || (ch.forkSha != null && !shown(ch.forkSha));
+    if (ch.cut) ch.forkSha = null;
+    ch.own = own;
     ch.ghost = ghost;
+    visible.push(ch);
+  }
+
+  // Pack chains into lanes so lines that don't overlap in x can share a lane.
+  const laneEnds = [Infinity]; // lane 0 is the default branch's, forever
+  for (const ch of visible) {
+    const ghost = ch.ghost;
+    const headX = ghost ? (idx.get(ch.headSha) ?? 0) + 0.9 : idx.get(ch.own.at(-1));
+    const startX = ch.cut ? from - HISTORY_FADE : ch.forkSha ? idx.get(ch.forkSha) : idx.get(ch.own[0]) ?? headX;
     ch.span = [startX, headX];
     if (ch.id === 0) {
       ch.lane = 0;
@@ -123,17 +152,19 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
   const nodes = new Map();
   const chainById = new Map(chains.map((ch) => [ch.id, ch]));
   for (const c of commits) {
+    if (!shown(c.sha)) continue;
     const ch = chainById.get(owner.get(c.sha));
-    nodes.set(c.sha, { x: idx.get(c.sha) * DX, y: laneY(ch.lane), commit: c, branch: ch.name, remote: !!ch.remote, chain: ch.id });
+    nodes.set(c.sha, { x: X(idx.get(c.sha)), y: laneY(ch.lane), commit: c, branch: ch.name, remote: !!ch.remote, chain: ch.id });
   }
 
-  const lines = chains.map((ch) => {
+  const lines = visible.map((ch) => {
     const points = [];
+    if (ch.cut) points.push({ x: -HISTORY_FADE * DX, y: laneY(ch.lane) });
     if (ch.forkSha) points.push(nodes.get(ch.forkSha));
     for (const sha of ch.own) points.push(nodes.get(sha));
     let head = points.at(-1);
     if (ch.ghost) {
-      head = { x: ch.span[1] * DX, y: laneY(ch.lane) };
+      head = { x: X(ch.span[1]), y: laneY(ch.lane) };
       points.push(head);
     }
     // The draggable end-dot: a short way past the newest commit, so it never covers that commit.
@@ -143,11 +174,12 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
       tip = { x: head.x + TIP * DX, y: head.y };
       points.push(tip);
     }
-    return { id: ch.id, name: ch.name, remote: !!ch.remote, lane: ch.lane, points, head, tip, headSha: ch.headSha };
+    return { id: ch.id, name: ch.name, remote: !!ch.remote, lane: ch.lane, points, head, tip, headSha: ch.headSha, cut: !!ch.cut };
   });
 
   const merges = [];
   for (const c of commits) {
+    if (!nodes.has(c.sha)) continue;
     for (const p of c.parents.slice(1)) {
       if (nodes.has(p)) merges.push({ from: nodes.get(p), to: nodes.get(c.sha), branch: nodes.get(c.sha).branch });
     }
@@ -166,6 +198,7 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
       return { x0: x, x1: x + labelWidth(l.name, { remote: l.remote }), y0: y - 14, y1: y + 20 };
     });
   const remoteMarks = [...marks]
+    .filter(([sha]) => nodes.has(sha))
     .map(([sha, names]) => ({ sha, names, node: nodes.get(sha) }))
     .sort((p, q) => p.node.x - q.node.x || p.node.y - q.node.y)
     .map((m) => {
@@ -181,10 +214,25 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
     lines,
     merges,
     remoteMarks,
-    width: Math.max(Math.max(commits.length - 1, 1) * DX, ...tipXs),
+    width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs),
+    minX: from > 0 ? -HISTORY_FADE * DX : 0,
     minY: Math.min(0, ...ys),
     maxY: Math.max(0, ...ys),
+    // Older history folded away: how many commits are not drawn (`hidden`, null when everything is), and where the
+    // main line comes in out of the fade (`start`).
+    history: from > 0 ? { hidden: from, start: { x: -HISTORY_FADE * DX, y: 0 } } : null,
+    from,
   };
+}
+
+/**
+ * Index of the first commit drawn when about `recent` of `total` commits are wanted: never after any index in
+ * `mustShow` (missing ones are ignored), and 0 when only a handful would be folded away.
+ */
+export function foldPoint(total, recent, mustShow = []) {
+  let from = Number.isFinite(recent) ? Math.max(0, total - Math.max(1, recent)) : 0;
+  for (const i of mustShow) if (i != null && i < from) from = i;
+  return from < MIN_FOLD ? 0 : from;
 }
 
 /** Vertical offset of a branch label from its end-dot: above the line for the default branch, below otherwise. */
