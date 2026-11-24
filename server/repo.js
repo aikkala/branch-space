@@ -287,11 +287,13 @@ export class Repo {
   }
 
   /**
-   * Which other branches each branch has been merged into: { [branchName]: [otherBranch, ...] }, only listing
-   * branches whose latest commit was taken in by a merge (it is the second parent of a merge commit) and is now
-   * part of another branch. A branch that was only started from another one and has nothing of its own yet is not
-   * "merged" (its latest commit sits on the other branch's own line, not on a merge), so it is left out.
-   * `names` (optional) limits which branches are checked.
+   * Which other branches each branch has been merged into: { [branchName]: [otherBranch, ...] }. A branch counts as
+   * merged into another when its latest commit is now part of that other branch and either
+   * - it was taken in by a merge (it is the second parent of a merge commit), or
+   * - it was fast-forwarded there (no merge commit, e.g. `git merge --ff-only` in a terminal): see fastForwardedInto().
+   * A branch that was only started from another one and has nothing of its own yet is not "merged" (its latest
+   * commit sits on the other branch's own line, not on a merge, and it never got commits of its own), so it is left
+   * out. `names` (optional) limits which branches are checked.
    */
   async mergedInto(branches, names) {
     this.mergedIntoCache ??= new Map(); // `${sha}|${other shas}` -> [names]
@@ -299,7 +301,9 @@ export class Repo {
     const out = {};
     await Promise.all(
       check.map(async (b) => {
-        const others = branches.filter((o) => o.name !== b.name && o.sha !== b.sha);
+        // Right after a fast-forward the other branch sits on the very same commit, so those count as others too
+        // (but only for the fast-forward check: a merge commit always moves the other branch past it).
+        const others = branches.filter((o) => o.name !== b.name);
         if (others.length === 0) return;
         const key = `${b.sha}|${others.map((o) => `${o.name}:${o.sha}`).sort().join(',')}`;
         if (!this.mergedIntoCache.has(key)) {
@@ -309,14 +313,20 @@ export class Repo {
             { allowFail: true },
           );
           const holders = containing.split('\n').filter(Boolean).filter((n) => others.some((o) => o.name === n));
-          if (holders.length) {
-            // Was it brought in by a merge (rather than just being an older point on that branch's own line)?
-            const { stdout: merges } = await this.run(
-              ['rev-list', '--merges', '--parents', ...holders.map((n) => `refs/heads/${n}`), '--not', b.sha],
-              { allowFail: true },
-            );
-            const merged = merges.split('\n').some((line) => line.split(' ').slice(2).includes(b.sha));
-            if (merged) result = holders;
+          const ahead = holders.filter((n) => others.find((o) => o.name === n).sha !== b.sha);
+          // Was it brought in by a merge (rather than just being an older point on that branch's own line)?
+          const { stdout: merges } = ahead.length
+            ? await this.run(
+                ['rev-list', '--merges', '--parents', ...ahead.map((n) => `refs/heads/${n}`), '--not', b.sha],
+                { allowFail: true },
+              )
+            : { stdout: '' };
+          if (merges.split('\n').some((line) => line.split(' ').slice(2).includes(b.sha))) result = ahead;
+          else if (holders.length && b.name !== (await this.defaultBranch(branches))) {
+            // No merge commit: was its own work fast-forwarded into any of them? (Not asked of the main line: a
+            // branch that caught up with it took in main's work, main wasn't merged into that branch.)
+            const ff = await Promise.all(holders.map((n) => this.fastForwardedInto(b, n)));
+            result = holders.filter((_, i) => ff[i]);
           }
           this.mergedIntoCache.set(key, result);
           if (this.mergedIntoCache.size > 2000) this.mergedIntoCache.delete(this.mergedIntoCache.keys().next().value);
@@ -326,6 +336,56 @@ export class Repo {
       }),
     );
     return out;
+  }
+
+  /**
+   * Where a branch has pointed over time, oldest first: [{ sha, time }] (time in seconds), from git's record of
+   * branch moves (the reflog). Empty when git kept no record (e.g. it was turned off, or the branch came from a clone).
+   */
+  async branchHistory(name) {
+    const { code, stdout } = await this.run(['log', '-g', '--date=unix', `--format=%H %gd`, `refs/heads/${name}`, '--'], {
+      allowFail: true,
+    });
+    if (code !== 0) return [];
+    return stdout
+      .split('\n')
+      .map((line) => line.match(/^([0-9a-f]+) .*@\{(\d+)\}$/))
+      .filter(Boolean)
+      .map((m) => ({ sha: m[1], time: Number(m[2]) }))
+      .reverse();
+  }
+
+  /**
+   * Was branch `b` ({ name, sha }) fast-forwarded into branch `holder` (which already contains b's latest commit)?
+   * Only when all of these hold, judged from where each branch has pointed over time (branchHistory):
+   * - b has commits of its own: its latest commit is not where it was started, but comes after it;
+   * - `holder` was not started from b's work (then b was just its starting point, not merged into it);
+   * - b had its latest commit before `holder` did (a branch started from, or updated to, a point that was already
+   *   on `holder` has nothing of its own there).
+   * When git kept no record of the moves, the answer is no.
+   */
+  async fastForwardedInto(b, holder) {
+    const own = await this.branchHistory(b.name);
+    if (!own.length || own[0].sha === b.sha) return false;
+    const { stdout: count } = await this.run(['rev-list', '--count', `${own[0].sha}..${b.sha}`], { allowFail: true });
+    if (!(Number(count.trim()) > 0)) return false;
+    const reached = own.find((e) => e.sha === b.sha)?.time;
+    if (reached === undefined) return false;
+
+    const theirs = await this.branchHistory(holder);
+    if (!theirs.length || (await this.isAncestor(b.sha, theirs[0].sha))) return false;
+    // Did `holder` already have it no later than b got there? Points from before the commit was made can't (give a
+    // day's leeway for clocks that disagree).
+    const { stdout: made } = await this.run(['log', '-1', '--format=%ct', b.sha], { allowFail: true });
+    const from = (Number(made.trim()) || 0) - 86400;
+    const seen = new Set();
+    for (const e of theirs) {
+      if (e.time > reached) break;
+      if (e.time < from || seen.has(e.sha)) continue;
+      seen.add(e.sha);
+      if (await this.isAncestor(b.sha, e.sha)) return false;
+    }
+    return true;
   }
 
   async isAncestor(a, b) {

@@ -72,6 +72,72 @@ test('finds branches whose work was merged into another branch', async () => {
   }
 });
 
+// Run `fn` with git stamping commits and branch moves at `seconds` (so the order of moves is clear in the tests).
+async function at(seconds, fn) {
+  process.env.GIT_COMMITTER_DATE = `@${seconds} +0000`;
+  try {
+    return await fn();
+  } finally {
+    delete process.env.GIT_COMMITTER_DATE;
+  }
+}
+
+test('a branch fast-forwarded into main (no merge commit) counts as merged; a just-started one does not', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    const t = 1_700_000_000;
+    await at(t, async () => {
+      await git(['init', '-q', '-b', 'main'], { cwd: dir });
+      await commit(dir, 'a.txt', '1');
+    });
+    // 'early' is started from main and never gets anything of its own; main moves on past it.
+    await at(t + 10, () => git(['branch', 'early', 'main'], { cwd: dir }));
+    await at(t + 20, () => git(['checkout', '-q', '-b', 'feature'], { cwd: dir }));
+    await at(t + 30, () => commit(dir, 'f.txt', '1'));
+    // 'next' is started from feature's work (and adds its own): feature was not merged into it.
+    await at(t + 40, () => git(['checkout', '-q', '-b', 'next'], { cwd: dir }));
+    await at(t + 50, () => commit(dir, 'n.txt', '1'));
+    // Fast-forward main to feature, as from a terminal: no merge commit.
+    await at(t + 60, () => git(['checkout', '-q', 'main'], { cwd: dir }));
+    await at(t + 70, () => git(['merge', '-q', '--ff-only', 'feature'], { cwd: dir }));
+    // 'fresh' is started from main just now: nothing of its own.
+    await at(t + 80, () => git(['branch', 'fresh', 'main'], { cwd: dir }));
+
+    const repo = new Repo(dir);
+    const branches = await repo.branches();
+    assert.equal(branches.find((b) => b.name === 'main').sha, branches.find((b) => b.name === 'feature').sha);
+    const found = await repo.mergedInto(branches);
+    assert.deepEqual(found.feature, ['main'], 'the fast-forwarded branch counts as merged into main (not into next)');
+    assert.equal(found.fresh, undefined, 'a branch just started from main is not merged');
+    assert.equal(found.early, undefined, 'a branch started from main that main moved past is not merged');
+    assert.deepEqual(Object.keys(found), ['feature']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a just-started branch brought up to date with main does not count as merged', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    const t = 1_700_000_000;
+    await at(t, async () => {
+      await git(['init', '-q', '-b', 'main'], { cwd: dir });
+      await commit(dir, 'a.txt', '1');
+    });
+    await at(t + 10, () => git(['branch', 'idle', 'main'], { cwd: dir }));
+    await at(t + 20, () => commit(dir, 'a.txt', '2'));
+    // The branch catches up with main (it moves, but only onto main's own work).
+    await at(t + 30, () => git(['checkout', '-q', 'idle'], { cwd: dir }));
+    await at(t + 40, () => git(['merge', '-q', '--ff-only', 'main'], { cwd: dir }));
+    await at(t + 50, () => git(['checkout', '-q', 'main'], { cwd: dir }));
+
+    const repo = new Repo(dir);
+    assert.deepEqual(await repo.mergedInto(await repo.branches()), {});
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('removes a branch and can bring it back', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
   const own = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-own-'));
