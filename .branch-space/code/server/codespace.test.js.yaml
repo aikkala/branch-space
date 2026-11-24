@@ -1,2 +1,2 @@
 description: >
-  Checks Code Space's model: reading code and descriptions, fingerprints, telling fresh from out-of-date descriptions, and the map commands.
+  Checks Code Space's model: reading code and descriptions, fingerprints, telling fresh from out-of-date descriptions, the map commands, and the "Describe this project" prompt and progress counts.

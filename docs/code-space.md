@@ -242,8 +242,17 @@ straight away (`POST /api/codespace/describe`), from the main line, on `code-spa
 taken), rather than putting it on the task list; only one runs at a time. The prompt (`describePrompt`) asks for
 `system.yaml` first (every code file in some subsystem), then one commit per subsystem with the descriptions of the
 important files, classes and functions, leaving out small helpers and anything a good docstring already says, and no
-code changes. Fingerprints are stamped after the job as usual. Once there is a folder, **Describe the rest…** offers
-the same for the parts where Claude hasn't described any file yet (the existing descriptions are kept).
+code changes. Fingerprints are stamped after the job as usual.
+
+Once there is a folder, **Describe the rest…** shows whenever some part of the project still has code files without
+a description from Claude (only code files Code Space can read count, not styles, settings or docs; a docstring alone
+doesn't count). Its tooltip lists those parts with how far along each is. The form (`web/src/describeProgress.js`
+works out the counts) shows each part's progress in plain words, such as "12 of 14 files described"; parts with
+missing files start ticked, fully described ones don't. For a chosen part that is partly described, the request
+sends the paths of its code files without a description (`missing`: part name → paths), and the prompt lists them,
+asks Claude to describe only those (small helpers may still be left out) and to leave the description files already
+there as they are. `system.yaml` is kept and only added to, and there are no code changes, as before. Some files may
+reasonably stay undescribed, so the button can keep showing; the counts let the person decide when it is good enough.
 
 ## The view
 
