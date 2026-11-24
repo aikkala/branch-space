@@ -1,0 +1,3 @@
+description: >
+  Lets Branch Space work on a project given by its web address: keeps a local copy of it, brings in new work from
+  there safely, and keeps passwords and tokens out of anything shown or logged.

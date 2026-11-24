@@ -1,0 +1,2 @@
+description: >
+  Checks reading open pull requests and issues from GitHub and describing what each one is waiting for, including when GitHub can't be reached.
