@@ -4,6 +4,10 @@ symbols:
   Modal:
     description: The shared window frame for every dialog; Escape or a click outside cancels it.
     fingerprint: 65fede65
+  NewTaskDialog:
+    description: >
+      The New task form: what should be done and which branch it starts from (the main line unless a branch was picked), with a note when it builds on another branch's unmerged work. Can also tie the task to a piece of code from Code Space, linked projects' branches, and the Code Space summary.
+    fingerprint: dc9f20eb
   TaskDialog:
     description: >
       The window for a task clicked on the list: build it now, edit its description or starting branch, put an unfinished or skipped task back in the list, answer Claude's question, or remove it.

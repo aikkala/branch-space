@@ -1,0 +1,11 @@
+description: >
+  Decides which branch a new task starts from and what the New task form says when that isn't the main line, so tasks don't quietly carry along a branch that was only selected to look at it.
+symbols:
+  taskStartBranch:
+    description: >
+      The branch the New task form starts from: a branch the person clearly picked (a branch's side panel, the branch on show in Code Space) if it is still there, otherwise the main line.
+    fingerprint: 96e6532c
+  taskStartNote:
+    description: >
+      The short note shown under "Start from" when a task builds on a branch other than the main line, warning that merging it later also brings in that branch's unmerged work; nothing for the main line.
+    fingerprint: e6740f18
