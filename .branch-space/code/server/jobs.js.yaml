@@ -1,0 +1,15 @@
+description: >
+  Runs Claude Code on a branch in the background, each job in its own folder, and keeps the record of every job:
+  what it was asked, how it went, its log and summary.
+symbols:
+  Jobs:
+    responsibilities:
+      - Make a branch and its folder and start Claude on a task, a clash to sort out or a PR to bring up to date
+      - Carry on unfinished work and work that stopped for a question
+      - Notice when Claude skipped a task or asked something, and save whatever it left uncommitted
+      - Keep job records across restarts
+  Jobs.finish:
+    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question or didn't finish.
+    notes: Commits anything Claude left uncommitted so no work is lost, and leaves a job with clashes it didn't sort out as unfinished.
+  systemPrompt:
+    description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing and catch-up jobs.

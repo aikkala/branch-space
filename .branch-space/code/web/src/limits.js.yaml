@@ -1,0 +1,5 @@
+description: >
+  Turns Claude's usage limits into plain words for the top bar: how full each allowance is and when it starts over.
+symbols:
+  limitsView:
+    notes: An allowance whose reset time has passed counts as empty again, since Claude hasn't reported anything newer.

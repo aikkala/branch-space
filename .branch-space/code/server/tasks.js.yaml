@@ -1,0 +1,13 @@
+description: >
+  The task list: what the person wants built, the order Claude plans for it, and autopilot that starts tasks by
+  itself, waits out usage limits and gathers finished work on one branch.
+symbols:
+  Tasks:
+    description: Keeps the task list for one project and drives autopilot.
+    responsibilities:
+      - Add, remove, reorder and retry tasks
+      - Have Claude plan the order and which tasks build on others
+      - Start waiting tasks, a few at a time, on the right starting branch
+      - Pause at usage limits and carry on from where work stopped
+      - Gather finished work on autopilot's branch
+    notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.

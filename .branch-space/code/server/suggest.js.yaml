@@ -1,0 +1,3 @@
+description: >
+  "Ideas": Claude looks around a branch (without changing anything) and suggests what to build next, each idea with
+  a ready-made branch name.
