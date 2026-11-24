@@ -1,0 +1,9 @@
+description: >
+  Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser.
+symbols:
+  resizeBox:
+    description: Works out the panel's new size when an edge or corner is dragged, keeping the opposite edge still and the panel no smaller than its minimum.
+    fingerprint: ef4db8d6
+  clampBox:
+    description: Pulls the panel back inside the window, for example after the window got smaller.
+    fingerprint: 9c8a9ffa

@@ -1,0 +1,6 @@
+description: >
+  Shows Markdown text (like Claude's chat replies) as formatted text, using the tree from markdown.js.
+symbols:
+  Markdown:
+    description: Draws a piece of Markdown text; links open in a new tab.
+    fingerprint: b52de174
