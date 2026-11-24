@@ -26,6 +26,7 @@ import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { UsageLimits } from './Limits.jsx';
+import { chatBranchFor } from './chatBranch.js';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -246,9 +247,8 @@ export default function App() {
       window.removeEventListener('pointerup', up);
       setDrag(null);
       if (!current.moved) {
+        // Clicking a branch's end-dot only selects it (and so shows its side panel).
         setSelected(source);
-        // Clicking a branch's end-dot opens the chat about it (which continues the session that built it).
-        if (!line.remote) openChat(source);
         return;
       }
       if (current.over) await mergeOrAsk(source, current.over);
@@ -778,13 +778,9 @@ export default function App() {
     setChatBranch(branch);
     setChatOpen(true);
   };
-  // While the chat is open, it follows the branch being looked at.
-  useEffect(() => {
-    if (chatOpen && selected && state?.branches.some((b) => b.name === selected)) setChatBranch(selected);
-  }, [selected, chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chatTarget = state
-    ? [chatBranch, selected, state.defaultBranch].find((b) => b && state.branches.some((x) => x.name === b)) ?? state.defaultBranch
-    : null;
+  // The chat stays on its branch: selecting a branch in the picture doesn't switch it. Only the chat's own branch
+  // choice or a branch's "Chat with Claude about this work" does.
+  const chatTarget = state ? chatBranchFor(chatBranch, state.branches, state.defaultBranch) : null;
   const chatsReplying = Object.values(state?.chats ?? {}).filter((c) => c.status === 'thinking').length;
   const sendChat = async (text, branch) => {
     const { chat } = await api('/api/chat', { text, branch });
@@ -888,8 +884,8 @@ export default function App() {
           )}
           <button
             className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
-            onClick={() => (chatOpen ? setChatOpen(false) : openChat(chatTarget))}
-            title="Talk with Claude about a branch without changing it. Each branch has its own chat; for a branch Claude built, Claude remembers the work. You can also click a branch's end-dot."
+            onClick={() => (chatOpen ? setChatOpen(false) : openChat(state.defaultBranch))}
+            title={`Talk with Claude about ${state.defaultBranch} without changing anything. Each branch has its own chat: pick another one inside the chat, or use "Chat with Claude about this work" in a branch's panel.`}
           >
             {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
           </button>

@@ -198,12 +198,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   GitHub, only the second way is offered (the next download would otherwise bring them back). Nothing is sent
   anywhere, unsaved changes in a folder where the branch is open are never thrown away, and an **Undo** button
   appears afterwards. Not while Claude is working on or chatting about that branch.
-- **Chat about a branch**: click a branch's end-dot (or **Chat with Claude** in the top bar, or **Chat with Claude
-  about this work** in the side panel) to open a chat on the left about that branch. Every branch has its own
+- **Chat about a branch**: **Chat with Claude** in the top bar opens a chat on the left about the main line;
+  **Chat with Claude about this work** in a branch's side panel opens it about that branch. Every branch has its own
   chat. For a branch Claude built, the chat carries on the very conversation in which Claude built it, so Claude
   remembers what it did and why; ask what it built, what is risky or how to try it out. (If that conversation
-  can't be found any more, Claude is told the task and its summary instead.) While the chat is open it follows the
-  branch you click; the **Branch** menu switches too. Claude can read the branch and look things up on the web, but
+  can't be found any more, Claude is told the task and its summary instead.) While the chat is open it stays on its
+  branch, whatever you click in the picture; switch with the **Branch** menu in the chat (earlier chats about other
+  branches are kept there). Claude can read the branch and look things up on the web, but
   it changes nothing and no branch is made; you can't chat about a branch while Claude is still working on it. Each
   chat is remembered, also across restarts, until you press **New chat**. When you talk about something that could
   be built (a feature, a fix, a change), Claude offers to put it on the task list; say yes, or simply ask ("add a
