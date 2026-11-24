@@ -1,0 +1,12 @@
+description: >
+  The Settings window, opened from the top bar. For now it holds the theme choice, with a small preview of each theme; it is meant to gain more settings later.
+symbols:
+  SettingsDialog:
+    description: The Settings window with a card per theme; clicking one switches to it straight away.
+    fingerprint: 252e62f7
+  useTheme:
+    description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
+    fingerprint: aa0b08fb
+  ThemePreview:
+    description: A tiny sample of two branch lines drawn in a theme's colours and line shape.
+    fingerprint: 247144c5

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, DX } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
@@ -7,7 +7,9 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
-import { Starfield } from './Starfield.jsx';
+import { Backdrop } from './Backdrop.jsx';
+import { SettingsDialog, useTheme } from './Settings.jsx';
+import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { ChatPanel } from './ChatPanel.jsx';
 import { loadPlacement, savePlacement } from './chatPlacement.js';
@@ -33,6 +35,9 @@ const STATUS_COLOR = {
   anon: 'var(--c-anon)',
   remote: 'var(--c-remote)',
 };
+
+// One leaf on a vine (the Jungle theme), growing from the line at 0,0 towards +x and up; flipped to grow down.
+const LEAF = 'M0,0 C2,-6 7,-10 13,-11 C11,-6 7,-2 0,0 Z';
 
 export default function App() {
   const { state, error, closed, refresh, setChat, setTasks } = useLiveState();
@@ -78,6 +83,8 @@ export default function App() {
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
   const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const theme = useTheme();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -928,11 +935,14 @@ export default function App() {
         >
           {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
         </button>
+        <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="Choose how Branch Space looks">
+          Settings
+        </button>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
       </header>
 
       <div className="stage">
-        <Starfield view={view} />
+        <Backdrop kind={theme.backdrop} view={view} />
         <svg ref={svgRef} className="graph" onWheel={onWheel} onPointerDown={startPan}>
           <defs>
             <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
@@ -962,14 +972,14 @@ export default function App() {
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
             {/* merge strands */}
             {merges.map((m, i) => (
-              <path key={i} className="merge-strand" d={mergePath(m.from, m.to)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
+              <path key={i} className="merge-strand" d={mergePath(m.from, m.to, theme.shape)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
             ))}
 
             {/* branch lines */}
             {lines.map((l) => {
               const status = statusOf(l.name);
               const color = STATUS_COLOR[status];
-              const d = flowPath(l.points);
+              const d = flowPath(l.points, theme.shape);
               const isOver = drag?.over === l.name;
               const cls = `line ${status} ${l.remote ? 'remote' : ''} ${selected === l.name ? 'selected' : ''} ${isOver ? 'over' : ''}`;
               return (
@@ -979,6 +989,9 @@ export default function App() {
                   <path className="glow" d={d} filter="url(#glow)" />
                   <path className="core" d={d} />
                   {l.name && !l.remote && <path className="flow" d={d} />}
+                  {theme.leaves && !l.remote && vineLeaves(l.points, { dx: DX }).map((f, i) => (
+                    <path key={i} className="leaf" d={LEAF} transform={`translate(${f.x},${f.y}) scale(1,${f.side})`} />
+                  ))}
                 </g>
               );
             })}
@@ -1056,7 +1069,7 @@ export default function App() {
 
             {/* drag ghost */}
             {drag?.moved && (
-              <path className={`drag-ghost ${drag.over ? statusOf(drag.over) : ''}`} d={mergePath(drag.from, drag.pointer)} />
+              <path className={`drag-ghost ${drag.over ? statusOf(drag.over) : ''}`} d={mergePath(drag.from, drag.pointer, theme.shape)} />
             )}
 
             {/* heads + labels */}
@@ -1256,6 +1269,7 @@ export default function App() {
         />
       )}
 
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}

@@ -1,0 +1,18 @@
+description: >
+  The looks Branch Space can wear (Space, Jungle, Circuit board, Sewer), chosen in Settings and remembered in the browser, and where to draw the leaves on Jungle's vines.
+symbols:
+  themeById:
+    description: Finds a theme, falling back to the default one for unknown names.
+    fingerprint: c4b0412f
+  loadTheme:
+    description: The theme chosen in this browser, or the default when none is saved or storage is blocked.
+    fingerprint: 35de026d
+  saveTheme:
+    description: Remembers the chosen theme and switches the page to it at once.
+    fingerprint: 35d198b5
+  applyTheme:
+    description: Puts a theme's colours on the page and tells open views that the theme changed.
+    fingerprint: 3206ba5e
+  vineLeaves:
+    description: Where leaves go along a vine in the Jungle theme, on the straight stretches and alternating sides.
+    fingerprint: 472150a8

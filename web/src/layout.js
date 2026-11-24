@@ -197,8 +197,29 @@ const curve = (a, b) => {
   return ` C${a.x + mx},${a.y} ${b.x - mx},${b.y} ${b.x},${b.y}`;
 };
 
-/** Branch line: peel off the parent lane in one smooth S-curve, then flow straight on. */
-export function flowPath(points) {
+/**
+ * A square bend from a to b (both run sideways at their ends): across to halfway, up or down, then across again.
+ * `corner` 'cut' trims each corner at 45° (a wire on a circuit board); 'round' gives it an elbow (a pipe).
+ */
+const squareBend = (a, b, corner) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (dy === 0) return ` L${b.x},${b.y}`;
+  const sx = Math.sign(dx) || 1;
+  const sy = Math.sign(dy);
+  const mid = a.x + dx / 2;
+  const r = Math.min(Math.abs(dx) / 2, Math.abs(dy) / 2, corner === 'cut' ? 14 : 16);
+  const turn = (cx, cy, ex, ey) => (corner === 'cut' ? ` L${ex},${ey}` : ` Q${cx},${cy} ${ex},${ey}`);
+  return ` L${mid - sx * r},${a.y}` + turn(mid, a.y, mid, a.y + sy * r) +
+    ` L${mid},${b.y - sy * r}` + turn(mid, b.y, mid + sx * r, b.y) + ` L${b.x},${b.y}`;
+};
+
+/** One bend in the shape a theme draws lines in: 'curve' (an S-curve), 'trace' (a wire) or 'pipe'. */
+const bend = (a, b, shape) =>
+  shape === 'trace' ? squareBend(a, b, 'cut') : shape === 'pipe' ? squareBend(a, b, 'round') : curve(a, b);
+
+/** Branch line: peel off the parent lane in one bend (a smooth S-curve unless the theme says otherwise), then flow straight on. */
+export function flowPath(points, shape = 'curve') {
   if (!points.length) return '';
   let d = `M${points[0].x},${points[0].y}`;
   for (let i = 1; i < points.length; i++) {
@@ -207,20 +228,20 @@ export function flowPath(points) {
     if (a.y === b.y) {
       d += ` L${b.x},${b.y}`;
     } else {
-      const bend = { x: a.x + Math.min(DX, b.x - a.x), y: b.y };
-      d += curve(a, bend);
-      if (bend.x < b.x) d += ` L${b.x},${b.y}`;
+      const turn = { x: a.x + Math.min(DX, b.x - a.x), y: b.y };
+      d += bend(a, turn, shape);
+      if (turn.x < b.x) d += ` L${b.x},${b.y}`;
     }
   }
   return d;
 }
 
 /** Merge strand: continue along the source lane, then sweep into the merge commit. */
-export function mergePath(from, to) {
+export function mergePath(from, to, shape = 'curve') {
   const bendX = Math.max(from.x, to.x - DX);
   let d = `M${from.x},${from.y}`;
   if (bendX > from.x) d += ` L${bendX},${from.y}`;
-  return d + curve({ x: bendX, y: from.y }, to);
+  return d + bend({ x: bendX, y: from.y }, to, shape);
 }
 
 /**

@@ -1,0 +1,3 @@
+description: >
+  Checks the themes: the default and fallbacks, remembering the choice, that every theme sets the same colours, and
+  the wire, pipe and vine shapes of the lines.

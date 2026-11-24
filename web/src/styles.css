@@ -27,19 +27,9 @@
   --c-cs-desc-changed: #67e8f9; /* …a description written or reworded (the ✎ mark) */
   --c-cs-unchanged: 0.22; /* …how visible unchanged code stays */
   --c-cs-neutral: #8f9cc4; /* …the colour of every part of the project (so only changes are coloured) */
-  --bg: #060814;
-  --bg2: #0d1124;
-  --panel: rgba(16, 20, 40, 0.92);
-  --border: rgba(140, 160, 255, 0.16);
   --text: #e6e9f5;
   --muted: #8b93b0;
-  --c-default: #8fb4ff;
-  --c-clean: #4ade80;
-  --c-conflict: #f87171;
   --c-conflict-bg: rgba(248, 113, 113, 0.08);
-  --c-merged: #56607e;
-  --c-running: #a3a8b8;
-  --c-source: #fbbf24;
   --c-update: #fbbf24;
   --c-danger: #f87171;
   --c-danger-bg: rgba(248, 113, 113, 0.12);
@@ -70,8 +60,6 @@
   --c-usage-warning: #fbbf24; /* …getting close */
   --c-usage-blocked: #f87171; /* …used up until it starts over */
   --c-usage-track: rgba(140, 160, 255, 0.16);
-  --c-anon: #2e3550;
-  --c-remote: #67e8f9;
   --c-here: #f0abfc;
   --c-here-text: #f5d0fe;
   --c-here-warn: #fbbf24;
@@ -125,7 +113,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
-body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%); }
+body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--bg) 70%); }
 
 .splash { display: grid; place-items: center; height: 100%; color: var(--muted); }
 
@@ -136,7 +124,7 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
   position: absolute; inset: 0 0 auto 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   padding: 12px 20px;
-  background: linear-gradient(to bottom, rgba(6, 8, 20, 0.9), transparent);
+  background: linear-gradient(to bottom, var(--c-topbar-fade), transparent);
   pointer-events: none;
 }
 .topbar > * { pointer-events: auto; }
@@ -153,7 +141,7 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 /* ---- stage ------------------------------------------------------------ */
 .stage { position: absolute; inset: 0; }
 .stars, .graph { position: absolute; inset: 0; width: 100%; height: 100%; }
-.stars circle { fill: #c8d2ff; }
+.stars > circle { fill: var(--c-star); }
 .graph { cursor: grab; touch-action: none; }
 .graph:active { cursor: grabbing; }
 .hint {
@@ -162,21 +150,24 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
   padding: 8px 14px; border-radius: 999px;
 }
 
-.line path { fill: none; stroke-linecap: round; transition: stroke 0.25s, opacity 0.25s; }
+.line path { fill: none; stroke-linecap: var(--line-cap); stroke-linejoin: round; transition: stroke 0.25s, opacity 0.25s; }
 .line .hit { stroke: transparent; stroke-width: 22; cursor: pointer; }
-.line .glow { stroke: var(--c); stroke-width: 8; opacity: 0.35; pointer-events: none; }
-.line .core { stroke: var(--c); stroke-width: 3.5; pointer-events: none; }
+/* The theme (themes.js) shapes the lines through the --line-* variables, so each Settings preview can show its own. */
+.line .glow { stroke: var(--line-glow-stroke, var(--c)); stroke-width: var(--line-glow-width); opacity: var(--line-glow-opacity); filter: var(--line-glow-filter); pointer-events: none; }
+.line .core { stroke: var(--c); stroke-width: var(--line-core-width); pointer-events: none; }
 .line .flow {
-  stroke: rgba(255, 255, 255, 0.75); stroke-width: 1.6; stroke-dasharray: 2 26;
-  animation: flow 1.6s linear infinite; pointer-events: none;
+  stroke: var(--line-flow-stroke); stroke-width: var(--line-flow-width); stroke-dasharray: var(--line-flow-dash);
+  animation: flow var(--line-flow-speed) linear infinite; pointer-events: none;
 }
+.line .leaf { fill: var(--c); stroke: var(--c-leaf-vein); stroke-width: 0.8; opacity: 0.9; pointer-events: none; }
+.line.anon .leaf, .line.merged .leaf { opacity: 0.4; }
 .line.anon .core { stroke-width: 2; }
 .line.anon .glow { opacity: 0.1; }
 .line.merged .flow { opacity: 0.25; }
-.line.selected .core { stroke-width: 5.5; }
-.line.selected .glow { opacity: 0.6; stroke-width: 14; }
-.line.over .core { stroke-width: 6.5; }
-.line.over .glow { opacity: 0.85; stroke-width: 20; }
+.line.selected .core { stroke-width: calc(var(--line-core-width) + 2px); }
+.line.selected .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); opacity: var(--line-glow-opacity-on); stroke-width: calc(var(--line-glow-width) + 6px); }
+.line.over .core { stroke-width: calc(var(--line-core-width) + 3px); }
+.line.over .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); opacity: 0.85; stroke-width: calc(var(--line-glow-width) + 12px); }
 .line.running path.core, .line.running path.glow { animation: pulse 1.4s ease-in-out infinite; }
 .line.running .flow { animation-duration: 0.7s; }
 .line.pending path { opacity: 0.5; }
@@ -240,7 +231,7 @@ body { background: radial-gradient(ellipse at 40% 50%, #111735 0%, var(--bg) 70%
 
 .merge-strand { fill: none; stroke-width: 2; opacity: 0.55; stroke-dasharray: 5 4; pointer-events: none; }
 
-.commit { fill: var(--bg2); stroke: var(--c); stroke-width: 2.2; cursor: pointer; transition: r 0.15s; }
+.commit { fill: var(--bg2); stroke: var(--c); stroke-width: var(--commit-ring); cursor: pointer; transition: r 0.15s; }
 .commit:hover { r: 8; fill: var(--c); }
 
 .drag-ghost { fill: none; stroke: var(--c-source); stroke-width: 3; stroke-dasharray: 8 6; animation: flow 0.6s linear infinite; pointer-events: none; }
@@ -349,7 +340,7 @@ button.sync-error { border-color: var(--c-conflict); color: var(--c-conflict); }
 button.wide { width: 100%; margin-top: 4px; }
 
 .backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(3, 4, 12, 0.6); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(3px); }
-.modal { width: min(560px, 100%); background: #10142a; border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+.modal { width: min(560px, 100%); background: var(--c-modal-bg); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
 .modal h2 { margin: 0 0 4px; font-size: 20px; }
 .modal label { display: block; margin-top: 16px; font-size: 13px; color: var(--muted); }
 .modal textarea, .modal input {
@@ -1138,3 +1129,164 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .task-focus { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-cs-1); }
 .task-focus .link { margin-left: auto; }
 .task-map-note { display: block; }
+
+/* ---- themes (themes.js, chosen in Settings) ------------------------------
+   Each block sets the same variables. They are keyed on [data-theme] (not only :root) so the small previews in
+   Settings, which carry their own data-theme, can each show their theme. */
+:root, [data-theme="space"] {
+  --bg: #060814;
+  --bg2: #0d1124;
+  --bg-glow: #111735; /* the lighter middle of the background */
+  --panel: rgba(16, 20, 40, 0.92);
+  --border: rgba(140, 160, 255, 0.16);
+  --c-modal-bg: #10142a;
+  --c-topbar-fade: rgba(6, 8, 20, 0.9);
+  --c-star: #c8d2ff;
+  --c-default: #8fb4ff;
+  --c-clean: #4ade80;
+  --c-conflict: #f87171;
+  --c-merged: #56607e;
+  --c-running: #a3a8b8;
+  --c-source: #fbbf24;
+  --c-anon: #2e3550;
+  --c-remote: #67e8f9;
+  --c-leaf-vein: transparent;
+  --line-cap: round;
+  --line-core-width: 3.5px;
+  --line-glow-width: 8px;
+  --line-glow-opacity: 0.35;
+  --line-glow-opacity-on: 0.6;
+  --line-glow-filter: url(#glow);
+  --line-glow-stroke: var(--c);
+  --line-glow-stroke-on: var(--c);
+  --line-flow-stroke: rgba(255, 255, 255, 0.75);
+  --line-flow-width: 1.6px;
+  --line-flow-dash: 2 26;
+  --line-flow-speed: 1.6s;
+  --commit-ring: 2.2px;
+}
+/* Jungle: vines with leaves, fireflies and fronds in the dark. */
+[data-theme="jungle"] {
+  --bg: #050d07;
+  --bg2: #0b1a0f;
+  --bg-glow: #12301b;
+  --panel: rgba(12, 28, 17, 0.93);
+  --border: rgba(134, 239, 172, 0.16);
+  --c-modal-bg: #0e2214;
+  --c-topbar-fade: rgba(5, 13, 7, 0.9);
+  --c-star: #d9f99d;
+  --c-default: #84cc16;
+  --c-clean: #2dd4bf;
+  --c-conflict: #fb7185;
+  --c-merged: #4d5e3a;
+  --c-running: #a8b59a;
+  --c-source: #facc15;
+  --c-anon: #26361f;
+  --c-remote: #7dd3fc;
+  --c-leaf-vein: rgba(0, 0, 0, 0.35);
+  --line-cap: round;
+  --line-core-width: 4px;
+  --line-glow-width: 9px;
+  --line-glow-opacity: 0.45;
+  --line-glow-opacity-on: 0.7;
+  --line-glow-filter: none;
+  --line-glow-stroke: #0a1d0c; /* the dark side of the stem */
+  --line-glow-stroke-on: rgba(217, 249, 157, 0.55);
+  --line-flow-stroke: rgba(236, 252, 203, 0.55);
+  --line-flow-width: 1.2px;
+  --line-flow-dash: 10 18;
+  --line-flow-speed: 3.2s;
+  --commit-ring: 2.4px;
+}
+/* Circuit board: copper wires with square corners, pulses of current, LEDs for status. */
+[data-theme="circuit"] {
+  --bg: #03130b;
+  --bg2: #06200f;
+  --bg-glow: #0a2e17;
+  --panel: rgba(5, 26, 14, 0.94);
+  --border: rgba(74, 222, 128, 0.18);
+  --c-modal-bg: #072213;
+  --c-topbar-fade: rgba(3, 19, 11, 0.92);
+  --c-star: #4ade80;
+  --c-default: #e0a458;
+  --c-clean: #4ade80;
+  --c-conflict: #f87171;
+  --c-merged: #476251;
+  --c-running: #9fb3a6;
+  --c-source: #fde047;
+  --c-anon: #1f3a2a;
+  --c-remote: #22d3ee;
+  --c-leaf-vein: transparent;
+  --line-cap: square;
+  --line-core-width: 3px;
+  --line-glow-width: 7px;
+  --line-glow-opacity: 0.25;
+  --line-glow-opacity-on: 0.55;
+  --line-glow-filter: none;
+  --line-glow-stroke: var(--c);
+  --line-glow-stroke-on: var(--c);
+  --line-flow-stroke: #fffbe6;
+  --line-flow-width: 2px;
+  --line-flow-dash: 6 46;
+  --line-flow-speed: 0.9s;
+  --commit-ring: 2.6px;
+}
+/* Sewer: pipes with elbows along a brick tunnel, water trickling through them. */
+[data-theme="sewer"] {
+  --bg: #0c0a08;
+  --bg2: #1a1612;
+  --bg-glow: #24201a;
+  --panel: rgba(26, 22, 18, 0.94);
+  --border: rgba(214, 190, 150, 0.16);
+  --c-modal-bg: #1c1814;
+  --c-topbar-fade: rgba(12, 10, 8, 0.92);
+  --c-star: #7dd3c0;
+  --c-default: #9fb3b8;
+  --c-clean: #84cc16;
+  --c-conflict: #ef4444;
+  --c-merged: #55504a;
+  --c-running: #b3aa9c;
+  --c-source: #e0892f;
+  --c-anon: #302a24;
+  --c-remote: #5fb3b3;
+  --c-leaf-vein: transparent;
+  --line-cap: butt;
+  --line-core-width: 6px;
+  --line-glow-width: 10px;
+  --line-glow-opacity: 1;
+  --line-glow-opacity-on: 1;
+  --line-glow-filter: none;
+  --line-glow-stroke: #050403; /* the pipe's dark rim */
+  --line-glow-stroke-on: rgba(255, 244, 214, 0.6);
+  --line-flow-stroke: rgba(125, 211, 192, 0.7);
+  --line-flow-width: 2px;
+  --line-flow-dash: 8 20;
+  --line-flow-speed: 2.4s;
+  --commit-ring: 3px;
+}
+.backdrop-jungle .frond { fill: #133a1e; opacity: 0.35; }
+.backdrop-jungle .firefly { fill: var(--c-star); filter: drop-shadow(0 0 3px var(--c-star)); animation: firefly 4s ease-in-out infinite; }
+@keyframes firefly { 0%, 100% { opacity: 0.1; } 50% { opacity: 0.85; } }
+.backdrop-circuit .pcb-trace { fill: none; stroke: rgba(74, 222, 128, 0.1); stroke-width: 2; }
+.backdrop-circuit .pcb-via { fill: none; stroke: rgba(224, 164, 88, 0.22); stroke-width: 1.6; }
+.backdrop-circuit .pcb-chip { fill: rgba(0, 0, 0, 0.35); stroke: rgba(74, 222, 128, 0.12); }
+.backdrop-circuit .pcb-dot { fill: rgba(74, 222, 128, 0.25); }
+.backdrop-bricks .brick { fill: rgba(120, 72, 48, 0.12); stroke: rgba(0, 0, 0, 0.35); }
+.backdrop-bricks .drip { fill: var(--c-star); opacity: 0; animation: drip 4s ease-in infinite; }
+@keyframes drip { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 0.6; } 100% { transform: translateY(110vh); opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) {
+  .backdrop-jungle .firefly, .backdrop-bricks .drip { animation: none; }
+}
+
+/* ---- Settings ------------------------------------------------------------- */
+.settings h3 { margin: 18px 0 2px; font-size: 15px; }
+.settings p { margin: 0 0 10px; font-size: 13px; }
+.theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; }
+.theme-card.on { border-color: var(--c-default); box-shadow: 0 0 0 1px var(--c-default); }
+.theme-card .muted { font-size: 12px; line-height: 1.35; }
+.theme-preview { width: 100%; height: auto; display: block; margin-bottom: 4px; }
+.theme-preview .preview-bg { fill: var(--bg2); stroke: var(--border); }
+.theme-preview .line path { filter: none; }
+.theme-preview .merge-strand { stroke-width: 2; }
+@media (max-width: 520px) { .theme-list { grid-template-columns: 1fr; } }
