@@ -4,6 +4,7 @@ import { unfinishedWork, canContinue } from './unfinished.js';
 import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
 import { depText } from './linked.js';
 import { canKeepWorking } from './keepWorking.js';
+import { TryButton } from './Trying.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -21,7 +22,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onRunFrom, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onTry, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -43,7 +44,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
     return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} />;
   }
   if (!open || !branch) return <aside className="panel closed" />;
-  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} onCodeSpace={onCodeSpace} />;
+  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} onCodeSpace={onCodeSpace} onTry={onTry} />;
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
   const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
@@ -79,7 +80,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
         ＋ Add a task for later
       </button>
 
-      <RunFrom branch={branch} update={state.update} running={job?.status === 'running'} onRunFrom={onRunFrom} />
+      <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} />
 
       {onGitHub && proposal}
       {!isDefault && vs && job?.status !== 'running' && (
@@ -327,7 +328,7 @@ function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
   );
 }
 
-function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, onCodeSpace }) {
+function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, onCodeSpace, onTry }) {
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
   const def = state.defaultBranch;
@@ -351,6 +352,7 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, 
       {remote.name !== `origin/${state.defaultBranch}` && (
         <button className="wide" onClick={() => onCodeMap(remote.name)} title="See which files, classes and functions this branch touches">◇ Show the code map</button>
       )}
+      {remote.name !== `origin/${state.defaultBranch}` && <TryButton branch={remote.name} state={state} remote onTry={onTry} />}
 
       <section>
         <h3>Compared with your branches here</h3>
@@ -490,31 +492,6 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
   );
 }
 
-// Run the app itself from this branch, to try out what was built here.
-function RunFrom({ branch, update, running, onRunFrom }) {
-  if (!update?.canSwitch) return null;
-  if (update.branch === branch) {
-    return <p className="run-from-here">The app is running from this branch.</p>;
-  }
-  if (update.pending && update.target === branch) {
-    return <p className="run-from-here">The app will switch to this branch when Claude has finished.</p>;
-  }
-  return (
-    <button
-      className="wide"
-      onClick={() => onRunFrom(branch)}
-      disabled={update.pending || running}
-      title={
-        running
-          ? 'Wait for Claude to finish this branch first'
-          : 'Restart this app using the code on this branch, so you can try it out. If Claude is working, it waits until Claude has finished.'
-      }
-    >
-      Run the app from this branch
-    </button>
-  );
-}
-
 // How the main line compares with its shared copy (GitHub), with a button to send it there.
 function SharedCopy({ branch, cmp, sending, onSend }) {
   const where = cmp.label;
@@ -573,7 +550,7 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onC
         ) : (
           <p className="muted small">
             Send this branch to the project on GitHub and ask for it to be added to <b>{defaultBranch}</b>.
-            {update?.canSwitch && ' The app can run from it until it is accepted.'}
+            {update?.canSwitch && ' You can try it in the app until it is accepted.'}
           </p>
         )}
         <button className="primary wide" onClick={onCreate} disabled={busy} title={waitTitle}>
@@ -596,14 +573,14 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onC
       </p>
       {pr.state === 'open' && pr.runApp && (
         <p className="run-from-here">
-          {runningHere ? 'The app runs from this branch' : 'The app will run from this branch'} until the PR is accepted, then goes
+          {runningHere ? 'You are trying this branch' : 'The app will try this branch'} until the PR is accepted, then goes
           back to {pr.base} by itself.{' '}
           <button className="link" onClick={run(() => onFollow(false))} disabled={working}>Stop that</button>
         </p>
       )}
       {pr.state === 'open' && !pr.runApp && runningHere && update?.canSwitch && (
         <p className="muted small">
-          The app runs from this branch.{' '}
+          You are trying this branch.{' '}
           <button className="link" onClick={run(() => onFollow(true))} disabled={working}>Go back to {pr.base} once it's accepted</button>
         </p>
       )}

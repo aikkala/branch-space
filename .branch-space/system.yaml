@@ -66,6 +66,6 @@ subsystems:
     name: Customising Branch Space
     description: >
       Changing Branch Space itself with Branch Space: a personal copy to customise, running the app from it,
-      suggesting changes back, and updating the installed app.
+      suggesting changes back, updating the installed app, and trying a branch or a PR in the app before it is merged.
     files: [server/customise.js, server/myversion.js, server/contribute.js, server/update.js, server/selfupdate.js,
-      web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/Suggest.jsx]
+      web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/Suggest.jsx, web/src/Trying.jsx]

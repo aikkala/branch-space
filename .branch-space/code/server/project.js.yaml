@@ -9,4 +9,4 @@ symbols:
       - Tell the open browser tabs when branches, Claude's work, chats or reviews change
       - Notice changes made outside the app, and keep a downloaded project in step with GitHub
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: a845c6b2
+    fingerprint: 946a978f

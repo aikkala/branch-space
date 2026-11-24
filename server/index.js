@@ -8,6 +8,10 @@ import { fastForwardFromRemote } from './prs.js';
 import {
   checkForUpdate,
   canSwitchFrom,
+  describeTried,
+  fetchRemoteBranch,
+  isOwnRemoteBranch,
+  othersCodeWarning,
   writeBranchFile,
   writeReopenFile,
   installedSource,
@@ -21,7 +25,9 @@ import { openProject, projectId, projectPath } from './project.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { currentCustomisation } from './customise.js';
-import { BACK_SCRIPT, myVersionState } from './myversion.js';
+import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState } from './myversion.js';
+import { fetchPr, prRef } from './review.js';
+import { git } from './git.js';
 import { Suggestions } from './contribute.js';
 import { rateLimits } from './limits.js';
 
@@ -61,10 +67,23 @@ let home = null; // the project the server was started with
 // see customise.js and myversion.js), and go back to the official version. The `branch-space` command does the
 // switching while the server is stopped; it sets BRANCH_SPACE_SWITCHES_VERSIONS when it knows how. While a customised
 // version runs, "Update app" brings in the official version's changes on top of it.
+//
+// "Try this branch" is one feature in both setups (BRANCH_SPACE_TRIES_BRANCHES):
+// - In the customised copy's project (installed copy): the `branch-space` command switches to that branch of the
+//   customisation (action 'try', see myversion.js), and back to the person's version or the official one.
+// - In the app's own project (self-host): the app runs from that branch; also from a branch only on GitHub or an open
+//   PR (downloaded first), when the script says it can (BRANCH_SPACE_TRIES_REFS). Someone else's code gets a warning
+//   first. When a tried PR is accepted or closed, the page offers to go back to the main line.
 const updateBranch = process.env.BRANCH_SPACE_UPDATE_BRANCH || null;
 const branchFile = process.env.BRANCH_SPACE_BRANCH_FILE || null;
 const updateNote = process.env.BRANCH_SPACE_UPDATE_NOTE || null;
 const reopenFile = process.env.BRANCH_SPACE_REOPEN_FILE || null;
+// scripts/self-host.sh can run from a downloaded branch or PR (a full ref in the branch file).
+const triesRefs = process.env.BRANCH_SPACE_TRIES_REFS === '1';
+// What the self-hosted app runs from, in words: { kind: 'branch' | 'remote' | 'pr', ref, label, branch, number }.
+const tried = describeTried(updateBranch);
+// Text only a server that knows it is trying a branch of the customisation (and can go back) contains.
+const TRY_MARKER = 'BRANCH_SPACE_TRIES_BRANCHES';
 // The installed copy: { branch, remote } it follows (e.g. main on origin, i.e. GitHub), when it can update itself.
 const installed = !updateBranch && process.env.BRANCH_SPACE_SUPERVISED === '1' && reopenFile
   ? await installedSource(appDir).catch(() => null)
@@ -90,17 +109,19 @@ const updater = followBranch
         if (installed) {
           // Open the same projects after the restart, the one the app was started with first.
           const order = [...projects.values()].sort((a, b) => (a === home ? -1 : b === home ? 1 : 0));
-          const custom = action === 'mine' ? currentCustomisation() : null;
+          const custom = action === 'mine' || action === 'try' ? currentCustomisation() : null;
           writeReopenFile(reopenFile, order.map((p) => targets.get(p.id) ?? p.path), {
             download: downloadOnRestart,
             action,
             customisation: custom && { path: custom.path, branch: custom.branch || 'main' },
+            tryBranch: action === 'try' ? target : null,
           });
         }
         console.log(
           action === 'mine' ? 'branch-space: restarting to run your customised version'
           : action === 'official' ? 'branch-space: restarting to go back to the official version'
-          : target ? `branch-space: restarting to run the app from ${target}`
+          : action === 'try' ? `branch-space: restarting to try ${target}`
+          : target ? `branch-space: restarting to try ${describeTried(target).label}`
           : installed && !downloadOnRestart ? 'branch-space: restarting to use the new version'
           : 'branch-space: restarting to update the app',
         );
@@ -136,7 +157,8 @@ if (installed) {
 }
 /**
  * How the app stands with the person's customised version (see myversion.js), for the page showing `project`:
- * { running, canUse, isCustomisation, newer, accepted, clash, backScript }, or null when it doesn't apply.
+ * { running, canSwitch, isCustomisation, newer, accepted, clash, backScript, trying }, or null when it doesn't apply.
+ * `trying` is myversion.js's triedState while a branch of the customisation is being tried.
  * Worked out with git commands that wait for each other, so it is kept for a few seconds.
  */
 function myVersion(project) {
@@ -162,6 +184,7 @@ function myVersion(project) {
     newer: v.newer,
     accepted: v.accepted,
     clash: v.clash,
+    trying: v.trying ?? null,
     backScript: path.join(STATE_DIR, BACK_SCRIPT),
   };
 }
@@ -174,15 +197,23 @@ const CLASH_TEXT =
 async function updateState(project) {
   if (!updater) return null;
   const check = await checkUpdate().catch(() => null);
+  const status = updater.status();
   return check && {
     branch: followBranch,
     from: installed ? 'github' : 'local',
     customised: !!installed?.customised,
+    // Trying a branch of the customisation (installed copy): "Update app" waits until the person goes back.
+    trying: !!installed?.trying,
     canSwitch: !!branchFile && project === home,
+    // Self-host: can try branches only on GitHub, and PRs.
+    canTryRefs: !!branchFile && project === home && triesRefs,
+    // Self-host: what the app runs from ({ kind, label, branch, number, prState, merged }).
+    tried: tried && { ...tried, ...triedNews },
     note: updateNote,
     busy: busyCount(),
     ...check,
-    ...updater.status(),
+    ...status,
+    targetLabel: status.target && status.action !== 'try' ? describeTried(status.target).label : status.target,
   };
 }
 function refuseWhileUpdating() {
@@ -197,12 +228,12 @@ async function runAppFromPr(project, { branch, defaultBranch }) {
   if (!updater || !branchFile || project !== home) {
     project.prs.setRunApp(branch, false);
     return project === home || !updater
-      ? 'This copy of the app was not started with "npm run self-host", so it can\'t switch to run from the PR.'
-      : 'The app can only run from branches of its own project.';
+      ? 'This copy of the app was not started with "npm run self-host", so it can\'t try the PR\'s branch.'
+      : 'The app can only try branches of its own project.';
   }
   if (!(await canSwitchFrom(project.path, branch))) {
     project.prs.setRunApp(branch, false);
-    return `${branch} was made before the app could switch branches, so the app keeps running from ${updateBranch}.`;
+    return `${branch} was made before the app could switch branches, so the app keeps running from ${tried?.label ?? updateBranch}.`;
   }
   let note = null;
   if (!(await canSwitchFrom(project.path, branch, PR_FOLLOW_MARKER))) {
@@ -210,6 +241,132 @@ async function runAppFromPr(project, { branch, defaultBranch }) {
   }
   if (updateBranch !== branch && !updater.pending) updater.request(branch);
   return note;
+}
+
+// ---- trying a branch or a PR -----------------------------------------------------------------------------------
+// What has been found out about what the self-hosted app tries: { prState } for a PR ('open' | 'merged' | 'closed'),
+// { merged } for a branch here that is in the main line now.
+let triedNews = {};
+
+/**
+ * Self-host: find out how what the app tries stands, and download it again if it changed on GitHub (so "Update app"
+ * offers the newer version). Run now and then, and when someone checks for updates.
+ */
+async function refreshTried() {
+  if (!tried || !home || !updater || !branchFile) return;
+  const before = JSON.stringify(triedNews);
+  try {
+    if (tried.kind === 'pr') {
+      const status = await home.githubOverview.prStatus(tried.number);
+      const have = (await git(['rev-parse', '--verify', '-q', `${prRef(tried.number)}^{commit}`], { cwd: home.path, allowFail: true })).stdout.trim();
+      if (status.state === 'open' && status.headSha && status.headSha !== have) await fetchPr(home.repo, tried.number, {});
+      if (status.state === 'merged' && triedNews.prState !== 'merged' && status.base) {
+        // Bring the main line up to date, so going back to it has the accepted change.
+        await fastForwardFromRemote(home.path, status.base).catch(() => false);
+      }
+      triedNews = { prState: status.state, base: status.base };
+    } else if (tried.kind === 'remote') {
+      await fetchRemoteBranch(home.path, tried.branch).catch(() => null);
+    } else {
+      const main = await home.repo.defaultBranch(await home.repo.branches());
+      const r = await git(['merge-base', '--is-ancestor', tried.ref, `refs/heads/${main}`], { cwd: home.path, allowFail: true });
+      triedNews = { merged: tried.branch !== main && r.code === 0 };
+    }
+  } catch {
+    /* GitHub not reachable now: try again later */
+  }
+  if (JSON.stringify(triedNews) !== before) updater.emit('status', updater.status());
+}
+
+/** Ask the page to confirm first (`confirm`), or to warn about someone else's code (`warning`). */
+const ask = (res, body) => res.json(body);
+
+/**
+ * Self-host "Try this branch": `body` is { branch } (a branch here, or one only on GitHub such as "origin/feature-x")
+ * or { pr } (an open PR's number). Someone else's code needs `trusted`; an older branch needs `confirmed`.
+ */
+async function trySelfHosted(project, body, res) {
+  const pr = body.pr != null ? Number(body.pr) : null;
+  const name = String(body.branch ?? '');
+  let ref;
+  let label;
+  let warning = null;
+  const needsScript = () => {
+    if (!triesRefs) {
+      throw new Error('Close Branch Space (Ctrl-C where it runs) and start it again with "npm run self-host" first: the one running now was started before it could try PRs and branches from GitHub.');
+    }
+  };
+  if (pr != null) {
+    if (!Number.isInteger(pr) || pr <= 0) throw new Error('That is not a PR number');
+    needsScript();
+    const { pr: info, viewer } = await project.githubOverview.prForReview(pr);
+    if (info.state !== 'open') throw new Error(`PR #${pr} is ${info.state === 'merged' ? 'accepted already' : 'closed'}, so there is nothing to try.`);
+    // The PR's newest code, downloaded again (the same as reviews use).
+    const got = await fetchPr(project.repo, pr, { branch: info.fromFork ? null : info.branch });
+    ref = got.head;
+    label = `PR #${pr}`;
+    const own = !info.fromFork && !!viewer && info.author === viewer;
+    if (!own) warning = othersCodeWarning({ label, author: info.author, pr });
+  } else if (name && (await project.repo.branchExists(name))) {
+    ref = name;
+    label = name;
+  } else if (name.includes('/')) {
+    needsScript();
+    ref = await fetchRemoteBranch(project.path, name);
+    label = name;
+    if (!(await isOwnRemoteBranch(project.path, name))) warning = othersCodeWarning({ label });
+  } else {
+    throw new Error(`There is no branch called '${name}'`);
+  }
+  if (ref === updateBranch) {
+    // Trying it already: a newer version was downloaded, so restart with it if there is one.
+    const check = await checkUpdate().catch(() => null);
+    if (!check?.available) throw new Error(`The app is already trying ${label}`);
+    return res.json({ update: { ...(await updateState(project)), ...updater.request(ref) } });
+  }
+  if (warning && !body.trusted) return ask(res, { warning, review: pr });
+  // Older branches can't switch back by themselves: say so before going there.
+  if (!body.confirmed && !(await canSwitchFrom(project.path, ref))) {
+    return ask(res, {
+      confirm:
+        `${label} was made before the app could switch branches, so once it runs from ${label} there will be no button to come back. ` +
+        'To come back, stop the app and run "npm run self-host" again. Try it anyway?',
+    });
+  }
+  res.json({ update: { ...(await updateState(project)), ...updater.request(ref) } });
+}
+
+/** Installed copy, in the customised copy's project: "Try this branch" switches to that branch of the customisation. */
+async function tryCustomBranch(project, body, res) {
+  if (!switchesVersions) {
+    throw new Error('Close Branch Space (Ctrl-C where it runs) and start it again with the branch-space command first: the one running now was started before it could do this.');
+  }
+  const custom = currentCustomisation();
+  const branch = String(body.branch ?? '');
+  if (!(await project.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' here`);
+  if (branch === (custom.branch || 'main')) throw new Error(`${branch} is your version's main line: use "Use my version" for it.`);
+  forgetMyVersion();
+  const state = myVersion(project);
+  if (state?.trying?.branch === branch && !state.trying.newer) throw new Error(`The app is already trying ${branch}.`);
+  if (!body.confirmed && !(await canSwitchFrom(custom.path, branch, TRY_MARKER))) {
+    return ask(res, {
+      confirm:
+        `${branch} was made from an older Branch Space, which doesn't know it is being tried, so there will be no button to come back. ` +
+        `To come back later, close Branch Space and run "branch-space --official" in a terminal. Try it anyway?`,
+    });
+  }
+  downloadOnRestart = true;
+  res.json({ update: { ...(await updateState(project)), ...updater.request(branch, 'try') }, myVersion: myVersion(project) });
+}
+
+/** "Try this branch" for `project`, in whichever way this copy of the app can. */
+async function tryHere(project, body, res) { // BRANCH_SPACE_TRIES_BRANCHES
+  if (updater && branchFile && project === home) return trySelfHosted(project, body, res);
+  const custom = currentCustomisation();
+  if (updater && installed && custom && project.path === custom.path) return tryCustomBranch(project, body, res);
+  throw new Error(
+    'Branches can be tried in your customised copy of Branch Space (or in Branch Space\'s own project when it was started with "npm run self-host").',
+  );
 }
 
 /** Give the app's own project the routes and behaviour for switching which branch the app runs from. */
@@ -235,22 +392,17 @@ function addSelfHostRoutes(project) {
     project.broadcast({ type: 'graph' });
   });
 
-  // Run the app from another branch (or back on main): restart now, or as soon as Claude has finished.
+  // Try another branch (or go back to main): restart now, or as soon as Claude has finished. ("/try" does the same.)
   project.router.post('/run-from', wrap(async (req, res) => {
     if (!updater || !branchFile) throw new Error('This copy of the app was not started in a way that lets it switch branches (see npm run self-host)');
-    const branch = String(req.body.branch ?? '');
-    if (!(await project.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
-    if (branch === updateBranch) throw new Error(`The app is already running from ${branch}`);
-    // Older branches can't switch back by themselves: say so before going there.
-    if (!req.body.confirmed && !(await canSwitchFrom(project.path, branch))) {
-      return res.json({
-        confirm:
-          `${branch} was made before the app could switch branches, so once it runs from ${branch} there will be no button to come back. ` +
-          'To come back, stop the app and run "npm run self-host" again. Switch anyway?',
-      });
-    }
-    res.json({ update: { ...(await updateState(project)), ...updater.request(branch) } });
+    await trySelfHosted(project, req.body, res);
   }));
+
+  // Follow what the app tries: a PR accepted or closed, a branch merged, newer code on GitHub.
+  if (tried) {
+    refreshTried();
+    setInterval(refreshTried, Number(process.env.PR_CHECK_SECONDS ?? 120) * 1000).unref();
+  }
 }
 
 // ---- suggesting the customisation to the official Branch Space (see contribute.js) ------------------------------
@@ -298,6 +450,8 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         openProjectAt: (folder) => [...projects.values()].find((p) => p.path === path.resolve(folder)) ?? null,
       });
       projects.set(project.id, project);
+      // "Try this branch" (and "Try this PR"): see tryHere.
+      project.router.post('/try', wrap((req, res) => tryHere(project, req.body ?? {}, res)));
       // Projects that use this one (linked projects) redraw when it changes.
       project.onChange(() => {
         for (const other of projects.values()) if (other !== project && other.links.has(project.path)) other.broadcast({ type: 'graph', linked: true });
@@ -426,7 +580,9 @@ app.post('/api/update', wrap(async (_req, res) => {
   if (!updater) {
     throw new Error('This copy of the app was not started in a way that lets it update itself (start it with the branch-space command, or npm run self-host)');
   }
+  if (installed?.trying) throw new Error(TRYING_UPDATE_NOTE);
   await fetchLatest();
+  await refreshTried();
   const check = await checkUpdate();
   if (!check?.available) throw new Error('The app is already up to date');
   forgetMyVersion();
@@ -439,6 +595,7 @@ app.post('/api/update', wrap(async (_req, res) => {
 app.post('/api/update/check', wrap(async (_req, res) => {
   if (!updater) throw new Error('This copy of the app cannot update itself');
   const reached = installed ? await fetchLatest() : true;
+  await refreshTried();
   const update = await updateState(null);
   if (!update) {
     throw new Error(reached ? "Couldn't tell which version of the app is the latest" : "Couldn't reach GitHub to look for a newer version");
@@ -460,7 +617,7 @@ app.post('/api/update/my-version', wrap(async (req, res) => {
   if (!custom) throw new Error("There is no customised copy of Branch Space yet: press \"Customise Branch Space…\" to make one.");
   forgetMyVersion();
   const state = myVersion(null);
-  if (state && !state.newer) {
+  if (state && !state.newer && !state.trying) {
     throw new Error(state.running ? 'The app is already running the latest of your version.' : "Your copy doesn't have any changes yet: ask Claude to make some first, and put them on the main line.");
   }
   // A copy made before this existed has no button to come back: say so (the terminal still works).

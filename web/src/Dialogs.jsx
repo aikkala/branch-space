@@ -588,7 +588,7 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
           <label className="check">
             <input type="checkbox" checked={runApp} onChange={(e) => setRunApp(e.target.checked)} />
             <span>
-              {runningFrom === branch ? 'Keep running the app from this branch' : 'Run the app from this branch'} until the PR is
+              {runningFrom === branch ? 'Keep trying this branch in the app' : 'Try this branch in the app'} until the PR is
               accepted, then go back to <b>{defaultBranch}</b> by itself
             </span>
           </label>

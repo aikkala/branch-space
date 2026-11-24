@@ -44,7 +44,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **PR #N** badge (also for open PRs made directly on GitHub, when their branch is in the picture); click it for the
   branch's details. The line goes away once the PR is accepted or closed. If
   Claude adds more to the branch afterwards, **Send the newest changes** adds them to the same PR. When the app was
-  started with `npm run self-host`, you can tick **Run the app from this branch until the PR is accepted**: the app
+  started with `npm run self-host`, you can tick **Try this branch in the app until the PR is accepted**: the app
   restarts on that branch, and once the PR is accepted it brings the default branch up to date from GitHub and
   switches back to it by itself. Whenever a PR is accepted, also one accepted directly on GitHub (or made there
   rather than in the app), the main line here is brought up to date from GitHub at the next check, as long as that
@@ -306,8 +306,23 @@ the customised copy, so you can use them again later.
   `~/.branch-space/back-to-official.sh` (written when you switched; it only uses git and the official install
   script). By hand, it does: `cd ~/.branch-space/app && git checkout --force main && scripts/install.sh`.
 
+#### Trying a branch before merging it
+
+In your customised copy, select a branch and press **Try this branch** in the side panel: the installed app switches
+to that branch's code (as it is, before it is merged into the main line) and restarts with the same projects open,
+waiting for Claude to finish first. It works like **Use my version**: if the branch can't be installed the app stays
+as it was, if it stops right after starting the app goes back to what it ran before, and the way back from a terminal
+(`branch-space --official`, or `~/.branch-space/back-to-official.sh`) still works.
+
+While a branch is being tried, the tag next to the app's name reads **trying a branch**, and the top bar says
+**Trying feature/x** with **Back to my version** (if you were running your version) and **Back to the official
+version**. Once the branch is merged into your copy's main line (or removed), the top bar offers to go back to your
+version. **Update app** waits while you try a branch: go back first, then update. If the branch gets more changes,
+its side panel offers **Try its latest**.
+
 How it works: your version is kept in the installed copy (`~/.branch-space/app`) on its own branch, `my-version`;
-`~/.branch-space/my-version.json` remembers which branch is the official one. Switching is done by the `branch-space`
+`~/.branch-space/my-version.json` remembers which branch is the official one (and, while a branch is being tried on the
+installed copy's branch `trying-a-branch`, which branch it is and what to go back to). Switching is done by the `branch-space`
 command while the server is stopped, like updates (`server/myversion.js`). Only an app started with the
 `branch-space` command can switch (not `npm run self-host`); one started before this existed needs to be started again
 first.
@@ -337,10 +352,18 @@ doesn't have yet, an **Update app** button appears in the top bar. Pressing it r
 started meanwhile (**Cancel** undoes the request). If the new version can't be built, the app goes back to the
 version it was running. Running `npm run self-host` again by hand also picks up what you have merged.
 
-To try out what Claude built on a branch before merging it, select the branch and press **Run the app from this
-branch** in the side panel. The app restarts using that branch's code (again waiting until Claude has finished, with
-**Cancel** to undo). While it runs from another branch, the top bar says so and **Back to main** switches back;
-**Update app** then follows that branch. If the branch can't be built, the app stays on the one it was running.
+To try out what Claude built on a branch before merging it, select the branch and press **Try this branch** in the
+side panel. The app restarts using that branch's code (again waiting until Claude has finished, with **Cancel** to
+undo). While it runs from another branch, the top bar says **Trying feature/x · Back to main**; **Update app** then
+follows that branch. If the branch can't be built, the app stays on the one it was running.
+
+You can also try a branch that is only on GitHub (select **origin/feature-x** and press **Download and try this
+branch**), or an open PR, also one from someone else's copy of the project: **Try it** in **Waiting on GitHub**, or
+**Try it in the app** in a PR's review. The PR's code is downloaded the same way reviews do, and downloaded again when
+the PR changes (then **Update app** offers the newer version). Before trying someone else's code, the app warns that it
+will run on this computer with access to your files and sign-ins, and offers to have Claude review it first. When a
+tried PR is accepted or closed, the top bar offers to go back to main. (An app started with `npm run self-host` before
+this existed needs to be started again first.)
 Branches made before this button existed can't switch back by themselves (the app warns you first): stop the app
 and run `npm run self-host` again, which always starts from `main` (or `BRANCH=name npm run self-host` for another
 branch).

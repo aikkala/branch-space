@@ -10,7 +10,7 @@ symbols:
       - Show short messages about what just happened
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "34feb175"
+    fingerprint: "b726b3cd"
   Legend:
     description: The key to the colours in the corner, which changes while a branch is being dragged.
     fingerprint: bc7c3ba7

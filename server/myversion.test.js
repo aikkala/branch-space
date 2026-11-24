@@ -9,9 +9,14 @@ import { git } from './git.js';
 import {
   BACK_SCRIPT,
   MY_BRANCH,
+  TRY_BRANCH,
   applyRestart,
   myVersionState,
+  runsCustomised,
   runsMyVersion,
+  runsTriedBranch,
+  stopTrying,
+  tryBranch,
   updateMyVersion,
   useMyVersion,
   useOfficialVersion,
@@ -246,6 +251,173 @@ test('the restart does what the server asked for', async () => {
     assert.deepEqual(official, { changed: true, note: null, broken: false });
     assert.equal(await s.branch(), 'main');
     assert.equal(applyRestart(s.app, { action: null, ...s.opts }), null);
+  } finally {
+    s.cleanup();
+  }
+});
+
+// ---- "Try this branch" ---------------------------------------------------------------------------------------------
+
+/** Make branch `name` in the customised copy with `file` set to `text`, and go back to its main line. */
+async function customBranch(s, name, file, text) {
+  const exists = (await git(['rev-parse', '--verify', '-q', `refs/heads/${name}`], { cwd: s.custom, allowFail: true })).code === 0;
+  await git(['checkout', '-q', ...(exists ? [] : ['-b']), name], { cwd: s.custom });
+  await commit(s.custom, file, text);
+  await git(['checkout', '-q', 'main'], { cwd: s.custom });
+}
+
+const branchExists = async (cwd, name) => (await git(['branch', '--list', name], { cwd })).stdout.trim() !== '';
+
+test('"Try this branch" runs a branch of the customisation, and going back puts the official version back', async () => {
+  const s = await setup();
+  try {
+    await customBranch(s, 'feature/x', 'feature.txt', 'trying it\n');
+    const r = tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts });
+    assert.deepEqual(r, { switched: true, note: null, broken: false });
+    assert.equal(await s.branch(), TRY_BRANCH);
+    assert.equal(runsTriedBranch(s.app), true);
+    assert.equal(runsCustomised(s.app), true);
+    assert.equal(runsMyVersion(s.app), false);
+    assert.equal(s.read('feature.txt'), 'trying it');
+    assert.ok(fs.existsSync(path.join(s.stateDir, BACK_SCRIPT)));
+    assert.deepEqual(s.state().trying, { branch: 'feature/x', from: 'official', merged: false, gone: false, newer: 0 });
+    assert.equal(s.state().running, true);
+
+    // It still follows the official main line, but is not updated while trying.
+    assert.deepEqual(await installedSource(s.app, { stateDir: s.stateDir }), { branch: 'main', remote: 'origin', customised: true, trying: true });
+    await s.publish('version.txt', 'v2\n');
+    const update = updateMyVersion(s.app, s.opts);
+    assert.equal(update.updated, false);
+    assert.match(update.note, /trying a branch/);
+    assert.equal(s.read('version.txt'), 'v1');
+
+    // The branch moves on: the newer version can be tried.
+    await customBranch(s, 'feature/x', 'feature.txt', 'trying it, better\n');
+    assert.equal(s.state().trying.newer, 1);
+    assert.equal(tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts }).switched, true);
+    assert.equal(s.read('feature.txt'), 'trying it, better');
+    assert.equal(s.state().trying.newer, 0);
+
+    const back = useOfficialVersion(s.app, s.opts);
+    assert.deepEqual(back, { switched: true, note: null, broken: false });
+    assert.equal(await s.branch(), 'main');
+    assert.equal(s.read('feature.txt'), null);
+    assert.equal(await branchExists(s.app, TRY_BRANCH), false);
+    assert.equal(s.state().trying, null);
+    assert.equal(fs.existsSync(path.join(s.stateDir, BACK_SCRIPT)), false);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('trying a branch while running your version goes back to your version, with the official changes it had', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'mine.txt', 'my version\n');
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    await s.publish('version.txt', 'v2\n');
+    assert.equal(updateMyVersion(s.app, s.opts).updated, true);
+
+    await customBranch(s, 'feature/x', 'feature.txt', 'trying it\n');
+    assert.equal(tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts }).switched, true);
+    assert.equal(s.state().trying.from, 'mine');
+    assert.equal(s.read('feature.txt'), 'trying it');
+    assert.equal(s.read('version.txt'), 'v1', 'the branch is tried as it is');
+    // The person's version is kept to go back to.
+    assert.equal(await branchExists(s.app, MY_BRANCH), true);
+
+    const back = useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    assert.deepEqual(back, { switched: true, note: null, broken: false });
+    assert.equal(await s.branch(), MY_BRANCH);
+    assert.equal(s.read('mine.txt'), 'my version');
+    assert.equal(s.read('version.txt'), 'v2', 'keeps the official changes the app had');
+    assert.equal(s.read('feature.txt'), null);
+    assert.equal(await branchExists(s.app, TRY_BRANCH), false);
+    assert.equal(s.state().trying, null);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('knows when the tried branch is merged into your version, or removed', async () => {
+  const s = await setup();
+  try {
+    await customBranch(s, 'feature/x', 'feature.txt', 'trying it\n');
+    tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts });
+    await git([...ID, 'merge', '-q', '--no-ff', '--no-edit', 'feature/x'], { cwd: s.custom });
+    assert.equal(s.state().trying.merged, true);
+    await git(['branch', '-q', '-d', 'feature/x'], { cwd: s.custom });
+    assert.equal(s.state().trying.merged, true);
+    assert.equal(s.state().trying.gone, false);
+
+    // Another branch, removed without being merged.
+    await customBranch(s, 'feature/y', 'feature.txt', 'another try\n');
+    tryBranch(s.app, { customPath: s.custom, branch: 'feature/y', ...s.opts });
+    assert.equal(s.state().trying.branch, 'feature/y');
+    assert.equal(s.state().trying.merged, false);
+    await git(['branch', '-q', '-D', 'feature/y'], { cwd: s.custom });
+    assert.equal(s.state().trying.gone, true);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('a branch that cannot be installed leaves the app on what it ran before', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'mine.txt', 'my version\n');
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    const before = (await git(['rev-parse', 'HEAD'], { cwd: s.app })).stdout.trim();
+    await customBranch(s, 'feature/x', 'feature.txt', 'broken\n');
+    const r = tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts });
+    assert.equal(r.switched, false);
+    assert.equal(r.broken, false);
+    assert.match(r.note, /feature\/x couldn't be installed/);
+    assert.equal(await s.branch(), MY_BRANCH);
+    assert.equal((await git(['rev-parse', 'HEAD'], { cwd: s.app })).stdout.trim(), before);
+    assert.equal(await branchExists(s.app, TRY_BRANCH), false);
+    assert.equal(s.state().trying, null);
+    assert.ok(fs.existsSync(path.join(s.stateDir, BACK_SCRIPT)), 'the way back to the official version is still there');
+
+    // A branch that isn't there.
+    const missing = tryBranch(s.app, { customPath: s.custom, branch: 'no-such-branch', ...s.opts });
+    assert.equal(missing.switched, false);
+    assert.match(missing.note, /couldn't be read/);
+    assert.equal(await s.branch(), MY_BRANCH);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('the way back works while trying: the restart, stopping and the terminal script', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'mine.txt', 'my version\n');
+    await customBranch(s, 'feature/x', 'feature.txt', 'trying it\n');
+
+    // The server asked to try the branch.
+    const tried = applyRestart(s.app, { action: 'try', customisation: { path: s.custom, branch: 'main' }, tryBranch: 'feature/x', ...s.opts });
+    assert.deepEqual(tried, { changed: true, note: null, broken: false });
+    assert.equal(await s.branch(), TRY_BRANCH);
+
+    // It stopped right after it started: back to what ran before (the official version here).
+    assert.equal(stopTrying(s.app, s.opts).switched, true);
+    assert.equal(await s.branch(), 'main');
+
+    // From the person's version: back to it.
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts });
+    assert.equal(stopTrying(s.app, s.opts).switched, true);
+    assert.equal(await s.branch(), MY_BRANCH);
+    assert.equal(s.read('mine.txt'), 'my version');
+
+    // The terminal script still goes back to the official version.
+    tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts });
+    const r = spawnSync('bash', [path.join(s.stateDir, BACK_SCRIPT)], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(await s.branch(), 'main');
+    assert.equal(s.state().running, false);
+    assert.equal(s.state().trying, null);
   } finally {
     s.cleanup();
   }

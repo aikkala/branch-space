@@ -1368,6 +1368,7 @@ export async function openProject(repoArg, opts = {}) {
     chats,
     prs,
     reviews,
+    githubOverview,
     tasks,
     router,
     broadcast,

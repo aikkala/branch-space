@@ -6,19 +6,31 @@ symbols:
   open:
     description: Opens a project (or returns it when it is open already) and wires it to the app-wide state such as updates, the customised version and usage limits.
     notes: Opening the same project twice at the same time gives both callers the same project.
-    fingerprint: 5a8035eb
+    fingerprint: bbf16737
   close:
     description: Closes an open project, refusing while Claude still works in it or when it is the app's own project the app runs from.
     fingerprint: 09b7f1ea
   updateState:
     description: What a project's page shows about updating the app, or nothing when this copy can't update itself.
-    fingerprint: 0a04cbb4
+    fingerprint: 712b0167
   runAppFromPr:
-    description: After a PR is made with "run the app from this branch", asks the app to restart on that branch until the PR is accepted.
-    fingerprint: 5b8b59c2
+    description: After a PR is made with "try this branch until the PR is accepted", asks the app to restart on that branch until the PR is accepted.
+    fingerprint: 5004d32f
   addSelfHostRoutes:
-    description: Lets the app's own project switch which branch the app runs from, and switch back to the main line once a PR it ran from is accepted.
-    fingerprint: 0a30cb5e
+    description: Lets the app's own project switch which branch the app runs from, switch back to the main line once a PR it ran from is accepted, and keep following what it tries.
+    fingerprint: 1533c9cf
+  tryHere:
+    description: '"Try this branch" for a project: in the customised copy it switches the installed app to that branch; in the app''s own project (self-host) it runs the app from it.'
+    fingerprint: bf70064a
+  trySelfHosted:
+    description: Self-host trying of a branch here, a branch only on GitHub or an open PR, downloading it first and warning before running someone else's code.
+    fingerprint: "26093743"
+  tryCustomBranch:
+    description: Asks the branch-space command to switch the installed app to a branch of the person's customised copy once Claude has finished.
+    fingerprint: 0d7b8f9d
+  refreshTried:
+    description: Now and then, finds out whether the PR or branch the self-hosted app tries was accepted, closed or merged, and downloads a changed PR again.
+    fingerprint: 2b92c38e
   customisationState:
     description: What a project's page shows about a customised Branch Space and a suggestion sent back from it.
     fingerprint: 1c53c45f

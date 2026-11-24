@@ -1,3 +1,13 @@
 description: >
-  Running the installed Branch Space from the person's customised version and going back to the official one,
-  and bringing official updates into a customised version.
+  Running the installed Branch Space from the person's customised version and going back to the official one, and bringing official updates into a customised version. Also "Try this branch": running one of the customised copy's branches before it is merged, and going back to what the app ran before.
+symbols:
+  tryBranch:
+    description: Switches the installed app to a branch of the customised copy, as it is, remembering whether the person's version or the official one ran before.
+    notes: If the branch can't be installed, the app goes back to exactly what it had, including the person's version and the way back from a terminal.
+    fingerprint: 645bf5b0
+  stopTrying:
+    description: Stops trying a branch and goes back to what the app ran before (the person's version, or else the official one).
+    fingerprint: a03ff65d
+  triedState:
+    description: While a branch is being tried, says which one, what to go back to, and whether it has since been merged into the person's version, removed, or has newer changes.
+    fingerprint: 4c91cca8

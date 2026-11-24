@@ -7,9 +7,11 @@
 #
 # When the branch has moved on, the app shows an "Update app" button. Pressing it makes the server exit with code
 # 75 once no Claude jobs are running; this script then moves the pinned copy to the latest version, rebuilds it and
-# starts the server again. The app can also be switched to run from another branch ("Run the app from this branch"
-# in the side panel): the server writes that branch's name to $BRANCH_FILE before exiting with code 75. If the new
-# version fails to install or build, it goes back to the previous one (and the previous branch).
+# starts the server again. The app can also be switched to run from ("try") another branch ("Try this branch" in the
+# side panel): the server writes that branch's name to $BRANCH_FILE before exiting with code 75. It can also write a
+# full ref there: refs/remotes/origin/<branch> for a branch downloaded from GitHub, or refs/branch-space/pr/<n> for an
+# open PR's downloaded code. If the new version fails to install or build, it goes back to the previous one (and the
+# previous branch).
 #
 # Running the script by hand starts from `main` again (or from $BRANCH if set) and picks up what you have merged
 # (running Claude jobs are marked interrupted).
@@ -33,24 +35,24 @@ main() {
 
   while true; do
     branch="$(head -n1 "$BRANCH_FILE" 2>/dev/null || true)"
-    if [ -z "$branch" ] || ! git -C "$REPO" rev-parse --verify -q "refs/heads/$branch^{commit}" >/dev/null; then
-      [ -n "$branch" ] && note="The branch '$branch' no longer exists, so the app runs from $previous_branch."
+    if [ -z "$branch" ] || ! git -C "$REPO" rev-parse --verify -q "$(ref_of "$branch")^{commit}" >/dev/null; then
+      [ -n "$branch" ] && note="$(label "$branch") no longer exists, so the app runs from $(label "$previous_branch")."
       branch="$previous_branch"
       echo "$branch" > "$BRANCH_FILE"
     fi
 
     previous="$(git -C "$RUNNER" rev-parse HEAD)"
-    git -C "$RUNNER" checkout --quiet --detach "refs/heads/$branch"
-    echo "Runner on $branch at $(git -C "$RUNNER" log -1 --format='%h %s')"
+    git -C "$RUNNER" checkout --quiet --detach "$(ref_of "$branch")"
+    echo "Runner on $(label "$branch") at $(git -C "$RUNNER" log -1 --format='%h %s')"
     if ! build "$RUNNER"; then
       if [ "$(git -C "$RUNNER" rev-parse HEAD)" = "$previous" ]; then
         echo "Could not build Branch Space." >&2
         exit 1
       fi
       if [ "$branch" = "$previous_branch" ]; then
-        note="The latest version of $branch could not be built, so the app is still running the version it had before."
+        note="The latest version of $(label "$branch") could not be built, so the app is still running the version it had before."
       else
-        note="The app could not be built from $branch, so it is still running from $previous_branch."
+        note="The app could not be built from $(label "$branch"), so it is still running from $(label "$previous_branch")."
       fi
       echo "$note" >&2
       branch="$previous_branch"
@@ -61,12 +63,31 @@ main() {
     previous_branch="$branch"
 
     code=0
+    # BRANCH_SPACE_TRIES_REFS: this script can run from a downloaded branch or PR (a full ref in $BRANCH_FILE).
     (cd "$RUNNER" && BRANCH_SPACE_UPDATE_BRANCH="$branch" BRANCH_SPACE_BRANCH_FILE="$BRANCH_FILE" \
-      BRANCH_SPACE_UPDATE_NOTE="$note" node server/index.js "$REPO") || code=$?
+      BRANCH_SPACE_TRIES_REFS=1 BRANCH_SPACE_UPDATE_NOTE="$note" node server/index.js "$REPO") || code=$?
     note=""
     [ "$code" -eq "$RESTART" ] || exit "$code"
-    echo "Restarting Branch Space from the latest $(head -n1 "$BRANCH_FILE" 2>/dev/null || echo "$branch")…"
+    echo "Restarting Branch Space from the latest $(label "$(head -n1 "$BRANCH_FILE" 2>/dev/null || echo "$branch")")…"
   done
+}
+
+# A branch name, or a full ref (refs/…) as it is.
+ref_of() {
+  case "$1" in
+    refs/*) echo "$1" ;;
+    *) echo "refs/heads/$1" ;;
+  esac
+}
+
+# What to call it in messages: the branch, origin/<branch> or "PR #<n>".
+label() {
+  case "$1" in
+    refs/branch-space/pr/*) echo "PR #${1##*/}" ;;
+    refs/remotes/*) echo "${1#refs/remotes/}" ;;
+    refs/heads/*) echo "${1#refs/heads/}" ;;
+    *) echo "$1" ;;
+  esac
 }
 
 build() {

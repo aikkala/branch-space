@@ -202,8 +202,9 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
 /**
  * The review window for PR `number`. `liveReview` is Claude's review entry from the live state (it updates while
  * Claude works); `hint` is what is already known about the PR ({ title, branch, base }) to show while loading.
+ * `onTry(pr)` tries the PR in the app (when the app can, see Trying.jsx); `triedPr` is the PR the app is trying.
  */
-export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace }) {
+export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('review');
@@ -267,6 +268,13 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
           {pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">Open on GitHub</a></>}
           {branchHere && <> · <button className="link" onClick={() => onShowBranch(branchHere)}>Show branch</button></>}
           {toCodeSpace && <> · <button className="link" onClick={toCodeSpace} title="See the PR's code as a space, with what it adds, changes and takes out coloured in">See it in Code Space</button></>}
+          {onTry && triedPr === number && <> · <b>The app is trying it now</b></>}
+          {onTry && triedPr !== number && (!data || pr.state === 'open') && (
+            <> · <button className="link" onClick={() => onTry({ number })}
+                         title="Run Branch Space itself from this PR's code, to try it before it is accepted. The app restarts with the same projects open (once Claude has finished); you can go back at any time.">
+              Try it in the app
+            </button></>
+          )}
         </p>
         {error && <p className="error small">{error}</p>}
 

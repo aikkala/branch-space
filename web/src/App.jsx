@@ -21,6 +21,7 @@ import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
+import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons } from './Suggest.jsx';
 import { UsageLimits } from './Limits.jsx';
 
@@ -431,22 +432,17 @@ export default function App() {
     }
   };
 
-  // Run the app from another branch, to try out what Claude built there.
-  const runFrom = async (branch) => {
-    try {
-      let res = await api('/api/run-from', { branch });
-      if (res.confirm) {
-        if (!window.confirm(res.confirm)) return;
-        res = await api('/api/run-from', { branch, confirmed: true });
-      }
-      if (!res.update.restarting) {
-        toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
-      }
-      refresh();
-    } catch (err) {
-      toast(`Couldn't switch the app to ${branch}: ${err.message}`, 'error');
-    }
-  };
+  // "Try this branch" (or a PR): run the app itself from it, to try out what was built there (see Trying.jsx).
+  const trying = useTry({
+    toast,
+    refresh,
+    busyAll,
+    onReview: (number) => setReviewing({ number, hint: {} }),
+  });
+  const tryIt = trying.tryIt;
+  // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
+  const tryPr = update?.canTryRefs ? (pr) => tryIt({ pr: pr.number }, `PR #${pr.number}`) : null;
+  const triedPr = update?.tried?.kind === 'pr' ? update.tried.number : null;
 
   // Ask GitHub for a newer version straight away, instead of waiting for the next regular check.
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -851,23 +847,14 @@ export default function App() {
             Clear merged branches ({mergedCount})
           </button>
         )}
-        {update?.canSwitch && update.branch !== state.defaultBranch && !update.pending && (
-          <button
-            className="fit run-from"
-            onClick={() => runFrom(state.defaultBranch)}
-            title={`The app itself is running from the branch ${update.branch}, not ${state.defaultBranch}. Click to go back to ${state.defaultBranch}.`}
-          >
-            App runs from {update.branch}
-            {state.prs?.[update.branch]?.state === 'open' && state.prs[update.branch].runApp && ' until its PR is accepted'} · Back to {state.defaultBranch}
-          </button>
-        )}
+        <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
         <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
         <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
         {update?.restarting ? (
           <button className="fit update" disabled>
             {update.action === 'mine' ? 'Switching to your version…'
               : update.action === 'official' ? 'Going back to the official version…'
-              : update.target ? `Switching the app to ${update.target}…`
+              : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
               : update.restartOnly ? 'Restarting with the new version…'
               : update.from === 'github' ? 'Installing the latest version and restarting…'
               : 'Restarting with the latest version…'}
@@ -876,9 +863,9 @@ export default function App() {
           <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
             {update.action === 'mine' ? 'Switching to your version'
               : update.action === 'official' ? 'Going back to the official version'
-              : update.target ? `Switching to ${update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+              : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
           </button>
-        ) : update?.available && update.restartOnly ? (
+        ) : update?.available && update.restartOnly && !update.trying ? (
           <button
             className="fit update"
             onClick={startUpdate}
@@ -886,6 +873,14 @@ export default function App() {
               'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
           >
             Restart to use the new version
+          </button>
+        ) : update?.available && update.trying ? (
+          <button
+            className="fit check-update"
+            onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
+            title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
+          >
+            Update after going back
           </button>
         ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
           <button
@@ -1165,7 +1160,7 @@ export default function App() {
         onNewTask={(base) => setNewTask({ base })}
         onRemove={setRemoving}
         onChat={openChat}
-        onRunFrom={runFrom}
+        onTry={tryIt}
         onCreatePr={setPrFor}
         onUpdatePr={updatePr}
         onCheckPrs={checkPrs}
@@ -1244,6 +1239,8 @@ export default function App() {
             await api(`/api/prs/${pr.number}/accept`, {});
             githubOverview.refresh();
           }}
+          onTry={tryPr}
+          triedPr={triedPr}
         />
       )}
 
@@ -1266,8 +1263,11 @@ export default function App() {
             setSelected(name);
           }}
           onPosted={() => githubOverview.refresh()}
+          onTry={tryPr}
+          triedPr={triedPr}
         />
       )}
+      {trying.dialog}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {linksOpen && (

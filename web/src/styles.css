@@ -42,6 +42,8 @@
   --c-my-version-bg: rgba(240, 171, 252, 0.14);
   --c-my-version-accepted: #4ade80;
   --c-my-version-clash: #f87171;
+  --c-trying: #fcd34d;
+  --c-trying-bg: rgba(252, 211, 77, 0.12);
   --c-suggest: #fde68a;
   --c-suggest-rule-bg: rgba(251, 191, 36, 0.1);
   --c-suggestion-waiting: #fbbf24;
@@ -500,6 +502,7 @@ button.clear-merged { border-color: var(--c-clear-merged); color: var(--c-clear-
 .modal .clear-list label.check { margin-top: 8px; }
 button.run-from { border-color: var(--c-run-from); color: var(--c-run-from); }
 .run-from-here { color: var(--c-run-from); font-size: 13px; margin: 6px 0 0; }
+button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: var(--c-my-version-accepted); }
 
 /* ---- start screen ------------------------------------------------------ */
 .launcher { height: 100%; overflow-y: auto; padding: 48px 16px 32px; }
@@ -904,6 +907,11 @@ button.link.cm-see { font-size: 12px; }
 .my-version-tag {
   margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
   color: var(--c-my-version); background: var(--c-my-version-bg); border: 1px solid var(--c-my-version);
+}
+.my-version-tag.trying { color: var(--c-trying); background: var(--c-trying-bg); border-color: var(--c-trying); }
+.trying-label {
+  align-self: center; font-size: 13px; padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+  color: var(--c-trying); background: var(--c-trying-bg); border: 1px solid var(--c-trying);
 }
 button.my-version { border-color: var(--c-my-version); color: var(--c-my-version); }
 button.my-version-back { border-color: var(--c-my-version); color: var(--c-my-version); background: var(--c-my-version-bg); }
