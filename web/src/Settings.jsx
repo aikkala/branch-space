@@ -3,8 +3,8 @@ import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 
-// The Settings window: choices about how Branch Space looks and works. For now that is the theme; it has room for
-// more sections later.
+// The Settings window: choices about how Branch Space looks and works: the theme, and looking for a newer version of
+// the app (the top bar only shows "Update app" once one has been found).
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -17,7 +17,7 @@ export function useTheme() {
   return themeById(id);
 }
 
-export function SettingsDialog({ onClose }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate }) {
   const current = useTheme();
   return (
     <Modal onCancel={onClose}>
@@ -37,11 +37,37 @@ export function SettingsDialog({ onClose }) {
             ))}
           </div>
         </section>
+        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} />}
       </div>
       <div className="actions">
         <button className="primary" onClick={onClose}>Done</button>
       </div>
     </Modal>
+  );
+}
+
+/** "App updates": whether a newer version has been found, and a button to look right now. */
+export function UpdateSection({ update, checking, onCheck }) {
+  const found = update.available;
+  return (
+    <section>
+      <h3>App updates</h3>
+      <div className="update-row">
+        <p className={`update-status${found ? ' new' : ''}`}>
+          {found
+            ? update.restartOnly
+              ? 'A newer version is installed. Use “Restart to use the new version” at the top of the page.'
+              : 'A newer version is available. Use “Update app” at the top of the page to install it.'
+            : update.from === 'github'
+              ? 'The app looks for a newer version on GitHub every 15 minutes and shows “Update app” at the top when it finds one.'
+              : `The app shows “Update app” at the top when there is a newer version on ${update.branch}.`}
+        </p>
+        <button onClick={onCheck} disabled={checking}
+                title={update.from === 'github' ? 'Look on GitHub for a newer version right now.' : `Look right now for a newer version of the app on ${update.branch}.`}>
+          {checking ? 'Checking…' : 'Check for updates'}
+        </button>
+      </div>
+    </section>
   );
 }
 
