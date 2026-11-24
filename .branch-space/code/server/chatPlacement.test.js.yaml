@@ -1,0 +1,3 @@
+description: >
+  Checks moving, resizing and fitting the chat panel inside the window, and remembering where it was placed
+  (ignoring broken saved data).

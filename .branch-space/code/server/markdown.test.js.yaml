@@ -1,0 +1,3 @@
+description: >
+  Checks how Claude's replies are turned into formatted text: headings, emphasis, links, code, lists, quotes and
+  tables, while keeping unsafe links and HTML harmless.

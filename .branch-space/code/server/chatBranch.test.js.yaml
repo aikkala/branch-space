@@ -1,0 +1,2 @@
+description: >
+  Checks which branch the chat panel talks about: the one asked for if it still exists, otherwise the main line.
