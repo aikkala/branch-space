@@ -1,0 +1,5 @@
+description: >
+  The window that shows, line by line, what changed in one file or one function picked on the code map.
+symbols:
+  DiffDialog:
+    notes: Can switch between the picked function and the whole file, and can hand the file or function to the chat as a reference.

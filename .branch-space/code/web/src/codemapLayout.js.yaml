@@ -1,0 +1,3 @@
+description: >
+  Places the boxes and arrows of the code map's diagram so that arrows from a file to the files it uses mostly
+  point right.
