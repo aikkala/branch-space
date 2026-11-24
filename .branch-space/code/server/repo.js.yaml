@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open ("you are here")
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: 3f89d0dd
+    fingerprint: da3730b0
   Repo.validate:
     description: Refuses to go on when the folder is not a git repository.
     fingerprint: d60ffc9f
@@ -27,3 +27,15 @@ symbols:
   Repo.validBranchName:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2
+  Repo.mergedInto:
+    description: Which other branches each branch's work has gone into, for greying out branches merged somewhere other than the main line.
+    notes: >
+      Counts a merge commit that took in the branch's latest commit, or a fast-forward (no merge commit) when the branch had commits of its own. A branch just started from another one, with nothing of its own, never counts as merged.
+    fingerprint: 8aba9eb1
+  Repo.branchHistory:
+    description: Where a branch has pointed over time and when, from git's own record of branch moves.
+    fingerprint: d46d16e0
+  Repo.fastForwardedInto:
+    description: Whether a branch's own work was fast-forwarded into another branch, rather than that branch merely being started from it or the branch catching up with it.
+    notes: Answers no when git kept no record of the branch moves, so unclear cases keep showing as not merged.
+    fingerprint: 0ab3d64f
