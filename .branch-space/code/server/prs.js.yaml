@@ -1,0 +1,10 @@
+description: >
+  Making pull requests from branches and following them on GitHub until they are accepted, plus bringing local
+  branches up to date when GitHub has moved on.
+symbols:
+  PullRequests:
+    description: The PRs made from this app for one project, kept between restarts.
+    responsibilities:
+      - Send a branch to GitHub (or the person's own fork) and open its PR
+      - Send newer work to a PR that is already open
+      - Check now and then whether PRs were accepted or closed

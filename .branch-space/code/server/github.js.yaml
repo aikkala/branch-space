@@ -1,0 +1,10 @@
+description: >
+  Everything the GitHub panel shows about the project on GitHub, and the few things it can do there: post a
+  review and accept a PR, each only after the person confirms it.
+symbols:
+  GithubOverview:
+    responsibilities:
+      - List open PRs and issues, each with the one thing it is waiting for
+      - Turn an issue into a task
+      - Gather a PR in full for Claude's review
+      - Post a comment or review, and accept a PR

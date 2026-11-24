@@ -1,0 +1,3 @@
+description: >
+  Has Claude write a PR's title and description from what the branch actually changes, ready for the person to
+  edit before it is sent.
