@@ -267,6 +267,9 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .unfinished-note { color: var(--c-unfinished); font-size: 13px; margin: 6px 0; }
 .continue-task { margin: 10px 0 4px; }
 .continue-task p { margin: 6px 0; }
+.restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
+.restart-row button { flex: 0 0 auto; }
+.restart-row select { flex: 1 1 auto; min-width: 0; }
 
 /* ---- side panel ------------------------------------------------------- */
 .panel {
@@ -293,7 +296,7 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .chip.remote { color: var(--c-remote); }
 .job-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); text-transform: none; letter-spacing: 0; }
 .job-status.done { color: var(--c-clean); }
-.job-status.failed, .job-status.interrupted { color: var(--c-conflict); }
+.job-status.failed, .job-status.interrupted, .job-status.stopped { color: var(--c-conflict); }
 .job-status.skipped { color: var(--c-task-skipped); }
 .skip-note { color: var(--c-task-skipped); }
 .job-status.question { color: var(--c-question); }

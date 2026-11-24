@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { unfinishedWork, canContinue } from './unfinished.js';
+import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
 import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
 import { depText } from './linked.js';
 import { canKeepWorking } from './keepWorking.js';
@@ -23,7 +23,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onNewTask, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -163,6 +163,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
             <p className="muted small">Claude's earlier conversation couldn't be picked up, so it was given the task again and asked to finish what's already here.</p>
           )}
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
+          {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
           {job.summary && <div className="summary">{job.summary}</div>}
           {job.status !== 'running' && (
             <button
@@ -175,6 +176,9 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           )}
           {canContinue(job) && (
             <ContinueTask job={job} branches={state.branches} onContinue={() => onContinue(branch)} onSelectBranch={onSelectBranch} />
+          )}
+          {canRestart(job) && (
+            <RestartTask key={job.id} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
           )}
           {job.attempts?.length > 0 && <EarlierAttempts attempts={job.attempts} />}
           {job.earlier?.length > 0 && <EarlierTasks tasks={job.earlier} />}
@@ -263,7 +267,7 @@ function EarlierAttempts({ attempts }) {
       {[...attempts].reverse().map((a) => (
         <details key={a.n} className="attempt">
           <summary>
-            Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : "didn't finish"}</span>
+            Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : a.status === 'stopped' ? 'stopped' : "didn't finish"}</span>
             <span className="muted"> · {duration(a)}{a.costUsd != null && ` · ≈$${a.costUsd.toFixed(2)}`}</span>
           </summary>
           {a.summary ? <div className="summary">{a.summary}</div> : <p className="muted small">Claude didn't say anything at the end of this attempt.</p>}
@@ -274,7 +278,7 @@ function EarlierAttempts({ attempts }) {
   );
 }
 
-const EARLIER_STATUS = { done: 'done', skipped: 'skipped', failed: "didn't finish", interrupted: 'interrupted' };
+const EARLIER_STATUS = { done: 'done', skipped: 'skipped', failed: "didn't finish", interrupted: 'interrupted', stopped: 'stopped' };
 
 /** The tasks Claude did on this branch before the latest one ("Keep working on this branch"), newest first. */
 function EarlierTasks({ tasks }) {
@@ -294,6 +298,65 @@ function EarlierTasks({ tasks }) {
           {t.log && <p className="muted small">Full record of this task: <code>{t.log}</code></p>}
         </details>
       ))}
+    </div>
+  );
+}
+
+/** "Stop": end Claude's work on this branch now; what it did so far is kept, and it can be continued or started over. */
+function StopTask({ branch, onStop }) {
+  const [busy, setBusy] = useState(false);
+  const stop = async () => {
+    setBusy(true);
+    try {
+      await onStop(branch);
+    } catch {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      className="wide"
+      disabled={busy}
+      onClick={stop}
+      title="Claude stops now. The work done so far is kept, and you can then let it carry on, or start the task over from another branch"
+    >
+      {busy ? 'Stopping…' : '■ Stop Claude'}
+    </button>
+  );
+}
+
+/**
+ * "Start over from another branch": throw away this unfinished work and start the same task afresh from the branch
+ * picked (the main line to begin with), e.g. when it was started from the wrong branch by mistake.
+ */
+function RestartTask({ job, branch, branches, defaultBranch, onRestart }) {
+  const choices = [...new Set([defaultBranch, ...(branches ?? []).map((b) => b.name)].filter((n) => n && n !== branch))];
+  const [from, setFrom] = useState(choices.includes(defaultBranch) ? defaultBranch : choices[0]);
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    if (!window.confirm(`Throw away the work on ${branch} so far and start this task again from ${from}?`)) return;
+    setBusy(true);
+    try {
+      await onRestart(branch, from);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!choices.length) return null;
+  return (
+    <div className="continue-task restart-task">
+      <div className="restart-row">
+        <button disabled={busy || !from} onClick={start}>
+          {busy ? 'Starting…' : '⟲ Start over from'}
+        </button>
+        <select value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} aria-label="Branch to start the task from">
+          {choices.map((n) => <option key={n} value={n}>{n}{n === job.base ? ' (where it started)' : ''}</option>)}
+        </select>
+      </div>
+      <p className="muted small">
+        Throws away the work on this branch so far and gives Claude the same task again, starting from the branch you pick.
+        Handy when the task was started from the wrong branch.
+      </p>
     </div>
   );
 }

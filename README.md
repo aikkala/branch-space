@@ -15,8 +15,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   on the same branch: it first picks up its own earlier conversation, so it remembers what it was doing; if that
   can't be done (for example the conversation was lost), it gets the original task again and finishes what is
   already there. Each earlier attempt (its last message and where its full record is kept) stays listed under
-  **Earlier attempts** in the side panel. To start over from scratch instead, open the task on the task list and
-  choose **Put back in the list**.
+  **Earlier attempts** in the side panel. **Start over from** throws the unfinished work away and gives Claude the
+  same task again from the branch you pick (the main line to begin with), for when a task was started from the wrong
+  branch. You can also open the task on the task list and choose **Put back in the list**.
+- **Stop Claude**: while Claude works on a branch, its side panel has a **Stop Claude** button. Claude stops at once,
+  the work done so far is kept on the branch, and the branch counts as unfinished: continue it, or start it over
+  from another branch.
 - **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
   **Clear merged branches (N)** button appears in the top bar. It lists them, here and on the remote (for example
   `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the

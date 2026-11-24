@@ -120,6 +120,7 @@ export class Jobs extends EventEmitter {
     this.dataDir = dataDir;
     this.file = path.join(dataDir, 'jobs.json');
     this.jobs = new Map(); // branch -> job
+    this.children = new Map(); // branch -> the running Claude process (so it can be stopped)
     // A reason Claude can't work in a branch's folder right now (set by the project: a chat about it is replying).
     this.folderBusy = () => null;
     fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
@@ -157,7 +158,29 @@ export class Jobs extends EventEmitter {
    */
   isUnfinished(branch) {
     const status = this.jobs.get(branch)?.status;
-    return status === 'failed' || status === 'interrupted' || status === 'question';
+    return status === 'failed' || status === 'interrupted' || status === 'stopped' || status === 'question';
+  }
+
+  /**
+   * "Stop": end Claude's work on `branch` now. Whatever it did so far is kept (committed as work in progress when it
+   * winds up, see finish), and the job ends as 'stopped', so it can be continued or started over from another branch.
+   */
+  stop(branch) {
+    const job = this.jobs.get(branch);
+    if (job?.status !== 'running') throw new Error(`Claude isn't working on '${branch}' right now`);
+    if (job.stopRequested) return job;
+    job.stopRequested = true;
+    this.update(job, { activity: 'Stopping…' });
+    const child = this.children.get(branch);
+    if (child) {
+      child.kill('SIGTERM');
+      // Claude normally ends at once; make sure it does.
+      const force = setTimeout(() => {
+        if (this.children.get(branch) === child) child.kill('SIGKILL');
+      }, 5000);
+      force.unref?.();
+    }
+    return job;
   }
 
   /** Claude stopped its work on `branch` to ask the person something and waits for the answer. */
@@ -497,6 +520,7 @@ export class Jobs extends EventEmitter {
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;
     const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job) });
+    this.children.set(job.branch, child);
     const log = fs.createWriteStream(job.log, { flags: 'a' });
 
     let stderr = '';
@@ -511,13 +535,24 @@ export class Jobs extends EventEmitter {
       startError = err;
       this.update(job, { activity: `Could not start Claude: ${err.message}` });
     });
+    child.on('exit', () => {
+      // Stopped: tools Claude started (a test run, say) may still hold its output open; don't wait for them.
+      if (job.stopRequested) {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }
+    });
     child.on('close', (code) => {
-      if (resuming && !job.gotWork && !startError) {
+      if (this.children.get(job.branch) === child) this.children.delete(job.branch);
+      if (resuming && !job.gotWork && !startError && !job.stopRequested) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
         log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
         this.update(job, { resumed: false, summary: null, costUsd: null, usage: null, claudeError: undefined, activity: 'Starting a fresh conversation with the task…' });
         this.save();
-        log.on('close', () => this.spawnClaude(job));
+        log.on('close', () => {
+          if (!job.stopRequested) return this.spawnClaude(job);
+          this.finish(job, code, stderr).catch(() => {}); // stopped meanwhile: wind up instead of starting again
+        });
         return;
       }
       if (resuming) this.update(job, { resumed: true });
@@ -598,6 +633,20 @@ export class Jobs extends EventEmitter {
     }
 
     const headSha = await this.repo.resolve(job.branch);
+    if (job.stopRequested) {
+      // The person stopped Claude: the work so far stays on the branch, to be continued or started over elsewhere.
+      this.update(job, {
+        status: 'stopped',
+        stopRequested: undefined,
+        endedAt: Date.now(),
+        activity: 'Stopped',
+        summary: headSha === (job.startSha ?? job.baseSha)
+          ? 'You stopped Claude before it had saved any work.'
+          : 'You stopped Claude before it finished. The work it had done so far is kept on this branch.',
+      });
+      this.save();
+      return;
+    }
     const ok = code === 0 && !job.claudeError && unresolved.length === 0;
     const nothingCommitted = headSha === (job.startSha ?? job.baseSha);
     // Work that was committed anyway counts as done: nothing is thrown away.

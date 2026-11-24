@@ -1,0 +1,2 @@
+description: >
+  Checks stopping Claude part-way through a task and starting that task over from the main line after it was started from the wrong branch.

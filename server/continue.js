@@ -7,7 +7,23 @@ export const PICK_UP = 'Pick up where the last attempt stopped.';
 
 /** Can Claude's job be continued? (It didn't finish, and it was a task, not a PR catch-up.) */
 export function canContinue(job) {
-  return !!job && (job.status === 'failed' || job.status === 'interrupted') && job.kind !== 'catch-up';
+  return !!job && (job.status === 'failed' || job.status === 'interrupted' || job.status === 'stopped') && job.kind !== 'catch-up';
+}
+
+/**
+ * Can Claude's job be started over from another branch ("Start over from…")? Like canContinue, but only for a plain
+ * task: a clash fix or catch-up only makes sense on its own branch.
+ */
+export function canRestart(job) {
+  return canContinue(job) && job.kind === 'task';
+}
+
+/**
+ * What the other projects this one uses (see deps.js) were set to for `job`, as choices for starting it over: the
+ * same branch where it used an existing one, a fresh branch from the same place where it made its own.
+ */
+export function restartChoices(job) {
+  return (job?.deps ?? []).map((d) => (d.created && d.from ? { path: d.path, from: d.from, create: true } : { path: d.path, branch: d.branch }));
 }
 
 /** The task as first asked, also when `job` was itself a continuation of an earlier attempt. */
@@ -18,6 +34,7 @@ export function originalTask(job) {
 /** Why the last attempt stopped, in a few words: `reason` 'limit' when Claude ran into its usage limit. */
 function howItStopped(job, reason) {
   if (reason === 'limit') return 'was stopped because Claude reached its usage limit';
+  if (job.status === 'stopped') return 'was stopped part-way by the person who asked for it';
   return job.status === 'interrupted' ? 'was interrupted before it finished' : 'failed part-way';
 }
 

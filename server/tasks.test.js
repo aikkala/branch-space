@@ -831,3 +831,24 @@ test('a task started from Code Space passes on what it is about, and whether to 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a task the person stopped didn\'t finish, and starting it over from another branch builds it again from there', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.add({ prompt: 'Do A', base: 'feature/wrong' });
+    Object.assign(t, { status: 'building', branch: 'feature/do-a', startedFrom: 'feature/wrong', startedAt: 1 });
+    list.jobEnded({ branch: 'feature/do-a', status: 'stopped', summary: 'Claude AI usage limit reached' });
+    assert.equal(t.status, 'failed', 'stopping is never mistaken for a usage limit');
+    assert.equal(t.note, 'You stopped this task');
+
+    assert.equal(list.restarted({ branch: 'feature/do-a', base: 'main' }), t);
+    assert.equal(t.status, 'building');
+    assert.equal(t.base, 'main');
+    assert.equal(t.startedFrom, 'main');
+    assert.equal(t.note, null);
+    assert.equal(list.restarted({ branch: 'feature/other', base: 'main' }), null, 'work not on the list has no task');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

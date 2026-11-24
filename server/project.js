@@ -8,7 +8,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { Tasks } from './tasks.js';
-import { canContinue } from './continue.js';
+import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
 import { GithubOverview } from './github.js';
 import { codeMap, fileDiff } from './codemap.js';
@@ -433,6 +433,54 @@ export async function openProject(repoArg, opts = {}) {
     tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt });
     broadcast({ type: 'graph' });
     res.json({ job });
+  }));
+
+  // "Stop": end Claude's work on `branch` now. The work so far is kept; the job ends as 'stopped' (see Jobs.stop), so
+  // it can be continued above or started over from another branch below.
+  router.post('/branches/stop', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const job = jobs.stop(branch);
+    res.json({ job });
+  }));
+
+  // "Start over from another branch": Claude's unfinished task on `branch` (stopped, failed or interrupted) is thrown
+  // away and started afresh, with the same request, on a branch of the same name made from `from` (e.g. when it was
+  // started from the wrong branch by mistake). The old work can be brought back with the usual undo of a removal.
+  router.post('/branches/restart', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const from = String(req.body.from ?? '').trim();
+    refuseWhileUpdating();
+    const previous = jobs.list()[branch];
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}': stop it first`);
+    if (!canRestart(previous)) throw new Error(`Claude's task on '${branch}' isn't unfinished, so there is nothing to start over`);
+    if (!from) throw new Error('Pick the branch to start the task from');
+    if (from === branch) throw new Error(`The task can't start from '${branch}' itself: pick another branch`);
+    if (!(await repo.branchExists(from))) throw new Error(`There is no branch called '${from}'`);
+    const busy = busyWith(branch);
+    if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
+    const prompt = originalTask(previous);
+    const deps = await choicesFor(cleanChoices(restartChoices(previous), links.list()), links.list());
+    const sha = await removeLocal(branch);
+    let job;
+    try {
+      job = await jobs.start({ branch, base: from, prompt, deps, purpose: previous.purpose, ...(await mapFor(from)) });
+    } catch (err) {
+      // Couldn't start: put the old work back as it was.
+      const saved = removed.get(branch);
+      await repo.restoreBranch(branch, sha).catch(() => {});
+      if (saved) {
+        removed.delete(branch);
+        jobs.restore(saved.job);
+        suggestions.restore(saved.ideas);
+        prs.restore(saved.pr);
+        chats.restore(saved.chat);
+      }
+      broadcast({ type: 'graph' });
+      throw err;
+    }
+    tasks.restarted({ branch, base: from });
+    broadcast({ type: 'graph' });
+    res.json({ job, sha, tasks: tasks.view() });
   }));
 
   // Claude stopped its work on `branch` to ask something: the person's answer (or `decide`: let Claude choose) and
