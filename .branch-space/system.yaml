@@ -1,0 +1,45 @@
+summary: >
+  Branch Space shows a project's git branches as flowing lines in a web page and lets Claude Code build each
+  branch as a task. It also proposes, reviews and merges the work, and maps the code so people who don't read
+  code can follow what changes.
+subsystems:
+  - id: tests
+    name: Tests
+    description: Automated checks for the server and the page's plain-JS helpers, run with `npm test`.
+    files: [server/*.test.js]
+  - id: git
+    name: Git and branches
+    description: Reads the project's history and branches, merges them, keeps a copy of a remote project, and tidies up and sends the main line.
+    files: [server/git.js, server/repo.js, server/remote.js, server/cleanup.js, server/publish.js, web/src/mergeAdvice.js]
+  - id: linked
+    name: Linked projects
+    description: Lets a project say it uses another project, and lets each task choose which branch of that other project it works against.
+    files: [server/links.js, server/deps.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx]
+  - id: codemap
+    name: Code map
+    description: Shows which files, classes and functions one change touches, as a diagram with the changed lines.
+    files: [server/codemap.js, web/src/CodeMap.jsx, web/src/codemapLayout.js, web/src/DiffDialog.jsx]
+  - id: codespace
+    name: Code Space
+    description: Shows a branch's whole code as a space of subsystems and files, with the descriptions kept in `.branch-space/`.
+    files: [server/codespace.js, web/src/CodeSpace.jsx, web/src/codespaceLayout.js]
+  - id: github
+    name: GitHub and PRs
+    description: Shows what is open on GitHub, turns branches into pull requests, and has Claude review a pull request.
+    files: [server/github.js, server/prs.js, server/prText.js, server/review.js, web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx]
+  - id: customise
+    name: Customising Branch Space
+    description: Lets the person change Branch Space itself in its own copy, run that version, and suggest it back.
+    files: [server/customise.js, server/contribute.js, server/myversion.js, web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/Suggest.jsx]
+  - id: claude
+    name: Claude's work
+    description: Runs Claude Code to build tasks, chat about branches, suggest ideas and ask questions, and keeps the task list.
+    files: [server/jobs.js, server/claude.js, server/chat.js, server/tasks.js, server/suggest.js, server/continue.js, server/question.js, server/limits.js, web/src/ChatPanel.jsx, web/src/chatTask.js, web/src/TasksPanel.jsx, web/src/Question.jsx, web/src/Limits.jsx, web/src/limits.js]
+  - id: picture
+    name: Branch picture
+    description: Draws the branches as flowing lines and lets the person look at commits, merge by dragging and try out a branch.
+    files: [web/src/App.jsx, web/src/layout.js, web/src/SidePanel.jsx, web/src/Dialogs.jsx, web/src/youAreHere.js, web/src/unfinished.js, web/src/Starfield.jsx, web/src/styles.css]
+  - id: app
+    name: App and projects
+    description: Starts the app, keeps several projects open at once, shows the start screen, and updates Branch Space itself.
+    files: [bin/**, scripts/**, server/**, web/**, vite.config.js, package.json]
