@@ -3,7 +3,7 @@
 
 /**
  * The branch the New task form starts from. `picked`: a branch the person clearly chose for this task (the
- * "Add a task for later" button in a branch's side panel, or the branch on show in Code Space). Everything else
+ * branch on show in Code Space). Everything else
  * (the task list's "New task" button, tasks from GitHub issues) starts from the main line, whatever happens to be
  * selected in the picture. A picked branch that isn't there any more also falls back to the main line.
  */
