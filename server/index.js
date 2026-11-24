@@ -405,7 +405,7 @@ function addSelfHostRoutes(project) {
   }
 }
 
-// ---- suggesting the customisation to the official Branch Space (see contribute.js) ------------------------------
+// ---- suggesting branches of the customisation (or all of it) to the official Branch Space (see contribute.js) -----
 const suggestions = new Suggestions();
 // Pages show the suggestion's state: tell them when it changes. Look at it now and then even when no page asks.
 suggestions.on('change', () => {
@@ -414,15 +414,24 @@ suggestions.on('change', () => {
 setInterval(() => suggestions.view(), 60_000).unref();
 
 /**
- * For the page showing `project`: { isCustomisation, suggestion } when it is the customised copy of Branch Space or a
- * suggestion is being followed, else null. `suggestion` is the record in contribute.js (asked about again now and then).
+ * For the page showing `project`: { isCustomisation, suggestion, suggestions } when it is the customised copy of
+ * Branch Space, a branch of it is being tried or a suggestion is being followed, else null. `suggestions` are the
+ * records in contribute.js (asked about again now and then), each with `mine` (sent from the customisation in
+ * progress) and `included` (an accepted one has reached the Branch Space running here: 'running', or 'update' when
+ * the next update brings it); `suggestion` is the whole main line's.
  */
-function customisationState(project) {
+async function customisationState(project) {
   const custom = currentCustomisation();
   const isCustomisation = !!custom && !!project && project.path === custom.path;
-  const suggestion = suggestions.view();
-  if (!isCustomisation && !suggestion) return null;
-  return { isCustomisation, suggestion: suggestion && { ...suggestion, mine: !!custom && suggestion.customisationPath === custom.path } };
+  const all = suggestions.viewAll();
+  if (!isCustomisation && !all.length && !(custom && installed?.trying)) return null;
+  const officialRef = installed?.remote && followBranch ? `refs/remotes/${installed.remote}/${followBranch}` : null;
+  const list = await Promise.all(all.map(async (r) => ({
+    ...r,
+    mine: !!custom && r.customisationPath === custom.path,
+    included: installed ? await suggestions.includedIn(r, { appDir, running: runningVersion, officialRef }).catch(() => null) : null,
+  })));
+  return { isCustomisation, suggestion: list.findLast((r) => !r.branch) ?? null, suggestions: list };
 }
 
 // ---- opening and closing projects ---------------------------------------------------------------------------
@@ -442,7 +451,7 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         appState: async () => ({
           update: await updateState(project),
           myVersion: myVersion(project),
-          customisation: customisationState(project),
+          customisation: await customisationState(project),
           projects: summaries(),
           limits: rateLimits.get(),
         }),

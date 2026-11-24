@@ -938,6 +938,14 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .suggestion-note.suggestion-waiting { color: var(--c-suggestion-waiting); }
 .suggestion-note.suggestion-accepted { color: var(--c-suggestion-accepted); }
 .suggestion-note.suggestion-turned-down { color: var(--c-suggestion-turned-down); }
+.suggestion-tag { font-size: 11px; }
+.suggestion-tag.suggestion-waiting { fill: var(--c-suggestion-waiting); }
+.suggestion-tag.suggestion-accepted { fill: var(--c-suggestion-accepted); }
+.suggestion-tag.suggestion-turned-down { fill: var(--c-suggestion-turned-down); }
+.branch-suggestion { margin: 6px 0; }
+.branch-suggestion .suggestion-note { margin: 4px 0; }
+.suggestion-list { list-style: none; padding: 0; margin: 8px 0; }
+.suggestion-list li { padding: 4px 0; }
 
 /* Earlier, unfinished attempts at a branch's task (side panel). */
 .attempts { margin: 10px 0 6px; }

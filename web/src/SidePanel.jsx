@@ -5,6 +5,7 @@ import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
 import { depText } from './linked.js';
 import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
+import { SuggestBranch } from './Suggest.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -22,7 +23,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onTry, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onAnswer, onNewTask, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -81,6 +82,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
       </button>
 
       <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} />
+      <SuggestBranch branch={branch} state={state} running={job?.status === 'running'} suggest={suggest} />
 
       {onGitHub && proposal}
       {!isDefault && vs && job?.status !== 'running' && (

@@ -1,11 +1,19 @@
 description: >
-  "Suggest this to Branch Space": sends the person's customised Branch Space to the official project as a pull request, written by Claude and confirmed by the person, and follows it until it is accepted or turned down.
+  "Suggest this to Branch Space": sends a branch of the person's customised Branch Space (or its whole main line) to the official project as a pull request, written by Claude and confirmed by the person, and follows each suggestion until it is accepted or turned down.
 symbols:
   Suggestions:
-    description: The one suggestion sent from a customisation, kept between restarts.
+    description: The suggestions sent from a customisation, several at once, kept between restarts (the older single-suggestion record is moved into the list).
     responsibilities:
       - Check that the person is signed in to GitHub and list what would be sent
+      - Work out only a branch's own changes, putting them on top of the official main line when needed
       - Have Claude write the title and description
-      - Send the changes from the person's own GitHub copy and open the pull request
-      - Follow the pull request on GitHub
-    fingerprint: d5666ab5
+      - Send each suggestion to its own branch of the person's GitHub copy and open its pull request
+      - Add new changes to a waiting suggestion
+      - Follow each pull request on GitHub, and tell when an accepted one has reached this computer's Branch Space
+    fingerprint: de8c618e
+  uniqueName:
+    description: Gives each suggestion its own branch name on GitHub when titles repeat.
+    fingerprint: 170e4e0b
+  sameSlot:
+    description: Tells whether two suggestions are for the same thing (the whole main line, or the same branch of the same copy), so a new one replaces the old.
+    fingerprint: 12f2a37b
