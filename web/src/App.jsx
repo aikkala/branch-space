@@ -86,6 +86,7 @@ export default function App() {
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
+  const [editTask, setEditTask] = useState(false); // that window opens straight in edit mode (the list's "Edit")
   const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
@@ -547,7 +548,8 @@ export default function App() {
     refresh();
   };
 
-  const clickTask = (task) => {
+  const clickTask = (task, { edit = false } = {}) => {
+    setEditTask(edit);
     const hasBranch = task.branch && state.branches.some((b) => b.name === task.branch);
     if ((task.status === 'building' || task.status === 'done') && hasBranch) setSelected(task.branch);
     else if (task.status === 'done') toast(`The branch ${task.branch} isn't there any more`);
@@ -1427,7 +1429,11 @@ export default function App() {
             task={task}
             dependsOn={task.dependsOn ? state.tasks.tasks.find((t) => t.id === task.dependsOn) : null}
             hasBranch={!!task.branch && state.branches.some((b) => b.name === task.branch)}
+            branches={state.branches.map((b) => b.name)}
+            defaultBranch={state.defaultBranch}
+            editing={editTask}
             onCancel={() => setOpenTask(null)}
+            onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onRemove={async () => {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });

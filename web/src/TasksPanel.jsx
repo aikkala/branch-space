@@ -93,6 +93,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
           {t.note && <span className="task-note">{t.note}</span>}
         </button>
+        {(t.status === 'waiting' || t.status === 'failed' || t.status === 'skipped') && (
+          <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label="Edit" title="Change what this task asks for">✎</button>
+        )}
         {t.status === 'waiting' && waiting.length > 1 && (
           <span className="task-move">
             <button onClick={() => onMove(t.id, -1)} disabled={i === 0} aria-label="Move up" title="Do this one earlier">↑</button>
