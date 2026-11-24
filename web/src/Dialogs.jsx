@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AnswerQuestion } from './Question.jsx';
+import { taskStartBranch, taskStartNote } from './taskStart.js';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -595,7 +596,8 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
 export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit }) {
   const [deps, setDeps] = useState(null);
   const [prompt, setPrompt] = useState(initialPrompt);
-  const [base, setBase] = useState(initialBase && branches.includes(initialBase) ? initialBase : defaultBranch);
+  const [base, setBase] = useState(taskStartBranch({ picked: initialBase, branches, defaultBranch }));
+  const startNote = taskStartNote(base, defaultBranch);
   const [focus, setFocus] = useState(initialFocus);
   const [hasMap, setHasMap] = useState(false);
   const [useMap, setUseMap] = useState(true);
@@ -666,6 +668,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
             {branches.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
           </select>
         </label>
+        {startNote && <p className="muted small task-start-note">{startNote}</p>}
         {usesOthers && <DepPicker onChange={setDeps} disabled={busy} />}
         {hasMap && (
           <label className="check">

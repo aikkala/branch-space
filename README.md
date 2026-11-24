@@ -89,7 +89,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   new code glows green, changed amber, code taken out shows as red ghosts, reworded descriptions get a ✎, and
   everything else dims. A box on the left counts and lists the changes, and a changed function's panel shows exactly
   which lines changed. A PR's review window has **See it in Code Space** to look at a PR the same way.
-  **New task here** in a panel starts a task about that piece of code. In a project with descriptions, Claude starts
+  **New task here** in a panel starts a task about that piece of code, from the branch on show. In a project with descriptions, Claude starts
   every task with a short summary of the project from them (and of the piece of code the task is about), so it
   needn't look around as much; **Does the map save Claude work?** compares how much Claude used with and without it
   (untick the summary in the New task form to try without). A project with no descriptions yet gets **Describe this
@@ -152,8 +152,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch until you use them or ask again.
 - **Tasks** (bottom-left corner): a list of things you'd like built, each of which becomes its own new branch. It
   stays small (just a button) until you click it. **＋ New task** asks what should be done and which branch to start
-  from; you can also add tasks from a branch's side panel (**＋ Add a task for later**) or from Claude's ideas
-  (**Add to tasks**). Click a waiting task to **Build it now** or **Remove task**; the ↑ ↓ arrows change the order
+  from (it starts from the main line, whatever is selected in the picture); you can also add a task from a branch's side
+  panel (**＋ Add a task for later**), which starts from that branch. When a task starts from any branch other than
+  the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main
+  line yet. Click a waiting task to **Build it now** or **Remove task**; the ↑ ↓ arrows change the order
   by hand. **✦ Plan the order** lets Claude look at the project (reading only) and re-arrange the waiting tasks:
   what needs what first, what would clash if built side by side, and the most valuable, quick tasks first in case
   Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one is built

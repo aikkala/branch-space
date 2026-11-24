@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
+import { taskStartBranch } from './taskStart.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
@@ -1270,9 +1271,14 @@ export default function App() {
             compare={!!codeSpace.compare}
             canCompare={!!codeSpace.pr || codeSpace.branch !== state.defaultBranch}
             onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
-            // "New task here": the task starts from the branch on show (the main line for a PR or a remote branch).
+            // "New task here": the task starts from the branch on show, since the piece of code was picked there
+            // (the main line for a PR or a remote branch).
             onNewTask={(focus) => setNewTask({
-              base: !codeSpace.pr && state.branches.some((b) => b.name === codeSpace.branch) ? codeSpace.branch : state.defaultBranch,
+              base: taskStartBranch({
+                picked: codeSpace.pr ? null : codeSpace.branch,
+                branches: state.branches.map((b) => b.name),
+                defaultBranch: state.defaultBranch,
+              }),
               focus,
             })}
             onDescribing={(job) => {
@@ -1394,7 +1400,9 @@ export default function App() {
         onOpen={() => showTasks(true)}
         onMinimize={() => showTasks(false)}
         chatOpen={chatDocked}
-        onNew={() => setNewTask({ base: selected })}
+        // Always the main line: a branch is often selected only to look at it, and its unmerged work shouldn't
+        // quietly come along. "Add a task for later" in a branch's side panel starts from that branch instead.
+        onNew={() => setNewTask({ base: state.defaultBranch })}
         onClickTask={clickTask}
         onPlan={planTasks}
         onAutopilot={setAutopilot}

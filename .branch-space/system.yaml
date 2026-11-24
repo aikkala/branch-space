@@ -36,7 +36,7 @@ subsystems:
     files: [server/jobs.js, server/claude.js, server/tasks.js, server/continue.js, server/question.js,
       server/chat.js, server/suggest.js, server/limits.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
       web/src/chatPlacement.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx,
-      web/src/Limits.jsx, web/src/limits.js]
+      web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js]
   - id: github
     name: GitHub and PRs
     description: >

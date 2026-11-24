@@ -1166,6 +1166,7 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .task-focus { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-cs-1); }
 .task-focus .link { margin-left: auto; }
 .task-map-note { display: block; }
+.task-start-note { margin: 6px 0 0; }
 
 /* ---- themes (themes.js, chosen in Settings) ------------------------------
    Each block sets the same variables. They are keyed on [data-theme] (not only :root) so the small previews in
