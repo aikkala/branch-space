@@ -62,6 +62,24 @@ test("the request tells Claude the task, its summary, the issues and the branch'
   // A continued task shows the original task; a conflict fix's prompt isn't a task.
   assert.ok(prTextPrompt({ branch: 'b', base: 'main', job: { prompt: 'Make x\n---\nPick up…', originalPrompt: 'Make x' } }).includes('Make x'));
   assert.ok(!prTextPrompt({ branch: 'b', base: 'main', job: { kind: 'resolve', prompt: 'Merge branch a' } }).includes('Merge branch a'));
+  // After "Keep working on this branch", the earlier requests are told too (not skipped ones or conflict fixes).
+  const followUp = prTextPrompt({
+    branch: 'b',
+    base: 'main',
+    job: {
+      kind: 'task',
+      prompt: 'Make it remember the setting',
+      followUp: true,
+      earlier: [
+        { kind: 'task', status: 'done', prompt: 'Add a dark mode' },
+        { kind: 'task', status: 'skipped', prompt: 'Add a dark mode again' },
+        { kind: 'catch-up', status: 'done', prompt: 'Bring main into b' },
+      ],
+    },
+  });
+  assert.match(followUp, /Earlier tasks on the same branch[^]*- Add a dark mode\n[^]*The latest task:\nMake it remember the setting/);
+  assert.ok(!followUp.includes('again'));
+  assert.ok(!followUp.includes('Bring main'));
 });
 
 test("a branch's changes are read compared with the branch it goes into", async () => {

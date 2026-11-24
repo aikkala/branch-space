@@ -1,0 +1,3 @@
+description: >
+  When the new-branch window also offers "Keep working on this branch", so Claude adds new work to the branch itself
+  instead of making a new one.

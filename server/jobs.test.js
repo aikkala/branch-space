@@ -140,6 +140,85 @@ test('an unfinished job carries on on the same branch, resuming its conversation
   }
 });
 
+test('"keep working on this branch": a new request goes on the same branch, building on its work, and keeps the earlier task', async () => {
+  const { dir, repo, repoDir, jobs, cleanup } = await setup();
+  try {
+    let done = ended(jobs, 'feature/dark');
+    await jobs.start({ branch: 'feature/dark', base: 'main', prompt: 'Add a dark mode' });
+    const first = await done;
+    assert.equal(first.status, 'done');
+
+    done = ended(jobs, 'feature/dark');
+    const job = await jobs.workOn({ branch: 'feature/dark', prompt: 'Also make the toggle remember its setting', mainBranch: 'main' });
+    assert.equal(job.branch, 'feature/dark', 'no new branch');
+    assert.equal(job.followUp, true);
+    assert.equal(job.prompt, 'Also make the toggle remember its setting');
+    assert.equal(job.base, 'main');
+    assert.equal(job.baseSha, first.baseSha, 'changes are still counted from where the branch\'s work started');
+    assert.notEqual(job.startSha, first.baseSha);
+    assert.deepEqual(job.earlier.map((e) => [e.status, e.prompt, e.summary, e.log]), [['done', 'Add a dark mode', 'All done', first.log]]);
+    assert.equal(job.attempts, undefined, 'a new request, not another attempt');
+    const second = await done;
+    assert.equal(second.status, 'done');
+
+    const run2 = runs(dir)[1];
+    assert.match(run2, /stdin: Also make the toggle remember its setting/);
+    assert.match(run2, /on the existing branch `feature\/dark`/);
+    assert.match(run2, /already has earlier work[\s\S]*Add a dark mode/);
+    assert.doesNotMatch(run2, /--resume/);
+    assert.deepEqual(await filesOn(repoDir, 'feature/dark'), ['README.md', 'work-1.txt', 'work-2.txt'], 'both tasks\' work is on the branch');
+    assert.equal((await repo.branches()).filter((b) => b.name.startsWith('feature/dark')).length, 1);
+
+    // A third request keeps both earlier ones, oldest first, also after a restart.
+    done = ended(jobs, 'feature/dark');
+    await jobs.workOn({ branch: 'feature/dark', prompt: 'Make it the default', mainBranch: 'main' });
+    await done;
+    const reloaded = new Jobs(repo, path.join(dir, 'data'));
+    assert.deepEqual(reloaded.list()['feature/dark'].earlier.map((e) => e.prompt), ['Add a dark mode', 'Also make the toggle remember its setting']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('"keep working on this branch" also works on a branch Claude never worked on, and refuses where it makes no sense', async () => {
+  const { dir, repoDir, jobs, cleanup } = await setup();
+  try {
+    await git(['checkout', '-q', '-b', 'mine'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'mine.txt'), 'x');
+    await git(['add', '.'], { cwd: repoDir });
+    await commit(repoDir, 'my own work');
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+    const mainSha = (await git(['rev-parse', 'main'], { cwd: repoDir })).stdout.trim();
+
+    await assert.rejects(jobs.workOn({ branch: 'main', prompt: 'x', mainBranch: 'main' }), /new branch/);
+    await assert.rejects(jobs.workOn({ branch: 'nope', prompt: 'x', mainBranch: 'main' }), /no branch/);
+    await assert.rejects(jobs.workOn({ branch: 'mine', prompt: '  ', mainBranch: 'main' }), /Describe/);
+
+    const done = ended(jobs, 'mine');
+    const job = await jobs.workOn({ branch: 'mine', prompt: 'Tidy it up', mainBranch: 'main' });
+    assert.equal(job.base, 'main');
+    assert.equal(job.baseSha, mainSha, 'changes count from where it left main');
+    assert.equal(job.earlier, undefined);
+    await assert.rejects(jobs.workOn({ branch: 'mine', prompt: 'more', mainBranch: 'main' }), /already working/);
+    await done;
+    assert.match(runs(dir)[0], /already has earlier work/);
+
+    // Waiting for an answer: answer it rather than start something else there.
+    fs.writeFileSync(path.join(dir, 'ask'), '');
+    const asked = ended(jobs, 'mine');
+    await jobs.workOn({ branch: 'mine', prompt: 'Add a button', mainBranch: 'main' });
+    assert.equal((await asked).status, 'question');
+    await assert.rejects(jobs.workOn({ branch: 'mine', prompt: 'more', mainBranch: 'main' }), /answer/);
+
+    // Open in the person's own folder: Claude can't use it from here.
+    fs.rmSync(path.join(dir, 'ask'));
+    await git(['checkout', '-q', '-b', 'here'], { cwd: repoDir });
+    await assert.rejects(jobs.workOn({ branch: 'here', prompt: 'x', mainBranch: 'main' }), /is open in the folder/);
+  } finally {
+    cleanup();
+  }
+});
+
 test('when the conversation can\'t be resumed, Claude starts afresh with the task, still on the same branch', async () => {
   const { dir, repoDir, jobs, cleanup } = await setup();
   try {

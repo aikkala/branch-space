@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { unfinishedWork, canContinue } from './unfinished.js';
 import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
 import { depText } from './linked.js';
+import { canKeepWorking } from './keepWorking.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -70,7 +71,10 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
       <h2 className="branch-name">{branch}</h2>
       <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
 
-      <button className="primary wide" onClick={() => onNewBranch(branch)}>＋ New branch from here</button>
+      <button className="primary wide" onClick={() => onNewBranch(branch)}
+              title={canKeepWorking(branch, state) ? 'Give Claude something new to build: on a new branch from here, or on this branch itself' : undefined}>
+        ＋ New branch from here
+      </button>
       <button className="wide" onClick={() => onNewTask(branch)} title="Put a task on the task list, to be built later (by you, or by autopilot)">
         ＋ Add a task for later
       </button>
@@ -134,7 +138,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
 
       {job && (
         <section>
-          <h3>Claude's task{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+          <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
           {unfinishedWork(job) && (
             <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
           )}
@@ -170,6 +174,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
             <ContinueTask job={job} branches={state.branches} onContinue={() => onContinue(branch)} onSelectBranch={onSelectBranch} />
           )}
           {job.attempts?.length > 0 && <EarlierAttempts attempts={job.attempts} />}
+          {job.earlier?.length > 0 && <EarlierTasks tasks={job.earlier} />}
           {job.continuedFrom && (
             <p className="muted small">
               Continues an earlier attempt on{' '}
@@ -260,6 +265,30 @@ function EarlierAttempts({ attempts }) {
           </summary>
           {a.summary ? <div className="summary">{a.summary}</div> : <p className="muted small">Claude didn't say anything at the end of this attempt.</p>}
           {a.log && <p className="muted small">Full record of this attempt: <code>{a.log}</code></p>}
+        </details>
+      ))}
+    </div>
+  );
+}
+
+const EARLIER_STATUS = { done: 'done', skipped: 'skipped', failed: "didn't finish", interrupted: 'interrupted' };
+
+/** The tasks Claude did on this branch before the latest one ("Keep working on this branch"), newest first. */
+function EarlierTasks({ tasks }) {
+  return (
+    <div className="attempts">
+      <h4>{tasks.length === 1 ? 'Earlier task on this branch' : 'Earlier tasks on this branch'}</h4>
+      {[...tasks].reverse().map((t, i) => (
+        <details key={t.id ?? i} className="attempt">
+          <summary>
+            {t.kind === 'catch-up' ? 'Brought up to date' : (t.prompt ?? 'A task').split('\n')[0].slice(0, 80)}
+            {' · '}<span className={`job-status ${t.status}`}>{EARLIER_STATUS[t.status] ?? t.status}</span>
+            <span className="muted"> · {duration(t)}{t.costUsd != null && ` · ≈$${t.costUsd.toFixed(2)}`}</span>
+          </summary>
+          {t.prompt && t.kind !== 'catch-up' && <blockquote>{t.prompt}</blockquote>}
+          {t.status === 'skipped' && t.skipReason && <p className="skip-note">Claude skipped this: {t.skipReason}</p>}
+          {t.summary ? <div className="summary">{t.summary}</div> : <p className="muted small">Claude didn't say anything at the end of this task.</p>}
+          {t.log && <p className="muted small">Full record of this task: <code>{t.log}</code></p>}
         </details>
       ))}
     </div>

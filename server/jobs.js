@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
-import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber } from './continue.js';
+import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
@@ -43,6 +43,27 @@ const LEFTOVER_MARKERS =
   'Earlier, unfinished attempts may also have left conflict markers committed in files (lines starting with ' +
   '<<<<<<<, ======= or >>>>>>>): fix those too. When you are done, no such lines may be left in the files you touched.';
 
+/**
+ * What a follow-up task is told about the branch it works on: the work already there is kept and built on, and the
+ * tasks done on it before (`earlier`, oldest first), so the new request can be read in their light.
+ */
+export function followUpLines(earlier = []) {
+  const lines = [
+    'This branch already has earlier work on it. This is a new request on top of that work: keep what is there and',
+    'build on it (look at git log and the code first) instead of starting over. Do not undo the earlier work unless the',
+    'request asks for that.',
+  ];
+  const told = (earlier ?? []).filter((e) => e.prompt?.trim()).slice(-3);
+  if (told.length) {
+    lines.push('', told.length === 1 ? 'The earlier task on this branch was:' : 'The earlier tasks on this branch were (oldest first):');
+    for (const e of told) {
+      const text = e.prompt.trim();
+      lines.push(`- ${(text.length > 600 ? `${text.slice(0, 600)}…` : text).replace(/\n+/g, ' ')}`);
+    }
+  }
+  return lines;
+}
+
 function systemPrompt(job) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
@@ -74,8 +95,12 @@ function systemPrompt(job) {
   } else if (job.attempts?.length) {
     lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
     lines.push('', `This is attempt ${job.attempts.length + 1} at this task: the earlier attempts' work is already on this branch.`, LEFTOVER_MARKERS);
-  } else if (skippable(job)) {
-    lines.push(...SKIP_RULES);
+  } else {
+    if (job.followUp) {
+      lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
+      lines.push('', ...followUpLines(job.earlier));
+    }
+    if (skippable(job)) lines.push(...SKIP_RULES);
   }
   lines.push(...copiesPrompt(job.deps));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
@@ -242,6 +267,7 @@ export class Jobs extends EventEmitter {
       prompt: purpose === 'gather'
         ? `Bring \`${mergeSource}\` into \`${branch}\` and resolve the conflicts, so this branch's work can be added to \`${mergeSource}\` together with the other tasks' work.`
         : `Bring the newest \`${mergeSource}\` into \`${branch}\` and resolve the conflicts, so its pull request can be accepted again.`,
+      earlier: previous?.earlier,
       worktree,
     });
   }
@@ -289,10 +315,57 @@ export class Jobs extends EventEmitter {
       prompt: continuePrompt(previous, { reason }),
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom, // an older record may have continued another branch
+      followUp: previous.followUp,
+      earlier: previous.earlier,
       worktree,
       attempts,
       resumeSession: sessionId,
       resumeText: sessionId ? resumeMessage(previous, { reason }) : null,
+    });
+  }
+
+  /**
+   * "Keep working on this branch": Claude works on a new request on the existing `branch` instead of a new branch
+   * made from it. The branch's earlier work stays and is built on. The record of the last job there (if any) moves to
+   * the new job's `earlier` list, so the branch's history still shows it; "changes since" keeps counting from where
+   * the branch's first task started (or, for a branch Claude never worked on, from where it left `mainBranch`).
+   * `deps`: choices for the other projects this one uses; without them, the last job's copies are used again.
+   */
+  async workOn({ branch, prompt, mainBranch, deps: choices = [], focus, digest, map } = {}) {
+    const repo = this.repo;
+    if (!prompt?.trim()) throw new Error('Describe what Claude should do on this branch');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    if (branch === mainBranch) throw new Error(`Claude doesn't work on '${branch}' directly: make a new branch from it instead`);
+    if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
+    const previous = this.jobs.get(branch);
+    if (previous?.status === 'question') throw new Error(`Claude is waiting for your answer on '${branch}': answer it first`);
+    const busy = this.folderBusy(branch);
+    if (busy) throw new Error(busy);
+    await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
+    const open = (await repo.worktrees()).find((w) => w.branch === branch);
+    if (open) throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
+
+    const startSha = await repo.resolve(`refs/heads/${branch}`);
+    const base = previous?.base ?? mainBranch ?? branch;
+    let baseSha = previous?.baseSha ?? null;
+    if (!baseSha && mainBranch) {
+      const r = await repo.run(['merge-base', startSha, mainBranch], { allowFail: true });
+      baseSha = r.stdout?.trim() || null;
+    }
+    const earlier = previous ? [...(previous.earlier ?? []), earlierTask(previous)] : [];
+    const worktree = this.worktreeFor(branch);
+    const deps = choices?.length
+      ? await openCopies({ choices, branch, dataDir: this.dataDir })
+      : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
+    try {
+      await repo.run(['worktree', 'add', '--force', worktree, branch]);
+    } catch (err) {
+      await closeCopies(deps, { save: false, dropCreated: true });
+      throw err;
+    }
+    return this.launch({
+      branch, base, baseSha: baseSha ?? startSha, startSha, kind: 'task', prompt: prompt.trim(), worktree, deps, focus, digest, map,
+      followUp: true, earlier,
     });
   }
 
@@ -340,6 +413,8 @@ export class Jobs extends EventEmitter {
       map: previous.map,
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom,
+      followUp: previous.followUp,
+      earlier: previous.earlier,
       worktree,
       attempts: previous.attempts,
       questions,
@@ -352,7 +427,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -365,6 +440,10 @@ export class Jobs extends EventEmitter {
       prompt,
       originalPrompt, // set when this job continues an unfinished one: the task as first asked
       continuedFrom, // …and the branch of that unfinished attempt, when it was another one (older records)
+      // A new request on a branch that already had work ("Keep working on this branch", see workOn).
+      followUp: followUp || undefined,
+      // The earlier tasks done on this branch before this one, oldest first (see earlierTask).
+      earlier: earlier?.length ? earlier : undefined,
       // Earlier, unfinished attempts at this task on this branch: [{ n, status, prompt, summary, log, … }].
       attempts: attempts?.length ? attempts : undefined,
       attempt: attempts?.length ? attempts.length + 1 : undefined,

@@ -67,6 +67,26 @@ export function attemptRecord(job, n) {
   };
 }
 
+/**
+ * What is kept of the last job on a branch when Claude starts a new request on that same branch ("Keep working on
+ * this branch"): the task as asked, how it ended and its record, so the branch's history still shows it.
+ */
+export function earlierTask(job) {
+  return {
+    id: job.id ?? null,
+    kind: job.kind ?? 'task',
+    status: job.status,
+    prompt: job.kind === 'catch-up' ? job.prompt ?? null : originalTask(job) ?? null,
+    summary: job.summary ?? null,
+    skipReason: job.skipReason ?? null,
+    log: job.log ?? null,
+    attempts: job.attempts?.length ?? 0,
+    startedAt: job.startedAt ?? null,
+    endedAt: job.endedAt ?? null,
+    costUsd: job.costUsd ?? null,
+  };
+}
+
 /** Which attempt `job` is: 1 for the first, 2 after one continuation, and so on. */
 export function attemptNumber(job) {
   return job?.attempt ?? (job?.attempts?.length ?? 0) + 1;
