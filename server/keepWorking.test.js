@@ -1,4 +1,4 @@
-// Run with: npm test — when "Keep working on this branch" is offered next to "New branch from here".
+// Run with: npm test — when "Continue work on this branch" is offered below "New branch from here".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canKeepWorking } from '../web/src/keepWorking.js';

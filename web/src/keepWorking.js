@@ -1,4 +1,4 @@
-// "Keep working on this branch": when making something new from a branch, Claude can instead add the work to that
+// "Continue work on this branch" (side panel, below "New branch from here"): Claude adds new work to that
 // branch itself. This says when that choice is offered (the server checks again, see Jobs.workOn).
 
 /**
