@@ -125,7 +125,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 /* ---- top bar ---------------------------------------------------------- */
 .topbar {
   position: absolute; inset: 0 0 auto 0; z-index: 5;
-  display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: flex-start; gap: 6px 16px; flex-wrap: wrap;
   padding: 10px 20px;
   background: linear-gradient(to bottom, var(--c-topbar-fade), transparent);
   pointer-events: none;
@@ -135,14 +135,15 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .title .logo { color: var(--c-default); margin-right: 4px; }
 .title .repo { color: var(--muted); font-weight: 400; margin-left: 10px; }
 /* The branch picture's buttons: small, close together, in groups split by a thin line. A group with nothing in it
-   right now (e.g. no update waiting) is hidden, and so is its line. The legend sits on its own line below. */
+   right now (e.g. no update waiting) is hidden, and so is its line. Clear merged and the "trying a branch" button sit
+   on the left next to the project chooser; the rest on the right. The legend sits on its own line below, on the right. */
 .topbar-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 10px; margin-left: auto; }
 .tb-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .tb-group:empty { display: none; }
 .tb-group:not(:empty) ~ .tb-group:not(:empty) { border-left: 1px solid var(--border); padding-left: 10px; }
-.topbar-actions .fit, .topbar-actions .usage-limits { margin-left: 0; }
-.topbar-actions button.fit { padding: 4px 10px; font-size: 12.5px; white-space: nowrap; }
-.topbar > .legend { flex-basis: 100%; }
+.topbar-actions .fit, .topbar-actions .usage-limits, .topbar-left .fit { margin-left: 0; }
+.topbar-actions button.fit, .topbar-left button.fit { padding: 4px 10px; font-size: 12.5px; white-space: nowrap; }
+.topbar > .legend { flex-basis: 100%; justify-content: flex-end; }
 .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); align-items: center; flex-wrap: wrap; }
 .legend b { color: var(--text); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }

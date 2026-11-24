@@ -852,8 +852,21 @@ export default function App() {
           <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
                            linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} />
         </div>
-        {/* Buttons in three groups: keeping branches up to date, the app itself (only while something is going on),
-            and the always-there tools. Empty groups are hidden (see .tb-group in styles.css). */}
+        {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
+        <div className="tb-group topbar-left">
+          {mergedCount > 0 && (
+            <button
+              className="fit clear-merged"
+              onClick={() => setClearingMerged(true)}
+              title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
+            >
+              Clear merged ({mergedCount})
+            </button>
+          )}
+          <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
+        </div>
+        {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
+            going on), and the always-there tools. Empty groups are hidden (see .tb-group in styles.css). */}
         <div className="topbar-actions">
           <div className="tb-group">
             {state.repo.remote && (
@@ -876,18 +889,8 @@ export default function App() {
                 {sendingMain ? `Sending ${state.defaultBranch}…` : `Send ${state.defaultBranch} to ${state.defaultVsShared.label} (${state.defaultVsShared.ahead} new)`}
               </button>
             )}
-            {mergedCount > 0 && (
-              <button
-                className="fit clear-merged"
-                onClick={() => setClearingMerged(true)}
-                title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
-              >
-                Clear merged ({mergedCount})
-              </button>
-            )}
           </div>
           <div className="tb-group">
-            <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
             <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
             <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />
             {update?.restarting ? (
