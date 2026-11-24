@@ -923,7 +923,6 @@ export default function App() {
         >
           {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
         </button>
-        <button className="fit" onClick={() => { userMoved.current = false; fit(); }}>Fit</button>
         <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
       </header>
 
