@@ -3,7 +3,7 @@ description: >
 symbols:
   earlierTask:
     description: What is kept of a branch's last task when Claude starts a new request on that same branch, so the branch's history still shows it.
-    fingerprint: 182fb5be
+    fingerprint: f6df7eb3
   canRestart:
     description: Whether an unfinished task can be started over from another branch ("Start over from…"); only plain tasks can, not clash fixes.
     fingerprint: 517f3905

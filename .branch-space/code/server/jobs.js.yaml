@@ -7,7 +7,7 @@ symbols:
       - Carry on unfinished work and work that stopped for a question
       - Stop Claude part-way when the person asks, keeping the work done so far
       - Take a new request on an existing branch, building on the work already there
-      - Notice when Claude skipped a task or asked something, and save whatever it left uncommitted
+      - Notice when Claude skipped a task, asked something or said its work isn't finished, and save whatever it left uncommitted
       - Keep job records across restarts
     fingerprint: f8d9ee77
   Jobs.stop:
@@ -16,8 +16,9 @@ symbols:
     fingerprint: 6078a470
   Jobs.finish:
     description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question, was stopped by the person or didn't finish.
-    notes: Commits anything Claude left uncommitted so no work is lost, and leaves a job with clashes it didn't sort out as unfinished.
-    fingerprint: fee0b42b
+    notes: >
+      Commits anything Claude left uncommitted so no work is lost. A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
+    fingerprint: 3eb45728
   Jobs.workOn:
     description: >
       "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there.
@@ -29,4 +30,8 @@ symbols:
     fingerprint: 8c50bda9
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
-    fingerprint: e3cee482
+    notes: Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working.
+    fingerprint: c5b4dd47
+  unfinishedReason:
+    description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
+    fingerprint: "17694265"

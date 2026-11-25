@@ -777,7 +777,7 @@ export class Tasks extends EventEmitter {
       continuing: false,
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
-      note: ok ? null : limited ? 'Claude hit its usage limit before finishing' : job.status === 'stopped' ? 'You stopped this task' : job.status === 'interrupted' ? 'Interrupted when the app restarted' : 'Claude didn\'t finish this task',
+      note: ok ? null : limited ? 'Claude hit its usage limit before finishing' : job.status === 'stopped' ? 'You stopped this task' : job.status === 'interrupted' ? 'Interrupted when the app restarted' : job.unfinishedReason ? `Claude says this isn't finished: ${job.unfinishedReason}` : 'Claude didn\'t finish this task',
     });
     this.changed();
     return task;

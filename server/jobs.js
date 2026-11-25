@@ -14,6 +14,7 @@ const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,
 const BIN_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'branch-space.js');
 
 export const SKIP_MARK = 'SKIPPED:';
+export const UNFINISHED_MARK = 'UNFINISHED:';
 
 // A plain task may be turned down instead of built (see skipReason()).
 const SKIP_RULES = [
@@ -36,6 +37,17 @@ const QUESTION_RULES = [
   'and commit them. To ask: commit what you have, and make the last line of your final message',
   `\`${QUESTION_MARK} <your question, in plain language without code or jargon; offer the options you see>\`.`,
   'You will get the answer in this same conversation and carry on from where you stopped.',
+];
+
+// Any job may say it didn't get the work done (see unfinishedReason()): the branch is then marked unfinished, like
+// after a usage limit, so it isn't merged as if it were done and can be continued.
+const UNFINISHED_RULES = [
+  '',
+  'Be honest about how it went. If you could not finish the work, or you believe it is not really done (for example a',
+  'bug you could not fix, failing tests, or parts of the request you did not get to), commit what you have and make',
+  `the last line of your final message \`${UNFINISHED_MARK} <one or two plain-language sentences saying what is not done or`,
+  'not working>`. The branch is then marked as unfinished so it is not merged as if it were done. Do not use this for',
+  'small notes or ideas for later when the request itself is done.',
 ];
 
 // Clash marks committed by an earlier attempt that stopped half way don't show up as a git conflict, so say so.
@@ -107,6 +119,7 @@ function systemPrompt(job) {
   lines.push(...codeSpacePrompt(job.worktree));
   // Started from Code Space ("New task here") and/or with the map digest (see docs/code-space.md, stage 4).
   if (job.kind === 'task') lines.push(...startingPointPrompt({ focus: job.focus, digest: job.digest }));
+  lines.push(...UNFINISHED_RULES);
   if (job.kind === 'task') lines.push(...QUESTION_RULES);
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
@@ -665,6 +678,13 @@ export class Jobs extends EventEmitter {
       this.save();
       return;
     }
+    // Claude said the work isn't done (a bug it couldn't fix, parts it didn't get to): unfinished, like a usage limit.
+    const flagged = ok ? unfinishedReason(job.summary) : null;
+    if (flagged) {
+      this.update(job, { status: 'failed', endedAt: Date.now(), activity: 'Not finished', unfinishedReason: flagged });
+      this.save();
+      return;
+    }
     const leftNote = unresolved.length
       ? `Claude stopped before sorting out every conflict. Still unresolved: ${unresolved.join(', ')}.`
       : null;
@@ -707,12 +727,25 @@ export function skippable(job) {
  * like **SKIPPED:** or a leading "- ", is allowed), or null when it didn't skip it.
  */
 export function skipReason(summary) {
+  return markedReason(summary, 'SKIPPED');
+}
+
+/**
+ * What Claude says is not done, from its final message: the text after an `UNFINISHED:` line (markdown allowed, as
+ * for skipReason), or null when it didn't flag the work as unfinished.
+ */
+export function unfinishedReason(summary) {
+  return markedReason(summary, 'UNFINISHED');
+}
+
+/** The text after the last `<word>:` line of `summary` (it may go on over the next lines), or null. */
+function markedReason(summary, word) {
   if (!summary) return null;
   const lines = String(summary).split('\n');
+  const mark = new RegExp(`^[\\s>*_\`#-]*${word}[*_\`]*\\s*:[*_\`]*\\s*(.*)$`);
   for (let i = lines.length - 1; i >= 0; i--) {
-    const m = lines[i].match(/^[\s>*_`#-]*SKIPPED[*_`]*\s*:[*_`]*\s*(.*)$/);
+    const m = lines[i].match(mark);
     if (!m) continue;
-    // The reason may go on over the next lines.
     const reason = [m[1], ...lines.slice(i + 1)].join(' ').replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
     return reason || 'Claude didn\'t say why.';
   }

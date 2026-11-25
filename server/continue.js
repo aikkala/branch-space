@@ -34,6 +34,7 @@ export function originalTask(job) {
 /** Why the last attempt stopped, in a few words: `reason` 'limit' when Claude ran into its usage limit. */
 function howItStopped(job, reason) {
   if (reason === 'limit') return 'was stopped because Claude reached its usage limit';
+  if (job.unfinishedReason) return `ended with Claude saying it was not finished (${job.unfinishedReason.replace(/\.$/, '')})`;
   if (job.status === 'stopped') return 'was stopped part-way by the person who asked for it';
   return job.status === 'interrupted' ? 'was interrupted before it finished' : 'failed part-way';
 }
@@ -81,6 +82,7 @@ export function attemptRecord(job, n) {
     startedAt: job.startedAt ?? null,
     endedAt: job.endedAt ?? null,
     costUsd: job.costUsd ?? null,
+    unfinishedReason: job.unfinishedReason ?? null,
   };
 }
 
@@ -96,6 +98,7 @@ export function earlierTask(job) {
     prompt: job.kind === 'catch-up' ? job.prompt ?? null : originalTask(job) ?? null,
     summary: job.summary ?? null,
     skipReason: job.skipReason ?? null,
+    unfinishedReason: job.unfinishedReason ?? null,
     log: job.log ?? null,
     attempts: job.attempts?.length ?? 0,
     startedAt: job.startedAt ?? null,

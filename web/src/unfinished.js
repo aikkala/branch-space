@@ -4,7 +4,7 @@
  *
  * Claude stopping part-way to ask a question counts too: its work isn't finished until it has the answer.
  *
- * Returns null (finished, still running, or no job), or { reason: 'failed' | 'interrupted' | 'stopped' | 'question', text, long }.
+ * Returns null (finished, still running, or no job), or { reason: 'failed' | 'flagged' | 'interrupted' | 'stopped' | 'question', text, long }.
  */
 export function unfinishedWork(job) {
   if (job?.status === 'question') {
@@ -12,6 +12,13 @@ export function unfinishedWork(job) {
       reason: 'question',
       text: 'Unfinished · Claude has a question',
       long: 'Claude stopped part-way to ask you something, so the work here isn\'t finished yet. Answer it in the side panel and Claude carries on.',
+    };
+  }
+  if (job?.status === 'failed' && job.unfinishedReason) {
+    return {
+      reason: 'flagged',
+      text: 'Unfinished · Claude says it isn\'t done',
+      long: `Claude says its work on this branch isn't finished: ${job.unfinishedReason}`,
     };
   }
   if (job?.status === 'failed') {
