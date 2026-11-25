@@ -227,6 +227,11 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .release-mark .pole { stroke: var(--c-release); stroke-width: 1.4; opacity: 0.8; }
 .release-mark .flag { fill: var(--c-release); stroke: var(--bg); stroke-width: 1; }
 .release-mark .name { fill: var(--c-release-text); font-size: 11px; font-weight: 600; }
+.fix-steps { margin: 4px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
+.fix-steps li { margin: 0 0 10px; }
+.fix-steps li .wide { display: block; margin-top: 6px; }
+.fix-steps li.done { color: var(--muted); }
+.fix-steps li.done::marker { content: '✓  '; color: var(--c-clean); }
 .release-section .published-note { color: var(--c-release-published); }
 .release-section .release-entry .wide + .link { display: block; margin-top: 8px; }
 .release-mark.published .flag { fill: var(--c-release-published); }

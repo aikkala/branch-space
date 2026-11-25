@@ -12,15 +12,15 @@ symbols:
       - Show short messages about what just happened
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
-      - Draw a flag for each release (such as v1.4) on its commit, with a star on the published one, whose branch is not drawn as a line; clicking a flag shows that commit and its release notes
+      - Draw a flag for each release (such as v1.4) on its commit, with a star on the published one, whose branch is not drawn as a line; clicking a flag shows that commit and its release notes, from where a release can be fixed on a new branch (the new-branch window, started from that release)
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "2a9c0482"
+    fingerprint: "1969024d"
   Legend:
     description: The key to the line colours, a line under the top bar on the right, which changes while a branch is being dragged.
     fingerprint: bc7c3ba7
   withoutPublished:
     description: Leaves the published release's branch (and its matching copy on the remote) out of the lines to draw, so it shows as a star on its release's flag instead.
-    fingerprint: 8c69370e
+    fingerprint: c46c70b7
   herePinSpace:
     description: How much room the "you are here" pin's text takes, so release flags are placed clear of it.
     fingerprint: 4dacdb69

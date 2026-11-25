@@ -24,6 +24,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   but publishing moves it (merging into it is refused, Claude doesn't work on it, and **Clear merged** leaves it
   alone). You can publish an older release to go back to it: new installs get that one, while copies that already
   updated keep theirs until a newer release is published.
+- **Fixing a release**: **🔧 Fix v1.4…** under a release starts a branch (`fix/v1.4`) from that release exactly as it
+  was, without the work merged since, and Claude is told to keep the change small. The branch's side panel then walks
+  through the rest: mark the fixed version (suggested as **v1.4.1**, with notes listing only the fix), publish it,
+  and bring the fix into the main line too so the next release has it.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed

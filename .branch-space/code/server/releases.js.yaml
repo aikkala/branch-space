@@ -1,5 +1,5 @@
 description: >
-  Releases: named points in the history such as v1.4, with release notes. They are kept as git tags, so GitHub and other tools see them too. Also publishing a release: moving the published line (usually stable) to it, so people who follow that branch get releases only.
+  Releases: named points in the history such as v1.4, with release notes. They are kept as git tags, so GitHub and other tools see them too. Also publishing a release: moving the published line (usually stable) to it, so people who follow that branch get releases only. And fixing a release on a branch started from it.
 symbols:
   listReleases:
     description: The project's releases, newest first, each with the commit it marks and its release notes.
@@ -23,7 +23,8 @@ symbols:
     fingerprint: "860e9315"
   releaseDraft:
     description: The suggested name and notes for the "Mark as release" window.
-    fingerprint: 076829ea
+    notes: A point off the main line, such as on a fix branch, gets a fix name (v1.4 becomes v1.4.1).
+    fingerprint: e53db6b6
   markRelease:
     description: Marks a commit as a release with its notes, and optionally sends the mark to the shared copy on GitHub.
     notes: The mark is kept here even when sending it fails; the reason comes back in plain words.
@@ -45,8 +46,8 @@ symbols:
     notes: Remembered in the repository's own git settings.
     fingerprint: 03719ac9
   publishedState:
-    description: The published release for the page, including whether it is a point of the main line, so the picture can show it as a star there instead of a line.
-    fingerprint: 3e9ffa22
+    description: The published release for the page, including whether it is a point of another branch (the main line or a fix branch), so the picture can show it as a star there instead of a line.
+    fingerprint: 770a9d75
   publishPreview:
     description: What publishing a release would do, for the Publish window, such as whether it goes back to an older release and whether the branch name still has to be chosen.
     fingerprint: "0990e564"
@@ -55,3 +56,16 @@ symbols:
     notes: >
       Going back to an older release needs confirming; on the shared copy it then replaces the branch only if nobody changed it since it was last downloaded. Refuses to use the main line or to move a branch open in a folder.
     fingerprint: 880e5b2e
+  fixName:
+    description: Suggests the name for a fixed version of a release, adding or counting up a third number (v1.4 becomes v1.4.1, v1.4.1 becomes v1.4.2).
+    fingerprint: 05d98f74
+  markFixBranch:
+    description: Remembers which release a branch was started to fix.
+    notes: Kept in git's settings for that branch, which git removes along with the branch.
+    fingerprint: 36d48fe9
+  fixBranches:
+    description: Which branches were started to fix which release.
+    fingerprint: 1f2e5e58
+  fixPromptNote:
+    description: What Claude is told on a fix branch, after the task itself, so it keeps the fix small and knows it works on an older version.
+    fingerprint: 3a9179d5

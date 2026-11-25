@@ -13,9 +13,10 @@ const sharedLabel = (state) => state.defaultVsShared?.label ?? (state.repo?.gith
 
 /**
  * A commit's side panel: its releases with their notes, or a button to mark it as one. `onMainLine`: whether the
- * commit is on the main line (marking another point is allowed but unusual, so the panel says so).
+ * commit is on the main line (marking another point is allowed but unusual, so the panel says so). `onFix({ name,
+ * sha })`: start a branch from the release to fix it.
  */
-export function ReleaseSection({ sha, subject, state, onMainLine }) {
+export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
   const [marking, setMarking] = useState(false);
   const [removing, setRemoving] = useState(null);
   const [publishing, setPublishing] = useState(null);
@@ -33,6 +34,12 @@ export function ReleaseSection({ sha, subject, state, onMainLine }) {
             <p className="small published-note">★ Published: people who use <b>{published.branch}</b> get this version.</p>
           ) : (
             <button className="wide" onClick={() => setPublishing(r.name)}>★ Publish {r.name}…</button>
+          )}
+          {onFix && (
+            <button className="wide" onClick={() => onFix({ name: r.name, sha })}
+                    title={`Start a branch from ${r.name} as it was released, to fix it without the work that came after it`}>
+              🔧 Fix {r.name}…
+            </button>
           )}
           <button className="link small" onClick={() => setRemoving(r.name)}>Remove the {r.name} mark…</button>
         </div>
@@ -336,6 +343,62 @@ export function MainLineReleases({ branch, state }) {
         </>
       )}
       {marking && createPortal(<MarkReleaseDialog sha={sha} subject={subject} state={state} onClose={() => setMarking(false)} />, document.body)}
+    </section>
+  );
+}
+
+/**
+ * The side panel of a branch started with "Fix this release": what to do once Claude has fixed it. Mark the fixed
+ * version (v1.4 → v1.4.1), publish it, and bring the fix into the main line too so the next release has it.
+ * `busy`: Claude is still working on the branch.
+ */
+export function FixBranchSection({ branch, release, state, busy }) {
+  const [marking, setMarking] = useState(false);
+  const [publishing, setPublishing] = useState(null);
+  const sha = state.branches.find((b) => b.name === branch)?.sha;
+  const start = (state.releases ?? []).find((r) => r.name === release)?.sha;
+  if (!sha) return null;
+  const changed = sha !== start;
+  const at = (state.releases ?? []).filter((r) => r.sha === sha).map((r) => r.name);
+  const fixedName = at[0];
+  const published = state.published?.sha === sha;
+  const inMain = state.vsDefault?.[branch]?.status === 'merged';
+  const subject = state.commits?.find((c) => c.sha === sha)?.subject ?? '';
+  return (
+    <section className="release-section fix-section">
+      <h3>Fixes release {release}</h3>
+      <ol className="fix-steps">
+        <li className={changed ? 'done' : ''}>
+          {changed ? 'The fix is on this branch.' : busy ? 'Claude is working on the fix.' : `Nothing is changed yet: this is still ${release} as it was released.`}
+        </li>
+        <li className={fixedName ? 'done' : ''}>
+          {fixedName ? (
+            <>Marked as release <b>{fixedName}</b>.</>
+          ) : (
+            <>
+              Mark the fixed version as a release.
+              <button className="wide" disabled={!changed || busy} onClick={() => setMarking(true)}>⚑ Mark as release…</button>
+            </>
+          )}
+        </li>
+        <li className={published ? 'done' : ''}>
+          {published ? (
+            <>Published: people who use <b>{state.published.branch}</b> get {fixedName}.</>
+          ) : (
+            <>
+              Publish it, so people who use {state.published?.branch ?? 'the published line'} get the fix.
+              <button className="wide" disabled={!fixedName} onClick={() => setPublishing(fixedName)}>★ Publish {fixedName ?? 'the fixed version'}…</button>
+            </>
+          )}
+        </li>
+        <li className={inMain ? 'done' : ''}>
+          {inMain
+            ? <>The fix is in {state.defaultBranch} too, so the next release has it.</>
+            : <>Bring the fix into {state.defaultBranch} too, or the next release won't have it: drag this branch's end-dot onto {state.defaultBranch}.</>}
+        </li>
+      </ol>
+      {marking && createPortal(<MarkReleaseDialog sha={sha} subject={subject} state={state} onClose={() => setMarking(false)} />, document.body)}
+      {publishing && createPortal(<PublishDialog name={publishing} state={state} onClose={() => setPublishing(null)} />, document.body)}
     </section>
   );
 }

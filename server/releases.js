@@ -115,12 +115,54 @@ export async function draftNotes(repo, sha, { previous = undefined, limit = 40 }
   return { previous, notes, count: lines.length };
 }
 
-/** Suggestions for the "Mark as release" window: { name, notes, previous, count }. */
-export async function releaseDraft(repo, sha) {
+/**
+ * The name for a fixed version of the release `previous`: v1.4 → v1.4.1, v1.4.1 → v1.4.2 (a number added, or the
+ * third one counted up); v1.0.1 when there is none.
+ */
+export function fixName(previous) {
+  if (!previous) return 'v1.0.1';
+  const numbers = previous.match(/\d+/g) ?? [];
+  if (numbers.length >= 3) return nextName(previous);
+  const m = /^(.*\d)(\D*)$/.exec(previous);
+  return m ? `${m[1]}.1${m[2]}` : `${previous}-fix`;
+}
+
+/**
+ * Suggestions for the "Mark as release" window: { name, notes, previous, count }. A point that isn't on the main
+ * line (`defaultBranch`), such as a fix for an older release, gets a fix name (v1.4 → v1.4.1).
+ */
+export async function releaseDraft(repo, sha, { defaultBranch = null } = {}) {
   const previous = await previousRelease(repo, sha);
   const draft = await draftNotes(repo, sha, { previous });
-  return { name: nextName(previous), ...draft };
+  const offMain = !!defaultBranch && !(await repo.isAncestor(sha, defaultBranch));
+  return { name: offMain && previous ? fixName(previous) : nextName(previous), ...draft };
 }
+
+// ---- fixing a release ----------------------------------------------------------------------------------------
+// "Fix this release" starts a branch from an older release to mend it (and then mark the fixed version, v1.4.1).
+// Which release a branch fixes is kept in git's settings for that branch, which git removes with the branch.
+
+const FIXES_KEY = 'branchspacefixes';
+
+/** Remember that `branch` was started to fix the release `release`. */
+export async function markFixBranch(repo, branch, release) {
+  await repo.run(['config', `branch.${branch}.${FIXES_KEY}`, release]);
+}
+
+/** { [branch]: release } for the branches started to fix a release. */
+export async function fixBranches(repo) {
+  const { stdout } = await repo.run(['config', '--get-regexp', `^branch\\..*\\.${FIXES_KEY}$`], { allowFail: true });
+  const out = {};
+  for (const line of stdout.split('\n')) {
+    const m = new RegExp(`^branch\\.(.+)\\.${FIXES_KEY} (.+)$`).exec(line.trim());
+    if (m) out[m[1]] = m[2];
+  }
+  return out;
+}
+
+/** What Claude is told, after the task, on a branch that fixes the release `release`. */
+export const fixPromptNote = (release, defaultBranch) =>
+  `This branch starts from release ${release}, an older version than the main line${defaultBranch ? ` (${defaultBranch})` : ''}, to fix it for the people who use that release. Keep the change small and limited to the fix.`;
 
 /**
  * Mark `sha` as the release `name`, with `notes` as its release notes. With `share`, also send the mark to the
@@ -221,9 +263,9 @@ export async function publishedBranch(repo) {
 }
 
 /**
- * The published release, for the page: { branch, sha, releases: [names at sha], onMainLine } or null when nothing
- * was published (or its branch is gone). `onMainLine`: whether it is a point of the main line (then the picture
- * shows it as a star on that point instead of a line).
+ * The published release, for the page: { branch, sha, releases: [names at sha], onLine } or null when nothing
+ * was published (or its branch is gone). `onLine`: whether it is a point of another branch here, such as the main
+ * line or a release's fix branch (then the picture shows it as a star on that point instead of a line).
  */
 export async function publishedState(repo, { defaultBranch, releases = null } = {}) {
   const branch = await publishedBranch(repo);
@@ -231,8 +273,12 @@ export async function publishedState(repo, { defaultBranch, releases = null } = 
   const sha = await revParse(repo, `refs/heads/${branch}`);
   if (!sha) return null;
   const all = releases ?? (await listReleases(repo));
-  const onMainLine = !!defaultBranch && (await repo.isAncestor(sha, defaultBranch).catch(() => false));
-  return { branch, sha, releases: all.filter((r) => r.sha === sha).map((r) => r.name), onMainLine };
+  let onLine = !!defaultBranch && defaultBranch !== branch && (await repo.isAncestor(sha, defaultBranch).catch(() => false));
+  if (!onLine) {
+    const { stdout } = await repo.run(['branch', '--format=%(refname:short)', '--contains', sha], { allowFail: true });
+    onLine = stdout.split('\n').some((name) => name.trim() && name.trim() !== branch);
+  }
+  return { branch, sha, releases: all.filter((r) => r.sha === sha).map((r) => r.name), onLine };
 }
 
 /**

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
-import { isShared, listReleases, markRelease, publishPreview, publishRelease, publishedBranch, publishedState, releaseDraft, removeRelease } from './releases.js';
+import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, publishPreview, publishRelease, publishedBranch, publishedState, releaseDraft, removeRelease } from './releases.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
@@ -220,8 +220,10 @@ export async function openProject(repoArg, opts = {}) {
     }
     const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
     // Branches whose work was merged into some other branch (not the default one: vsDefault already says so).
+    // The published-release branch (e.g. stable) only moves to releases, so work isn't "merged into" it.
+    const published = await publishedBranch(repo).catch(() => null);
     const mergedInto = await repo
-      .mergedInto(branches, Object.keys(vsDefault).filter((n) => vsDefault[n].status !== 'merged'))
+      .mergedInto(branches.filter((b) => b.name !== published), Object.keys(vsDefault).filter((n) => vsDefault[n].status !== 'merged' && n !== published))
       .catch(() => ({}));
     const commitCounts = await repo.commitCounts(branches, defaultBranch);
     // A copy on GitHub means changes usually go in there as PRs; the UI then steers away from merging here.
@@ -241,6 +243,7 @@ export async function openProject(repoArg, opts = {}) {
       mainLine,
       releases,
       published: await publishedState(repo, { defaultBranch, releases }).catch(() => null),
+      fixes: await fixBranches(repo).then((all) => Object.fromEntries(Object.entries(all).filter(([b]) => branches.some((x) => x.name === b)))).catch(() => ({})),
       branches,
       remoteBranches,
       remoteVsDefault,
@@ -280,7 +283,7 @@ export async function openProject(repoArg, opts = {}) {
     return sha;
   };
   router.get('/releases/draft', wrap(async (req, res) => {
-    res.json(await releaseDraft(repo, commitParam(req.query.sha)));
+    res.json(await releaseDraft(repo, commitParam(req.query.sha), { defaultBranch: await currentDefault() }));
   }));
   router.post('/releases', wrap(async (req, res) => {
     const { name: releaseName, notes, share } = req.body ?? {};
@@ -464,7 +467,14 @@ export async function openProject(repoArg, opts = {}) {
     if (!branchName?.trim()) throw new Error('Give the new branch a name');
     refuseWhileUpdating();
     const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
-    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim(), deps, ...(await mapFor(from)) });
+    // "Fix this release": the branch starts from the release, and Claude is told what it is for.
+    const fixes = req.body.fixes ? String(req.body.fixes) : null;
+    if (fixes && !(await repo.run(['rev-parse', '--verify', '-q', `refs/tags/${fixes}`], { allowFail: true })).stdout.trim()) {
+      throw new Error(`There is no release called ${fixes}`);
+    }
+    const task = fixes ? `${prompt.trim()}\n\n${fixPromptNote(fixes, await currentDefault())}` : prompt.trim();
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, ...(await mapFor(from)) });
+    if (fixes) await markFixBranch(repo, job.branch, fixes);
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
     broadcast({ type: 'graph' });

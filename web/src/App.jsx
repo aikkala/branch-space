@@ -55,12 +55,13 @@ function herePinSpace(state) {
 
 /**
  * The published release's branch (e.g. `stable`, see server/releases.js) is drawn as a star on its release's flag
- * rather than as a line, while it is a point of the main line; so is its copy on the remote when that is the same.
+ * rather than as a line, while it is a point of another line (the main line, or a release's fix branch); so is its
+ * copy on the remote when that is the same.
  * Gives the layout `branches`, `remoteBranches` and `published` to match.
  */
 function withoutPublished(state) {
   const p = state.published;
-  if (!p?.onMainLine) return { published: null };
+  if (!p?.onLine) return { published: null };
   return {
     branches: state.branches.filter((b) => b.name !== p.branch),
     remoteBranches: (state.remoteBranches ?? []).filter((r) => !(r.branch === p.branch && r.sha === p.sha)),
@@ -530,7 +531,7 @@ export default function App() {
   };
 
   const createBranch = async ({ from, name, prompt, deps }) => {
-    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps });
+    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps, fixes: newBranch?.fixes });
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude started on ${job.branch}`, 'ok');
@@ -1297,6 +1298,12 @@ export default function App() {
         onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
           openNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
+        onFixRelease={({ name, sha }) => {
+          const existing = new Set(state.branches.map((b) => b.name));
+          let branch = `fix/${name}`;
+          for (let i = 2; existing.has(branch); i++) branch = `fix/${name}-${i}`;
+          openNewBranch({ from: sha, label: `release ${name}`, fixes: name, name: branch });
+        }}
         onRollback={setRollingBack}
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
@@ -1542,6 +1549,7 @@ export default function App() {
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}
           onKeepWorking={newBranch.here && canKeepWorking(newBranch.from, state) ? keepWorking : null}
+          fixes={newBranch.fixes ?? null}
         />
       )}
       {rollingBack && (
