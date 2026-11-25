@@ -44,7 +44,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
           </div>
         </section>
         {project?.mainLine && <MainLineSection project={project} onChanged={onChanged} />}
-        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} />}
+        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onChanged={onChanged} />}
         <section>
           <h3>Report an issue</h3>
           <div className="update-row">
@@ -101,15 +101,58 @@ export function MainLineSection({ project, onChanged }) {
   );
 }
 
-/** "App updates": whether a newer version has been found, and a button to look right now. */
-export function UpdateSection({ update, checking, onCheck }) {
+/**
+ * "App updates": whether a newer version has been found, a button to look right now, and (for the installed copy)
+ * whether to update to every change or to releases only.
+ */
+export function UpdateSection({ update, checking, onCheck, onChanged }) {
   const found = update.available;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const choose = async (releasesOnly) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api('/api/update/choice', { releasesOnly });
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <section>
       <h3>App updates</h3>
+      {update.canChooseReleases && (
+        <div className="update-row update-choice">
+          <p className="muted">Update to</p>
+          <select className="plain-select" value={update.releasesOnly ? 'releases' : 'every'} disabled={saving} aria-label="Update to"
+                  onChange={(e) => choose(e.target.value === 'releases')}>
+            <option value="every">Every change</option>
+            <option value="releases">Releases only</option>
+          </select>
+        </div>
+      )}
+      {update.canChooseReleases && (
+        <p className="muted small">
+          {update.releasesOnly
+            ? 'The app updates only when Branch Space marks a new release (a tested version such as v1.4), not with every change.'
+            : 'The app updates with every change made to Branch Space. Choose "Releases only" to wait for tested versions instead.'}
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
       <div className="update-row">
         <p className={`update-status${found ? ' new' : ''}`}>
-          {found
+          {update.releasesOnly && !update.release
+            ? 'Branch Space has no releases yet, so the app stays as it is until the first one.'
+            : found && update.releasesOnly
+            ? update.restartOnly
+              ? `Release ${update.release} is installed. Use “Restart to use the new version” at the top of the page.`
+              : `Release ${update.release} is available. Use “Update app” at the top of the page to install it.`
+            : !found && update.releasesOnly
+            ? `You have the latest release${update.release ? ` (${update.release}) or newer` : ''}. The app looks for a new release on GitHub every 15 minutes.`
+            : found
             ? update.restartOnly
               ? 'A newer version is installed. Use “Restart to use the new version” at the top of the page.'
               : 'A newer version is available. Use “Update app” at the top of the page to install it.'

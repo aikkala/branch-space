@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { git } from './git.js';
 import { MY_BRANCH, TRY_BRANCH, officialBranch } from './myversion.js';
+import { newestReleaseWith } from './selfupdate.js';
 
 /** Exit code that asks scripts/self-host.sh to update to the latest `main` and start again. */
 export const RESTART_EXIT_CODE = 75;
@@ -16,15 +17,21 @@ export const RESTART_EXIT_CODE = 75;
  *
  * Resolves to { running, latest, behind, available, installed, restartOnly } (shas shortened), or null when it
  * can't tell. `installed` is the version on disk; `restartOnly` says the version on disk is already the latest, so
- * restarting needs nothing downloaded.
+ * restarting needs nothing downloaded. With `releasesOnly`, the latest version is the newest release (version tag)
+ * in the branch's history, named in `release` (null, and nothing available, when there are no releases yet).
  */
-export async function checkForUpdate(appDir, branch, { remote = null, running = null } = {}) {
+export async function checkForUpdate(appDir, branch, { remote = null, running = null, releasesOnly = false } = {}) {
   const run = async (args) => (await git(args, { cwd: appDir, allowFail: true })).stdout.trim();
   const onDisk = await run(['rev-parse', '--verify', '-q', 'HEAD']);
   running = running || onDisk;
   // With `remote` (the installed copy): compare with that remote's copy of the branch, e.g. GitHub's main.
   const ref = remote ? `refs/remotes/${remote}/${branch}` : branchRef(branch);
-  const latest = await run(['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
+  // "Releases only" (Settings → App updates): the newest release in that branch's history is the latest version.
+  const release = releasesOnly ? await newestReleaseWith(run, ref) : null;
+  if (releasesOnly && !release && running) {
+    return { running: running.slice(0, 7), latest: null, installed: null, behind: 0, available: false, restartOnly: false, releasesOnly, release: null };
+  }
+  const latest = release ? release.sha : await run(['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
   if (!running || !latest) return null;
   const count = async (from, to) => Number(await run(['rev-list', '--count', `${from}..${to}`])) || 0;
   // "Newer" means main has commits the running version doesn't have.
@@ -39,6 +46,8 @@ export async function checkForUpdate(appDir, branch, { remote = null, running = 
     behind: Math.max(behind, diskNewer ? await count(running, onDisk) : 0),
     available: behind > 0 || diskNewer,
     restartOnly,
+    releasesOnly,
+    release: release?.name ?? null,
   };
 }
 
@@ -67,9 +76,9 @@ export async function installedSource(appDir, { stateDir = null } = {}) {
   return customised ? { branch, remote, customised } : { branch, remote };
 }
 
-/** Ask the remote (GitHub) for its latest version of `branch`. Resolves true if that worked. */
-export async function fetchUpdates(appDir, { branch, remote }) {
-  const r = await git(['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], {
+/** Ask the remote (GitHub) for its latest version of `branch` (with `tags`, its releases too). Resolves true if that worked. */
+export async function fetchUpdates(appDir, { branch, remote }, { tags = false } = {}) {
+  const r = await git(['fetch', '--quiet', ...(tags ? ['--tags'] : []), remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], {
     cwd: appDir,
     allowFail: true,
   });

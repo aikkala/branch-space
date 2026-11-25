@@ -185,3 +185,24 @@ test('closes open issues after a merge and reopens only those it closed', async 
   assert.deepEqual(await overview.closeIssues([]), { closed: [], failed: [] });
   assert.equal(calls.length, 0);
 });
+
+test('GitHub Releases: made with the notes (a fix is not made "latest"), and removed without minding a missing one', async () => {
+  const calls = [];
+  let answer = { code: 0, stdout: 'https://github.com/owner/project/releases/tag/v1.4\n', stderr: '' };
+  const run = async (cmd, args) => {
+    calls.push(args);
+    return answer;
+  };
+  const overview = new GithubOverview(fakeRepo('git@github.com:owner/project.git'), { run });
+  assert.equal(await overview.createRelease({ name: 'v1.4', notes: 'Changes:\n- search' }), 'https://github.com/owner/project/releases/tag/v1.4');
+  assert.deepEqual(calls.at(-1), ['release', 'create', 'v1.4', '--repo', 'owner/project', '--verify-tag', '--title', 'v1.4', '--notes', 'Changes:\n- search']);
+  await overview.createRelease({ name: 'v1.3.1', notes: '', latest: false });
+  assert.equal(calls.at(-1).at(-1), '--latest=false');
+
+  await overview.deleteRelease('v1.4');
+  assert.deepEqual(calls.at(-1), ['release', 'delete', 'v1.4', '--repo', 'owner/project', '--yes']);
+  answer = { code: 1, stdout: '', stderr: 'release not found' };
+  await overview.deleteRelease('v9'); // nothing to remove: fine
+  answer = { code: 1, stdout: '', stderr: 'HTTP 403: forbidden' };
+  await assert.rejects(overview.deleteRelease('v1.4'), /forbidden/);
+});

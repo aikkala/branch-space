@@ -9,11 +9,11 @@ symbols:
     description: In the main line's side panel, shows the latest release and how much work went in since, with a button to mark its newest point as a release.
     fingerprint: 90406b18
   MarkReleaseDialog:
-    description: The "Mark as release" window, with a suggested name and release notes to change, and a choice to put the release on GitHub too.
-    fingerprint: 9d128bf7
+    description: The "Mark as release" window, with a suggested name and release notes to change, and a choice to put the release on GitHub too, as a GitHub Release with the notes.
+    fingerprint: "31e78612"
   RemoveReleaseDialog:
-    description: Asks before removing a release mark, offering to take it off GitHub too when it is there.
-    fingerprint: 880c960e
+    description: Asks before removing a release mark, offering to take it off GitHub too (with its GitHub Release) when it is there.
+    fingerprint: e8a231a4
   FixBranchSection:
     description: In the side panel of a branch made to fix a release, the steps that are left, each ticked off once done - the fix itself, marking the fixed version and bringing it into the main line too.
     fingerprint: 37fe5b32

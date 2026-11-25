@@ -15,8 +15,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Releases**: mark a point as a version people can use, such as **v1.4**: **Mark as release…** in a commit's side
   panel, or **Mark the newest main as release…** in the main line's. Branch Space suggests the next name and drafts
   release notes listing the work merged since the last release; change anything before marking. The release shows
-  as a small flag on that commit (click it for the notes) and, if you tick it, goes to GitHub too, where it is listed
-  under the project's tags. Releases are git tags, so ones made elsewhere show up as well.
+  as a small flag on that commit (click it for the notes) and, if you tick it, goes to GitHub too, as a GitHub Release
+  with the notes on the project's Releases page (a fix for an older release isn't made GitHub's "latest"). Releases
+  are git tags, so ones made elsewhere show up as well.
 - **Fixing a release**: **🔧 Fix v1.4…** under a release starts a branch (`fix/v1.4`) from that release exactly as it
   was, without the work merged since, and Claude is told to keep the change small. The branch's side panel then walks
   through the rest: mark the fixed version (suggested as **v1.4.1**, with notes listing only the fix) and bring the
@@ -344,6 +345,11 @@ installed copy's branch `trying-a-branch`, which branch it is and what to go bac
 command while the server is stopped, like updates (`server/myversion.js`). Only an app started with the
 `branch-space` command can switch (not `npm run self-host`); one started before this existed needs to be started again
 first.
+
+**Settings → App updates → Update to** chooses how the installed copy updates: **Every change** made to Branch Space
+(the default), or **Releases only**, which waits for a new release (a version such as v1.4 marked on the main line)
+and moves to the newest one. The choice is kept in `~/.branch-space/updates.json` and applies to a customised version
+too, which then brings in official releases only.
 
 To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
 in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,

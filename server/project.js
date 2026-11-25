@@ -285,6 +285,16 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/releases', wrap(async (req, res) => {
     const { name: releaseName, notes, share } = req.body ?? {};
     const made = await markRelease(repo, { sha: commitParam(req.body?.sha), name: releaseName, notes, share: !!share });
+    // On GitHub, also a GitHub Release with the notes on the project's Releases page. A fix for an older release
+    // (off the main line) isn't made GitHub's "latest".
+    if (made.shared && (await githubOverview.githubRepo())) {
+      try {
+        const latest = await repo.isAncestor(made.release.sha, await currentDefault());
+        made.githubRelease = await githubOverview.createRelease({ name: made.release.name, notes: made.release.notes, latest });
+      } catch (err) {
+        made.shareError = `${made.release.name} is on GitHub as a tag, but its release notes couldn't be added to GitHub's Releases page: ${err.message}`;
+      }
+    }
     broadcast({ type: 'graph' });
     res.json(made);
   }));
@@ -292,7 +302,10 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ shared: await isShared(repo, String(req.query.name ?? '')) });
   }));
   router.post('/releases/remove', wrap(async (req, res) => {
-    const done = await removeRelease(repo, String(req.body?.name ?? ''), { fromShared: !!req.body?.fromShared });
+    const releaseName = String(req.body?.name ?? '');
+    // Its GitHub Release first: without its mark, GitHub would keep it as a draft.
+    if (req.body?.fromShared) await githubOverview.deleteRelease(releaseName);
+    const done = await removeRelease(repo, releaseName, { fromShared: !!req.body?.fromShared });
     broadcast({ type: 'graph' });
     res.json(done);
   }));

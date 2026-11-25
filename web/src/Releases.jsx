@@ -92,7 +92,7 @@ export function MarkReleaseDialog({ sha, subject, state, onClose }) {
   if (done) {
     return (
       <Modal onCancel={onClose} name="mark-release">
-        <h2>{done.name} is marked here</h2>
+        <h2>{done.name} is marked</h2>
         <p className="warning">{done.shareError}</p>
         <div className="actions">
           <button className="primary" onClick={onClose}>OK</button>
@@ -121,7 +121,7 @@ export function MarkReleaseDialog({ sha, subject, state, onClose }) {
         {label && (
           <label className="check">
             <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} disabled={busy} />
-            Also put the release on {label}
+            {label === 'GitHub' ? 'Also put the release on GitHub, with its notes on the project’s Releases page' : `Also put the release on ${label}`}
           </label>
         )}
         {error && <div className="error">{error}</div>}
@@ -178,7 +178,7 @@ export function RemoveReleaseDialog({ name, state, onClose }) {
           </label>
           <p className="muted small">
             {fromShared
-              ? `Anyone who uses ${name} from ${label} won't find it there any more.`
+              ? `Anyone who uses ${name} from ${label} won't find it there any more${label === 'GitHub' ? ', and its page on GitHub’s Releases goes too' : ''}.`
               : `${label} keeps it, so it may come back here the next time changes are downloaded from ${label}.`}
           </p>
         </>

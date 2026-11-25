@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
-import { checkCopy } from './selfupdate.js';
+import { checkCopy, newestRelease } from './selfupdate.js';
 
 /** The installed copy's branch for the customised version. */
 export const MY_BRANCH = 'my-version';
@@ -356,7 +356,7 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
  * "Update app" while a customised version runs: get the official version's newer changes and combine them with the
  * customised version. If they clash, nothing changes and the clash is remembered (see myVersionState).
  */
-export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log }) {
+export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly = false } = {}) {
   if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false, clash: false };
   const problem = cannotSwitch(appDir);
   if (problem) return { updated: false, note: problem, broken: false, clash: false };
@@ -364,8 +364,8 @@ export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTAL
   const remote = officialRemote(appDir, official);
   const previous = sha(appDir, 'HEAD');
 
-  log('branch-space: getting the latest official version of Branch Space…');
-  const fetched = gitSync(appDir, ['fetch', '--quiet', remote, `+refs/heads/${official}:refs/remotes/${remote}/${official}`]);
+  log(releasesOnly ? 'branch-space: getting the latest official release of Branch Space…' : 'branch-space: getting the latest official version of Branch Space…');
+  const fetched = gitSync(appDir, ['fetch', '--quiet', ...(releasesOnly ? ['--tags'] : []), remote, `+refs/heads/${official}:refs/remotes/${remote}/${official}`]);
   if (fetched.code !== 0) {
     return {
       updated: false,
@@ -374,7 +374,10 @@ export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTAL
       clash: false,
     };
   }
-  const latest = sha(appDir, `refs/remotes/${remote}/${official}`);
+  // "Releases only" (Settings → App updates): the newest official release instead of the newest change.
+  const latest = releasesOnly
+    ? newestRelease(appDir, `refs/remotes/${remote}/${official}`)?.sha ?? null
+    : sha(appDir, `refs/remotes/${remote}/${official}`);
   if (!latest || isAncestor(appDir, latest, previous)) return { updated: false, note: null, broken: false, clash: false };
 
   const merged = mergeInto(appDir, previous, latest, 'Bring in the latest official Branch Space');

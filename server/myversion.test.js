@@ -422,3 +422,24 @@ test('the way back works while trying: the restart, stopping and the terminal sc
     s.cleanup();
   }
 });
+
+test('releases only: a customised version brings in the newest official release, not every change', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'feature.txt', 'my feature\n');
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    const only = { ...s.opts, releasesOnly: true };
+
+    await s.publish('version.txt', 'v2\n');
+    await git([...ID, 'tag', '-a', 'v2.0', '-m', 'v2.0'], { cwd: s.dev });
+    await git(['push', '-q', 'origin', 'v2.0'], { cwd: s.dev });
+    await s.publish('version.txt', 'v3 unreleased\n');
+
+    assert.equal(updateMyVersion(s.app, only).updated, true);
+    assert.equal(s.read('version.txt'), 'v2');
+    assert.equal(s.read('feature.txt'), 'my feature');
+    assert.equal(updateMyVersion(s.app, only).updated, false, 'already at the newest release');
+  } finally {
+    s.cleanup();
+  }
+});

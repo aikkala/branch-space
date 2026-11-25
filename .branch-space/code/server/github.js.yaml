@@ -7,6 +7,7 @@ symbols:
       - Turn an issue into a task
       - Gather a PR in full for Claude's review
       - Post a comment or review, and accept a PR
+      - Make and remove the GitHub Release (notes on the Releases page) for a release sent to GitHub
       - Say cheaply how a PR the app is trying stands (open, accepted or closed)
       - Close issues whose work was merged into the main line, and reopen them if that merge is undone
-    fingerprint: 9c67fe90
+    fingerprint: 710c5bec
