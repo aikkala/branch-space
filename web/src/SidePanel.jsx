@@ -151,7 +151,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
 
       {job && (
         <section>
-          <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+          <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
           {unfinishedWork(job) && (
             <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
           )}

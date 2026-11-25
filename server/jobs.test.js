@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Jobs, skipReason, skippable, usageOf } from './jobs.js';
+import { Jobs, skipReason, skippable, unfinishedReason, usageOf } from './jobs.js';
+import { unfinishedWork, canContinue as pageCanContinue } from '../web/src/unfinished.js';
 import { PICK_UP } from './continue.js';
 import { questionFrom, LET_CLAUDE_DECIDE } from './question.js';
 import { STAMP_MESSAGE } from './codespace.js';
@@ -59,6 +60,11 @@ if [ -e "${dir}/slow" ]; then
 fi
 if [ -e "${dir}/ask" ]; then
   printf '%s\\n' '{"type":"result","result":"I made the page.\\n\\n**QUESTION:** Should the button be blue or green?\\n- blue\\n- green"}'
+  exit 0
+fi
+if [ -e "${dir}/unfinished" ]; then
+  git add -A >/dev/null 2>&1; git -c user.name=T -c user.email=t@example.com commit -q -m "most of it" >/dev/null 2>&1
+  printf '%s\\n' '{"type":"result","result":"I made the page.\\n\\n**UNFINISHED:** The save button still crashes and I could not find why."}'
   exit 0
 fi
 if [ -e "${dir}/limit" ]; then
@@ -296,6 +302,41 @@ test('Claude may skip a task: nothing is changed and its reason is kept', async 
   } finally {
     cleanup();
   }
+});
+
+test('Claude may say its work is not finished: the branch is marked unfinished and can be continued', async () => {
+  const { dir, jobs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'unfinished'), '');
+    const done = ended(jobs, 'feature/save');
+    await jobs.start({ branch: 'feature/save', base: 'main', prompt: 'Add a save button' });
+    const job = await done;
+    assert.equal(job.status, 'failed');
+    assert.equal(job.unfinishedReason, 'The save button still crashes and I could not find why.');
+    assert.equal(jobs.isUnfinished('feature/save'), true);
+    assert.match(runs(dir)[0], /UNFINISHED:/, 'Claude is told how to flag unfinished work');
+    assert.equal(unfinishedWork(job).reason, 'flagged');
+    assert.match(unfinishedWork(job).long, /save button still crashes/);
+    assert.equal(pageCanContinue(job), true);
+
+    // Carrying on: Claude is told why the last attempt ended, and finishes this time.
+    fs.rmSync(path.join(dir, 'unfinished'));
+    const again = ended(jobs, 'feature/save');
+    await jobs.continueOn({ branch: 'feature/save' });
+    const next = await again;
+    assert.equal(next.status, 'done');
+    assert.equal(next.unfinishedReason, undefined);
+    assert.equal(next.attempts[0].unfinishedReason, 'The save button still crashes and I could not find why.');
+    assert.match(runs(dir)[1], /not finished/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('unfinishedReason reads the UNFINISHED line at the end of Claude\'s message', () => {
+  assert.equal(unfinishedReason('All done'), null);
+  assert.equal(unfinishedReason('Most of it.\n\n- **UNFINISHED:** Tests fail\non Windows.'), 'Tests fail on Windows.');
+  assert.equal(skipReason('UNFINISHED: x'), null);
 });
 
 test('a conflict fix is not offered the choice to skip', async () => {
