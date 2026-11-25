@@ -9,12 +9,15 @@ import {
 } from './codespaceLayout.js';
 import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
+import { hasSymbolLinks, isSymbolKind } from './codespaceFocus.js';
+import { CodeFocus } from './CodeFocus.jsx';
 
 /**
  * Code Space (see docs/code-space.md): a branch's code as a space. Parts of the project are clouds, files are
  * glowing bodies inside them, and zooming in on a file shows its classes and functions around it (semantic zoom:
  * what is drawn depends on how far you are zoomed in). Lines show which files use which. Clicking something opens
- * a panel with what it is for, where that description came from, what it uses and its code.
+ * a panel with what it is for, where that description came from, what it uses and its code. Its "Show connections"
+ * swaps the space for the focus view (CodeFocus.jsx): just that thing, what it uses and what uses it.
  *
  * Everything is drawn in screen coordinates (positions × zoom + pan), so text stays the same size at every zoom
  * and only what is on screen is drawn.
@@ -57,6 +60,8 @@ const CHANGE_ORDER = { new: 0, changed: 1, removed: 2 };
 const PR_OPTION = ' PR'; // the branch picker's entry for the PR being looked at (branch names can't have spaces)
 
 const colourOf = (groupId) => hash32(String(groupId)) % PALETTE;
+const FOCUS_TOP = 118; // the focus view starts below the box that says what it shows
+const focusArea = (a) => ({ ...a, top: a.top + FOCUS_TOP, height: Math.max(a.height - FOCUS_TOP, 100) });
 const clip = (s, n) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s);
 const smooth = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -107,6 +112,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const [info, setInfo] = useState(INFO_START); // the info box: folded to a tab when zoomed in, unless opened
   const searchRef = useRef(null);
   const [prRefs, setPrRefs] = useState(null); // { head, base, comparedTo }: the PR's code, once downloaded
+  const [focusView, setFocusView] = useState(null); // { id, depth }: the focus view on one thing, instead of the space
 
   const setView = useCallback((v) => {
     const next = typeof v === 'function' ? v(viewRef.current) : v;
@@ -223,8 +229,15 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       changed.sort((a, b) => (CHANGE_ORDER[a.change] ?? 3) - (CHANGE_ORDER[b.change] ?? 3) || String(a.path).localeCompare(String(b.path)));
     }
     const groups = nodes.filter((n) => n.kind === 'subsystem' && (filesOf.get(n.id) ?? []).some((f) => f.change !== 'removed'));
-    return { nodes, byId, symbolsOf, filesOf, childrenOf, touched, changed, groups };
+    // Whether classes and functions are linked to each other (not only files): the focus view then uses their links.
+    const symbolLinks = hasSymbolLinks(nodes);
+    return { nodes, byId, symbolsOf, filesOf, childrenOf, touched, changed, groups, symbolLinks };
   }, [model, extra]);
+
+  // The focus view's middle isn't in this code (another branch): back to the space.
+  useEffect(() => {
+    if (focusView && model && !index.byId.has(focusView.id)) setFocusView(null);
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
   // Parts of the project with code files Claude hasn't described yet, or out-of-date descriptions (for "Describe the rest").
   const undescribedGroups = useMemo(() => partsToDescribe(index.groups, index.filesOf), [index]);
 
@@ -269,6 +282,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const fitAll = useCallback(() => {
     if (!layout || !size.width) return;
     stopFlight();
+    setFocusView(null);
     setView(fitView(layout.bounds, areaFor(!!selected), 2.5));
   }, [layout, size, selected, areaFor, setView]);
 
@@ -390,12 +404,32 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === 'Escape' && !typing) {
-        if (selected) setSelected(null);
+        if (focusView) setFocusView(null);
+        else if (selected) setSelected(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, selected]);
+  }, [active, selected, focusView]);
+
+  // ---- the focus view -------------------------------------------------------------------------------------------
+  /** Show `id` with what it uses and what uses it, instead of the whole space. */
+  const showConnections = useCallback((id) => {
+    setFocusView((f) => ({ id, depth: f?.depth ?? 1 }));
+    setSelected(id);
+  }, []);
+  /** Leave the focus view and fly to `id` in the space. */
+  const openInSpace = useCallback((id) => {
+    setFocusView(null);
+    focus(id);
+  }, [focus]);
+  // Picking something (search, the panel's links): in the focus view it becomes the middle (a part of the project
+  // has no connections of its own to show, so that flies to it in the space instead).
+  const pickNode = useCallback((id) => {
+    const n = index.byId.get(id);
+    if (focusView && n && n.kind !== 'subsystem') showConnections(id);
+    else openInSpace(id);
+  }, [focusView, index, showConnections, openInSpace]);
 
   // ---- search -------------------------------------------------------------------------------------------------
   const results = useMemo(() => (query.trim() ? searchNodes(index.nodes, query, 8) : []), [index, query]);
@@ -404,7 +438,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     if (!n) return;
     setSearchOpen(false);
     searchRef.current?.blur();
-    focus(n.id);
+    pickNode(n.id);
   };
 
   // ---- what is on screen --------------------------------------------------------------------------------------
@@ -526,8 +560,14 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   return (
     <div className={`codespace${comparing ? ' comparing' : ''}`} aria-hidden={!active}>
       <div className="stage" ref={stageRef}>
-        <Starfield view={view ?? { x: 0, y: 0 }} />
-        <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown}
+        {focusView && model && (
+          <CodeFocus centreId={focusView.id} depth={focusView.depth} index={index} area={focusArea(areaFor(!!selectedNode))}
+                     colourOf={(n) => colourOf(n.kind === 'subsystem' ? n.id : n.kind === 'file' ? n.parent : index.byId.get(n.path)?.parent)}
+                     changeClass={changeClass} changeTitle={changeTitle} kindIcon={KIND_ICON}
+                     onCentre={showConnections} onOpen={openInSpace} />
+        )}
+        {!focusView && <Starfield view={view ?? { x: 0, y: 0 }} />}
+        {!focusView && <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown}
              onDoubleClick={(e) => {
                const id = e.target.closest('[data-pick]')?.dataset.pick ?? e.target.closest('[data-group]')?.dataset.group;
                if (id) focus(id);
@@ -648,11 +688,12 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
               })}
             </g>
           )}
-        </svg>
+        </svg>}
 
         {view && model && (
           <div className="hint cs-hint">
             {loading ? 'Loading…'
+              : focusView ? 'Click a box to put it in the middle. Double-click one to see it in the space.'
               : tooMany ? 'Zoom in to see the files.'
               : k < FILE_K ? 'Each cloud is a part of the project. Scroll to zoom in, or click one to fly in.'
               : k < SYMBOL_K ? 'Zoom in on a file to see its classes and functions. Click anything to read about it.'
@@ -729,11 +770,16 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       </header>
 
       <div className="cs-side">
-      {comparing && (
+      {focusView && model && (
+        <FocusBox node={index.byId.get(focusView.id)} depth={focusView.depth} index={index}
+                  onDepth={(depth) => setFocusView((f) => f && { ...f, depth })}
+                  onBack={() => openInSpace(focusView.id)} />
+      )}
+      {!focusView && comparing && (
         <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
                     onPick={(id) => focus(id)} isPr={!!pr} />
       )}
-      {(model || error) && infoFolded(info, !!error) && (
+      {!focusView && (model || error) && infoFolded(info, !!error) && (
         <button className="cs-info-tab" onClick={() => setInfo((s) => infoOpen(s, true))}
                 title="Show the summary, the counts and what you can do from here">
           <span className="cs-info-tab-text">
@@ -744,7 +790,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           <span className="cs-info-tab-arrow" aria-hidden="true">▾</span>
         </button>
       )}
-      {(model || error) && !infoFolded(info, !!error) && (
+      {!focusView && (model || error) && !infoFolded(info, !!error) && (
         <div className="cs-info">
           {info.zoomedIn && info.opened && (
             <button className="cs-info-close" onClick={() => setInfo((s) => infoOpen(s, false))}
@@ -813,13 +859,43 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           index={index}
           sha={model?.sha}
           compare={model?.compare ?? null}
-          onPick={(id) => focus(id)}
-          onZoom={() => focus(selectedNode.id)}
+          onPick={pickNode}
+          onZoom={() => openInSpace(selectedNode.id)}
+          onConnections={focusView?.id === selectedNode.id ? null : () => showConnections(selectedNode.id)}
           onNeedSymbols={(p) => loadSymbols([p])}
           onClose={() => setSelected(null)}
           onNewTask={onNewTask ? () => onNewTask(focusOf(selectedNode)) : null}
         />
       )}
+    </div>
+  );
+}
+
+// ---- the focus view's box: what is shown, one or two steps, back to the space -----------------------------------
+
+/** The box beside the focus view: what it shows, one or two steps out, and the way back to the whole space. */
+function FocusBox({ node, depth, index, onDepth, onBack }) {
+  if (!node) return null;
+  const isSymbol = isSymbolKind(node.kind);
+  const file = isSymbol ? index.byId.get(node.path) : null;
+  return (
+    <div className="cs-focus-box">
+      <p className="small">
+        <b>Connections of {isSymbol ? symbolLabel(node) : node.name}</b>: what uses it on the left, what it uses on the right.
+      </p>
+      {isSymbol && !index.symbolLinks && (
+        <p className="muted small">
+          Classes and functions aren’t linked to each other yet, so this shows the connections of the file it is in
+          {file ? <> (<b>{file.name}</b>)</> : ''}.
+        </p>
+      )}
+      <div className="cs-focus-controls">
+        <span className="cs-focus-steps" role="group" aria-label="How far out to show">
+          <button className={depth === 1 ? 'on' : ''} onClick={() => onDepth(1)} title="Only what it uses directly and what uses it directly">One step</button>
+          <button className={depth === 2 ? 'on' : ''} onClick={() => onDepth(2)} title="Also what those use, and what uses those">Two steps</button>
+        </span>
+        <button onClick={onBack} title="Back to the whole space, flying to this">← Back to the space</button>
+      </div>
     </div>
   );
 }
@@ -973,7 +1049,7 @@ export function focusOf(n) {
   return { id: n.id, kind: n.kind, name, path: n.path ?? null, label };
 }
 
-function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, onClose, onNewTask }) {
+function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, onNeedSymbols, onClose, onNewTask }) {
   const n = node;
   const isSymbol = n.kind === 'class' || n.kind === 'function' || n.kind === 'method';
   const file = isSymbol ? index.byId.get(n.path) : n.kind === 'file' ? n : null;
@@ -1019,6 +1095,9 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, o
       )}
       <div className="cs-panel-actions">
         <button onClick={onZoom}>Fly to it</button>
+        {onConnections && n.kind !== 'subsystem' && !removed && (
+          <button onClick={onConnections} title="Show only this, what it uses and what uses it, in a small diagram">Show connections</button>
+        )}
         {onNewTask && !removed && (
           <button className="primary" onClick={onNewTask} title="Start a task about this part of the code: Claude gets what Code Space knows about it">New task here</button>
         )}

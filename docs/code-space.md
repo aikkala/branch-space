@@ -327,12 +327,28 @@ usual). A part with only out-of-date descriptions gets no new ones.
   way up (cluster › file › class), what it contains, what it uses and what uses it, its source (and, when
   comparing, its diff), and **New task here**, which opens the New task form with this component's context
   attached. Imports are between files, so for a class or function the panel shows what its file uses and is used
-  by. A file's whole source is one click away (“Show the file's code”); a class's or function's shows at once.
+  by (and **Show connections** opens the focus view, below). A file's whole source is one click away (“Show the file's code”); a class's or function's shows at once.
   When comparing, the panel says what happened (“New: not in main”, “Changed since main”, “Taken out: it is only in
   main”, “Moved from …”), shows a reworded description's old text, and for changed code a **What changed** section:
   a class's or function's own changed lines at once, a file's one click away (the same diff as the code map's). A
   ghost's code is its code before it was taken out. **New task here** sits next to **Fly to it** (not for ghosts);
   see “Starting from the map” for what it does.
+- **Focus view (“Show connections”):** the space places files by folder, so things that work together are often far
+  apart. A node panel's **Show connections** (files, classes and functions; not ghosts) swaps the starfield for a
+  small diagram (`web/src/CodeFocus.jsx`, worked out in `web/src/codespaceFocus.js`): the chosen thing in the middle,
+  what it uses on the right, what uses it on the left, with arrows pointing at what is used. A box on the left
+  switches between **One step** (the default) and **Two steps** (also what those use and what uses those), and
+  **← Back to the space** (or Escape) returns, flying to the middle thing. Each box shows the name, where it is and a
+  short description, in the space's colours (and, when comparing, new/changed/removed, unchanged dimmed). Clicking a
+  box makes it the middle (the panel follows); double-clicking flies back to it in the space. Search results and the
+  panel's links also re-centre the diagram while it is open. Each thing shows once, nearest the middle (on the right
+  if it both uses and is used); a column longer than 12 ends in an “and N more” box; the diagram shrinks to fit and
+  scrolls when it would get too small to read.
+
+  Connections are the model's `uses`/`usedBy`. Today these are imports between files, so a class or function shows
+  its file's connections and the box says so plainly (“Classes and functions aren't linked to each other yet…”). As
+  soon as any class or function in the model has `uses`/`usedBy` of its own (calls between functions, planned), the
+  focus view uses those instead, with no other change.
 - **Workflows** (from `system.yaml`) can be picked from a list and light up their route through the space.
 
 Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it. The view is
