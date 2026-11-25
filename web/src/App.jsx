@@ -355,7 +355,11 @@ export default function App() {
     try {
       const res = await api('/api/merge', { source, target, unfinishedOk });
       if (res.status === 'clean') {
-        toast(`Merged ${source} → ${target}`, 'ok', res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null);
+        const undo = res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null;
+        toast(`Merged ${source} → ${target}${issueNote(res.closedIssues, 'closed on GitHub')}`, 'ok', undo);
+        if (res.issuesNotClosed?.length) {
+          toast(`Couldn't close ${issueList(res.issuesNotClosed)} on GitHub: ${res.issueError ?? 'GitHub did not answer'}`, 'warn');
+        }
       }
       else if (res.status === 'merged') toast(`${target} already contains everything in ${source}`);
       else if (res.status === 'conflict') setConflict({ source, target, files: res.files, unresolved: !!res.unresolved, unrelated: !!res.unrelated });
@@ -367,8 +371,8 @@ export default function App() {
 
   const undoMerge = async (target, before, after) => {
     try {
-      await api('/api/merge/undo', { target, before, after });
-      toast(`Took the merge back out of ${target}`, 'ok');
+      const res = await api('/api/merge/undo', { target, before, after });
+      toast(`Took the merge back out of ${target}${issueNote(res.reopenedIssues, 'opened again on GitHub')}`, 'ok');
       refresh();
     } catch (err) {
       toast(err.message, 'error');
@@ -1740,6 +1744,18 @@ function prBody(job, issues = []) {
   parts.push('_Made with Branch Space._');
   if (issues.length) parts.push(issues.map((n) => `Closes #${n}`).join('\n'));
   return parts.join('\n\n');
+}
+
+// "issue #3" or "issues #3 and #5" (GitHub issue numbers, for messages).
+function issueList(numbers = []) {
+  const refs = numbers.map((n) => `#${n}`);
+  if (refs.length <= 1) return `issue ${refs[0] ?? ''}`.trim();
+  return `issues ${refs.slice(0, -1).join(', ')} and ${refs[refs.length - 1]}`;
+}
+
+// The end of a merge message about issues that changed on GitHub because of it: "; issue #3 closed on GitHub".
+function issueNote(numbers, what) {
+  return numbers?.length ? `; ${issueList(numbers)} ${what}` : '';
 }
 
 // The GitHub issues behind a branch: from the task built on it and the tasks it was built on top of (as on the server).

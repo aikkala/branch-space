@@ -1,0 +1,2 @@
+description: >
+  Checks end to end, with stand-ins for Claude and for GitHub, that merging a task made from an issue into the main line closes the issue, and that Undo opens it again.
