@@ -1,0 +1,42 @@
+description: >
+  Releases: named points in the history such as v1.4, with release notes. They are kept as git tags, so GitHub and other tools see them too.
+symbols:
+  listReleases:
+    description: The project's releases, newest first, each with the commit it marks and its release notes.
+    notes: Plain tags made outside Branch Space count as releases too, without notes.
+    fingerprint: f8e70488
+  checkReleaseName:
+    description: Says what is wrong with a proposed release name (spaces, characters git refuses, or a name already used), or nothing when it will do.
+    fingerprint: ff724401
+  previousRelease:
+    description: The newest release a commit already contains, used for suggesting the next name and for the notes.
+    fingerprint: cce27d1e
+  nextName:
+    description: Suggests the name after a release by counting its last number up (v1.4 becomes v1.5); v1.0 when there is none.
+    fingerprint: ef383e95
+  describeMerge:
+    description: Turns a merge's message into a plain line about what was brought in, using the branch name or the PR's title.
+    notes: Merges that only brought a line up to date with its own shared copy give nothing.
+    fingerprint: 5efd0aff
+  draftNotes:
+    description: A first go at release notes, one line per piece of work that went into the line since the previous release.
+    fingerprint: "860e9315"
+  releaseDraft:
+    description: The suggested name and notes for the "Mark as release" window.
+    fingerprint: 076829ea
+  markRelease:
+    description: Marks a commit as a release with its notes, and optionally sends the mark to the shared copy on GitHub.
+    notes: The mark is kept here even when sending it fails; the reason comes back in plain words.
+    fingerprint: 44974b81
+  shareRelease:
+    description: Sends one release mark to the shared copy, never replacing one of the same name there.
+    fingerprint: de988af8
+  explainTagRefusal:
+    description: Turns git's reason for refusing to send a release mark into plain advice.
+    fingerprint: 5e423a1d
+  isShared:
+    description: Asks the shared copy whether it has a release, so removing it can offer to take it off there too.
+    fingerprint: 38db1891
+  removeRelease:
+    description: Takes a release mark away, here and optionally on the shared copy; the commits stay as they are.
+    fingerprint: 0ac08e14

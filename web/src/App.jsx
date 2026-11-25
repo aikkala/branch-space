@@ -119,7 +119,7 @@ export default function App() {
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, keep: state.checkout ? [state.checkout.sha] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
+    () => (state ? layout({ ...state, recent, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [state.checkout.sha] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
     [state, recent],
   );
 
@@ -830,7 +830,7 @@ export default function App() {
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
-  const { lines, merges, nodes, remoteMarks, history } = graph;
+  const { lines, merges, nodes, remoteMarks, releaseMarks, history } = graph;
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
@@ -1131,6 +1131,18 @@ export default function App() {
                 <circle className="ring" r={10} />
                 <text className="name" y={m.labelY} textAnchor="middle">{m.names.join(', ')}</text>
                 <title>{`${m.names.join(', ')}: ${m.names.length === 1 ? 'this branch is' : 'these branches are'} at this point on the remote. Click for details.`}</title>
+              </g>
+            ))}
+
+            {/* releases ("v1.4"): a flag above the commit; click to look at that commit and its release notes */}
+            {releaseMarks.map((m) => (
+              <g key={`release-${m.sha}`} className={`release-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
+                 transform={`translate(${m.node.x},${m.node.y})`}
+                 onClick={(e) => { e.stopPropagation(); selectCommit(m.sha); }}>
+                {!m.dx && <line className="pole" x1={0} y1={-6} x2={0} y2={m.labelY + 3} />}
+                <path className="flag" d={`M ${m.dx - 6} ${m.labelY - 11} H ${m.dx + m.width - 6} l -5 7 l 5 7 H ${m.dx - 6} Z`} />
+                <text className="name" x={m.dx + 2} y={m.labelY}>{m.names.join(', ')}</text>
+                <title>{`Release ${m.names.join(', ')}. Click to see its release notes.`}</title>
               </g>
             ))}
 

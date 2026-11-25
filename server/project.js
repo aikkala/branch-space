@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
+import { isShared, listReleases, markRelease, releaseDraft, removeRelease } from './releases.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
@@ -237,6 +238,7 @@ export async function openProject(repoArg, opts = {}) {
       repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
       mainLine,
+      releases: await listReleases(repo).catch(() => []),
       branches,
       remoteBranches,
       remoteVsDefault,
@@ -267,6 +269,30 @@ export async function openProject(repoArg, opts = {}) {
     await repo.setMainLine(branch);
     broadcast({ type: 'graph' });
     res.json({ ok: true, defaultBranch: await repo.defaultBranch() });
+  }));
+
+  // Releases (see server/releases.js): named points such as v1.4, kept as git tags with release notes.
+  const commitParam = (value) => {
+    const sha = String(value ?? '');
+    if (!/^[0-9a-f]{4,64}$/i.test(sha)) throw new Error('That is not a commit');
+    return sha;
+  };
+  router.get('/releases/draft', wrap(async (req, res) => {
+    res.json(await releaseDraft(repo, commitParam(req.query.sha)));
+  }));
+  router.post('/releases', wrap(async (req, res) => {
+    const { name: releaseName, notes, share } = req.body ?? {};
+    const made = await markRelease(repo, { sha: commitParam(req.body?.sha), name: releaseName, notes, share: !!share });
+    broadcast({ type: 'graph' });
+    res.json(made);
+  }));
+  router.get('/releases/shared', wrap(async (req, res) => {
+    res.json({ shared: await isShared(repo, String(req.query.name ?? '')) });
+  }));
+  router.post('/releases/remove', wrap(async (req, res) => {
+    const done = await removeRelease(repo, String(req.body?.name ?? ''), { fromShared: !!req.body?.fromShared });
+    broadcast({ type: 'graph' });
+    res.json(done);
   }));
 
   // How would merging `source` into every other branch go? Used while dragging.

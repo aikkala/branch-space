@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
 import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
@@ -146,6 +147,8 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
       {isDefault && state.defaultVsShared && (
         <SharedCopy branch={branch} cmp={state.defaultVsShared} sending={sendingMain} onSend={onSendMain} />
       )}
+
+      {isDefault && <MainLineReleases branch={branch} state={state} />}
 
       {!onGitHub && proposal}
 
@@ -539,6 +542,9 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
               ＋ New branch from this commit…
             </button>
           </section>
+
+          <ReleaseSection sha={info.sha} subject={info.subject} state={state}
+                          onMainLine={info.branches.some((b) => b.name === state.defaultBranch)} />
 
           {rollable.length > 0 && (
             <section className="rollback">

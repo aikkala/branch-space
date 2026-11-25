@@ -63,6 +63,8 @@
   --c-usage-warning: #fbbf24; /* …getting close */
   --c-usage-blocked: #f87171; /* …used up until it starts over */
   --c-usage-track: rgba(140, 160, 255, 0.16);
+  --c-release: #fde68a; /* release flags ("v1.4") on the picture */
+  --c-release-text: #1a1405;
   --c-here: #f0abfc;
   --c-here-text: #f5d0fe;
   --c-here-warn: #fbbf24;
@@ -219,6 +221,13 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 /* "You are here": the point the project's own folder has open. */
+/* Releases: a small flag above a commit, with the release's name on it. */
+.release-mark { cursor: pointer; }
+.release-mark .pole { stroke: var(--c-release); stroke-width: 1.4; opacity: 0.8; }
+.release-mark .flag { fill: var(--c-release); stroke: var(--bg); stroke-width: 1; }
+.release-mark .name { fill: var(--c-release-text); font-size: 11px; font-weight: 600; }
+.release-mark.selected .flag { stroke: var(--c-release); stroke-width: 2.5; }
+.release-mark:hover .flag { filter: brightness(1.1); }
 .here-pin .ring { fill: none; stroke: var(--c-here); stroke-width: 1.6; opacity: 0.8; }
 .here-pin .pin { fill: var(--c-here); stroke: var(--bg); stroke-width: 1.2; }
 .here-pin .pin-dot { fill: var(--bg); }

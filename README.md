@@ -12,6 +12,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Main line**: the branch finished work goes into and new work starts from. Branch Space uses the branch GitHub
   treats as the project's default, or else `main`/`master`/…; to use another one (say `release`), pick it under
   **Settings → Main line**. The choice is kept with the project.
+- **Releases**: mark a point as a version people can use, such as **v1.4**: **Mark as release…** in a commit's side
+  panel, or **Mark the newest main as release…** in the main line's. Branch Space suggests the next name and drafts
+  release notes listing the work merged since the last release; change anything before marking. The release shows
+  as a small flag on that commit (click it for the notes) and, if you tick it, goes to GitHub too, where it is listed
+  under the project's tags. Releases are git tags, so ones made elsewhere show up as well.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed

@@ -12,8 +12,9 @@ symbols:
       - Show short messages about what just happened
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
+      - Draw a flag for each release (such as v1.4) on its commit; clicking it shows that commit and its release notes
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "dc7d6efe"
+    fingerprint: "dedd117f"
   Legend:
     description: The key to the line colours, a line under the top bar on the right, which changes while a branch is being dragged.
     fingerprint: bc7c3ba7
