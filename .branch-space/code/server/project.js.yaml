@@ -10,4 +10,4 @@ symbols:
       - Close the GitHub issues behind a branch when it is merged into the main line here (reopened by Undo)
       - Notice changes made outside the app, and keep a downloaded project in step with GitHub
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: c65c7fa3
+    fingerprint: d5afdaca

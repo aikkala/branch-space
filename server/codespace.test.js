@@ -225,6 +225,8 @@ test('the model groups files into subsystems and links them by imports', () => {
   assert.deepEqual(m.leftovers.map((l) => `${l.path}#${l.symbol}`), ['src/old.py#null', 'src/old.py#f']);
   assert.equal(m.counts.gone, 1);
   assert.equal(m.counts.stale, 1);
+  assert.equal(by['src/sim/manager.py'].staleCount, 1, 'a file says how many of its descriptions may be out of date');
+  assert.equal(by['src/sim/model.py'].staleCount, 0);
 
   const limited = buildModel({ files, descriptions, system, only: ['src/sim/model.py'] });
   assert.ok(!limited.nodes.some((n) => n.id.startsWith('src/sim/manager.py#')));
@@ -597,6 +599,24 @@ test('Describe the rest: in a partly described part, only the files without a de
   assert.doesNotMatch(whole, /Only describe the code/);
   assert.match(whole, /These parts are already partly described/);
   assert.match(whole, /- server\/: `server\/index\.js`\n- web\/: `web\/src\/api\.js`/);
+  assert.doesNotMatch(whole, /out of date: the code has changed/);
+});
+
+test('Describe the rest also checks descriptions that may be out of date', () => {
+  const p = describePrompt({
+    existing: true,
+    missing: { 'server/': ['server/jobs.js'] },
+    stale: { 'server/': ['server/repo.js'], 'web/': ['web/src/App.jsx', 'web/src/api.js'], Tests: [] },
+  });
+  assert.match(p, /unless one is plainly wrong or out of date/);
+  assert.match(p, /Some descriptions may be out of date/);
+  assert.match(p, /- server\/: `server\/repo\.js`\n- web\/: `web\/src\/App\.jsx`, `web\/src\/api\.js`/);
+  assert.doesNotMatch(p, /- Tests:/);
+  assert.match(p, /branch-space map status <path>/);
+  assert.match(p, /branch-space map confirm <path>#<name>/);
+  assert.match(p, /rewrite it/);
+  assert.match(p, /In web\/, every file is described already: write no new descriptions there/);
+  assert.doesNotMatch(p, /In server\/, every file/);
 });
 
 test('how far along describing each part is counts only code files', async () => {
@@ -608,13 +628,30 @@ test('how far along describing each part is counts only code files', async () =>
   ];
   const web = [f('web/x.js', { descriptionSource: 'claude' }), f('web/styles.css')];
   const docs = [f('docs/readme.md')];
-  assert.deepEqual(partProgress(server), { total: 3, described: 1, missing: ['server/b.js', 'server/c.js'] });
+  assert.deepEqual(partProgress(server), { total: 3, described: 1, missing: ['server/b.js', 'server/c.js'], stale: [], staleCount: 0 });
   const groups = [{ id: 'folder:server' }, { id: 'folder:web' }, { id: 'folder:docs' }];
   const filesOf = new Map([['folder:server', server], ['folder:web', web], ['folder:docs', docs]]);
   assert.deepEqual(partsToDescribe(groups, filesOf).map((p) => p.group.id), ['folder:server']);
   assert.equal(progressText({ total: 14, described: 12 }), '12 of 14 files described');
   assert.equal(progressText({ total: 2, described: 2 }), 'all 2 files described');
   assert.equal(progressText({ total: 0, described: 0 }), 'no code files');
+});
+
+test('a fully described part with out-of-date descriptions still needs work', async () => {
+  const { partProgress, partsToDescribe, progressText, describeMoreLabel } = await import('../web/src/describeProgress.js');
+  const f = (path, extra = {}) => ({ id: path, kind: 'file', path, language: 'js', descriptionSource: 'claude', staleCount: 0, ...extra });
+  const web = [f('web/a.js', { staleCount: 2 }), f('web/b.js'), f('web/c.js', { staleCount: 1 })];
+  const server = [f('server/a.js'), f('server/b.js', { descriptionSource: null })];
+  const done = [f('lib/x.js')];
+  assert.deepEqual(partProgress(web), { total: 3, described: 3, missing: [], stale: ['web/a.js', 'web/c.js'], staleCount: 3 });
+  const groups = [{ id: 'folder:web' }, { id: 'folder:server' }, { id: 'folder:lib' }];
+  const filesOf = new Map([['folder:web', web], ['folder:server', server], ['folder:lib', done]]);
+  const parts = partsToDescribe(groups, filesOf);
+  assert.deepEqual(parts.map((p) => p.group.id), ['folder:web', 'folder:server']);
+  assert.equal(progressText(parts[0]), 'all 3 files described, 3 may be out of date');
+  assert.equal(describeMoreLabel(parts), 'Describe the rest and update…');
+  assert.equal(describeMoreLabel([parts[0]]), 'Update out-of-date descriptions…');
+  assert.equal(describeMoreLabel([parts[1]]), 'Describe the rest…');
 });
 
 test('comparing usage with and without the map digest', () => {

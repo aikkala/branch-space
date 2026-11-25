@@ -7,7 +7,7 @@ import { Window } from './Window.jsx';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
-import { partProgress, partsToDescribe, progressText } from './describeProgress.js';
+import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
 
 /**
@@ -225,7 +225,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     const groups = nodes.filter((n) => n.kind === 'subsystem' && (filesOf.get(n.id) ?? []).some((f) => f.change !== 'removed'));
     return { nodes, byId, symbolsOf, filesOf, childrenOf, touched, changed, groups };
   }, [model, extra]);
-  // Parts of the project with code files Claude hasn't described yet (for "Describe the rest").
+  // Parts of the project with code files Claude hasn't described yet, or out-of-date descriptions (for "Describe the rest").
   const undescribedGroups = useMemo(() => partsToDescribe(index.groups, index.filesOf), [index]);
 
   // Where each file's classes and functions go (worked out the first time the file is looked at closely).
@@ -768,7 +768,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             <p className="small cs-info-actions">
               {onDescribing && undescribedGroups.length > 0 && (
                 <button className="link" onClick={() => setDescribing(true)}
-                        title={`Parts with files not described yet: ${undescribedGroups.map((p) => `${groupLabel(p.group)} (${progressText(p)})`).join(', ')}`}>Describe the rest…</button>
+                        title={`Parts with files not described yet or descriptions that may be out of date: ${undescribedGroups.map((p) => `${groupLabel(p.group)} (${progressText(p)})`).join(', ')}`}>{describeMoreLabel(undescribedGroups)}</button>
               )}
               <button className="link" onClick={() => setUsageOpen((o) => !o)}>Does the map save Claude work?</button>
             </p>
@@ -1128,13 +1128,19 @@ function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStar
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const progress = useMemo(() => new Map(groups.map((g) => [g.id, partProgress(filesOf.get(g.id) ?? [])])), [groups, filesOf]);
-  // A partly described part: only the code files it is missing; otherwise all its files.
-  const partly = (g) => existing && progress.get(g.id).described > 0 && progress.get(g.id).missing.length > 0;
+  // A part that is already (partly) described: only the code files it is missing and those with out-of-date
+  // descriptions; otherwise all its files.
+  const partly = (g) => {
+    const p = progress.get(g.id);
+    return existing && p.described > 0 && (p.missing.length > 0 || p.stale.length > 0);
+  };
   const filesIn = (g) => (filesOf.get(g.id) ?? []).filter((f) => f.change !== 'removed').length;
-  const toLook = (g) => (partly(g) ? progress.get(g.id).missing.length : filesIn(g));
+  const toLook = (g) => (partly(g) ? new Set([...progress.get(g.id).missing, ...progress.get(g.id).stale]).size : filesIn(g));
+  const staleTotal = groups.reduce((n, g) => n + progress.get(g.id).staleCount, 0);
   const total = groups.reduce((n, g) => n + filesIn(g), 0);
   const chosen = groups.filter((g) => picked.has(g.id));
   const chosenFiles = chosen.reduce((n, g) => n + toLook(g), 0);
+  const chosenStale = chosen.reduce((n, g) => n + progress.get(g.id).staleCount, 0);
   const toggle = (id) => setPicked((p) => {
     const next = new Set(p);
     if (next.has(id)) next.delete(id);
@@ -1147,8 +1153,12 @@ function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStar
     setBusy(true);
     setError(null);
     try {
-      const missing = Object.fromEntries(chosen.filter(partly).map((g) => [groupLabel(g), progress.get(g.id).missing]));
-      const { job } = await api('/api/codespace/describe', { parts: chosen.map(groupLabel), all: groups.map(groupLabel), missing });
+      const listed = (key) => Object.fromEntries(chosen.filter(partly)
+        .filter((g) => progress.get(g.id)[key].length > 0)
+        .map((g) => [groupLabel(g), progress.get(g.id)[key]]));
+      const { job } = await api('/api/codespace/describe', {
+        parts: chosen.map(groupLabel), all: groups.map(groupLabel), missing: listed('missing'), stale: listed('stale'),
+      });
       onStarted(job);
     } catch (err) {
       setError(err.message);
@@ -1158,12 +1168,14 @@ function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStar
   return (
     <Modal onCancel={onCancel}>
       <form onSubmit={start}>
-        <h2>{existing ? 'Describe more of the project' : 'Describe this project'}</h2>
+        <h2>{!existing ? 'Describe this project' : staleTotal > 0 ? 'Describe more and update descriptions' : 'Describe more of the project'}</h2>
         <p className="muted">
           Claude reads through the code and writes short descriptions of what each part is for: first the big picture,
           then the important files, classes and functions, part by part. It works on a new branch,
           <b> code-space/describe</b>, made from the main line, which you can look over and merge like any other.
           {existing && ' The descriptions already written are kept: in a part that is partly described, Claude only describes the files that have no description yet.'}
+          {existing && staleTotal > 0 && ' It also checks the descriptions that may be out of date (the code changed since they were written) and rewrites each one, or marks it as still right.'}
+          {existing && chosenStale > 0 && ` In the parts ticked, that is ${plural(chosenStale, 'description', 'descriptions')}.`}
         </p>
         <p className="cs-describe-cost">
           This can take a while and use a noticeable share of your Claude usage limit
