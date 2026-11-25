@@ -1,10 +1,10 @@
 description: >
-  Works out where every commit, branch line, merge and PR link of the picture goes on screen. It can fold away older history, so only recent commits are drawn and lines come in out of a fade on the left. Releases become small flags above their commit, placed clear of branch names, the "you are here" pin and its text, and each other (or covering as little as possible when there is no room); the published release's flag is marked.
+  Works out where every commit, branch line, merge and PR link of the picture goes on screen. It can fold away older history, so only recent commits are drawn and lines come in out of a fade on the left. Releases become small flags above their commit, placed clear of branch names, the "you are here" pin and its text, and each other (or covering as little as possible when there is no room).
 symbols:
   layout:
     description: >
       Places the commits and branch lines of the picture, putting each line (oldest first) in the row nearest the main line that is free for its whole stretch, name included. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade. Also places remote-branch markers below their commit and release flags above theirs.
-    fingerprint: 56572c77
+    fingerprint: 16152c40
   foldPoint:
     description: >
       Decides where the drawn history starts: about the newest commits asked for, but never hiding a branch's newest commit or the commit the project folder has open, and not bothering to fold away only a handful.

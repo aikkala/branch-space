@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { publishedBranch } from './releases.js';
 import path from 'node:path';
 import { sharedCopyName } from './publish.js';
 import { scrubCredentials } from './remote.js';
@@ -29,13 +28,11 @@ const real = (p) => {
  * - `busy(branch)`: a reason the branch can't be removed right now (Claude is working on it), or null;
  * - `ownWorktrees`: the folder holding the app's own working folders (a branch open in one of those can be removed).
  * Resolves to { defaultBranch, local: [{ name, sha, reason }], remote: [{ name, remote, branch, sha, reason }],
- * skipped: [{ name, why }] } where `reason` is 'in-main' or 'pr-accepted'. The published-release branch (see
- * server/releases.js) is never offered, here or on the remote: it is meant to stay behind the main line.
+ * skipped: [{ name, why }] } where `reason` is 'in-main' or 'pr-accepted'.
  */
 export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => null, ownWorktrees } = {}) {
   const [branches, remoteBranches, worktrees] = await Promise.all([repo.branches(), repo.remoteBranches(), repo.worktrees()]);
   const mainSha = branches.find((b) => b.name === defaultBranch)?.sha ?? null;
-  const published = await publishedBranch(repo);
   const out = { defaultBranch, local: [], remote: [], skipped: [] };
   if (!mainSha) return out;
 
@@ -69,7 +66,7 @@ export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => n
 
   const own = ownWorktrees ? real(ownWorktrees) + path.sep : null;
   for (const b of branches) {
-    if (b.name === defaultBranch || b.name === published) continue;
+    if (b.name === defaultBranch) continue;
     const reason = await why(b.name, b.sha);
     if (!reason) continue;
     const elsewhere = worktrees.find((w) => w.branch === b.name && !(own && real(w.path).startsWith(own)));
@@ -82,7 +79,7 @@ export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => n
   }
 
   for (const r of remoteBranches) {
-    if (r.branch === defaultBranch || r.branch === published || r.branch === 'HEAD') continue;
+    if (r.branch === defaultBranch || r.branch === 'HEAD') continue;
     const reason = await why(r.branch, r.sha);
     if (!reason) continue;
     // Removing the branch on GitHub would close its PR.

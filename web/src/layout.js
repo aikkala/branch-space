@@ -29,8 +29,6 @@ export const RELEASE_ROWS = [-16, -30, -44];
 const RELEASE_SHIFTS = [0, 14];
 /** How wide a release flag is for `name` (px): a small flag shape, then the name. */
 export const releaseWidth = (name) => textWidth(name, 11) + 18;
-/** Extra room on the published release's flag for its star (px). */
-export const PUBLISHED_STAR = 14;
 
 /** Rough on-screen width of a text, without a DOM to measure it in. Errs a little wide. */
 export const textWidth = (text, fontSize) => String(text ?? '').length * fontSize * 0.6;
@@ -55,10 +53,8 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * commit of every branch here and the commits in `keep` (e.g. the one the project folder has open) always stay.
  * `pinned` (optional): [{ sha, width, rows }], commits with the "you are here" pin drawn just above them, its text
  * (`rows` lines, the widest `width` px) ending just left of the pin. Release flags keep clear of both.
- * `published` (optional): { sha, branch }, the published release; its flag is marked (`published: true`), and gets
- * one with the branch's name when that commit isn't a release. The caller leaves that branch out of `branches`.
  */
-export function layout({ commits, branches, remoteBranches = [], releases = [], published = null, defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [] }) {
+export function layout({ commits, branches, remoteBranches = [], releases = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [] }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -246,12 +242,11 @@ export function layout({ commits, branches, remoteBranches = [], releases = [], 
   for (const r of [...releases].reverse()) {
     if (nodes.has(r.sha)) releaseNames.set(r.sha, [...(releaseNames.get(r.sha) ?? []), r.name]);
   }
-  if (published && nodes.has(published.sha) && !releaseNames.has(published.sha)) releaseNames.set(published.sha, [published.branch]);
   const releaseMarks = [...releaseNames]
-    .map(([sha, names]) => ({ sha, names, node: nodes.get(sha), published: published?.sha === sha }))
+    .map(([sha, names]) => ({ sha, names, node: nodes.get(sha) }))
     .sort((p, q) => p.node.x - q.node.x || p.node.y - q.node.y)
     .map((m) => {
-      const w = releaseWidth(m.names.join(', ')) + (m.published ? PUBLISHED_STAR : 0);
+      const w = releaseWidth(m.names.join(', '));
       const boxAt = ([dx, dy]) => ({ x0: m.node.x + dx - 6, x1: m.node.x + dx - 6 + w, y0: m.node.y + dy - 11, y1: m.node.y + dy + 3 });
       const spots = RELEASE_SHIFTS.flatMap((dx) => RELEASE_ROWS.map((dy) => [dx, dy]));
       // The first spot that is free; when none is, the one that covers the least of what is there.

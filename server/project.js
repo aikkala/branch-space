@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
-import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, publishPreview, publishRelease, publishedBranch, publishedState, releaseDraft, removeRelease } from './releases.js';
+import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, releaseDraft, removeRelease } from './releases.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
@@ -220,10 +220,8 @@ export async function openProject(repoArg, opts = {}) {
     }
     const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
     // Branches whose work was merged into some other branch (not the default one: vsDefault already says so).
-    // The published-release branch (e.g. stable) only moves to releases, so work isn't "merged into" it.
-    const published = await publishedBranch(repo).catch(() => null);
     const mergedInto = await repo
-      .mergedInto(branches.filter((b) => b.name !== published), Object.keys(vsDefault).filter((n) => vsDefault[n].status !== 'merged' && n !== published))
+      .mergedInto(branches, Object.keys(vsDefault).filter((n) => vsDefault[n].status !== 'merged'))
       .catch(() => ({}));
     const commitCounts = await repo.commitCounts(branches, defaultBranch);
     // A copy on GitHub means changes usually go in there as PRs; the UI then steers away from merging here.
@@ -242,7 +240,6 @@ export async function openProject(repoArg, opts = {}) {
       defaultBranch,
       mainLine,
       releases,
-      published: await publishedState(repo, { defaultBranch, releases }).catch(() => null),
       fixes: await fixBranches(repo).then((all) => Object.fromEntries(Object.entries(all).filter(([b]) => branches.some((x) => x.name === b)))).catch(() => ({})),
       branches,
       remoteBranches,
@@ -290,22 +287,6 @@ export async function openProject(repoArg, opts = {}) {
     const made = await markRelease(repo, { sha: commitParam(req.body?.sha), name: releaseName, notes, share: !!share });
     broadcast({ type: 'graph' });
     res.json(made);
-  }));
-  // Publishing: moving the published branch (usually `stable`) to a release.
-  router.get('/releases/publish-preview', wrap(async (req, res) => {
-    res.json(await publishPreview(repo, String(req.query.name ?? '')));
-  }));
-  router.post('/releases/publish', wrap(async (req, res) => {
-    const { name: releaseName, branch, back, share } = req.body ?? {};
-    const done = await publishRelease(repo, {
-      name: String(releaseName ?? ''),
-      branch: branch ? String(branch) : null,
-      back: !!back,
-      share: !!share,
-      defaultBranch: await currentDefault(),
-    });
-    broadcast({ type: 'graph' });
-    res.json(done);
   }));
   router.get('/releases/shared', wrap(async (req, res) => {
     res.json({ shared: await isShared(repo, String(req.query.name ?? '')) });
@@ -489,7 +470,6 @@ export async function openProject(repoArg, opts = {}) {
     if (!prompt.trim()) throw new Error('Describe what Claude should do on this branch');
     refuseWhileUpdating();
     const mainBranch = await repo.defaultBranch(await repo.branches());
-    if (branch === (await publishedBranch(repo))) throw new Error(`Claude doesn't work on '${branch}' directly: it holds the published release. Make a new branch from it instead.`);
     const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
     const job = await jobs.workOn({ branch, prompt, mainBranch, deps, ...(await mapFor(branch)) });
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
@@ -1033,9 +1013,6 @@ export async function openProject(repoArg, opts = {}) {
     }
     if (jobs.isRunning(source)) throw new Error(`Claude is still working on '${source}'`);
     if (jobs.isRunning(target)) throw new Error(`Claude is still working on '${target}'`);
-    if (target === (await publishedBranch(repo))) {
-      throw new Error(`${target} holds the published release and only moves to releases. Mark a release on the main line and use "Publish this release" instead.`);
-    }
     // The page asks "Merge unfinished work?" first and then says yes here; anything else is turned away.
     if (jobs.isUnfinished(source) && !unfinishedOk) {
       throw new Error(`Claude didn't finish its work on '${source}'. Confirm that you want to merge it anyway.`);

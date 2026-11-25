@@ -1,5 +1,5 @@
 description: >
-  Releases: named points in the history such as v1.4, with release notes. They are kept as git tags, so GitHub and other tools see them too. Also publishing a release: moving the published line (usually stable) to it, so people who follow that branch get releases only. And fixing a release on a branch started from it.
+  Releases: named points in the history such as v1.4, with release notes. They are kept as git tags, so GitHub and other tools see them too. Also fixing a release on a branch started from it.
 symbols:
   listReleases:
     description: The project's releases, newest first, each with the commit it marks and its release notes.
@@ -41,21 +41,6 @@ symbols:
   removeRelease:
     description: Takes a release mark away, here and optionally on the shared copy; the commits stay as they are.
     fingerprint: 0ac08e14
-  publishedBranch:
-    description: The name of the branch that holds the published release, once something has been published.
-    notes: Remembered in the repository's own git settings.
-    fingerprint: 03719ac9
-  publishedState:
-    description: The published release for the page, including whether it is a point of another branch (the main line or a fix branch), so the picture can show it as a star there instead of a line.
-    fingerprint: 770a9d75
-  publishPreview:
-    description: What publishing a release would do, for the Publish window, such as whether it goes back to an older release and whether the branch name still has to be chosen.
-    fingerprint: "0990e564"
-  publishRelease:
-    description: Moves the published branch to a release, making it the first time, and optionally sends it to the shared copy.
-    notes: >
-      Going back to an older release needs confirming; on the shared copy it then replaces the branch only if nobody changed it since it was last downloaded. Refuses to use the main line or to move a branch open in a folder.
-    fingerprint: 880e5b2e
   fixName:
     description: Suggests the name for a fixed version of a release, adding or counting up a third number (v1.4 becomes v1.4.1, v1.4.1 becomes v1.4.2).
     fingerprint: 05d98f74

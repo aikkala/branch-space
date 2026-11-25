@@ -17,17 +17,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   release notes listing the work merged since the last release; change anything before marking. The release shows
   as a small flag on that commit (click it for the notes) and, if you tick it, goes to GitHub too, where it is listed
   under the project's tags. Releases are git tags, so ones made elsewhere show up as well.
-- **Publishing a release**: **★ Publish v1.4…** under a release moves the project's published line (a branch called
-  `stable` unless you name it otherwise the first time) to that release, and, if you tick it, does the same on
-  GitHub. People who install the project from `stable`, or keep a copy up to date with it, get releases only, not
-  every merge. The published release's flag gets a star instead of `stable` being drawn as a line of its own; nothing
-  but publishing moves it (merging into it is refused, Claude doesn't work on it, and **Clear merged** leaves it
-  alone). You can publish an older release to go back to it: new installs get that one, while copies that already
-  updated keep theirs until a newer release is published.
 - **Fixing a release**: **🔧 Fix v1.4…** under a release starts a branch (`fix/v1.4`) from that release exactly as it
   was, without the work merged since, and Claude is told to keep the change small. The branch's side panel then walks
-  through the rest: mark the fixed version (suggested as **v1.4.1**, with notes listing only the fix), publish it,
-  and bring the fix into the main line too so the next release has it.
+  through the rest: mark the fixed version (suggested as **v1.4.1**, with notes listing only the fix) and bring the
+  fix into the main line too, so the next release has it.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
@@ -351,10 +344,6 @@ installed copy's branch `trying-a-branch`, which branch it is and what to go bac
 command while the server is stopped, like updates (`server/myversion.js`). Only an app started with the
 `branch-space` command can switch (not `npm run self-host`); one started before this existed needs to be started again
 first.
-
-The installed copy follows the branch it has open, `main` to start with. To get releases only, once Branch Space
-publishes them on `stable`, switch the installed copy to it (`git -C ~/.branch-space/app checkout stable`) and
-updates come from `stable` from then on.
 
 To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
 in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,

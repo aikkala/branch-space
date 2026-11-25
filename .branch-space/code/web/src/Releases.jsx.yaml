@@ -2,21 +2,18 @@ description: >
   The release parts of the page: a commit's release and its notes in the side panel, the main line's latest release, and the windows for marking and removing a release.
 symbols:
   ReleaseSection:
-    description: In a commit's side panel, shows the releases marked there with their notes and whether each is the published one (else a Publish button) with a button to fix it on a new branch, or a button to mark the commit as a release.
+    description: In a commit's side panel, shows the releases marked there with their notes with a button to fix each on a new branch, or a button to mark the commit as a release.
     notes: Says so when the commit isn't on the main line, where releases usually go.
-    fingerprint: a8a59ecc
+    fingerprint: b91ce026
   MainLineReleases:
-    description: In the main line's side panel, shows the published release, the latest release and how much work went in since, with a button to mark its newest point as a release.
-    fingerprint: 7a73f03d
+    description: In the main line's side panel, shows the latest release and how much work went in since, with a button to mark its newest point as a release.
+    fingerprint: 90406b18
   MarkReleaseDialog:
     description: The "Mark as release" window, with a suggested name and release notes to change, and a choice to put the release on GitHub too.
     fingerprint: 9d128bf7
   RemoveReleaseDialog:
     description: Asks before removing a release mark, offering to take it off GitHub too when it is there.
     fingerprint: 880c960e
-  PublishDialog:
-    description: The "Publish" window, which explains what publishing a release means for people who use the published line, asks for that line's name the first time, and warns when it goes back to an older release.
-    fingerprint: 1c915112
   FixBranchSection:
-    description: In the side panel of a branch made to fix a release, the steps that are left, each ticked off once done - the fix itself, marking the fixed version, publishing it and bringing it into the main line too.
-    fingerprint: 9cc01b27
+    description: In the side panel of a branch made to fix a release, the steps that are left, each ticked off once done - the fix itself, marking the fixed version and bringing it into the main line too.
+    fingerprint: 37fe5b32

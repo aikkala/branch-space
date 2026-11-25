@@ -5,8 +5,6 @@ import { Modal } from './Dialogs.jsx';
 
 // Releases: a named point in the history ("v1.4") with release notes, shown as a flag on the picture. Marking one
 // happens from a commit's side panel (ReleaseSection); the server keeps them as git tags (server/releases.js).
-// Publishing a release moves the published branch (usually `stable`) to it: people and installed copies that follow
-// that branch get releases only. The published release's flag has a star.
 
 /** Where marks can be sent besides here: the shared copy's name ("GitHub"), or null when there is none. */
 const sharedLabel = (state) => state.defaultVsShared?.label ?? (state.repo?.github ? 'GitHub' : null);
@@ -19,9 +17,7 @@ const sharedLabel = (state) => state.defaultVsShared?.label ?? (state.repo?.gith
 export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
   const [marking, setMarking] = useState(false);
   const [removing, setRemoving] = useState(null);
-  const [publishing, setPublishing] = useState(null);
   const here = (state.releases ?? []).filter((r) => r.sha === sha);
-  const published = state.published?.sha === sha ? state.published : null;
   return (
     <section className="release-section">
       <h3>{here.length ? (here.length === 1 ? `Release ${here[0].name}` : 'Releases') : 'Release'}</h3>
@@ -30,11 +26,6 @@ export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
           {here.length > 1 && <b>{r.name}</b>}
           <p className="muted small">Marked {new Date(r.time * 1000).toLocaleDateString()}</p>
           {r.notes ? <pre className="commit-body">{r.notes}</pre> : <p className="muted small">No release notes.</p>}
-          {published ? (
-            <p className="small published-note">★ Published: people who use <b>{published.branch}</b> get this version.</p>
-          ) : (
-            <button className="wide" onClick={() => setPublishing(r.name)}>★ Publish {r.name}…</button>
-          )}
           {onFix && (
             <button className="wide" onClick={() => onFix({ name: r.name, sha })}
                     title={`Start a branch from ${r.name} as it was released, to fix it without the work that came after it`}>
@@ -55,7 +46,6 @@ export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
       )}
       {/* The windows go on the page itself, not inside the side panel (which would restyle and clip them). */}
       {marking && createPortal(<MarkReleaseDialog sha={sha} subject={subject} state={state} onClose={() => setMarking(false)} />, document.body)}
-      {publishing && createPortal(<PublishDialog name={publishing} state={state} onClose={() => setPublishing(null)} />, document.body)}
       {removing && createPortal(<RemoveReleaseDialog name={removing} state={state} onClose={() => setRemoving(null)} />, document.body)}
     </section>
   );
@@ -146,105 +136,6 @@ export function MarkReleaseDialog({ sha, subject, state, onClose }) {
   );
 }
 
-/**
- * "Publish this release": moves the published branch (`stable` unless another name was chosen the first time) to
- * the release, after saying what that means; asks before going back to an older release.
- */
-export function PublishDialog({ name, state, onClose }) {
-  const [preview, setPreview] = useState(null);
-  const [branch, setBranch] = useState('');
-  const [share, setShare] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [done, setDone] = useState(null); // { branch, shareError } when there is something to say afterwards
-  useEffect(() => {
-    let stale = false;
-    api(`/api/releases/publish-preview?name=${encodeURIComponent(name)}`)
-      .then((p) => {
-        if (stale) return;
-        setPreview(p);
-        setBranch(p.branch);
-        setShare(!!p.label);
-      })
-      .catch((err) => !stale && setError(err.message));
-    return () => {
-      stale = true;
-    };
-  }, [name]);
-  const publish = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const made = await api('/api/releases/publish', { name, branch: branch.trim(), back: !!preview?.back, share: share && !!preview?.label });
-      if (made.shareError) setDone({ branch: made.branch, shareError: made.shareError });
-      else onClose();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (done) {
-    return (
-      <Modal onCancel={onClose} name="publish-release">
-        <h2>{name} is published here</h2>
-        <p className="warning">{done.shareError}</p>
-        <div className="actions"><button className="primary" onClick={onClose}>OK</button></div>
-      </Modal>
-    );
-  }
-  const line = branch.trim() || preview?.branch || 'stable';
-  return (
-    <Modal onCancel={onClose} name="publish-release">
-      <form onSubmit={publish}>
-        <h2>Publish {name}?</h2>
-        {!preview && !error && <p className="muted">Loading…</p>}
-        {preview && (
-          <>
-            <p>
-              Makes {name} the version people get when they use <b>{line}</b>: installing the project from {line}, or
-              keeping an installed copy up to date with it. Work merged into {state.defaultBranch} later doesn't reach
-              them until you publish another release.
-            </p>
-            {preview.current && !preview.same && (
-              <p className="muted small">Published now: <b>{preview.current}</b>.</p>
-            )}
-            {preview.same && <p className="muted small">{line} already has {name}.</p>}
-            {preview.back && (
-              <p className="warning small">
-                {name} is older than {preview.current}. From now on, people who get the project from {line} get {name}
-                (for example because {preview.current} has a problem). Copies that already updated to {preview.current}
-                keep it until you publish a newer release.
-              </p>
-            )}
-            {!preview.chosen && (
-              <label>
-                Name of the published line
-                <input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="stable" />
-                <span className="muted small">A branch that only ever moves to the release you publish. Asked only this once.</span>
-              </label>
-            )}
-            {preview.label && (
-              <label className="check">
-                <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} disabled={busy} />
-                Also publish it on {preview.label}, so people who get the project from there have it
-              </label>
-            )}
-          </>
-        )}
-        {error && <div className="error">{error}</div>}
-        <div className="actions">
-          <button type="button" onClick={onClose}>Cancel</button>
-          <button type="submit" className="primary" disabled={busy || !preview || !line}>
-            {busy ? 'Publishing…' : preview?.back ? `Go back to ${name}` : `Publish ${name}`}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
 /** Take a release mark away (the work itself stays). Offers to take it off GitHub too when it is there. */
 export function RemoveReleaseDialog({ name, state, onClose }) {
   const label = sharedLabel(state);
@@ -324,12 +215,6 @@ export function MainLineReleases({ branch, state }) {
   return (
     <section className="release-section">
       <h3>Releases</h3>
-      {state.published && (
-        <p className="small published-note">
-          ★ Published: <b>{state.published.releases.join(', ') || state.published.sha.slice(0, 7)}</b>, the version people
-          who use {state.published.branch} get.
-        </p>
-      )}
       {at.length > 0 ? (
         <p className="muted small">The newest point of {branch} is release <b>{at.join(', ')}</b>.</p>
       ) : (
@@ -349,19 +234,17 @@ export function MainLineReleases({ branch, state }) {
 
 /**
  * The side panel of a branch started with "Fix this release": what to do once Claude has fixed it. Mark the fixed
- * version (v1.4 → v1.4.1), publish it, and bring the fix into the main line too so the next release has it.
+ * version (v1.4 → v1.4.1) and bring the fix into the main line too, so the next release has it.
  * `busy`: Claude is still working on the branch.
  */
 export function FixBranchSection({ branch, release, state, busy }) {
   const [marking, setMarking] = useState(false);
-  const [publishing, setPublishing] = useState(null);
   const sha = state.branches.find((b) => b.name === branch)?.sha;
   const start = (state.releases ?? []).find((r) => r.name === release)?.sha;
   if (!sha) return null;
   const changed = sha !== start;
   const at = (state.releases ?? []).filter((r) => r.sha === sha).map((r) => r.name);
   const fixedName = at[0];
-  const published = state.published?.sha === sha;
   const inMain = state.vsDefault?.[branch]?.status === 'merged';
   const subject = state.commits?.find((c) => c.sha === sha)?.subject ?? '';
   return (
@@ -381,16 +264,6 @@ export function FixBranchSection({ branch, release, state, busy }) {
             </>
           )}
         </li>
-        <li className={published ? 'done' : ''}>
-          {published ? (
-            <>Published: people who use <b>{state.published.branch}</b> get {fixedName}.</>
-          ) : (
-            <>
-              Publish it, so people who use {state.published?.branch ?? 'the published line'} get the fix.
-              <button className="wide" disabled={!fixedName} onClick={() => setPublishing(fixedName)}>★ Publish {fixedName ?? 'the fixed version'}…</button>
-            </>
-          )}
-        </li>
         <li className={inMain ? 'done' : ''}>
           {inMain
             ? <>The fix is in {state.defaultBranch} too, so the next release has it.</>
@@ -398,7 +271,6 @@ export function FixBranchSection({ branch, release, state, busy }) {
         </li>
       </ol>
       {marking && createPortal(<MarkReleaseDialog sha={sha} subject={subject} state={state} onClose={() => setMarking(false)} />, document.body)}
-      {publishing && createPortal(<PublishDialog name={publishing} state={state} onClose={() => setPublishing(null)} />, document.body)}
     </section>
   );
 }
