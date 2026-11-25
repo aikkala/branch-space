@@ -42,8 +42,8 @@ subsystems:
     description: >
       Creating pull requests, following what is waiting on GitHub, and Claude's read-only reviews of PRs with
       commenting, approving and accepting them. Also reporting a problem or idea about Branch Space itself as an
-      issue on its GitHub project (from Settings), with recent information about what happened when the person
-      agrees to share it.
+      issue on its GitHub project (from Settings), where, for a problem, Claude may look at the branch and commit where it went wrong when the person
+      agrees.
     files: [server/github.js, server/prs.js, server/prText.js, server/review.js, server/report.js, server/diagnostics.js,
       web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/ReportIssue.jsx, web/src/reportShare.js]
   - id: linked

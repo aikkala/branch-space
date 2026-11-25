@@ -1427,6 +1427,11 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .report-ask p { margin: 0 0 6px; }
 .report-ask ul { margin: 0 0 8px; padding-left: 20px; font-size: 13px; }
 .report-ask-buttons { display: flex; gap: 8px; }
+.report-ask-buttons button.link { margin-left: auto; }
+.report-place { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.report-place label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.report-place select { max-width: 100%; }
+.chat-empty button.link { margin-top: 4px; align-self: flex-start; }
 .report-details { margin-top: 10px; }
 .report-details p { margin: 6px 0; font-size: 12.5px; }
 .report-details button { font-size: 12.5px; padding: 4px 10px; }

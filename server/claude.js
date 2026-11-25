@@ -54,13 +54,15 @@ export function describeTool(part) {
 }
 
 /**
- * Run Claude read-only (it may look at files in `cwd` but not change anything) on `prompt`.
+ * Run Claude read-only (it may look at files in `cwd`, and in the folders `addDirs`, but not change anything) on `prompt`.
  * Calls `onActivity(text)` with what it is doing. Resolves with Claude's final reply; rejects with a plain reason.
  * Returns { done: Promise<string>, stop() }.
  */
-export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, tools = 'Read,Glob,Grep' }) {
+export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, tools = 'Read,Glob,Grep', addDirs = [] }) {
   const args = [
     '-p',
+    // Folders besides `cwd` Claude may read (e.g. the copy of a commit's files for "Report an issue").
+    ...addDirs.flatMap((d) => ['--add-dir', d]),
     '--output-format', 'stream-json',
     '--verbose',
     '--allowedTools', tools,

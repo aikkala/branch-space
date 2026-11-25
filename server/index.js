@@ -31,10 +31,7 @@ import { git } from './git.js';
 import { Suggestions } from './contribute.js';
 import { rateLimits } from './limits.js';
 import { IssueReports, reportRouter } from './report.js';
-import { buildBundle, watchConsoleErrors } from './diagnostics.js';
-
-// Keep the last few errors the server prints, for "Report an issue" (only shared when the person agrees).
-watchConsoleErrors();
+import { gatherDetails, listPlaces } from './diagnostics.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -590,15 +587,20 @@ app.use('/api/launcher', launcherRouter({
 }));
 
 // "Report an issue" in Settings: write an issue for Branch Space's GitHub project, alone or with Claude, and send it.
-// "Report an issue": the background details, put together only when the person agrees to share them.
-const gatherReportDetails = ({ project, branch }) => {
+// "Report an issue": for a problem, the person picks the branch and commit where it went wrong (reportPlaces), and
+// only once they agree are the details about it put together (gatherReportDetails).
+const reportPlaces = ({ project, branch }) => {
+  const open = projects.get(project);
+  return open ? listPlaces(open.repo, { branch }) : { branches: [], defaultBranch: null, branch: null, commits: [] };
+};
+const gatherReportDetails = ({ project, branch, commit }) => {
   const open = project ? projects.get(project) : null;
-  return buildBundle({
+  return gatherDetails({
     version: appVersion,
-    project: open ? { name: open.name, branch, jobs: open.jobs.list() } : null,
+    ...(open ? { repo: open.repo, name: open.name, jobs: open.jobs.list(), branch, commit } : {}),
   });
 };
-app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails })));
+app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails, places: reportPlaces })));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
 app.post('/api/update', wrap(async (_req, res) => {

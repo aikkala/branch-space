@@ -1,65 +1,20 @@
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 
 /**
- * Background details for "Report an issue": a small, deliberate bundle of what happened recently (the last errors
- * the server logged, the last Claude job that failed, which project and branch were open, the computer and the
- * version), cleaned of private details. It is only put together when the person has said yes (see report.js).
+ * Background details for "Report an issue", for a problem the person has chosen to report: the branch and commit
+ * where it went wrong (that branch's recent commits, what changed in the commit and a copy of the files it changed,
+ * for Claude to open), what Claude last said while working on that branch, and the computer and version. Cleaned of
+ * private details. It is only put together when the person has said yes (see report.js); ideas never need it.
  */
 
-const MAX_ERRORS = 20; // kept in memory
-const SHOWN_ERRORS = 5; // put in the bundle
-const MAX_ERROR = 600;
+export const MAX_BUNDLE = 8_000;
+const MAX_HISTORY = 20;
+const MAX_DIFF = 3_000;
 const MAX_JOB_TEXT = 1_200;
-export const MAX_BUNDLE = 3_500;
-
-// ---- recent errors ------------------------------------------------------------------------------------------
-
-const errors = []; // newest last: [{ at, text }]
-
-/** Remember an error the server ran into (only the newest few are kept, in memory). */
-export function recordError(...parts) {
-  const text = parts
-    .map((p) => (p instanceof Error ? p.stack || p.message : typeof p === 'string' ? p : safeJson(p)))
-    .join(' ')
-    .trim();
-  if (!text) return;
-  errors.push({ at: Date.now(), text: text.slice(0, 4_000) });
-  if (errors.length > MAX_ERRORS) errors.splice(0, errors.length - MAX_ERRORS);
-}
-
-/** The newest `n` errors remembered, oldest first. */
-export function recentErrors(n = SHOWN_ERRORS) {
-  return errors.slice(-n);
-}
-
-/** Forget the remembered errors (for tests). */
-export function clearErrors() {
-  errors.length = 0;
-}
-
-let watching = false;
-/** Remember everything the server prints with console.error, as well as printing it as before. */
-export function watchConsoleErrors() {
-  if (watching) return;
-  watching = true;
-  const original = console.error.bind(console);
-  console.error = (...args) => {
-    try {
-      recordError(...args);
-    } catch {
-      /* never let remembering an error break printing it */
-    }
-    original(...args);
-  };
-}
-
-function safeJson(v) {
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
-  }
-}
+const MAX_FILES = 40; // files copied for Claude to open
+const MAX_FILE_BYTES = 300_000; // bigger files are left out
 
 // ---- cleaning -----------------------------------------------------------------------------------------------
 
@@ -95,26 +50,99 @@ export function cleanDetails(text, { home = os.homedir() } = {}) {
   return s;
 }
 
-// ---- the bundle ---------------------------------------------------------------------------------------------
+// ---- where it went wrong ------------------------------------------------------------------------------------
 
 const short = (s, n) => {
   const t = String(s ?? '').trim();
   return t.length > n ? `${t.slice(0, n)}…` : t;
 };
+const indent = (s) => s.split('\n').map((l) => `    ${l}`).join('\n');
+const SEP = '\x1f';
 
-const PROBLEM = new Set(['failed', 'interrupted']);
-
-/** The Claude job to tell about: the one on `branch` when it went wrong, otherwise the most recent that did. */
-export function lastProblemJob(jobs, branch = null) {
-  const list = Object.values(jobs ?? {}).filter((j) => j && PROBLEM.has(j.status));
-  const onBranch = branch ? list.find((j) => j.branch === branch) : null;
-  if (onBranch) return onBranch;
+/** The newest Claude job on `branch` (whatever became of it), or null. */
+export function jobOnBranch(jobs, branch) {
+  if (!branch) return null;
+  const list = Object.values(jobs ?? {}).filter((j) => j && j.branch === branch);
   return list.sort((a, b) => (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0))[0] ?? null;
 }
 
+/** A branch's commits to choose from, newest first: the ones not on the main line, or its latest ones. */
+async function branchCommits(repo, branch, defaultBranch) {
+  const read = async (range, n) => {
+    const { code, stdout } = await repo.run(['log', range, `-n${n}`, `--format=%H${SEP}%ar${SEP}%s`, '--'], { allowFail: true });
+    if (code !== 0) return [];
+    return stdout.split('\n').filter(Boolean).map((l) => {
+      const [sha, when, subject] = l.split(SEP);
+      return { sha, when, subject };
+    });
+  };
+  const own = defaultBranch && branch !== defaultBranch ? await read(`refs/heads/${defaultBranch}..refs/heads/${branch}`, MAX_HISTORY) : [];
+  return own.length ? own : read(`refs/heads/${branch}`, 10);
+}
+
+/**
+ * What the page offers to choose from for "where did it go wrong?": { branches: [{ name, time }] (newest first),
+ * defaultBranch, branch (the one chosen, or the one in view, or the main line), commits: [{ sha, when, subject }] }.
+ */
+export async function listPlaces(repo, { branch = null } = {}) {
+  const all = await repo.branches();
+  const defaultBranch = await repo.defaultBranch(all);
+  const names = new Set(all.map((b) => b.name));
+  const chosen = branch && names.has(branch) ? branch : defaultBranch;
+  const branches = [...all].sort((a, b) => b.time - a.time).map((b) => ({ name: b.name, time: b.time }));
+  return { branches, defaultBranch, branch: chosen, commits: chosen ? await branchCommits(repo, chosen, defaultBranch) : [] };
+}
+
+/**
+ * What happened at the place the person chose: { branch, history, commit } where `commit` (the chosen one, or the
+ * branch's latest) has its message, when it was made, the files it changed and the changes themselves (shortened).
+ */
+export async function branchPlace(repo, { branch, commit = null, defaultBranch = null }) {
+  if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
+  const sha = await repo.resolve(commit || `refs/heads/${branch}`);
+  const [info, history, names, diff] = await Promise.all([
+    repo.commitInfo(sha),
+    branchCommits(repo, branch, defaultBranch),
+    repo.run(['show', '--format=', '--name-only', '--first-parent', sha], { allowFail: true }),
+    repo.run(['show', '--format=', '--first-parent', '--no-color', '-U2', sha], { allowFail: true }),
+  ]);
+  const files = names.stdout.split('\n').map((f) => f.trim()).filter(Boolean);
+  return {
+    branch,
+    history,
+    commit: { sha: info.sha, subject: info.subject, body: info.body, when: info.when, diffstat: info.diffstat, files, diff: diff.stdout },
+  };
+}
+
+/**
+ * Copy the files `sha` changed, as they were in it, into `dir` (so Claude can open them there). Leaves out deleted
+ * and very big files, and stops at a few dozen. Returns the paths copied.
+ */
+export async function copyCommitFiles(repo, sha, files, dir) {
+  const copied = [];
+  const root = path.resolve(dir);
+  for (const file of files) {
+    if (copied.length >= MAX_FILES) break;
+    const target = path.resolve(root, file);
+    if (!target.startsWith(root + path.sep)) continue;
+    const { code: sizeCode, stdout: size } = await repo.run(['cat-file', '-s', `${sha}:${file}`], { allowFail: true });
+    if (sizeCode !== 0 || Number(size.trim()) > MAX_FILE_BYTES) continue; // deleted in this commit, or too big
+    const { code, stdout } = await repo.run(['show', `${sha}:${file}`], { allowFail: true });
+    if (code !== 0 || stdout.includes('\u0000')) continue; // pictures and other non-text files are no use to Claude here
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, stdout);
+    copied.push(file);
+  }
+  return copied;
+}
+
 function describeJob(job) {
-  const what = { failed: job.unfinishedReason ? 'not finished' : 'failed', interrupted: 'stopped when Branch Space closed' }[job.status] ?? job.status;
-  const lines = [`- Branch: ${job.branch}, ${what}${job.endedAt ? ` (${new Date(job.endedAt).toISOString()})` : ''}`];
+  const what = {
+    failed: job.unfinishedReason ? 'not finished' : 'failed',
+    interrupted: 'stopped when Branch Space closed',
+    running: 'still working',
+  }[job.status] ?? job.status;
+  const lines = [`- ${what}${job.endedAt ? ` (${new Date(job.endedAt).toISOString()})` : ''}`];
   if (job.kind && job.kind !== 'task') lines.push(`- Kind of work: ${job.kind}`);
   if (job.unfinishedReason) lines.push(`- Claude said: ${short(job.unfinishedReason, 400)}`);
   if (job.activity) lines.push(`- Last thing it was doing: ${short(job.activity, 300)}`);
@@ -122,32 +150,60 @@ function describeJob(job) {
   return lines.join('\n');
 }
 
-const indent = (s) => s.split('\n').map((l) => `    ${l}`).join('\n');
-
 /**
- * The bundle as plain text, cleaned and capped. `project` is { name, branch, jobs } for the project that was
- * open (or null), `errors` the recent errors, `version` the version running.
+ * The bundle as plain text, cleaned and capped. `project` is { name } for the project that was open (or null),
+ * `place` what branchPlace found (or null when the problem isn't about one branch), `job` Claude's last job on that
+ * branch, `files` the files copied for Claude to open, `version` the version running.
  */
-export function buildBundle({ project = null, errors: errs = recentErrors(), version = null, system = systemInfo(), home } = {}) {
+export function buildBundle({ project = null, place = null, job = null, files = [], version = null, system = systemInfo(), home } = {}) {
   const parts = [];
   parts.push(`Branch Space version: ${version ? String(version).slice(0, 7) : 'unknown'}`);
   parts.push(`Computer: ${system}`);
-  if (project) {
-    parts.push(`Project open: ${project.name ?? 'unknown'}`);
-    parts.push(`Branch in view: ${project.branch || 'none'}`);
-  } else {
-    parts.push('Project open: none (the start screen)');
-  }
-  const job = project ? lastProblemJob(project.jobs, project.branch) : null;
-  parts.push(job ? `Last Claude job that went wrong:\n${describeJob(job)}` : 'Last Claude job that went wrong: none');
-  if (errs?.length) {
-    parts.push(`Recent errors (newest last):\n${errs.map((e) => `- ${e.at ? `${new Date(e.at).toISOString()} ` : ''}${short(e.text, MAX_ERROR)}`).join('\n')}`);
-  } else {
-    parts.push('Recent errors: none');
+  parts.push(project ? `Project open: ${project.name ?? 'unknown'}` : 'Project open: none (the start screen)');
+  if (place) {
+    const c = place.commit;
+    parts.push(`Where it went wrong: branch ${place.branch}, commit ${c.sha.slice(0, 7)} (${c.when}): ${c.subject}`);
+    if (c.body) parts.push(`Commit message:\n${indent(short(c.body, 800))}`);
+    if (place.history?.length) {
+      parts.push(`Recent commits on the branch (newest first):\n${place.history.map((h) => `- ${h.sha.slice(0, 7)} ${h.when}: ${short(h.subject, 120)}${h.sha === c.sha ? '  <- the one chosen' : ''}`).join('\n')}`);
+    }
+    if (c.diffstat) parts.push(`Files the commit changed:\n${c.diffstat}`);
+    if (c.diff?.trim()) parts.push(`The changes (shortened):\n${short(c.diff, MAX_DIFF)}`);
+    if (files.length) parts.push(`Copies of these files as they were in that commit can be opened: ${files.join(', ')}`);
+    parts.push(job ? `Claude's last job on this branch:\n${describeJob(job)}` : 'Claude\'s last job on this branch: none');
+  } else if (project) {
+    parts.push('Where it went wrong: not about a particular branch');
   }
   let text = cleanDetails(parts.join('\n'), { home });
   if (text.length > MAX_BUNDLE) text = `${text.slice(0, MAX_BUNDLE)}\n…(shortened)`;
   return text;
+}
+
+/**
+ * Everything for one report, for a person who said yes: { text, dir, files }. With a `repo` and `branch`, the
+ * commit's files are copied into a new folder `dir` (under `tmpRoot`) for Claude to open; whoever asked removes it.
+ */
+export async function gatherDetails({ repo = null, name = null, jobs = {}, branch = null, commit = null, version = null, tmpRoot = os.tmpdir(), system, home } = {}) {
+  if (!repo) return { text: buildBundle({ version, system, home }), dir: null, files: [] };
+  if (!branch) return { text: buildBundle({ version, system, home, project: { name } }), dir: null, files: [] };
+  const defaultBranch = await repo.defaultBranch(await repo.branches());
+  const place = await branchPlace(repo, { branch, commit, defaultBranch });
+  let dir = null;
+  let files = [];
+  if (place.commit.files.length) {
+    dir = fs.mkdtempSync(path.join(tmpRoot, 'branch-space-report-'));
+    try {
+      files = await copyCommitFiles(repo, place.commit.sha, place.commit.files, dir);
+    } catch {
+      files = [];
+    }
+    if (!files.length) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      dir = null;
+    }
+  }
+  const text = buildBundle({ version, system, home, project: { name }, place, job: jobOnBranch(jobs, branch), files });
+  return { text, dir, files };
 }
 
 /** The operating system and platform, in a line. */

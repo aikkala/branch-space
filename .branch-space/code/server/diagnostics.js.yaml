@@ -1,27 +1,28 @@
 description: >
-  The recent information "Report an issue" can share when the person agrees: the last errors the server printed, the last Claude job that went wrong, which project and branch were open, the computer and the version. Kept short and cleaned of private details.
+  What "Report an issue" lets Claude look at for a problem, once the person agrees: the branch and commit they chose as where it went wrong (that branch's recent commits, what the commit changed and a copy of the files it changed), Claude's last job on that branch, the computer and the version. Kept short and cleaned of private details.
 symbols:
-  recordError:
-    description: Remembers an error the server ran into, keeping only the newest few in memory.
-    fingerprint: 8df909be
-  recentErrors:
-    description: The newest errors remembered.
-    fingerprint: 006b9a68
-  clearErrors:
-    description: Forgets the remembered errors (used by tests).
-    fingerprint: ec9b197a
-  watchConsoleErrors:
-    description: Makes everything the server prints as an error also be remembered, while still printing it as before.
-    fingerprint: 3e5995d6
   cleanDetails:
     description: Takes private details out of text before Claude sees it, turning home-folder paths into ~ and removing email addresses and anything that looks like a password, token or key.
     fingerprint: 098b539b
-  lastProblemJob:
-    description: Picks the Claude job to tell about, the one on the branch in view if it went wrong, otherwise the most recent one that failed or was cut short.
-    fingerprint: 9a4476c2
+  jobOnBranch:
+    description: The newest Claude job on the branch chosen, whatever became of it.
+    fingerprint: c765e435
+  listPlaces:
+    description: The branches the person can choose from when saying where a problem happened, newest first, with the chosen branch's own commits.
+    fingerprint: 7d02eb85
+  branchPlace:
+    description: What happened at the chosen branch and commit (the commit's message, the files it changed, the changes themselves and the branch's recent commits).
+    fingerprint: 71defe73
+  copyCommitFiles:
+    description: Copies the text files a commit changed, as they were in it, into a folder Claude may open, leaving out removed, very big and non-text files and never writing outside that folder.
+    fingerprint: b3567197
   buildBundle:
-    description: Puts the recent information together as short plain text, cleaned and capped at a few thousand characters.
-    fingerprint: 6877ba4f
+    description: Puts what was found together as short plain text for Claude, cleaned and capped at a few thousand characters.
+    fingerprint: 08b7c225
+  gatherDetails:
+    description: Everything for one report after a yes, the text for Claude and the temporary folder with the commit's files.
+    notes: Whoever asked removes the folder when it is no longer needed (see IssueReports.forget).
+    fingerprint: 81e0bae6
   systemInfo:
     description: The operating system and platform in one line.
     fingerprint: c79c9cce

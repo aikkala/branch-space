@@ -2,29 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
-import { chatRequest, detailsRequest, fullIssueBody } from './reportShare.js';
+import { chatRequest, detailsRequest, fullIssueBody, needsPlace } from './reportShare.js';
 
 // "Report an issue" (opened from Settings): tell the people who make Branch Space about a problem or an idea. The
 // person writes it themselves, or tells Claude about it and Claude writes it; either way they see the finished text
 // and send it to Branch Space's GitHub project themselves (see server/report.js).
 //
-// Before chatting with Claude, the window asks once whether Branch Space may add recent information about what
-// happened (errors, the last Claude job that went wrong, which project and branch were open, the computer and the
-// version). Nothing is gathered unless they say yes; what Claude took from it is shown on its own before sending.
+// Before chatting with Claude, the window asks whether it is a problem or an idea. Only for a problem does it ask
+// where it went wrong (a branch, and a commit on it) and whether Claude may look there: that branch's commits, what
+// the commit changed and a copy of the files it changed, what Claude last said there, the computer and the version.
+// Nothing is gathered unless they say yes; what Claude took from it is shown on its own before sending.
 
-const STARTERS = [
-  'Something doesn’t work the way I expected',
-  'I have an idea for something new',
-  'Something is confusing',
-];
-
-/** What the "recent information" covers, in the words the person sees. */
+/** What Claude may look at for a problem, in the words the person sees. */
+const ABOUT_COMPUTER = 'your computer’s operating system and the Branch Space version';
 const SHARE_ITEMS = [
-  'recent error messages from Branch Space',
-  'the final messages of the last Claude job that went wrong',
-  'which project and branch you had open',
-  'your computer’s operating system and the Branch Space version',
+  'the recent commits on this branch and their messages',
+  'what changed in the chosen commit, and the files it changed (Claude can open them)',
+  'what Claude said the last time it worked on this branch',
+  ABOUT_COMPUTER,
 ];
+
+const NO_PLACES = { branches: [], defaultBranch: null, branch: null, commits: [] };
 
 export function ReportIssueDialog({ onClose, branch = null }) {
   const [status, setStatus] = useState(null); // where issues go and whether they can be sent from here
@@ -32,8 +30,14 @@ export function ReportIssueDialog({ onClose, branch = null }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [details, setDetails] = useState(''); // the extra information in the issue, from what was shared
-  const [share, setShare] = useState(null); // whether recent information may be shared: null (not asked yet), 'yes', 'no'
+  const [kind, setKind] = useState(null); // what it is about: null (not asked yet), 'problem', 'idea'
+  const [places, setPlaces] = useState(null); // the branches and commits to choose from, for a problem
+  const [placeBranch, setPlaceBranch] = useState(''); // where it went wrong ('' = not about one branch)
+  const [placeCommit, setPlaceCommit] = useState(''); // which commit on it ('' = its latest)
+  const [share, setShare] = useState(null); // whether Claude may look there: null (not asked yet), 'yes', 'no'
   const [shared, setShared] = useState(''); // what was gathered after a yes, as given to Claude
+  const [shareId, setShareId] = useState(null); // the copy of the commit's files Claude may open
+  const [sharedFiles, setSharedFiles] = useState([]);
   const [gathering, setGathering] = useState(false);
   const [messages, setMessages] = useState([]); // [{ role: 'user' | 'claude', text }]
   const [input, setInput] = useState('');
@@ -45,17 +49,69 @@ export function ReportIssueDialog({ onClose, branch = null }) {
   const [error, setError] = useState(null); // { message, webUrl }
   const ask = useRef(null); // the request Claude is answering, to stop it when the window closes
   const end = useRef(null);
+  const shareRef = useRef(null); // the copy of the files to remove when the window closes
+  const project = projectIdFromPath();
 
   useEffect(() => {
     api('/api/report/status').then(setStatus).catch((e) => setError({ message: e.message }));
-    return () => ask.current?.abort();
+    return () => {
+      ask.current?.abort();
+      forget(shareRef.current);
+    };
   }, []);
   useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [messages, thinking]);
 
   const repo = status?.repo ?? 'aikkala/branch-space';
   const canSend = status?.github?.ok;
   const ready = title.trim() && fullIssueBody(body, details);
-  const asking = mode === 'claude' && share === null;
+  const choosing = mode === 'claude' && kind === null;
+  const asking = mode === 'claude' && needsPlace(kind) && share === null;
+  const waiting = choosing || asking; // a question above has to be answered before chatting
+
+  function forget(id) {
+    if (!id) return;
+    fetch('/api/report/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ share: id }), keepalive: true }).catch(() => {});
+  }
+
+  async function loadPlaces(wanted) {
+    if (!project) {
+      setPlaces(NO_PLACES);
+      return;
+    }
+    try {
+      const data = await api('/api/report/places', { project, branch: wanted || null });
+      setPlaces(data);
+      setPlaceBranch(data.branch || '');
+      setPlaceCommit(data.commits?.[0]?.sha || '');
+    } catch (e) {
+      setPlaces(NO_PLACES);
+      setPlaceBranch('');
+      setError({ message: `Branch Space couldn’t list the branches: ${e.message}` });
+    }
+  }
+
+  function chooseKind(k) {
+    setKind(k);
+    setError(null);
+    if (needsPlace(k) && !places) loadPlaces(branch);
+  }
+
+  function chooseBranch(name) {
+    setPlaceBranch(name);
+    setPlaceCommit('');
+    if (name) loadPlaces(name);
+  }
+
+  /** Back to "a problem or an idea?" (only before chatting), forgetting anything shared. */
+  function startOver() {
+    forget(shareRef.current);
+    shareRef.current = null;
+    setKind(null);
+    setShare(null);
+    setShared('');
+    setShareId(null);
+    setSharedFiles([]);
+  }
 
   async function answerShare(yes) {
     if (!yes) {
@@ -65,8 +121,11 @@ export function ReportIssueDialog({ onClose, branch = null }) {
     setGathering(true);
     setError(null);
     try {
-      const data = await api('/api/report/details', detailsRequest({ project: projectIdFromPath(), branch }));
+      const data = await api('/api/report/details', detailsRequest({ project, branch: placeBranch, commit: placeCommit }));
       setShared(data.details || '');
+      setShareId(data.share || null);
+      shareRef.current = data.share || null;
+      setSharedFiles(data.files || []);
       setShare('yes');
     } catch (e) {
       setShare('no');
@@ -88,7 +147,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
       const res = await fetch('/api/report/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(chatRequest({ messages: next, writeNow, share, shared })),
+        body: JSON.stringify(chatRequest({ messages: next, writeNow, kind, share, shared, shareId })),
         signal: ctrl.signal,
       });
       const data = await res.json().catch(() => ({}));
@@ -164,7 +223,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
         <textarea rows={mode === 'write' ? 9 : 7} value={body} onChange={(e) => setBody(e.target.value)}
                   placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
       </label>
-      {(details || (share === 'yes' && drafted && mode === 'claude')) && (
+      {(details || (share === 'yes' && needsPlace(kind) && drafted && mode === 'claude')) && (
         <div className="report-details">
           {details ? (
             <>
@@ -173,13 +232,13 @@ export function ReportIssueDialog({ onClose, branch = null }) {
                 <textarea rows={6} value={details} onChange={(e) => setDetails(e.target.value)} />
               </label>
               <p className="muted">
-                Claude took this from the recent information you agreed to share. It goes on GitHub with the issue,
+                Claude took this from what you let it look at. It goes on GitHub with the issue,
                 where anyone can read it, so check it and change or remove anything you’d rather not share.
               </p>
               <button type="button" onClick={() => setDetails('')}>Remove the extra information</button>
             </>
           ) : (
-            <p className="muted">Claude didn’t add any of the recent information you shared to the issue.</p>
+            <p className="muted">Claude didn’t add any of what you let it look at to the issue.</p>
           )}
           {shared && (
             <details className="report-shared">
@@ -214,28 +273,71 @@ export function ReportIssueDialog({ onClose, branch = null }) {
         {mode === 'claude' && (
           <div className="report-chat">
             <div className="report-messages">
+              {choosing && (
+                <div className="report-ask">
+                  <p><strong>What would you like to tell them about?</strong></p>
+                  <div className="report-ask-buttons">
+                    <button onClick={() => chooseKind('problem')}>Something went wrong or is confusing</button>
+                    <button onClick={() => chooseKind('idea')}>An idea or a wish for something new</button>
+                  </div>
+                </div>
+              )}
               {asking && (
                 <div className="report-ask">
-                  <p><strong>May Branch Space add some recent information about what happened?</strong></p>
-                  <p className="muted">It helps Claude describe the problem exactly. It covers:</p>
+                  {project && (
+                    <>
+                      <p><strong>Where did it go wrong?</strong></p>
+                      <p className="muted">
+                        Pick the branch where you noticed the problem and, if you know it, the commit where it started.
+                        It may have been a while ago: that’s fine.
+                      </p>
+                      {!places ? <p className="muted">Looking at the branches…</p> : (
+                        <div className="report-place">
+                          <label>
+                            Branch
+                            <select value={placeBranch} disabled={gathering} onChange={(e) => chooseBranch(e.target.value)}>
+                              {places.branches.map((b) => (
+                                <option key={b.name} value={b.name}>{b.name}{b.name === places.defaultBranch ? ' (main line)' : ''}</option>
+                              ))}
+                              <option value="">It isn’t about one branch</option>
+                            </select>
+                          </label>
+                          {placeBranch && places.branch === placeBranch && places.commits.length > 0 && (
+                            <label>
+                              Commit
+                              <select value={placeCommit} disabled={gathering} onChange={(e) => setPlaceCommit(e.target.value)}>
+                                {places.commits.map((c, i) => (
+                                  <option key={c.sha} value={c.sha}>{c.subject || c.sha.slice(0, 7)} ({c.when}){i === 0 ? ' · the latest' : ''}</option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <p><strong>May Claude look {placeBranch ? 'there' : 'at a few details'}?</strong></p>
+                  <p className="muted">It helps Claude describe the problem exactly. It would see:</p>
                   <ul className="muted">
-                    {SHARE_ITEMS.map((s) => <li key={s}>{s}</li>)}
+                    {(placeBranch ? SHARE_ITEMS : [ABOUT_COMPUTER]).map((s) => <li key={s}>{s}</li>)}
                   </ul>
                   <p className="muted">
                     Private things like your home folder, email addresses and passwords are taken out first. Nothing is
                     gathered unless you say yes, and you’ll see what goes into the issue before it is sent.
                   </p>
                   <div className="report-ask-buttons">
-                    <button className="primary" disabled={gathering} onClick={() => answerShare(true)}>
-                      {gathering ? 'Gathering…' : 'Yes, include it'}
+                    <button className="primary" disabled={gathering || (project && !places)} onClick={() => answerShare(true)}>
+                      {gathering ? 'Gathering…' : 'Yes, let Claude look'}
                     </button>
-                    <button disabled={gathering} onClick={() => answerShare(false)}>No, thanks</button>
+                    <button disabled={gathering} onClick={() => answerShare(false)}>No, go on without it</button>
+                    <button className="link" disabled={gathering} onClick={startOver}>Back</button>
                   </div>
                 </div>
               )}
-              {!asking && share === 'yes' && (
+              {!waiting && share === 'yes' && needsPlace(kind) && (
                 <div className="muted report-note">
-                  Claude can see recent information about what happened.
+                  {placeBranch ? `Claude can look at what happened on ${placeBranch}` : 'Claude can see your computer’s system and the Branch Space version'}
+                  {sharedFiles.length > 0 && `, including ${sharedFiles.length === 1 ? 'the file' : `the ${sharedFiles.length} files`} that commit changed`}.
                   {shared && (
                     <details className="report-shared">
                       <summary>See what was shared</summary>
@@ -244,12 +346,14 @@ export function ReportIssueDialog({ onClose, branch = null }) {
                   )}
                 </div>
               )}
-              {!asking && !messages.length && (
+              {!waiting && !messages.length && (
                 <div className="chat-empty">
-                  <p className="muted">Say in your own words what went wrong or what you’d like. Claude asks what it needs to know and then writes the issue for you to check.</p>
-                  {STARTERS.map((s) => (
-                    <button key={s} className="starter" onClick={() => setInput(`${s}: `)}>{s}</button>
-                  ))}
+                  <p className="muted">
+                    {kind === 'idea'
+                      ? 'Say in your own words what you’d like and why it would help. Claude asks what it needs to know and then writes the issue for you to check.'
+                      : 'Say in your own words what went wrong or what was confusing. Claude asks what it needs to know and then writes the issue for you to check.'}
+                  </p>
+                  <button className="link" onClick={startOver}>Back</button>
                 </div>
               )}
               {messages.map((m, i) => (
@@ -260,17 +364,17 @@ export function ReportIssueDialog({ onClose, branch = null }) {
               {thinking && <div className="msg claude pending"><span className="muted">Claude is thinking…</span></div>}
               <div ref={end} />
             </div>
-            <form className="report-input" onSubmit={(e) => { e.preventDefault(); if (input.trim() && !thinking && !asking) talk(input.trim()); }}>
-              <textarea rows={2} value={input} disabled={thinking || asking} onChange={(e) => setInput(e.target.value)}
+            <form className="report-input" onSubmit={(e) => { e.preventDefault(); if (input.trim() && !thinking && !waiting) talk(input.trim()); }}>
+              <textarea rows={2} value={input} disabled={thinking || waiting} onChange={(e) => setInput(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && !e.shiftKey) {
                             e.preventDefault();
-                            if (input.trim() && !thinking && !asking) talk(input.trim());
+                            if (input.trim() && !thinking && !waiting) talk(input.trim());
                           }
                         }}
-                        placeholder={asking ? 'Answer the question above first' : messages.length ? 'Answer Claude, or ask for changes to the issue' : 'What happened, or what would you like?'} />
+                        placeholder={waiting ? 'Answer the question above first' : messages.length ? 'Answer Claude, or ask for changes to the issue' : kind === 'idea' ? 'What would you like?' : 'What happened?'} />
               <div className="report-input-buttons">
-                <button type="submit" disabled={!input.trim() || thinking || asking}>Send to Claude</button>
+                <button type="submit" disabled={!input.trim() || thinking || waiting}>Send to Claude</button>
                 {messages.length > 0 && (
                   <button type="button" disabled={thinking} onClick={() => talk(input.trim(), { writeNow: true })}
                           title="Have Claude write the issue now from what you’ve told it">

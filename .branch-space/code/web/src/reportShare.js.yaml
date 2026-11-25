@@ -1,12 +1,15 @@
 description: >
-  What the "Report an issue" window sends, depending on whether the person agreed to share recent information about what happened. Kept apart from the window so it can be tested.
+  What the "Report an issue" window sends, depending on whether it is a problem or an idea and whether the person let Claude look where the problem happened. Kept apart from the window so it can be tested.
 symbols:
+  needsPlace:
+    description: Says whether to ask where it went wrong and whether Claude may look there, which only a problem needs, never an idea.
+    fingerprint: f9b77f52
   chatRequest:
-    description: What a chat message to Claude carries, including the shared information only after the person said yes.
-    fingerprint: 2c4ac579
+    description: What a chat message to Claude carries, including the shared information and its copy of the files only for a problem the person said yes to.
+    fingerprint: f08c9bfb
   detailsRequest:
-    description: What asking the server for the recent information sends, only used after a yes.
-    fingerprint: 02eb4ea7
+    description: What asking the server for the details about the chosen branch and commit sends, only used after a yes.
+    fingerprint: e85b304b
   fullIssueBody:
     description: The issue's text as it will appear on GitHub, with the extra information the person kept at the end.
     fingerprint: 49d2eafb

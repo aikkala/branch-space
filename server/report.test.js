@@ -1,5 +1,8 @@
 // "Report an issue": run with npm test.
 import { test } from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import express from 'express';
 import {
@@ -158,18 +161,20 @@ test('the routes answer status, chat and send', async () => {
   }
 });
 
-// ---- sharing recent information (only with the person's yes) ----------------------------------------------
+// ---- letting Claude look where a problem happened (only with the person's yes) ------------------------------
 
-const SECRET = 'Recent errors:\n- ENOENT /home/alice/proj/x.js for alice@example.com token=ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+const SECRET = 'Changes:\n- ENOENT /home/alice/proj/x.js for alice@example.com token=ghp_abcdefghijklmnopqrstuvwxyz0123456789';
 
-/** A Claude stand-in that remembers every prompt it was given. */
+/** A Claude stand-in that remembers every prompt (and set of options) it was given. */
 function fakeClaude(answer = 'What did you click?') {
   const prompts = [];
-  const claude = ({ prompt }) => {
-    prompts.push(prompt);
+  const calls = [];
+  const claude = (opts) => {
+    prompts.push(opts.prompt);
+    calls.push(opts);
     return { done: Promise.resolve(answer), stop() {} };
   };
-  return { claude, prompts };
+  return { claude, prompts, calls };
 }
 
 test('without a yes nothing is gathered and Claude sees no background details', async () => {
@@ -214,11 +219,63 @@ test('the routes gather nothing for a chat or a details request without a yes', 
   }
 });
 
-test('gather is told which project and branch were open', async () => {
+test('gather is told the project, branch and commit chosen', async () => {
   let seen = null;
   const reports = new IssueReports({ gather: (where) => { seen = where; return 'Project open: demo'; } });
-  assert.deepEqual(await reports.details({ consent: true, project: 'p1', branch: 'feature/x' }), { details: 'Project open: demo' });
-  assert.deepEqual(seen, { project: 'p1', branch: 'feature/x' });
+  assert.deepEqual(await reports.details({ consent: true, project: 'p1', branch: 'feature/x', commit: 'abc' }), { details: 'Project open: demo', share: null, files: [] });
+  assert.deepEqual(seen, { project: 'p1', branch: 'feature/x', commit: 'abc' });
+});
+
+test('Claude may open the copy of the commit’s files only together with the details, until it is forgotten', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-report-test-'));
+  fs.writeFileSync(path.join(dir, 'a.js'), 'x');
+  const { claude, prompts, calls } = fakeClaude();
+  const reports = new IssueReports({ appDir: '/app', repo: REPO, claude, gather: async () => ({ text: 'Where it went wrong: branch b', dir, files: ['a.js'] }) });
+  const got = await reports.details({ consent: true, project: 'p1', branch: 'b' });
+  assert.equal(got.details, 'Where it went wrong: branch b');
+  assert.deepEqual(got.files, ['a.js']);
+  assert.ok(got.share);
+  await reports.chat([{ role: 'user', text: 'It broke' }], { details: got.details, share: got.share, kind: 'problem' });
+  assert.deepEqual(calls[0].addDirs, [dir]);
+  assert.match(prompts[0], new RegExp(`files that commit changed[^\\n]*are in the folder ${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(prompts[0], /This is about a problem|said this is about a problem/);
+  // Without the details (e.g. an idea), the folder isn't given, whatever the page says.
+  await reports.chat([{ role: 'user', text: 'An idea' }], { share: got.share, kind: 'idea' });
+  assert.equal(calls[1].addDirs, undefined);
+  assert.match(prompts[1], /an idea or a wish/);
+  assert.doesNotMatch(prompts[1], /BACKGROUND START/);
+  // Forgetting removes the folder; afterwards Claude isn't pointed at it.
+  assert.equal(reports.forget(got.share), true);
+  assert.equal(fs.existsSync(dir), false);
+  assert.equal(reports.forget(got.share), false);
+  await reports.chat([{ role: 'user', text: 'It broke' }], { details: got.details, share: got.share });
+  assert.equal(calls[2].addDirs, undefined);
+});
+
+test('copies nobody forgot are removed after a few hours', async () => {
+  let now = 0;
+  const dirs = [];
+  const gather = async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-report-test-'));
+    dirs.push(dir);
+    return { text: 't', dir, files: ['a'] };
+  };
+  const reports = new IssueReports({ gather, now: () => now });
+  await reports.details({ consent: true, project: 'p', branch: 'b' });
+  now = 4 * 60 * 60 * 1000;
+  await reports.details({ consent: true, project: 'p', branch: 'b' });
+  assert.equal(fs.existsSync(dirs[0]), false);
+  assert.equal(fs.existsSync(dirs[1]), true);
+  fs.rmSync(dirs[1], { recursive: true, force: true });
+});
+
+test('places lists where it could have gone wrong, only for an open project', async () => {
+  let seen = null;
+  const reports = new IssueReports({ places: (where) => { seen = where; return { branches: [{ name: 'main' }], defaultBranch: 'main', branch: 'main', commits: [] }; } });
+  assert.deepEqual(await reports.places({}), { branches: [], defaultBranch: null, branch: null, commits: [] });
+  assert.equal(seen, null);
+  assert.equal((await reports.places({ project: 'p1', branch: 'x' })).branch, 'main');
+  assert.deepEqual(seen, { project: 'p1', branch: 'x' });
 });
 
 test('shared details reach Claude labelled as background, cleaned again', async () => {
@@ -226,8 +283,8 @@ test('shared details reach Claude labelled as background, cleaned again', async 
   const reports = new IssueReports({ appDir: '/app', repo: REPO, claude });
   await reports.chat([{ role: 'user', text: 'It broke' }], { details: SECRET });
   const p = prompts[0];
-  assert.match(p, /agreed to share some background details/);
-  assert.match(p, /BACKGROUND START\nRecent errors:\n- ENOENT ~\/proj\/x\.js for \[email removed\] token=\[removed\]\nBACKGROUND END/);
+  assert.match(p, /agreed to let you look there/);
+  assert.match(p, /BACKGROUND START\nChanges:\n- ENOENT ~\/proj\/x\.js for \[email removed\] token=\[removed\]\nBACKGROUND END/);
   assert.match(p, new RegExp(DETAILS_HEADING));
   assert.match(p, /Leave out anything private/);
   assert.doesNotMatch(p, /alice|ghp_/);
