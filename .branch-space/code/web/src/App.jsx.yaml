@@ -7,12 +7,13 @@ symbols:
       - Pan and zoom the picture
       - Drag a branch onto another to merge it, recolouring branches while dragging
       - Open the side panel, dialogs and other views and pass their actions to the server
+      - Go over to Code Space with the tall button on the right (the picked branch, else the one the project folder is on) and back with the one on Code Space's left
       - Open the chat about the main line from the top bar, or about a branch from its side panel; clicking a branch only selects it
       - Show short messages about what just happened
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "80862a83"
+    fingerprint: "e227a3c5"
   Legend:
     description: The key to the line colours, a line under the top bar on the right, which changes while a branch is being dragged.
     fingerprint: bc7c3ba7

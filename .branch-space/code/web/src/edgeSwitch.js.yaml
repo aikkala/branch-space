@@ -1,0 +1,9 @@
+description: >
+  The small decisions behind the side buttons for going between the branches and Code Space.
+symbols:
+  nearEdge:
+    description: Whether the pointer is close enough to a side of the window for that side's button to show.
+    fingerprint: 5323c5c2
+  codeSpaceBranch:
+    description: Which branch Code Space opens on from the side button — the picked branch, else the one the project folder is on, else the one last shown, else the main line.
+    fingerprint: 27be3311

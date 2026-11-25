@@ -1,0 +1,6 @@
+description: >
+  The tall buttons along the sides of the page that slide in when the pointer comes close: on the branches' right to go to Code Space, on Code Space's left to go back.
+symbols:
+  EdgeSwitch:
+    description: A full-height button on one side of the page that only shows while the pointer is near that side over the open background (not over panels, windows or buttons, and not while dragging).
+    fingerprint: c9914a32

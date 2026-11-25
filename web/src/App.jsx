@@ -12,6 +12,8 @@ import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
+import { EdgeSwitch } from './EdgeSwitch.jsx';
+import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
 import { loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
@@ -850,6 +852,20 @@ export default function App() {
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
+  // Which branch the side button opens Code Space on.
+  const edgeBranch = codeSpaceBranch({
+    selected,
+    checkout: state.checkout,
+    last: codeSpace && !codeSpace.pr ? codeSpace.branch : null,
+    branches: [...state.branches.map((b) => b.name), ...remoteNames],
+    defaultBranch: state.defaultBranch,
+  });
+  const leaveCodeSpace = () => {
+    const pr = codeSpace?.pr;
+    setCodeSpace((c) => c && { ...c, open: false });
+    // Came from a PR's review: go back to it.
+    if (pr) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
+  };
 
   return (
     <div className="app">
@@ -1269,6 +1285,10 @@ export default function App() {
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
         onCodeSpace={openCodeSpace}
       />
+      {/* The tall button on the right: over to Code Space, showing the branch that's picked (or the one the project
+          folder is on, else the main line). */}
+      <EdgeSwitch side="right" active={!codeSpace?.open} label={`Code Space · ${edgeBranch}`}
+                  title={`See the code of "${edgeBranch}" in Code Space`} onGo={() => openCodeSpace(edgeBranch)} />
       </div>
 
       {codeSpace && (
@@ -1299,13 +1319,10 @@ export default function App() {
               refresh();
             }}
             backLabel={codeSpace.pr ? '← Review' : '← Branches'}
-            onBack={() => {
-              const pr = codeSpace.pr;
-              setCodeSpace((c) => ({ ...c, open: false }));
-              // Came from a PR's review: go back to it.
-              if (pr) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
-            }}
+            onBack={leaveCodeSpace}
           />
+          <EdgeSwitch side="left" active={codeSpace.open} label={codeSpace.pr ? 'Back to the review' : 'Branches'}
+                      title={codeSpace.pr ? 'Back to the review of this PR' : 'Back to the branches'} onGo={leaveCodeSpace} />
         </div>
       )}
 
