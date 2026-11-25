@@ -77,6 +77,10 @@ Files that match no subsystem are grouped by their top-level folder.
 
 ### `code/<path>.yaml`
 
+One file per source file, named after its full path with the extension kept: `src/sim/manager.py` is described in
+`code/src/sim/manager.py.yaml`. A file written without the extension (`code/src/sim/manager.yaml`) still counts for
+the one code file it matches, and the step after a Claude job gives it its proper name.
+
 ```yaml
 description: Coordinates setting up and running simulations.      # the file as a whole
 symbols:
