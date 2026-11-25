@@ -392,6 +392,29 @@ usual). A part with only out-of-date descriptions gets no new ones.
   whose calls aren't worked out (the file's `callLinks` is false), a class or function shows its file's connections
   and the box says so plainly. The lines to and from the middle box (or the box under the pointer) take the “uses” and
   “used by” colours.
+- **Overview (“how is this app put together?”):** a **Space | Overview** switch in the top bar swaps the space for
+  a picture of the project's parts (`web/src/CodeOverview.jsx`, worked out in `web/src/codespaceOverview.js`): the
+  subsystems from `system.yaml`, or the folder groups when there is none, as boxes in rows. Parts that use others
+  sit higher up and the parts they rely on lower down (for this project: Tests on top, then the app, the branch
+  picture, …, with Git and branches at the bottom). Each box shows the part's name, description and file count;
+  clicking one flies into that cluster in the space (search results, **Show all**, **← Back to the space** and Escape
+  also return to the space).
+
+  The rows are worked out from the links between parts: how often a file in one part uses a file in the other,
+  plus, where the model works out calls and sent all classes and functions, how often a class or function in one
+  calls or creates one in the other. A part sits one row above the highest part it uses; parts linked to nothing go
+  at the bottom. Parts that use each other in a loop can't all sit above one another, so the loop is broken with a
+  weighted greedy ordering (Eades–Lin–Smyth): parts that mostly use others come first, parts mostly used come
+  last, so the heavier direction decides which part is higher. The lighter links that end up pointing upwards (or
+  sideways, arcing over their row) are drawn dashed in their own colour. Within a row, parts are ordered so linked
+  parts sit near each other (a few sweeps of averaging their neighbours' places).
+
+  Arrows get thicker the more links there are (by the square root, so one heavy pair doesn't drown the rest).
+  Pointing at an arrow says what is behind it (“12 links from Web page to Server”, how many are files using files
+  and how many are calls, and whether the two parts use each other); pointing at a box lists what it uses and what
+  uses it, heaviest first, and colours its arrows in the “uses” and “used by” colours. When comparing, parts with
+  changes get an amber outline and “N files changed”; the others dim a little. The picture shrinks to fit and
+  scrolls when it would get too small to read; on a wide screen it sits beside the box that explains it.
 - **Workflows** (from `system.yaml`): a box on the left lists them (with how many steps each has). Picking one
   opens the **step-by-step view** (`web/src/WorkflowTour.jsx`, worked out in `web/src/workflowTour.js`) in place of
   the summary box: the workflow's name and description, then its steps numbered top to bottom with arrows between
@@ -433,5 +456,7 @@ panel.
    functions”).
 6. **Workflows** (built). Workflows from `system.yaml` picked from a list, their route drawn through the space, and
    a step-by-step view with next/previous steps (see “Workflows” in the view's description).
-7. **Later.** Calls for more languages, architecture rules ("ui must not use physics") shown as
+7. **Overview** (built). The project's parts in rows by how they depend on each other, with weighted arrows,
+   plain-words hover text and changed parts marked when comparing (see “Overview” in the view's description).
+8. **Later.** Calls for more languages, architecture rules ("ui must not use physics") shown as
    red lines when broken, and the local-only storage option.

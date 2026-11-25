@@ -40,6 +40,10 @@
   --c-cs-tour-on: rgba(252, 211, 77, 0.12); /* …the step the tour is at, in the list */
   --c-cs-tour-note: #fde68a; /* …the workflow's own words about a step */
   --c-cs-tour-missing: #a8b0cc; /* …a step whose code wasn't found */
+  --c-cs-overview-line: rgba(160, 180, 255, 0.42); /* overview: an arrow between two parts of the project */
+  --c-cs-overview-back: rgba(249, 168, 212, 0.55); /* …a dashed arrow going up (two parts that use each other in a loop) */
+  --c-cs-overview-changed: #fbbf24; /* …a part with changes, when comparing */
+  --c-cs-overview-tip: rgba(16, 22, 46, 0.95); /* …the box saying what is under the pointer */
   --text: #e6e9f5;
   --muted: #8b93b0;
   --c-history-hover: rgba(139, 147, 176, 0.08); /* behind the faded-away older history while pointed at */
@@ -1261,6 +1265,32 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-focus-steps button:first-child { border-radius: 8px 0 0 8px; }
 .cs-focus-steps button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
 .cs-focus-steps button.on { opacity: 1; border-color: var(--c-cs-1); color: var(--c-cs-1); }
+
+/* Code Space's overview: the project's parts in rows, and which use which */
+.cs-view-switch { display: inline-flex; font-weight: 400; }
+.cs-view-switch button { font-size: 13px; padding: 4px 10px; border-radius: 0; opacity: 0.7; }
+.cs-view-switch button:first-child { border-radius: 8px 0 0 8px; }
+.cs-view-switch button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.cs-view-switch button.on { opacity: 1; border-color: var(--c-cs-1); color: var(--c-cs-1); }
+.cs-overview-lines { position: absolute; left: 0; top: 0; overflow: visible; }
+.cs-ov-line { fill: none; stroke: var(--c-cs-overview-line); stroke-linecap: round; pointer-events: none; transition: stroke 0.2s, opacity 0.2s; }
+.cs-ov-line.back { stroke: var(--c-cs-overview-back); stroke-dasharray: 6 6; }
+.cs-ov-line.on { stroke: var(--c-cs-focus-line-on); opacity: 1; }
+.cs-ov-line.on.uses { stroke: var(--c-cs-edge-uses); }
+.cs-ov-line.on.usedby { stroke: var(--c-cs-edge-usedby); }
+.cs-ov-line.faint { opacity: 0.18; }
+.cs-ov-hit { fill: none; stroke: transparent; pointer-events: stroke; cursor: help; }
+.cs-ov-arrowhead { fill: var(--c-cs-overview-line); }
+.cs-ov-arrowhead.on { fill: var(--c-cs-focus-line-on); }
+.cs-ov-arrowhead.uses { fill: var(--c-cs-edge-uses); }
+.cs-ov-arrowhead.usedby { fill: var(--c-cs-edge-usedby); }
+.cs-ov-box { justify-content: flex-start; }
+.cs-ov-desc { -webkit-line-clamp: 3; flex: none; }
+.cs-ov-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.cs-fbox.cs-ov-box.ch-same { opacity: 0.72; }
+.codespace.comparing .cs-ov-box.ov-changed { --cs: var(--c-cs-overview-changed); border-width: 2px; }
+.cs-ov-changed { color: var(--c-cs-overview-changed); font-weight: 600; }
+.cs-ov-tip { position: absolute; z-index: 3; pointer-events: none; background: var(--c-cs-overview-tip); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); white-space: pre-line; }
 
 /* Code Space: working from the map (stage 4) */
 .cs-panel-actions { display: flex; gap: 8px; margin-top: 8px; }
