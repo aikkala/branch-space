@@ -997,7 +997,7 @@ export default function App() {
           </div>
           <div className="tb-group">
             <UsageLimits limits={state.limits} />
-            <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, checking for a newer version of the app, and reporting a problem or idea">
+            <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
               <span aria-hidden="true">⚙</span> Settings
             </button>
           </div>
@@ -1388,7 +1388,7 @@ export default function App() {
       {trying.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} branch={selected} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} branch={selected} project={state} onChanged={refresh} />}
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}

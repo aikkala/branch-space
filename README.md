@@ -9,6 +9,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Colours**: when idle, every branch is coloured by whether it merges cleanly into the default branch
   (green), conflicts with it (red), or is already merged (dim). While you **drag a branch's end-dot**, every other
   branch is recoloured relative to the branch you are dragging.
+- **Main line**: the branch finished work goes into and new work starts from. Branch Space uses the branch GitHub
+  treats as the project's default, or else `main`/`master`/…; to use another one (say `release`), pick it under
+  **Settings → Main line**. The choice is kept with the project.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
@@ -412,7 +415,7 @@ estimate at API prices, not a charge.
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the copy of a remote `REPO` is kept |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a remote `REPO`; `0` turns automatic fetching off |
 | `PORT` | `3001` | API port |
-| `DEFAULT_BRANCH` | `main`/`master`/… | Branch used for the idle colouring |
+| `DEFAULT_BRANCH` | GitHub's default, then `main`/`master`/… | The main line, when none is chosen in Settings |
 | `DATA_DIR` | `~/.branch-space/<repo>` | Job records, Claude logs and temporary worktrees |
 | `CLAUDE_MODEL` | CLI default | Passed to `claude --model` |
 | `CLAUDE_ALLOWED_TOOLS` | `Bash,Read,Edit,Write,Glob,Grep,TodoWrite` | Tools Claude may use without asking |

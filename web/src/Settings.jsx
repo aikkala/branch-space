@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 
-// The Settings window: choices about how Branch Space looks and works: the theme, looking for a newer version of
+// The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
+// main line, looking for a newer version of
 // the app (the top bar only shows "Update app" once one has been found), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
@@ -18,7 +20,7 @@ export function useTheme() {
   return themeById(id);
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, branch = null }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, branch = null, project = null, onChanged }) {
   const current = useTheme();
   const [reporting, setReporting] = useState(false);
   // "Report an issue" takes the window's place (one window at a time); closing it comes back to Settings.
@@ -41,6 +43,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
             ))}
           </div>
         </section>
+        {project?.mainLine && <MainLineSection project={project} onChanged={onChanged} />}
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} />}
         <section>
           <h3>Report an issue</h3>
@@ -54,6 +57,47 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
         <button className="primary" onClick={onClose}>Done</button>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * "Main line": which branch is this project's main line, the one finished work goes into and new work starts
+ * from. "Automatic" lets Branch Space work it out (it says which branch that gives).
+ */
+export function MainLineSection({ project, onChanged }) {
+  const { mainLine, branches, defaultBranch } = project;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const chosen = mainLine.chosen && branches.some((b) => b.name === mainLine.chosen) ? mainLine.chosen : '';
+  const choose = async (name) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api('/api/main-line', { branch: name || null });
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section>
+      <h3>Main line</h3>
+      <div className="update-row">
+        <p className="muted">
+          The line finished work goes into and new work starts from; the other lines branch off it. Now: <strong>{defaultBranch}</strong>.
+        </p>
+        <select className="plain-select" value={chosen} disabled={saving} aria-label="Main line" onChange={(e) => choose(e.target.value)}>
+          <option value="">Automatic ({mainLine.automatic})</option>
+          {branches.map((b) => b.name).sort().map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </div>
+      {mainLine.chosen && !chosen && (
+        <p className="muted">The branch chosen before, {mainLine.chosen}, is gone, so Branch Space works it out again.</p>
+      )}
+      {error && <p className="error">{error}</p>}
+    </section>
   );
 }
 

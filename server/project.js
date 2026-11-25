@@ -231,9 +231,12 @@ export async function openProject(repoArg, opts = {}) {
     const prVsBase = await prConflicts(repo, prs.list(), branches).catch(() => ({}));
     // Branches (here and on the remote) whose work is all in the main line, for "Clear merged branches".
     const merged = await findMerged(repo, { defaultBranch, prs: prs.list(), busy: busyWith, ownWorktrees }).catch(() => null);
+    // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
+    const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     res.json({
       repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
+      mainLine,
       branches,
       remoteBranches,
       remoteVsDefault,
@@ -256,6 +259,14 @@ export async function openProject(repoArg, opts = {}) {
       depStatus: await depsState(branches.map((b) => b.name)).catch(() => ({})),
       ...(await appState()),
     });
+  }));
+
+  // Settings: choose which branch is the main line (`branch`), or null to let Branch Space work it out.
+  router.post('/main-line', wrap(async (req, res) => {
+    const branch = req.body?.branch ? String(req.body.branch) : null;
+    await repo.setMainLine(branch);
+    broadcast({ type: 'graph' });
+    res.json({ ok: true, defaultBranch: await repo.defaultBranch() });
   }));
 
   // How would merging `source` into every other branch go? Used while dragging.
