@@ -273,6 +273,45 @@ export class GithubOverview {
     };
   }
 
+  /**
+   * Close the issues `numbers` on GitHub, each with `comment` (work made from them was merged into the main line).
+   * Issues that are already closed are left alone, so undoing never reopens one this didn't close. Resolves to
+   * { closed, failed } (`failed`: { number, error }); nothing happens when the project isn't on GitHub.
+   */
+  async closeIssues(numbers, comment) {
+    const { changed, failed } = await this.setIssuesState(numbers, 'close', comment);
+    return { closed: changed, failed };
+  }
+
+  /** Reopen issues closed by closeIssues (when that merge was undone). Resolves to { reopened, failed }. */
+  async reopenIssues(numbers, comment) {
+    const { changed, failed } = await this.setIssuesState(numbers, 'reopen', comment);
+    return { reopened: changed, failed };
+  }
+
+  async setIssuesState(numbers, action, comment) {
+    const list = [...new Set((numbers ?? []).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+    const changed = [];
+    const failed = [];
+    const github = list.length ? await this.githubRepo() : null;
+    if (!github) return { changed, failed };
+    for (const n of list) {
+      try {
+        const { state } = JSON.parse(await this.gh(['issue', 'view', String(n), '--repo', github, '--json', 'state']));
+        const open = String(state ?? '').toUpperCase() === 'OPEN';
+        if (action === 'close' ? !open : open) continue;
+        const args = ['issue', action, String(n), '--repo', github];
+        if (comment) args.push('--comment', comment);
+        await this.gh(args);
+        changed.push(n);
+      } catch (err) {
+        failed.push({ number: n, error: err.message });
+      }
+    }
+    if (changed.length) this.last = null; // the issue list is different now
+    return { changed, failed };
+  }
+
   /** The project's "owner/name" on GitHub, or an error saying it isn't on GitHub. */
   async requireGithub() {
     const github = await this.githubRepo();

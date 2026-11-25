@@ -882,7 +882,18 @@ export async function openProject(repoArg, opts = {}) {
     if (jobs.isRunning(target)) throw new Error(`Claude is working on '${target}' now, so the merge can't be undone`);
     await repo.undoMerge(target, before, after);
     broadcast({ type: 'graph' });
-    res.json({ target, sha: before });
+    // Issues that merge closed on GitHub are opened again.
+    let reopenedIssues = [];
+    const closed = closedByMerge.get(after);
+    if (closed) {
+      closedByMerge.delete(after);
+      const comment = `Reopened by Branch Space: the merge of \`${closed.source}\` into \`${closed.target}\` was taken back.`;
+      const { reopened, failed } = await githubOverview.reopenIssues(closed.numbers, comment)
+        .catch((err) => ({ reopened: [], failed: closed.numbers.map((number) => ({ number, error: err.message })) }));
+      for (const f of failed) log.error(`branch-space: couldn't reopen issue #${f.number} on GitHub: ${f.error}`);
+      reopenedIssues = reopened;
+    }
+    res.json({ target, sha: before, reopenedIssues });
   }));
 
   // ---- rolling a branch back to one of its earlier commits ----------------------------------------------------
@@ -953,9 +964,32 @@ export async function openProject(repoArg, opts = {}) {
       throw new Error(`Claude didn't finish its work on '${source}'. Confirm that you want to merge it anyway.`);
     }
     const result = await repo.merge(source, target);
-    if (result.status === 'clean') broadcast({ type: 'graph' });
-    res.json(result);
+    if (result.status !== 'clean') return res.json(result);
+    broadcast({ type: 'graph' });
+    res.json({ ...result, ...(await closeIssuesMergedBy(source, target, result)) });
   }));
+
+  // Work made from a GitHub issue that is merged into the main line here closes that issue on GitHub (a PR does the
+  // same through its "Closes #N" lines). Remembered by where the merge left the main line, so Undo can reopen them.
+  const closedByMerge = new Map(); // after sha -> { numbers, source, target }
+  const mergedIssues = (source) => {
+    const numbers = new Set(tasks.issuesFor(source));
+    // A branch where Claude sorted out a clash holds the work of the branch it was merging.
+    const job = jobs.list()[source];
+    if (job?.kind === 'resolve' && job.mergeSource) for (const n of tasks.issuesFor(job.mergeSource)) numbers.add(n);
+    return [...numbers].sort((a, b) => a - b);
+  };
+  async function closeIssuesMergedBy(source, target, { after }) {
+    if (target !== (await currentDefault())) return {};
+    const numbers = mergedIssues(source);
+    if (!numbers.length) return {};
+    const comment = `Closed by Branch Space: the work for this issue (branch \`${source}\`) was merged into \`${target}\`.`;
+    const { closed, failed } = await githubOverview.closeIssues(numbers, comment)
+      .catch((err) => ({ closed: [], failed: numbers.map((number) => ({ number, error: err.message })) }));
+    if (closed.length && after) closedByMerge.set(after, { numbers: closed, source, target });
+    for (const f of failed) log.error(`branch-space: couldn't close issue #${f.number} on GitHub: ${f.error}`);
+    return { closedIssues: closed, issuesNotClosed: failed.map((f) => f.number), issueError: failed[0]?.error ?? null };
+  }
 
   // Conflicting merge: let Claude resolve it on a fresh branch made from the target.
   router.post('/resolve', wrap(async (req, res) => {

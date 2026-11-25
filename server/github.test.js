@@ -151,3 +151,37 @@ test('reads one issue in full to make a task from it', async () => {
   await assert.rejects(overview.issueForTask('abc'), /not an issue number/);
   await assert.rejects(new GithubOverview(fakeRepo(null), { run }).issueForTask(1), /isn't on GitHub/);
 });
+
+test('closes open issues after a merge and reopens only those it closed', async () => {
+  const states = { 3: 'OPEN', 4: 'CLOSED', 5: 'OPEN' };
+  const calls = [];
+  const run = async (_cmd, args) => {
+    calls.push(args);
+    const n = Number(args[2]);
+    if (n === 5 && args[1] === 'close') return { code: 1, stdout: '', stderr: 'HTTP 403: no permission' };
+    if (args[1] === 'view') return { code: 0, stdout: JSON.stringify({ state: states[n] }), stderr: '' };
+    states[n] = args[1] === 'close' ? 'CLOSED' : 'OPEN';
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  const overview = new GithubOverview(fakeRepo('https://github.com/o/p.git'), { run });
+  overview.last = { fetchedAt: Date.now(), prs: [], issues: [] };
+
+  const r = await overview.closeIssues([3, 4, 5, 3], 'Merged into main.');
+  assert.deepEqual(r.closed, [3]);
+  assert.deepEqual(r.failed.map((f) => f.number), [5]);
+  assert.match(r.failed[0].error, /no permission/);
+  assert.ok(calls.some((a) => a.join(' ') === 'issue close 3 --repo o/p --comment Merged into main.'));
+  assert.ok(!calls.some((a) => a[1] === 'close' && a[2] === '4'), 'an issue closed already is left alone');
+  assert.equal(overview.last, null, 'the issue list is asked for again');
+
+  const back = await overview.reopenIssues(r.closed, 'Merge taken back.');
+  assert.deepEqual(back.reopened, [3]);
+  assert.equal(states[3], 'OPEN');
+  assert.equal(states[4], 'CLOSED');
+
+  // Not on GitHub, or nothing to close: GitHub isn't asked.
+  calls.length = 0;
+  assert.deepEqual(await new GithubOverview(fakeRepo(null), { run }).closeIssues([1]), { closed: [], failed: [] });
+  assert.deepEqual(await overview.closeIssues([]), { closed: [], failed: [] });
+  assert.equal(calls.length, 0);
+});

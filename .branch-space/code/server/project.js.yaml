@@ -7,6 +7,7 @@ symbols:
       - Set up the project's jobs, tasks, chats, ideas, PRs, reviews and links
       - Answer the page's requests under /api/p/<id>/
       - Tell the open browser tabs when branches, Claude's work, chats or reviews change
+      - Close the GitHub issues behind a branch when it is merged into the main line here (reopened by Undo)
       - Notice changes made outside the app, and keep a downloaded project in step with GitHub
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 09af26b0
+    fingerprint: c65c7fa3
