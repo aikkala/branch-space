@@ -258,6 +258,15 @@ asks Claude to describe only those (small helpers may still be left out) and to 
 there as they are. `system.yaml` is kept and only added to, and there are no code changes, as before. Some files may
 reasonably stay undescribed, so the button can keep showing; the counts let the person decide when it is good enough.
 
+The same form also brings out-of-date descriptions up to date (issue #12). Each file node carries `staleCount` (how
+many of its descriptions may be out of date, counted even when its classes and functions aren't loaded), so a part
+with out-of-date descriptions counts as needing work even when every file is described ("all 14 files described,
+3 may be out of date"). The button then reads **Describe the rest and update…**, or **Update out-of-date
+descriptions…** when nothing is missing. The request sends `stale` (part name → paths of files with out-of-date
+descriptions) next to `missing`; the prompt lists them and asks Claude to run `branch-space map status <path>`, then
+for each such description either confirm it (`branch-space map confirm`) or rewrite it (stamped after the job as
+usual). A part with only out-of-date descriptions gets no new ones.
+
 ## The view
 
 - **Getting there:** a branch's side panel (any branch: the main line, Claude's branches, branches on the

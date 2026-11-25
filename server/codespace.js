@@ -443,7 +443,8 @@ function ghostSymbol(file, s, parent, baseDescribed) {
  *
  * Returns { system, nodes, leftovers, counts, omitted }. Nodes: { id, kind: subsystem|file|class|function|method,
  * name, path, line, end, parent, description, descriptionSource: code|docstring|claude|null, docstring,
- * responsibilities, notes, status: fresh|stale|undescribed|null, uses, usedBy }.
+ * responsibilities, notes, status: fresh|stale|undescribed|null, uses, usedBy }. File nodes that were read also have
+ * `staleCount`: how many of their descriptions may be out of date.
  *
  * Comparing (stage 3): `compare` is { changes: Map path -> { status: added|modified|renamed, oldPath, before
  * (extractFile() of the old version, or null) }, removed: [{ path, language, extraction }] (files that are gone),
@@ -572,10 +573,13 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       changes.symbols.removed += gone.length;
       fileNode.changedInside = inside + gone.length > 0;
     }
+    // How many of this file's descriptions may be out of date (sent even when its classes and functions aren't).
+    fileNode.staleCount = 0;
     for (const [name, e] of Object.entries(described?.symbols ?? {})) {
       counts.described++;
       const st = entryStatus(e, symByName.get(name));
       counts[st]++;
+      if (st === 'stale') fileNode.staleCount++;
       if (st === 'gone') leftovers.push({ path: f.path, symbol: name, description: e.description });
     }
     counts.symbols += ex.symbols.length;
@@ -1203,9 +1207,10 @@ export function startingPointPrompt({ focus = null, digest = null } = {}) {
  * parts of the project to describe (all when empty); `others`: the rest, which only go into system.yaml's list.
  * `existing`: the project already has a `.branch-space/` folder (describe what isn't yet, keep what is there).
  * `missing`: for parts that are already partly described, part name -> the paths of its code files that have no
- * description yet; Claude describes only those files in that part.
+ * description yet; Claude describes only those files in that part. `stale`: part name -> the paths of code files
+ * with descriptions that may be out of date; Claude checks each and rewrites or confirms it.
  */
-export function describePrompt({ parts = [], others = [], existing = false, missing = {} } = {}) {
+export function describePrompt({ parts = [], others = [], existing = false, missing = {}, stale = {} } = {}) {
   const lines = [
     'Describe this project for Code Space: write short descriptions of what its code is for, in the `.branch-space/` folder.',
     'Branch Space reads everything else (files, classes, functions, signatures, imports) from the code itself, so write only purpose.',
@@ -1239,7 +1244,10 @@ export function describePrompt({ parts = [], others = [], existing = false, miss
     '   - One to three plain sentences about purpose each, not a retelling of the code. Never write signatures, types,',
     '     imports or fingerprints (Branch Space adds the fingerprints itself after you finish).',
   ];
-  if (existing) lines.push('   - Leave the descriptions that are already there as they are, unless one is plainly wrong.');
+  const hasStale = Object.values(stale ?? {}).some((files) => files?.length);
+  if (existing) {
+    lines.push(`   - Leave the descriptions that are already there as they are, unless one is plainly wrong${hasStale ? ' or out of date (see below)' : ''}.`);
+  }
   if (parts.length) {
     lines.push(
       '',
@@ -1260,6 +1268,25 @@ export function describePrompt({ parts = [], others = [], existing = false, miss
       'Leave the description files that are already there as they are (do not rewrite, reorder or remove them), and add',
       'nothing to files not listed. If a listed file is a small helper not worth describing, it is fine to leave it out.',
     );
+  }
+  const outdated = Object.entries(stale ?? {}).filter(([, files]) => files?.length);
+  if (outdated.length) {
+    lines.push(
+      '',
+      'Some descriptions may be out of date: the code has changed since they were written. Check them in these files:',
+    );
+    for (const [part, files] of outdated) lines.push(`- ${part}: ${files.map((f) => `\`${f}\``).join(', ')}`);
+    lines.push(
+      'Run `branch-space map status <path>` for each to see which descriptions they are. For each one, read the code it',
+      'describes now:',
+      '- If the description is still right, confirm it: `branch-space map confirm <path>#<name>`.',
+      '- If it is no longer right, rewrite it (only that entry; Branch Space stamps rewritten ones after you finish).',
+      'Commit after each part. When you are done, `branch-space map status` should list none of these as out of date.',
+    );
+    const onlyStale = outdated.map(([part]) => part).filter((part) => !partly.some(([p]) => p === part));
+    if (existing && onlyStale.length) {
+      lines.push(`In ${onlyStale.join(', ')}, every file is described already: write no new descriptions there, only check these.`);
+    }
   }
   lines.push(
     '',

@@ -10,8 +10,8 @@ symbols:
     notes: What was read from each file is kept by its content, so moving to another branch only reads files that differ.
     fingerprint: c20d4a51
   buildModel:
-    description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing.
-    fingerprint: df40c384
+    description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing. Each file also says how many of its descriptions may be out of date.
+    fingerprint: c1721246
   matchDescriptions:
     description: Works out which source file each descriptions file is about. A descriptions file written without the source file's extension (src/app.yaml for src/app.py) still counts for the one code file it matches.
     notes: Claude once described a whole Python project this way, so none of its files showed as described.

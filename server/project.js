@@ -357,7 +357,8 @@ export async function openProject(repoArg, opts = {}) {
   // "Describe this project": an ordinary task on `code-space/describe` (or -2, -3, … when taken) that writes the
   // project's .branch-space/ descriptions. `parts`: the parts of the project to describe (all when empty), out of
   // `all` (every part's name, so Claude is told which ones to leave out). `missing`: for chosen parts that are partly
-  // described, part name -> the code files there with no description yet (Claude describes only those).
+  // described, part name -> the code files there with no description yet (Claude describes only those). `stale`:
+  // part name -> code files with descriptions that may be out of date (Claude rewrites or confirms them).
   router.post('/codespace/describe', wrap(async (req, res) => {
     refuseWhileUpdating();
     const base = await repo.defaultBranch(await repo.branches());
@@ -367,13 +368,19 @@ export async function openProject(repoArg, opts = {}) {
     const all = names(req.body.all);
     const parts = names(req.body.parts);
     const whole = !parts.length || (all.length > 0 && all.every((a) => parts.includes(a)));
-    const missing = {};
-    const given = req.body.missing && typeof req.body.missing === 'object' && !Array.isArray(req.body.missing) ? req.body.missing : {};
-    for (const [part, files] of Object.entries(given)) {
-      const name = String(part).trim().slice(0, 200);
-      const list = names(files).slice(0, 500);
-      if (name && list.length && (whole || parts.includes(name))) missing[name] = list;
-    }
+    // Part name -> file paths, for the chosen parts only.
+    const byPart = (v) => {
+      const out = {};
+      const given = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+      for (const [part, files] of Object.entries(given)) {
+        const name = String(part).trim().slice(0, 200);
+        const list = names(files).slice(0, 500);
+        if (name && list.length && (whole || parts.includes(name))) out[name] = list;
+      }
+      return out;
+    };
+    const missing = byPart(req.body.missing);
+    const stale = byPart(req.body.stale);
     const taken = new Set(await takenNames());
     let branch = 'code-space/describe';
     for (let i = 2; taken.has(branch); i++) branch = `code-space/describe-${i}`;
@@ -382,6 +389,7 @@ export async function openProject(repoArg, opts = {}) {
       others: whole ? [] : all.filter((a) => !parts.includes(a)),
       existing: await codeSpace.hasMap(base),
       missing,
+      stale,
     });
     const job = await jobs.start({ branch, base, prompt, purpose: 'describe' });
     broadcast({ type: 'graph' });
