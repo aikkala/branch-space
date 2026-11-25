@@ -4,18 +4,24 @@ symbols:
   IssueReports:
     description: Says whether issues can be sent from this computer, has Claude reply in the chat (looking at Branch Space's code read-only) and sends the finished issue with GitHub's helper program.
     notes: >
-      When GitHub's helper program is missing or nobody is signed in, the page is given GitHub's own "new issue" page with the text filled in instead. Recent information about what happened is only gathered when the person has said yes, and is cleaned of private details (again on every chat message) before Claude sees it.
-    fingerprint: 6f69beab
+      When GitHub's helper program is missing or nobody is signed in, the page is given GitHub's own "new issue" page with the text filled in instead. Only for a problem, and only after the person said yes, does Claude get to look where it happened (the chosen branch and commit, and a copy of the files it changed); this is cleaned of private details (again on every chat message), and the copy of the files is removed when the window closes or after a few hours.
+    fingerprint: 8faa8b0b
   IssueReports.details:
-    description: Gathers the recent information about what happened (see diagnostics.js) for a person who agreed to share it, and refuses without that yes.
-    fingerprint: 2e886c05
+    description: Gathers what Claude may look at for the branch and commit chosen (see diagnostics.js) for a person who agreed to it, and refuses without that yes.
+    fingerprint: a3f1f857
+  IssueReports.places:
+    description: The branches and commits the person can choose from when saying where a problem happened, for the project the page shows.
+    fingerprint: bab14590
+  IssueReports.forget:
+    description: Removes the copy of a commit's files Claude was allowed to open, when the window closes.
+    fingerprint: 66908f53
   reportRouter:
-    description: The app-wide routes the "Report an issue" window uses, to check GitHub, gather the recent information once the person agrees, chat with Claude and send the issue.
-    fingerprint: 89348c5f
+    description: The app-wide routes the "Report an issue" window uses, to check GitHub, list the branches and commits to choose from, gather what Claude may look at once the person agrees (and remove it again), chat with Claude and send the issue.
+    fingerprint: ee29d8b7
   reportPrompt:
     description: Tells Claude how to help the person, which questions make a useful issue, and how to write the finished issue so the app can take it out of the reply.
-    notes: When the person shared recent information, it is added as clearly marked background, and Claude is told to use it for exact error text and steps, put what it used in a "Details from Branch Space" section, and keep private details out.
-    fingerprint: 198fd2e6
+    notes: Says whether it is a problem or an idea. When the person let Claude look where a problem happened, that is added as clearly marked background with the folder of the commit's files, and Claude is told to use it for exact error text and steps, put what it used in a "Details from Branch Space" section, and keep private details and the person's file contents out.
+    fingerprint: 5dc0760c
   parseReply:
     description: Splits Claude's reply into what it says to the person and the issue it wrote, if any, with the issue's "Details from Branch Space" section kept apart.
     fingerprint: a934088e
