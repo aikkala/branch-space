@@ -70,7 +70,11 @@ workflows:                                  # optional; a named route through th
   - id: fit-search
     name: Search for a fit
     description: From a rider's measurements to a recommended setup.
-    steps: [src/cli.py#main, src/opt/search.py#run, src/sim/manager.py#SimulationManager.step]
+    steps:                                  # in order; each a node id (`<path>#<Class.method>`, a file path or `subsystem:<id>`), optionally with words of its own
+      - src/cli.py#main
+      - step: src/opt/search.py#run
+        text: Tries saddle heights one after another.     # optional: what this step does in this workflow
+      - src/sim/manager.py#SimulationManager.step: Runs the rider on each setup.   # the same, written shorter
 ```
 
 Files that match no subsystem are grouped by their top-level folder.
@@ -388,7 +392,46 @@ usual). A part with only out-of-date descriptions gets no new ones.
   whose calls aren't worked out (the file's `callLinks` is false), a class or function shows its file's connections
   and the box says so plainly. The lines to and from the middle box (or the box under the pointer) take the “uses” and
   “used by” colours.
-- **Workflows** (from `system.yaml`) can be picked from a list and light up their route through the space.
+- **Overview (“how is this app put together?”):** a **Space | Overview** switch in the top bar swaps the space for
+  a picture of the project's parts (`web/src/CodeOverview.jsx`, worked out in `web/src/codespaceOverview.js`): the
+  subsystems from `system.yaml`, or the folder groups when there is none, as boxes in rows. Parts that use others
+  sit higher up and the parts they rely on lower down (for this project: Tests on top, then the app, the branch
+  picture, …, with Git and branches at the bottom). Each box shows the part's name, description and file count;
+  clicking one flies into that cluster in the space (search results, **Show all**, **← Back to the space** and Escape
+  also return to the space).
+
+  The rows are worked out from the links between parts: how often a file in one part uses a file in the other,
+  plus, where the model works out calls and sent all classes and functions, how often a class or function in one
+  calls or creates one in the other. A part sits one row above the highest part it uses; parts linked to nothing go
+  at the bottom. Parts that use each other in a loop can't all sit above one another, so the loop is broken with a
+  weighted greedy ordering (Eades–Lin–Smyth): parts that mostly use others come first, parts mostly used come
+  last, so the heavier direction decides which part is higher. The lighter links that end up pointing upwards (or
+  sideways, arcing over their row) are drawn dashed in their own colour. Within a row, parts are ordered so linked
+  parts sit near each other (a few sweeps of averaging their neighbours' places).
+
+  Arrows get thicker the more links there are (by the square root, so one heavy pair doesn't drown the rest).
+  Pointing at an arrow says what is behind it (“12 links from Web page to Server”, how many are files using files
+  and how many are calls, and whether the two parts use each other); pointing at a box lists what it uses and what
+  uses it, heaviest first, and colours its arrows in the “uses” and “used by” colours. When comparing, parts with
+  changes get an amber outline and “N files changed”; the others dim a little. The picture shrinks to fit and
+  scrolls when it would get too small to read; on a wide screen it sits beside the box that explains it.
+- **Workflows** (from `system.yaml`): a box on the left lists them (with how many steps each has). Picking one
+  opens the **step-by-step view** (`web/src/WorkflowTour.jsx`, worked out in `web/src/workflowTour.js`) in place of
+  the summary box: the workflow's name and description, then its steps numbered top to bottom with arrows between
+  them. Each step shows its name, its file and the part of the project it is in, its description, and the
+  workflow's own words for that step (`text`) beneath, set off with a gold line. In the space the route is drawn in
+  gold from step to step, with arrows and a numbered badge on each step (clicking a badge goes to that step).
+
+  Clicking a step flies to it and opens its panel (leaving the focus view if it is open). **Start → / Next step →**
+  and **← Previous step** walk the route like a guided tour; the step the tour is at is outlined in the list and
+  its badge is bigger. A step whose code isn't there gets a dashed outline and a hollow number with “This step’s
+  code wasn’t found here. It may have been renamed, moved or taken out.”; the route jumps over it with a dashed
+  line, and going to it flies to its file if that is still there. In big projects a step's file's classes and
+  functions are asked for when the workflow is opened (the step says it is looking meanwhile). When comparing,
+  steps whose code is new or changed get a green or amber outline and a “New”/“Changed” tag (a file counts as
+  changed when its classes and functions did), ✎ marks a reworded description, and a step whose code was taken out
+  on the branch says so in red. The × closes the workflow; it also closes when the branch shown has no such
+  workflow.
 
 Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it. The view is
 `web/src/CodeSpace.jsx`; out-of-date descriptions show as a dashed amber ring in the space and faded text in the
@@ -411,5 +454,9 @@ panel.
 5. **Calls** (built). Calls between classes and functions for JavaScript/TypeScript and Python, drawn in the space,
    lit up and listed per class or function, in two colours for the two directions (see “Calls between classes and
    functions”).
-6. **Later.** Workflows drawn as routes, calls for more languages, architecture rules ("ui must not use physics") shown as
+6. **Workflows** (built). Workflows from `system.yaml` picked from a list, their route drawn through the space, and
+   a step-by-step view with next/previous steps (see “Workflows” in the view's description).
+7. **Overview** (built). The project's parts in rows by how they depend on each other, with weighted arrows,
+   plain-words hover text and changed parts marked when comparing (see “Overview” in the view's description).
+8. **Later.** Calls for more languages, architecture rules ("ui must not use physics") shown as
    red lines when broken, and the local-only storage option.

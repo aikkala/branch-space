@@ -11,6 +11,9 @@ import { describeMoreLabel, partProgress, partsToDescribe, progressText } from '
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
 import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
 import { CodeFocus } from './CodeFocus.jsx';
+import { CodeOverview } from './CodeOverview.jsx';
+import { workflowSteps, filesToLoad, routeSegments } from './workflowTour.js';
+import { WorkflowPicker, WorkflowTour } from './WorkflowTour.jsx';
 
 /**
  * Code Space (see docs/code-space.md): a branch's code as a space. Parts of the project are clouds, files are
@@ -19,7 +22,10 @@ import { CodeFocus } from './CodeFocus.jsx';
  * classes and functions call or create which; pointing at something colours its lines by which way they go (what it
  * uses, what uses it). Clicking something opens
  * a panel with what it is for, where that description came from, what it uses and its code. Its "Show connections"
- * swaps the space for the focus view (CodeFocus.jsx): just that thing, what it uses and what uses it.
+ * swaps the space for the focus view (CodeFocus.jsx): just that thing, what it uses and what uses it. Workflows
+ * from system.yaml can be followed step by step (WorkflowTour.jsx): their route is drawn through the space and the
+ * tour flies from step to step. The overview (CodeOverview.jsx, switched on in the top bar) shows how the project is put
+ * together instead: its parts as boxes in rows, parts that use others above the parts they rely on.
  *
  * Everything is drawn in screen coordinates (positions × zoom + pan), so text stays the same size at every zoom
  * and only what is on screen is drawn.
@@ -64,7 +70,13 @@ const PR_OPTION = ' PR'; // the branch picker's entry for the PR being looked at
 
 const colourOf = (groupId) => hash32(String(groupId)) % PALETTE;
 const FOCUS_TOP = 118; // the focus view starts below the box that says what it shows
-const focusArea = (a) => ({ ...a, top: a.top + FOCUS_TOP, height: Math.max(a.height - FOCUS_TOP, 100) });
+const focusArea = (a, top = FOCUS_TOP) => ({ ...a, top: a.top + top, height: Math.max(a.height - top, 100) });
+const OVERVIEW_TOP = 150; // on narrow screens, the overview starts below the box that explains it…
+const OVERVIEW_LEFT = 400; // …on wide ones, beside it
+/** Where the overview goes: beside the box that explains it, or below it when there isn't room. */
+const overviewArea = (a) => (a.width > 1100
+  ? { ...a, left: OVERVIEW_LEFT, width: a.width - OVERVIEW_LEFT, top: a.top + 8, height: Math.max(a.height - 8, 100) }
+  : focusArea(a, OVERVIEW_TOP));
 const clip = (s, n) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s);
 const smooth = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -116,6 +128,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const searchRef = useRef(null);
   const [prRefs, setPrRefs] = useState(null); // { head, base, comparedTo }: the PR's code, once downloaded
   const [focusView, setFocusView] = useState(null); // { id, depth }: the focus view on one thing, instead of the space
+  const [tour, setTour] = useState(null); // { id, step }: the workflow being followed, and the step it is at (or null)
+  const [overview, setOverview] = useState(false); // the overview of the project's parts, instead of the space
 
   const setView = useCallback((v) => {
     const next = typeof v === 'function' ? v(viewRef.current) : v;
@@ -286,6 +300,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     if (!layout || !size.width) return;
     stopFlight();
     setFocusView(null);
+    setOverview(false);
     setView(fitView(layout.bounds, areaFor(!!selected), 2.5));
   }, [layout, size, selected, areaFor, setView]);
 
@@ -407,23 +422,26 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === 'Escape' && !typing) {
-        if (focusView) setFocusView(null);
+        if (overview) setOverview(false);
+        else if (focusView) setFocusView(null);
         else if (selected) setSelected(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, selected, focusView]);
+  }, [active, selected, focusView, overview]);
 
   // ---- the focus view -------------------------------------------------------------------------------------------
   /** Show `id` with what it uses and what uses it, instead of the whole space. */
   const showConnections = useCallback((id) => {
+    setOverview(false);
     setFocusView((f) => ({ id, depth: f?.depth ?? 1 }));
     setSelected(id);
   }, []);
   /** Leave the focus view and fly to `id` in the space. */
   const openInSpace = useCallback((id) => {
     setFocusView(null);
+    setOverview(false);
     focus(id);
   }, [focus]);
   // Picking something (search, the panel's links): in the focus view it becomes the middle (a part of the project
@@ -450,6 +468,46 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     else focus(p.id);
   }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- workflows: following one step by step ------------------------------------------------------------------
+  const workflows = model?.system?.workflows ?? [];
+  const tourWorkflow = tour ? workflows.find((w) => w.id === tour.id) ?? null : null;
+  const comparingModel = !!model?.compare;
+  const tourSteps = useMemo(() => (tourWorkflow ? workflowSteps(tourWorkflow, index, { comparing: comparingModel }) : []),
+    [tourWorkflow, index, comparingModel]);
+  // Big projects: the classes and functions the steps point at may not have been sent yet.
+  useEffect(() => {
+    const want = filesToLoad(tourSteps);
+    if (want.length) loadSymbols(want);
+  }, [tourSteps, loadSymbols]);
+  // This branch has no such workflow: end the tour.
+  useEffect(() => {
+    if (tour && model && !tourWorkflow) setTour(null);
+  }, [tour, model, tourWorkflow]);
+  /** Go to step `i` of the tour: fly to it in the space and open its panel. */
+  const goToStep = useCallback((i) => {
+    const s = tourSteps[i];
+    if (!s) return;
+    setTour((t) => t && { ...t, step: i });
+    if (s.node) {
+      openInSpace(s.id);
+    } else if (s.state === 'loading') {
+      pending.current = { id: s.id, inFocus: false }; // flies there once its file's classes and functions arrive
+      setFocusView(null);
+      focus(s.file.id, { select: false });
+    } else {
+      setSelected(null); // its code isn't here: show where its file is, if that still is
+      if (s.file) {
+        setFocusView(null);
+        focus(s.file.id, { select: false });
+      }
+    }
+  }, [tourSteps, openInSpace, focus]);
+  const startTour = (id) => {
+    setOverview(false);
+    setTour({ id, step: null });
+    setSelected(null);
+  };
+
   // ---- search -------------------------------------------------------------------------------------------------
   const results = useMemo(() => (query.trim() ? searchNodes(index.nodes, query, 8) : []), [index, query]);
   useEffect(() => setPick(0), [query]);
@@ -457,6 +515,10 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     if (!n) return;
     setSearchOpen(false);
     searchRef.current?.blur();
+    if (overview) {
+      openInSpace(n.id); // from the overview, a search result is shown in the space
+      return;
+    }
     pickNode(n.id);
   };
 
@@ -598,6 +660,34 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     }
   }
 
+  // The workflow being followed: its route from step to step, and a numbered badge on each step.
+  const route = [];
+  const routeBadges = [];
+  if (tourWorkflow && g && view) {
+    for (const seg of routeSegments(tourSteps, positionOf)) {
+      const ax = sx(seg.a.x);
+      const ay = sy(seg.a.y);
+      const bx = sx(seg.b.x);
+      const by = sy(seg.b.y);
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len < 24) continue; // too close together to draw a line between
+      const cut = 12 / len; // stop short of the badges, so the arrowhead shows
+      route.push({
+        key: `${seg.from.number}>${seg.to.number}`,
+        d: curve(ax + (bx - ax) * cut, ay + (by - ay) * cut, bx - (bx - ax) * cut, by - (by - ay) * cut),
+        gap: seg.gap,
+        on: tour.step != null && (seg.to.number - 1 === tour.step || seg.from.number - 1 === tour.step),
+      });
+    }
+    for (let i = 0; i < tourSteps.length; i++) {
+      const s = tourSteps[i];
+      if (s.state !== 'found') continue;
+      const p = positionOf(s.id);
+      if (!p) continue;
+      routeBadges.push({ i, s, X: sx(p.x), Y: sy(p.y) });
+    }
+  }
+
   const selectedNode = selected ? index.byId.get(selected) : null;
   const counts = model?.counts;
   // Comparing: the class names that colour a node by what happened to it ('' when not comparing).
@@ -617,14 +707,18 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   return (
     <div className={`codespace${comparing ? ' comparing' : ''}`} aria-hidden={!active}>
       <div className="stage" ref={stageRef}>
-        {focusView && model && (
+        {overview && model && (
+          <CodeOverview nodes={index.nodes} calls={index.symbolLinks && !model.omitted?.symbols} area={overviewArea(areaFor(false))}
+                        colourOf={colourOf} comparing={comparing} onOpen={openInSpace} />
+        )}
+        {!overview && focusView && model && (
           <CodeFocus centreId={focusView.id} depth={focusView.depth} index={index} area={focusArea(areaFor(!!selectedNode))}
                      colourOf={(n) => colourOf(n.kind === 'subsystem' ? n.id : n.kind === 'file' ? n.parent : index.byId.get(n.path)?.parent)}
                      changeClass={changeClass} changeTitle={changeTitle} kindIcon={KIND_ICON}
                      onCentre={showConnections} onOpen={openInSpace} />
         )}
         {!focusView && <Starfield view={view ?? { x: 0, y: 0 }} />}
-        {!focusView && <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown}
+        {!focusView && !overview && <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown}
              onDoubleClick={(e) => {
                const id = e.target.closest('[data-pick]')?.dataset.pick ?? e.target.closest('[data-group]')?.dataset.group;
                if (id) focus(id);
@@ -643,6 +737,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 <stop offset="1" className="cs-halo-out" />
               </radialGradient>
             ))}
+            <marker id="cs-route-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" className="cs-route-arrowhead" />
+            </marker>
           </defs>
 
           {/* parts of the project: soft clouds */}
@@ -755,12 +852,34 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
               })}
             </g>
           )}
+
+          {/* the workflow being followed: its route, step by step */}
+          {route.length > 0 && (
+            <g className="cs-route">
+              {route.map((r) => (
+                <path key={r.key} d={r.d} markerEnd="url(#cs-route-arrow)" className={`cs-route-line${r.gap ? ' gap' : ''}${r.on ? ' on' : ''}`} />
+              ))}
+            </g>
+          )}
+          {routeBadges.length > 0 && (
+            <g className="cs-route-badges">
+              {routeBadges.map(({ i, s, X, Y }) => (
+                <g key={`${i}:${s.id}`} className={`cs-route-badge${i === tour.step ? ' on' : ''}`} data-pick={s.id} onClick={() => goToStep(i)}>
+                  <circle cx={X} cy={Y} r={i === tour.step ? 11 : 9} />
+                  <text x={X} y={Y + 4}>{s.number}</text>
+                  <title>{`Step ${s.number}: ${s.name}${s.text ? `\n${s.text}` : ''}`}</title>
+                </g>
+              ))}
+            </g>
+          )}
         </svg>}
 
         {view && model && (
           <div className="hint cs-hint">
             {loading ? 'Loading…'
+              : overview ? 'Each box is a part of the project. Point at a box or arrow to see what is behind it; click a box to fly into it.'
               : focusView ? 'Click a box to put it in the middle. Double-click one to see it in the space.'
+              : tourWorkflow ? 'Follow the workflow with “Next step”, or click a step to fly to it.'
               : tooMany ? 'Zoom in to see the files.'
               : k < FILE_K ? 'Each cloud is a part of the project. Scroll to zoom in, or click one to fly in.'
               : k < SYMBOL_K ? 'Zoom in on a file to see its classes and functions. Click anything to read about it.'
@@ -773,6 +892,13 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         <div className="cs-title">
           <button className="fit cs-back" onClick={onBack} title={pr ? 'Back to the review of this PR' : 'Back to the branches'}>{backLabel}</button>
           <span className="cs-heading">Code Space</span>
+          <span className="cs-view-switch" role="group" aria-label="What to show">
+            <button className={overview ? '' : 'on'} aria-pressed={!overview} onClick={() => setOverview(false)}
+                    title="Fly through the whole code: parts, files, classes and functions">Space</button>
+            <button className={overview ? 'on' : ''} aria-pressed={overview} disabled={!model}
+                    onClick={() => { setOverview(true); setSelected(null); setFocusView(null); }}
+                    title="How this project is put together: its parts, and which use which">Overview</button>
+          </span>
           <select className="cs-branch" value={pr ? PR_OPTION : branch ?? ''} onChange={(e) => e.target.value !== PR_OPTION && onBranch(e.target.value)} title="Whose code to show">
             {pr && <option value={PR_OPTION}>{`PR #${pr.number}${pr.title ? `: ${clip(pr.title, 40)}` : ''}`}</option>}
             {!pr && !branches.includes(branch) && branch && <option value={branch}>{branch}</option>}
@@ -838,16 +964,22 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       </header>
 
       <div className="cs-side">
-      {focusView && model && (
+      {overview && model && <OverviewBox comparing={comparing} calls={index.symbolLinks && !model.omitted?.symbols}
+                                         hasSystem={!!model.system?.subsystems?.length} onBack={() => setOverview(false)} />}
+      {!overview && focusView && model && (
         <FocusBox node={index.byId.get(focusView.id)} depth={focusView.depth} index={index}
                   onDepth={(depth) => setFocusView((f) => f && { ...f, depth })}
                   onBack={() => openInSpace(focusView.id)} />
       )}
-      {!focusView && comparing && (
+      {!overview && !focusView && tourWorkflow && (
+        <WorkflowTour workflow={tourWorkflow} steps={tourSteps} current={tour.step} kindIcon={KIND_ICON}
+                      onStep={goToStep} onClose={() => setTour(null)} />
+      )}
+      {!overview && !focusView && !tourWorkflow && comparing && (
         <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
                     onPick={(id) => focus(id)} isPr={!!pr} />
       )}
-      {!focusView && (model || error) && infoFolded(info, !!error) && (
+      {!overview && !focusView && !tourWorkflow && (model || error) && infoFolded(info, !!error) && (
         <button className="cs-info-tab" onClick={() => setInfo((s) => infoOpen(s, true))}
                 title="Show the summary, the counts and what you can do from here">
           <span className="cs-info-tab-text">
@@ -858,7 +990,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           <span className="cs-info-tab-arrow" aria-hidden="true">▾</span>
         </button>
       )}
-      {!focusView && (model || error) && !infoFolded(info, !!error) && (
+      {!overview && !focusView && !tourWorkflow && (model || error) && !infoFolded(info, !!error) && (
         <div className="cs-info">
           {info.zoomedIn && info.opened && (
             <button className="cs-info-close" onClick={() => setInfo((s) => infoOpen(s, false))}
@@ -903,6 +1035,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         </div>
       )}
 
+      {!overview && !focusView && !tourWorkflow && workflows.length > 0 && <WorkflowPicker workflows={workflows} onPick={startTour} />}
+
       {usageOpen && <UsageBox onClose={() => setUsageOpen(false)} />}
       </div>
 
@@ -920,7 +1054,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         />
       )}
 
-      {selectedNode && (
+      {selectedNode && !overview && (
         <NodePanel
           key={selectedNode.id}
           node={selectedNode}
@@ -964,6 +1098,28 @@ function FocusBox({ node, depth, index, onDepth, onBack }) {
           <button className={depth === 2 ? 'on' : ''} onClick={() => onDepth(2)} title="Also what those use, and what uses those">Two steps</button>
         </span>
         <button onClick={onBack} title="Back to the whole space, flying to this">← Back to the space</button>
+      </div>
+    </div>
+  );
+}
+
+// ---- the overview's box: how to read it, and the way back to the space -------------------------------------------
+
+/** The box beside the overview: how to read the picture, and the way back to the space. */
+function OverviewBox({ comparing, calls, hasSystem, onBack }) {
+  return (
+    <div className="cs-focus-box">
+      <p className="small">
+        <b>How this project is put together.</b> Each box is a part of the project{hasSystem ? '' : ' (here, a folder)'}. Parts that use
+        others sit higher up; the parts they rely on sit lower down.
+      </p>
+      <p className="muted small">
+        The thicker an arrow, the more links between the two parts ({calls ? 'files using files, and classes and functions calling each other' : 'files using files'}).
+        A dashed arrow points up: those parts use each other in a loop.
+        {comparing && <> Parts marked <span className="cs-ov-changed">changed</span> have changes in what is being compared.</>}
+      </p>
+      <div className="cs-focus-controls">
+        <button onClick={onBack} title="Back to the whole space">← Back to the space</button>
       </div>
     </div>
   );

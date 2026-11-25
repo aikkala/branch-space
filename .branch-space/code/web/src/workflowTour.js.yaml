@@ -1,0 +1,24 @@
+description: >
+  Works out what Code Space's workflow tour shows: each step of a workflow matched to the code in view, and the route drawn between the steps. Kept apart from the page so it can be tested.
+symbols:
+  stepPath:
+    description: The file a step points into, or none when the step is a whole part of the project.
+    fingerprint: 480364cb
+  stepName:
+    description: A short name for a step, also for one whose code isn't there (worked out from how the step was written).
+    fingerprint: 36b77e10
+  workflowSteps:
+    description: Matches each step of a workflow to the code in view, with its file, its part of the project, whether its code was found (or is still being looked for), and, when comparing, whether it is new or changed.
+    fingerprint: ee8dafba
+  filesToLoad:
+    description: The files whose classes and functions a workflow needs but that weren't sent yet, in big projects.
+    fingerprint: 74bc4272
+  stepAfter:
+    description: The step before or after the current one, kept within the workflow.
+    fingerprint: 5e1c8c07
+  routeSegments:
+    description: The lines of the route between consecutive steps that can be drawn, jumping over steps whose code wasn't found and saying where it did.
+    fingerprint: "8448e728"
+  stepTrouble:
+    description: The gentle words shown for a step whose code isn't there (or is still being looked for).
+    fingerprint: 83ed93ea
