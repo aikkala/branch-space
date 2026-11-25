@@ -27,6 +27,10 @@
   --c-cs-desc-changed: #67e8f9; /* …a description written or reworded (the ✎ mark) */
   --c-cs-unchanged: 0.22; /* …how visible unchanged code stays */
   --c-cs-neutral: #8f9cc4; /* …the colour of every part of the project (so only changes are coloured) */
+  --c-cs-focus-box: rgba(16, 22, 46, 0.88); /* focus view: a box's inside */
+  --c-cs-focus-line: rgba(160, 180, 255, 0.32); /* …a line between two boxes */
+  --c-cs-focus-line-on: #c7d2fe; /* …a line to the middle box, or to the box under the pointer */
+  --c-cs-focus-head: #8f9cc4; /* …the words above each column */
   --text: #e6e9f5;
   --muted: #8b93b0;
   --c-history-hover: rgba(139, 147, 176, 0.08); /* behind the faded-away older history while pointed at */
@@ -1191,6 +1195,49 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-change-chip.removed { color: var(--c-cs-removed); border-color: var(--c-cs-removed); }
 .cs-desc-before { color: var(--muted); border-left: 2px solid var(--c-cs-desc-changed); padding-left: 8px; }
 .cs-diff { max-height: 50vh; overflow: auto; }
+
+/* Code Space: the focus view (CodeFocus.jsx), one thing with what it uses and what uses it */
+.cs-focus { position: absolute; overflow: auto; display: flex; flex-direction: column; align-items: safe center; justify-content: safe center; z-index: 1; }
+.cs-focus-fit { position: relative; flex: none; margin: 12px; }
+.cs-focus-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.cs-focus-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.cs-focus-line { fill: none; stroke: var(--c-cs-focus-line); stroke-width: 1.6; stroke-linecap: round; transition: stroke 0.2s, opacity 0.2s; }
+.cs-focus-line.on { stroke: var(--c-cs-focus-line-on); stroke-width: 2; }
+.cs-focus-line.faint { opacity: 0.35; }
+.cs-focus-arrowhead { fill: var(--c-cs-focus-line); }
+.cs-focus-arrowhead.on { fill: var(--c-cs-focus-line-on); }
+.cs-focus-head { position: absolute; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-cs-focus-head); }
+.cs-focus-head.far { opacity: 0.7; }
+.cs-focus-none { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); font-style: italic; }
+.cs-fbox {
+  position: absolute; box-sizing: border-box; padding: 8px 12px; border-radius: 12px; cursor: pointer; overflow: hidden;
+  background: var(--c-cs-focus-box); border: 1px solid var(--cs); box-shadow: 0 0 18px -8px var(--cs);
+  transition: box-shadow 0.2s, transform 0.2s, opacity 0.2s; display: flex; flex-direction: column; gap: 2px;
+}
+.cs-fbox:hover, .cs-fbox.hot { box-shadow: 0 0 24px -4px var(--cs); transform: translateY(-1px); }
+.cs-fbox:focus-visible { outline: 2px solid var(--c-cs-selected); outline-offset: 2px; }
+.cs-fbox.centre { border-width: 2px; box-shadow: 0 0 30px -2px var(--cs); cursor: default; }
+.cs-fbox-name { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-fbox-place { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-fbox-desc { font-size: 12px; line-height: 1.35; color: var(--text); opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-fbox-desc.none { color: var(--muted); font-style: italic; }
+.cs-fbox.stale .cs-fbox-desc { opacity: 0.55; }
+.cs-fbox.more { cursor: default; border-style: dashed; box-shadow: none; --cs: var(--border); color: var(--muted); font-size: 13px; align-items: center; justify-content: center; }
+.cs-fbox.ch-same { opacity: 0.5; }
+.cs-fbox.ch-same:hover, .cs-fbox.ch-same.centre { opacity: 0.9; }
+.cs-fbox.ch-removed { border-style: dashed; }
+.cs-fbox.ch-removed .cs-fbox-name { color: var(--c-cs-removed); font-style: italic; }
+.cs-fbox.ch-desc .cs-fbox-name::after { content: ' ✎'; color: var(--c-cs-desc-changed); }
+.cs-focus-lonely { color: var(--muted); font-size: 13.5px; margin: 4px 16px; text-align: center; }
+.cs-focus-box { pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); max-width: 360px; }
+.cs-focus-box p { margin: 2px 0 6px; }
+.cs-focus-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cs-focus-controls button { font-size: 13px; padding: 4px 10px; }
+.cs-focus-steps { display: inline-flex; }
+.cs-focus-steps button { border-radius: 0; opacity: 0.7; }
+.cs-focus-steps button:first-child { border-radius: 8px 0 0 8px; }
+.cs-focus-steps button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.cs-focus-steps button.on { opacity: 1; border-color: var(--c-cs-1); color: var(--c-cs-1); }
 
 /* Code Space: working from the map (stage 4) */
 .cs-panel-actions { display: flex; gap: 8px; margin-top: 8px; }

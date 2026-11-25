@@ -1,12 +1,15 @@
 description: >
-  The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed. Also "Describe this project" (with each part's progress when describing the rest) and the usage comparison.
+  The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed. "Show connections" swaps the space for the focus view of one part. Also "Describe this project" (with each part's progress when describing the rest) and the usage comparison.
 notes: Zoomed in close, the info box beside the map folds down to a small tab with a short summary; clicking the tab opens it again.
 symbols:
+  FocusBox:
+    description: The box beside the focus view saying whose connections are shown (and, for a class or function, that they are its file's), with one step or two and the way back to the space.
+    fingerprint: 9a9cab3a
   NodePanel:
     description: >
-      The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it, its changes when comparing, its code, and "New task here".
+      The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it, its changes when comparing, its code, "Show connections" and "New task here".
     notes: Asks for a file's classes and functions when they weren't sent with the first load (big projects).
-    fingerprint: 1b382d8e
+    fingerprint: 1f0506b3
   Source:
     description: Loads and shows the code of a file, class or function on request.
     fingerprint: 640acdd0
