@@ -1,0 +1,12 @@
+description: >
+  What the "Report an issue" window sends, depending on whether the person agreed to share recent information about what happened. Kept apart from the window so it can be tested.
+symbols:
+  chatRequest:
+    description: What a chat message to Claude carries, including the shared information only after the person said yes.
+    fingerprint: 2c4ac579
+  detailsRequest:
+    description: What asking the server for the recent information sends, only used after a yes.
+    fingerprint: 02eb4ea7
+  fullIssueBody:
+    description: The issue's text as it will appear on GitHub, with the extra information the person kept at the end.
+    fingerprint: 49d2eafb
