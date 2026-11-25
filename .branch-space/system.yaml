@@ -63,10 +63,12 @@ subsystems:
     description: >
       The second space that shows a branch's whole code as clusters, files and functions, with the descriptions
       kept in .branch-space/ and comparisons of what a branch changed. Lines show which files use which and, zoomed
-      in close, which functions call which. A focus view shows one part with what it uses and what uses it. Tall
-      buttons along the page's sides switch between the branches and Code Space.
+      in close, which functions call which. A focus view shows one part with what it uses and what uses it, and
+      workflows can be followed step by step through the space like a guided tour. Tall buttons along the page's
+      sides switch between the branches and Code Space.
     files: [server/codespace.js, server/calls.js, web/src/CodeSpace.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
-      web/src/codespaceInfo.js, web/src/codespaceFocus.js, web/src/CodeFocus.jsx, web/src/EdgeSwitch.jsx, web/src/edgeSwitch.js]
+      web/src/codespaceInfo.js, web/src/codespaceFocus.js, web/src/CodeFocus.jsx, web/src/EdgeSwitch.jsx, web/src/edgeSwitch.js,
+      web/src/workflowTour.js, web/src/WorkflowTour.jsx]
   - id: customise
     name: Customising Branch Space
     description: >
@@ -74,3 +76,28 @@ subsystems:
       suggesting branches (or all of it) back, updating the installed app, and trying a branch or a PR in the app before it is merged.
     files: [server/customise.js, server/myversion.js, server/contribute.js, server/update.js, server/selfupdate.js,
       web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/Suggest.jsx, web/src/suggestions.js, web/src/Trying.jsx]
+workflows:
+  - id: open-code-space
+    name: Showing a branch in Code Space
+    description: From opening Code Space to a branch's code drawn as a space.
+    steps:
+      - step: web/src/CodeSpace.jsx#CodeSpace
+        text: The page asks the server for the branch's code.
+      - step: server/codespace.js#CodeSpace.model
+        text: The server reads the branch's files and their descriptions in .branch-space/.
+      - step: server/codespace.js#buildModel
+        text: Files, classes and functions become the parts, files and points of the space.
+      - step: server/calls.js#callLinks
+        text: Works out which classes and functions call which, for the lines between them.
+      - step: web/src/codespaceLayout.js#codeSpaceLayout
+        text: Back on the page, everything is given its place in the space.
+  - id: describe-as-you-go
+    name: Keeping descriptions up to date
+    description: How Claude's tasks keep the descriptions in .branch-space/ in step with the code.
+    steps:
+      - step: server/jobs.js#Jobs.launch
+        text: A task starts Claude in its own folder and branch.
+      - step: server/codespace.js#codeSpacePrompt
+        text: Claude is told to update the descriptions of what it changes.
+      - step: server/codespace.js#stampFingerprints
+        text: After the task, each description is stamped with a fingerprint of its code, so later changes show as out of date.

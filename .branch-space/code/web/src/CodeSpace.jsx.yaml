@@ -1,5 +1,5 @@
 description: >
-  The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed. Zoomed in close, lines join the functions that call each other; pointing at something colours its lines by which way they go (what it uses, what uses it). "Show connections" swaps the space for the focus view of one part. Also "Describe this project" (with each part's progress when describing the rest) and the usage comparison.
+  The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed. Zoomed in close, lines join the functions that call each other; pointing at something colours its lines by which way they go (what it uses, what uses it). "Show connections" swaps the space for the focus view of one part. Workflows from system.yaml can be picked and followed step by step, their route drawn through the space and the camera flying from step to step. Also "Describe this project" (with each part's progress when describing the rest) and the usage comparison.
 notes: Zoomed in close, the info box beside the map folds down to a small tab with a short summary; clicking the tab opens it again.
 symbols:
   FocusBox:

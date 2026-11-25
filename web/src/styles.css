@@ -34,6 +34,12 @@
   --c-cs-focus-line: rgba(160, 180, 255, 0.32); /* …a line between two boxes */
   --c-cs-focus-line-on: #c7d2fe; /* …a line to the middle box, or to the box under the pointer */
   --c-cs-focus-head: #8f9cc4; /* …the words above each column */
+  --c-cs-route: #fcd34d; /* workflows: the route from step to step, and its numbered badges */
+  --c-cs-route-faint: rgba(252, 211, 77, 0.45); /* …a part of the route that jumps over a step whose code wasn't found */
+  --c-cs-route-text: #1a1405; /* …the number on a badge */
+  --c-cs-tour-on: rgba(252, 211, 77, 0.12); /* …the step the tour is at, in the list */
+  --c-cs-tour-note: #fde68a; /* …the workflow's own words about a step */
+  --c-cs-tour-missing: #a8b0cc; /* …a step whose code wasn't found */
   --text: #e6e9f5;
   --muted: #8b93b0;
   --c-history-hover: rgba(139, 147, 176, 0.08); /* behind the faded-away older history while pointed at */
@@ -1521,3 +1527,52 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .report-shared summary { cursor: pointer; }
 .report-shared pre { max-height: 22vh; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 8px; background: var(--c-cs-source-bg); }
 .report-confirm { margin: 14px 0 0; color: var(--c-warning); }
+
+/* Code Space: workflows (WorkflowTour.jsx), a named route through the code followed step by step */
+.cs-workflows { pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
+.cs-workflows p { margin: 2px 0 4px; }
+.cs-workflows .cs-links { max-height: 30vh; overflow: auto; }
+.cs-wf-icon { color: var(--c-cs-route); }
+.cs-tour { pointer-events: auto; position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px 10px; backdrop-filter: blur(8px); width: 360px; max-width: calc(100vw - 40px); display: flex; flex-direction: column; max-height: calc(100vh - 130px); }
+.cs-tour p { margin: 2px 0; }
+.cs-tour-close { position: absolute; right: 6px; top: 4px; background: none; border: 0; color: var(--muted); font-size: 18px; padding: 0 6px; cursor: pointer; border-radius: 6px; }
+.cs-tour-close:hover { color: var(--text); background: var(--c-menu-hover); }
+.cs-tour-kicker { color: var(--c-cs-route); text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px !important; font-weight: 600; }
+.cs-tour-name { margin: 0 24px 2px 0; font-size: 16px; }
+.cs-tour-desc { color: var(--muted); }
+.cs-tour-missing-note { color: var(--c-cs-tour-missing); font-style: italic; }
+.cs-tour-controls { display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; }
+.cs-tour-controls button { font-size: 13px; padding: 4px 10px; }
+.cs-tour-controls button:disabled { opacity: 0.4; cursor: default; }
+.cs-tour-at { flex: 1; text-align: center; white-space: nowrap; }
+.cs-tour-steps { list-style: none; margin: 0; padding: 0 2px 2px 0; overflow: auto; min-height: 0; }
+.cs-tour-arrow { text-align: center; color: var(--c-cs-route); opacity: 0.8; line-height: 1; font-size: 14px; margin: 2px 0; }
+.cs-tour-step { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid var(--border); border-radius: 10px; padding: 7px 9px; color: var(--text); cursor: pointer; font-size: 13px; }
+.cs-tour-step:hover { background: var(--c-menu-hover); }
+.cs-tour-step.on { border-color: var(--c-cs-route); background: var(--c-cs-tour-on); }
+.cs-tour-step.missing, .cs-tour-step.removed { border-style: dashed; }
+.cs-tour-step.missing .cs-tour-title, .cs-tour-step.removed .cs-tour-title { opacity: 0.7; }
+.cs-tour-step.new { border-color: var(--c-cs-new); }
+.cs-tour-step.changed { border-color: var(--c-cs-changed); }
+.cs-tour-step.on.new, .cs-tour-step.on.changed { box-shadow: 0 0 0 1px var(--c-cs-route); }
+.cs-tour-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c-cs-route); color: var(--c-cs-route-text); font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.cs-tour-step.missing .cs-tour-num, .cs-tour-step.removed .cs-tour-num { background: none; border: 1.5px dashed var(--c-cs-tour-missing); color: var(--c-cs-tour-missing); width: 19px; height: 19px; }
+.cs-tour-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cs-tour-title { overflow-wrap: anywhere; }
+.cs-tour-where { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.cs-tour-text { font-size: 12.5px; line-height: 1.4; opacity: 0.9; }
+.cs-tour-text.none { color: var(--muted); font-style: italic; }
+.cs-tour-note { font-size: 12.5px; line-height: 1.4; color: var(--c-cs-tour-note); border-left: 2px solid var(--c-cs-route); padding-left: 7px; margin-top: 2px; }
+.cs-tour-trouble { font-size: 12.5px; color: var(--c-cs-tour-missing); font-style: italic; }
+.cs-tour-trouble.removed { color: var(--c-cs-removed); }
+.cs-tour-chip { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-weight: 400; }
+.cs-tour-chip.new { color: var(--c-cs-new); }
+.cs-tour-chip.changed { color: var(--c-cs-changed); }
+.cs-route-line { fill: none; stroke: var(--c-cs-route); stroke-width: 2; stroke-linecap: round; opacity: 0.75; }
+.cs-route-line.on { stroke-width: 3; opacity: 1; }
+.cs-route-line.gap { stroke: var(--c-cs-route-faint); stroke-dasharray: 5 5; }
+.cs-route-arrowhead { fill: var(--c-cs-route); }
+.cs-route-badge { cursor: pointer; }
+.cs-route-badge circle { fill: var(--c-cs-route); stroke: var(--bg); stroke-width: 2; }
+.cs-route-badge.on circle { stroke: var(--c-cs-selected); }
+.cs-route-badge text { fill: var(--c-cs-route-text); font-size: 11px; font-weight: 700; text-anchor: middle; }

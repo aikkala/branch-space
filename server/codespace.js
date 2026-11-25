@@ -265,6 +265,30 @@ export function parseDescriptions(text) {
   return { description: asText(data.description), symbols, error: null };
 }
 
+/**
+ * A workflow's steps as [{ id, text }]: each step is a node id (`<path>#<Class.method>`, a file path or
+ * `subsystem:<id>`), written plainly, as `{ step: <id>, text: … }`, or as `<id>: <text>`. `text` is null when the
+ * workflow says nothing more about the step.
+ */
+export function workflowSteps(steps) {
+  const out = [];
+  for (const s of Array.isArray(steps) ? steps : steps == null ? [] : [steps]) {
+    if (s && typeof s === 'object' && !Array.isArray(s)) {
+      const id = asText(s.step) ?? asText(s.id) ?? asText(s.node);
+      if (id) {
+        out.push({ id, text: asText(s.text) ?? asText(s.note) ?? asText(s.description) });
+        continue;
+      }
+      const keys = Object.keys(s);
+      if (keys.length === 1 && asText(keys[0])) out.push({ id: keys[0].trim(), text: asText(s[keys[0]]) });
+      continue;
+    }
+    const id = asText(s);
+    if (id) out.push({ id, text: null });
+  }
+  return out;
+}
+
 /** `system.yaml`: { summary, subsystems: [{ id, name, description, files }], workflows: [...], error }. */
 export function parseSystem(text) {
   let data;
@@ -289,7 +313,7 @@ export function parseSystem(text) {
       id: asText(w.id) ?? `workflow-${i + 1}`,
       name: asText(w.name) ?? asText(w.id) ?? `Workflow ${i + 1}`,
       description: asText(w.description),
-      steps: asList(w.steps) ?? [],
+      steps: workflowSteps(w.steps),
     }));
   return { summary: asText(data.summary), subsystems, workflows, error: null };
 }
