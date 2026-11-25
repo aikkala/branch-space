@@ -18,11 +18,11 @@ export function useTheme() {
   return themeById(id);
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, branch = null }) {
   const current = useTheme();
   const [reporting, setReporting] = useState(false);
   // "Report an issue" takes the window's place (one window at a time); closing it comes back to Settings.
-  if (reporting) return <ReportIssueDialog onClose={() => setReporting(false)} />;
+  if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
   return (
     <Modal onCancel={onClose} name="settings">
       <div className="settings">

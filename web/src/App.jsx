@@ -1367,7 +1367,7 @@ export default function App() {
       {trying.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} branch={selected} />}
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}

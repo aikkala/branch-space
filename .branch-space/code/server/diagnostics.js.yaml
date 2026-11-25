@@ -1,0 +1,27 @@
+description: >
+  The recent information "Report an issue" can share when the person agrees: the last errors the server printed, the last Claude job that went wrong, which project and branch were open, the computer and the version. Kept short and cleaned of private details.
+symbols:
+  recordError:
+    description: Remembers an error the server ran into, keeping only the newest few in memory.
+    fingerprint: 8df909be
+  recentErrors:
+    description: The newest errors remembered.
+    fingerprint: 006b9a68
+  clearErrors:
+    description: Forgets the remembered errors (used by tests).
+    fingerprint: ec9b197a
+  watchConsoleErrors:
+    description: Makes everything the server prints as an error also be remembered, while still printing it as before.
+    fingerprint: 3e5995d6
+  cleanDetails:
+    description: Takes private details out of text before Claude sees it, turning home-folder paths into ~ and removing email addresses and anything that looks like a password, token or key.
+    fingerprint: 098b539b
+  lastProblemJob:
+    description: Picks the Claude job to tell about, the one on the branch in view if it went wrong, otherwise the most recent one that failed or was cut short.
+    fingerprint: 9a4476c2
+  buildBundle:
+    description: Puts the recent information together as short plain text, cleaned and capped at a few thousand characters.
+    fingerprint: 6877ba4f
+  systemInfo:
+    description: The operating system and platform in one line.
+    fingerprint: c79c9cce

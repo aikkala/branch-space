@@ -3,23 +3,34 @@ description: >
 symbols:
   IssueReports:
     description: Says whether issues can be sent from this computer, has Claude reply in the chat (looking at Branch Space's code read-only) and sends the finished issue with GitHub's helper program.
-    notes: When GitHub's helper program is missing or nobody is signed in, the page is given GitHub's own "new issue" page with the text filled in instead.
-    fingerprint: 9ae0e1b9
+    notes: >
+      When GitHub's helper program is missing or nobody is signed in, the page is given GitHub's own "new issue" page with the text filled in instead. Recent information about what happened is only gathered when the person has said yes, and is cleaned of private details (again on every chat message) before Claude sees it.
+    fingerprint: 6f69beab
+  IssueReports.details:
+    description: Gathers the recent information about what happened (see diagnostics.js) for a person who agreed to share it, and refuses without that yes.
+    fingerprint: 2e886c05
   reportRouter:
-    description: The app-wide routes the "Report an issue" window uses, to check GitHub, chat with Claude and send the issue.
-    fingerprint: cac1e4e3
+    description: The app-wide routes the "Report an issue" window uses, to check GitHub, gather the recent information once the person agrees, chat with Claude and send the issue.
+    fingerprint: 89348c5f
   reportPrompt:
     description: Tells Claude how to help the person, which questions make a useful issue, and how to write the finished issue so the app can take it out of the reply.
-    fingerprint: 327b45cb
+    notes: When the person shared recent information, it is added as clearly marked background, and Claude is told to use it for exact error text and steps, put what it used in a "Details from Branch Space" section, and keep private details out.
+    fingerprint: 198fd2e6
   parseReply:
-    description: Splits Claude's reply into what it says to the person and the issue it wrote, if any.
-    fingerprint: 64cd2f2e
+    description: Splits Claude's reply into what it says to the person and the issue it wrote, if any, with the issue's "Details from Branch Space" section kept apart.
+    fingerprint: a934088e
+  splitDetails:
+    description: Splits an issue's text into its main part and its "Details from Branch Space" section, so the page can show that section on its own.
+    fingerprint: 224d1d48
+  joinDetails:
+    description: Puts the "Details from Branch Space" section the person kept back at the end of the issue's text.
+    fingerprint: c3de26b4
   newIssueUrl:
     description: GitHub's "new issue" page for the project with the title and text filled in, shortened when very long.
     fingerprint: 5d0c8e21
   issueText:
-    description: The issue as sent, with a closing line saying it came from Branch Space and which version.
-    fingerprint: 684267cf
+    description: The issue as sent, including the extra information the person kept, with a closing line saying it came from Branch Space and which version.
+    fingerprint: 79c556fc
   issueFooter:
     description: The closing line added to every issue, naming the Branch Space version when known.
     fingerprint: e671fa1e

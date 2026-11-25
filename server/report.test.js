@@ -11,6 +11,8 @@ import {
   findIssue,
   issueText,
   cleanMessages,
+  splitDetails,
+  DETAILS_HEADING,
 } from './report.js';
 
 const REPO = 'someone/branch-space';
@@ -38,7 +40,7 @@ test('parseReply takes the issue block out of what Claude says', () => {
 test('parseReply without a block is just a reply; a bold title and a missing closing fence still work', () => {
   assert.deepEqual(parseReply('What did you press?'), { reply: 'What did you press?', draft: null });
   const { draft } = parseReply('```issue\n**Title:** Dark theme\n\nPlease add one.');
-  assert.deepEqual(draft, { title: 'Dark theme', body: 'Please add one.' });
+  assert.deepEqual(draft, { title: 'Dark theme', body: 'Please add one.', details: '' });
 });
 
 test('reportPrompt includes the conversation and asks for the issue now when told to', () => {
@@ -130,7 +132,7 @@ test('chat runs Claude read-only in the app folder and returns its reply and dra
   const out = await reports.chat([{ role: 'user', text: 'It broke' }]);
   assert.equal(seen.cwd, '/app');
   assert.match(seen.prompt, /Person: It broke/);
-  assert.deepEqual(out, { reply: 'Ready:', draft: { title: 'T', body: 'Body' } });
+  assert.deepEqual(out, { reply: 'Ready:', draft: { title: 'T', body: 'Body', details: '' } });
   await assert.rejects(reports.chat([]), /Say what the problem/);
 });
 
@@ -154,4 +156,92 @@ test('the routes answer status, chat and send', async () => {
   } finally {
     server.close();
   }
+});
+
+// ---- sharing recent information (only with the person's yes) ----------------------------------------------
+
+const SECRET = 'Recent errors:\n- ENOENT /home/alice/proj/x.js for alice@example.com token=ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+
+/** A Claude stand-in that remembers every prompt it was given. */
+function fakeClaude(answer = 'What did you click?') {
+  const prompts = [];
+  const claude = ({ prompt }) => {
+    prompts.push(prompt);
+    return { done: Promise.resolve(answer), stop() {} };
+  };
+  return { claude, prompts };
+}
+
+test('without a yes nothing is gathered and Claude sees no background details', async () => {
+  let gathered = 0;
+  const gather = () => { gathered += 1; return SECRET; };
+  const { claude, prompts } = fakeClaude();
+  const reports = new IssueReports({ appDir: '/app', repo: REPO, claude, gather });
+  await reports.chat([{ role: 'user', text: 'It broke' }]);
+  await reports.chat([{ role: 'user', text: 'It broke' }], { writeNow: true });
+  await assert.rejects(reports.details({ project: 'p1', branch: 'b' }), /only gathered when you agree/);
+  await assert.rejects(reports.details({ consent: 'yes', project: 'p1' }), /only gathered when you agree/);
+  assert.equal(gathered, 0);
+  for (const p of prompts) {
+    assert.doesNotMatch(p, /BACKGROUND START/);
+    assert.doesNotMatch(p, /ENOENT|alice/);
+  }
+});
+
+test('the routes gather nothing for a chat or a details request without a yes', async () => {
+  let gathered = 0;
+  const gather = () => { gathered += 1; return SECRET; };
+  const { claude, prompts } = fakeClaude();
+  const app = express();
+  app.use(express.json());
+  app.use('/api/report', reportRouter(new IssueReports({ appDir: '/app', repo: REPO, claude, gather })));
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/report`;
+  const post = (p, body) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await post('/chat', { messages: [{ role: 'user', text: 'hi' }], project: 'p1', branch: 'b' })).status, 200);
+    assert.equal((await post('/details', { project: 'p1', branch: 'b' })).status, 400);
+    assert.equal((await post('/details', { consent: 'true', project: 'p1' })).status, 400);
+    assert.equal(gathered, 0);
+    assert.doesNotMatch(prompts[0], /BACKGROUND START/);
+    // With a yes, the details come back cleaned, and only then.
+    const yes = await (await post('/details', { consent: true, project: 'p1', branch: 'feature/x' })).json();
+    assert.equal(gathered, 1);
+    assert.match(yes.details, /ENOENT ~\/proj\/x\.js/);
+    assert.doesNotMatch(yes.details, /alice|ghp_/);
+  } finally {
+    server.close();
+  }
+});
+
+test('gather is told which project and branch were open', async () => {
+  let seen = null;
+  const reports = new IssueReports({ gather: (where) => { seen = where; return 'Project open: demo'; } });
+  assert.deepEqual(await reports.details({ consent: true, project: 'p1', branch: 'feature/x' }), { details: 'Project open: demo' });
+  assert.deepEqual(seen, { project: 'p1', branch: 'feature/x' });
+});
+
+test('shared details reach Claude labelled as background, cleaned again', async () => {
+  const { claude, prompts } = fakeClaude();
+  const reports = new IssueReports({ appDir: '/app', repo: REPO, claude });
+  await reports.chat([{ role: 'user', text: 'It broke' }], { details: SECRET });
+  const p = prompts[0];
+  assert.match(p, /agreed to share some background details/);
+  assert.match(p, /BACKGROUND START\nRecent errors:\n- ENOENT ~\/proj\/x\.js for \[email removed\] token=\[removed\]\nBACKGROUND END/);
+  assert.match(p, new RegExp(DETAILS_HEADING));
+  assert.match(p, /Leave out anything private/);
+  assert.doesNotMatch(p, /alice|ghp_/);
+});
+
+test('the issue’s "Details from Branch Space" section is split out and put back when sending', async () => {
+  const { draft } = parseReply('```issue\nTitle: Crash\n\nIt crashed.\n\n## Details from Branch Space\n\n- Error: boom\n```');
+  assert.deepEqual(draft, { title: 'Crash', body: 'It crashed.', details: '- Error: boom' });
+  assert.deepEqual(splitDetails('Just text'), { body: 'Just text', details: '' });
+  const gh = fakeGh(() => ({ code: 0, stdout: `https://github.com/${REPO}/issues/3`, stderr: '' }));
+  const reports = new IssueReports({ repo: REPO, run: gh.run });
+  await reports.send({ title: 'Crash', body: 'It crashed.', details: '- Error: boom' });
+  assert.match(gh.calls[0][7], /^It crashed\.\n\n## Details from Branch Space\n\n- Error: boom\n\n---/);
+  // Removing the details leaves the issue as the person wrote it.
+  await reports.send({ title: 'Crash', body: 'It crashed.', details: '' });
+  assert.match(gh.calls[1][7], /^It crashed\.\n\n---/);
 });

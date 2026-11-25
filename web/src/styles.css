@@ -1423,4 +1423,14 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .report-error { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: var(--c-warning-bg); font-size: 13px; }
 .report-error p { margin: 0 0 6px; }
 .report-error p:last-child { margin-bottom: 0; }
+.report-ask { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--c-chat-accent); background: var(--c-chat-you); font-size: 13.5px; }
+.report-ask p { margin: 0 0 6px; }
+.report-ask ul { margin: 0 0 8px; padding-left: 20px; font-size: 13px; }
+.report-ask-buttons { display: flex; gap: 8px; }
+.report-details { margin-top: 10px; }
+.report-details p { margin: 6px 0; font-size: 12.5px; }
+.report-details button { font-size: 12.5px; padding: 4px 10px; }
+.report-shared { margin-top: 6px; font-size: 12.5px; }
+.report-shared summary { cursor: pointer; }
+.report-shared pre { max-height: 22vh; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 8px; background: var(--c-cs-source-bg); }
 .report-confirm { margin: 14px 0 0; color: var(--c-warning); }

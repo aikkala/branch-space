@@ -3,7 +3,7 @@ description: >
 symbols:
   SettingsDialog:
     description: The Settings window with a card per theme (clicking one switches to it straight away), the App updates section when the app can update itself, and the "Report an issue" button, whose window takes Settings' place until closed.
-    fingerprint: f8e9dc2c
+    fingerprint: 05c12229
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb
