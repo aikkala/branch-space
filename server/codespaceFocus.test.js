@@ -71,6 +71,22 @@ test('once classes and functions are linked, their own links are used', () => {
   assert.deepEqual(ids(g, -1), []);
 });
 
+test('a file whose calls are worked out gives its classes and functions their own links, even when they have none', () => {
+  const byId = model([
+    { id: 'go.go', kind: 'file', name: 'go.go', path: 'go.go', uses: ['util.js'], usedBy: [] },
+    { id: 'go.go#Run', kind: 'function', name: 'Run', qualified: 'Run', path: 'go.go', parent: 'go.go', uses: [], usedBy: [] },
+  ]);
+  byId.get('app.js').callLinks = true;
+  const symbolLinks = true; // some other class or function in the model is linked
+  assert.deepEqual(linksOf(byId.get('app.js#start'), byId, symbolLinks), { uses: [], usedBy: [], viaFile: null });
+  const g = focusGraph('app.js#start', byId, { symbolLinks });
+  assert.equal(g.viaFile, null);
+  assert.deepEqual(ids(g, 1), []);
+  // A file whose calls aren't worked out (no callLinks) still lends its own links once anything is linked: Go here.
+  byId.get('go.go').callLinks = false;
+  assert.equal(linksOf(byId.get('go.go#Run'), byId, symbolLinks).viaFile.id, 'go.go');
+});
+
 test('something that both uses and is used by the middle sits on the right, with a line each way', () => {
   const byId = model();
   byId.get('cli.js').usedBy.push('app.js');

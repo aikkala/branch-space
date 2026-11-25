@@ -62,9 +62,10 @@ subsystems:
     name: Code Space
     description: >
       The second space that shows a branch's whole code as clusters, files and functions, with the descriptions
-      kept in .branch-space/ and comparisons of what a branch changed. A focus view shows one part with what it
-      uses and what uses it. Tall buttons along the page's sides switch between the branches and Code Space.
-    files: [server/codespace.js, web/src/CodeSpace.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
+      kept in .branch-space/ and comparisons of what a branch changed. Lines show which files use which and, zoomed
+      in close, which functions call which. A focus view shows one part with what it uses and what uses it. Tall
+      buttons along the page's sides switch between the branches and Code Space.
+    files: [server/codespace.js, server/calls.js, web/src/CodeSpace.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
       web/src/codespaceInfo.js, web/src/codespaceFocus.js, web/src/CodeFocus.jsx, web/src/EdgeSwitch.jsx, web/src/edgeSwitch.js]
   - id: customise
     name: Customising Branch Space

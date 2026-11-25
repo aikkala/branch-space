@@ -1,0 +1,3 @@
+description: >
+  Checks which calls between classes and functions are found in JavaScript, TypeScript and Python, that doubtful ones
+  are left out, that the model carries them, and that linking up a big project stays quick.

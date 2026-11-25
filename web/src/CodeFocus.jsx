@@ -63,19 +63,24 @@ export function CodeFocus({ centreId, depth, index, area, colourOf, changeClass,
               <marker id="cs-focus-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,1 L9,5 L0,9 z" className="cs-focus-arrowhead" />
               </marker>
-              <marker id="cs-focus-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,1 L9,5 L0,9 z" className="cs-focus-arrowhead on" />
-              </marker>
+              {['on', 'uses', 'usedby'].map((m) => (
+                <marker key={m} id={`cs-focus-arrow-${m}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M0,1 L9,5 L0,9 z" className={`cs-focus-arrowhead ${m === 'on' ? 'on' : `on ${m}`}`} />
+                </marker>
+              ))}
             </defs>
             {graph.edges.map((e) => {
               const a = at.get(e.a);
               const b = at.get(e.b);
               if (!a || !b) return null;
               const on = hover ? hover === e.from || hover === e.to : e.a === centreId || e.b === centreId;
-              const marker = `url(#cs-focus-arrow${on ? '-on' : ''})`;
+              // Coloured by which way it goes from the box under the pointer (or the middle one): uses, or used by.
+              const from = hover ?? centreId;
+              const dir = !on ? '' : e.from === from ? 'uses' : e.to === from ? 'usedby' : 'on';
+              const marker = `url(#cs-focus-arrow${on ? `-${dir}` : ''})`;
               // The arrow points at what is used.
               return (
-                <path key={`${e.from}>${e.to}`} d={focusCurve(a, b)} className={`cs-focus-line${on ? ' on' : ''}${hover && !on ? ' faint' : ''}`}
+                <path key={`${e.from}>${e.to}`} d={focusCurve(a, b)} className={`cs-focus-line${on ? ` on ${dir}` : ''}${hover && !on ? ' faint' : ''}`}
                       markerEnd={e.to === e.b ? marker : undefined} markerStart={e.to === e.a ? marker : undefined} />
               );
             })}

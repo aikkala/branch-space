@@ -453,7 +453,7 @@ function ghostSymbol(file, s, parent, baseDescribed) {
  * `staleCount`: how many of their descriptions may be out of date. A file's `uses`/`usedBy` are its imports; a class's
  * or function's are what it calls or creates and what calls or creates it (`calls`: callLinks() of the whole commit,
  * worked out here when not given; ids may point at classes and functions that weren't sent). Files whose calls are
- * worked out (JavaScript/TypeScript, Python) have `callLinks: true`.
+ * worked out (JavaScript/TypeScript, Python) have `callLinks: true`, other files that were read `false`.
  *
  * Comparing (stage 3): `compare` is { changes: Map path -> { status: added|modified|renamed, oldPath, before
  * (extractFile() of the old version, or null) }, removed: [{ path, language, extraction }] (files that are gone),
@@ -554,8 +554,8 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       uses: [],
       usedBy: [],
     });
-    // Its classes' and functions' own links (calls) are worked out: they don't borrow the file's.
-    if (ex?.calls) fileNode.callLinks = true;
+    // Whether its classes' and functions' own links (calls) are worked out; if not, they borrow the file's.
+    if (ex) fileNode.callLinks = !!ex.calls;
     if (compare) {
       fileNode.change = fileChange;
       if (ch?.oldPath) fileNode.oldPath = ch.oldPath;
@@ -1212,6 +1212,10 @@ export function mapDigest(model, { focus = null, maxChars = MAX_DIGEST_CHARS } =
           for (const id of ids.slice(0, DIGEST_NEIGHBOURS)) out.push(digestLine(`\`${id}\``, byId.get(id)));
           if (ids.length > DIGEST_NEIGHBOURS) out.push(`- … and ${ids.length - DIGEST_NEIGHBOURS} more`);
         };
+        if (node !== file) {
+          neighbours('What it calls or creates:', node.uses);
+          neighbours('What calls or creates it:', node.usedBy);
+        }
         neighbours(node === file ? 'Files it uses:' : 'Files its file uses:', file.uses);
         neighbours(node === file ? 'Files that use it:' : 'Files that use its file:', file.usedBy);
       }

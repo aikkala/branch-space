@@ -221,7 +221,7 @@ test('the model links classes and functions by their calls, files still by their
   assert.deepEqual(by['src/b.py#helper'].usedBy, ['src/a.py#main']);
   assert.deepEqual(by['src/a.py'].uses, ['src/b.py'], 'files keep their imports');
   assert.equal(by['src/a.py'].callLinks, true);
-  assert.equal(by['src/c.go'].callLinks, undefined, 'Go: no calls worked out, so its functions borrow the file\'s links');
+  assert.equal(by['src/c.go'].callLinks, false, 'Go: no calls worked out, so its functions borrow the file\'s links');
   assert.deepEqual(by['src/c.go#Run'].uses, []);
 
   // A link to a class or function that isn't sent (big projects) is still there.

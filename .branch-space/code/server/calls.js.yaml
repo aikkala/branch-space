@@ -1,0 +1,18 @@
+description: >
+  Works out which classes and functions call or create which across the project (JavaScript/TypeScript and Python), without Claude and without a real parser, for Code Space's lines and lists. A link is only made when its target is certain; anything doubtful is left out.
+symbols:
+  blankOut:
+    description: Blanks out comments and strings (and regular expressions) so nothing written inside them counts as a call, keeping every line in its place.
+    notes: Code inside a template string's ${…} stays, so calls there still count.
+    fingerprint: 1ca15a5d
+  extractCalls:
+    description: Reads one file's calls, imports and the names each function declares for itself. Kept per file version, so it is done once per change of a file.
+    notes: Calls outside any class or function, and definitions that only look like calls (a method in an object), are left out.
+    fingerprint: 3633cc25
+  callLinks:
+    description: The calls of the whole project both ways round, what each class or function uses and what uses it.
+    fingerprint: 520caca8
+  resolveCalls:
+    description: >
+      Joins every file's calls up with the definitions they reach: its own functions, `this`/`self` methods, imported functions, modules and classes. A name hidden by a parameter or variable, an inherited method, or a re-exported name gives no link.
+    fingerprint: 0bb8e615
