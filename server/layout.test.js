@@ -314,7 +314,7 @@ test('releases are flags above their commit, one per commit, oldest name first, 
   assert.deepEqual(layout({ commits, branches: [{ name: 'main', sha: 'd' }], defaultBranch: 'main' }).releaseMarks, []);
 
   // The "you are here" pin sits just above its commit: a flag there goes above the pin.
-  const pinned = layout({ commits, branches: [{ name: 'main', sha: 'd' }], releases: [{ name: 'v2', sha: 'd' }], pinned: ['d'], defaultBranch: 'main' });
+  const pinned = layout({ commits, branches: [{ name: 'main', sha: 'd' }], releases: [{ name: 'v2', sha: 'd' }], pinned: [{ sha: 'd', width: 120, rows: 1 }], defaultBranch: 'main' });
   const flag = pinned.releaseMarks[0];
   assert.ok(flag.labelY <= -44 || flag.dx > 7, 'flag clear of the pin');
 });

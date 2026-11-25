@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { describeMerge, listReleases, markRelease, nextName, releaseDraft, removeRelease } from './releases.js';
+import { describeMerge, listReleases, markRelease, nextName, publishPreview, publishRelease, publishedState, releaseDraft, removeRelease } from './releases.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -106,6 +106,53 @@ test('marking a release can send it to the shared copy', async () => {
     const removed = await removeRelease(repo, 'v1.0', { fromShared: true });
     assert.equal(removed.removed, true);
     assert.equal((await git(['tag', '--list'], { cwd: shared })).stdout.trim(), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(shared, { recursive: true, force: true });
+  }
+});
+
+test('publishing a release moves the published branch (stable) to it, forward or, when confirmed, back', async () => {
+  const dir = await project();
+  const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-releases-shared-'));
+  try {
+    await git(['init', '-q', '--bare', shared], { cwd: dir });
+    await git(['remote', 'add', 'origin', shared], { cwd: dir });
+    const repo = new Repo(dir);
+    const head = async () => (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+    const v1 = await head();
+    await markRelease(repo, { sha: v1, name: 'v1.0' });
+    await commit(dir, 'b.txt', '1', 'More');
+    const v2 = await head();
+    await markRelease(repo, { sha: v2, name: 'v1.1' });
+    await git(['push', '-q', 'origin', 'main'], { cwd: dir });
+
+    assert.equal(await publishedState(repo, { defaultBranch: 'main' }), null);
+    let preview = await publishPreview(repo, 'v1.0');
+    assert.deepEqual({ ...preview, label: !!preview.label }, { branch: 'stable', chosen: false, current: null, same: false, back: false, label: true });
+    await assert.rejects(publishRelease(repo, { name: 'v1.0', branch: 'main', defaultBranch: 'main' }), /is the main line/);
+
+    // First publish: stable is made at v1.0 and sent to the shared copy.
+    let done = await publishRelease(repo, { name: 'v1.0', share: true, defaultBranch: 'main' });
+    assert.equal(done.shared, true, done.shareError);
+    assert.equal((await git(['rev-parse', 'stable'], { cwd: shared })).stdout.trim(), v1);
+    assert.deepEqual(await publishedState(repo, { defaultBranch: 'main' }), { branch: 'stable', sha: v1, releases: ['v1.0'], onMainLine: true });
+
+    // Forward to v1.1.
+    done = await publishRelease(repo, { name: 'v1.1', share: true, defaultBranch: 'main' });
+    assert.equal(done.shared, true, done.shareError);
+    assert.equal((await git(['rev-parse', 'stable'], { cwd: dir })).stdout.trim(), v2);
+    assert.equal((await git(['rev-parse', 'stable'], { cwd: shared })).stdout.trim(), v2);
+
+    // Back to v1.0 only when confirmed; the shared copy follows.
+    preview = await publishPreview(repo, 'v1.0');
+    assert.equal(preview.chosen, true);
+    assert.equal(preview.current, 'v1.1');
+    assert.equal(preview.back, true);
+    await assert.rejects(publishRelease(repo, { name: 'v1.0', defaultBranch: 'main' }), /older than what stable has now/);
+    done = await publishRelease(repo, { name: 'v1.0', back: true, share: true, defaultBranch: 'main' });
+    assert.equal(done.shared, true, done.shareError);
+    assert.equal((await git(['rev-parse', 'stable'], { cwd: shared })).stdout.trim(), v1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(shared, { recursive: true, force: true });

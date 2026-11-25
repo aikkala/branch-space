@@ -1,3 +1,3 @@
 description: >
   Finds branches whose work is already in the main line, here or on the shared copy, so they can be cleared away,
-  and removes or puts back branches on the shared copy.
+  and removes or puts back branches on the shared copy. The published-release branch is never offered.

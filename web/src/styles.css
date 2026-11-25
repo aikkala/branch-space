@@ -65,6 +65,7 @@
   --c-usage-track: rgba(140, 160, 255, 0.16);
   --c-release: #fde68a; /* release flags ("v1.4") on the picture */
   --c-release-text: #1a1405;
+  --c-release-published: #fbbf24; /* the published release's flag (the one people install) */
   --c-here: #f0abfc;
   --c-here-text: #f5d0fe;
   --c-here-warn: #fbbf24;
@@ -226,6 +227,9 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .release-mark .pole { stroke: var(--c-release); stroke-width: 1.4; opacity: 0.8; }
 .release-mark .flag { fill: var(--c-release); stroke: var(--bg); stroke-width: 1; }
 .release-mark .name { fill: var(--c-release-text); font-size: 11px; font-weight: 600; }
+.release-section .published-note { color: var(--c-release-published); }
+.release-section .release-entry .wide + .link { display: block; margin-top: 8px; }
+.release-mark.published .flag { fill: var(--c-release-published); }
 .release-mark.selected .flag { stroke: var(--c-release); stroke-width: 2.5; }
 .release-mark:hover .flag { filter: brightness(1.1); }
 .here-pin .ring { fill: none; stroke: var(--c-here); stroke-width: 1.6; opacity: 0.8; }

@@ -205,3 +205,106 @@ async function labelFor(repo, remote) {
   const { code, stdout } = await repo.run(['config', '--get', `remote.${remote}.url`], { allowFail: true });
   return code === 0 && stdout.trim() ? sharedCopyName(stdout.trim()) : null;
 }
+
+// ---- the published release ----------------------------------------------------------------------------------
+// One branch (usually `stable`) points at the release people should use: "Publish this release" moves it there, and
+// nothing else does. People and installed copies that follow that branch get releases only, not every merge. It is
+// drawn as a star on its release's flag rather than as a line of its own.
+
+const PUBLISHED_KEY = 'branchspace.published';
+export const DEFAULT_PUBLISHED = 'stable';
+
+/** The name of the branch that holds the published release, or null before anything was published. */
+export async function publishedBranch(repo) {
+  const { stdout } = await repo.run(['config', '--get', PUBLISHED_KEY], { allowFail: true });
+  return stdout.trim() || null;
+}
+
+/**
+ * The published release, for the page: { branch, sha, releases: [names at sha], onMainLine } or null when nothing
+ * was published (or its branch is gone). `onMainLine`: whether it is a point of the main line (then the picture
+ * shows it as a star on that point instead of a line).
+ */
+export async function publishedState(repo, { defaultBranch, releases = null } = {}) {
+  const branch = await publishedBranch(repo);
+  if (!branch) return null;
+  const sha = await revParse(repo, `refs/heads/${branch}`);
+  if (!sha) return null;
+  const all = releases ?? (await listReleases(repo));
+  const onMainLine = !!defaultBranch && (await repo.isAncestor(sha, defaultBranch).catch(() => false));
+  return { branch, sha, releases: all.filter((r) => r.sha === sha).map((r) => r.name), onMainLine };
+}
+
+/**
+ * What publishing the release `name` would do, for the "Publish" window: { branch, chosen, current, back, label }.
+ * `chosen`: whether the branch name was settled earlier (otherwise the window asks, suggesting `stable`);
+ * `current`: the release published now (or its commit when it isn't a release), or null; `back`: true when `name` is
+ * older than what is published now, so publishing goes back to it; `label`: the shared copy's name, or null.
+ */
+export async function publishPreview(repo, name) {
+  const target = await revParse(repo, `refs/tags/${name}`);
+  if (!target) throw new Error(`There is no release called ${name}`);
+  const chosen = await publishedBranch(repo);
+  const branch = chosen ?? DEFAULT_PUBLISHED;
+  const now = await revParse(repo, `refs/heads/${branch}`);
+  let current = null;
+  if (now) current = (await listReleases(repo)).find((r) => r.sha === now)?.name ?? now.slice(0, 7);
+  const back = !!now && now !== target && !(await repo.isAncestor(now, target));
+  return { branch, chosen: !!chosen, current, same: now === target, back, label: await labelFor(repo, 'origin') };
+}
+
+/**
+ * Publish the release `name`: move the published branch (`branch`, remembered for next time; `stable` the first
+ * time) to it, making the branch if needed. Going back to an older release needs `back: true`. With `share`, the
+ * branch is also sent to the shared copy (going back there replaces what it has, but only if nobody changed it
+ * since it was last downloaded). Resolves to { branch, sha, shared, shareError }.
+ */
+export async function publishRelease(repo, { name, branch = null, back = false, share = false, defaultBranch = null, remote = 'origin' }) {
+  const target = await revParse(repo, `refs/tags/${name}`);
+  if (!target) throw new Error(`There is no release called ${name}`);
+  branch = String(branch ?? '').trim() || (await publishedBranch(repo)) || DEFAULT_PUBLISHED;
+  if (branch === defaultBranch) throw new Error(`${branch} is the main line, where the work goes in. Pick another name, like ${DEFAULT_PUBLISHED}.`);
+  if (!(await repo.validBranchName(branch))) throw new Error(`"${branch}" can't be used as a branch name`);
+  const now = await revParse(repo, `refs/heads/${branch}`);
+  if (now && now !== target && !(await repo.isAncestor(now, target)) && !back) {
+    throw new Error(`${name} is older than what ${branch} has now. Confirm that you want to go back to it.`);
+  }
+  const open = (await repo.worktrees()).find((w) => w.branch === branch);
+  if (open && now !== target) {
+    throw new Error(`${branch} is open in the folder ${open.path}, so it can't be moved from here. Open another branch there first.`);
+  }
+  if (now !== target) {
+    await repo.run(['update-ref', '-m', `branch-space: publish ${name}`, `refs/heads/${branch}`, target, now ?? '']);
+  }
+  await repo.run(['config', PUBLISHED_KEY, branch]);
+  if (!share) return { branch, sha: target, shared: false, shareError: null };
+  try {
+    await sharePublished(repo, branch, { remote, back });
+    return { branch, sha: target, shared: true, shareError: null };
+  } catch (err) {
+    return { branch, sha: target, shared: false, shareError: err.message };
+  }
+}
+
+/** Send the published branch to the shared copy. Going `back` replaces its copy there, unless it changed meanwhile. */
+async function sharePublished(repo, branch, { remote = 'origin', back = false } = {}) {
+  const label = await labelFor(repo, remote);
+  if (!label) throw new Error(`This project has no shared copy to send ${branch} to`);
+  const theirs = await revParse(repo, `refs/remotes/${remote}/${branch}`);
+  const lease = back ? [`--force-with-lease=refs/heads/${branch}:${theirs ?? ''}`] : [];
+  const r = await repo.run(['push', '--quiet', ...lease, remote, `refs/heads/${branch}:refs/heads/${branch}`], { allowFail: true });
+  if (r.code !== 0) {
+    const text = r.stderr || r.stdout;
+    if (/stale info|non-fast-forward|fetch first|rejected/i.test(text)) {
+      throw new Error(`${label}'s ${branch} has changed in a way that doesn't match here, so it was left as it is. Download the latest from ${label} and publish again.`);
+    }
+    throw new Error(explainTagRefusal(text, { name: branch, label }));
+  }
+  const sha = await revParse(repo, `refs/heads/${branch}`);
+  await repo.run(['update-ref', `refs/remotes/${remote}/${branch}`, sha], { allowFail: true });
+}
+
+async function revParse(repo, ref) {
+  const { code, stdout } = await repo.run(['rev-parse', '--verify', '-q', `${ref}^{commit}`], { allowFail: true });
+  return code === 0 ? stdout.trim() : null;
+}

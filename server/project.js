@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
-import { isShared, listReleases, markRelease, releaseDraft, removeRelease } from './releases.js';
+import { isShared, listReleases, markRelease, publishPreview, publishRelease, publishedBranch, publishedState, releaseDraft, removeRelease } from './releases.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
@@ -232,13 +232,15 @@ export async function openProject(repoArg, opts = {}) {
     const prVsBase = await prConflicts(repo, prs.list(), branches).catch(() => ({}));
     // Branches (here and on the remote) whose work is all in the main line, for "Clear merged branches".
     const merged = await findMerged(repo, { defaultBranch, prs: prs.list(), busy: busyWith, ownWorktrees }).catch(() => null);
+    const releases = await listReleases(repo).catch(() => []);
     // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     res.json({
       repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
       mainLine,
-      releases: await listReleases(repo).catch(() => []),
+      releases,
+      published: await publishedState(repo, { defaultBranch, releases }).catch(() => null),
       branches,
       remoteBranches,
       remoteVsDefault,
@@ -285,6 +287,22 @@ export async function openProject(repoArg, opts = {}) {
     const made = await markRelease(repo, { sha: commitParam(req.body?.sha), name: releaseName, notes, share: !!share });
     broadcast({ type: 'graph' });
     res.json(made);
+  }));
+  // Publishing: moving the published branch (usually `stable`) to a release.
+  router.get('/releases/publish-preview', wrap(async (req, res) => {
+    res.json(await publishPreview(repo, String(req.query.name ?? '')));
+  }));
+  router.post('/releases/publish', wrap(async (req, res) => {
+    const { name: releaseName, branch, back, share } = req.body ?? {};
+    const done = await publishRelease(repo, {
+      name: String(releaseName ?? ''),
+      branch: branch ? String(branch) : null,
+      back: !!back,
+      share: !!share,
+      defaultBranch: await currentDefault(),
+    });
+    broadcast({ type: 'graph' });
+    res.json(done);
   }));
   router.get('/releases/shared', wrap(async (req, res) => {
     res.json({ shared: await isShared(repo, String(req.query.name ?? '')) });
@@ -461,6 +479,7 @@ export async function openProject(repoArg, opts = {}) {
     if (!prompt.trim()) throw new Error('Describe what Claude should do on this branch');
     refuseWhileUpdating();
     const mainBranch = await repo.defaultBranch(await repo.branches());
+    if (branch === (await publishedBranch(repo))) throw new Error(`Claude doesn't work on '${branch}' directly: it holds the published release. Make a new branch from it instead.`);
     const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
     const job = await jobs.workOn({ branch, prompt, mainBranch, deps, ...(await mapFor(branch)) });
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
@@ -1004,6 +1023,9 @@ export async function openProject(repoArg, opts = {}) {
     }
     if (jobs.isRunning(source)) throw new Error(`Claude is still working on '${source}'`);
     if (jobs.isRunning(target)) throw new Error(`Claude is still working on '${target}'`);
+    if (target === (await publishedBranch(repo))) {
+      throw new Error(`${target} holds the published release and only moves to releases. Mark a release on the main line and use "Publish this release" instead.`);
+    }
     // The page asks "Merge unfinished work?" first and then says yes here; anything else is turned away.
     if (jobs.isUnfinished(source) && !unfinishedOk) {
       throw new Error(`Claude didn't finish its work on '${source}'. Confirm that you want to merge it anyway.`);

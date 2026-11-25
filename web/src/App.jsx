@@ -46,6 +46,28 @@ const STATUS_COLOR = {
 // One leaf on a vine (the Jungle theme), growing from the line at 0,0 towards +x and up; flipped to grow down.
 const LEAF = 'M0,0 C2,-6 7,-10 13,-11 C11,-6 7,-2 0,0 Z';
 
+/** The room the "you are here" pin's text takes, so the layout keeps release flags clear of it. */
+function herePinSpace(state) {
+  const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
+  const texts = [t.label, ...t.notes.map((n) => n.text)];
+  return { sha: state.checkout.sha, width: Math.max(...texts.map((x) => textWidth(x, 11.5))), rows: texts.length };
+}
+
+/**
+ * The published release's branch (e.g. `stable`, see server/releases.js) is drawn as a star on its release's flag
+ * rather than as a line, while it is a point of the main line; so is its copy on the remote when that is the same.
+ * Gives the layout `branches`, `remoteBranches` and `published` to match.
+ */
+function withoutPublished(state) {
+  const p = state.published;
+  if (!p?.onMainLine) return { published: null };
+  return {
+    branches: state.branches.filter((b) => b.name !== p.branch),
+    remoteBranches: (state.remoteBranches ?? []).filter((r) => !(r.branch === p.branch && r.sha === p.sha)),
+    published: { sha: p.sha, branch: p.branch },
+  };
+}
+
 export default function App() {
   const { state, error, closed, refresh, setChat, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
@@ -119,7 +141,7 @@ export default function App() {
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [state.checkout.sha] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
+    () => (state ? layout({ ...state, ...withoutPublished(state), recent, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
     [state, recent],
   );
 
@@ -1136,13 +1158,15 @@ export default function App() {
 
             {/* releases ("v1.4"): a flag above the commit; click to look at that commit and its release notes */}
             {releaseMarks.map((m) => (
-              <g key={`release-${m.sha}`} className={`release-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
+              <g key={`release-${m.sha}`} className={`release-mark ${m.published ? 'published' : ''} ${selectedCommit === m.sha ? 'selected' : ''}`}
                  transform={`translate(${m.node.x},${m.node.y})`}
                  onClick={(e) => { e.stopPropagation(); selectCommit(m.sha); }}>
                 {!m.dx && <line className="pole" x1={0} y1={-6} x2={0} y2={m.labelY + 3} />}
                 <path className="flag" d={`M ${m.dx - 6} ${m.labelY - 11} H ${m.dx + m.width - 6} l -5 7 l 5 7 H ${m.dx - 6} Z`} />
-                <text className="name" x={m.dx + 2} y={m.labelY}>{m.names.join(', ')}</text>
-                <title>{`Release ${m.names.join(', ')}. Click to see its release notes.`}</title>
+                <text className="name" x={m.dx + 2} y={m.labelY}>{m.published ? '★ ' : ''}{m.names.join(', ')}</text>
+                <title>{m.published
+                  ? `Release ${m.names.join(', ')}: the published version, the one people who use ${state.published.branch} get. Click to see its release notes.`
+                  : `Release ${m.names.join(', ')}. Click to see its release notes.`}</title>
               </g>
             ))}
 
