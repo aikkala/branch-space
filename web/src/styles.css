@@ -1032,6 +1032,24 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .code-world.here { translate: 0 0; pointer-events: auto; }
 .codespace { position: absolute; inset: 0; }
 button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
+/* The tall buttons along the sides (EdgeSwitch.jsx): Code Space on the branches' right, the branches on Code Space's
+   left. Hidden until the pointer comes close to that side, then they slide in from the edge. */
+.edge-switch {
+  position: absolute; top: 0; bottom: 0; z-index: 9; width: 46px; padding: 0; margin: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  border: 0; border-radius: 0; font: inherit; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s, translate 0.2s, background 0.2s;
+}
+.edge-switch.right { right: 0; translate: 100% 0; color: var(--c-cs-1); border-left: 1px solid var(--c-cs-1);
+  background: linear-gradient(to left, var(--panel), transparent); }
+.edge-switch.left { left: 0; translate: -100% 0; color: var(--c-default); border-right: 1px solid var(--c-default);
+  background: linear-gradient(to right, var(--panel), transparent); }
+.edge-switch.shown, .edge-switch:focus-visible { opacity: 1; translate: 0 0; pointer-events: auto; }
+.edge-switch.right:hover { background: linear-gradient(to left, var(--panel), var(--panel) 40%, transparent); }
+.edge-switch.left:hover { background: linear-gradient(to right, var(--panel), var(--panel) 40%, transparent); }
+.edge-switch-arrow { font-size: 28px; line-height: 1; }
+.edge-switch-label { writing-mode: vertical-rl; white-space: nowrap; max-height: 70vh; overflow: hidden; text-overflow: ellipsis; }
+.edge-switch.left .edge-switch-label { transform: rotate(180deg); }
 
 .cs-topbar { justify-content: flex-start; }
 .cs-title { display: flex; align-items: center; gap: 10px; font-weight: 600; }
