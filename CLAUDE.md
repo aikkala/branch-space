@@ -25,7 +25,8 @@ This project describes its code in the `.branch-space/` folder. Branch Space job
 (`codeSpacePrompt` in `server/codespace.js`); keep the two in line. Full rules: `docs/code-space.md`.
 
 - Before exploring the code, read `.branch-space/system.yaml` and the descriptions of the files you'll touch
-  (`.branch-space/code/<path>.yaml` for the file `<path>`); use them to decide where to work.
+  (`.branch-space/code/<path>.yaml` for the file `<path>`, its extension kept: `.branch-space/code/server/jobs.js.yaml`
+  for `server/jobs.js`); use them to decide where to work.
 - When you add, change or remove a public or important class or function, add, update or remove its entry there
   (keys are the names in the code; methods are `Class.method`). Remove entries whose code is gone.
   If a description is still right after your change, confirm it with `branch-space map confirm <path>#<name>`.

@@ -12,3 +12,10 @@ symbols:
   buildModel:
     description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing.
     fingerprint: df40c384
+  matchDescriptions:
+    description: Works out which source file each descriptions file is about. A descriptions file written without the source file's extension (src/app.yaml for src/app.py) still counts for the one code file it matches.
+    notes: Claude once described a whole Python project this way, so none of its files showed as described.
+    fingerprint: 49c18156
+  stampFingerprints:
+    description: After a Claude job, gives fresh fingerprints to the descriptions it wrote or changed and commits them as a small follow-up. Also renames descriptions files written without the source file's extension to their proper names.
+    fingerprint: ee8ec365

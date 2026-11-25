@@ -9,7 +9,7 @@ import { Repo } from './repo.js';
 import {
   extractFile, fingerprint, parseDescriptions, parseSystem, entryStatus, fileStatus, stampText, globToRegExp,
   buildModel, CodeSpace, stampFingerprints, confirmDescriptions, describeStatus, runMapCommand, codeSpacePrompt,
-  descriptionPath, sourcePathOf, STAMP_MESSAGE, README_FILE, parseNameStatus,
+  descriptionPath, sourcePathOf, matchDescriptions, STAMP_MESSAGE, README_FILE, parseNameStatus,
   mapDigest, cleanFocus, focusLabel, describePrompt, compareUsage, jobTokens,
 } from './codespace.js';
 
@@ -170,6 +170,27 @@ test('paths of description files mirror the source files', () => {
   assert.equal(descriptionPath('src/sim/manager.py'), '.branch-space/code/src/sim/manager.py.yaml');
   assert.equal(sourcePathOf('.branch-space/code/src/sim/manager.py.yaml'), 'src/sim/manager.py');
   assert.equal(sourcePathOf('.branch-space/system.yaml'), null);
+});
+
+test('a descriptions file written without the source file\'s extension still counts for that file', () => {
+  const paths = ['src/app.py', 'src/app/__init__.py', 'src/util.py', 'src/util.js', 'src/done.py', 'Makefile'];
+  const m = matchDescriptions([
+    '.branch-space/code/src/app.yaml', // the slip: src/app.py
+    '.branch-space/code/src/app/__init__.yaml',
+    '.branch-space/code/src/util.yaml', // two files match: no guessing
+    '.branch-space/code/src/done.py.yaml', // properly named
+    '.branch-space/code/src/done.yaml', // …so the short one doesn't take its place
+    '.branch-space/code/src/gone.yaml',
+    '.branch-space/system.yaml',
+  ], paths);
+  assert.deepEqual(Object.fromEntries(m), {
+    '.branch-space/code/src/app.yaml': 'src/app.py',
+    '.branch-space/code/src/app/__init__.yaml': 'src/app/__init__.py',
+    '.branch-space/code/src/util.yaml': 'src/util',
+    '.branch-space/code/src/done.py.yaml': 'src/done.py',
+    '.branch-space/code/src/done.yaml': 'src/done',
+    '.branch-space/code/src/gone.yaml': 'src/gone',
+  });
 });
 
 test('the model groups files into subsystems and links them by imports', () => {
@@ -342,12 +363,59 @@ test('branch-space map confirm and status', async () => {
   }
 });
 
+test('descriptions files named without the extension: shown, stamped and renamed after a job, checked by map', async () => {
+  const dir = await makeRepo();
+  try {
+    write(dir, 'src/sim/manager.py', PY);
+    write(dir, 'src/sim/model.py', 'class Rider:\n    pass\n');
+    write(dir, '.branch-space/system.yaml', 'summary: Bike fit.\n');
+    const start = await commitAll(dir, 'start');
+    // What "Describe this project" wrote in a Python project: manager.yaml, not manager.py.yaml.
+    write(dir, '.branch-space/code/src/sim/manager.yaml', 'description: Coordinates.\nsymbols:\n  load:\n    description: Loads.\n');
+    write(dir, '.branch-space/code/src/sim/model.yaml', 'description: The rider.\n');
+    const described = await commitAll(dir, 'describe');
+
+    const cs = new CodeSpace(new Repo(dir));
+    const m = await cs.model('main');
+    const by = Object.fromEntries(m.nodes.map((n) => [n.id, n]));
+    assert.equal(by['src/sim/manager.py'].descriptionSource, 'claude');
+    assert.equal(by['src/sim/model.py'].description, 'The rider.');
+    assert.equal(by['src/sim/manager.py#load'].description, 'Loads.');
+    assert.deepEqual(m.leftovers, []);
+    const cmp = await cs.model('main', { base: start });
+    assert.equal(cmp.nodes.find((n) => n.id === 'src/sim/manager.py').descriptionChanged, true);
+
+    const lines = [];
+    assert.equal(await runMapCommand(['status'], { cwd: dir, out: (l) => lines.push(l), err: (l) => lines.push(l) }), 0);
+    assert.deepEqual(lines, ['src/sim/manager.py#load: may be out of date'], 'not "no longer in the code"');
+    assert.deepEqual((await confirmDescriptions(['src/sim/manager.py#load'], { cwd: dir })).map((d) => d.symbol), ['load']);
+    assert.deepEqual(await describeStatus([], { cwd: dir }), []);
+    await git(['checkout', '-q', '--', '.'], { cwd: dir });
+
+    // After the job: given their proper names, with fingerprints, in the follow-up commit.
+    const r = await stampFingerprints({ cwd: dir, from: start });
+    assert.equal(r.committed, true);
+    assert.equal(r.stamped, 1);
+    assert.deepEqual(r.renamed.sort(), ['.branch-space/code/src/sim/manager.yaml', '.branch-space/code/src/sim/model.yaml']);
+    assert.ok(!fs.existsSync(path.join(dir, '.branch-space/code/src/sim/manager.yaml')));
+    const d = parseDescriptions(fs.readFileSync(path.join(dir, '.branch-space/code/src/sim/manager.py.yaml'), 'utf8'));
+    assert.equal(d.description, 'Coordinates.');
+    assert.match(d.symbols.load.fingerprint, /^[0-9a-f]{8}$/);
+    assert.ok(fs.existsSync(path.join(dir, '.branch-space/code/src/sim/model.py.yaml')));
+    assert.equal((await git(['status', '--porcelain'], { cwd: dir })).stdout, '');
+    assert.notEqual((await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim(), described);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('jobs get the Code Space instructions only in projects with a .branch-space folder', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-prompt-'));
   try {
     assert.deepEqual(codeSpacePrompt(dir), []);
     fs.mkdirSync(path.join(dir, '.branch-space'));
     const text = codeSpacePrompt(dir).join('\n');
+    assert.match(text, /`\.branch-space\/code\/src\/app\.py\.yaml` for `src\/app\.py`/);
     assert.match(text, /\.branch-space\/system\.yaml/);
     assert.match(text, /branch-space map confirm/);
     assert.match(text, /Never write signatures/);
@@ -500,6 +568,8 @@ test('the Describe this project task: system.yaml first, then the chosen parts',
   const all = describePrompt();
   assert.match(all, /First write `\.branch-space\/system\.yaml`/);
   assert.match(all, /\.branch-space\/code\/<path>\.yaml/);
+  assert.match(all, /`src\/sim\/manager\.py` is described in `\.branch-space\/code\/src\/sim\/manager\.py\.yaml`/, 'the extension is kept');
+  assert.match(all, /branch-space map status/);
   assert.match(all, /Never write signatures/);
   assert.doesNotMatch(all, /Only describe/);
   const some = describePrompt({ parts: ['server/'], others: ['web/'], existing: true });

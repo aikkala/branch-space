@@ -48,6 +48,41 @@ export function sourcePathOf(descPath) {
   return descPath.slice(prefix.length, -'.yaml'.length) || null;
 }
 
+/** The path without its file extension: `src/app.py` -> `src/app` (a name starting with a dot keeps it). */
+const withoutExtension = (p) => p.replace(/(?<=[^/])\.[^./]+$/, '');
+
+/**
+ * The source file each descriptions file is about: Map descPath -> source path. Normally `code/<path>.yaml` names
+ * the source file in full (`code/src/app.py.yaml`). One written without the source file's extension
+ * (`code/src/app.yaml`, an easy slip that left a whole Python project undescribed) counts for the one code file it
+ * matches, unless that file has a properly named descriptions file too. Otherwise the plain source path is kept (its
+ * code is then gone). `paths`: every file in the commit or folder.
+ */
+export function matchDescriptions(descPaths, paths) {
+  const present = paths instanceof Set ? paths : new Set(paths);
+  const byStem = new Map();
+  for (const p of present) {
+    if (!languageOf(p) || p.startsWith(`${FOLDER}/`)) continue;
+    const stem = withoutExtension(p);
+    if (stem === p) continue;
+    if (!byStem.has(stem)) byStem.set(stem, []);
+    byStem.get(stem).push(p);
+  }
+  const named = new Set(descPaths);
+  const out = new Map();
+  for (const d of descPaths) {
+    const src = sourcePathOf(d);
+    if (!src) continue;
+    if (present.has(src)) {
+      out.set(d, src);
+      continue;
+    }
+    const candidates = byStem.get(src) ?? [];
+    out.set(d, candidates.length === 1 && !named.has(descriptionPath(candidates[0])) ? candidates[0] : src);
+  }
+  return out;
+}
+
 // ---- fingerprints -----------------------------------------------------------------------------------------
 
 /** A short hash of some code, with all whitespace collapsed (so re-indenting doesn't count as a change). */
@@ -737,7 +772,8 @@ export class CodeSpace {
 
     const descFiles = tree.filter((t) => t.type === 'blob' && sourcePathOf(t.path));
     const parsedDescs = await this.parse(descFiles, parseDescriptions);
-    const descriptions = new Map(descFiles.map((t, i) => [sourcePathOf(t.path), parsedDescs[i]]));
+    const sourceOf = matchDescriptions(descFiles.map((t) => t.path), allPaths);
+    const descriptions = new Map(descFiles.map((t, i) => [sourceOf.get(t.path), parsedDescs[i]]));
     const errors = descFiles.map((t, i) => (parsedDescs[i].error ? { path: t.path, error: parsedDescs[i].error } : null)).filter(Boolean);
 
     const sysEntry = tree.find((t) => t.path === SYSTEM_FILE && t.type === 'blob');
@@ -805,7 +841,8 @@ export class CodeSpace {
     }
     const descFiles = baseTree.filter((t) => t.type === 'blob' && sourcePathOf(t.path));
     const parsed = await this.parse(descFiles, parseDescriptions);
-    const baseDescriptions = new Map(descFiles.map((t, i) => [sourcePathOf(t.path), parsed[i]]));
+    const sourceOf = matchDescriptions(descFiles.map((t) => t.path), baseByPath.keys());
+    const baseDescriptions = new Map(descFiles.map((t, i) => [sourceOf.get(t.path), parsed[i]]));
     return { mergeBase, changes, removed, baseDescriptions };
   }
 
@@ -857,16 +894,28 @@ export async function stampFingerprints({ cwd, from }) {
   if (!fs.existsSync(path.join(cwd, FOLDER))) return { stamped: 0, files: [], committed: false };
   const { stdout } = await git(['diff', '--name-only', '--no-renames', '-z', from, 'HEAD', '--', CODE_DIR], { cwd, allowFail: true });
   const changedFiles = stdout.split('\0').filter((p) => sourcePathOf(p));
+  const sourceOf = matchDescriptions(changedFiles, await filesIn(cwd));
   let stamped = 0;
   const written = [];
-  for (const descPath of changedFiles) {
-    const now = readIn(cwd, descPath);
+  const renamed = [];
+  for (let descPath of changedFiles) {
+    let now = readIn(cwd, descPath);
     if (now == null) continue; // removed
-    const before = (await git(['show', `${from}:${descPath}`], { cwd, allowFail: true }));
+    const src = sourceOf.get(descPath);
+    // Written without the source file's extension (code/src/app.yaml for src/app.py): give it its proper name.
+    const proper = descriptionPath(src);
+    let oldPath = descPath;
+    if (proper !== descPath && readIn(cwd, proper) == null) {
+      fs.mkdirSync(path.dirname(path.join(cwd, proper)), { recursive: true });
+      fs.renameSync(path.join(cwd, descPath), path.join(cwd, proper));
+      renamed.push(descPath);
+      written.push(proper);
+      descPath = proper;
+    } else if (proper !== descPath) continue; // a properly named one is there too: leave this one alone
+    const before = await git(['show', `${from}:${oldPath}`], { cwd, allowFail: true });
     const oldParsed = before.code === 0 ? parseDescriptions(before.stdout) : { symbols: {} };
     const newParsed = parseDescriptions(now);
     if (newParsed.error) continue;
-    const src = sourcePathOf(descPath);
     const lang = languageOf(src);
     const text = readIn(cwd, src);
     if (text == null || !lang) continue;
@@ -883,16 +932,23 @@ export async function stampFingerprints({ cwd, from }) {
     if (out === now) continue;
     fs.writeFileSync(path.join(cwd, descPath), out);
     stamped += Object.keys(stamps).length;
-    written.push(descPath);
+    if (!written.includes(descPath)) written.push(descPath);
   }
   if (readIn(cwd, README_FILE) == null) {
     fs.writeFileSync(path.join(cwd, README_FILE), README_TEXT);
     written.push(README_FILE);
   }
-  if (!written.length) return { stamped, files: [], committed: false };
-  await git(['add', '--', ...written], { cwd });
-  const r = await git(['commit', '--no-verify', '-q', '-m', STAMP_MESSAGE, '--', ...written], { cwd, allowFail: true });
-  return { stamped, files: written, committed: r.code === 0 };
+  if (!written.length) return { stamped, files: [], renamed, committed: false };
+  const all = [...written, ...renamed];
+  await git(['add', '-A', '--', ...all], { cwd });
+  const r = await git(['commit', '--no-verify', '-q', '-m', STAMP_MESSAGE, '--', ...all], { cwd, allowFail: true });
+  return { stamped, files: written, renamed, committed: r.code === 0 };
+}
+
+/** Every file in the working folder `cwd` that git knows of or would add (tracked, and new ones not ignored). */
+async function filesIn(cwd) {
+  const { stdout } = await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd, allowFail: true });
+  return new Set(stdout.split('\0').filter(Boolean));
 }
 
 /** The top of the git project that `cwd` is in. */
@@ -928,7 +984,12 @@ export async function confirmDescriptions(targets, { cwd = process.cwd() } = {})
   }
   const done = [];
   for (const [file, wanted] of byFile) {
-    const descPath = descriptionPath(file);
+    let descPath = descriptionPath(file);
+    if (readIn(root, descPath) == null) {
+      // Written without the file's extension (code/src/app.yaml for src/app.py): that one, if it is this file's.
+      const short = `${CODE_DIR}/${withoutExtension(file)}.yaml`;
+      if (readIn(root, short) != null && matchDescriptions([short], await filesIn(root)).get(short) === file) descPath = short;
+    }
     const yamlText = readIn(root, descPath);
     if (yamlText == null) throw new Error(`${file} has no descriptions yet (${descPath}). Write them first.`);
     const parsed = parseDescriptions(yamlText);
@@ -971,9 +1032,11 @@ export async function describeStatus(paths = [], { cwd = process.cwd() } = {}) {
     return list.flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : d.name.endsWith('.yaml') ? [path.join(dir, d.name)] : []));
   };
   const wanted = paths.map((p) => parseTarget(p, cwd, root).file);
-  for (const abs of walk(codeDir)) {
-    const descPath = path.relative(root, abs).split(path.sep).join('/');
-    const file = sourcePathOf(descPath);
+  const descPaths = walk(codeDir).map((abs) => path.relative(root, abs).split(path.sep).join('/'));
+  const sourceOf = matchDescriptions(descPaths, await filesIn(root));
+  for (const descPath of descPaths) {
+    const file = sourceOf.get(descPath);
+    if (!file) continue;
     if (wanted.length && !wanted.some((w) => file === w || file.startsWith(`${w}/`))) continue;
     const parsed = parseDescriptions(readIn(root, descPath));
     if (parsed.error) {
@@ -998,7 +1061,8 @@ export function codeSpacePrompt(worktree) {
     '',
     `This project describes its code in the \`${FOLDER}/\` folder (Code Space):`,
     `- Before exploring the code, read \`${SYSTEM_FILE}\` and the descriptions of the files the task is likely to touch`,
-    `  (\`${CODE_DIR}/<path>.yaml\` for the file <path>); use them to decide where to work.`,
+    `  (\`${CODE_DIR}/<path>.yaml\` for the file <path>, its extension kept: \`${CODE_DIR}/src/app.py.yaml\` for \`src/app.py\`);`,
+    '  use them to decide where to work.',
     '- When you add, change or remove a public or important class or function, add, update or remove its entry in',
     `  \`${CODE_DIR}/<path>.yaml\` (keys are the names in the code; methods are \`Class.method\`). Remove entries whose code is gone.`,
     '  If a description is still right after your change, confirm it with `branch-space map confirm <path>#<name>`.',
@@ -1159,8 +1223,9 @@ export function describePrompt({ parts = [], others = [], existing = false, miss
     '       files: [src/sim/**, src/model/**]   # globs; a file belongs to the first subsystem that matches',
     '   ```',
     '   Aim for 3 to 12 subsystems that a newcomer would recognise; every code file should match one.',
-    `2. Then, one subsystem at a time, describe its important code in \`${CODE_DIR}/<path>.yaml\` (one file per source file, the`,
-    '   path mirrors the source file), and commit after each subsystem:',
+    `2. Then, one subsystem at a time, describe its important code in \`${CODE_DIR}/<path>.yaml\`, and commit after each subsystem.`,
+    '   One descriptions file per source file, named after the source file\'s full path with its extension kept and `.yaml`',
+    `   added: \`src/sim/manager.py\` is described in \`${CODE_DIR}/src/sim/manager.py.yaml\` (not \`manager.yaml\`).`,
     '   ```yaml',
     '   description: Coordinates setting up and running simulations.   # the file as a whole',
     '   symbols:',
@@ -1196,7 +1261,13 @@ export function describePrompt({ parts = [], others = [], existing = false, miss
       'nothing to files not listed. If a listed file is a small helper not worth describing, it is fine to leave it out.',
     );
   }
-  lines.push('', 'Change no code: only files in `.branch-space/`.');
+  lines.push(
+    '',
+    'Before you finish, run `branch-space map status`: a description it calls "no longer in the code" is in a wrongly',
+    'named file or under a name the code doesn\'t have, so fix it.',
+    '',
+    'Change no code: only files in `.branch-space/`.',
+  );
   return lines.filter((l, i, all) => l !== '' || all[i - 1] !== '').join('\n');
 }
 
