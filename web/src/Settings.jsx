@@ -24,7 +24,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate 
   // "Report an issue" takes the window's place (one window at a time); closing it comes back to Settings.
   if (reporting) return <ReportIssueDialog onClose={() => setReporting(false)} />;
   return (
-    <Modal onCancel={onClose}>
+    <Modal onCancel={onClose} name="settings">
       <div className="settings">
         <h2>Settings</h2>
         <section>

@@ -1,43 +1,45 @@
 // Where the chat panel sits: in its usual place on the left ("docked"), moved or resized somewhere else
-// ("floating", with a box), or filling the window ("full"). Pure, so the tests can check the sums.
+// ("floating", with a box), or filling the window ("full"). The box sums are also used by every other movable window
+// (Window.jsx), each with its own smallest size (`min`). Pure, so the tests can check the sums.
 
 export const MIN_W = 300;
 export const MIN_H = 260;
 const KEY = 'branch-space:chat-placement';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const CHAT_MIN = { w: MIN_W, h: MIN_H };
 
 /** Keep a box inside a W×H area and no smaller than the minimum size (or the area, if that is smaller). */
-export function clampBox({ x, y, w, h }, W, H) {
-  const width = clamp(Math.round(w), Math.min(MIN_W, W), Math.max(W, 0));
-  const height = clamp(Math.round(h), Math.min(MIN_H, H), Math.max(H, 0));
+export function clampBox({ x, y, w, h }, W, H, min = CHAT_MIN) {
+  const width = clamp(Math.round(w), Math.min(min.w, W), Math.max(W, 0));
+  const height = clamp(Math.round(h), Math.min(min.h, H), Math.max(H, 0));
   return { x: clamp(Math.round(x), 0, Math.max(W - width, 0)), y: clamp(Math.round(y), 0, Math.max(H - height, 0)), w: width, h: height };
 }
 
 /** The box moved by (dx, dy). */
-export function moveBox(box, dx, dy, W, H) {
-  return clampBox({ ...box, x: box.x + dx, y: box.y + dy }, W, H);
+export function moveBox(box, dx, dy, W, H, min = CHAT_MIN) {
+  return clampBox({ ...box, x: box.x + dx, y: box.y + dy }, W, H, min);
 }
 
 /**
  * The box resized by dragging an edge or corner: `dir` holds the edges that move ('n', 's', 'e', 'w', or a corner
  * like 'se'). The opposite edge stays put, also when the box hits its minimum size or the edge of the area.
  */
-export function resizeBox(box, dir, dx, dy, W, H) {
+export function resizeBox(box, dir, dx, dy, W, H, min = CHAT_MIN) {
   let { x, y, w, h } = box;
   const right = x + w;
   const bottom = y + h;
-  if (dir.includes('e')) w = clamp(w + dx, MIN_W, W - x);
-  if (dir.includes('s')) h = clamp(h + dy, MIN_H, H - y);
+  if (dir.includes('e')) w = clamp(w + dx, min.w, W - x);
+  if (dir.includes('s')) h = clamp(h + dy, min.h, H - y);
   if (dir.includes('w')) {
-    x = clamp(x + dx, 0, right - MIN_W);
+    x = clamp(x + dx, 0, right - min.w);
     w = right - x;
   }
   if (dir.includes('n')) {
-    y = clamp(y + dy, 0, bottom - MIN_H);
+    y = clamp(y + dy, 0, bottom - min.h);
     h = bottom - y;
   }
-  return clampBox({ x, y, w, h }, W, H);
+  return clampBox({ x, y, w, h }, W, H, min);
 }
 
 /** The placement saved last time (or the usual one). */
@@ -56,5 +58,25 @@ export function savePlacement(placement, storage = globalThis.localStorage) {
     storage?.setItem(KEY, JSON.stringify(placement));
   } catch {
     // Private windows may refuse; the panel then just forgets where it was.
+  }
+}
+
+/** A window's saved box (see Window.jsx), or null. */
+export function loadBox(id, storage = globalThis.localStorage) {
+  try {
+    const b = JSON.parse(storage?.getItem(`branch-space:window:${id}`) ?? 'null');
+    return b && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(b[k])) ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember a window's box (null: back in its usual place). */
+export function saveBox(id, box, storage = globalThis.localStorage) {
+  try {
+    if (box) storage?.setItem(`branch-space:window:${id}`, JSON.stringify(box));
+    else storage?.removeItem(`branch-space:window:${id}`);
+  } catch {
+    // Private windows may refuse; the window then just forgets where it was.
   }
 }

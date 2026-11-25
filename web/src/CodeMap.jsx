@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
 import { codeMapLayout } from './codemapLayout.js';
 import { DiffDialog } from './DiffDialog.jsx';
+import { Modal } from './Dialogs.jsx';
 
 /**
  * The code map of a change: a diagram of the changed files (arrows show which file uses which), and under it each
@@ -225,14 +226,8 @@ export function CodeMap({ map, onComment }) {
 /** The code map of a branch, in its own window (from the side panel). */
 export function CodeMapDialog({ branch, onClose, onReview }) {
   const { map, error, loading } = useCodeMap(branch ? `/api/codemap?branch=${encodeURIComponent(branch)}` : null);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   return (
-    <div className="backdrop" onClick={onClose}>
-      <div className="modal cm-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Code map of ${branch}`}>
+    <Modal onCancel={onClose} className="cm-panel" label={`Code map of ${branch}`} flexBody>
         <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>Code map · <span className="branch-name">{branch}</span></h2>
         <p className="muted small">
@@ -246,7 +241,6 @@ export function CodeMapDialog({ branch, onClose, onReview }) {
           {error && <p className="error small">{error}</p>}
           {map && <CodeMap map={map} />}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

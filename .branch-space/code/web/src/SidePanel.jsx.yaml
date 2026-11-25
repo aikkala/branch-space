@@ -4,10 +4,10 @@ symbols:
   SidePanel:
     description: Shows a branch's state, what Claude did on it, its PR and the buttons for what can be done with it next.
     notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes.
-    fingerprint: d2e6072c
+    fingerprint: ea37fe5a
   RemotePanel:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; it can be downloaded and tried in the app.
-    fingerprint: 6a4b8e1c
+    fingerprint: 3e202fe8
   StopTask:
     description: The "Stop Claude" button shown while Claude works on the branch; the work so far is kept.
     fingerprint: 59af2360

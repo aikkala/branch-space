@@ -6,7 +6,7 @@ symbols:
     description: >
       The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it, its changes when comparing, its code, and "New task here".
     notes: Asks for a file's classes and functions when they weren't sent with the first load (big projects).
-    fingerprint: 640b6e2d
+    fingerprint: 1b382d8e
   Source:
     description: Loads and shows the code of a file, class or function on request.
     fingerprint: 640acdd0

@@ -2,12 +2,12 @@ description: >
   The windows that ask or confirm something before a change: making a branch or task, merging, removing, rolling back, creating a PR.
 symbols:
   Modal:
-    description: The shared window frame for every dialog; Escape or a click outside cancels it.
-    fingerprint: 65fede65
+    description: The shared frame for every dialog over a dimmed page; Escape or a click outside cancels it. The dialog can be moved, resized and folded away into a tab, and while it is folded the page can be used.
+    fingerprint: d79b2494
   NewTaskDialog:
     description: >
       The New task form: what should be done and which branch it starts from (the main line unless a branch was picked), with a note when it builds on another branch's unmerged work. Can also tie the task to a piece of code from Code Space, linked projects' branches, and the Code Space summary.
-    fingerprint: dc9f20eb
+    fingerprint: 913c5baa
   TaskDialog:
     description: >
       The window for a task clicked on the list: build it now, edit its description or starting branch, put an unfinished or skipped task back in the list, answer Claude's question, or remove it.

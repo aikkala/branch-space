@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { Modal } from './Dialogs.jsx';
 import { CodeMap, useCodeMap } from './CodeMap.jsx';
 import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
 
@@ -218,11 +219,6 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   useEffect(() => {
     load();
   }, [load]);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const pr = data?.pr ?? { number, title: hint?.title ?? '', branch: hint?.branch, base: hint?.base };
   // The code map loads as soon as the PR's branches are known (it downloads the PR's code from GitHub).
@@ -254,8 +250,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   };
 
   return (
-    <div className="backdrop" onClick={onClose}>
-      <div className="modal rv-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Review PR #${number}`}>
+    <Modal onCancel={onClose} className="rv-panel" label={`Review PR #${number}`} flexBody>
         <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>
           Review <span className="muted">#{number}</span> {pr.title}
@@ -318,7 +313,6 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
 
         <Reply draft={draft} setDraft={setDraft} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
                base={pr.base} onPost={postReview} textRef={textRef} />
-      </div>
-    </div>
+    </Modal>
   );
 }
