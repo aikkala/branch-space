@@ -1560,7 +1560,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-tour-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cs-tour-title { overflow-wrap: anywhere; }
 .cs-tour-where { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
-.cs-tour-text { font-size: 12.5px; line-height: 1.4; opacity: 0.9; }
+.cs-tour-text { font-size: 12.5px; line-height: 1.4; opacity: 0.9; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-tour-step.on .cs-tour-text { -webkit-line-clamp: 8; }
 .cs-tour-text.none { color: var(--muted); font-style: italic; }
 .cs-tour-note { font-size: 12.5px; line-height: 1.4; color: var(--c-cs-tour-note); border-left: 2px solid var(--c-cs-route); padding-left: 7px; margin-top: 2px; }
 .cs-tour-trouble { font-size: 12.5px; color: var(--c-cs-tour-missing); font-style: italic; }
