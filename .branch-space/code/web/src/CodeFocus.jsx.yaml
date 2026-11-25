@@ -3,6 +3,6 @@ description: >
 symbols:
   CodeFocus:
     description: >
-      Draws the boxes (name, where it is and a short description) and the curved lines between them, shrunk to fit the screen. Clicking a box puts it in the middle; double-clicking flies back to it in the space.
+      Draws the boxes (name, where it is and a short description) and the curved lines between them, shrunk to fit the screen, colouring the lines of the middle box (or the one under the pointer) by which way they go. Clicking a box puts it in the middle; double-clicking flies back to it in the space.
     notes: A single click waits a moment, so a double-click doesn't first move the box away from under the pointer.
-    fingerprint: 128effe5
+    fingerprint: 9b30df8b

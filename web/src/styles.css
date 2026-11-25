@@ -14,6 +14,9 @@
   --c-cs-method: #94a3b8;
   --c-cs-edge: rgba(160, 180, 255, 0.28);
   --c-cs-edge-on: #c7d2fe;
+  --c-cs-edge-uses: #7dd3fc; /* a lit line to what the picked thing uses */
+  --c-cs-edge-usedby: #f9a8d4; /* a lit line from what uses the picked thing */
+  --c-cs-symbol-edge: rgba(186, 230, 253, 0.3); /* a line between two classes or functions (a call) */
   --c-cs-group-edge: rgba(160, 180, 255, 0.35);
   --c-cs-member: rgba(200, 210, 255, 0.18);
   --c-cs-stale: #fbbf24;
@@ -1072,6 +1075,10 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-legend { margin-left: auto; }
 .cs-legend .cs-kind-icon { font-size: 11px; }
 .cs-key-edge { width: 18px !important; height: 0 !important; border-radius: 0 !important; border-top: 2px solid var(--c-cs-edge-on); }
+.cs-key-edge.uses { border-top-color: var(--c-cs-edge-uses); }
+.cs-key-edge.usedby { border-top-color: var(--c-cs-edge-usedby); }
+.cs-panel h3 .cs-key-edge { display: inline-block; width: 14px; vertical-align: middle; margin-right: 2px; }
+.cs-links-note { margin-top: 10px !important; }
 .cs-key-stale { border: 1.5px dashed var(--c-cs-stale); background: none; }
 
 .cs-kind-icon { display: inline-block; width: 1.1em; text-align: center; }
@@ -1115,6 +1122,10 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-edge.group { stroke: var(--c-cs-group-edge); stroke-width: 2; }
 .cs-edges.has-lit .cs-edge:not(.on) { stroke-opacity: 0.35; }
 .cs-edge.on { stroke: var(--c-cs-edge-on); stroke-width: 1.8; }
+.cs-edge.symbol { stroke: var(--c-cs-symbol-edge); stroke-width: 1; }
+.cs-edge.on.symbol { stroke-width: 1.6; }
+.cs-edge.on.uses { stroke: var(--c-cs-edge-uses); }
+.cs-edge.on.usedby { stroke: var(--c-cs-edge-usedby); }
 
 .cs-file { cursor: pointer; transition: opacity 0.2s; }
 .cs-file .cs-core { fill: var(--c-cs-core); stroke: var(--cs); stroke-width: 2; }
@@ -1136,6 +1147,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-symbol:hover .cs-dot { stroke: var(--c-cs-selected); stroke-width: 1; }
 .cs-symbol-name { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .cs-symbol.method .cs-symbol-name { fill: var(--muted); }
+.cs-symbol { transition: opacity 0.2s; }
+.cs-symbol.dim { opacity: 0.3; }
 
 .cs-panel { width: 380px; }
 .cs-panel .branch-name { display: flex; gap: 6px; align-items: baseline; }
@@ -1206,6 +1219,10 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-focus-line.faint { opacity: 0.35; }
 .cs-focus-arrowhead { fill: var(--c-cs-focus-line); }
 .cs-focus-arrowhead.on { fill: var(--c-cs-focus-line-on); }
+.cs-focus-line.on.uses { stroke: var(--c-cs-edge-uses); }
+.cs-focus-line.on.usedby { stroke: var(--c-cs-edge-usedby); }
+.cs-focus-arrowhead.uses { fill: var(--c-cs-edge-uses); }
+.cs-focus-arrowhead.usedby { fill: var(--c-cs-edge-usedby); }
 .cs-focus-head { position: absolute; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-cs-focus-head); }
 .cs-focus-head.far { opacity: 0.7; }
 .cs-focus-none { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); font-style: italic; }

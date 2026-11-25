@@ -3,9 +3,9 @@
  * what uses it on the left, one or two steps out. This file works out what goes where; `CodeFocus.jsx` draws it.
  * Pure functions, so they can be tested.
  *
- * Connections come from the model's `uses` / `usedBy`. Today those are between files (imports), so a class or
- * function borrows its file's connections. Once the model links classes and functions themselves (any of them has
- * `uses` or `usedBy`), theirs are used instead, with no change needed here.
+ * Connections come from the model's `uses` / `usedBy`: imports between files, and calls between classes and
+ * functions where the model works them out (files with `callLinks`: JavaScript/TypeScript and Python). In other
+ * files a class or function borrows its file's connections.
  */
 
 export const isSymbolKind = (kind) => kind === 'class' || kind === 'function' || kind === 'method';
@@ -18,13 +18,14 @@ export function hasSymbolLinks(nodes) {
 
 /**
  * The connections of `node`: { uses, usedBy, viaFile }. `viaFile` is the file node whose connections stand in for a
- * class's or function's own (when the model has no links between classes and functions), otherwise null.
+ * class's or function's own, otherwise null: when its file says whether its calls are worked out (`callLinks`), that
+ * decides; otherwise (older models) whether the model links any classes and functions at all (`symbolLinks`).
  */
 export function linksOf(node, byId, symbolLinks) {
   if (!node) return { uses: [], usedBy: [], viaFile: null };
-  if (isSymbolKind(node.kind) && !symbolLinks) {
+  if (isSymbolKind(node.kind)) {
     const file = byId.get(node.path);
-    return { uses: file?.uses ?? [], usedBy: file?.usedBy ?? [], viaFile: file ?? null };
+    if (!(file?.callLinks ?? symbolLinks)) return { uses: file?.uses ?? [], usedBy: file?.usedBy ?? [], viaFile: file ?? null };
   }
   return { uses: node.uses ?? [], usedBy: node.usedBy ?? [], viaFile: null };
 }

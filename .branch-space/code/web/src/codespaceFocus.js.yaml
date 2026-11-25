@@ -1,7 +1,7 @@
 description: >
   Works out what Code Space's focus view shows: one thing in the middle, what it uses on the right, what uses it on the left, one or two steps out, and where each box goes. Kept apart from the page so it can be tested.
 notes: >
-  Uses the links between classes and functions as soon as the model has any; until then a class or function borrows its file's connections.
+  Classes and functions use their own links (calls) where the model works them out (JavaScript/TypeScript and Python); elsewhere they borrow their file's connections.
 symbols:
   isSymbolKind:
     description: Whether something is a class, function or method (rather than a file or a part of the project).
@@ -10,8 +10,8 @@ symbols:
     description: Whether the model links classes and functions to each other, not only files.
     fingerprint: be47f72c
   linksOf:
-    description: What something uses and what uses it, and which file's connections stand in for a class's or function's own when they aren't linked yet.
-    fingerprint: dd95c57c
+    description: What something uses and what uses it, and which file's connections stand in for a class's or function's own when its calls aren't worked out. Also what the space and the node panel light up and list.
+    fingerprint: 5f66d2be
   focusGraph:
     description: The columns of the focus view and the lines between neighbouring boxes; each thing shows once, nearest the middle, and long columns end in an "and N more" box.
     fingerprint: 33bfca08

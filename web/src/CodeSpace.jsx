@@ -9,13 +9,15 @@ import {
 } from './codespaceLayout.js';
 import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
-import { hasSymbolLinks, isSymbolKind } from './codespaceFocus.js';
+import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
 import { CodeFocus } from './CodeFocus.jsx';
 
 /**
  * Code Space (see docs/code-space.md): a branch's code as a space. Parts of the project are clouds, files are
  * glowing bodies inside them, and zooming in on a file shows its classes and functions around it (semantic zoom:
- * what is drawn depends on how far you are zoomed in). Lines show which files use which. Clicking something opens
+ * what is drawn depends on how far you are zoomed in). Lines show which files use which and, zoomed in close, which
+ * classes and functions call or create which; pointing at something colours its lines by which way they go (what it
+ * uses, what uses it). Clicking something opens
  * a panel with what it is for, where that description came from, what it uses and its code. Its "Show connections"
  * swaps the space for the focus view (CodeFocus.jsx): just that thing, what it uses and what uses it.
  *
@@ -30,6 +32,7 @@ const GROUP_EDGE_K = 0.6; // lines between parts of the project, below this zoom
 const FILE_EDGE_K = 0.3; // lines between files, from this zoom on
 const MAX_FILE_DOTS = 2500;
 const MAX_EDGES = 1500;
+const MAX_SYMBOL_EDGES = 1500;
 const PALETTE = 8; // --c-cs-0 … --c-cs-7
 const TOPBAR = 64;
 const PANEL_W = 392;
@@ -425,11 +428,27 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   }, [focus]);
   // Picking something (search, the panel's links): in the focus view it becomes the middle (a part of the project
   // has no connections of its own to show, so that flies to it in the space instead).
+  const pending = useRef(null); // a class or function picked before its file's classes and functions were loaded
   const pickNode = useCallback((id) => {
     const n = index.byId.get(id);
+    if (!n && id.includes('#')) {
+      // Big projects: a link to a class or function not loaded yet. Load its file's, go to the file meanwhile.
+      const file = id.slice(0, id.indexOf('#'));
+      pending.current = { id, inFocus: !!focusView };
+      loadSymbols([file]);
+      if (!focusView && index.byId.has(file)) focus(file);
+      return;
+    }
     if (focusView && n && n.kind !== 'subsystem') showConnections(id);
     else openInSpace(id);
-  }, [focusView, index, showConnections, openInSpace]);
+  }, [focusView, index, showConnections, openInSpace, loadSymbols, focus]);
+  useEffect(() => {
+    const p = pending.current;
+    if (!p || !index.byId.has(p.id)) return;
+    pending.current = null;
+    if (p.inFocus) showConnections(p.id);
+    else focus(p.id);
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- search -------------------------------------------------------------------------------------------------
   const results = useMemo(() => (query.trim() ? searchNodes(index.nodes, query, 8) : []), [index, query]);
@@ -473,12 +492,21 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
   const focusId = hover ?? selected;
   const focusNode = focusId ? index.byId.get(focusId) : null;
-  // The file (or part of the project) whose lines light up: a class or function lights up its file's lines.
-  const litId = focusNode && focusNode.kind !== 'subsystem' && focusNode.kind !== 'file' ? focusNode.path : focusId;
+  // What lights up: a file or a part of the project its own lines; a class or function its own (calls), or its
+  // file's where calls aren't worked out (languages other than JavaScript/TypeScript and Python).
+  const focusLinks = focusNode ? linksOf(focusNode, index.byId, index.symbolLinks) : null;
+  const litId = focusLinks?.viaFile ? focusLinks.viaFile.id : focusNode ? focusId : null;
+  const litNode = litId ? index.byId.get(litId) : null;
+  const litSymbol = !!litNode && isSymbolKind(litNode.kind);
   const lit = useMemo(() => {
-    const n = litId ? index.byId.get(litId) : null;
-    return n ? new Set([n.id, ...n.uses, ...n.usedBy]) : null;
-  }, [litId, index]);
+    if (!litNode) return null;
+    const { uses, usedBy } = linksOf(litNode, index.byId, index.symbolLinks);
+    return new Set([litNode.id, ...uses, ...usedBy]);
+  }, [litNode, index]);
+  // A class or function lit up: the files its connections are in stay bright.
+  const litFiles = useMemo(() => (litSymbol && lit ? new Set([...lit].map((id) => id.split('#')[0])) : null), [litSymbol, lit]);
+  /** Which way a lit line goes: ' uses' (from what is lit), ' usedby' (into it), or ''. */
+  const direction = (from, to) => (from === litId ? ' uses' : to === litId ? ' usedby' : '');
 
   const g = layout;
   const groupNodes = index.nodes.filter((n) => n.kind === 'subsystem');
@@ -496,7 +524,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         for (const to of n.uses) {
           const b = g.groups.get(to);
           if (!a || !b) continue;
-          edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on: lit && (lit.has(n.id) && lit.has(to)) && (litId === n.id || litId === to), alpha: groupEdgeAlpha, group: true });
+          const on = !!lit && lit.has(n.id) && lit.has(to) && (litId === n.id || litId === to);
+          edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha, group: true });
         }
       }
     }
@@ -509,10 +538,11 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         const a = g.files.get(from);
         const b = g.files.get(to);
         if (!a || !b) return;
-        edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on: litId === from || litId === to, alpha: fileEdgeAlpha });
+        const on = litId === from || litId === to;
+        // Zoomed in on classes and functions, their lines take over from the files'.
+        edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '', alpha: fileEdgeAlpha * (1 - 0.65 * symbolAlpha) });
       };
       // The lit file's lines first, so they are never the ones left out.
-      const litNode = litId && index.byId.get(litId);
       if (litNode?.kind === 'file') {
         for (const to of litNode.uses) addEdge(litId, to);
         for (const from of litNode.usedBy) addEdge(from, litId);
@@ -540,6 +570,33 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     }
   }
   const symbolRoom = SYMBOL_STEP * k;
+
+  // Lines between classes and functions (what calls or creates what): between the ones drawn, and always the lit one's.
+  const symbolEdges = [];
+  if (g && view && !tooMany && fileAlpha > 0 && (symbolsDrawn.length || litSymbol)) {
+    const drawnAt = new Map(symbolsDrawn.map(({ n, p }) => [n.id, p]));
+    const seen = new Set();
+    const add = (from, to) => {
+      const key = `${from}>${to}`;
+      if (seen.has(key) || symbolEdges.length >= MAX_SYMBOL_EDGES) return;
+      seen.add(key);
+      const a = drawnAt.get(from) ?? positionOf(from);
+      const b = drawnAt.get(to) ?? positionOf(to);
+      if (!a || !b) return;
+      const on = from === litId || to === litId;
+      symbolEdges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '' });
+    };
+    if (litSymbol) {
+      for (const to of litNode.uses) add(litId, to);
+      for (const from of litNode.usedBy) add(from, litId);
+    }
+    if (symbolAlpha > 0) {
+      for (const { n } of symbolsDrawn) {
+        for (const to of n.uses) add(n.id, to);
+        for (const from of n.usedBy) add(from, n.id);
+      }
+    }
+  }
 
   const selectedNode = selected ? index.byId.get(selected) : null;
   const counts = model?.counts;
@@ -616,7 +673,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           {/* lines: what uses what */}
           <g className={`cs-edges${lit ? ' has-lit' : ''}`}>
             {edges.map((e) => (
-              <path key={e.key} d={e.d} className={`cs-edge${e.group ? ' group' : ''}${e.on ? ' on' : ''}`} style={{ opacity: e.on ? 1 : e.alpha }} />
+              <path key={e.key} d={e.d} className={`cs-edge${e.group ? ' group' : ''}${e.on ? ` on${e.dir}` : ''}`} style={{ opacity: e.on ? 1 : e.alpha }} />
             ))}
           </g>
 
@@ -634,7 +691,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 const isOn = selected === id;
                 const showName = room > 64 || isOn || hover === id;
                 const big = symbolAlpha > 0.5;
-                const dim = lit && !lit.has(id) && !(focusNode && focusNode.path === id);
+                const dim = lit && !(litFiles ? litFiles.has(id) : lit.has(id)) && !(focusNode && focusNode.path === id);
                 return (
                   <g key={id} className={`cs-file cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${dim ? ' dim' : ''}${changeClass(n)}`} data-pick={id}
                      onClick={() => setSelected(id)}
@@ -656,6 +713,15 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             </g>
           )}
 
+          {/* lines between classes and functions: what calls or creates what */}
+          {symbolEdges.length > 0 && (
+            <g className={`cs-edges${litSymbol ? ' has-lit' : ''}`}>
+              {symbolEdges.map((e) => (
+                <path key={e.key} d={e.d} className={`cs-edge symbol${e.on ? ` on${e.dir}` : ''}`} style={{ opacity: e.on ? 1 : symbolAlpha }} />
+              ))}
+            </g>
+          )}
+
           {/* classes and functions */}
           {symbolsDrawn.length > 0 && (
             <g style={{ opacity: symbolAlpha }}>
@@ -669,8 +735,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 const size = Math.min(7, Math.max(2, (n.kind === 'method' ? 2.2 : 3) * Math.sqrt(k)));
                 const showName = isOn || hover === n.id || symbolRoom > 58 || (n.kind === 'class' && symbolRoom > 30);
                 const c = colourOf(index.byId.get(n.path)?.parent);
+                const dim = litSymbol && !lit.has(n.id);
                 return (
-                  <g key={n.id} className={`cs-symbol ${n.kind} cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${changeClass(n)}`} data-pick={n.id}
+                  <g key={n.id} className={`cs-symbol ${n.kind} cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${dim ? ' dim' : ''}${changeClass(n)}`} data-pick={n.id}
                      onClick={() => setSelected(n.id)}
                      onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}>
                     <circle cx={X} cy={Y} r={Math.max(size * 2.2, 7)} className="cs-hit" />
@@ -762,7 +829,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             </>
           ) : (
             <>
-              <span><i className="cs-key-edge" /> uses</span>
+              <span title="Point at or pick something: the lines to what it uses take this colour"><i className="cs-key-edge uses" /> uses</span>
+              <span title="Point at or pick something: the lines from what uses it take this colour"><i className="cs-key-edge usedby" /> used by</span>
               <span><i className="cs-key-stale" /> may be out of date</span>
             </>
           )}
@@ -878,14 +946,15 @@ function FocusBox({ node, depth, index, onDepth, onBack }) {
   if (!node) return null;
   const isSymbol = isSymbolKind(node.kind);
   const file = isSymbol ? index.byId.get(node.path) : null;
+  const viaFile = !!linksOf(node, index.byId, index.symbolLinks).viaFile;
   return (
     <div className="cs-focus-box">
       <p className="small">
         <b>Connections of {isSymbol ? symbolLabel(node) : node.name}</b>: what uses it on the left, what it uses on the right.
       </p>
-      {isSymbol && !index.symbolLinks && (
+      {isSymbol && viaFile && (
         <p className="muted small">
-          Classes and functions aren’t linked to each other yet, so this shows the connections of the file it is in
+          Code Space can’t tell which classes and functions call each other in this language, so this shows the connections of the file it is in
           {file ? <> (<b>{file.name}</b>)</> : ''}.
         </p>
       )}
@@ -948,6 +1017,16 @@ function ChangesBox({ compare, changed, open, onToggle, onPick, isPr }) {
 
 function NodeLink({ id, index, onPick }) {
   const n = index.byId.get(id);
+  if (!n && id.includes('#')) {
+    // A class or function whose file's classes and functions aren't loaded yet (big projects).
+    const file = id.slice(0, id.indexOf('#'));
+    return (
+      <button className="cs-node-link" onClick={() => onPick(id)} title={file}>
+        <span className="cs-kind-icon function">{KIND_ICON.function}</span>
+        {id.slice(id.indexOf('#') + 1)}<span className="muted small"> {file}</span>
+      </button>
+    );
+  }
   if (!n) return null;
   return (
     <button className="cs-node-link" onClick={() => onPick(id)} title={n.description ?? n.path ?? n.name}>
@@ -1061,8 +1140,9 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
   const trail = [];
   for (let p = n.parent && index.byId.get(n.parent); p; p = p.parent && index.byId.get(p.parent)) trail.unshift(p);
   const children = (index.childrenOf.get(n.id) ?? []).filter((c) => n.kind !== 'subsystem' || c.kind === 'file');
-  const uses = (isSymbol ? file?.uses : n.uses) ?? [];
-  const usedBy = (isSymbol ? file?.usedBy : n.usedBy) ?? [];
+  // A class's or function's own connections (calls), or its file's where those aren't worked out.
+  const { uses, usedBy, viaFile } = linksOf(n, index.byId, index.symbolLinks);
+  const ownCalls = isSymbol && !viaFile;
   const where = n.path && n.kind !== 'subsystem'
     ? `${n.path}${n.line ? `, line ${n.line}${n.end && n.end !== n.line ? `–${n.end}` : ''}` : ''}${compare && n.change === 'removed' ? ' (before it was taken out)' : ''}`
     : null;
@@ -1165,12 +1245,18 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
         </section>
       )}
 
-      {(uses.length > 0 || usedBy.length > 0) && (
+      {(uses.length > 0 || usedBy.length > 0 || (ownCalls && !removed)) && (
         <section>
-          <h3>{isSymbol ? 'Its file uses' : 'Uses'}</h3>
+          <h3><i className="cs-key-edge uses" /> {isSymbol && viaFile ? 'Its file uses' : 'Uses'}</h3>
           {uses.length ? <LinkList ids={uses} index={index} onPick={onPick} /> : <p className="muted small">Nothing else in the project.</p>}
-          <h3 className="cs-h3-gap">{isSymbol ? 'Its file is used by' : 'Used by'}</h3>
+          <h3 className="cs-h3-gap"><i className="cs-key-edge usedby" /> {isSymbol && viaFile ? 'Its file is used by' : 'Used by'}</h3>
           {usedBy.length ? <LinkList ids={usedBy} index={index} onPick={onPick} /> : <p className="muted small">Nothing else in the project.</p>}
+          {ownCalls && (
+            <p className="muted small cs-links-note">
+              The classes and functions it calls or creates, and the ones that call or create it. Calls Code Space can’t
+              be sure of (through a variable, or to a method it inherits) are left out.
+            </p>
+          )}
         </section>
       )}
 

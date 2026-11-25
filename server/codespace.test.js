@@ -541,6 +541,11 @@ test('the map digest: summary, parts, and the component a task starts from with 
     assert.match(cls, /Its file `src\/sim\/manager\.py`: Coordinates simulations\./);
     assert.match(cls, /Files that use its file:\n- `src\/cli\.py`: The command line\./);
 
+    // A function: what it calls or creates and what calls it (worked out from the code).
+    const fn = await cs.digest('main', { id: 'src/sim/manager.py#load', kind: 'function', name: 'load', path: 'src/sim/manager.py' });
+    assert.match(fn, /What it calls or creates:\n- `src\/sim\/manager\.py#SimulationManager`: Owns one simulation\./);
+    assert.match(fn, /What calls or creates it:\n- `src\/cli\.py#main`/);
+
     const file = await cs.digest('main', { id: 'src/sim/manager.py', kind: 'file', name: 'manager.py', path: 'src/sim/manager.py' });
     assert.match(file, /Its classes and functions:\n- SimulationManager: Owns one simulation\. \(may be out of date\)\n- load: Loads a manager\./);
 

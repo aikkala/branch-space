@@ -137,8 +137,8 @@ For a given commit, merge:
 
 1. **Extracted structure** (from `server/codemap.js`, applied to the whole tree, not just a diff): files,
    classes, functions, methods, their definition lines, and file-to-file imports. Cached per file by its git
-   blob id, so a commit only re-reads files that changed. Later: calls between functions (e.g. via
-   web-tree-sitter) where they can be worked out reliably.
+   blob id, so a commit only re-reads files that changed. Also calls between classes and functions, where they can
+   be worked out reliably (`server/calls.js`, see “Calls between classes and functions” below).
 2. **Docstrings and leading comments** of each symbol, where the language has them.
 3. **Descriptions** from `.branch-space/`, with their status (fresh, out of date, …).
 
@@ -187,6 +187,36 @@ are listed with `read: false`), and at most 5000 classes and functions are sent;
 The implementation is `server/codespace.js` (YAML is read and rewritten with the `yaml` package, which keeps the
 files' layout and comments when fingerprints are stamped).
 
+### Calls between classes and functions
+
+A file node's `uses`/`usedBy` are its imports (file ids); a class's, function's or method's are what it calls or
+creates and what calls or creates it (symbol ids, possibly of classes and functions not sent with this response).
+Subsystems are linked through their files' imports. Done for JavaScript/TypeScript (also JSX) and Python; file nodes of
+those languages have `callLinks: true`, other code files that were read `callLinks: false`, and there a class or
+function borrows its file's connections in the view.
+
+How (`server/calls.js`, no new dependency): web-tree-sitter was the first idea, but it needs a WebAssembly grammar per
+language shipped with the app; a light scanner turned out to be enough for links we are sure of.
+
+- `blankOut` blanks out comments, strings and regular expressions (code inside a template string's `${…}` stays), so
+  nothing inside them counts; offsets and line numbers stay those of the original.
+- `extractCalls` (per file, cached with the rest of `extractFile` by git blob id; `.ts` files separately, since there
+  `<Type>` isn't a component) finds `name(…)`, `new Name(…)`, `a.b.name(…)`, `this.name(…)`/`self.name(…)`/
+  `cls.name(…)` and, in JSX, `<Component …>`, each under the innermost class or function it is in. It also reads the
+  file's imports (`import … from`, `require`, `from … import`, `import … as`), its default export, and the names each
+  function declares itself (parameters, variables, loop variables, …).
+- `resolveCalls` (once per commit, kept by `CodeSpace`) joins them up: a function nested in the caller, then the
+  file's own top-level class or function, then an imported one (named, default or through a module: `util.helper`,
+  `pkg.mod.Klass.make`); `this`/`self` methods of the enclosing class; `Class.method` of a class in the file or an
+  imported one. A call to the caller itself is not a link.
+- Left out rather than guessed: names hidden by a parameter or variable of the same name, methods of anything that
+  isn't `this`/`self` or a known class or module (`x.run()`), inherited methods, re-exports (`export { a } from`),
+  calls outside any class or function, functions passed around as values, and definitions that look like calls (a
+  method in an object literal, `name(a) {`).
+- Speed: reading 3000 generated files and linking them takes well under a second (a test checks it stays quick);
+  this project's whole model is built in about 0.3 s, and models of other `only` parts of the same commit reuse the
+  links.
+
 ## Claude's part
 
 When a project has a `.branch-space/` folder, every job's system prompt gets a short section:
@@ -217,8 +247,8 @@ As built (stage 4):
 - **What it holds** (`mapDigest` in `server/codespace.js`, at most 8000 characters): the `system.yaml` summary; the
   parts of the project with their globs (or folder), file counts and descriptions (a folder group's made-up
   description is left out); and, for a task started from a component, that component: for a class or function its
-  description (marked when it may be out of date), responsibilities, notes and methods, its file's description, and
-  the files its file uses and is used by with their descriptions; for a file its classes and functions instead; for
+  description (marked when it may be out of date), responsibilities, notes and methods, what it calls or creates and
+  what calls or creates it, its file's description, and the files its file uses and is used by with their descriptions; for a file its classes and functions instead; for
   a part of the project its files. Up to 12 neighbours and 25 classes, functions or files per list.
 - **New task here** opens the New task form with an “About the function run() in src/a.py” line (it can be taken
   off). The task keeps it as `focus` (`{ id, kind, name, path }`) and starts from the branch on show (the main line
@@ -279,7 +309,7 @@ usual). A part with only out-of-date descriptions gets no new ones.
   goes back to the review.
 - **Layout:** subsystems are clusters, files are bodies within them, and classes and functions appear
   around their file as you zoom in (semantic zoom: what is drawn depends on the zoom level). Lines are imports
-  (later, calls). The layout must be **stable**: the same file sits in the same place on every branch, so
+  between files and, zoomed in close, calls between classes and functions. The layout must be **stable**: the same file sits in the same place on every branch, so
   switching branches or comparing doesn't reshuffle everything.
 
   How it is done (`web/src/codespaceLayout.js`): positions are seeded from the path, then settled.
@@ -303,7 +333,14 @@ usual). A part with only out-of-date descriptions gets no new ones.
     the files (different clusters are a different picture).
 - **Semantic zoom:** far out, clusters with their names and file counts, and lines between clusters; closer, files
   (named once there is room) with lines between files; closer still, classes ◆ and functions ● around each file,
-  named once there is room (classes first). Text stays the same size at every zoom; everything is drawn in screen
+  named once there is room (classes first), with lines between the ones that call or create each other (the files'
+  lines fade as these come in).
+- **Lighting up:** pointing at or picking something lights up its own lines and fades what isn't connected to it: a
+  part of the project its lines to other parts, a file its imports, a class or function its calls (all its lines, even
+  when it is zoomed out of view; the files they lead to stay bright). Where calls aren't worked out, a class or
+  function lights up its file's lines. Lit lines take one colour for what it uses (`--c-cs-edge-uses`) and another
+  for what uses it (`--c-cs-edge-usedby`); the legend shows both, and the focus view and the node panel's lists use the
+  same colours. Text stays the same size at every zoom; everything is drawn in screen
   coordinates and only what is on screen is drawn. Clicking a cluster flies into it; double-clicking anything
   flies to it.
 - **Same look as the main view:** dark starfield, glowing nodes, soft curved lines.
@@ -326,8 +363,10 @@ usual). A part with only out-of-date descriptions gets no new ones.
   comment in the code*, *worked out from the code*) and whether it is up to date, responsibilities and notes, the
   way up (cluster › file › class), what it contains, what it uses and what uses it, its source (and, when
   comparing, its diff), and **New task here**, which opens the New task form with this component's context
-  attached. Imports are between files, so for a class or function the panel shows what its file uses and is used
-  by (and **Show connections** opens the focus view, below). A file's whole source is one click away (“Show the file's code”); a class's or function's shows at once.
+  attached. For a class or function the panel lists what it calls or creates and what calls or creates it (with a
+  short note on what can't be seen); in languages whose calls aren't worked out, what its file uses and is used by.
+  A link to a class or function not loaded yet (big projects) still shows; clicking it loads that file's classes and
+  functions and then goes to it. **Show connections** opens the focus view, below. A file's whole source is one click away (“Show the file's code”); a class's or function's shows at once.
   When comparing, the panel says what happened (“New: not in main”, “Changed since main”, “Taken out: it is only in
   main”, “Moved from …”), shows a reworded description's old text, and for changed code a **What changed** section:
   a class's or function's own changed lines at once, a file's one click away (the same diff as the code map's). A
@@ -345,10 +384,10 @@ usual). A part with only out-of-date descriptions gets no new ones.
   if it both uses and is used); a column longer than 12 ends in an “and N more” box; the diagram shrinks to fit and
   scrolls when it would get too small to read.
 
-  Connections are the model's `uses`/`usedBy`. Today these are imports between files, so a class or function shows
-  its file's connections and the box says so plainly (“Classes and functions aren't linked to each other yet…”). As
-  soon as any class or function in the model has `uses`/`usedBy` of its own (calls between functions, planned), the
-  focus view uses those instead, with no other change.
+  Connections are the model's `uses`/`usedBy`: imports for files, calls for classes and functions. In a language
+  whose calls aren't worked out (the file's `callLinks` is false), a class or function shows its file's connections
+  and the box says so plainly. The lines to and from the middle box (or the box under the pointer) take the “uses” and
+  “used by” colours.
 - **Workflows** (from `system.yaml`) can be picked from a list and light up their route through the space.
 
 Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it. The view is
@@ -369,5 +408,8 @@ panel.
 4. **Working from the map** (built). New task here, the digest in task prompts, Describe this project, and a simple
    comparison of token usage with and without the digest (see “Starting from the map” and “Describing an existing
    project” for how each was done).
-5. **Later.** Workflows drawn as routes, call graphs, architecture rules ("ui must not use physics") shown as
+5. **Calls** (built). Calls between classes and functions for JavaScript/TypeScript and Python, drawn in the space,
+   lit up and listed per class or function, in two colours for the two directions (see “Calls between classes and
+   functions”).
+6. **Later.** Workflows drawn as routes, calls for more languages, architecture rules ("ui must not use physics") shown as
    red lines when broken, and the local-only storage option.
