@@ -6,6 +6,7 @@ import { depText } from './linked.js';
 import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
+import { Window } from './Window.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -68,7 +69,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
   );
 
   return (
-    <aside className="panel">
+    <Window as="aside" className="panel" id="side-panel" restoreKey={branch}>
       <button className="close" onClick={onClose} aria-label="Close">×</button>
       <h2 className="branch-name">{branch}</h2>
       <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
@@ -257,7 +258,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
           </button>
         </section>
       )}
-    </aside>
+    </Window>
   );
 }
 
@@ -401,7 +402,7 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, 
   const cmp = state.remoteVsLocal?.[remote.name];
   const def = state.defaultBranch;
   return (
-    <aside className="panel">
+    <Window as="aside" className="panel" id="side-panel" restoreKey={remote.name}>
       <button className="close" onClick={onClose} aria-label="Close">×</button>
       <h2 className="branch-name">{remote.name}</h2>
       <div className="chip remote">On the remote ({remote.remote})</div>
@@ -458,7 +459,7 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, 
           {details.diffstat && <pre className="diffstat">{details.diffstat}</pre>}
         </section>
       )}
-    </aside>
+    </Window>
   );
 }
 
@@ -492,7 +493,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
     .filter((b) => b.newer > 0)
     .sort((a, b) => (b.name === state.defaultBranch) - (a.name === state.defaultBranch));
   return (
-    <aside className="panel">
+    <Window as="aside" className="panel" id="side-panel" restoreKey={sha}>
       <button className="close" onClick={onClose} aria-label="Close">×</button>
       <h2 className="branch-name commit-title">{subject || sha.slice(0, 7)}</h2>
       <div className="chip commit-chip">Commit {sha.slice(0, 7)}</div>
@@ -556,7 +557,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
         </>
       )}
       {!info && !error && <p className="muted">Loading…</p>}
-    </aside>
+    </Window>
   );
 }
 

@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Starfield } from './Starfield.jsx';
 import { Hunks } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
+import { Window } from './Window.jsx';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
@@ -383,7 +384,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   useEffect(() => {
     if (!active) return undefined;
     const onKey = (e) => {
-      if (document.querySelector('.backdrop')) return; // a dialog is open
+      if (document.querySelector('.backdrop:not(.minimised)')) return; // a dialog is open
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
       if (e.key === '/' && !typing) {
         e.preventDefault();
@@ -998,7 +999,7 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, o
   }[n.change];
 
   return (
-    <aside className="panel cs-panel">
+    <Window as="aside" className="panel cs-panel" id="cs-panel" restoreKey={n.id}>
       <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
       <h2 className="branch-name"><span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span> {isSymbol ? symbolLabel(n) : n.name}</h2>
       <div className="chip">{KIND_TEXT[n.kind]}</div>
@@ -1106,7 +1107,7 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onNeedSymbols, o
           <Source sha={removed ? compare.mergeBase : sha} node={n} />
         </section>
       )}
-    </aside>
+    </Window>
   );
 }
 

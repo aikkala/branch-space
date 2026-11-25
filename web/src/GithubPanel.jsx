@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { Modal } from './Dialogs.jsx';
 
 /** What each PR is waiting for, in the order they are shown (closest to being accepted first). */
 export const PR_STAGES = [
@@ -255,11 +256,6 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const prs = data?.prs ?? [];
   const issues = data?.issues ?? [];
@@ -267,8 +263,7 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
   const oldest = Math.max(0, ...[...prs, ...issues].map((i) => (i.createdAt ? now - Date.parse(i.createdAt) : 0)));
 
   return (
-    <div className="backdrop" onClick={onClose}>
-      <div className="modal gh-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="PRs and issues on GitHub">
+    <Modal onCancel={onClose} className="gh-panel" label="PRs and issues on GitHub" name="github" flexBody>
         <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>Waiting on GitHub</h2>
         <p className="muted small gh-sub">
@@ -303,7 +298,6 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

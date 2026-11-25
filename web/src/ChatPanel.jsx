@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
+import { WindowTab } from './Window.jsx';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -41,6 +42,7 @@ const Icon = ({ d }) => (
 const ICON_FULL = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
 const ICON_SMALL = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
 const ICON_DOCK = 'M2.5 2.5h11v11h-11zM6.5 2.5v11';
+const ICON_MIN = 'M3 12h10';
 
 /**
  * A conversation with Claude about one branch, without building anything. Each branch has its own; for a branch
@@ -58,6 +60,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
   const panelRef = useRef(null);
   const [dragging, setDragging] = useState(null); // 'move' or the edge being resized, while the pointer is down
   const [liveBox, setLiveBox] = useState(null); // where the panel is while being dragged; the page hears on release
+  const [minimised, setMinimised] = useState(false); // folded into a tab at the bottom of the screen
   const area = useArea(panelRef, open);
   const { box, full } = placement;
 
@@ -74,16 +77,17 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
   }, [open, branch]);
 
   useEffect(() => setError(null), [branch]);
+  useEffect(() => setMinimised(false), [branch, open]);
 
   // Escape leaves full screen (unless a window such as the new-task form is open on top of it).
   useEffect(() => {
-    if (!open || !full) return undefined;
+    if (!open || !full || minimised) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape' && !document.querySelector('.backdrop')) onPlacement?.({ box, full: false });
+      if (e.key === 'Escape' && !document.querySelector('.backdrop:not(.minimised)')) onPlacement?.({ box, full: false });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, full, box, onPlacement]);
+  }, [open, full, minimised, box, onPlacement]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -135,7 +139,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
   const toggleFull = () => onPlacement?.({ box, full: !full });
   const shown = liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
   const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' } : undefined;
-  const where = full ? ' full' : box || liveBox ? ' floating' : '';
+  const where = (full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
 
   const send = async (e) => {
     e?.preventDefault();
@@ -172,6 +176,9 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
       >
         <h2>Chat about {branch}</h2>
         <div className="chat-head-buttons">
+          <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">
+            <Icon d={ICON_MIN} />
+          </button>
           {box && !full && (
             <button className="chat-icon" onClick={() => onPlacement?.({ box: null, full: false })} title="Put the chat back in its usual place on the left" aria-label="Put the chat back in its usual place">
               <Icon d={ICON_DOCK} />
@@ -261,6 +268,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
       {!full && RESIZE_EDGES.map((edge) => (
         <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
       ))}
+      {minimised && <WindowTab title={`Chat about ${branch}`} onShow={() => setMinimised(false)} onClose={onClose} />}
     </aside>
   );
 }

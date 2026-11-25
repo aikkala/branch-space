@@ -12,7 +12,7 @@ symbols:
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "c33f76ef"
+    fingerprint: "40be5bb9"
   Legend:
     description: The key to the line colours, a line under the top bar on the right, which changes while a branch is being dragged.
     fingerprint: bc7c3ba7

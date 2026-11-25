@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from './api.js';
+import { Modal } from './Dialogs.jsx';
 
 /**
  * A window showing the changes to one file of a code map, or only those to one class or function in it (lines
@@ -33,17 +34,6 @@ export function DiffDialog({ target, onClose, onComment }) {
     };
   }, [target, symbol]);
 
-  // Escape closes this window only, not the review or code map window under it.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-
   const focusNotFound = symbol && data?.symbol && !data.symbol.found;
   const close = (e) => {
     e.stopPropagation();
@@ -51,8 +41,8 @@ export function DiffDialog({ target, onClose, onComment }) {
   };
 
   return createPortal(
-    <div className="backdrop diff-backdrop" onClick={close}>
-      <div className="modal diff-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Changes in ${target.path}`}>
+    // Escape closes this window only, not the review or code map window under it.
+    <Modal onCancel={onClose} className="diff-panel" backdropClassName="diff-backdrop" label={`Changes in ${target.path}`} flexBody escapeFirst>
         <button className="close" onClick={close} aria-label="Close" title="Close">×</button>
         <h2>
           {target.symbol && !wholeFile ? <>Changes to <code>{target.symbol.label}</code></> : 'Changes'}
@@ -92,8 +82,7 @@ export function DiffDialog({ target, onClose, onComment }) {
           {data && data.hunks.length > 0 && <Hunks hunks={data.hunks} focused={!!symbol && data.symbol?.found} />}
           {data?.truncated && <p className="muted small">The changes are long; only the first part is shown.</p>}
         </div>
-      </div>
-    </div>,
+    </Modal>,
     document.body,
   );
 }

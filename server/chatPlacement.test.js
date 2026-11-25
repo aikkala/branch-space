@@ -1,7 +1,7 @@
 // Run with: npm test — the chat panel can be moved, resized and made full screen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampBox, moveBox, resizeBox, loadPlacement, savePlacement, MIN_W, MIN_H } from '../web/src/chatPlacement.js';
+import { clampBox, moveBox, resizeBox, loadPlacement, savePlacement, loadBox, saveBox, MIN_W, MIN_H } from '../web/src/chatPlacement.js';
 
 const box = { x: 100, y: 100, w: 400, h: 500 };
 
@@ -43,4 +43,28 @@ test('the placement is remembered, and bad saved data is ignored', () => {
   store.set([...store.keys()][0], 'not json');
   assert.deepEqual(loadPlacement(storage), { box: null, full: false });
   assert.deepEqual(loadPlacement(undefined), { box: null, full: false });
+});
+
+// Other windows (Window.jsx) use the same sums with their own smallest size.
+test('other windows can be smaller than the chat, and still stay inside the window', () => {
+  const min = { w: 260, h: 140 };
+  assert.deepEqual(resizeBox(box, 's', 0, -5000, 1200, 800, min), { x: 100, y: 100, w: 400, h: 140 });
+  assert.deepEqual(resizeBox(box, 'nw', 5000, 5000, 1200, 800, min), { x: 240, y: 460, w: 260, h: 140 });
+  assert.deepEqual(moveBox(box, 2000, 0, 1200, 800, min), { x: 800, y: 100, w: 400, h: 500 });
+  assert.deepEqual(clampBox({ x: 0, y: 0, w: 100, h: 50 }, 1200, 800, min), { x: 0, y: 0, w: 260, h: 140 });
+});
+
+test("each window's place is remembered under its own name, and putting it back forgets it", () => {
+  const data = new Map();
+  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+  assert.equal(loadBox('side-panel', storage), null);
+  saveBox('side-panel', box, storage);
+  assert.deepEqual(loadBox('side-panel', storage), box);
+  assert.equal(loadBox('tasks', storage), null);
+  saveBox('side-panel', null, storage);
+  assert.equal(loadBox('side-panel', storage), null);
+  data.set('branch-space:window:tasks', '{"x":1}');
+  assert.equal(loadBox('tasks', storage), null);
+  data.set('branch-space:window:tasks', 'not json');
+  assert.equal(loadBox('tasks', storage), null);
 });

@@ -1,0 +1,17 @@
+description: >
+  Movable, resizable windows that can be folded away. Every dialog and panel is drawn in one: a bar along its top (or its title) moves it, its edges resize it, and "–" folds it into a tab at the bottom of the screen while it stays open, so the rest of the page can be used.
+symbols:
+  Window:
+    description: >
+      A window with a bar to drag, grips on its edges to resize it, and buttons to fold it away or put it back in its usual place and size. Its usual classes decide where it sits until it is moved.
+    fingerprint: "8e651580"
+  useWindow:
+    description: >
+      Where a window is and whether it is folded away; remembers where a named panel was moved, and brings a folded window back when asked or when it is given something new to show (another branch picked).
+    fingerprint: 42dac3a2
+  WindowTab:
+    description: The tab of a folded window at the bottom of the screen; clicking it brings the window back.
+    fingerprint: 1660c9fc
+  showWindow:
+    description: Brings back a folded window by name, for buttons that open a window that may be folded away (New task, Settings, GitHub).
+    fingerprint: 407cfb79

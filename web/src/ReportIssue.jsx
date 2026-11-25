@@ -100,7 +100,7 @@ export function ReportIssueDialog({ onClose }) {
 
   if (sent) {
     return (
-      <Modal onCancel={onClose}>
+      <Modal onCancel={onClose} name="settings">
         <div className="report">
           <h2>Thank you!</h2>
           <p>Your issue is on Branch Space’s GitHub page{sent.number ? ` as number ${sent.number}` : ''}. The people who make Branch Space will see it there, and you’ll get a note from GitHub when someone answers.</p>
@@ -130,7 +130,7 @@ export function ReportIssueDialog({ onClose }) {
   );
 
   return (
-    <Modal onCancel={onClose}>
+    <Modal onCancel={onClose} name="settings">
       <div className="report">
         <h2>Report an issue</h2>
         <p className="muted">

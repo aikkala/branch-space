@@ -27,6 +27,7 @@ import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { UsageLimits } from './Limits.jsx';
 import { chatBranchFor } from './chatBranch.js';
+import { showWindow } from './Window.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -87,6 +88,11 @@ export default function App() {
   const [prFor, setPrFor] = useState(null); // name of the branch a PR is being written for
   const [askMerge, setAskMerge] = useState(null); // { source, target, advice }: "Create a PR instead?"
   const [newTask, setNewTask] = useState(null); // { base, prompt?, idea? }: the "New task" form
+  // Each opening of the New branch / New task form is a fresh form (`seq` keys it), also when an earlier one was
+  // folded away into a tab (Window.jsx); the plain "New task" button brings a folded one back instead.
+  const formSeq = useRef(0);
+  const openNewTask = (v) => setNewTask({ ...v, seq: ++formSeq.current });
+  const openNewBranch = (v) => setNewBranch({ ...v, seq: ++formSeq.current });
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
   const [editTask, setEditTask] = useState(false); // that window opens straight in edit mode (the list's "Edit")
   const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
@@ -874,7 +880,7 @@ export default function App() {
           {state.repo.github && (
             <button
               className={`fit github-toggle${githubOpen ? ' active' : ''}`}
-              onClick={() => setGithubOpen((o) => !o)}
+              onClick={() => (githubOpen ? showWindow('github') : setGithubOpen(true))}
               title="See the PRs and issues waiting on GitHub"
             >
               {githubOverview.data && !githubOverview.data.error
@@ -971,7 +977,7 @@ export default function App() {
           </div>
           <div className="tb-group">
             <UsageLimits limits={state.limits} />
-            <button className="fit settings-toggle" onClick={() => setSettingsOpen(true)} title="How Branch Space looks, checking for a newer version of the app, and reporting a problem or idea">
+            <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, checking for a newer version of the app, and reporting a problem or idea">
               <span aria-hidden="true">⚙</span> Settings
             </button>
           </div>
@@ -1231,10 +1237,10 @@ export default function App() {
         state={state}
         status={selected ? statusOf(selected) : null}
         onClose={() => setSelected(null)}
-        onNewBranch={(from) => setNewBranch({ from, label: `branch ${from}` })}
-        onKeepWorking={(branch) => setNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
+        onNewBranch={(from) => openNewBranch({ from, label: `branch ${from}` })}
+        onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
-          setNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
+          openNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
         onRollback={setRollingBack}
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
@@ -1276,7 +1282,7 @@ export default function App() {
             onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
             // "New task here": the task starts from the branch on show, since the piece of code was picked there
             // (the main line for a PR or a remote branch).
-            onNewTask={(focus) => setNewTask({
+            onNewTask={(focus) => openNewTask({
               base: taskStartBranch({
                 picked: codeSpace.pr ? null : codeSpace.branch,
                 branches: state.branches.map((b) => b.name),
@@ -1313,7 +1319,7 @@ export default function App() {
             // Read the whole issue (text and comments) so Claude gets all of it, then let the person check it.
             const issue = await api(`/api/github/issues/${number}`);
             setGithubOpen(false);
-            setNewTask({
+            openNewTask({
               base: state.defaultBranch,
               prompt: issue.prompt,
               title: issue.taskTitle,
@@ -1405,7 +1411,7 @@ export default function App() {
         chatOpen={chatDocked}
         // Always the main line: a branch is often selected only to look at it, and its unmerged work shouldn't
         // quietly come along. "New task here" in Code Space starts from the branch on show there instead.
-        onNew={() => setNewTask({ base: state.defaultBranch })}
+        onNew={() => (newTask ? showWindow('new-task') : openNewTask({ base: state.defaultBranch }))}
         onClickTask={clickTask}
         onPlan={planTasks}
         onAutopilot={setAutopilot}
@@ -1420,6 +1426,7 @@ export default function App() {
 
       {newTask && (
         <NewTaskDialog
+          key={newTask.seq}
           branches={state.branches.map((b) => b.name)}
           defaultBranch={state.defaultBranch}
           initialBase={newTask.base}
@@ -1467,6 +1474,7 @@ export default function App() {
       })()}
       {newBranch && (
         <NewBranchDialog
+          key={newBranch.seq}
           from={newBranch.from}
           label={newBranch.label}
           older={newBranch.older}

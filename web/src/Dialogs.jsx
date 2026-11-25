@@ -3,6 +3,7 @@ import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AnswerQuestion } from './Question.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
+import { Window, useWindow } from './Window.jsx';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -25,15 +26,31 @@ export function slugify(text, existing) {
   return name;
 }
 
-export function Modal({ children, onCancel }) {
+/**
+ * A dialog window over a dimmed page. Escape or a click on the dimmed part cancels it. The window can be moved,
+ * resized and folded away into a tab (see Window.jsx); while folded, the page can be used and Escape leaves it alone.
+ * `className` adds to the window's classes, `backdropClassName` to the dimmed part's; `name` lets `showWindow(name)`
+ * bring it back; `escapeFirst` takes Escape before other windows (for a dialog opened on top of another one).
+ */
+export function Modal({ children, onCancel, className = '', backdropClassName = '', name, label, flexBody = false, escapeFirst = false }) {
+  const win = useWindow({ name });
+  const { minimised } = win;
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onCancel();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
+    if (minimised) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (escapeFirst) e.stopPropagation();
+      onCancel();
+    };
+    window.addEventListener('keydown', onKey, escapeFirst);
+    return () => window.removeEventListener('keydown', onKey, escapeFirst);
+  }, [onCancel, minimised, escapeFirst]);
   return (
-    <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="modal" role="dialog">{children}</div>
+    <div className={`backdrop${backdropClassName ? ` ${backdropClassName}` : ''}${minimised ? ' minimised' : ''}`}
+         onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <Window className={`modal${className ? ` ${className}` : ''}`} role="dialog" aria-label={label} win={win} flexBody={flexBody}>
+        {children}
+      </Window>
     </div>
   );
 }
@@ -75,7 +92,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
   };
 
   return (
-    <Modal onCancel={onCancel}>
+    <Modal onCancel={onCancel} name="new-branch">
       <form onSubmit={submit}>
         <h2>{initialPrompt ? 'Build this idea' : here ? `Continue work on ${from}` : 'New branch'}</h2>
         <p className="muted">
@@ -627,7 +644,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   };
 
   return (
-    <Modal onCancel={onCancel}>
+    <Modal onCancel={onCancel} name="new-task">
       <form onSubmit={submit}>
         <h2>{issue ? 'New task from an issue' : focus ? 'New task here' : 'New task'}</h2>
         {focus && (

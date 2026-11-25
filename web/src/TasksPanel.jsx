@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Window } from './Window.jsx';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
 function resetText(date) {
@@ -107,10 +108,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   };
 
   return (
-    <aside className={`tasks${side}`}>
+    <Window as="aside" className={`tasks${side}`} id="tasks" onMinimise={onMinimize} flexBody>
       <div className="tasks-head">
         <h2>Tasks</h2>
-        <button className="close" onClick={onMinimize} aria-label="Make smaller" title="Make smaller">–</button>
       </div>
 
       <div className="tasks-actions">
@@ -247,6 +247,6 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           </>
         )}
       </div>
-    </aside>
+    </Window>
   );
 }

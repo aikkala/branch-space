@@ -4,4 +4,4 @@ symbols:
   ReportIssueDialog:
     description: >
       Lets the person either write the issue themselves or tell Claude about it in a short chat, after which Claude's issue appears for them to check and change. Sending asks once more before putting it on GitHub, and offers GitHub's website instead when it can't be sent from here.
-    fingerprint: d473e012
+    fingerprint: 4373e9f3
