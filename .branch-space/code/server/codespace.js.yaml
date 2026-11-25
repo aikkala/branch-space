@@ -12,6 +12,9 @@ symbols:
   buildModel:
     description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing. Files are linked by their imports, classes and functions by what calls or creates what. Each file also says how many of its descriptions may be out of date.
     fingerprint: cdceccd7
+  workflowSteps:
+    description: Reads a workflow's steps from system.yaml in order, each the code it points at plus any words the workflow gives for that step.
+    fingerprint: 0340d679
   matchDescriptions:
     description: Works out which source file each descriptions file is about. A descriptions file written without the source file's extension (src/app.yaml for src/app.py) still counts for the one code file it matches.
     notes: Claude once described a whole Python project this way, so none of its files showed as described.
