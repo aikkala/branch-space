@@ -100,12 +100,13 @@ function curve(ax, ay, bx, by) {
  * Comparing (`compare`, toggled with `onCompare`): a branch is shown against where it started; `pr` ({ number,
  * title, base, branch }) shows a PR's code (downloaded from GitHub) against the branch it is meant for. New code
  * glows green, changed amber, removed shows as red ghosts, changed descriptions get a ✎ and unchanged code dims.
- * `canCompare`: false for the main line (it has nothing to be compared with).
+ * `canCompare`: false for the main line (it has nothing to be compared with). Unchanged code that uses changed code
+ * is marked "may be affected" (a dashed ring). `onReview()` opens the review view of what is being compared.
  *
  * Working from the map: `onNewTask(focus)` opens the New task form about a node ("New task here"; focus is
  * { id, kind, name, path, label }); "Describe this project" starts Claude describing it and calls `onDescribing(job)`.
  */
-export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true, onNewTask, onDescribing }) {
+export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true, onNewTask, onDescribing, onReview }) {
   const stageRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [model, setModel] = useState(null);
@@ -694,13 +695,14 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const comparing = !!model?.compare;
   const changeClass = (n) => {
     if (!comparing) return '';
-    const parts = [n.change ? `ch-${n.change} cs-t-${n.change}` : index.touched.has(n.id) ? 'ch-inside' : 'ch-same'];
+    const parts = [n.change ? `ch-${n.change} cs-t-${n.change}` : index.touched.has(n.id) ? 'ch-inside' : n.affected ? 'ch-affected' : 'ch-same'];
     if (n.descriptionChanged) parts.push('ch-desc');
+    if (n.affected) parts.push('affected');
     return ` ${parts.join(' ')}`;
   };
   const changeTitle = (n) => {
     if (!comparing) return '';
-    const what = [n.change && CHANGE_TEXT[n.change], n.descriptionChanged && 'description changed'].filter(Boolean).join(', ');
+    const what = [n.change && CHANGE_TEXT[n.change], n.descriptionChanged && 'description changed', n.affected && 'may be affected: it uses code that changed'].filter(Boolean).join(', ');
     return what ? `\n${what[0].toUpperCase()}${what.slice(1)}` : '';
   };
 
@@ -797,6 +799,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                     <circle cx={X} cy={Y} r={fileCore} className="cs-core" />
                     {isOn && <circle cx={X} cy={Y} r={fileCore + 5} className="cs-ring" />}
                     {n.status === 'stale' && <circle cx={X} cy={Y} r={fileCore + 3} className="cs-stale-ring" />}
+                    {comparing && n.affected && <circle cx={X} cy={Y} r={fileCore + 7} className="cs-affected-ring" />}
                     {comparing && n.descriptionChanged && <text x={X + fileCore + 2} y={Y - fileCore - 1} className="cs-desc-mark">✎</text>}
                     {showName && (
                       <text x={X} y={big ? Y - fileCore - 8 : Y + fileCore + 14} className={`cs-file-name${big ? ' big' : ''}`}>
@@ -844,6 +847,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                     {isOn && <circle cx={X} cy={Y} r={size + 5} className="cs-ring" />}
                     {n.status === 'stale' && <circle cx={X} cy={Y} r={size + 3} className="cs-stale-ring" />}
                     {comparing && n.change && <circle cx={X} cy={Y} r={size + 3.5} className="cs-change-ring" />}
+                    {comparing && n.affected && <circle cx={X} cy={Y} r={size + 4} className="cs-affected-ring" />}
                     {comparing && n.descriptionChanged && <text x={X - size - 11} y={Y - size + 1} className="cs-desc-mark">✎</text>}
                     {showName && <text x={X + size + 5} y={Y + 4} className="cs-symbol-name">{clip(symbolLabel(n), 28)}</text>}
                     <title>{`${KIND_TEXT[n.kind]}: ${n.qualified ?? n.name}${n.description ? `\n${n.description}` : ''}${changeTitle(n)}`}</title>
@@ -952,6 +956,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
               <span><i className="cs-key-change changed" /> changed</span>
               <span><i className="cs-key-change removed" /> taken out</span>
               <span><span className="cs-desc-key">✎</span> description changed</span>
+              <span title="Not changed, but it uses something that was, so it may now behave differently"><i className="cs-key-affected" /> may be affected</span>
             </>
           ) : (
             <>
@@ -977,7 +982,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       )}
       {!overview && !focusView && !tourWorkflow && comparing && (
         <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
-                    onPick={(id) => focus(id)} isPr={!!pr} />
+                    onPick={(id) => focus(id)} isPr={!!pr} onReview={onReview} />
       )}
       {!overview && !focusView && !tourWorkflow && (model || error) && infoFolded(info, !!error) && (
         <button className="cs-info-tab" onClick={() => setInfo((s) => infoOpen(s, true))}
@@ -1135,7 +1140,8 @@ function changeSummary(c) {
 }
 
 /** What a branch or PR changes, compared with its base, with a list of the files to fly to. */
-function ChangesBox({ compare, changed, open, onToggle, onPick, isPr }) {
+function ChangesBox({ compare, changed, open, onToggle, onPick, isPr, onReview }) {
+  const affected = compare.affected;
   const files = changeSummary(compare.files);
   const symbols = changeSummary(compare.symbols);
   return (
@@ -1148,6 +1154,18 @@ function ChangesBox({ compare, changed, open, onToggle, onPick, isPr }) {
       {symbols && <p className="small">Classes and functions: {symbols}</p>}
       {compare.descriptions > 0 && (
         <p className="small"><span className="cs-desc-key">✎</span> {plural(compare.descriptions, 'description', 'descriptions')} written or reworded</p>
+      )}
+      {(affected?.files > 0 || affected?.symbols > 0) && (
+        <p className="small" title="Not changed, but they use something that was, so they may now behave differently">
+          <i className="cs-key-affected" /> May be affected:{' '}
+          {[affected.files > 0 && plural(affected.files, 'file', 'files'), affected.symbols > 0 && plural(affected.symbols, 'class or function', 'classes and functions')].filter(Boolean).join(', ')}
+        </p>
+      )}
+      {onReview && (
+        <button className="small cs-review-button" onClick={onReview}
+                title="Go through the change step by step: what was asked, the parts it touches, where to look closely and the changed lines">
+          Review step by step
+        </button>
       )}
       {changed.length > 0 && (
         <button className="link small" onClick={onToggle}>{open ? 'Hide the list' : `List the files (${changed.length})`}</button>
@@ -1316,6 +1334,7 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
       <div className="chip">{KIND_TEXT[n.kind]}</div>
       {changeChip && <div className={`chip cs-change-chip ${n.change}`}>{changeChip}</div>}
       {compare && !n.change && n.changedInside && <div className="chip cs-change-chip inside">Some of its classes or functions changed</div>}
+      {compare && n.affected && <div className="chip cs-change-chip affected">May be affected</div>}
       {where && <p className="muted small cs-where">{where}</p>}
       {trail.length > 0 && (
         <p className="small cs-trail">
@@ -1327,6 +1346,12 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
             </span>
           ))}
         </p>
+      )}
+      {compare && n.affected && n.affectedBy?.length > 0 && (
+        <div className="cs-affected-note small">
+          <p>Not changed, but it uses {n.affectedBy.length === 1 ? 'something that was' : 'things that were'}, so it may now behave differently:</p>
+          <LinkList ids={n.affectedBy} index={index} onPick={onPick} max={8} />
+        </div>
       )}
       <div className="cs-panel-actions">
         <button onClick={onZoom}>Fly to it</button>

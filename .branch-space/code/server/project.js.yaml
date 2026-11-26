@@ -13,6 +13,7 @@ symbols:
       - Check GitHub on request in one go (download the latest branches, which for a downloaded project is its full "get latest", and ask about the PRs), saying separately which part failed
       - For a project opened from a folder, download GitHub's branches in the background every few minutes (only the origin/… lines), remembering when that last worked or failed
       - '"Check GitHub now": download, check the PRs and refresh the open PRs together'
+      - Lay out a branch's or PR's review view, step by step
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 6f0b1956
+    fingerprint: 1c4f889b

@@ -19,7 +19,7 @@ import { loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
 import { prBranchHere } from './reviewClash.js';
-import { CodeMapDialog } from './CodeMap.jsx';
+import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
@@ -102,7 +102,7 @@ export default function App() {
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
-  const [codeMapFor, setCodeMapFor] = useState(null); // the branch whose code map is shown
+  const [branchReview, setBranchReview] = useState(null); // the branch whose review view is shown
   // { branch, open, compare, pr }: Code Space (kept once opened, so going back is instant). `compare`: show what the
   // branch changes; `pr` ({ number, title, base, branch }): a PR's code from the review view, instead of a branch.
   const [codeSpace, setCodeSpace] = useState(null);
@@ -1491,7 +1491,7 @@ export default function App() {
         onAskBeforeMerging={setAskBeforeMerging}
         onSendMain={sendMain}
         sendingMain={sendingMain}
-        onCodeMap={setCodeMapFor}
+        onReviewBranch={setBranchReview}
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
         onFixPrClash={async (pr) => {
           try {
@@ -1521,6 +1521,10 @@ export default function App() {
             compare={!!codeSpace.compare}
             canCompare={!!codeSpace.pr || codeSpace.branch !== state.defaultBranch}
             onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
+            // "Review step by step": the review view of what is being compared (the PR's review window for a PR).
+            onReview={() => (codeSpace.pr
+              ? setReviewing({ number: codeSpace.pr.number, hint: { title: codeSpace.pr.title, branch: codeSpace.pr.branch, base: codeSpace.pr.base } })
+              : setBranchReview(codeSpace.branch))}
             // "New task here": the task starts from the branch on show, since the piece of code was picked there
             // (the main line for a PR or a remote branch).
             onNewTask={(focus) => openNewTask({
@@ -1614,17 +1618,22 @@ export default function App() {
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
 
-      {codeMapFor && (
-        <CodeMapDialog
-          branch={codeMapFor}
-          onClose={() => setCodeMapFor(null)}
-          onReview={state.prs?.[codeMapFor]?.state === 'open'
+      {branchReview && (
+        <BranchReviewDialog
+          branch={branchReview}
+          onClose={() => setBranchReview(null)}
+          onReviewPr={state.prs?.[branchReview]?.state === 'open'
             ? () => {
-                const pr = state.prs[codeMapFor];
-                setCodeMapFor(null);
-                setReviewing({ number: pr.number, hint: { title: pr.title, branch: codeMapFor, base: pr.base } });
+                const pr = state.prs[branchReview];
+                setBranchReview(null);
+                setReviewing({ number: pr.number, hint: { title: pr.title, branch: branchReview, base: pr.base } });
               }
             : null}
+          onCodeSpace={() => {
+            const name = branchReview;
+            setBranchReview(null);
+            openCodeSpace(name);
+          }}
         />
       )}
 

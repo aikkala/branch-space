@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { CodeMap, useCodeMap } from './CodeMap.jsx';
+import { ReviewLayers, useReviewView } from './ReviewView.jsx';
 import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
 import { reviewClash } from './reviewClash.js';
 
 /**
- * Reviewing a PR here: Claude's review of how it fits into the project (architecture), the code map of what it
- * touches, what reviewers said, and a box to post a comment, approve it, ask for changes or accept it on GitHub.
+ * Reviewing a PR here: the review view step by step (what was asked, what changed in the design, where to look
+ * closely, the changes; see ReviewView.jsx), Claude's review of how it fits into the project, what reviewers said, and a box to post a comment, approve it, ask for changes or accept it on GitHub.
  * Nothing is posted without pressing a button and confirming.
  */
 
@@ -293,7 +293,7 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
 export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('review');
+  const [tab, setTab] = useState('steps');
   const [draft, setDraft] = useState('');
   const textRef = useRef(null);
 
@@ -314,11 +314,11 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   }, [lineClash, load]);
 
   const pr = data?.pr ?? { number, title: hint?.title ?? '', branch: hint?.branch, base: hint?.base };
-  // The code map loads as soon as the PR's branches are known (it downloads the PR's code from GitHub).
-  const mapUrl = pr.base || hint?.base
-    ? `/api/prs/${number}/codemap?base=${encodeURIComponent(pr.base ?? hint.base)}${pr.branch ? `&branch=${encodeURIComponent(pr.branch)}` : ''}`
+  // The review view loads as soon as the PR's branches are known (it downloads the PR's code from GitHub).
+  const viewUrl = pr.base || hint?.base
+    ? `/api/prs/${number}/review-view?base=${encodeURIComponent(pr.base ?? hint.base)}${pr.branch ? `&branch=${encodeURIComponent(pr.branch)}` : ''}`
     : null;
-  const codeMap = useCodeMap(mapUrl);
+  const review = useReviewView(viewUrl);
   // Does the PR's code (as it is on GitHub) clash with where it goes in? Asked again when the PR or the branch here moves.
   const [check, setCheck] = useState(null);
   const clashBase = pr.base ?? hint?.base ?? null;
@@ -385,8 +385,9 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
         )}
 
         <div className="rv-tabs" role="tablist">
+          <button role="tab" className={tab === 'steps' ? 'on' : ''} onClick={() => setTab('steps')}
+                  title="What was asked, what changed in the design, where to look closely, and the changes themselves">Step by step</button>
           <button role="tab" className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')}>Claude's review</button>
-          <button role="tab" className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>What it touches</button>
           <button role="tab" className={tab === 'talk' ? 'on' : ''} onClick={() => setTab('talk')}>
             What people said{conversation.length ? ` (${conversation.length})` : ''}
           </button>
@@ -397,25 +398,12 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
             <ClaudeReview entry={entry} prHead={pr.headSha} onStart={start} onStop={stop} onQuote={addToDraft}
                           onUseDraft={(text) => { setDraft(text); setTimeout(() => textRef.current?.focus(), 0); }} />
           )}
-          {tab === 'map' && (
+          {tab === 'steps' && (
             <section>
-              {codeMap.loading && !codeMap.map && <p className="activity"><span className="spinner" />Downloading the PR and looking at its changes…</p>}
-              {codeMap.error && <p className="error small">{codeMap.error} <button className="link" onClick={codeMap.reload}>Try again</button></p>}
-              {codeMap.map && (
-                <>
-                  <p className="muted small">
-                    The files this PR changes{codeMap.map.comparedTo && <> compared with <b>{codeMap.map.comparedTo}</b></>}, and the
-                    classes and functions in them. Click a function or “See changes” to see the lines that changed; press ✎ or
-                    “Comment” to start a comment about one.
-                  </p>
-                  <CodeMap map={codeMap.map} onComment={(ref) => addToDraft(`About ${ref}: `)} />
-                  {toCodeSpace && (
-                    <p className="muted small">
-                      To see these changes in the context of the whole project, with what each part is for,{' '}
-                      <button className="link" onClick={toCodeSpace}>open the PR in Code Space</button>.
-                    </p>
-                  )}
-                </>
+              {review.loading && !review.view && <p className="activity"><span className="spinner" />Downloading the PR and looking at its changes…</p>}
+              {review.error && <p className="error small">{review.error} <button className="link" onClick={review.reload}>Try again</button></p>}
+              {review.view && (
+                <ReviewLayers view={review.view} kind="pr" onComment={(ref) => addToDraft(`About ${ref}: `)} onCodeSpace={toCodeSpace} />
               )}
             </section>
           )}

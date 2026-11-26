@@ -1,0 +1,2 @@
+description: >
+  Checks the review view: what may be affected in Code Space's comparison, the steps from the parts touched down to description mismatches, and what counts as done in a task's or PR's text.

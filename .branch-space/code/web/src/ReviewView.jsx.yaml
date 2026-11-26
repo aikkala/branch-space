@@ -1,0 +1,12 @@
+description: >
+  The review view of a branch or PR, read from the top down in five steps: what was asked, evidence (still to come), what changed in the design, where to look closely, and the changes line by line. Any file, class or function in it opens its changes with one click.
+symbols:
+  ReviewLayers:
+    description: The five steps of the review, with buttons at the top to jump between them, and the window with the changed lines for whatever is clicked.
+    fingerprint: 3f6f787c
+  BranchReviewDialog:
+    description: The review view of a branch in its own window, opened from the side panel or from Code Space, leading on to the branch's PR review when it has one.
+    fingerprint: 545cd702
+  useReviewView:
+    description: Loads the review view from the server.
+    fingerprint: 03ef63ad

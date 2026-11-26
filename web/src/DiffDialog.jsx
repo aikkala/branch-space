@@ -4,11 +4,11 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 
 /**
- * A window showing the changes to one file of a code map, or only those to one class or function in it (lines
- * taken out in red, lines put in in green). Opens on top of the code map; Escape or clicking outside closes only
- * this window.
+ * A window showing the changes to one file, or only those to one class or function in it (lines taken out in red,
+ * lines put in in green), from the review view. Opens on top of the review window; Escape or clicking outside
+ * closes only this window. For unchanged code (`unchanged`, e.g. code that may be affected) it shows the code itself.
  *
- * `target`: { from, to, path, oldPath, status, symbol: { qualified, kind, label } | null }.
+ * `target`: { from, to, path, oldPath, status, unchanged, symbol: { qualified, kind, label } | null }.
  */
 export function DiffDialog({ target, onClose, onComment }) {
   const [wholeFile, setWholeFile] = useState(!target.symbol);
@@ -26,7 +26,10 @@ export function DiffDialog({ target, onClose, onComment }) {
       q.set('symbol', symbol.qualified);
       q.set('kind', symbol.kind);
     }
-    api(`/api/diff?${q}`)
+    const url = target.unchanged
+      ? `/api/codespace/source?ref=${encodeURIComponent(target.to)}&path=${encodeURIComponent(target.path)}${symbol ? `&symbol=${encodeURIComponent(symbol.qualified)}` : ''}`
+      : `/api/diff?${q}`;
+    api(url)
       .then((d) => !stale && setData(d))
       .catch((err) => !stale && setError(err.message));
     return () => {
@@ -34,19 +37,23 @@ export function DiffDialog({ target, onClose, onComment }) {
     };
   }, [target, symbol]);
 
-  const focusNotFound = symbol && data?.symbol && !data.symbol.found;
+  const focusNotFound = !target.unchanged && symbol && data?.symbol && !data.symbol.found;
 
   return createPortal(
     // Escape closes this window only, not the review or code map window under it.
     <Modal onCancel={onClose} className="diff-panel" backdropClassName="diff-backdrop" label={`Changes in ${target.path}`} flexBody escapeFirst>
         <h2>
-          {target.symbol && !wholeFile ? <>Changes to <code>{target.symbol.label}</code></> : 'Changes'}
+          {target.unchanged
+            ? <>The code of <code>{target.symbol && !wholeFile ? target.symbol.label : target.path.slice(target.path.lastIndexOf('/') + 1)}</code></>
+            : target.symbol && !wholeFile ? <>Changes to <code>{target.symbol.label}</code></> : 'Changes'}
         </h2>
         <p className="muted small diff-meta">
           in <code>{target.path}</code>
           {target.oldPath && <> (moved from <code>{target.oldPath}</code>)</>}
           {' · '}
-          <span className="diff-key del">taken out</span> <span className="diff-key add">put in</span>
+          {target.unchanged
+            ? <span>not changed here</span>
+            : <><span className="diff-key del">taken out</span> <span className="diff-key add">put in</span></>}
           {target.symbol && (
             <>
               {' · '}
@@ -65,20 +72,38 @@ export function DiffDialog({ target, onClose, onComment }) {
           )}
         </p>
         <div className="diff-scroll">
-          {!data && !error && <p className="activity"><span className="spinner" />Getting the changes…</p>}
+          {target.unchanged && data && <SourceLines source={data} />}
+          {!data && !error && <p className="activity"><span className="spinner" />{target.unchanged ? 'Getting the code…' : 'Getting the changes…'}</p>}
           {error && <p className="error small">{error}</p>}
           {focusNotFound && (
             <p className="muted small">Couldn't find exactly where {target.symbol.label} is, so these are all the changes in the file.</p>
           )}
-          {data?.binary && <p className="muted">This isn't a text file, so its changes can't be shown.</p>}
-          {data && !data.binary && data.hunks.length === 0 && (
+          {!target.unchanged && data?.binary && <p className="muted">This isn't a text file, so its changes can't be shown.</p>}
+          {!target.unchanged && data && !data.binary && data.hunks.length === 0 && (
             <p className="muted">{target.status === 'renamed' ? 'The file was only moved; its contents are the same.' : 'No changes to show.'}</p>
           )}
-          {data && data.hunks.length > 0 && <Hunks hunks={data.hunks} focused={!!symbol && data.symbol?.found} />}
-          {data?.truncated && <p className="muted small">The changes are long; only the first part is shown.</p>}
+          {!target.unchanged && data && data.hunks.length > 0 && <Hunks hunks={data.hunks} focused={!!symbol && data.symbol?.found} />}
+          {data?.truncated && <p className="muted small">{target.unchanged ? 'The file is long; only the first part is shown.' : 'The changes are long; only the first part is shown.'}</p>}
         </div>
     </Modal>,
     document.body,
+  );
+}
+
+/** Code as it is, with line numbers (`source` from GET /api/codespace/source). */
+function SourceLines({ source }) {
+  const lines = String(source.text ?? '').split('\n');
+  return (
+    <table className="diff-table">
+      <tbody>
+        {lines.map((l, i) => (
+          <tr key={i} className="diff-line same">
+            <td className="diff-no">{source.line + i}</td>
+            <td className="diff-text">{l}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

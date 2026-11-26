@@ -167,14 +167,28 @@ How comparing works (stage 3, `CodeSpace.comparison` and `buildModel`'s `compare
   This happens even when the code didn't change.
 - File nodes have `changedInside` when any of their classes or functions changed (so the view knows even when those
   weren't sent).
+- How much changed: from one `git diff -U0` (parsed with `parseDiff` in `server/codemap.js`), changed and removed
+  files get `added`/`removed` (lines), and changed, new and removed classes and functions `linesChanged` (each
+  changed line counts for the innermost class or function it is in, `linesPerSymbol`; a ghost counts all its
+  lines). Changed files that aren't code (docs, styles, settings; not `.branch-space/`) are listed in
+  `compare.others` (`{ path, oldPath, status, role, binary, added, removed }`, at most 300).
+- **May be affected** (the reach of the change; this replaced the separate code map's "used by unchanged files"):
+  an unchanged class or function that calls or creates a new or changed one, and an unchanged file that imports a
+  new or changed file or holds such a class or function, get `affected: true` and `affectedBy` (the ids of the
+  changed parts it uses, at most 8). Only one step out, so the list stays about what the change touches directly.
+  Uses the same links as the lines in the space (imports between files, calls between classes and functions, see
+  below), so callers in languages whose calls aren't worked out are found only through their files' imports.
+  `compare.affected` counts them (`{ files, symbols }`, also ones that weren't sent); `markAffected` in
+  `server/codespace.js`.
 
 API (per project, like the others, so under `/api/p/<id>/`): `GET /api/codespace?ref=<branch|sha>&only=<paths>`
 returns the model (`ref` defaults to the main line). `base=<branch|sha>` adds the comparison marks, and the
 response a `compare` object: `{ base, baseSha, mergeBase, files: { new, changed, removed }, symbols: { … },
-descriptions }`. `compare=1` (without `base`) compares a branch with where it started, the same base as its code
-map (the commit Claude started from, else the main line); `baseLabel` names the base in the response.
+descriptions, lines: { added, removed }, affected: { files, symbols }, others }`. `compare=1` (without `base`)
+compares a branch with where it started, the same base as its review view (the commit Claude started from, else the
+main line); `baseLabel` names the base in the response.
 `GET /api/codespace/source?ref=&path=&symbol=` returns one symbol's source (the whole file without `symbol`).
-`GET /api/prs/<n>/codespace?base=&branch=` downloads a PR's code (like the review's code map) and answers
+`GET /api/prs/<n>/codespace?base=&branch=` downloads a PR's code (like the PR's review view) and answers
 `{ head, base, comparedTo }`, the two commits to compare.
 
 The model's response: `{ ref, sha, hasFolder, system, nodes, leftovers, counts, omitted, errors }`. File nodes
@@ -361,8 +375,31 @@ usual). A part with only out-of-date descriptions gets no new ones.
   one neutral colour (the palette has greens and ambers too), so only changes are coloured. Ghosts are dashed red
   outlines with red italic names; a changed description gets a ✎ next to the node. Files and clusters with no change
   in them dim, the ones with changes inside stay bright. A box on the left sums it up (“Files: 3 new, 5 changed, 1
-  taken out”, the same for classes and functions, and how many descriptions were written or reworded) and lists the
-  changed files to fly to.
+  taken out”, the same for classes and functions, and how many descriptions were written or reworded, and how much
+  may be affected) and lists the changed files to fly to; its **Review step by step** opens the review view (below)
+  of the same comparison. Code that may be affected keeps more of its brightness and gets a dashed violet ring
+  (`--c-cs-affected`, also in the legend); its panel has a “May be affected” chip and lists the changed parts it
+  uses.
+- **Review view** (`web/src/ReviewView.jsx`, from `server/reviewView.js`): a branch's or PR's change read from the
+  big picture down to the code, in five steps with a row of step buttons at the top: (1) *What was asked*: the
+  task's text (`originalPrompt`, so a continued task shows the first request) or the PR's description, and what
+  counts as done: the points under a heading such as “Done when”, “Acceptance criteria” or “Definition of done”,
+  else a checklist (`doneCriteria`); plus whether Claude said it isn't finished. A branch with no task shows its
+  commit messages. (2) *Evidence*: a placeholder for a later stage. (3) *What changed in the design*: the parts of
+  the project touched (subsystems from `system.yaml`, or the folder groups), biggest change first, then per part the
+  changed files with their new, changed and taken-out classes and functions, and the changed files that aren't code.
+  (4) *Where to look closely*: description mismatches, and what may be affected. A mismatch is a described part
+  whose code changed a lot (10 lines for a class or function, 60 for a file) or is now out of date while its
+  description wasn't touched; a description reworded although its code didn't change (newly writing one isn't
+  counted); or new code (files, and classes and top-level functions of at least 5 lines; not tests) with no description, in projects that have
+  `.branch-space/`. (5) *The changes*: every changed file with its size. Any file, class or function shown opens the
+  diff window (`web/src/DiffDialog.jsx`) with one click: its changed lines (a class or function only its own, with
+  **Whole file**), or, for unchanged code that may be affected, its code. It is opened from the side panel (**Review
+  this work**, `GET /api/review-view?branch=`, compared with where the branch started), from the comparing box in
+  Code Space, and is the first tab (**Step by step**) of a PR's review window (`GET /api/prs/<n>/review-view`, where
+  **Comment on this** in the diff window starts a comment). Claude's PR review gets the same steps 3 and 4 as text
+  (`reviewLayersText`). This replaced the separate code map window, whose diagram of changed files it folds into
+  Code Space.
 - **Clicking a node** opens a panel: description and where it came from (*written by Claude*, *taken from a
   comment in the code*, *worked out from the code*) and whether it is up to date, responsibilities and notes, the
   way up (cluster › file › class), what it contains, what it uses and what uses it, its source (and, when
@@ -373,7 +410,7 @@ usual). A part with only out-of-date descriptions gets no new ones.
   functions and then goes to it. **Show connections** opens the focus view, below. A file's whole source is one click away (“Show the file's code”); a class's or function's shows at once.
   When comparing, the panel says what happened (“New: not in main”, “Changed since main”, “Taken out: it is only in
   main”, “Moved from …”), shows a reworded description's old text, and for changed code a **What changed** section:
-  a class's or function's own changed lines at once, a file's one click away (the same diff as the code map's). A
+  a class's or function's own changed lines at once, a file's one click away (the same diff as the review view's). A
   ghost's code is its code before it was taken out. **New task here** sits next to **Fly to it** (not for ghosts);
   see “Starting from the map” for what it does.
 - **Focus view (“Show connections”):** the space places files by folder, so things that work together are often far
@@ -458,5 +495,8 @@ panel.
    a step-by-step view with next/previous steps (see “Workflows” in the view's description).
 7. **Overview** (built). The project's parts in rows by how they depend on each other, with weighted arrows,
    plain-words hover text and changed parts marked when comparing (see “Overview” in the view's description).
-8. **Later.** Calls for more languages, architecture rules ("ui must not use physics") shown as
+8. **Review view** (built). The code map folded into Code Space: its reach became the “may be affected” marks, and
+   a review view of a branch or PR leads from what was asked down to the diffs (see “Review view” above). Its
+   *Evidence* step is still to come.
+9. **Later.** Calls for more languages, architecture rules ("ui must not use physics") shown as
    red lines when broken, and the local-only storage option.

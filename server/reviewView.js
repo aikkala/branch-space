@@ -15,6 +15,7 @@
 
 export const BIG_SYMBOL_CHANGE = 10; // changed lines that make a class or function "changed a lot"
 export const BIG_FILE_CHANGE = 60; // changed lines that make a file "changed a lot"
+export const SMALL_HELPER = 5; // new functions shorter than this aren't asked to have a description
 const MAX_LIST = 200;
 const MAX_TEXT = 6000;
 
@@ -108,8 +109,10 @@ export function mismatchOf(n, { hasFolder = true } = {}) {
     if (big || (isSymbol(n) && n.status === 'stale')) return { reason: 'code', size, stale: n.status === 'stale' };
   }
   if (!n.change && n.descriptionChanged && n.previousDescription) return { reason: 'description', size: 0, stale: false };
+  // New code with no description (small helpers of a few lines don't need one).
   if (hasFolder && n.change === 'new' && !described && (n.kind === 'file' || n.kind === 'class' || n.kind === 'function') && n.role !== 'test') {
-    return { reason: 'undescribed', size: n.kind === 'file' ? n.added ?? 0 : n.linesChanged ?? 0, stale: false };
+    const size = n.kind === 'file' ? n.added ?? 0 : n.linesChanged ?? 0;
+    if (n.kind === 'file' || size >= SMALL_HELPER) return { reason: 'undescribed', size, stale: false };
   }
   return null;
 }

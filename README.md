@@ -83,14 +83,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   red once one is used up, and then says when Claude can work again. Click it to see when each one starts over.
   It is updated every time Claude works (in any open project) and remembered when the app restarts; the limits are
   for your whole Claude account, so work done elsewhere counts too. Not shown when Claude uses an API key.
-- **Code map** (side panel, **◇ Show the code map**): a picture of what a branch's work touches. Each changed file
-  is a box (green: new, yellow: changed, red: removed, cyan: moved), and an arrow from one file to another means it
-  uses that file. A small number on a box says how many files that didn't change depend on it, so you can see
-  how far a change reaches. Click a box to pick out what it is connected to. Underneath, each file lists the
-  classes and functions (the named parts of the code) that are new, changed or removed. Click a class or function
-  to open a window with just its changed lines (taken out in red, put in in green; **Whole file** shows all of the
-  file's changes), or **See changes** on a file for all of them. It is worked out from the
-  changes themselves (no Claude needed, so it is quick); unusual code can be missed.
+- **Review this work** (side panel, **◇ Review this work**): goes through what a branch changed, from the big
+  picture down to the code, in five steps: (1) **What was asked**: the task Claude was given and what counts as done
+  (points under a "Done when" or "Acceptance criteria" heading, or a checklist), and whether Claude said it isn't
+  finished; for a branch without a task, what its saved steps say. (2) **Evidence**: not filled in yet. (3) **What
+  changed in the design**: the parts of the project it touches (from `.branch-space/system.yaml`), and per file the
+  classes and functions that are new, changed or taken out, plus the other files (docs, styles, settings). (4)
+  **Where to look closely**: descriptions that don't match the code (the code changed a lot but its description
+  didn't, a description was reworded although the code didn't change, new code with no description) and code that
+  **may be affected**: unchanged code that uses what changed. (5) **The changes**: every changed file. Click any
+  file, class or function to open a window with its changed lines (taken out in red, put in in green; **Whole file**
+  shows all of the file's changes), or, for code that may be affected, its code. Worked out from the changes and
+  Code Space's map (no Claude needed, so it is quick); unusual code can be missed.
 - **Code Space** (side panel, **✦ View in Code Space**): the camera glides sideways into a second space that
   shows a branch's whole code the way the main view shows branches. The parts of the project are glowing clouds,
   files are bodies inside them and lines show which files use which; zoom in on a file and its classes and
@@ -100,8 +104,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   date), what it uses and what uses it, and its code. **← Branches** goes back. See `docs/code-space.md`.
   **Show what changed** (on for any branch but the main line) colours what the branch changed since it started:
   new code glows green, changed amber, code taken out shows as red ghosts, reworded descriptions get a ✎, and
-  everything else dims. A box on the left counts and lists the changes, and a changed function's panel shows exactly
-  which lines changed. A PR's review window has **See it in Code Space** to look at a PR the same way.
+  everything else dims; unchanged code that uses what changed gets a dashed ring (**may be affected**). A box on the
+  left counts and lists the changes and has **Review step by step** (the review view above), and a changed
+  function's panel shows exactly which lines changed. A PR's review window has **See it in Code Space** to look at a PR the same way.
   **New task here** in a panel starts a task about that piece of code, from the branch on show. In a project with descriptions, Claude starts
   every task with a short summary of the project from them (and of the piece of code the task is about), so it
   needn't look around as much; **Does the map save Claude work?** compares how much Claude used with and without it
@@ -109,17 +114,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   project**: Claude writes them on the branch `code-space/describe`, for the parts you pick.
 - **Review a PR**: press **Review** on a PR in *Waiting on GitHub*, or in a branch's PR section in the side panel.
   The review window has three tabs:
+  - **Step by step**: the review view of the PR (the five steps described under *Review this work*; also for PRs
+    from other people's copies of the project), where step 1 is the PR's description. For a PR that was already
+    accepted, it compares with the main line as it was just before.
   - **Claude's review**: press **Ask Claude to review** and Claude reads the PR's code, and the parts of the project
     it touches, and tells you in plain words what it does, how it fits the way the project is built, which parts it
     changes, what to watch out for (serious, worth a look, minor), questions worth asking, and whether it looks
     ready. Claude only reads; nothing is posted. If the PR changes afterwards, it says so and offers to review again.
-  - **What it touches**: the code map of the PR (also for PRs from other people's copies of the project). For a PR
-    that was already accepted, it compares with the main line as it was just before.
   - **What people said**: the PR's description, comments, reviews (approved / asked for changes) and comments on
     single lines, oldest first.
 
-  Underneath is a box for your own comment. **Add to comment** on one of Claude's points, **Ask** on a question, ✎
-  on a function or **Comment** on a file puts it in the box; **Use Claude's draft comment** fills in a comment Claude
+  Underneath is a box for your own comment. **Add to comment** on one of Claude's points, **Ask** on a question, or
+  **Comment on this** in the window with a file's or function's changes puts it in the box; **Use Claude's draft comment** fills in a comment Claude
   wrote for the PR's author. Then **Post comment**, **✓ Approve** or **Ask for changes**. Each asks “are you
   sure?” first, because everyone who can see the PR sees it. (GitHub doesn't let you approve your own PR, so those
   buttons are off for yours.) Needs the GitHub CLI (`gh`), signed in.
@@ -462,11 +468,16 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   opens the PR with `gh pr create`, keeps a record per branch in `DATA_DIR/prs.json`, and polls `gh pr view` for
   its state. When a PR the app runs from is merged, it fast-forwards the default branch from `origin` and asks the
   updater to switch back to it.
-- `server/codemap.js`: the code map of a change, from git alone: parses `git diff -U0` against the merge base,
-  finds classes and functions in the old and new version of each file with per-language patterns (JS/TS, Python,
-  Go, Ruby, Java/Kotlin/C#, Rust, PHP, Swift), and finds who imports whom with one `git grep`. `fileDiff()` (route
-  `GET /diff?from=&to=&path=[&symbol=&kind=]`) gives one file's changes for the diff window (`web/src/DiffDialog.jsx`),
-  optionally only the hunks touching one class or function.
+- `server/codemap.js`: reading code and changes from git alone: finds classes and functions with per-language
+  patterns (JS/TS, Python, Go, Ruby, Java/Kotlin/C#, Rust, PHP, Swift), what a file imports, and which lines a
+  `git diff -U0` changes; Code Space is built on it. `fileDiff()` (route `GET /diff?from=&to=&path=[&symbol=&kind=]`)
+  gives one file's changes for the diff window (`web/src/DiffDialog.jsx`), optionally only the hunks touching one
+  class or function.
+- `server/reviewView.js`: the review view of a branch (`GET /review-view?branch=`) or a PR
+  (`GET /prs/<n>/review-view?base=&branch=`): what was asked (the task or the PR's description, and what counts as
+  done), and, from Code Space's comparison with the base, the parts, files, classes and functions changed,
+  description mismatches and what may be affected. Shown by `web/src/ReviewView.jsx`; Claude's PR review is told
+  about the change from it too.
 - `server/review.js`: downloads a PR's code from GitHub (`refs/pull/N/head`, into `refs/branch-space/pr/N`, which
   isn't drawn), and has Claude review it read-only in a temporary checkout; reviews are kept in
   `DATA_DIR/reviews.json`. Posting comments and reviews goes through `gh pr comment` / `gh pr review`

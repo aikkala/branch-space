@@ -1,2 +1,2 @@
 description: >
-  Checks the code map: finding classes and functions in several languages, reading changes, and working out which file uses which.
+  Checks reading code and changes: finding classes and functions in several languages, reading which lines changed, what a file imports, and the changes to one file or function.

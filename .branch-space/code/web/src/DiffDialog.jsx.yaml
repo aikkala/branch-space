@@ -1,6 +1,6 @@
 description: >
-  The window that shows, line by line, what changed in one file or one function picked on the code map.
+  The window that shows, line by line, what changed in one file or one class or function picked in the review view, or the code itself of unchanged code that may be affected.
 symbols:
   DiffDialog:
-    notes: Can switch between the picked function and the whole file, and can hand the file or function to the chat as a reference.
-    fingerprint: 5804c9b1
+    notes: Can switch between the picked function and the whole file, and can hand the file or function to the PR's comment box.
+    fingerprint: 3eb98fc4

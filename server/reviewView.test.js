@@ -94,11 +94,12 @@ test('the review view leads from the parts of the project down to what to look a
     assert.deepEqual(files['src/api.js'].symbols.map((s) => [s.qualified, s.change]), [['big', 'changed'], ['add', 'new']]);
     assert.deepEqual(v.design.others.map((o) => o.path), ['README.md']);
     // Step 4: big() changed a lot but its description didn't; quiet() was reworded but its code didn't change;
-    // add() and Store.put are new with no description.
+    // add() and Store.put are new with no description, but small.
     const why = Object.fromEntries(v.closer.mismatches.map((m) => [m.id, m.reason]));
     assert.equal(why['src/api.js#big'], 'code');
     assert.equal(why['src/api.js#quiet'], 'description');
-    assert.equal(why['src/api.js#add'], 'undescribed');
+    assert.equal(why['src/api.js#add'], undefined, 'a three-line helper needs no description');
+    assert.equal(why['src/store.js#Store.put'], undefined, 'nor does a method');
     assert.equal(why['src/api.js#list'], undefined);
     assert.equal(v.closer.mismatches[0].reason, 'code', 'the biggest worry first');
     assert.deepEqual(v.closer.affected.map((a) => [a.path, a.file, a.symbols.map((s) => s.qualified)]), [
@@ -140,7 +141,9 @@ test('description mismatches and line counts, worked out from the nodes', () => 
   assert.equal(mismatchOf({ ...sym, change: 'changed', linesChanged: 3, status: 'stale' }).reason, 'code', 'not checked since');
   assert.equal(mismatchOf({ ...sym, change: 'changed', linesChanged: 30, descriptionChanged: true }), null, 'both changed');
   assert.equal(mismatchOf({ ...sym, change: null, descriptionChanged: true, previousDescription: null }), null, 'newly described is fine');
-  assert.equal(mismatchOf({ kind: 'function', change: 'new', descriptionSource: null }, { hasFolder: false }), null, 'no descriptions in the project');
+  assert.equal(mismatchOf({ kind: 'function', change: 'new', descriptionSource: null, linesChanged: 20 }, { hasFolder: false }), null, 'no descriptions in the project');
+  assert.equal(mismatchOf({ kind: 'function', change: 'new', descriptionSource: null, linesChanged: 2 }), null, 'a small helper');
+  assert.equal(mismatchOf({ kind: 'function', change: 'new', descriptionSource: null, linesChanged: 9 }).reason, 'undescribed');
   assert.throws(() => reviewLayers({ nodes: [] }), /nothing to compare/);
 
   const counts = linesPerSymbol({ newLines: [2, 3, 6], oldLines: [2] }, [

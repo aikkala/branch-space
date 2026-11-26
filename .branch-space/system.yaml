@@ -44,34 +44,30 @@ subsystems:
   - id: github
     name: GitHub and PRs
     description: >
-      Creating pull requests, following what is waiting on GitHub (including faint lines for changes suggested from someone else's copy), and Claude's read-only reviews of PRs with
-      commenting, approving and accepting them. Also reporting a problem or idea about Branch Space itself as an
+      Creating pull requests, following what is waiting on GitHub (including faint lines for changes suggested from someone else's copy), and reviewing PRs: a step-by-step review view
+      (also for branches) that leads from what was asked, through which parts, files and functions changed and where to look closely, down to the changed lines, and
+      Claude's read-only reviews, with commenting, approving and accepting them. Also reporting a problem or idea about Branch Space itself as an
       issue on its GitHub project (from Settings), where, for a problem, Claude may look at the branch and commit where it went wrong when the person
       agrees, and takes a short look in Branch Space's own code to add its guess at the likely cause.
-    files: [server/github.js, server/prs.js, server/prText.js, server/review.js, server/openPrs.js, server/report.js, server/diagnostics.js,
-      web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/reviewClash.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js]
+    files: [server/github.js, server/prs.js, server/prText.js, server/review.js, server/reviewView.js, server/openPrs.js, server/report.js, server/diagnostics.js,
+      web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/reviewClash.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js]
   - id: linked
     name: Linked projects
     description: >
       Projects this one uses (for example a library in a sibling folder): which of their branches a task works
       with, and warnings before merging work that depends on unmerged changes there.
     files: [server/links.js, server/deps.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx]
-  - id: codemap
-    name: Code map
-    description: >
-      A quick picture of which files, classes and functions a branch's work touches, and how far that reaches,
-      worked out from the changes without Claude.
-    files: [server/codemap.js, web/src/CodeMap.jsx, web/src/codemapLayout.js, web/src/DiffDialog.jsx]
   - id: codespace
     name: Code Space
     description: >
       The second space that shows a branch's whole code as clusters, files and functions, with the descriptions
-      kept in .branch-space/ and comparisons of what a branch changed. Lines show which files use which and, zoomed
+      kept in .branch-space/ and comparisons of what a branch changed, including what may be affected (unchanged code
+      that uses the changed code) and the window with the changed lines. Lines show which files use which and, zoomed
       in close, which functions call which. A focus view shows one part with what it uses and what uses it, and
       workflows can be followed step by step through the space like a guided tour. An overview shows the project's
       parts in rows by how they depend on each other. Tall buttons along the page's sides switch between the branches
       and Code Space.
-    files: [server/codespace.js, server/calls.js, web/src/CodeSpace.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
+    files: [server/codespace.js, server/calls.js, server/codemap.js, web/src/CodeSpace.jsx, web/src/DiffDialog.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
       web/src/codespaceInfo.js, web/src/codespaceFocus.js, web/src/CodeFocus.jsx, web/src/EdgeSwitch.jsx, web/src/edgeSwitch.js,
       web/src/workflowTour.js, web/src/WorkflowTour.jsx,
       web/src/codespaceOverview.js, web/src/CodeOverview.jsx]
@@ -107,3 +103,21 @@ workflows:
         text: Claude is told to update the descriptions of what it changes.
       - step: server/codespace.js#stampFingerprints
         text: After the task, each description is stamped with a fingerprint of its code, so later changes show as out of date.
+  - id: review-a-change
+    name: Reviewing a change step by step
+    description: From opening the review of a branch or PR to its changed lines.
+    steps:
+      - step: web/src/ReviewView.jsx#BranchReviewDialog
+        text: The review window asks the server for the branch's review view (a PR's review window does the same for the PR).
+      - step: server/reviewView.js#askedForBranch
+        text: What was asked comes from the task Claude was given, with what counts as done.
+      - step: server/codespace.js#CodeSpace.comparison
+        text: Code Space compares the branch with where it started, line by line.
+      - step: server/codespace.js#buildModel
+        text: Changed code is marked new, changed or taken out, and unchanged code that uses it as may be affected.
+      - step: server/reviewView.js#reviewLayers
+        text: The changes are laid out by part of the project, with the descriptions that may not match and what may be affected.
+      - step: web/src/ReviewView.jsx#ReviewLayers
+        text: The page shows the steps in order; any file, class or function opens its changed lines.
+      - step: web/src/DiffDialog.jsx#DiffDialog
+        text: The window with the lines taken out and put in.
