@@ -13,7 +13,7 @@ symbols:
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "d1fdba02"
+    fingerprint: "ca67ef58"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, with "Last checked 3 min ago" or "Couldn't reach GitHub" beside it, kept current as time passes.
     fingerprint: 7487de34
