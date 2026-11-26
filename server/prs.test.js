@@ -402,3 +402,37 @@ test('remembers what GitHub says about whether a PR can still be accepted', asyn
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a PR taken in from GitHub is sent to its own branch there, and says so in plain words when it can\'t be', async () => {
+  const { dir, work, origin, data } = await setup();
+  try {
+    const gh = fakeGh((args) => (args[1] === 'create' ? 'https://github.com/owner/project/pull/9\n' : ''));
+    const prs = new PullRequests(new Repo(work), data, { run: gh.run });
+    const start = (await git(['rev-parse', 'feature'], { cwd: work })).stdout.trim();
+    // The PR's branch on GitHub is called `their-name`; here it is `feature`.
+    prs.adopt('feature', { url: 'https://github.com/owner/project/pull/4', number: 4, title: 'B', base: 'main', headSha: start, headBranch: 'their-name' });
+    assert.equal(prs.get('feature').adopted, true);
+    await git(['checkout', '-q', 'feature'], { cwd: work });
+    await commit(work, 'b.txt', 'fixed');
+    const head = (await git(['rev-parse', 'HEAD'], { cwd: work })).stdout.trim();
+    await prs.sendUpdate('feature');
+    assert.equal(await remoteSha(origin, 'their-name'), head, "sent to the PR's own branch on GitHub");
+    assert.equal(await remoteSha(origin, 'feature'), '', 'no new branch is made there');
+
+    // GitHub refuses: the reason is kept, and a new PR can then be made from the branch instead.
+    await commit(work, 'b.txt', 'fixed again');
+    fs.writeFileSync(path.join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\necho "protected branch" >&2\nexit 1\n', { mode: 0o755 });
+    await assert.rejects(prs.sendUpdate('feature'), /GitHub didn't let the newest changes be sent to this PR.*make a new PR from this branch instead/s);
+    assert.match(prs.get('feature').sendError, /protected branch/);
+    fs.rmSync(path.join(origin, 'hooks', 'pre-receive'));
+    const fresh = await prs.create({ branch: 'feature', base: 'main', title: 'B, fixed' });
+    assert.equal(fresh.number, 9, 'a new PR, not another try at the old one');
+    assert.equal(fresh.adopted, undefined);
+
+    // From someone else's copy: nothing can be sent to it from here.
+    prs.adopt('feature', { url: 'https://github.com/owner/project/pull/5', number: 5, title: 'C', base: 'main', headSha: start, headBranch: 'main', fromFork: true });
+    await assert.rejects(prs.sendUpdate('feature'), /someone else's copy/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
