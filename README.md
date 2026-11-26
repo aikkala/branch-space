@@ -86,7 +86,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Review this work** (side panel, **◇ Review this work**): goes through what a branch changed, from the big
   picture down to the code, in five steps: (1) **What was asked**: the task Claude was given and what counts as done
   (points under a "Done when" or "Acceptance criteria" heading, or a checklist), and whether Claude said it isn't
-  finished; for a branch without a task, what its saved steps say. (2) **Evidence**: not filled in yet. (3) **What
+  finished; for a branch without a task, what its saved steps say. (2) **Evidence**: the claims Claude wrote down as it
+  worked, each with what counts as done and its evidence (tests, commands, tables, pictures, GIFs), marked **Claude
+  says** or **Branch Space checked**; **Let Branch Space check** runs the tests the work added or changed on the old
+  code and the new (failing before and passing now is the strongest proof) and reruns Claude's commands. Done-conditions
+  with no evidence show as gaps, changed files no claim accounts for as unexplained changes (see `docs/evidence.md`).
+  New PRs get the evidence as a comment. (3) **What
   changed in the design**: the parts of the project it touches (from `.branch-space/system.yaml`), and per file the
   classes and functions that are new, changed or taken out, plus the other files (docs, styles, settings). (4)
   **Where to look closely**: descriptions that don't match the code (the code changed a lot but its description
@@ -478,6 +483,9 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   done), and, from Code Space's comparison with the base, the parts, files, classes and functions changed,
   description mismatches and what may be affected. Shown by `web/src/ReviewView.jsx`; Claude's PR review is told
   about the change from it too.
+- `server/evidence.js`: Evidence (`docs/evidence.md`): reads Claude's `.branch-space/evidence/<branch>.yaml`, lays
+  out the review view's Evidence step (claims, gaps, unexplained changes), runs Branch Space's own checks in fresh
+  copies (`POST /evidence/check`), serves the pictures kept in `DATA_DIR/evidence/<branch>/` and writes the PR comment.
 - `server/review.js`: downloads a PR's code from GitHub (`refs/pull/N/head`, into `refs/branch-space/pr/N`, which
   isn't drawn), and has Claude review it read-only in a temporary checkout; reviews are kept in
   `DATA_DIR/reviews.json`. Posting comments and reviews goes through `gh pr comment` / `gh pr review`

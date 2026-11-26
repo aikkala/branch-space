@@ -1,12 +1,19 @@
 description: >
-  The review view of a branch or PR, read from the top down in five steps: what was asked, evidence (still to come), what changed in the design, where to look closely, and the changes line by line. Any file, class or function in it opens its changes with one click.
+  The review view of a branch or PR, read from the top down in five steps: what was asked, evidence (Claude's claims and Branch Space's checks), what changed in the design, where to look closely, and the changes line by line. Any file, class or function in it opens its changes with one click.
 symbols:
   ReviewLayers:
     description: The five steps of the review, with buttons at the top to jump between them, and the window with the changed lines for whatever is clicked.
-    fingerprint: 3f6f787c
+    fingerprint: fe3addbf
+  Evidence:
+    description: >
+      The Evidence step: Branch Space's own checks with the button to start them, what counts as done with the gaps marked, each claim with its evidence (pictures, tables, commands), and the unexplained changes.
+    fingerprint: 2a3f301c
+  EvidenceItem:
+    description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did.
+    fingerprint: 923f431a
   BranchReviewDialog:
     description: The review view of a branch in its own window, opened from the side panel or from Code Space, leading on to the branch's PR review when it has one.
-    fingerprint: 545cd702
+    fingerprint: 7e720a2b
   useReviewView:
     description: Loads the review view from the server.
     fingerprint: 03ef63ad

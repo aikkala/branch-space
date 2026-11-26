@@ -29,3 +29,14 @@ test('plain words for the review view', () => {
     'Files: 1 new, 2 changed · Classes and functions: 3 taken out · +40 −2 lines · 1 description written or reworded');
   assert.equal(totalsText({ files: {}, symbols: {} }), 'No changes to the code.');
 });
+
+test('the Evidence step says what there is and when something needs a look', async () => {
+  const { evidenceStep, evidenceSummary } = await import('../web/src/reviewSteps.js');
+  assert.equal(evidenceSummary(null), 'Claude wrote down no evidence for this work.');
+  assert.equal(evidenceStep({ hasManifest: false, counts: {} }).attention, true);
+  const ev = { hasManifest: true, errors: [], counts: { claims: 2, checked: 1, failed: 0, proves: 1, gaps: 0, unexplained: 0 } };
+  assert.deepEqual([evidenceStep(ev).count, evidenceStep(ev).attention], [2, false]);
+  assert.equal(evidenceSummary(ev), '2 claims · 1 piece of evidence checked by Branch Space · 1 test failed before and passes now');
+  assert.equal(evidenceStep({ ...ev, counts: { ...ev.counts, gaps: 1 } }).attention, true);
+  assert.match(evidenceSummary({ ...ev, counts: { ...ev.counts, unexplained: 3 } }), /3 unexplained changes/);
+});

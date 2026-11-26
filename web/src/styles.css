@@ -926,7 +926,36 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
   --c-rl-chip: rgba(255, 255, 255, 0.06);
   --c-rl-step: rgba(143, 180, 255, 0.12);
   --c-rl-step-on: #8fb4ff;
+  /* Evidence (step 2): only Claude says so, Branch Space checked it, or it didn't hold. */
+  --c-ev-claude: #a5b4c8;
+  --c-ev-checked: #4ade80;
+  --c-ev-failed: #f87171;
+  --c-ev-gap: #fbbf24;
+  --c-ev-output: rgba(0, 0, 0, 0.35);
 }
+.ev-trust { font-size: 10.5px; font-weight: 600; border-radius: 6px; padding: 1px 6px; color: var(--bg); background: var(--c-ev-claude); white-space: nowrap; }
+.ev-trust.checked { background: var(--c-ev-checked); }
+.ev-trust.failed { background: var(--c-ev-failed); }
+.ev-check { background: var(--c-rl-card); border-radius: 10px; padding: 4px 12px 10px; margin: 8px 0; }
+.ev-verdict { font-size: 11px; font-weight: 600; border-radius: 6px; padding: 1px 6px; color: var(--bg); background: var(--c-ev-claude); }
+.ev-verdict.proves { background: var(--c-ev-checked); }
+.ev-verdict.broke, .ev-verdict.fails { background: var(--c-ev-failed); }
+.ev-verdict.error { background: var(--c-ev-gap); }
+.ev-conditions { padding-left: 22px; line-height: 1.6; }
+.ev-gap { font-size: 10.5px; font-weight: 600; border-radius: 6px; padding: 1px 6px; color: var(--bg); background: var(--c-ev-gap); }
+.ev-claims { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ev-claim { background: var(--c-rl-card); border-radius: 10px; padding: 8px 10px; border-left: 3px solid var(--c-ev-claude); }
+.ev-claim.checked { border-left-color: var(--c-ev-checked); }
+.ev-claim.failed { border-left-color: var(--c-ev-failed); }
+.ev-claim-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ev-items { list-style: none; padding: 0 0 0 26px; margin: 6px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.ev-item { line-height: 1.5; }
+.ev-kind { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.ev-picture { display: block; max-width: 100%; max-height: 360px; margin-top: 4px; border-radius: 8px; }
+.ev-gallery { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ev-thumb { height: 90px; border-radius: 6px; }
+.ev-output { background: var(--c-ev-output); border-radius: 6px; padding: 6px 8px; font-size: 11px; max-height: 220px; overflow: auto; white-space: pre-wrap; }
+.ev-table, .ev-text { overflow-x: auto; }
 .modal.rv-panel { position: relative; width: min(1100px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 .rv-panel a { color: var(--c-link); }
 .rv-panel h2 .branch-name { font-family: ui-monospace, monospace; font-size: 17px; }

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from './api.js';
+import { api, apiUrl } from './api.js';
 import { DiffDialog } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
-import { reviewSteps, CHANGE_WORD, ROLE_WORD, itemLabel, mismatchGroups, totalsText } from './reviewSteps.js';
+import { reviewSteps, CHANGE_WORD, ROLE_WORD, itemLabel, mismatchGroups, totalsText, TRUST_WORD, TRUST_HINT, VERDICT, evidenceSummary } from './reviewSteps.js';
 
 /**
- * The review view of a branch or PR, read from the top down: (1) what was asked, (2) evidence (later), (3) what
+ * The review view of a branch or PR, read from the top down: (1) what was asked, (2) evidence, (3) what
  * changed in the design, (4) where to look closely, (5) the changes line by line. Every file, class and function in
  * it opens its changes (or, for unchanged code that may be affected, its code) in the diff window with one click.
  * The data comes from GET /api/review-view (a branch) or /api/prs/<n>/review-view (see server/reviewView.js).
@@ -216,6 +216,186 @@ function Closer({ closer, onOpen, byId }) {
   );
 }
 
+function TrustTag({ trust }) {
+  return <span className={`ev-trust ${trust}`} title={TRUST_HINT[trust]}>{TRUST_WORD[trust]}</span>;
+}
+
+/** One piece of evidence: what it is, the command to rerun it, its picture or table, and what Branch Space saw. */
+function EvidenceItem({ e, onOpen }) {
+  const [showOutput, setShowOutput] = useState(false);
+  const outputs = (e.checked ?? []).filter((r) => r.output || r.test);
+  return (
+    <li className={`ev-item ${e.trust}`}>
+      <div>
+        <span className="ev-kind">{e.kind}</span> {e.what && <b>{e.what}</b>} <TrustTag trust={e.trust} />
+      </div>
+      {e.tests.length > 0 && (
+        <div className="small">Test{e.tests.length === 1 ? '' : 's'}: {e.tests.map((t) => <Item key={t} item={{ id: t, kind: 'file', path: t, change: 'changed' }} onOpen={onOpen} showPath />)}</div>
+      )}
+      {e.command && <div className="small">Can be run again with <code>{e.command}</code>{e.expect && <> (its output should say “{e.expect}”)</>}</div>}
+      {e.result && <div className="small muted">Claude saw: {e.result}</div>}
+      {e.url && <div className="small"><a href={e.url} target="_blank" rel="noreferrer">{e.url}</a></div>}
+      {e.stored?.url && e.stored.show === 'picture' && (
+        <a href={apiUrl(e.stored.url)} target="_blank" rel="noreferrer"><img className="ev-picture" src={apiUrl(e.stored.url)} alt={e.what ?? e.stored.name} /></a>
+      )}
+      {e.stored?.url && e.stored.show === 'video' && <video className="ev-picture" src={apiUrl(e.stored.url)} controls loop muted />}
+      {e.stored?.url && e.stored.show === 'file' && <div className="small"><a href={apiUrl(e.stored.url)} target="_blank" rel="noreferrer">{e.stored.name}</a></div>}
+      {e.file && !e.stored && (e.projectFile
+        ? <div className="small">File: <Item item={{ id: e.projectFile, kind: 'file', path: e.projectFile, change: 'changed' }} onOpen={onOpen} showPath /></div>
+        : <div className="small muted">File: {e.file} (not found here)</div>)}
+      {e.table && <div className="ev-table"><Markdown text={e.table} /></div>}
+      {e.text && <div className="ev-text"><Markdown text={e.text} /></div>}
+      {outputs.length > 0 && (
+        <div className="small">
+          <button className="link small" onClick={() => setShowOutput((v) => !v)}>{showOutput ? 'Hide' : 'Show'} what Branch Space saw</button>
+          {showOutput && outputs.map((r, i) => <pre key={i} className="ev-output">{r.output ?? r.test?.afterOutput ?? ''}</pre>)}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Step 2: Claude's claims with their evidence, the done-conditions with none (gaps), the changes no claim accounts
+ * for, and Branch Space's own checks (the new tests on the old code and the new; the evidence commands rerun).
+ */
+function Evidence({ ev, compared, kind, onOpen, onReload }) {
+  const [check, setCheck] = useState(ev?.check ?? null);
+  const [error, setError] = useState(null);
+  const [starting, setStarting] = useState(false);
+  useEffect(() => setCheck(ev?.check ?? null), [ev]);
+  const running = check?.status === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    const q = `/api/evidence/check?from=${compared.from}&to=${compared.to}`;
+    const timer = setInterval(() => {
+      api(q).then((r) => {
+        setCheck(r.check);
+        if (r.check?.status !== 'running') onReload?.();
+      }).catch(() => {});
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [running, compared.from, compared.to]);
+  if (!ev) return <p className="muted small">Evidence couldn’t be read just now.</p>;
+  const start = () => {
+    setStarting(true);
+    setError(null);
+    api('/api/evidence/check', { from: compared.from, to: compared.to })
+      .then((r) => setCheck(r.check))
+      .catch((err) => setError(err.message))
+      .finally(() => setStarting(false));
+  };
+  const canCheck = ev.hasManifest || ev.testFiles.length > 0;
+  return (
+    <>
+      <p className="rl-totals">{evidenceSummary(ev)}</p>
+      {!ev.hasManifest && (
+        <p className="muted small">
+          Claude keeps its evidence in a small file in the branch as it works. This {kind === 'pr' ? 'PR' : 'branch'} has none, maybe because it
+          was made before Branch Space asked for it, or by hand.
+        </p>
+      )}
+      {ev.errors.map((e) => <p key={e.path} className="rl-note warn small">{e.error} (<code>{e.path}</code>)</p>)}
+
+      <div className="ev-check">
+        <h4>Checked by Branch Space</h4>
+        <p className="muted small">
+          Branch Space can check for itself, in fresh copies of the project: it runs the tests this work added or changed on the
+          old code and on the new (a test that failed before and passes now is the strongest proof), and runs Claude’s evidence
+          commands again. This runs commands written in the {kind === 'pr' ? 'PR' : 'branch'} on this computer
+          {kind === 'pr' ? ', so only do it for work from someone you trust.' : '.'}
+        </p>
+        {canCheck && !running && (
+          <button onClick={start} disabled={starting}>{check ? 'Check again' : 'Let Branch Space check'}</button>
+        )}
+        {!canCheck && <p className="muted small">There is nothing to run: no tests were added or changed, and no evidence was written down.</p>}
+        {running && <p className="activity small"><span className="spinner" />{check.step ?? 'Checking…'}</p>}
+        {error && <p className="error small">{error}</p>}
+        {check?.status === 'failed' && check.error && <p className="error small">The check stopped: {check.error}</p>}
+        {check?.note && <p className="rl-note warn small">{check.note}</p>}
+        {check && !running && check.endedAt && <p className="muted small">Last checked {new Date(check.endedAt).toLocaleString()}{check.testCommand?.run && <> · tests run with <code>{check.testCommand.run}</code></>}.</p>}
+        {ev.tests?.length > 0 && (
+          <ul className="rl-list">
+            {ev.tests.map((t) => (
+              <li key={t.path} className={`ev-test ${t.verdict}`}>
+                <span className={`ev-verdict ${t.verdict}`} title={VERDICT[t.verdict]?.hint}>{VERDICT[t.verdict]?.word ?? t.verdict}</span>{' '}
+                <Item item={{ id: t.path, kind: 'file', path: t.path, change: 'changed' }} onOpen={onOpen} showPath />
+                {t.timedOut && <span className="muted small"> took too long</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!ev.tests && ev.testFiles.length > 0 && !running && (
+          <p className="muted small">Tests this work added or changed: {ev.testFiles.join(', ')}. Not run by Branch Space yet.</p>
+        )}
+      </div>
+
+      {ev.conditions.length > 0 && (
+        <>
+          <h4>What counts as done{ev.conditions[0].from === 'claude' && <span className="muted small"> (as Claude read the task)</span>}</h4>
+          <ol className="ev-conditions">
+            {ev.conditions.map((c) => (
+              <li key={c.n} className={c.gap ? 'gap' : ''}>
+                {c.text}{' '}
+                {c.gap
+                  ? <span className="ev-gap" title="No claim with evidence says it meets this">No evidence</span>
+                  : <span className="muted small">claim{c.claims.length === 1 ? '' : 's'} {c.claims.join(', ')}</span>}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      {ev.claims.length > 0 && (
+        <>
+          <h4>Claims</h4>
+          <ul className="ev-claims">
+            {ev.claims.map((c) => (
+              <li key={c.id} className={`ev-claim ${c.trust}`}>
+                <div className="ev-claim-top">
+                  <span className="rl-step-no">{c.id}</span> <b>{c.text}</b> <TrustTag trust={c.trust} />
+                  {c.done.length > 0 && <span className="muted small"> meets {c.done.length === 1 ? 'done-condition' : 'done-conditions'} {c.done.join(', ')}</span>}
+                </div>
+                {c.files.length > 0 && <div className="muted small">Accounts for: {c.files.map((f) => <code key={f}>{f}</code>).reduce((a, b) => [a, ', ', b])}</div>}
+                {c.evidence.length
+                  ? <ul className="ev-items">{c.evidence.map((e, i) => <EvidenceItem key={i} e={e} onOpen={onOpen} />)}</ul>
+                  : <p className="rl-note warn small">No evidence given for this claim.</p>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {ev.hasManifest && (
+        <>
+          <h4>Unexplained changes</h4>
+          {!ev.unexplained.length
+            ? <p className="muted small">Every change is accounted for by some claim.</p>
+            : (
+              <>
+                <p className="muted small">Changed files that no claim accounts for: worth a look to see why they changed.</p>
+                <div className="rl-symbols">
+                  {ev.unexplained.map((f) => <Item key={f.path} item={{ id: f.path, kind: 'file', path: f.path, change: f.change }} onOpen={onOpen} showPath />)}
+                </div>
+              </>
+            )}
+        </>
+      )}
+
+      {ev.stored.length > 0 && (
+        <>
+          <h4>Other pictures and files Claude kept</h4>
+          <div className="ev-gallery">
+            {ev.stored.map((f) => (f.show === 'picture'
+              ? <a key={f.name} href={apiUrl(f.url)} target="_blank" rel="noreferrer" title={f.name}><img className="ev-thumb" src={apiUrl(f.url)} alt={f.name} /></a>
+              : <a key={f.name} href={apiUrl(f.url)} target="_blank" rel="noreferrer">{f.name}</a>))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 /** A changed part named as the reason something may be affected; opens its changes. */
 function Because({ id, byId, onOpen }) {
   const item = byId.get(id) ?? (id.includes('#')
@@ -227,9 +407,9 @@ function Because({ id, byId, onOpen }) {
 /**
  * The five steps. `view` from useReviewView; `kind` 'pr' or 'branch'; `onComment(reference)` (optional) starts a
  * comment about a file or function from the diff window; `onCodeSpace` (optional) opens the same comparison in
- * Code Space.
+ * Code Space; `onReload` (optional) loads the view again (after Branch Space checked the evidence).
  */
-export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace }) {
+export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, onReload }) {
   const [diff, setDiff] = useState(null);
   const closeDiff = useCallback(() => setDiff(null), []);
   const byId = useMemo(() => {
@@ -237,6 +417,9 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace }) 
     for (const f of view.design.files) {
       m.set(f.id, { ...f, kind: 'file' });
       for (const s of f.symbols) m.set(s.id, { ...s, oldPath: f.oldPath });
+    }
+    for (const o of view.design.others) {
+      if (!m.has(o.path)) m.set(o.path, { ...o, id: o.path, kind: 'file', change: o.status === 'added' ? 'new' : o.status === 'removed' ? 'removed' : 'changed' });
     }
     return m;
   }, [view]);
@@ -248,7 +431,7 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace }) 
       to: view.compared.to,
       path: item.path,
       oldPath: item.oldPath ?? known?.oldPath ?? null,
-      status: item.change === 'new' ? 'added' : item.change === 'removed' ? 'removed' : 'changed',
+      status: (known?.change ?? item.change) === 'new' ? 'added' : (known?.change ?? item.change) === 'removed' ? 'removed' : 'changed',
       // Unchanged code (it may be affected): show its code rather than changes.
       unchanged: !item.change && !known?.change,
       symbol: isFile ? null : { qualified: item.qualified ?? item.name, kind: item.kind, label: itemLabel(item) },
@@ -278,10 +461,7 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace }) 
 
       <section id="rl-evidence" className="rl-section">
         <h3><span className="rl-step-no">2</span> Evidence</h3>
-        <p className="muted small">
-          Coming later: what shows the work does what was asked, such as checks that were run and what they found.
-          Nothing is gathered here yet.
-        </p>
+        <Evidence ev={view.evidence} compared={view.compared} kind={kind} onOpen={open} onReload={onReload} />
       </section>
 
       <section id="rl-design" className="rl-section">
@@ -327,7 +507,7 @@ export function BranchReviewDialog({ branch, onClose, onReviewPr, onCodeSpace })
       <div className="rv-scroll">
         {loading && !view && <p className="activity"><span className="spinner" />Looking at the changes…</p>}
         {error && <p className="error small">{error} <button className="link" onClick={reload}>Try again</button></p>}
-        {view && <ReviewLayers view={view} kind="branch" onCodeSpace={onCodeSpace} />}
+        {view && <ReviewLayers view={view} kind="branch" onCodeSpace={onCodeSpace} onReload={reload} />}
       </div>
     </Modal>
   );

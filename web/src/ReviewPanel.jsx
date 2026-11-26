@@ -403,7 +403,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
               {review.loading && !review.view && <p className="activity"><span className="spinner" />Downloading the PR and looking at its changes…</p>}
               {review.error && <p className="error small">{review.error} <button className="link" onClick={review.reload}>Try again</button></p>}
               {review.view && (
-                <ReviewLayers view={review.view} kind="pr" onComment={(ref) => addToDraft(`About ${ref}: `)} onCodeSpace={toCodeSpace} />
+                <ReviewLayers view={review.view} kind="pr" onReload={review.reload} onComment={(ref) => addToDraft(`About ${ref}: `)} onCodeSpace={toCodeSpace} />
               )}
             </section>
           )}

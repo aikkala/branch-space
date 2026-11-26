@@ -46,10 +46,12 @@ subsystems:
     description: >
       Creating pull requests, following what is waiting on GitHub (including faint lines for changes suggested from someone else's copy), and reviewing PRs: a step-by-step review view
       (also for branches) that leads from what was asked, through which parts, files and functions changed and where to look closely, down to the changed lines, and
-      Claude's read-only reviews, with commenting, approving and accepting them. Also reporting a problem or idea about Branch Space itself as an
+      Claude's read-only reviews, with commenting, approving and accepting them. The review's Evidence step shows the claims Claude
+      wrote down with their evidence (tests, commands, pictures), marked as only Claude's word or checked by Branch Space, which can run
+      the work's tests on the old code and the new and rerun Claude's commands itself; new PRs get the evidence as a comment. Also reporting a problem or idea about Branch Space itself as an
       issue on its GitHub project (from Settings), where, for a problem, Claude may look at the branch and commit where it went wrong when the person
       agrees, and takes a short look in Branch Space's own code to add its guess at the likely cause.
-    files: [server/github.js, server/prs.js, server/prText.js, server/review.js, server/reviewView.js, server/openPrs.js, server/report.js, server/diagnostics.js,
+    files: [server/github.js, server/prs.js, server/prText.js, server/review.js, server/reviewView.js, server/evidence.js, server/openPrs.js, server/report.js, server/diagnostics.js,
       web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/reviewClash.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js]
   - id: linked
     name: Linked projects
@@ -115,9 +117,27 @@ workflows:
         text: Code Space compares the branch with where it started, line by line.
       - step: server/codespace.js#buildModel
         text: Changed code is marked new, changed or taken out, and unchanged code that uses it as may be affected.
+      - step: server/evidence.js#evidenceView
+        text: Claude's evidence file is read, and its claims are matched to what counts as done and to the changes.
       - step: server/reviewView.js#reviewLayers
         text: The changes are laid out by part of the project, with the descriptions that may not match and what may be affected.
       - step: web/src/ReviewView.jsx#ReviewLayers
         text: The page shows the steps in order; any file, class or function opens its changed lines.
       - step: web/src/DiffDialog.jsx#DiffDialog
         text: The window with the lines taken out and put in.
+  - id: evidence
+    name: Showing the work does what was asked
+    description: From Claude writing down its evidence during a task to Branch Space checking it and putting it on the PR.
+    steps:
+      - step: server/evidence.js#evidencePrompt
+        text: A task tells Claude to keep an evidence file in the branch, with pictures kept in Branch Space's storage.
+      - step: server/evidence.js#readManifests
+        text: The review reads the evidence files the branch added or changed.
+      - step: server/evidence.js#evidenceView
+        text: Claims are matched to what counts as done; gaps and unexplained changes are found.
+      - step: web/src/ReviewView.jsx#ReviewLayers
+        text: The Evidence step shows each claim, marked "Claude says" or "Branch Space checked".
+      - step: server/evidence.js#EvidenceChecks.start
+        text: When asked, Branch Space runs the new tests on the old code and the new, and reruns Claude's commands.
+      - step: server/evidence.js#evidenceMarkdown
+        text: A new PR gets the evidence as a comment, with its pictures where readers can see them.
