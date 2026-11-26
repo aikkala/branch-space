@@ -292,6 +292,7 @@ export async function openProject(repoArg, opts = {}) {
       jobs: jobs.list(),
       suggestions: suggestions.list(),
       chats: chats.view(),
+      chatArchive: chats.archiveView(),
       prs: prs.list(),
       openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
@@ -709,6 +710,20 @@ export async function openProject(repoArg, opts = {}) {
     const branch = String(req.body.branch ?? '');
     chats.stop(branch);
     res.json({ branch, chat: chats.viewOf(branch) });
+  }));
+
+  // Go back to a conversation closed with "New chat", or delete one for good.
+  router.post('/chat/reopen', wrap(async (req, res) => {
+    const id = String(req.body.id ?? '');
+    const closed = chats.archive.find((c) => c.id === id);
+    if (closed && !(await repo.branchExists(closed.branch))) throw new Error(`The branch ${closed.branch} isn't there any more, so this chat can't be continued`);
+    const branch = chats.reopen(id);
+    res.json({ branch, chat: chats.viewOf(branch), archive: chats.archiveView() });
+  }));
+
+  router.post('/chat/forget-closed', wrap(async (req, res) => {
+    chats.removeClosed(String(req.body.id ?? ''));
+    res.json({ archive: chats.archiveView() });
   }));
 
   router.post('/chat/clear', wrap(async (req, res) => {
@@ -1483,6 +1498,8 @@ export async function openProject(repoArg, opts = {}) {
       broadcast({ type: 'review', entry });
     }
   });
+
+  chats.on('archive', (archive) => broadcast({ type: 'chatArchive', archive }));
 
   let lastChatPush = 0;
   chats.on('chat', (branch, view) => {
