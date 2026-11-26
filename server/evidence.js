@@ -1,0 +1,735 @@
+import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import YAML from 'yaml';
+import { git } from './git.js';
+import { fileRole } from './codemap.js';
+import { EVIDENCE_DIR } from './codespace.js';
+import { safeFileName } from './attachments.js';
+
+/**
+ * Evidence: what shows that a branch's work does what was asked (see docs/evidence.md).
+ *
+ * While working on a task, Claude keeps a small evidence file in the branch, `.branch-space/evidence/<branch>.yaml`:
+ * what counts as done, and its claims, each linked to the done-conditions it meets, the changes it accounts for and
+ * its evidence (a test, a command to rerun, a table, a picture, a GIF, …). Pictures and other big outputs are kept
+ * in Branch Space's own storage (the project's data folder, evidence/<branch>/), never in the branch.
+ *
+ * The review view's Evidence step (evidenceView) shows each claim with its evidence, marked "Claude says" or
+ * "Branch Space checked". Branch Space's own checks (EvidenceChecks) run in fresh copies of the two commits: the
+ * test files the branch added or changed, on the old code (with the new tests) and on the new, and the evidence
+ * commands Claude wrote down. Done-conditions with no evidence are gaps; changed files no claim accounts for are
+ * unexplained changes.
+ */
+
+export const KINDS = ['test', 'command', 'picture', 'gif', 'video', 'table', 'text', 'file', 'link'];
+export const MAX_MANIFEST_BYTES = 200_000;
+const MAX_CLAIMS = 100;
+const MAX_ITEMS = 30;
+const MAX_OUTPUT = 4000;
+export const COMMAND_TIMEOUT_MS = 5 * 60_000;
+export const SETUP_TIMEOUT_MS = 10 * 60_000;
+const MAX_TEST_FILES = 40;
+const MAX_COMMANDS = 30;
+const KEEP_CHECKS = 40;
+const LOCK_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Cargo\.lock|Gemfile\.lock|composer\.lock|go\.sum|uv\.lock)$/;
+const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+const VIDEO = /\.(mp4|webm|mov|ogv)$/i;
+
+/** A branch's name as a file name (the same as its job folder's). */
+export const branchSlug = (branch) => String(branch ?? '').replace(/[^\w.-]+/g, '_') || 'branch';
+
+/** Where a branch's evidence file is in the project: `.branch-space/evidence/<branch>.yaml`. */
+export const manifestPath = (branch) => `${EVIDENCE_DIR}/${branchSlug(branch)}.yaml`;
+
+/** Branch Space's own storage for a branch's pictures, GIFs and other big outputs (outside the project). */
+export const storeDir = (dataDir, branch) => path.join(dataDir, 'evidence', branchSlug(branch));
+
+const str = (v, max = 2000) => {
+  if (v == null) return null;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  return s ? s.slice(0, max) : null;
+};
+const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
+const strings = (v, max = 400) => list(v).map((x) => str(x, max)).filter(Boolean);
+
+/** One piece of evidence, cleaned up: { kind, what, command, expect, tests, file, table, text, url, result }. */
+function cleanItem(raw) {
+  if (typeof raw === 'string') raw = { kind: 'text', text: raw };
+  if (!raw || typeof raw !== 'object') return null;
+  let kind = str(raw.kind, 40)?.toLowerCase() ?? null;
+  const file = str(raw.file ?? raw.picture ?? raw.image ?? raw.gif ?? raw.video, 400);
+  const tests = strings(raw.test ?? raw.tests);
+  const command = str(raw.command ?? raw.run, 2000);
+  if (!KINDS.includes(kind)) {
+    kind = tests.length ? 'test' : file ? (VIDEO.test(file) ? 'video' : /\.gif$/i.test(file) ? 'gif' : PICTURE.test(file) ? 'picture' : 'file')
+      : raw.table ? 'table' : raw.url ? 'link' : command ? 'command' : 'text';
+  }
+  const item = {
+    kind,
+    what: str(raw.what ?? raw.title ?? raw.caption, 300),
+    command,
+    expect: str(raw.expect, 400),
+    tests,
+    file,
+    table: str(raw.table, 20_000),
+    text: str(raw.text, 10_000),
+    url: str(raw.url, 1000),
+    result: str(raw.result ?? raw.says, 2000),
+  };
+  return item.command || item.tests.length || item.file || item.table || item.text || item.url || item.result ? item : null;
+}
+
+/**
+ * Read an evidence file's text: { done, tests: { run, setup } | null, claims: [{ text, done, files, evidence }], error }.
+ * Never throws: a file that can't be read gives { error } with nothing in it.
+ */
+export function parseManifest(text) {
+  const empty = { done: [], tests: null, claims: [], error: null };
+  if (String(text ?? '').length > MAX_MANIFEST_BYTES) return { ...empty, error: 'The evidence file is too big to read' };
+  let data;
+  try {
+    data = YAML.parse(String(text ?? '')) ?? {};
+  } catch (err) {
+    return { ...empty, error: `The evidence file can't be read: ${String(err.message).split('\n')[0]}` };
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) return { ...empty, error: 'The evidence file should have done: and claims: in it' };
+  const done = strings(data.done, 600).slice(0, 50);
+  const t = data.tests && typeof data.tests === 'object' ? data.tests : null;
+  const tests = t && str(t.run, 1000) ? { run: str(t.run, 1000), setup: str(t.setup, 1000) } : null;
+  const claims = list(data.claims).slice(0, MAX_CLAIMS).map((c) => {
+    if (typeof c === 'string') c = { claim: c };
+    if (!c || typeof c !== 'object') return null;
+    const claimText = str(c.claim ?? c.text ?? c.what, 600);
+    if (!claimText) return null;
+    return {
+      text: claimText,
+      done: list(c.done).map((d) => (typeof d === 'number' ? d : str(d, 600))).filter((d) => d != null && d !== ''),
+      files: strings(c.files ?? c.changes),
+      evidence: list(c.evidence).slice(0, MAX_ITEMS).map(cleanItem).filter(Boolean),
+    };
+  }).filter(Boolean);
+  return { done, tests, claims, error: null };
+}
+
+/** The words of a sentence, for matching a claim's done-condition to the task's. */
+const words = (s) => String(s).toLowerCase().replace(/[`*_"“”'’]/g, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+
+/** Which of `conditions` (texts) the text `text` names: its index, or -1. Exact, then contained, then most words shared. */
+export function matchCondition(text, conditions) {
+  const norm = (s) => words(s).join(' ');
+  const t = norm(text);
+  if (!t) return -1;
+  let i = conditions.findIndex((c) => norm(c) === t);
+  if (i >= 0) return i;
+  i = conditions.findIndex((c) => norm(c).includes(t) || t.includes(norm(c)));
+  if (i >= 0) return i;
+  const tw = new Set(words(text));
+  let best = -1;
+  let bestScore = 0;
+  conditions.forEach((c, j) => {
+    const cw = new Set(words(c));
+    const shared = [...cw].filter((w) => tw.has(w)).length;
+    const score = shared / Math.max(1, Math.min(cw.size, tw.size));
+    if (score > bestScore) {
+      best = j;
+      bestScore = score;
+    }
+  });
+  return bestScore >= 0.6 ? best : -1;
+}
+
+/** A glob-ish pattern from a claim's `files:` (a path, a folder, `*` and `**`) as a test on a path. */
+export function pathMatcher(pattern) {
+  const p = String(pattern).trim().replace(/^\.\//, '');
+  if (!p) return () => false;
+  if (!/[*?]/.test(p)) {
+    const dir = p.endsWith('/') ? p : `${p}/`;
+    return (file) => file === p || file.startsWith(dir);
+  }
+  let re = '';
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (ch === '*' && p[i + 1] === '*') {
+      re += '.*';
+      i++;
+      if (p[i + 1] === '/') i++;
+    } else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  const rx = new RegExp(`^${re}$`);
+  return (file) => rx.test(file) || rx.test(path.posix.basename(file));
+}
+
+/** The evidence files a comparison added or changed (`from`..`to`), read at `to`: [{ path, ...parseManifest }]. */
+export async function readManifests(repo, from, to) {
+  if (!from || !to) return [];
+  const { stdout } = await repo.run(['diff', '--name-only', '--no-renames', '--diff-filter=AM', from, to, '--', `${EVIDENCE_DIR}/`], { allowFail: true });
+  const paths = stdout.split('\n').map((s) => s.trim()).filter((p) => /\.ya?ml$/i.test(p)).slice(0, 10);
+  const out = [];
+  for (const p of paths) {
+    const r = await repo.run(['show', `${to}:${p}`], { allowFail: true });
+    if (r.code === 0) out.push({ path: p, ...parseManifest(r.stdout) });
+  }
+  return out;
+}
+
+/** The files in a branch's evidence storage: [{ name, size }]. */
+export function storedFiles(dataDir, branch) {
+  if (!dataDir || !branch) return [];
+  const dir = storeDir(dataDir, branch);
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => ({ name: d.name, size: fs.statSync(path.join(dir, d.name)).size }));
+  } catch {
+    return [];
+  }
+}
+
+/** Where one stored evidence file is on disk, or null (only plain names inside the branch's storage). */
+export function storedFile(dataDir, branch, name) {
+  const clean = safeFileName(name);
+  if (!name || clean !== String(name)) return null;
+  const file = path.join(storeDir(dataDir, branch), clean);
+  return fs.existsSync(file) ? file : null;
+}
+
+/** "picture" / "video" / "file" for how a stored or project file is shown. */
+export const showAs = (name) => (PICTURE.test(name ?? '') ? 'picture' : VIDEO.test(name ?? '') ? 'video' : 'file');
+
+/** The test files a comparison added or changed, from Code Space's changed files (`design`). */
+export function changedTests(design) {
+  const all = [...(design?.files ?? []), ...(design?.others ?? []).map((o) => ({ ...o, change: o.status === 'added' ? 'new' : o.status === 'removed' ? 'removed' : 'changed' }))];
+  return all.filter((f) => f.change !== 'removed' && (f.role ?? fileRole(f.path)) === 'test').map((f) => f.path);
+}
+
+/** Every changed path of a comparison (`design` from reviewLayers), with whether it is new. */
+function changedPaths(design) {
+  const out = [];
+  for (const f of design?.files ?? []) out.push({ path: f.path, change: f.change ?? 'changed' });
+  for (const o of design?.others ?? []) out.push({ path: o.path, change: o.status === 'added' ? 'new' : o.status === 'removed' ? 'removed' : 'changed' });
+  return out;
+}
+
+/**
+ * The Evidence step of the review view. `manifests` from readManifests; `asked` the review's step 1 (its `done` are
+ * the task's done-conditions); `design` from reviewLayers; `check` the latest EvidenceChecks result for this
+ * comparison (or null); `stored` the names in the branch's evidence storage; `fileUrl(name)` the page's address
+ * of a stored file.
+ *
+ * Resolves to { hasManifest, files, errors, conditions: [{ n, text, from, claims, gap }], claims: [{ id, text,
+ * done, files, evidence, trust }], tests, unexplained, stored, check, counts }. Each piece of evidence has `trust`:
+ * 'checked' (Branch Space reran it and it held), 'failed' (it didn't), or 'claude' (only Claude says so).
+ */
+export function evidenceView({ manifests = [], asked = null, design = null, check = null, stored = [], fileUrl = null } = {}) {
+  const errors = manifests.filter((m) => m.error).map((m) => ({ path: m.path, error: m.error }));
+  const good = manifests.filter((m) => !m.error);
+  const fromTask = asked?.done?.length ? asked.done : [];
+  const claudeDone = [...new Set(good.flatMap((m) => m.done))];
+  const conditionTexts = fromTask.length ? fromTask : claudeDone;
+  const conditions = conditionTexts.map((text, i) => ({ n: i + 1, text, from: fromTask.length ? 'task' : 'claude', claims: [], gap: true }));
+
+  const testResults = new Map((check?.tests ?? []).map((t) => [t.path, t]));
+  const commandResults = new Map((check?.commands ?? []).map((c) => [c.command, c]));
+  const storedNames = new Set(stored.map((s) => s.name ?? s));
+  const changed = changedPaths(design);
+  const changedSet = new Set(changed.map((c) => c.path));
+  const usedStored = new Set();
+
+  const claims = [];
+  for (const m of good) {
+    for (const c of m.claims) {
+      const id = claims.length + 1;
+      // Which done-conditions the claim meets: numbers count in its own file's done: list when it has one (else
+      // the task's), and texts are matched to the task's.
+      const done = new Set();
+      for (const d of c.done) {
+        let text = null;
+        if (typeof d === 'number' || /^\d+$/.test(d)) {
+          const n = Number(d);
+          text = m.done.length ? m.done[n - 1] : conditionTexts[n - 1];
+          if (!m.done.length && conditionTexts[n - 1]) {
+            done.add(n);
+            continue;
+          }
+        } else text = d;
+        const i = text ? matchCondition(text, conditionTexts) : -1;
+        if (i >= 0) done.add(i + 1);
+      }
+      const evidence = c.evidence.map((item) => {
+        const e = { ...item, trust: 'claude', checked: null, stored: null, projectFile: null };
+        if (item.file) {
+          if (storedNames.has(item.file)) {
+            usedStored.add(item.file);
+            e.stored = { name: item.file, url: fileUrl ? fileUrl(item.file) : null, show: showAs(item.file) };
+          } else if (changedSet.has(item.file.replace(/^\.\//, ''))) e.projectFile = item.file.replace(/^\.\//, '');
+        }
+        const runs = [];
+        if (item.command && commandResults.has(item.command)) runs.push(commandResults.get(item.command));
+        for (const t of item.tests) {
+          const r = testResults.get(t.replace(/^\.\//, ''));
+          if (r) runs.push({ passed: r.after === 'passed', test: r });
+        }
+        if (runs.length) {
+          e.checked = runs;
+          e.trust = runs.every((r) => r.passed) ? 'checked' : 'failed';
+        }
+        return e;
+      });
+      const trust = evidence.some((e) => e.trust === 'failed') ? 'failed' : evidence.some((e) => e.trust === 'checked') ? 'checked' : 'claude';
+      claims.push({ id, text: c.text, done: [...done].sort((a, b) => a - b), files: c.files, evidence, trust, source: m.path });
+      for (const n of done) {
+        conditions[n - 1].claims.push(id);
+        if (evidence.length) conditions[n - 1].gap = false;
+      }
+    }
+  }
+
+  // Changes no claim accounts for: changed files that no claim names (directly, as a folder or a pattern) and no
+  // evidence uses (a test it points to). Evidence files themselves and lock files don't need explaining.
+  const matchers = claims.flatMap((c) => c.files.map(pathMatcher));
+  const used = new Set(claims.flatMap((c) => c.evidence.flatMap((e) => [...e.tests, e.projectFile].filter(Boolean).map((p) => p.replace(/^\.\//, '')))));
+  const unexplained = good.length
+    ? changed.filter((f) => !f.path.startsWith('.branch-space/') && !LOCK_FILES.test(f.path) && !used.has(f.path) && !matchers.some((m) => m(f.path)))
+    : [];
+
+  // The tests Branch Space ran on the old code and the new, strongest proof first.
+  const ORDER = { proves: 0, broke: 1, fails: 2, passes: 3, error: 4 };
+  const tests = check?.tests ? [...check.tests].sort((a, b) => (ORDER[a.verdict] ?? 9) - (ORDER[b.verdict] ?? 9) || a.path.localeCompare(b.path)) : null;
+
+  const allEvidence = claims.flatMap((c) => c.evidence);
+  return {
+    hasManifest: manifests.length > 0,
+    files: manifests.map((m) => m.path),
+    errors,
+    conditions,
+    claims,
+    tests,
+    testFiles: changedTests(design),
+    unexplained,
+    stored: stored.map((s) => s.name ?? s).filter((n) => !usedStored.has(n)).map((name) => ({ name, url: fileUrl ? fileUrl(name) : null, show: showAs(name) })),
+    check: check ? { status: check.status, startedAt: check.startedAt, endedAt: check.endedAt, error: check.error ?? null, note: check.note ?? null, step: check.step ?? null, testCommand: check.testCommand ?? null } : null,
+    counts: {
+      claims: claims.length,
+      checked: allEvidence.filter((e) => e.trust === 'checked').length,
+      failed: allEvidence.filter((e) => e.trust === 'failed').length + (tests ?? []).filter((t) => t.verdict === 'broke' || t.verdict === 'fails').length,
+      proves: (tests ?? []).filter((t) => t.verdict === 'proves').length,
+      gaps: conditions.filter((c) => c.gap).length,
+      unexplained: unexplained.length,
+    },
+  };
+}
+
+// ---- what Claude is told ------------------------------------------------------------------------------------
+
+/**
+ * The lines added to a task's system prompt about evidence: where its evidence file goes, what goes in it, and
+ * where pictures and other big outputs are kept (`store`, outside the project). `done`: the task's done-conditions
+ * (from doneCriteria), numbered for Claude to refer to.
+ */
+export function evidencePrompt({ branch, store, done = [] }) {
+  const file = manifestPath(branch);
+  const lines = [
+    '',
+    'Evidence: show that your work does what was asked. As you work, keep a small evidence file at',
+    `\`${file}\` (YAML) and commit it with your work. If it is there already (earlier work on this branch), add to it.`,
+  ];
+  if (done.length) {
+    lines.push('The task says what counts as done; refer to these by number:');
+    done.forEach((d, i) => lines.push(`  ${i + 1}. ${d.replace(/\s+/g, ' ')}`));
+    lines.push('- Copy them into `done:` in the same order.');
+  } else {
+    lines.push('- Under `done:`, list what counts as done for this task in a few short points (your reading of the task).');
+  }
+  lines.push(
+    '- Under `claims:`, one entry per thing your work does: `claim:` in one plain sentence, `done:` the numbers of the',
+    '  done-conditions it meets, `files:` the changed files it accounts for (folders and `*` patterns are fine), and',
+    '  `evidence:` a list of what shows it. Every change you make should be accounted for by some claim, and every',
+    '  done-condition should have evidence; say so honestly where it hasn\'t.',
+    `- Each piece of evidence has \`kind:\` (one of ${KINDS.join(', ')}), \`what:\` a few words, and whichever fit:`,
+    '  `test:` the test file(s); `command:` a command, run from the project folder, that shows it again (exit code 0',
+    '  means it holds; add `expect:` for text its output must contain); `file:` a picture, GIF or other output;',
+    '  `table:` or `text:` the content itself; `url:`; and `result:` what you saw.',
+    `- Save pictures, GIFs, videos and other big outputs in \`${store}\` (outside the project) and give just their`,
+    '  file name in `file:`. Never commit them into the branch.',
+    '- If the project has tests, add `tests: { run: "<command that runs the given test files; {files} marks where they',
+    '  go>", setup: "<command that installs what they need in a fresh copy, if anything>" }`. Branch Space runs the tests',
+    '  you added or changed on the old code and on the new (failing before and passing now is the strongest proof),',
+    '  and reruns your commands, in fresh copies of the project. So give commands that work there, finish within a few',
+    '  minutes and need no person to watch them.',
+    'For example:',
+    '```yaml',
+    'done:',
+    '  - The settings page shows the chosen theme',
+    'tests: { run: "node --test {files}", setup: "npm install" }',
+    'claims:',
+    '  - claim: Picking a theme changes the page at once',
+    '    done: [1]',
+    '    files: [src/settings.js, src/themes/]',
+    '    evidence:',
+    '      - { kind: test, what: Theme tests, test: src/settings.test.js }',
+    '      - { kind: picture, what: The page with the dark theme, file: dark-theme.png }',
+    '```',
+  );
+  return lines;
+}
+
+// ---- Branch Space's own checks ------------------------------------------------------------------------------
+
+/** Run `command` in a shell in `cwd`: { code, output (its last part), timedOut, ms }. */
+export function runShell(command, { cwd, timeout = COMMAND_TIMEOUT_MS } = {}) {
+  return new Promise((resolve) => {
+    const env = { ...process.env, CI: '1' };
+    // Don't let the commands talk to this Branch Space (or open projects in it).
+    for (const k of Object.keys(env)) if (k.startsWith('BRANCH_SPACE_')) delete env[k];
+    delete env.PORT;
+    const started = Date.now();
+    const child = spawn(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/c', command] : ['-c', command], {
+      cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32',
+    });
+    let output = '';
+    let timedOut = false;
+    const add = (chunk) => {
+      output = (output + chunk).slice(-MAX_OUTPUT * 4);
+    };
+    child.stdout.on('data', add);
+    child.stderr.on('data', add);
+    const kill = () => {
+      try {
+        if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch {
+        /* gone already */
+      }
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill();
+    }, timeout);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ code: 127, output: String(err.message), timedOut: false, ms: Date.now() - started });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code: timedOut ? 124 : code ?? 1, output: output.slice(-MAX_OUTPUT), timedOut, ms: Date.now() - started });
+    });
+  });
+}
+
+/** A guess at how to run single test files when the evidence file doesn't say: { run, setup } or null. */
+export async function guessTestCommand(repo, sha, tests) {
+  const show = async (p) => {
+    const r = await repo.run(['show', `${sha}:${p}`], { allowFail: true });
+    return r.code === 0 ? r.stdout : null;
+  };
+  if (tests.every((t) => /\.(c|m)?[jt]sx?$/.test(t))) {
+    const pkg = await show('package.json');
+    if (pkg) {
+      let data = {};
+      try {
+        data = JSON.parse(pkg);
+      } catch {
+        /* not JSON */
+      }
+      const script = String(data.scripts?.test ?? '');
+      const hasDeps = Object.keys({ ...data.dependencies, ...data.devDependencies }).length > 0;
+      const setup = hasDeps ? 'npm install --no-audit --no-fund' : null;
+      if (/\bnode\s+--test\b/.test(script)) return { run: 'node --test {files}', setup };
+      if (/\bvitest\b/.test(script)) return { run: 'npx vitest run {files}', setup };
+      if (/\bjest\b/.test(script)) return { run: 'npx jest {files}', setup };
+    }
+  }
+  if (tests.every((t) => t.endsWith('.py'))) return { run: 'python -m pytest -q {files}', setup: null };
+  return null;
+}
+
+const quote = (p) => (/^[\w./@+-]+$/.test(p) ? p : `'${p.replace(/'/g, "'\\''")}'`);
+
+/** The command that runs `files` from a `run` template: `{files}` (or `{file}`) is replaced, else they go at the end. */
+export function testCommandFor(run, files) {
+  const joined = files.map(quote).join(' ');
+  return /\{files?\}/.test(run) ? run.replace(/\{files?\}/g, joined) : `${run} ${joined}`;
+}
+
+/** What a test file's two runs say: proves (failed before, passes now), passes, fails, broke (passed before, fails now). */
+export function testVerdict(before, after) {
+  if (after === 'passed') return before === 'passed' ? 'passes' : 'proves';
+  if (after === 'failed') return before === 'passed' ? 'broke' : 'fails';
+  return 'error';
+}
+
+/**
+ * Branch Space's own checks of a comparison's evidence, run when the person asks (they run commands written in the
+ * branch on this computer). One at a time per project; results are kept by comparison (`from..to`) in
+ * evidence-checks.json. Emits 'change' with the check whenever it moves on.
+ */
+export class EvidenceChecks extends EventEmitter {
+  constructor(repo, dataDir, { run = runShell, tmpRoot = null } = {}) {
+    super();
+    this.repo = repo;
+    this.dataDir = dataDir;
+    this.run = run;
+    this.tmpRoot = tmpRoot ?? path.join(dataDir, 'evidence-checks');
+    this.file = path.join(dataDir, 'evidence-checks.json');
+    this.checks = {};
+    try {
+      this.checks = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      for (const c of Object.values(this.checks)) if (c.status === 'running') Object.assign(c, { status: 'failed', error: 'Branch Space was closed while checking' });
+    } catch {
+      /* first run */
+    }
+    this.current = null;
+  }
+
+  save() {
+    const keys = Object.keys(this.checks).sort((a, b) => (this.checks[b].startedAt ?? 0) - (this.checks[a].startedAt ?? 0));
+    for (const k of keys.slice(KEEP_CHECKS)) delete this.checks[k];
+    try {
+      fs.mkdirSync(this.dataDir, { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify(this.checks, null, 2));
+    } catch {
+      /* the results still show until a restart */
+    }
+  }
+
+  get(from, to) {
+    return this.checks[`${from}..${to}`] ?? null;
+  }
+
+  /**
+   * Start checking the comparison `from` (the merge base) .. `to` (the newest commit): `tests` the test files it
+   * added or changed, `manifests` its evidence files (readManifests). Resolves at once with the check; it runs on
+   * in the background.
+   */
+  start({ from, to, tests = [], manifests = [] }) {
+    if (!/^[0-9a-f]{40,64}$/i.test(String(from)) || !/^[0-9a-f]{40,64}$/i.test(String(to))) throw new Error('Those are not commits');
+    if (this.current) throw new Error('Branch Space is already checking some evidence. Wait for it to finish first.');
+    const key = `${from}..${to}`;
+    const check = { key, from, to, status: 'running', startedAt: Date.now(), endedAt: null, step: 'Getting ready…', tests: [], commands: [], error: null, note: null };
+    this.checks[key] = check;
+    this.current = check;
+    this.save();
+    this.emit('change', check);
+    this.work(check, { tests: tests.slice(0, MAX_TEST_FILES), manifests })
+      .catch((err) => Object.assign(check, { status: 'failed', error: err.message }))
+      .finally(() => {
+        if (check.status === 'running') check.status = 'done';
+        check.endedAt = Date.now();
+        check.step = null;
+        this.current = null;
+        this.save();
+        this.emit('change', check);
+      });
+    return check;
+  }
+
+  step(check, text) {
+    check.step = text;
+    this.emit('change', check);
+  }
+
+  /** A fresh copy of the project at `sha`, in Branch Space's own folder; returns its folder. */
+  async copyAt(sha, name) {
+    fs.mkdirSync(this.tmpRoot, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(this.tmpRoot, `${name}-`));
+    fs.rmSync(dir, { recursive: true, force: true });
+    await this.repo.run(['worktree', 'add', '--detach', '--force', dir, sha]);
+    return dir;
+  }
+
+  async removeCopy(dir) {
+    if (!dir) return;
+    await this.repo.run(['worktree', 'remove', '--force', dir], { allowFail: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+    await this.repo.run(['worktree', 'prune'], { allowFail: true });
+  }
+
+  async work(check, { tests, manifests }) {
+    const good = manifests.filter((m) => !m.error);
+    let testCmd = good.find((m) => m.tests)?.tests ?? null;
+    if (!testCmd && tests.length) testCmd = await guessTestCommand(this.repo, check.to, tests);
+    check.testCommand = testCmd;
+    const commands = [...new Set(good.flatMap((m) => m.claims.flatMap((c) => c.evidence.map((e) => e.command).filter(Boolean))))].slice(0, MAX_COMMANDS);
+    if (!tests.length && !commands.length) {
+      check.note = 'There was nothing Branch Space could run: no tests were added or changed, and no evidence commands were written down.';
+      return;
+    }
+    if (tests.length && !testCmd) {
+      check.note = "Branch Space doesn't know how to run this project's tests. Claude can say how in the evidence file (tests: run:).";
+    }
+    const setup = testCmd?.setup ?? null;
+    let after = null;
+    let before = null;
+    try {
+      // The new code: its tests, then the evidence commands.
+      this.step(check, 'Making a fresh copy of the new code…');
+      after = await this.copyAt(check.to, 'new');
+      const afterReady = await this.setUp(check, after, setup, 'new');
+      const runTests = testCmd && tests.length;
+      const results = new Map(tests.map((t) => [t, { path: t, before: null, after: null, beforeOutput: null, afterOutput: null }]));
+      if (runTests) {
+        for (const t of tests) {
+          this.step(check, `Running ${t} on the new code…`);
+          const r = afterReady ? await this.run(testCommandFor(testCmd.run, [t]), { cwd: after, timeout: COMMAND_TIMEOUT_MS }) : null;
+          Object.assign(results.get(t), { after: r ? (r.code === 0 ? 'passed' : 'failed') : 'not run', afterOutput: r?.output ?? null, timedOut: r?.timedOut || undefined });
+        }
+      }
+      for (const command of commands) {
+        this.step(check, `Rerunning: ${command.slice(0, 80)}`);
+        const r = afterReady ? await this.run(command, { cwd: after, timeout: COMMAND_TIMEOUT_MS }) : { code: 1, output: 'The fresh copy could not be set up.' };
+        const expects = good.flatMap((m) => m.claims.flatMap((c) => c.evidence.filter((e) => e.command === command && e.expect).map((e) => e.expect)));
+        const missing = expects.filter((x) => !r.output.includes(x));
+        check.commands.push({ command, passed: r.code === 0 && !missing.length, code: r.code, output: r.output, timedOut: r.timedOut || undefined, missing: missing.length ? missing : undefined, ranAt: Date.now() });
+        this.emit('change', check);
+      }
+      await this.removeCopy(after);
+      after = null;
+
+      // The old code, with the branch's versions of the tests put in.
+      if (runTests) {
+        this.step(check, 'Making a fresh copy of the old code…');
+        before = await this.copyAt(check.from, 'old');
+        for (const t of tests) {
+          const r = await this.repo.run(['show', `${check.to}:${t}`], { allowFail: true });
+          if (r.code !== 0) continue;
+          const target = path.join(before, t);
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, r.stdout);
+        }
+        const beforeReady = await this.setUp(check, before, setup, 'old');
+        for (const t of tests) {
+          this.step(check, `Running ${t} on the old code…`);
+          const r = beforeReady ? await this.run(testCommandFor(testCmd.run, [t]), { cwd: before, timeout: COMMAND_TIMEOUT_MS }) : null;
+          Object.assign(results.get(t), { before: r ? (r.code === 0 ? 'passed' : 'failed') : 'not run', beforeOutput: r?.output ?? null });
+        }
+        check.tests = [...results.values()].map((t) => ({ ...t, verdict: testVerdict(t.before, t.after) }));
+      }
+    } finally {
+      await this.removeCopy(after);
+      await this.removeCopy(before);
+    }
+  }
+
+  /** Run the setup command in a copy; false (with a note) when it fails. */
+  async setUp(check, dir, setup, which) {
+    if (!setup) return true;
+    this.step(check, `Setting up the ${which} code (${setup.slice(0, 60)})…`);
+    const r = await this.run(setup, { cwd: dir, timeout: SETUP_TIMEOUT_MS });
+    if (r.code === 0) return true;
+    check.note = `Setting up the ${which} code failed (${setup}): ${r.output.slice(-600)}`;
+    return false;
+  }
+}
+
+// ---- the PR ---------------------------------------------------------------------------------------------------
+
+const TRUST_WORD = { checked: 'Branch Space checked', failed: 'Branch Space checked: it did not hold', claude: 'Claude says' };
+const VERDICT_WORD = {
+  proves: 'failed before, passes now',
+  passes: 'passed before and now',
+  fails: 'fails now',
+  broke: 'passed before, fails now',
+  error: "couldn't be run",
+};
+
+/**
+ * The evidence as a PR comment (Markdown). `view` from evidenceView; `pictures` maps a stored file's name to the
+ * address it was uploaded to (missing: it couldn't be, it is named instead). Null when there is no evidence.
+ */
+export function evidenceMarkdown(view, { pictures = {}, picturesNote = null } = {}) {
+  if (!view?.hasManifest && !view?.tests?.length) return null;
+  const out = ['## Evidence', '', '_Each claim says whether only Claude says so, or Branch Space reran it and saw it hold._', ''];
+  if (view.tests?.length) {
+    out.push('### Tests run by Branch Space on the old code and the new', '');
+    for (const t of view.tests) out.push(`- ${t.verdict === 'proves' ? '✅' : t.verdict === 'passes' ? '☑️' : '⚠️'} \`${t.path}\`: ${VERDICT_WORD[t.verdict] ?? t.verdict}`);
+    out.push('');
+  }
+  if (view.conditions.length) {
+    out.push('### What counts as done', '');
+    for (const c of view.conditions) out.push(`${c.n}. ${c.text}${c.gap ? ' — **no evidence**' : ''}`);
+    out.push('');
+  }
+  if (view.claims.length) {
+    out.push('### Claims', '');
+    for (const c of view.claims) {
+      out.push(`**${c.text}** — _${TRUST_WORD[c.trust]}_${c.done.length ? ` (done-condition ${c.done.join(', ')})` : ''}`, '');
+      for (const e of c.evidence) {
+        const head = `- ${e.what ?? e.kind}${e.trust !== 'claude' ? ` (${TRUST_WORD[e.trust]})` : ''}`;
+        const bits = [];
+        if (e.tests.length) bits.push(`test: ${e.tests.map((t) => `\`${t}\``).join(', ')}`);
+        if (e.command) bits.push(`rerun with \`${e.command.replace(/`/g, "'")}\``);
+        if (e.result) bits.push(e.result);
+        if (e.url) bits.push(e.url);
+        out.push(bits.length ? `${head}: ${bits.join(' · ')}` : head);
+        if (e.stored) {
+          const url = pictures[e.stored.name];
+          if (url && e.stored.show === 'picture') out.push('', `  ![${(e.what ?? e.stored.name).replace(/[[\]]/g, '')}](${url})`, '');
+          else if (url) out.push(`  [${e.stored.name}](${url})`);
+          else out.push(`  (${e.stored.name}: kept in Branch Space)`);
+        } else if (e.file) out.push(`  file: \`${e.file}\``);
+        if (e.table) out.push('', ...e.table.split('\n').map((l) => `  ${l}`), '');
+        if (e.text) out.push('', ...e.text.split('\n').map((l) => `  > ${l}`), '');
+      }
+      out.push('');
+    }
+  }
+  if (view.unexplained.length) {
+    out.push('### Changes no claim accounts for', '');
+    for (const f of view.unexplained.slice(0, 50)) out.push(`- \`${f.path}\``);
+    out.push('');
+  }
+  if (picturesNote) out.push(`_${picturesNote}_`, '');
+  return out.join('\n').trim();
+}
+
+/**
+ * Put pictures and other stored files where a PR's readers can see them, without adding them to the project's
+ * history: a secret gist (its own small store on GitHub), only for public projects, so a private project's
+ * pictures don't become readable by anyone with the link. Resolves to { pictures: { name: url }, note }.
+ * `gh(args)` runs the GitHub command-line tool; `gitRun(args, { cwd })` runs git.
+ */
+export async function uploadPictures({ files, upstream, gh, gitRun = (args, opts) => git(args, opts), tmp = os.tmpdir() }) {
+  if (!files.length) return { pictures: {}, note: null };
+  let visibility = null;
+  try {
+    visibility = (await gh(['repo', 'view', upstream, '--json', 'visibility', '--jq', '.visibility'])).trim().toLowerCase();
+  } catch {
+    /* unknown */
+  }
+  if (visibility !== 'public') {
+    return { pictures: {}, note: 'The pictures are kept in Branch Space on the computer that made this; they were not uploaded because this project is not public.' };
+  }
+  const dir = fs.mkdtempSync(path.join(tmp, 'bs-evidence-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'README.md'), `Evidence pictures for a pull request on ${upstream}, from Branch Space.\n`);
+    const out = await gh(['gist', 'create', '--desc', `Evidence pictures for a pull request on ${upstream}`, path.join(dir, 'README.md')]);
+    const url = /https:\/\/gist\.github\.com\/\S+/.exec(out)?.[0];
+    if (!url) throw new Error('GitHub did not say where the gist is');
+    const id = url.split('/').pop();
+    const owner = (await gh(['api', 'user', '--jq', '.login'])).trim();
+    const clone = path.join(dir, 'gist');
+    const creds = ['-c', 'credential.https://gist.github.com.helper=', '-c', `credential.https://gist.github.com.helper=!${process.env.GH_BIN || 'gh'} auth git-credential`];
+    await gitRun([...creds, 'clone', '--quiet', `https://gist.github.com/${id}.git`, clone], { cwd: dir });
+    const names = [];
+    for (const f of files) {
+      const name = safeFileName(f.name).replace(/\s+/g, '_');
+      fs.copyFileSync(f.path, path.join(clone, name));
+      names.push([f.name, name]);
+    }
+    await gitRun(['add', '-A'], { cwd: clone });
+    await gitRun(['-c', 'user.name=Branch Space', '-c', 'user.email=branch-space@users.noreply.github.com', 'commit', '--quiet', '-m', 'Evidence pictures'], { cwd: clone });
+    await gitRun([...creds, 'push', '--quiet', 'origin', 'HEAD'], { cwd: clone });
+    const pictures = {};
+    for (const [orig, name] of names) pictures[orig] = `https://gist.githubusercontent.com/${owner}/${id}/raw/${encodeURIComponent(name)}`;
+    return { pictures, note: null };
+  } catch (err) {
+    return { pictures: {}, note: `The pictures couldn't be uploaded (${String(err.message).split('\n')[0].slice(0, 200)}); they are kept in Branch Space.` };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
