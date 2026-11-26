@@ -148,7 +148,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
       const res = await fetch('/api/report/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(chatRequest({ messages: next, writeNow, kind, share, shared, shareId })),
+        body: JSON.stringify({ ...chatRequest({ messages: next, writeNow, kind, share, shared, shareId }), project }),
         signal: ctrl.signal,
       });
       const data = await res.json().catch(() => ({}));

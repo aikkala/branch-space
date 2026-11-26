@@ -463,7 +463,7 @@ export class Chats extends EventEmitter {
   run(branch, args, cwd, input, { resumed, onDone }) {
     let child;
     try {
-      child = spawnClaude(args, { cwd, input, bin: this.bin, use: 'chat' });
+      child = spawnClaude(args, { cwd, input, bin: this.bin, use: 'chat', project: this.repo?.path ?? null });
     } catch (err) {
       return onDone({ error: `Could not start Claude: ${err.message}` });
     }

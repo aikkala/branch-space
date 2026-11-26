@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, projectPage } from './api.js';
 import { CustomiseCard } from './Customise.jsx';
 import { MyVersionNotice } from './MyVersion.jsx';
+import { AccountPicker, AccountsDialog } from './Accounts.jsx';
 
 // The start screen: open a project folder on this computer, or download one from a remote repository. Projects
-// already open are listed first; opening another one keeps them open.
+// already open are listed first; opening another one keeps them open. Each project shows the Claude account it uses
+// and can switch to another (see Accounts.jsx).
 
 const nameFromUrl = (url) =>
   url.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop() || '';
@@ -14,6 +16,7 @@ export default function Launcher() {
   const [error, setError] = useState(null);
   const [opening, setOpening] = useState(null);
   const [browsing, setBrowsing] = useState(false);
+  const [managingAccounts, setManagingAccounts] = useState(false);
 
   useEffect(() => {
     document.title = 'Branch Space';
@@ -21,6 +24,25 @@ export default function Launcher() {
       .then(setInfo)
       .catch((e) => setError(e.message));
   }, []);
+
+  // A project's Claude account changed: show it on both lists (a project can be open and recent).
+  const accountChanged = (folder, account) =>
+    setInfo((i) => ({
+      ...i,
+      open: i.open.map((p) => (p.path === folder ? { ...p, account } : p)),
+      recent: i.recent.map((r) => (r.path === folder ? { ...r, account } : r)),
+    }));
+  // The list of accounts changed (one added or removed): projects that used a removed one are back on "Default".
+  const accountsChanged = (accounts) => {
+    if (!accounts) return;
+    const ids = new Set(accounts.map((a) => a.id));
+    const keep = (p) => (ids.has(p.account) ? p : { ...p, account: 'default' });
+    setInfo((i) => ({ ...i, accounts, open: i.open.map(keep), recent: i.recent.map(keep) }));
+  };
+  const picker = (p) => (
+    <AccountPicker path={p.path} value={p.account} accounts={info.accounts} onManage={() => setManagingAccounts(true)}
+                   onChanged={(id) => accountChanged(p.path, id)} className="recent-account" />
+  );
 
   // A project is open: go to its page.
   const goTo = useCallback((opened) => {
@@ -66,7 +88,12 @@ export default function Launcher() {
           <p key={c.label} className="problem">{c.message}</p>
         ))}
         {error && <p className="problem">{error}</p>}
+        <p className="muted small">
+          Each project uses a Claude account, chosen next to it below.{' '}
+          <button className="link" onClick={() => setManagingAccounts(true)}>Claude accounts…</button>
+        </p>
       </header>
+      {managingAccounts && <AccountsDialog onClose={() => setManagingAccounts(false)} onChanged={accountsChanged} />}
 
       {info.open.length > 0 && (
         <section className="card open-now">
@@ -74,11 +101,12 @@ export default function Launcher() {
           <p className="muted">These projects are open in Branch Space. Each has its own page, so you can keep them in separate tabs.</p>
           <ul className="recent">
             {info.open.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="recent-row">
                 <a className="recent-item" href={projectPage(p.id)} title={p.path}>
                   <span className="recent-name">{p.name}</span>
                   <span className="recent-path">{p.busy > 0 ? `Claude is working (${p.busy})` : (p.remote ?? p.path)}</span>
                 </a>
+                {picker(p)}
               </li>
             ))}
           </ul>
@@ -94,11 +122,12 @@ export default function Launcher() {
               <h3>Recent</h3>
               <ul className="recent">
                 {info.recent.map((r) => (
-                  <li key={r.path}>
+                  <li key={r.path} className="recent-row">
                     <button className="recent-item" disabled={!r.exists} onClick={() => (r.openId ? goTo({ id: r.openId, name: r.name }) : openFolder(r.path))} title={r.path}>
                       <span className="recent-name">{r.name}{r.openId && <span className="open-badge">open</span>}</span>
                       <span className="recent-path">{r.exists ? (r.remote ?? 'no remote repository') : 'folder no longer there'}</span>
                     </button>
+                    {r.exists && picker(r)}
                   </li>
                 ))}
               </ul>

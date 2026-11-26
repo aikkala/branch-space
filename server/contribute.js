@@ -405,7 +405,7 @@ export class Suggestions extends EventEmitter {
     const changes = await this.changes(custom, { branch });
     if (!changes.commits.length && !changes.diffstat) throw new Error(nothingText(branch));
     const prompt = suggestionPrompt(changes);
-    const reply = await (this.ask ?? ((p) => askClaude(p, { cwd: custom.path })))(prompt);
+    const reply = await (this.ask ?? ((p) => askClaude(p, { cwd: custom.path, project: custom.path })))(prompt);
     const { title, body } = parsePrText(reply);
     return { title, body: withSignature(body) };
   }

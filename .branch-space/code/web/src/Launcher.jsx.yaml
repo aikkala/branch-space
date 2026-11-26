@@ -1,8 +1,8 @@
 description: The start screen, shown before a project is open.
 symbols:
   Launcher:
-    description: Lists the projects already open and recent ones, checks that the tools Branch Space needs are there, and opens a folder or a download.
-    fingerprint: 13dd6a64
+    description: Lists the projects already open and recent ones, checks that the tools Branch Space needs are there, and opens a folder or a download. Each project shows the Claude account it uses, which can be changed there.
+    fingerprint: e873227d
   FolderBrowser:
     description: A simple folder picker that walks this computer's folders, for choosing a project to open.
     fingerprint: 3d9a077e

@@ -1031,7 +1031,7 @@ export default function App() {
     ),
     myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />,
     suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
-    usage: <UsageLimits limits={state.limits} />,
+    usage: <UsageLimits limits={state.limits} account={state.account} />,
   };
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
 

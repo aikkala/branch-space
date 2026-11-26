@@ -1,3 +1,6 @@
 description: >
-  Remembers how much of Claude's usage allowance is used, as last reported by Claude Code, so every open page can
-  show it.
+  Remembers how much of Claude's usage allowance is used, as last reported by Claude Code, separately for each Claude account, so each project's page can show the limits of the account it uses.
+symbols:
+  AccountLimits:
+    description: The usage limits of every Claude account, each kept and saved on its own; says which account's limits changed.
+    fingerprint: 05e36d64

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { rateLimits } from './limits.js';
 import { modelArgs, readModelChoices } from './models.js';
+import { accountEnv, projectAccount } from './accounts.js';
 
 let limits = rateLimits;
 /** For tests: where spawnClaude reports usage limits. */
@@ -14,15 +15,24 @@ export function setModelChoices(read) {
   modelChoices = read;
 }
 
+let accountOf = (project) => projectAccount(project);
+/** For tests: how spawnClaude finds the Claude account a project uses. */
+export function setAccountLookup(lookup) {
+  accountOf = lookup;
+}
+
 /**
  * Start the Claude Code CLI with `args` in `cwd`, feeding `input` on stdin.
  * Uses the CLI's claude.ai login (subscription), never API credits, unless BRANCH_SPACE_USE_API_KEY=1.
  * `use` says what kind of work this is (see MODEL_USES in models.js): it picks the model and reasoning level chosen
- * for it in Settings.
+ * for it in Settings. `project` is the folder of the project the run is for: it picks the Claude account chosen for
+ * that project (its settings folder, see accounts.js), looked up now, so a change only affects runs started after it.
+ * Without a project (or with "Default") the normal login is used.
  */
-export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null }) {
+export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null, project = null }) {
   const fullArgs = [...args, ...modelArgs(use, modelChoices())];
-  const env = { ...process.env, ...extraEnv };
+  const account = accountOf(project) ?? { id: 'default', dir: null };
+  const env = { ...process.env, ...extraEnv, ...accountEnv(account) };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;
@@ -30,8 +40,8 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
   const child = spawn(bin, fullArgs, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => {}); // the process may exit before reading its input
   child.stdin.end(input);
-  // Every Claude run says how much of the usage limits is used: keep the latest for the top bar.
-  if (child.stdout) eachLine(child.stdout, (line) => limits.record(line));
+  // Every Claude run says how much of its account's usage limits is used: keep the latest for the top bar.
+  if (child.stdout) eachLine(child.stdout, (line) => limits.record(line, account.id));
   return child;
 }
 
@@ -62,11 +72,12 @@ export function describeTool(part) {
 }
 
 /**
- * Run Claude read-only (it may look at files in `cwd`, and in the folders `addDirs`, but not change anything) on `prompt`.
+ * Run Claude read-only (it may look at files in `cwd`, and in the folders `addDirs`, but not change anything) on `prompt`,
+ * with the Claude account of the project in the folder `project` (see spawnClaude).
  * Calls `onActivity(text)` with what it is doing. Resolves with Claude's final reply; rejects with a plain reason.
  * Returns { done: Promise<string>, stop() }.
  */
-export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, tools = 'Read,Glob,Grep', addDirs = [], use = 'review' }) {
+export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, tools = 'Read,Glob,Grep', addDirs = [], use = 'review', project = null }) {
   const args = [
     '-p',
     // Folders besides `cwd` Claude may read (e.g. the copy of a commit's files for "Report an issue").
@@ -79,7 +90,7 @@ export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, too
   let child;
   const done = new Promise((resolve, reject) => {
     try {
-      child = spawnClaude(args, { cwd, input: prompt, bin, use });
+      child = spawnClaude(args, { cwd, input: prompt, bin, use, project });
     } catch (err) {
       reject(new Error(`Could not start Claude: ${err.message}`));
       return;

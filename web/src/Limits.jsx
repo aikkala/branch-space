@@ -3,9 +3,11 @@ import { limitsView, windowText, buttonText, timeAgo } from './limits.js';
 
 /**
  * Top-bar button showing how much of Claude's usage limits is used (5-hour and weekly), with a small menu that
- * explains each one and when it starts over. Hidden until Claude has reported its limits at least once.
+ * explains each one and when it starts over. Hidden until Claude has reported its limits at least once. The limits
+ * are those of the Claude account this project uses (`account`: { id, name }, see Accounts.jsx).
  */
-export function UsageLimits({ limits }) {
+export function UsageLimits({ limits, account = null }) {
+  const named = account && account.id !== 'default' ? account.name : null;
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   const ref = useRef(null);
@@ -49,7 +51,7 @@ export function UsageLimits({ limits }) {
       </button>
       {open && (
         <div className="usage-menu" role="dialog" aria-label="Claude usage limits">
-          <p className="menu-heading">Claude usage limits</p>
+          <p className="menu-heading">Claude usage limits{named ? ` · ${named}` : ''}</p>
           {view.windows.map((w) => (
             <div key={w.key} className={`usage-row ${w.level}`}>
               <div className="usage-row-head">
@@ -74,7 +76,7 @@ export function UsageLimits({ limits }) {
           {view.usingExtra && <p className="usage-explain">Claude is using extra paid usage beyond your plan.</p>}
           <p className="usage-footnote">
             Updated {view.seenAt ? timeAgo(view.seenAt, now) : 'earlier'}, the last time Claude worked. These limits are
-            for your whole Claude account, so work done elsewhere (for example in the Claude app) counts too.
+            for {named ? `the whole “${named}” Claude account this project uses` : 'your whole Claude account'}, so work done elsewhere (for example in the Claude app) counts too.
           </p>
         </div>
       )}

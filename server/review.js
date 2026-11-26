@@ -267,6 +267,7 @@ export class Reviews extends EventEmitter {
         cwd: worktree,
         prompt: reviewPrompt({ pr, conversation, mapText: reviewLayersText(layers) }),
         bin: this.bin,
+        project: this.repo?.path ?? null,
         onActivity: (activity) => this.update(entry, { activity }),
       });
       this.running.set(number, run);

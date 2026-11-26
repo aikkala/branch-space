@@ -989,7 +989,7 @@ export class Tasks extends EventEmitter {
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', READ_TOOLS, '--disallowedTools', BLOCKED_TOOLS];
     let child;
     try {
-      child = spawnClaude(args, { cwd: worktree, input: prompt, bin: this.bin, use: 'plan' });
+      child = spawnClaude(args, { cwd: worktree, input: prompt, bin: this.bin, use: 'plan', project: this.repo?.path ?? null });
     } catch (err) {
       await this.cleanup(worktree);
       Object.assign(this.plan, { status: 'failed', error: err.message, activity: null, endedAt: Date.now() });
