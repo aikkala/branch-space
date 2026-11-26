@@ -13,4 +13,4 @@ symbols:
       - For a project opened from a folder, download GitHub's branches in the background every few minutes (only the origin/… lines), remembering when that last worked or failed
       - '"Check GitHub now": download, check the PRs and refresh the open PRs together'
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 303e26f4
+    fingerprint: ae39165f

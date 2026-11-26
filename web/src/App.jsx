@@ -1525,6 +1525,7 @@ export default function App() {
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
         onDismissPlan={() => taskApi('/api/tasks/plan/dismiss', {})}
+        onMerge={(key, accept) => taskApi('/api/tasks/plan/merge', { key, accept })}
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
@@ -1914,6 +1915,7 @@ function issuesFor(branch, tasks = []) {
     const task = tasks.find((t) => t.branch === current && t.status !== 'waiting');
     if (!task) break;
     if (task.issue?.number) numbers.add(task.issue.number);
+    for (const i of task.alsoIssues ?? []) if (i?.number) numbers.add(i.number);
     current = task.startedFrom;
   }
   return [...numbers].sort((a, b) => a - b);
