@@ -107,8 +107,78 @@ export function routeSegments(steps, positionOf) {
   return out;
 }
 
+/** Steps keyed the way server/workflowChanges.js keys them, so a step listed twice matches its own repeat. */
+function stepKeys(steps) {
+  const seen = new Map();
+  return steps.map((s) => {
+    const n = (seen.get(s.id) ?? 0) + 1;
+    seen.set(s.id, n);
+    return n === 1 ? s.id : `${s.id} ~${n}`;
+  });
+}
+
+/**
+ * Comparing: what happened to a workflow (`change`, one entry of the model's `compare.workflows`) laid over its
+ * steps from workflowSteps(). Each step gets `list` ('added' or 'moved' in system.yaml, or null), `textChanged` and
+ * `previousText`; the steps taken out of the workflow are put back where they were, with state 'dropped'. A
+ * removed workflow (only at the base) keeps its steps as they are. Without `change` the steps come back unchanged.
+ * `index` ({ byId }, optional) finds a dropped step's code, so the tour can still fly to it.
+ */
+export function markWorkflowChanges(steps, change, index = null) {
+  if (!change) return steps;
+  const keys = stepKeys(steps);
+  const byKey = new Map(change.steps.filter((c) => c.list !== 'removed').map((c) => [c.key, c]));
+  const marked = steps.map((s, i) => {
+    const c = byKey.get(keys[i]);
+    return { ...s, key: keys[i], list: c?.list ?? null, textChanged: !!c?.textChanged, previousText: c?.previousText ?? null };
+  });
+  if (change.status === 'removed') return marked;
+  const out = [];
+  let next = 0;
+  for (const c of change.steps) {
+    if (c.list === 'removed') {
+      const node = index?.byId.get(c.id) ?? null;
+      out.push({
+        number: null, oldNumber: c.oldNumber, id: c.id, key: c.key, text: c.text, node, name: c.name, kind: c.kind,
+        file: c.path ? index?.byId.get(c.path) ?? null : null, part: c.part ? { name: c.part } : null, path: c.path, state: 'dropped', change: null,
+        descriptionChanged: false, list: 'removed', textChanged: false, previousText: null,
+      });
+    } else if (next < marked.length) out.push(marked[next++]);
+  }
+  while (next < marked.length) out.push(marked[next++]);
+  return out;
+}
+
+/**
+ * The tour's steps for the review view, which has no space to fly through: worked out from one entry of the review's
+ * `design.workflows` (see server/workflowChanges.js) in the shape workflowSteps() gives, with `list`,
+ * `textChanged` and `previousText` as markWorkflowChanges() adds. `change` is the code's: new, changed or removed.
+ */
+export function reviewTourSteps(change) {
+  return (change?.steps ?? []).map((c) => ({
+    number: c.number,
+    oldNumber: c.oldNumber,
+    id: c.id,
+    key: c.key,
+    text: c.text,
+    node: c.description != null ? { description: c.description } : null,
+    name: c.name,
+    kind: c.kind,
+    file: c.path ? { id: c.path, path: c.path, oldPath: c.oldPath ?? null } : null,
+    part: c.part ? { name: c.part } : null,
+    state: c.list === 'removed' ? 'dropped' : c.state,
+    change: c.list === 'removed' ? null : c.code === 'removed' ? 'removed' : c.code ?? (c.fileChanged ? 'changed' : null),
+    fileChanged: !!c.fileChanged && !c.code,
+    descriptionChanged: !!c.descriptionChanged,
+    list: c.list,
+    textChanged: !!c.textChanged,
+    previousText: c.previousText ?? null,
+  }));
+}
+
 /** A few words for a step that can't be shown: why, gently. Null for a step that is there. */
 export function stepTrouble(step) {
+  if (step.state === 'dropped') return `No longer a step of this workflow${step.oldNumber ? ` (it was step ${step.oldNumber})` : ''}.`;
   if (step.state === 'missing') return 'This step’s code wasn’t found here. It may have been renamed, moved or taken out.';
   if (step.state === 'removed') return 'This step’s code is taken out on this branch.';
   if (step.state === 'loading') return 'Looking for this step’s code…';

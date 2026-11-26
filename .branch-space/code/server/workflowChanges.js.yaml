@@ -1,0 +1,11 @@
+description: >
+  Says what a branch or PR changes in the project's workflows (the named step-by-step routes in system.yaml), for the review view and Code Space's comparison. Worked out from Code Space's comparison, without Claude.
+symbols:
+  workflowChanges:
+    description: >
+      For each workflow on the branch or only where it started, whether it is new, taken out or touched, which of its steps point at new, changed or taken-out code, and which steps were added, taken out, moved or reworded in system.yaml.
+    notes: Steps taken out of a workflow are put back right after the step they followed, so the list reads in the old order where it can.
+    fingerprint: c84baff3
+  workflowChangeWords:
+    description: What happened to one workflow in a few plain phrases, such as "changes step 2" or "adds step 4".
+    fingerprint: 496ba44c

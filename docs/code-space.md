@@ -386,7 +386,8 @@ usual). A part with only out-of-date descriptions gets no new ones.
   counts as done: the points under a heading such as “Done when”, “Acceptance criteria” or “Definition of done”,
   else a checklist (`doneCriteria`); plus whether Claude said it isn't finished. A branch with no task shows its
   commit messages. (2) *Evidence*: Claude's claims with their evidence, gaps and unexplained changes, and Branch
-  Space's own checks (see `docs/evidence.md`). (3) *What changed in the design*: the parts of
+  Space's own checks (see `docs/evidence.md`). (3) *What changed in the design*: first the workflows it
+  touches (see “Workflows when comparing” below), then the parts of
   the project touched (subsystems from `system.yaml`, or the folder groups), biggest change first, then per part the
   changed files with their new, changed and taken-out classes and functions, and the changed files that aren't code.
   (4) *Where to look closely*: description mismatches, and what may be affected. A mismatch is a described part
@@ -470,6 +471,31 @@ usual). A part with only out-of-date descriptions gets no new ones.
   changed when its classes and functions did), ✎ marks a reworded description, and a step whose code was taken out
   on the branch says so in red. The × closes the workflow; it also closes when the branch shown has no such
   workflow.
+- **Workflows when comparing** (`server/workflowChanges.js`, the model's `compare.workflows`): a change is also
+  shown in terms of workflows. The comparison reads `system.yaml` where the branch started as well, and for each
+  workflow, on the branch or only there, works out `workflowChanges`:
+  - whether the workflow is **new**, **taken out**, **touched** or untouched (renaming it or rewording what it is
+    for also touches it);
+  - for each step, what happened to the code it points at: new, changed or taken out (a file counts as changed
+    when its classes and functions did, a part of the project when any of its files did; a class or function that
+    wasn't looked at in a big project shows as “File changed” when its file did);
+  - which steps were **added to** or **taken out of** the workflow in `system.yaml`, which **moved** (the fewest
+    steps that explain the new order; ties keep the earlier steps in place), and whose own words were reworded.
+    Steps taken out come back in the list right after the step they followed, with a dashed red outline, no number
+    and “No longer a step of this workflow (it was step N).”
+  - a few plain phrases for it (`words`), such as “changes step 2; adds step 4; puts steps in a new order”.
+
+  Where it shows: the review view lists the touched workflows at the top of *What changed in the design*, ahead
+  of the parts and files (most touched first, then new and taken-out ones; untouched ones named in a line at the
+  end), each with its phrases and its marked steps. Clicking one opens the step-by-step view (`WorkflowTour.jsx`,
+  with `inReview`) right there, built by `reviewTourSteps`; clicking a step opens its changed lines (or its code,
+  if it didn't change) in the diff window. In Code Space the comparing box names the workflows it touches (clicking
+  one starts following it), the workflow list tags each one *New workflow*, *Changed* or *Workflow taken out*
+  (taken-out workflows can still be followed, with their old steps), and the tour marks steps with the same tags
+  (`markWorkflowChanges`), in the comparing colours (`--c-cs-new`, `--c-cs-changed`, `--c-cs-removed`). Claude's PR
+  review gets the touched workflows as text (`reviewLayersText`). Evidence claims can name the workflow they
+  support (`workflow:`, see `docs/evidence.md`); the Evidence step then groups them under it, and the workflow's
+  entry in the design step lists those claims.
 
 Rendering: SVG is fine for a few hundred visible nodes; switch to canvas if larger projects need it. The view is
 `web/src/CodeSpace.jsx`; out-of-date descriptions show as a dashed amber ring in the space and faded text in the

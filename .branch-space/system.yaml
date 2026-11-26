@@ -46,7 +46,7 @@ subsystems:
     name: GitHub and PRs
     description: >
       Creating pull requests, following what is waiting on GitHub (including faint lines for changes suggested from someone else's copy), and reviewing PRs: a step-by-step review view
-      (also for branches) that leads from what was asked, through which parts, files and functions changed and where to look closely, down to the changed lines, and
+      (also for branches) that leads from what was asked, through which workflows, parts, files and functions changed and where to look closely, down to the changed lines, and
       Claude's read-only reviews, with commenting, approving and accepting them. The review's Evidence step shows the claims Claude
       wrote down with their evidence (tests, commands, pictures), marked as only Claude's word or checked by Branch Space, which can run
       the work's tests on the old code and the new and rerun Claude's commands itself; new PRs get the evidence as a comment. Also reporting a problem or idea about Branch Space itself as an
@@ -67,10 +67,11 @@ subsystems:
       kept in .branch-space/ and comparisons of what a branch changed, including what may be affected (unchanged code
       that uses the changed code) and the window with the changed lines. Lines show which files use which and, zoomed
       in close, which functions call which. A focus view shows one part with what it uses and what uses it, and
-      workflows can be followed step by step through the space like a guided tour. An overview shows the project's
+      workflows can be followed step by step through the space like a guided tour; when comparing, it says which
+      workflows a change touches and marks their steps new, changed or taken out. An overview shows the project's
       parts in rows by how they depend on each other. Tall buttons along the page's sides switch between the branches
       and Code Space.
-    files: [server/codespace.js, server/calls.js, server/codemap.js, web/src/CodeSpace.jsx, web/src/DiffDialog.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
+    files: [server/codespace.js, server/calls.js, server/codemap.js, server/workflowChanges.js, web/src/CodeSpace.jsx, web/src/DiffDialog.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
       web/src/codespaceInfo.js, web/src/codespaceFocus.js, web/src/CodeFocus.jsx, web/src/EdgeSwitch.jsx, web/src/edgeSwitch.js,
       web/src/workflowTour.js, web/src/WorkflowTour.jsx,
       web/src/codespaceOverview.js, web/src/CodeOverview.jsx]
@@ -118,6 +119,8 @@ workflows:
         text: Code Space compares the branch with where it started, line by line.
       - step: server/codespace.js#buildModel
         text: Changed code is marked new, changed or taken out, and unchanged code that uses it as may be affected.
+      - step: server/workflowChanges.js#workflowChanges
+        text: Works out which workflows the change touches, step by step, and which steps were added, taken out or moved.
       - step: server/evidence.js#evidenceView
         text: Claude's evidence file is read, and its claims are matched to what counts as done and to the changes.
       - step: server/reviewView.js#reviewLayers

@@ -1,13 +1,20 @@
 description: >
-  The review view of a branch or PR, read from the top down in five steps: what was asked, evidence (Claude's claims and Branch Space's checks), what changed in the design, where to look closely, and the changes line by line. Any file, class or function in it opens its changes with one click.
+  The review view of a branch or PR, read from the top down in five steps: what was asked, evidence (Claude's claims and Branch Space's checks), what changed in the design (the workflows it touches first), where to look closely, and the changes line by line. Any file, class or function in it opens its changes with one click.
 symbols:
   ReviewLayers:
     description: The five steps of the review, with buttons at the top to jump between them, and the window with the changed lines for whatever is clicked.
-    fingerprint: fe3addbf
+    fingerprint: c14dc62f
+  Workflows:
+    description: >
+      The workflows the change touches, first in the design step: what happened to each and its marked steps. Clicking one opens its step-by-step view there, where clicking a step opens its changed lines.
+    fingerprint: 1bf70e19
+  Claim:
+    description: One of Claude's claims with its evidence.
+    fingerprint: 6ae47852
   Evidence:
     description: >
-      The Evidence step: Branch Space's own checks with the button to start them, what counts as done with the gaps marked, each claim with its evidence (pictures, tables, commands), and the unexplained changes.
-    fingerprint: 2a3f301c
+      The Evidence step: Branch Space's own checks with the button to start them, what counts as done with the gaps marked, each claim with its evidence (pictures, tables, commands), grouped under the workflows they support when Claude named any, and the unexplained changes.
+    fingerprint: 43d64a7e
   EvidenceItem:
     description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did.
     fingerprint: 923f431a
