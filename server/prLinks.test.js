@@ -1,7 +1,7 @@
 // Run with: npm test — checks the dashed "proposed merge" lines drawn for open PRs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, prLinks, prClash, DX } from '../web/src/layout.js';
+import { layout, prLinks, prClash, openPrList, DX } from '../web/src/layout.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 const commits = [c('a'), c('b', 'a'), c('f1', 'b'), c('f2', 'f1'), c('m3', 'b'), c('g1', 'b')];
@@ -161,4 +161,36 @@ test("prClash: the app's own record of a GitHub-only PR is still found under the
   });
   assert.equal(l.line, 'origin/feature-x');
   assert.equal(l.conflict, true);
+});
+
+test("an open PR's dashed line gets its lane to itself until it turns into the branch it goes into", () => {
+  // `feature` is short and old; main runs on far to the right, and `later` starts after `feature` ended, so it would
+  // normally share feature's lane — right where feature's dashed line runs on towards main's end.
+  const cs = [c('a'), c('b', 'a'), c('f1', 'b'), c('m1', 'b'), c('m2', 'm1'), c('m3', 'm2'), c('m4', 'm3'), c('m5', 'm4'),
+    c('m6', 'm5'), c('m7', 'm6'), c('m8', 'm7'), c('m9', 'm8'), c('l1', 'm9'), c('m10', 'm9')];
+  const input = {
+    commits: cs,
+    branches: [{ name: 'main', sha: 'm10' }, { name: 'feature', sha: 'f1' }, { name: 'later', sha: 'l1' }],
+    defaultBranch: 'main',
+    labelWidth: () => 40,
+  };
+  const plain = layout(input);
+  const lane = (g, name) => g.lines.find((l) => l.name === name).lane;
+  assert.equal(lane(plain, 'feature'), lane(plain, 'later'), 'without a PR the two share a lane');
+
+  const prs = { feature: { number: 13, base: 'main', state: 'open' } };
+  const g = layout({ ...input, pullRequests: openPrList({ prs }) });
+  assert.notEqual(lane(g, 'feature'), lane(g, 'later'), 'with the PR, the later branch moves off the dashed line');
+  const [link] = prLinks({ lines: g.lines, prs });
+  const later = g.lines.find((l) => l.name === 'later');
+  const fy = g.lines.find((l) => l.name === 'feature').tip.y;
+  for (const p of later.points) assert.ok(p.y !== fy || p.x > link.to.x, 'nothing else on the dashed line\'s stretch');
+});
+
+test('openPrList: GitHub PRs and ones made here, a record here winning', () => {
+  const list = openPrList({
+    prs: { a: { number: 1, base: 'main', state: 'open' }, b: { number: 2, base: 'main', state: 'merged' } },
+    githubPrs: [{ number: 2, branch: 'b', base: 'main' }, { number: 3, branch: 'c', base: 'dev' }, { number: 4, branch: 'd', base: 'main', fromFork: true }],
+  });
+  assert.deepEqual(list.map((p) => [p.branch, p.number, p.base]).sort(), [['a', 1, 'main'], ['c', 3, 'dev']]);
 });

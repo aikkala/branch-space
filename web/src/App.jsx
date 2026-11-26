@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, openPrList, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
@@ -132,9 +132,12 @@ export default function App() {
   }, [state?.defaultBranch]);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
+  // Open PRs' dashed lines run on along their branch's lane, so the layout keeps that stretch of the lane for them.
+  const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
+  const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, keep: state.checkout ? [state.checkout.sha] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
-    [state, recent],
+    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
+    [state, recent, openPrs],
   );
 
   // Showing more (or less) history moves where the picture starts. If the person has panned or zoomed, keep what
