@@ -304,6 +304,14 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   useEffect(() => {
     load();
   }, [load]);
+  // When the dashed line starts or stops clashing, GitHub's word on the PR has changed: ask for the PR again, so the
+  // panel doesn't keep an older "it clashes" (or "it fits").
+  const lastLineClash = useRef(lineClash);
+  useEffect(() => {
+    if (lastLineClash.current === lineClash) return;
+    lastLineClash.current = lineClash;
+    load();
+  }, [lineClash, load]);
 
   const pr = data?.pr ?? { number, title: hint?.title ?? '', branch: hint?.branch, base: hint?.base };
   // The code map loads as soon as the PR's branches are known (it downloads the PR's code from GitHub).

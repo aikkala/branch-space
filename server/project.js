@@ -10,7 +10,7 @@ import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { Tasks } from './tasks.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
-import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines } from './prs.js';
+import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
 import { GithubOverview } from './github.js';
 import { codeMap, fileDiff } from './codemap.js';
 import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
@@ -1184,8 +1184,15 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/prs/update', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    const before = prs.get(branch)?.headSha;
     const pr = await prs.sendUpdate(branch);
     broadcast({ type: 'graph' });
+    if (pr.headSha !== before) {
+      // GitHub's list of open PRs still has the older changes (and what it said about them): ask again next time.
+      githubOverview.last = null;
+      // GitHub works out whether the new changes clash a little later: ask again once it has had time to.
+      if (prCheckSeconds > 0 && !closed) timers.push(setTimeout(() => !closed && checkPrs().catch(() => {}), SEND_SETTLE_MS + 5000));
+    }
     res.json({ pr });
   }));
 

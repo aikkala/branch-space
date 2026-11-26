@@ -430,10 +430,16 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', pr
     if (landing) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
     const bendX = Math.max(from.x, to.x - DX);
     const gh = onGithub.get(branch);
+    // A PR made or taken in here keeps GitHub's word on it too, asked more often and set aside right after newer
+    // changes were sent (when GitHub may still answer about the older ones): that one wins when it has one.
+    const record = prs?.[branch];
+    const ownAnswer = record?.state === 'open' && record.number === pr.number && record.mergeable && record.mergeableSha
+      ? { number: pr.number, mergeable: record.mergeable, headSha: record.mergeableSha }
+      : null;
     // The app's own PR records are kept under the local name; the check against the main line under the drawn one.
     const clash = prClash({
       base: pr.base,
-      githubPr: gh && gh.number === pr.number ? gh : null,
+      githubPr: ownAnswer ?? (gh && gh.number === pr.number ? gh : null),
       prVsBase: prVsBase?.[src.name] ?? prVsBase?.[branch],
       vsDefault: vsDefault?.[src.name] ?? remoteVsDefault?.[src.name],
       defaultBranch,

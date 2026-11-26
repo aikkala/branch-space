@@ -816,6 +816,7 @@ export default function App() {
       const result = githubCheckResult(answer);
       toast(result.text, result.failed ? 'error' : answer.download?.changed || answer.download?.summary ? 'ok' : undefined);
       refresh();
+      if (state?.repo.github) githubOverview.refresh(); // and GitHub's list of open PRs (what it says about each)
     } catch (err) {
       toast(`Couldn't ask GitHub: ${err.message}`, 'error');
     } finally {

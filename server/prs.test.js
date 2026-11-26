@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote, catchUpFromRemote, prConflicts, withClosingLines } from './prs.js';
+import { PullRequests, githubRepoFromUrl, findPrUrl, fastForwardFromRemote, catchUpFromRemote, prConflicts, withClosingLines, SEND_SETTLE_MS } from './prs.js';
 
 test('a PR description gets a "Closes #N" line for each issue it resolves', () => {
   assert.equal(withClosingLines('Fixes the button.', [12]), 'Fixes the button.\n\nCloses #12');
@@ -432,6 +432,61 @@ test('a PR taken in from GitHub is sent to its own branch there, and says so in 
     // From someone else's copy: nothing can be sent to it from here.
     prs.adopt('feature', { url: 'https://github.com/owner/project/pull/5', number: 5, title: 'C', base: 'main', headSha: start, headBranch: 'main', fromFork: true });
     await assert.rejects(prs.sendUpdate('feature'), /someone else's copy/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("after a fix is sent to a clashing PR, GitHub's older \"it clashes\" no longer counts", async () => {
+  const { dir, work, data } = await setup();
+  try {
+    let answer = { state: 'OPEN', mergeable: 'CONFLICTING' };
+    const gh = fakeGh((args) => {
+      if (args[1] === 'create') return 'https://github.com/owner/project/pull/13\n';
+      if (args[1] === 'view') return JSON.stringify(answer);
+      return '';
+    });
+    let clock = 1_000_000;
+    const repo = new Repo(work);
+    const prs = new PullRequests(repo, data, { run: gh.run, now: () => clock });
+    await prs.create({ branch: 'feature', base: 'main', title: 'Add b' });
+    const first = prs.get('feature').headSha;
+    answer = { ...answer, headRefOid: first };
+    await prs.refresh();
+    assert.equal(prs.get('feature').mergeable, 'CONFLICTING');
+    assert.equal(prs.get('feature').mergeableSha, first);
+    assert.equal((await prConflicts(repo, prs.list(), await repo.branches())).feature.status, 'conflict');
+
+    // The clash is fixed with a new commit, which is sent to the PR.
+    await git(['checkout', '-q', 'feature'], { cwd: work });
+    await commit(work, 'b.txt', 'fixed');
+    await git(['checkout', '-q', 'main'], { cwd: work });
+    await prs.sendUpdate('feature');
+    const fixed = prs.get('feature').headSha;
+    assert.notEqual(fixed, first);
+    assert.equal(prs.get('feature').mergeable, undefined, 'what GitHub said was about the older changes');
+    assert.equal((await prConflicts(repo, prs.list(), await repo.branches())).feature.status, 'clean');
+
+    // "Check GitHub now" right away: GitHub still says it clashes, even about the new tip. Not trusted yet.
+    answer = { state: 'OPEN', mergeable: 'CONFLICTING', headRefOid: fixed };
+    clock += 2000;
+    await prs.refresh();
+    assert.equal(prs.get('feature').mergeable, 'UNKNOWN');
+    assert.equal((await prConflicts(repo, prs.list(), await repo.branches())).feature.status, 'clean');
+
+    // GitHub has looked at it since: its answer counts again, whichever it is.
+    clock += SEND_SETTLE_MS;
+    await prs.refresh();
+    assert.equal(prs.get('feature').mergeable, 'CONFLICTING');
+    assert.equal((await prConflicts(repo, prs.list(), await repo.branches())).feature.status, 'conflict');
+    answer = { state: 'OPEN', mergeable: 'MERGEABLE', headRefOid: fixed };
+    await prs.refresh();
+    assert.equal((await prConflicts(repo, prs.list(), await repo.branches())).feature.status, 'clean');
+
+    // An answer about an older tip than the one here (GitHub hasn't seen the newest push) doesn't count.
+    answer = { state: 'OPEN', mergeable: 'CONFLICTING', headRefOid: first };
+    await prs.refresh();
+    assert.equal((await prConflicts(repo, prs.list(), await repo.branches())).feature.status, 'clean');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
