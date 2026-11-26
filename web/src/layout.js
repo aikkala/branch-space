@@ -44,8 +44,10 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * Lanes are packed so no line starts under another branch's label.
  * `recent` (optional): draw only about this many of the newest commits; older ones are folded away. The newest
  * commit of every branch here and the commits in `keep` (e.g. the one the project folder has open) always stay.
+ * `pullRequests` (optional, `[{ branch, base }]`, see openPrList): the dashed line of an open PR runs on along its
+ * branch's lane until it turns into the branch it goes into, so that stretch of the lane is kept for it.
  */
-export function layout({ commits, branches, remoteBranches = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [] }) {
+export function layout({ commits, branches, remoteBranches = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pullRequests = [], remote = 'origin' }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -141,6 +143,19 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
       end = Math.max(end + (ghost ? 0 : TIP), labelEnd + 0.5);
     }
     ch.busy = [startX, end];
+  }
+  // An open PR's dashed line runs on from its branch's end-dot along the same lane, and only turns into the branch
+  // it goes into near that branch's end (see prLinks). Keep the lane clear until then, so the dashed line gets the
+  // lane to itself instead of running through another branch placed further along it.
+  const byName = new Map(visible.filter((ch) => ch.name).map((ch) => [ch.name, ch]));
+  const findChain = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
+  const tipAt = (ch) => ch.span[1] + (ch.ghost ? 0 : TIP);
+  for (const { branch, base } of pullRequests ?? []) {
+    const src = findChain(branch);
+    const dst = findChain(base);
+    if (!src || !dst || src === dst || src.id === 0) continue;
+    const toX = Math.max(tipAt(dst), tipAt(src) + 1);
+    src.busy[1] = Math.max(src.busy[1], toX + 0.5);
   }
   // Oldest start first (then by name, named lines before unnamed ones), so adding a branch moves few lines.
   const order = visible
@@ -324,6 +339,23 @@ export function prClash({ base, githubPr = null, prVsBase = null, vsDefault = nu
 }
 
 /**
+ * The open PRs a dashed line is drawn for: those on GitHub (`githubPrs`, not from someone else's copy) and those made
+ * here (`prs`); a record here wins, so a PR accepted or closed here is left out even if GitHub's list is a little
+ * behind. Resolves to [{ branch, number, base, title }].
+ */
+export function openPrList({ prs = {}, githubPrs = [] } = {}) {
+  const open = new Map();
+  for (const pr of githubPrs ?? []) {
+    if (pr?.branch && pr.base && !pr.fromFork) open.set(pr.branch, { number: pr.number, base: pr.base, title: pr.title });
+  }
+  for (const [branch, pr] of Object.entries(prs ?? {})) {
+    if (pr?.state === 'open' && pr.base) open.set(branch, { number: pr.number, base: pr.base, title: pr.title });
+    else open.delete(branch);
+  }
+  return [...open].map(([branch, pr]) => ({ branch, ...pr }));
+}
+
+/**
  * Proposed merges: one dashed link per open PR, from the end-dot of the PR's branch to the end-dot of the branch it
  * asks to go into. `prs` are the PRs made here (`{ [branch]: { number, base, state, title } }`); `githubPrs` are all
  * open PRs on GitHub (`[{ number, branch, base, title, mergeable, headSha }]`), so PRs made elsewhere show too. A
@@ -337,20 +369,10 @@ export function prClash({ base, githubPr = null, prVsBase = null, vsDefault = nu
 export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, defaultBranch = null }) {
   const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
   const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
-  const open = new Map();
   const onGithub = new Map();
-  for (const pr of githubPrs ?? []) {
-    if (pr?.branch && pr.base && !pr.fromFork) {
-      open.set(pr.branch, { number: pr.number, base: pr.base, title: pr.title });
-      onGithub.set(pr.branch, pr);
-    }
-  }
-  for (const [branch, pr] of Object.entries(prs ?? {})) {
-    if (pr?.state === 'open' && pr.base) open.set(branch, { number: pr.number, base: pr.base, title: pr.title });
-    else open.delete(branch); // accepted or closed here, even if GitHub's list is a little behind
-  }
+  for (const pr of githubPrs ?? []) if (pr?.branch && pr.base && !pr.fromFork) onGithub.set(pr.branch, pr);
   const links = [];
-  for (const [branch, pr] of open) {
+  for (const { branch, ...pr } of openPrList({ prs, githubPrs })) {
     const src = find(branch);
     const dst = find(pr.base);
     if (!src || !dst || src === dst) continue;
