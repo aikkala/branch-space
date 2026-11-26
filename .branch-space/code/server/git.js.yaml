@@ -1,1 +1,6 @@
-description: The one place the server runs the git command; every other git read or change goes through it.
+description: >
+  The one place the server runs the git command; every other git read or change goes through it. Also holds the options that borrow the GitHub CLI's sign-in for downloads from GitHub, for private projects over https.
+symbols:
+  needsSignIn:
+    description: Tells whether a failed git download was refused for want of a sign-in, so it is worth trying again with GitHub's.
+    fingerprint: 68181cba

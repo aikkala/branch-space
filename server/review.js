@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runReadOnlyClaude } from './claude.js';
 import { codeMap, codeMapText } from './codemap.js';
+import { GH_CREDENTIALS, needsSignIn } from './git.js';
 
 /**
  * Reviewing a PR with Claude, at the level of the project's structure (architecture) rather than line by line:
@@ -24,7 +25,6 @@ const clip = (text, max) => {
   return s.length > max ? `${s.slice(0, max).trimEnd()} […cut short]` : s;
 };
 
-const GH_CREDENTIALS = ['-c', 'credential.https://github.com.helper=', '-c', `credential.https://github.com.helper=!${process.env.GH_BIN || 'gh'} auth git-credential`];
 
 /** Where a PR's own code is kept here (fetched from GitHub; not a branch, so it isn't drawn). */
 export const prRef = (number) => `refs/branch-space/pr/${Number(number)}`;
@@ -39,7 +39,7 @@ export async function fetchPr(repo, number, { base, branch } = {}) {
   const head = prRef(n);
   const fetchArgs = ['fetch', '--quiet', '--no-tags', 'origin', `+refs/pull/${n}/head:${head}`];
   let got = await repo.run(fetchArgs, { allowFail: true });
-  if (got.code !== 0 && /username|authenticat|credential|403|401/i.test(got.stderr)) {
+  if (got.code !== 0 && needsSignIn(got.stderr)) {
     // A private project over https: borrow the GitHub CLI's sign-in (what `gh auth setup-git` would set up).
     got = await repo.run([...GH_CREDENTIALS, ...fetchArgs], { allowFail: true });
   }

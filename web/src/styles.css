@@ -55,6 +55,8 @@
   --c-warning: #fbbf24;
   --c-warning-bg: rgba(251, 191, 36, 0.12);
   --c-warning-ink: #1a1b26; /* text on a solid warning-coloured button */
+  --c-github-check: var(--muted); /* "Last checked 3 min ago" next to "Check GitHub now" */
+  --c-github-check-failed: var(--c-warning); /* …"Couldn't reach GitHub" */
   --c-run-from: #c4b5fd;
   --c-my-version: #f0abfc;
   --c-my-version-bg: rgba(240, 171, 252, 0.14);
@@ -420,6 +422,9 @@ button.primary { background: #3b5bdb; border-color: #5c7cfa; }
 button.primary:hover { background: #4c6ef5; }
 button:disabled { opacity: 0.5; cursor: default; }
 button.sync-error { border-color: var(--c-conflict); color: var(--c-conflict); }
+.github-check { display: inline-flex; align-items: center; gap: 8px; }
+.github-check-status { font-size: 12px; color: var(--c-github-check); white-space: nowrap; cursor: default; }
+.github-check-status.failed { color: var(--c-github-check-failed); }
 button.wide { width: 100%; margin-top: 4px; }
 
 .backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(3, 4, 12, 0.6); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(3px); }

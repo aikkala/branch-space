@@ -18,7 +18,7 @@ import { OpenPullRequests } from './openPrs.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
-import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
+import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
@@ -66,6 +66,7 @@ export async function openProject(repoArg, opts = {}) {
     syncSeconds = Number(process.env.REMOTE_SYNC_SECONDS ?? 120),
     prCheckSeconds = Number(process.env.PR_CHECK_SECONDS ?? 120),
     linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
+    downloadSeconds = Number(process.env.GITHUB_DOWNLOAD_SECONDS ?? 300),
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -157,6 +158,8 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- keeping a remote-backed clone up to date ------------------------------------------------------------
   const remote = remoteUrl ? { url: displayUrl(remoteUrl), lastSync: null } : null;
+  // When GitHub (or the remote) was last reached, and the last failure (see downloadFromGithub below).
+  const githubCheck = { okAt: null, error: null, errorAt: null, checking: false };
   let syncing = null;
   function syncRemote() {
     if (!remote) return Promise.resolve(null);
@@ -164,10 +167,12 @@ export async function openProject(repoArg, opts = {}) {
     syncing ??= syncFromRemote(repoPath, { skip: (b) => jobs.isRunning(b) })
       .then((summary) => {
         remote.lastSync = { at: Date.now(), summary };
+        Object.assign(githubCheck, { okAt: remote.lastSync.at, error: null, errorAt: null });
         return summary;
       })
       .catch((err) => {
         remote.lastSync = { at: Date.now(), error: scrubCredentials(err.message) };
+        Object.assign(githubCheck, { error: remote.lastSync.error, errorAt: remote.lastSync.at });
         throw new Error(remote.lastSync.error);
       })
       .finally(() => {
@@ -185,6 +190,49 @@ export async function openProject(repoArg, opts = {}) {
     if (syncSeconds > 0) {
       timers.push(setInterval(() => syncRemote().catch((err) => log.error(`branch-space: fetch failed: ${err.message}`)), syncSeconds * 1000));
     }
+  }
+
+  // ---- keeping GitHub's branches downloaded ----------------------------------------------------------------
+  // A project opened from a folder only downloads GitHub's branches (into origin/…), never changing the person's own
+  // branches or folder, so branches made on GitHub or pushed from another computer (and the branches of PRs opened
+  // there) are drawn. A project opened from a URL uses its fuller syncRemote instead. Failures are quiet: they are
+  // remembered for "Couldn't reach GitHub" next to the "Check GitHub now" button, not shown as errors.
+  let downloading = null;
+  /** Download GitHub's branches now (one download at a time). Never rejects; resolves to { changed } or { skipped }. */
+  function downloadFromGithub() {
+    downloading ??= (async () => {
+      if (!remote && !(await hasOrigin(repoPath))) return { skipped: true };
+      githubCheck.checking = true;
+      try {
+        let changed;
+        if (remote) {
+          const s = await syncRemote();
+          changed = s.created.length + s.updated.length > 0;
+        } else changed = (await fetchRemoteBranches(repoPath)).changed.length > 0;
+        Object.assign(githubCheck, { okAt: Date.now(), error: null, errorAt: null });
+        if (changed && !closed) broadcast({ type: 'graph' });
+        // The PR tags go on origin/… lines: match them to what was just downloaded.
+        if ((await openPrs.refresh().catch(() => false)) && !changed && !closed) broadcast({ type: 'graph' });
+        return { changed };
+      } catch (err) {
+        Object.assign(githubCheck, { error: scrubCredentials(err.message), errorAt: Date.now() });
+        return { error: githubCheck.error };
+      } finally {
+        githubCheck.checking = false;
+      }
+    })().finally(() => {
+      downloading = null;
+    });
+    return downloading;
+  }
+  if (!remote) {
+    // In the background: opening the project doesn't wait for GitHub.
+    const background = () => {
+      if (closed) return;
+      downloadFromGithub().then((r) => r.error && log.log(`branch-space: couldn't download GitHub's branches for ${name} (will try again): ${r.error}`));
+    };
+    timers.push(setTimeout(background, 0));
+    if (downloadSeconds > 0) timers.push(setInterval(background, downloadSeconds * 1000));
   }
 
   // ---- routes ------------------------------------------------------------------------------------------------
@@ -254,6 +302,8 @@ export async function openProject(repoArg, opts = {}) {
       openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
       tasks: tasks.view(),
+      // When GitHub's branches were last downloaded, and whether the last try failed (for "Last checked …").
+      githubCheck,
       prVsBase,
       merged,
       links: await linkedState(),
@@ -1157,6 +1207,16 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ changed, prs: prs.list() });
   }));
 
+  // "Check GitHub now" on the main view: download GitHub's branches, ask about the PRs made here, and refresh the
+  // open PRs, all at once. Being offline isn't an error here: the answer says when GitHub was last reached.
+  router.post('/github/check', wrap(async (_req, res) => {
+    const [download, changed] = await Promise.all([downloadFromGithub(), checkPrs().catch(() => [])]);
+    await noticeGithubMerges().catch(() => {});
+    await catchUpBases().catch(() => {});
+    if ((await openPrs.refresh().catch(() => false)) && !closed) broadcast({ type: 'graph' });
+    res.json({ download, changed, prs: prs.list(), githubCheck });
+  }));
+
   let checkingPrs = null;
   function checkPrs() {
     checkingPrs ??= prs.refresh().finally(() => {
@@ -1480,6 +1540,7 @@ export async function openProject(repoArg, opts = {}) {
       changes.on('change', fn);
     },
     syncRemote,
+    downloadFromGithub,
     busyCount,
     /** A browser tab showing this project connected. */
     addClient(ws) {

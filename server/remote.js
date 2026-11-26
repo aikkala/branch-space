@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { git } from './git.js';
+import { git, GH_CREDENTIALS, needsSignIn } from './git.js';
 
 /**
  * Support for running Branch Space on a repository given by its git remote URL
@@ -153,4 +153,33 @@ export async function syncFromRemote(repoPath, { skip = () => false } = {}) {
     summary.updated.push(name);
   }
   return summary;
+}
+
+/** Does the project in `repoPath` have an `origin` to download from? */
+export async function hasOrigin(repoPath) {
+  const { code, stdout } = await git(['remote', 'get-url', 'origin'], { cwd: repoPath, allowFail: true });
+  return code === 0 && !!stdout.trim();
+}
+
+/**
+ * Download the branches of `origin` (for example GitHub) into `refs/remotes/origin/*`, like
+ * `git fetch --prune origin`, so branches made there show up as `origin/…` lines. Only those refs change: the
+ * person's own branches and their working folder are never touched (unlike syncFromRemote). When a plain download
+ * is refused for want of a sign-in, tries again with the GitHub CLI's sign-in (private projects over https).
+ * Resolves to { changed: [names], added: [names], removed: [names] }; rejects with a message without passwords.
+ */
+export async function fetchRemoteBranches(repoPath, { run = (args) => git(args, { cwd: repoPath, allowFail: true }) } = {}) {
+  const before = await refs(repoPath, 'refs/remotes/origin', 3);
+  // An explicit refspec, so only refs/remotes/origin/* is written (and pruned), whatever the project's settings.
+  const args = ['fetch', '--prune', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', '+refs/heads/*:refs/remotes/origin/*'];
+  let got = await run(args);
+  if (got.code !== 0 && needsSignIn(got.stderr)) got = await run([...GH_CREDENTIALS, ...args]);
+  if (got.code !== 0) throw new Error(scrubCredentials((got.stderr || '').trim() || 'the download failed'));
+  const after = await refs(repoPath, 'refs/remotes/origin', 3);
+  before.delete('HEAD');
+  after.delete('HEAD');
+  const added = [...after.keys()].filter((n) => !before.has(n));
+  const removed = [...before.keys()].filter((n) => !after.has(n));
+  const moved = [...after.keys()].filter((n) => before.has(n) && before.get(n) !== after.get(n));
+  return { changed: [...added, ...removed, ...moved].sort(), added, removed };
 }
