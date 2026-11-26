@@ -9,3 +9,11 @@ symbols:
     description: >
       Decides where the drawn history starts: about the newest commits asked for, but never hiding a branch's newest commit or the commit the project folder has open, and not bothering to fold away only a handful.
     fingerprint: 76be0ff7
+  prLinks:
+    description: >
+      Works out the dashed line from each branch with an open PR (made here or on GitHub) to the branch it would go into, and whether that PR clashes with it.
+    fingerprint: 16d84932
+  prClash:
+    description: >
+      Decides whether an open PR clashes with where it should go in: GitHub's own answer (only while the branch has not changed since GitHub checked it), the app's own check of PRs it made, or the branch's check against the main line.
+    fingerprint: 397cd002
