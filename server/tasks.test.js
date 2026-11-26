@@ -297,6 +297,45 @@ test('autopilot pauses when Claude hits its usage limit, and holds off while the
   }
 });
 
+test('with "carry on after the limit resets" off, autopilot stops at the usage limit and resumes the task when switched on', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    assert.equal(list.autopilot.resumeAfterLimit, true, 'on by default');
+    list.add({ prompt: 'One', base: 'main' });
+    const started = [];
+    const opts = { startJob: async (job) => started.push(job), taken: async () => started.map((j) => j.branch), log: quiet };
+    list.setAutopilot({ on: true, resumeAfterLimit: false });
+    await list.tick(opts);
+    const [one] = list.tasks;
+    list.jobEnded({ branch: one.branch, status: 'failed', summary: "You've hit your 5-hour limit · resets 3pm" });
+    assert.equal(one.status, 'waiting');
+    assert.equal(one.resumeFrom, started[0].branch);
+    assert.match(one.note, /switched on again/);
+    assert.equal(list.autopilot.on, false, 'stopped instead of waiting');
+    assert.equal(list.autopilot.pausedUntil, null);
+    assert.match(list.autopilot.note, /^Stopped: .*usage limit/);
+
+    // Switched on again by hand: it carries on from the work done so far.
+    list.setAutopilot({ on: true });
+    assert.equal(list.autopilot.note, null);
+    await list.tick(opts);
+    assert.equal(started.length, 2);
+    assert.equal(started[1].base, started[0].branch);
+
+    // Turning the setting off while already paused stops autopilot right away.
+    list.setAutopilot({ resumeAfterLimit: true });
+    list.jobEnded({ branch: one.branch, status: 'failed', summary: 'Claude AI usage limit reached' });
+    assert.ok(list.autopilot.pausedUntil);
+    list.setAutopilot({ resumeAfterLimit: false });
+    assert.equal(list.autopilot.on, false);
+    assert.equal(list.autopilot.pausedUntil, null);
+    assert.match(list.autopilot.note, /resets at/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a task that can\'t be started is marked failed and autopilot moves on', async () => {
   const dir = tmp();
   try {

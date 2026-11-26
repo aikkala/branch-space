@@ -900,10 +900,10 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/tasks/autopilot', wrap(async (req, res) => {
-    const { on, maxParallel, gather, gatherFrom } = req.body;
+    const { on, maxParallel, gather, gatherFrom, resumeAfterLimit } = req.body;
     if (on) refuseWhileUpdating();
     if (gatherFrom && !(await repo.branchExists(String(gatherFrom)))) throw new Error(`There is no branch called '${gatherFrom}'`);
-    tasks.setAutopilot({ on, maxParallel, gather, gatherFrom });
+    tasks.setAutopilot({ on, maxParallel, gather, gatherFrom, resumeAfterLimit });
     // Switched on: make the gathering branch right away, so it shows up in the picture.
     if (on) {
       try {
