@@ -70,7 +70,16 @@ export default function Launcher() {
   if (opening) return <div className="splash">Opening {opening}…</div>;
   if (!info) return <div className="splash">{error ? `Can't reach Branch Space: ${error}` : 'Starting Branch Space…'}</div>;
 
-  const problems = info.checks.filter((c) => !c.ok);
+  const problems = info.checks.filter((c) => !c.ok || c.warn);
+  // After the Claude accounts window closes, ask again whether everything is signed in (one may have been just now).
+  const closeAccounts = () => {
+    setManagingAccounts(false);
+    if (info.checks.some((c) => c.accounts)) {
+      api('/api/launcher')
+        .then((fresh) => setInfo((i) => ({ ...i, checks: fresh.checks })))
+        .catch(() => {});
+    }
+  };
 
   return (
     <div className="launcher">
@@ -79,13 +88,22 @@ export default function Launcher() {
         <p className="muted">Choose a project to work on.</p>
         <ul className="checks">
           {info.checks.map((c) => (
-            <li key={c.label} className={c.ok ? 'ok' : 'bad'} title={c.message}>
-              <span className="mark">{c.ok ? '✓' : '!'}</span> <b>{c.label}</b> {c.ok && <span className="muted">· {c.message}</span>}
+            <li key={c.label} className={c.warn ? 'warn' : c.ok ? 'ok' : 'bad'} title={c.message}>
+              <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> <b>{c.label}</b>
+              {c.ok && !c.warn && <span className="muted"> · {c.message}</span>}
             </li>
           ))}
         </ul>
         {problems.map((c) => (
-          <p key={c.label} className="problem">{c.message}</p>
+          <p key={c.label} className={c.warn ? 'check-note' : 'problem'}>
+            {c.message}
+            {c.accounts && (
+              <>
+                {' '}
+                <button className="link" onClick={() => setManagingAccounts(true)}>Open Claude accounts…</button>
+              </>
+            )}
+          </p>
         ))}
         {error && <p className="problem">{error}</p>}
         <p className="muted small">
@@ -93,7 +111,7 @@ export default function Launcher() {
           <button className="link" onClick={() => setManagingAccounts(true)}>Claude accounts…</button>
         </p>
       </header>
-      {managingAccounts && <AccountsDialog onClose={() => setManagingAccounts(false)} onChanged={accountsChanged} />}
+      {managingAccounts && <AccountsDialog onClose={closeAccounts} onChanged={accountsChanged} />}
 
       {info.open.length > 0 && (
         <section className="card open-now">

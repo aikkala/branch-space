@@ -110,8 +110,13 @@ function run(cmd, args, timeout = 15000) {
   });
 }
 
-/** Is everything Branch Space needs installed and signed in? Messages are written for non-developers. */
-export async function checkPrerequisites() {
+/**
+ * Is everything Branch Space needs installed and signed in? Messages are written for non-developers.
+ * `folders`: the projects to look at when the "Default" Claude account isn't signed in (by default the recent ones
+ * still there), to say which of them still use it. A check with `accounts: true` offers the Claude accounts window;
+ * `warn: true` marks a mild note (nothing is broken unless a project still uses the signed-out account).
+ */
+export async function checkPrerequisites({ stateDir = STATE_DIR, folders = null } = {}) {
   const [gitRes, claudeRes] = await Promise.all([
     run('git', ['--version']),
     run(process.env.CLAUDE_BIN || 'claude', ['auth', 'status']),
@@ -150,12 +155,43 @@ export async function checkPrerequisites() {
       const via = status.authMethod === 'claude.ai' ? [plan, status.orgName].filter(Boolean).join(', ') : status.authMethod;
       claudeCheck = { ok: true, label: 'Claude Code', message: `Signed in${via ? ` (${via})` : ''}` };
     } else if (status) {
-      claudeCheck = { ok: false, label: 'Claude Code', message: 'Claude Code is not signed in. Open a terminal, run: claude auth login' };
+      claudeCheck = await defaultSignedOutCheck({ stateDir, folders });
     } else {
       claudeCheck = { ok: true, label: 'Claude Code', message: 'Installed (could not check the sign-in)' };
     }
   }
   return [gitCheck, claudeCheck];
+}
+
+const quoted = (names) => names.map((n) => `"${n}"`).join(', ');
+
+/**
+ * The "Default" Claude account isn't signed in. That only matters if no other saved account is signed in (then
+ * Claude can't work at all), or for the projects that still use "Default"; otherwise it is a mild note.
+ */
+async function defaultSignedOutCheck({ stateDir, folders }) {
+  const { DEFAULT_ACCOUNT, listAccounts, projectAccount, signInStatus } = await import('./accounts.js');
+  const label = 'Claude Code';
+  const head = `The "${DEFAULT_ACCOUNT.name}" Claude account isn't signed in`;
+  const others = listAccounts(stateDir).filter((a) => a.id !== DEFAULT_ACCOUNT.id);
+  const statuses = await Promise.all(others.map((a) => signInStatus(a).catch(() => ({ signedIn: null }))));
+  const signedIn = others.filter((_a, i) => statuses[i].signedIn === true).map((a) => a.name);
+
+  if (!signedIn.length) {
+    const message = others.length
+      ? `${head}, and neither is any of your other Claude accounts, so Claude can't work yet. Open Claude accounts to sign one in.`
+      : `${head}, so Claude can't work yet. Open Claude accounts to sign it in, or to add another account.`;
+    return { ok: false, label, message, accounts: true };
+  }
+
+  const list = (folders ?? readRecent().map((e) => e.path).filter(isDir)).map((f) => path.resolve(f));
+  const onDefault = [...new Set(list)].filter((f) => projectAccount(f, { stateDir }).id === DEFAULT_ACCOUNT.id);
+  const via = `You can use ${signedIn.length === 1 ? 'your other account' : 'your other accounts'} ${quoted(signedIn)}, which ${signedIn.length === 1 ? 'is' : 'are'} signed in.`;
+  const projects = onDefault.map((f) => path.basename(f));
+  const rest = projects.length
+    ? ` ${projects.length === 1 ? 'This project still uses' : 'These projects still use'} "${DEFAULT_ACCOUNT.name}", so Claude can't work in ${projects.length === 1 ? 'it' : 'them'} until you sign it in or choose another account: ${quoted(projects)}.`
+    : ` None of your projects use "${DEFAULT_ACCOUNT.name}" right now.`;
+  return { ok: true, warn: true, label, message: `${head}. ${via}${rest}`, accounts: true, projects };
 }
 
 // ---- cloning --------------------------------------------------------------------------------------------------

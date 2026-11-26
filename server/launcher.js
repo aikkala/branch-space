@@ -9,6 +9,7 @@ import {
   expandHome,
   inspectFolder,
   normaliseRemote,
+  readRecent,
   recentProjects,
   repoNameFromUrl,
 } from './projects.js';
@@ -44,7 +45,9 @@ export function launcherRouter({
     fn(req, res).catch((err) => res.status(400).json({ error: err.message }));
 
   router.get('/', wrap(async (_req, res) => {
-    const [recent, checks] = await Promise.all([recentProjects(), checkPrerequisites()]);
+    // The checks name the projects (open or recent) that still use a signed-out "Default" Claude account.
+    const folders = [...new Set([...readRecent().map((e) => e.path).filter((p) => fs.existsSync(p)), ...openProjects().map((p) => p.path)])];
+    const [recent, checks] = await Promise.all([recentProjects(), checkPrerequisites({ folders })]);
     // Each project says which Claude account it uses (see accounts.js); the page offers the others to choose from.
     const withAccount = (p) => ({ ...p, account: projectAccount(p.path).id });
     const open = openProjects().map(withAccount);

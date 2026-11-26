@@ -682,7 +682,9 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .checks .mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; }
 .checks .ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
 .checks .bad .mark { background: rgba(248, 113, 113, 0.2); color: var(--c-conflict); }
+.checks .warn .mark { background: var(--c-warning-bg); color: var(--c-warning); }
 .problem { color: var(--c-conflict); font-size: 14px; margin: 8px 0 0; }
+.check-note { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
 .launcher-cards { max-width: 920px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px 20px 22px; }
 .card h2 { margin: 0 0 4px; font-size: 18px; }
