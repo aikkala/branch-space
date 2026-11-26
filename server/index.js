@@ -30,8 +30,8 @@ import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState } from './myversion.js'
 import { fetchPr, prRef } from './review.js';
 import { git } from './git.js';
 import { Suggestions } from './contribute.js';
-import { rateLimits } from './limits.js';
-import { accountsRouter, projectAccount } from './accounts.js';
+import { rateLimits, signInOf } from './limits.js';
+import { accountEnv, accountsRouter, projectAccount } from './accounts.js';
 import { IssueReports, reportRouter } from './report.js';
 import { modelsRouter } from './models.js';
 import { gatherDetails, listPlaces } from './diagnostics.js';
@@ -504,14 +504,18 @@ function close(project) {
 // Claude's usage limits belong to a Claude account (see accounts.js): show each account's newest on the pages of the
 // projects that use it.
 rateLimits.useDir(STATE_DIR);
-rateLimits.on('change', (accountId, limits) => {
-  for (const p of projects.values()) if (projectAccount(p.path).id === accountId) p.broadcast({ type: 'limits', limits });
+rateLimits.on('change', (accountId) => {
+  for (const p of projects.values()) if (projectAccount(p.path).id === accountId) p.broadcast({ type: 'limits', limits: accountState(p).limits });
 });
 
-/** For a project's page: the Claude account it uses ({ id, name }) and that account's usage limits. */
+/**
+ * For a project's page: the Claude account it uses ({ id, name }) and that account's usage limits, as long as they
+ * were reported by the subscription the account is signed in to now (not one it, or the app, used before).
+ */
 function accountState(project) {
   const account = projectAccount(project.path);
-  return { account: { id: account.id, name: account.name }, limits: rateLimits.get(account.id) };
+  const who = signInOf({ ...process.env, ...accountEnv(account) });
+  return { account: { id: account.id, name: account.name }, limits: rateLimits.get(account.id, who) };
 }
 
 /** Tell every open page which projects are open and which are busy (for the project switcher). */

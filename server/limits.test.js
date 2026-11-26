@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseRateLimitEvent, RateLimits, AccountLimits } from './limits.js';
+import { parseRateLimitEvent, RateLimits, AccountLimits, signInOf } from './limits.js';
 import { spawnClaude, setLimitsStore, eachLine } from './claude.js';
 import { rateLimits } from './limits.js';
 import { limitsView, windowText, buttonText, timeUntil } from '../web/src/limits.js';
@@ -85,6 +85,64 @@ test('every Claude run reports its limits to the store, without taking the outpu
     await new Promise((resolve) => child.on('close', resolve));
     assert.equal(lines.length, 2);
     assert.equal(store.get('default').windows.five_hour.used, 0.27);
+  } finally {
+    setLimitsStore(rateLimits);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const signIn = (dir, accountUuid, organizationUuid) =>
+  fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid, organizationUuid, emailAddress: 'x' } }));
+
+test('tells which sign-in a settings folder (or the home folder without one) uses', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-signin-'));
+  const team = path.join(home, '.claude-team');
+  fs.mkdirSync(team);
+  try {
+    assert.equal(signInOf({}, home), null);
+    signIn(home, 'me', 'personal');
+    signIn(team, 'me', 'team');
+    assert.equal(signInOf({}, home), 'me/personal');
+    assert.equal(signInOf({ CLAUDE_CONFIG_DIR: team }, home), 'me/team');
+    // Signing the folder in to another subscription is noticed.
+    signIn(team, 'me', 'other');
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(path.join(team, '.claude.json'), later, later);
+    assert.equal(signInOf({ CLAUDE_CONFIG_DIR: team }, home), 'me/other');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("limits from another sign-in are not shown as the account's, nor mixed with its own", () => {
+  const store = new RateLimits();
+  store.record(EVENT, 1, 'me/team');
+  assert.equal(store.get('me/team').windows.seven_day.used, 0.8);
+  assert.equal(store.get(null).windows.seven_day.used, 0.8); // sign-in unknown: shown as before
+  assert.equal(store.get('me/personal'), null);
+  // The folder is now signed in to the personal plan: its report starts afresh, keeping nothing of the team's.
+  const only5h = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.1, resetsAt: 1795369800 } } } };
+  store.record(only5h, 2, 'me/personal');
+  assert.deepEqual(Object.keys(store.get('me/personal').windows), ['five_hour']);
+  // Limits saved before sign-ins were noted can't be told apart, so they aren't shown once the sign-in is known.
+  const old = new RateLimits();
+  old.record(EVENT, 1);
+  assert.equal(old.get('me/personal'), null);
+  assert.ok(old.get());
+});
+
+test('a Claude run notes the sign-in its settings folder uses with its limits', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-limits-who-'));
+  const bin = path.join(dir, 'fake-claude');
+  fs.writeFileSync(bin, `#!/bin/sh\ncat >/dev/null\necho '${JSON.stringify(EVENT)}'\n`, { mode: 0o755 });
+  signIn(dir, 'me', 'team');
+  const store = new AccountLimits();
+  setLimitsStore(store);
+  try {
+    const child = spawnClaude(['-p'], { cwd: dir, input: 'hi', bin, env: { CLAUDE_CONFIG_DIR: dir } });
+    await new Promise((resolve) => child.on('close', resolve));
+    assert.equal(store.get('default', 'me/team').who, 'me/team');
+    assert.equal(store.get('default', 'me/personal'), null);
   } finally {
     setLimitsStore(rateLimits);
     fs.rmSync(dir, { recursive: true, force: true });
