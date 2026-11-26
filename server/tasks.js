@@ -15,7 +15,10 @@ import { PICK_UP } from './continue.js';
  *   usage limit or nothing more can be started.
  * - When Claude reports its usage limit, autopilot pauses until the limit resets (autopilot.pausedUntil): the task
  *   it was working on goes back to the queue and later carries on, on the same branch, from where it stopped
- *   (resumeFrom; Claude resumes its own conversation when it can, see Jobs.continueOn).
+ *   (resumeFrom; Claude resumes its own conversation when it can, see Jobs.continueOn). With the
+ *   `resumeAfterLimit` setting off (Settings: "carry on after the usage limit resets"), autopilot switches itself
+ *   off instead of waiting; the interrupted task still waits in the queue and carries on from where it stopped the
+ *   next time autopilot is switched on.
  * - When Claude stops a task to ask something, autopilot goes on with the other tasks (not with ones that build on
  *   it) and stays on while the question waits for an answer.
  * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
@@ -270,7 +273,8 @@ export class Tasks extends EventEmitter {
     // gather: put the finished work together on one branch; gatherFrom: the branch that one is made from (null: the
     // default branch); gatherBranch/gatherBase: the gathering branch in use and what it was made from.
     // pausedUntil: while Claude's usage limit is used up, when autopilot carries on by itself (null: not paused).
-    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null };
+    // resumeAfterLimit: whether autopilot waits for the limit to reset and then carries on by itself (else it stops).
+    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null };
     this.nextId = 1;
     this.ticking = null;
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
@@ -448,10 +452,18 @@ export class Tasks extends EventEmitter {
   /**
    * Change autopilot's settings. `gather`: put the finished work together on one branch; `gatherFrom`: the branch
    * to make it from (null or '' for the default branch). Choosing another branch to gather on starts a new
-   * gathering branch the next time autopilot needs one.
+   * gathering branch the next time autopilot needs one. `resumeAfterLimit`: carry on by itself once Claude's usage
+   * limit resets (switching it off while paused stops autopilot right away).
    */
-  setAutopilot({ on, maxParallel, gather, gatherFrom }) {
+  setAutopilot({ on, maxParallel, gather, gatherFrom, resumeAfterLimit }) {
     const a = this.autopilot;
+    if (resumeAfterLimit !== undefined) {
+      a.resumeAfterLimit = !!resumeAfterLimit;
+      if (!a.resumeAfterLimit && a.on && a.pausedUntil && on === undefined) {
+        this.stopForLimit(a.pausedUntil);
+        return;
+      }
+    }
     if (on !== undefined) a.on = !!on;
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
     if (gather !== undefined) a.gather = !!gather;
@@ -467,6 +479,21 @@ export class Tasks extends EventEmitter {
     const a = this.autopilot;
     a.pausedUntil = Math.max(a.pausedUntil ?? 0, until);
     a.note = `${PAUSED} Claude has reached its usage limit. Autopilot carries on by itself when it resets, at ${new Date(a.pausedUntil).toLocaleString()}.`;
+    this.changed();
+  }
+
+  /**
+   * Claude's usage limit is used up and autopilot shouldn't carry on by itself (resumeAfterLimit is off): switch it
+   * off, saying when the limit resets. Tasks it was working on wait in the queue to carry on from where they stopped.
+   */
+  stopForLimit(until) {
+    const a = this.autopilot;
+    const at = until ? ` It resets at ${new Date(until).toLocaleString()}.` : '';
+    Object.assign(a, {
+      on: false,
+      pausedUntil: null,
+      note: `Stopped: Claude has reached its usage limit.${at} Switch autopilot on again to carry on, starting with the task it was working on.`,
+    });
     this.changed();
   }
 
@@ -768,9 +795,13 @@ export class Tasks extends EventEmitter {
         endedAt: null,
         gathered: null,
         gatherTried: false,
-        note: 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot does.',
+        note: this.autopilot.resumeAfterLimit === false
+          ? 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot is switched on again.'
+          : 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot does.',
       });
-      this.pause(limitResetsAt(job.summary) ?? Date.now() + LIMIT_FALLBACK_MS);
+      const resets = limitResetsAt(job.summary);
+      if (this.autopilot.resumeAfterLimit === false) this.stopForLimit(resets);
+      else this.pause(resets ?? Date.now() + LIMIT_FALLBACK_MS);
       return task;
     }
     Object.assign(task, {

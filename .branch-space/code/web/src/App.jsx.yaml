@@ -14,7 +14,7 @@ symbols:
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
       - Draw the dashed line for each open PR, in red with "clashes" on its badge when the PR clashes with where it goes in
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "48697f9e"
+    fingerprint: "f07d33d9"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, with "Last checked 3 min ago" or "Couldn't reach GitHub" beside it, kept current as time passes.
     fingerprint: 7487de34

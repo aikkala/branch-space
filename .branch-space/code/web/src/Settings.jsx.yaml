@@ -2,8 +2,8 @@ description: >
   The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's copies, the place to look for a newer version of the app, and the way to report a problem or idea.
 symbols:
   SettingsDialog:
-    description: The Settings window with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the App updates section when the app can update itself (it can start the update too), and the "Report an issue" button, whose window takes Settings' place until closed.
-    fingerprint: 689a0f12
+    description: The Settings window with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the App updates section when the app can update itself (it can start the update too), and the "Report an issue" button, whose window takes Settings' place until closed.
+    fingerprint: 4448b406
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb

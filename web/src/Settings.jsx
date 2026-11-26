@@ -5,7 +5,8 @@ import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 
-// The Settings window: choices about how Branch Space looks and works: the theme, looking for a newer version of
+// The Settings window: choices about how Branch Space looks and works: the theme, whether autopilot carries on by
+// itself after Claude's usage limit resets (kept with the project's task list), looking for a newer version of
 // the app and installing it once found (the top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
@@ -30,7 +31,7 @@ export function useShowForkPrs() {
   return on;
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
@@ -64,6 +65,19 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
             </span>
           </label>
         </section>
+        {autopilot && onAutopilot && (
+          <section>
+            <h3>Autopilot</h3>
+            <label className="setting-toggle">
+              <input type="checkbox" checked={autopilot.resumeAfterLimit !== false}
+                     onChange={(e) => onAutopilot({ resumeAfterLimit: e.target.checked })} />
+              <span>
+                Carry on by itself once Claude's usage limit resets
+                <span className="muted"> — when Claude runs out of its usage allowance, autopilot waits and then carries on, starting with the task it was working on. When this is off, autopilot stops instead, and carries on with that task when you switch it on again. Kept for this project.</span>
+              </span>
+            </label>
+          </section>
+        )}
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} />}
         <section>
           <h3>Report an issue</h3>

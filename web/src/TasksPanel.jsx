@@ -138,7 +138,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <option value={2}>two at a time</option>
             <option value={3}>three at a time</option>
           </select>
-          . It stops when the list is done, and pauses until the limit resets when Claude reaches its usage limit.
+          . It stops when the list is done. When Claude reaches its usage limit it
+          {autopilot.resumeAfterLimit === false ? ' stops too (you can change this in Settings).' : ' pauses until the limit resets, then carries on (you can change this in Settings).'}
         </p>
       )}
       {paused && (

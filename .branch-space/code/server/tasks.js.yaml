@@ -8,11 +8,19 @@ symbols:
       - Follow a task that is stopped, continued or started over from another branch
       - Have Claude plan the order and which tasks build on others
       - Start waiting tasks, a few at a time, on the right starting branch
-      - Pause at usage limits and carry on from where work stopped
+      - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings
       - Gather finished work on autopilot's branch
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: 8c312fe4
+    fingerprint: 07f88076
   Tasks.edit:
     description: >
       Changes a waiting task's description or the branch it starts from; the changed task is planned in again before autopilot starts it.
     fingerprint: 6c7b04db
+  Tasks.setAutopilot:
+    description: >
+      Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets.
+    fingerprint: 50bcce55
+  Tasks.stopForLimit:
+    description: >
+      Switches autopilot off when Claude's usage limit is used up and the person doesn't want it to carry on by itself, saying when the limit resets; the interrupted tasks wait to carry on when it is switched on again.
+    fingerprint: ed20f28d
