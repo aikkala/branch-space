@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { git } from './git.js';
-import { findDefinitions, importsInLine, resolveImport, languageOf, fileRole } from './codemap.js';
+import { findDefinitions, importsInLine, resolveImport, languageOf, fileRole, parseDiff } from './codemap.js';
 import { extractCalls, callLinks } from './calls.js';
 
 /**
@@ -34,6 +34,8 @@ Fingerprints are written by Branch Space (or \`branch-space map confirm\`), neve
 const MAX_FILE_BYTES = 400_000; // bigger files are listed but not read
 export const MAX_TREE_FILES = 6000; // code files read in detail per commit
 export const MAX_SYMBOL_NODES = 5000; // classes and functions sent at once (see buildModel)
+export const MAX_OTHER_FILES = 300; // changed files that aren't code listed when comparing
+export const MAX_AFFECTED_BY = 8; // the changed parts named for each part that may be affected
 const MAX_DOC_CHARS = 600;
 const TEXT_FIELDS = ['description', 'responsibilities', 'notes'];
 
@@ -460,7 +462,28 @@ function ghostSymbol(file, s, parent, baseDescribed) {
     description: e?.description ?? s.docstring, descriptionSource: e?.description ? 'claude' : s.docstring ? 'docstring' : null,
     docstring: s.docstring, responsibilities: e?.responsibilities ?? null, notes: e?.notes ?? null, status: null,
     fingerprint: s.fingerprint, uses: [], usedBy: [], change: 'removed', descriptionChanged: false, previousDescription: null,
+    linesChanged: s.end && s.line ? s.end - s.line + 1 : 0,
   };
+}
+
+/**
+ * How many changed lines fall inside each class or function of a file (comparing): Map qualified name -> lines.
+ * `lines` from parseDiff (`newLines` in the new version, `oldLines` in the old); a line counts for the innermost
+ * class or function it is in, so a class's count is only its own lines, not its methods'.
+ */
+export function linesPerSymbol(lines, nowSymbols = [], oldSymbols = []) {
+  const counts = new Map();
+  const count = (numbers, symbols) => {
+    if (!numbers?.length || !symbols.length) return;
+    for (const n of numbers) {
+      let best = null;
+      for (const s of symbols) if (s.line <= n && n <= s.end && (!best || s.line >= best.line)) best = s;
+      if (best) counts.set(best.qualified, (counts.get(best.qualified) ?? 0) + 1);
+    }
+  };
+  count(lines?.newLines, nowSymbols);
+  count(lines?.oldLines, oldSymbols);
+  return counts;
 }
 
 /**
@@ -484,7 +507,13 @@ function ghostSymbol(file, s, parent, baseDescribed) {
  * baseDescriptions: Map source path -> parseDescriptions() at the base }. Then every file and symbol node also has
  * `change`: new|changed|removed|null and `descriptionChanged` (with `previousDescription`); removed files and
  * symbols come back as nodes with change 'removed' (ghosts, with their old line numbers), and the result has
- * `changes`: { files: { new, changed, removed }, symbols: { new, changed, removed }, descriptions }.
+ * `changes`: { files: { new, changed, removed }, symbols: { new, changed, removed }, descriptions, lines: { added,
+ * removed }, affected: { files, symbols }, others }. Changed files have `added`/`removed` (lines) and changed classes
+ * and functions `linesChanged`, when `compare.changes` has `lines`.
+ *
+ * "May be affected" (comparing): an unchanged class or function that calls or creates a new or changed one, and an
+ * unchanged file that imports a new or changed file or has such a class or function in it, get `affected: true` and
+ * `affectedBy` (the ids of the changed parts it uses, a few at most). Only one step out: what uses those isn't marked.
  */
 export function buildModel({ files, descriptions = new Map(), system = null, allPaths = null, only = null, maxSymbols = MAX_SYMBOL_NODES, compare = null, calls = null }) {
   const nodes = [];
@@ -530,7 +559,10 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
   const leftovers = [];
 
   // Comparing: what changed, and whether its description did.
-  const changes = compare ? { files: { new: 0, changed: 0, removed: 0 }, symbols: { new: 0, changed: 0, removed: 0 }, descriptions: 0 } : null;
+  const changes = compare
+    ? { files: { new: 0, changed: 0, removed: 0 }, symbols: { new: 0, changed: 0, removed: 0 }, descriptions: 0, lines: { added: 0, removed: 0 }, affected: { files: 0, symbols: 0 }, others: compare.others ?? [] }
+    : null;
+  const changedIds = new Set(); // new and changed classes and functions, sent or not (for what may be affected)
   const baseDescs = compare?.baseDescriptions ?? new Map();
   // A description counts as changed when it was written or reworded (removing one shows as the code's own text).
   const descChanged = (now, before) => entryText(now) !== entryText(before) && !!(now?.description || now?.responsibilities || now?.notes);
@@ -584,6 +616,12 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       fileNode.change = fileChange;
       if (ch?.oldPath) fileNode.oldPath = ch.oldPath;
       if (fileChange) changes.files[fileChange]++;
+      if (ch?.lines) {
+        fileNode.added = ch.lines.added;
+        fileNode.removed = ch.lines.removed;
+        changes.lines.added += ch.lines.added;
+        changes.lines.removed += ch.lines.removed;
+      }
       if (markDescription(fileNode, { description: described?.description }, { description: baseDescribed?.description })) changes.descriptions++;
     }
     if (!ex) {
@@ -594,12 +632,14 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
     const before = ch?.before ? new Map(ch.before.symbols.map((s) => [s.qualified, s])) : null;
     // Classes and functions that were in the old version of the file but aren't any more.
     const gone = before ? ch.before.symbols.filter((s) => !symByName.has(s.qualified)) : [];
+    const changedLines = ch?.lines ? linesPerSymbol(ch.lines, ex.symbols, ch.before?.symbols ?? []) : null;
     if (compare) {
       let inside = 0;
       for (const s of ex.symbols) {
         const c = symbolChange(s, before, fileChange);
         if (c) changes.symbols[c]++;
         if (c) inside++;
+        if (c) changedIds.add(`${f.path}#${s.qualified}`);
         if (descChanged(described?.symbols?.[s.qualified], baseDescribed?.symbols?.[s.qualified])) {
           changes.descriptions++;
           inside++;
@@ -651,6 +691,7 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       });
       if (compare) {
         node.change = symbolChange(s, before, fileChange);
+        if (node.change && changedLines) node.linesChanged = changedLines.get(s.qualified) ?? 0;
         markDescription(node, e, baseDescribed?.symbols?.[s.qualified]);
       }
     }
@@ -677,7 +718,9 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       descriptionSource: baseDescribed?.description ? 'claude' : f.extraction?.docstring ? 'docstring' : null,
       docstring: f.extraction?.docstring ?? null, responsibilities: null, notes: null, status: null, descriptionError: null,
       uses: [], usedBy: [], change: 'removed', descriptionChanged: false, previousDescription: null,
+      added: f.lines?.added ?? 0, removed: f.lines?.removed ?? 0,
     });
+    if (f.lines) changes.lines.removed += f.lines.removed;
     if (!inScope(f.path)) {
       omitted.symbols += syms.length;
       continue;
@@ -732,6 +775,8 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
     if (b) n.usedBy = [...b];
   }
 
+  if (compare) markAffected({ nodes, byId, changedIds, links, counts: changes.affected });
+
   return {
     system: system ? { summary: system.summary, subsystems: system.subsystems, workflows: system.workflows, error: system.error } : null,
     nodes,
@@ -740,6 +785,46 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
     omitted,
     ...(changes ? { changes } : {}),
   };
+}
+
+/**
+ * Comparing: mark what may be affected by the change (see buildModel): unchanged callers of new or changed classes
+ * and functions, and unchanged files that import a new or changed file or hold such a caller. `counts` gets how
+ * many of each there are, including classes and functions that weren't sent.
+ */
+function markAffected({ nodes, byId, changedIds, links, counts }) {
+  const hits = new Map(); // id -> ids of the changed parts it uses
+  const hit = (id, by) => {
+    if (!hits.has(id)) hits.set(id, []);
+    const list = hits.get(id);
+    if (!list.includes(by)) list.push(by);
+  };
+  for (const id of changedIds) {
+    for (const caller of links.usedBy.get(id) ?? []) {
+      if (changedIds.has(caller)) continue;
+      hit(caller, id);
+    }
+  }
+  const unchangedFile = (p) => {
+    const f = byId.get(p);
+    return f && f.kind === 'file' && !f.change;
+  };
+  for (const id of [...hits.keys()]) {
+    const file = id.slice(0, id.indexOf('#'));
+    if (unchangedFile(file)) for (const by of hits.get(id)) hit(file, by);
+  }
+  for (const f of nodes) {
+    if (f.kind !== 'file' || (f.change !== 'new' && f.change !== 'changed')) continue;
+    for (const user of f.usedBy) if (unchangedFile(user)) hit(user, f.id);
+  }
+  for (const [id, by] of hits) {
+    if (id.includes('#')) counts.symbols++;
+    else counts.files++;
+    const n = byId.get(id);
+    if (!n) continue;
+    n.affected = true;
+    n.affectedBy = by.slice(0, MAX_AFFECTED_BY);
+  }
 }
 
 /**
@@ -875,7 +960,8 @@ export class CodeSpace {
 
   /**
    * What changed from where commit `sha` and `baseSha` part ways (their merge base) to `sha`, for buildModel's
-   * `compare`: { mergeBase, changes, removed, baseDescriptions }.
+   * `compare`: { mergeBase, changes, removed, baseDescriptions, others }. Changed and removed files also have
+   * `lines` (which lines changed, from parseDiff), and `others` lists the changed files that aren't code.
    */
   async comparison(sha, baseSha) {
     const mb = await this.repo.run(['merge-base', baseSha, sha], { allowFail: true });
@@ -897,11 +983,25 @@ export class CodeSpace {
       if (d.status === 'removed') removed.push({ path: d.path, language: languageOf(d.path), extraction: exOf.get(d.path) ?? null });
       else changes.set(d.path, { status: d.status, oldPath: d.status === 'renamed' ? d.oldPath : null, before: d.status === 'added' ? null : exOf.get(oldPath) ?? null });
     }
+    // Which lines changed in each file (for how much each class and function changed), and the files that aren't
+    // code (docs, styles, settings), which the rest of the comparison leaves out.
+    const { stdout: lineDiff } = await this.repo.run(['diff', '--no-color', '--no-ext-diff', '-U0', '--find-renames', mergeBase, sha], { allowFail: true });
+    const others = [];
+    const removedAt = new Map(removed.map((r) => [r.path, r]));
+    for (const f of parseDiff(lineDiff)) {
+      if (f.path.startsWith(`${FOLDER}/`)) continue;
+      const lines = { added: f.added, removed: f.removed, newLines: f.newLines, oldLines: f.oldLines };
+      if (changes.has(f.path)) changes.get(f.path).lines = lines;
+      else if (removedAt.has(f.path)) removedAt.get(f.path).lines = lines;
+      else if (!languageOf(f.path)) {
+        if (others.length < MAX_OTHER_FILES) others.push({ path: f.path, oldPath: f.oldPath, status: f.status, role: fileRole(f.path), binary: f.binary, added: f.added, removed: f.removed });
+      }
+    }
     const descFiles = baseTree.filter((t) => t.type === 'blob' && sourcePathOf(t.path));
     const parsed = await this.parse(descFiles, parseDescriptions);
     const sourceOf = matchDescriptions(descFiles.map((t) => t.path), baseByPath.keys());
     const baseDescriptions = new Map(descFiles.map((t, i) => [sourceOf.get(t.path), parsed[i]]));
-    return { mergeBase, changes, removed, baseDescriptions };
+    return { mergeBase, changes, removed, baseDescriptions, others };
   }
 
   /**

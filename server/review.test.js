@@ -166,7 +166,7 @@ test("downloads a PR's code and reviews it with Claude in a throw-away checkout"
     assert.equal(entry.status, 'done', entry.error);
     assert.equal(entry.review.summary, 'Adds b.');
     assert.match(seen.file, /function b/); // Claude saw the PR's code
-    assert.match(seen.prompt, /a\.js \[changed[^\]]*\]: a\(\) changed, b\(\) added/);
+    assert.match(seen.prompt, /a\.js \[changed[^\]]*\]: a\(\) changed, b\(\) new/);
     assert.equal(events[0], 'thinking');
     // The checkout is gone again, and the review is remembered.
     assert.deepEqual(fs.readdirSync(path.join(root, 'data', 'worktrees')), []);
