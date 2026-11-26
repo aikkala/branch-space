@@ -198,22 +198,26 @@ export async function openProject(repoArg, opts = {}) {
   // there) are drawn. A project opened from a URL uses its fuller syncRemote instead. Failures are quiet: they are
   // remembered for "Couldn't reach GitHub" next to the "Check GitHub now" button, not shown as errors.
   let downloading = null;
-  /** Download GitHub's branches now (one download at a time). Never rejects; resolves to { changed } or { skipped }. */
+  /**
+   * Download GitHub's branches now (one download at a time). Never rejects; resolves to { changed }, { skipped } or
+   * { error }. For a project opened from a URL this is its full "get latest" (syncRemote), and `summary` says what it did.
+   */
   function downloadFromGithub() {
     downloading ??= (async () => {
       if (!remote && !(await hasOrigin(repoPath))) return { skipped: true };
       githubCheck.checking = true;
       try {
         let changed;
+        let summary;
         if (remote) {
-          const s = await syncRemote();
-          changed = s.created.length + s.updated.length > 0;
+          summary = await syncRemote();
+          changed = summary.created.length + summary.updated.length > 0;
         } else changed = (await fetchRemoteBranches(repoPath)).changed.length > 0;
         Object.assign(githubCheck, { okAt: Date.now(), error: null, errorAt: null });
         if (changed && !closed) broadcast({ type: 'graph' });
         // The PR tags go on origin/… lines: match them to what was just downloaded.
         if ((await openPrs.refresh().catch(() => false)) && !changed && !closed) broadcast({ type: 'graph' });
-        return { changed };
+        return summary ? { changed, summary } : { changed };
       } catch (err) {
         Object.assign(githubCheck, { error: scrubCredentials(err.message), errorAt: Date.now() });
         return { error: githubCheck.error };
@@ -1225,13 +1229,24 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // "Check GitHub now" on the main view: download GitHub's branches, ask about the PRs made here, and refresh the
-  // open PRs, all at once. Being offline isn't an error here: the answer says when GitHub was last reached.
+  // open PRs, all at once. For a project opened from a URL the download is also its "get latest" (syncRemote), so
+  // the page needs only this one button. Being offline isn't an error here: the answer says when GitHub was last
+  // reached, what the download did (`download`) and, separately, why asking about the PRs failed (`prsError`).
   router.post('/github/check', wrap(async (_req, res) => {
-    const [download, changed] = await Promise.all([downloadFromGithub(), checkPrs().catch(() => [])]);
+    let prsError = null;
+    const [download, changed] = await Promise.all([
+      downloadFromGithub(),
+      checkPrs().catch((err) => {
+        prsError = scrubCredentials(err.message);
+        return [];
+      }),
+    ]);
+    // A PR that couldn't be asked about keeps its reason (see Prs.refresh); report the first one.
+    prsError ??= Object.values(prs.list()).find((p) => p.state === 'open' && p.checkError)?.checkError ?? null;
     await noticeGithubMerges().catch(() => {});
     await catchUpBases().catch(() => {});
     if ((await openPrs.refresh().catch(() => false)) && !closed) broadcast({ type: 'graph' });
-    res.json({ download, changed, prs: prs.list(), githubCheck });
+    res.json({ download, changed, prsError: prsError && scrubCredentials(prsError), prs: prs.list(), githubCheck });
   }));
 
   let checkingPrs = null;

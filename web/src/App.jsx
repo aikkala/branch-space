@@ -23,13 +23,15 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
-import { githubCheckText, ago } from './githubCheck.js';
+import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { UsageLimits } from './Limits.jsx';
+import { limitsView } from './limits.js';
+import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
 import { showWindow } from './Window.jsx';
 
@@ -772,15 +774,18 @@ export default function App() {
     }
   };
 
-  // "Check GitHub now": download GitHub's branches, ask about PRs and refresh the open PRs together. A failure
-  // (offline, not signed in) shows as "Couldn't reach GitHub" next to the button rather than as an error.
+  // "Check GitHub now": download GitHub's branches, ask about PRs and refresh the open PRs together. For a project
+  // opened from a URL the server's download is also "Get latest" (see /github/check), so this one click does both.
+  // A failed part shows on the button (error style, and its tooltip says which part and why) and in the toast.
   const [checkingGithub, setCheckingGithub] = useState(false);
+  const [githubPrsError, setGithubPrsError] = useState(null);
   const checkGithub = async () => {
     setCheckingGithub(true);
     try {
-      const { download } = await api('/api/github/check', {});
-      if (download?.changed) toast('New changes from GitHub are in the picture', 'ok');
-      else if (!download?.error) toast('Nothing new on GitHub');
+      const answer = await api('/api/github/check', {});
+      setGithubPrsError(answer.prsError ?? null);
+      const result = githubCheckResult(answer);
+      toast(result.text, result.failed ? 'error' : answer.download?.changed || answer.download?.summary ? 'ok' : undefined);
       refresh();
     } catch (err) {
       toast(`Couldn't ask GitHub: ${err.message}`, 'error');
@@ -884,6 +889,19 @@ export default function App() {
     }
   };
 
+  // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
+  // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
+  // and usage limits that stop Claude. (Sending the main line, updates and Settings never fold.)
+  const { mode: topbarMode, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
+    suggest: true,
+    clear: true,
+    trying: true,
+    latest: !state?.repo?.remote?.lastSync?.error,
+    github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
+    myversion: !(state?.myVersion?.running && state.myVersion.clash),
+    usage: limitsView(state?.limits)?.level !== 'blocked',
+  });
+
   // -----------------------------------------------------------------------
   if (closingProject) return <div className="splash">Closing {state?.repo.name}…</div>;
   if (closed) return <ProjectClosed name={state?.repo.name} error={error} />;
@@ -945,15 +963,48 @@ export default function App() {
     if (pr) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
   };
 
+  // The top bar's buttons that may fold into "More ▾": each is drawn once, in the bar or in the menu.
+  const topbarNodes = {
+    clear: mergedCount > 0 && (
+      <button
+        className="fit clear-merged"
+        onClick={() => setClearingMerged(true)}
+        title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
+      >
+        Clear merged ({mergedCount})
+      </button>
+    ),
+    trying: <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />,
+    github: state.repo.github && (
+      <GithubCheckButton check={state.githubCheck} remote={state.repo.remote} prsError={githubPrsError}
+                         onCheck={checkGithub} checking={checkingGithub} />
+    ),
+    latest: state.repo.remote && !state.repo.github && (
+      <button
+        className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
+        onClick={getLatest}
+        disabled={syncing}
+        title={syncTitle(state.repo.remote)}
+      >
+        {syncing ? 'Getting latest…' : 'Get latest'}
+      </button>
+    ),
+    myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />,
+    suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
+    usage: <UsageLimits limits={state.limits} />,
+  };
+  const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
+
   return (
     <div className="app">
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
-      {/* Three columns: the project and its clean-up on the left, PRs & issues and the chat in the true middle, the rest
-          on the right; the legend on a line of its own below. On narrow windows the middle pair drops to its own line
-          (see .branch-topbar in styles.css). */}
-      <header className="topbar branch-topbar">
+      {/* One line that never wraps, in three columns: the project and its clean-up on the left, PRs & issues and the
+          chat in the true middle, the rest on the right. Buttons that don't fit fold into "More ▾" at the right end
+          (see TopBarFit.jsx). On narrow windows, or when the buttons that never fold need its room, the middle pair
+          drops to its own line (the layouts are .branch-topbar's wide, two and stacked in styles.css). The key to the line colours is not up here: it floats in the picture's bottom-left corner. */}
+      <header className={`topbar branch-topbar ${topbarMode}`} ref={topbarRef}>
         <div className="topbar-start">
-          <div className="title">
+          <div className="title" data-tb="title">
             <span className="logo">⟿</span> Branch Space
             <MyVersionTag myVersion={state.myVersion} />
             <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
@@ -961,19 +1012,11 @@ export default function App() {
           </div>
           {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
           <div className="tb-group topbar-left">
-            {mergedCount > 0 && (
-              <button
-                className="fit clear-merged"
-                onClick={() => setClearingMerged(true)}
-                title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
-              >
-                Clear merged ({mergedCount})
-              </button>
-            )}
-            <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
+            {barItem('clear')}
+            {barItem('trying')}
           </div>
         </div>
-        {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. */}
+        {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. They never fold. */}
         <div className="tb-group topbar-middle">
           {state.repo.github && (
             <button
@@ -995,21 +1038,14 @@ export default function App() {
           </button>
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
-            going on), and the always-there tools (usage and Settings). Empty groups are hidden (see .tb-group in styles.css). */}
+            going on), and the always-there tools (usage, Settings and, when needed, "More"). Empty groups are hidden
+            (see .tb-group in styles.css). */}
         <div className="topbar-actions">
           <div className="tb-group">
-            {state.repo.github && <GithubCheckButton check={state.githubCheck} onCheck={checkGithub} checking={checkingGithub} />}
-            {state.repo.remote && (
-              <button
-                className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
-                onClick={getLatest}
-                disabled={syncing}
-                title={syncTitle(state.repo.remote)}
-              >
-                {syncing ? 'Getting latest…' : 'Get latest'}
-              </button>
-            )}
-            {state.defaultVsShared?.ahead > 0 && (
+            {/* On GitHub, "Check GitHub now" also gets the latest branches, so "Get latest" is only for other shared copies. */}
+            {barItem('github')}
+            {barItem('latest')}
+            {tbItem('send', state.defaultVsShared?.ahead > 0 && (
               <button
                 className="fit send-main"
                 onClick={sendMain}
@@ -1018,70 +1054,76 @@ export default function App() {
               >
                 {sendingMain ? `Sending ${state.defaultBranch}…` : `Send ${state.defaultBranch} to ${state.defaultVsShared.label} (${state.defaultVsShared.ahead} new)`}
               </button>
-            )}
+            ))}
           </div>
           <div className="tb-group">
-            <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
-            <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />
-            {update?.restarting ? (
-              <button className="fit update" disabled>
-                {update.action === 'mine' ? 'Switching to your version…'
-                  : update.action === 'official' ? 'Going back to the official version…'
-                  : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
-                  : update.restartOnly ? 'Restarting with the new version…'
-                  : update.from === 'github' ? 'Installing the latest version and restarting…'
-                  : 'Restarting with the latest version…'}
-              </button>
-            ) : update?.pending ? (
-              <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
-                {update.action === 'mine' ? 'Switching to your version'
-                  : update.action === 'official' ? 'Going back to the official version'
-                  : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
-              </button>
-            ) : update?.available && update.restartOnly && !update.trying ? (
-              <button
-                className="fit update"
-                onClick={startUpdate}
-                title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
-                  'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
-              >
-                Restart to use the new version
-              </button>
-            ) : update?.available && update.trying ? (
-              <button
-                className="fit check-update"
-                onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
-                title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
-              >
-                Update after going back
-              </button>
-            ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
-              <button
-                className="fit update"
-                onClick={startUpdate}
-                title={update.customised
-                  ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
-                    'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
-                    'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
-                  : update.from === 'github'
-                  ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                    'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
-                    'If the new version can\'t be installed, the app keeps the version it has.'
-                  : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                    'Restarts the app; if Claude is working, it waits until Claude has finished.'}
-              >
-                Update app
-              </button>
-            ) : null}
+            {barItem('myversion')}
+            {barItem('suggest')}
+            {tbItem('update', (
+              <>{update?.restarting ? (
+                <button className="fit update" disabled>
+                  {update.action === 'mine' ? 'Switching to your version…'
+                    : update.action === 'official' ? 'Going back to the official version…'
+                    : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
+                    : update.restartOnly ? 'Restarting with the new version…'
+                    : update.from === 'github' ? 'Installing the latest version and restarting…'
+                    : 'Restarting with the latest version…'}
+                </button>
+              ) : update?.pending ? (
+                <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
+                  {update.action === 'mine' ? 'Switching to your version'
+                    : update.action === 'official' ? 'Going back to the official version'
+                    : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+                </button>
+              ) : update?.available && update.restartOnly && !update.trying ? (
+                <button
+                  className="fit update"
+                  onClick={startUpdate}
+                  title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
+                    'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
+                >
+                  Restart to use the new version
+                </button>
+              ) : update?.available && update.trying ? (
+                <button
+                  className="fit check-update"
+                  onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
+                  title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
+                >
+                  Update after going back
+                </button>
+              ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
+                <button
+                  className="fit update"
+                  onClick={startUpdate}
+                  title={update.customised
+                    ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
+                      'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                      'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
+                    : update.from === 'github'
+                    ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                      'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                      'If the new version can\'t be installed, the app keeps the version it has.'
+                    : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                      'Restarts the app; if Claude is working, it waits until Claude has finished.'}
+                >
+                  Update app
+                </button>
+              ) : null}</>
+            ))}
           </div>
           <div className="tb-group">
-            <UsageLimits limits={state.limits} />
-            <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, checking for a newer version of the app, and reporting a problem or idea">
-              <span aria-hidden="true">⚙</span> Settings
-            </button>
+            {barItem('usage')}
+            {tbItem('settings', (
+              <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, checking for a newer version of the app, and reporting a problem or idea">
+                <span aria-hidden="true">⚙</span> Settings
+              </button>
+            ))}
+            <MoreMenu count={topbarFolded.length}>
+              {TOPBAR_MENU_ORDER.filter((key) => topbarFolded.includes(key)).map((key) => tbItem(key, topbarNodes[key]))}
+            </MoreMenu>
           </div>
         </div>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkDrawn.length > 0} />
       </header>
 
       <div className="stage">
@@ -1352,6 +1394,10 @@ export default function App() {
           <div className="hint">Click a commit dot or a branch to look at it. New branches start from the side panel.</div>
         )}
       </div>
+      {/* The key to the line colours, floating in the bottom-left corner above the task list's button (and beside the
+          chat when it takes room on the left, like that button). */}
+      <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0}
+              hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkDrawn.length > 0} besideChat={chatDocked} />
 
       <SidePanel
         open={!!(selected || selectedCommit || selectedFork)}
@@ -1729,9 +1775,19 @@ function prLinkTitle(p, checkedAt) {
   return parts.join(' ');
 }
 
-function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr, hasForkPrs }) {
+/** A top-bar button (or a few that go together), marked with its key so the bar can measure and fold it. */
+const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
+
+/** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
+const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
+
+/**
+ * The key to the line colours: a small box floating in the bottom-left corner of the picture, apart from the top bar.
+ * While a branch is dragged it says what dropping it onto each colour does. Hidden on very narrow screens.
+ */
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr, hasForkPrs, besideChat }) {
   return (
-    <div className="legend">
+    <div className={`legend legend-key${besideChat ? ' beside-chat' : ''}`}>
       {dragging ? (
         <span className="legend-caption">Drop <b>{dragging}</b> onto:</span>
       ) : (
@@ -1796,34 +1852,27 @@ function commitCountTitle(count, name, defaultBranch) {
   return `${name} has ${plural(count, 'commit', 'commits')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
 }
 
-/** "Check GitHub now", with when GitHub was last reached (kept current as time passes) or that it couldn't be. */
-function GithubCheckButton({ check, onCheck, checking }) {
+/**
+ * "Check GitHub now", with when GitHub was last reached (kept current as time passes) or that it couldn't be. It also
+ * gets the latest branches from the shared copy (`remote`); a failed part gives it the error style (`.needs-attention`
+ * on the wrapper, so a folded top bar can keep it in sight) and is explained in its tooltip.
+ */
+function GithubCheckButton({ check, remote, prsError, onCheck, checking }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
-  const status = githubCheckText(check, now);
+  const info = githubButtonInfo(check, { remote, prsError }, now);
   const busy = checking || check?.checking;
   return (
-    <span className="github-check">
-      <button className="fit" onClick={onCheck} disabled={busy}
-              title="Download what's new on GitHub (branches made there, PRs and whether they were accepted). Your own branches here aren't changed.">
+    <span className={`github-check${info.failed ? ' needs-attention' : ''}`}>
+      <button className={`fit${info.failed ? ' sync-error' : ''}`} onClick={onCheck} disabled={busy} title={info.title}>
         {busy ? 'Checking GitHub…' : 'Check GitHub now'}
       </button>
-      {status.text && !busy && <span className={`github-check-status${status.failed ? ' failed' : ''}`} title={status.title}>{status.text}</span>}
+      {info.text && !busy && <span className={`github-check-status${info.failed ? ' failed' : ''}`} title={info.title}>{info.text}</span>}
     </span>
   );
-}
-
-/** Plain-language result of fetching from the remote. */
-function describeSync({ created, updated, kept, skipped }) {
-  const parts = [];
-  if (created.length) parts.push(`${plural(created.length, 'new branch', 'new branches')}`);
-  if (updated.length) parts.push(`${plural(updated.length, 'branch', 'branches')} updated`);
-  if (kept.length) parts.push(`${plural(kept.length, 'branch', 'branches')} kept as they are here (they have changes of their own)`);
-  if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with unsaved changes)`);
-  return parts.length ? `From the remote: ${parts.join(', ')}` : 'Already up to date';
 }
 
 function sendMainTitle(branch, cmp) {

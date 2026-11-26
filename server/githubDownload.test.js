@@ -11,7 +11,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { fetchRemoteBranches, hasOrigin } from './remote.js';
 import { openProject } from './project.js';
-import { githubCheckText, ago } from '../web/src/githubCheck.js';
+import { githubCheckText, githubButtonInfo, githubCheckResult, describeSync, ago } from '../web/src/githubCheck.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -169,4 +169,81 @@ test('says when GitHub was last checked, in plain words', () => {
   assert.ok(failed.failed);
   // A success after the failure wins.
   assert.equal(githubCheckText({ okAt: now, error: 'offline', errorAt: now - 60_000 }, now).text, 'Last checked just now');
+});
+
+test('for a project opened from a URL, "Check GitHub now" also gets the latest branches and says what it did', async () => {
+  const { dir, other, bare } = await setup();
+  let project;
+  let server;
+  try {
+    project = await openProject(`file://${bare}`, {
+      cloneDir: path.join(dir, 'clone'), dataDir: path.join(dir, 'data'), syncSeconds: 0, prCheckSeconds: 0, downloadSeconds: 0,
+      log: { log() {}, error() {} },
+    });
+    // Something new on the shared copy after opening.
+    await git(['checkout', '-q', '-b', 'later'], { cwd: other });
+    await commit(other, 'l.txt', '1');
+    await git(['push', '-q', bare, 'later'], { cwd: other });
+
+    const app = express();
+    app.use(express.json());
+    app.use('/api', project.router);
+    server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const post = async (route) => (await fetch(`${base}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    const answer = await post('/github/check');
+    assert.ok(answer.download.summary.created.includes('later'), JSON.stringify(answer.download));
+    assert.equal(answer.prsError, null);
+    assert.equal(githubCheckResult(answer).text, 'Checked GitHub. From the remote: 1 new branch');
+    assert.equal(await sha(path.join(dir, 'clone'), 'later'), await sha(other, 'later'));
+
+    // "Get latest" on its own still works (used for shared copies that aren't on GitHub).
+    assert.deepEqual((await post('/sync')).summary.created, []);
+
+    // The shared copy can't be reached: the one button shows the error and says which part failed.
+    await git(['remote', 'set-url', 'origin', path.join(dir, 'missing.git')], { cwd: path.join(dir, 'clone') });
+    const failed = await post('/github/check');
+    assert.ok(failed.download.error);
+    assert.ok(githubCheckResult(failed).failed);
+    const state = await (await fetch(`${base}/state`)).json();
+    const info = githubButtonInfo(state.githubCheck, { remote: state.repo.remote });
+    assert.ok(info.failed);
+    assert.match(info.title, /Getting the latest branches failed/);
+  } finally {
+    server?.close();
+    project?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the one "Check GitHub now" button combines the check and the latest branches in plain words', () => {
+  const now = 10_000_000;
+  const summary = { created: ['a'], updated: [], kept: [], skipped: [] };
+  const remote = { url: 'https://github.com/x/y', lastSync: { at: now - 60_000, summary } };
+  const ok = githubButtonInfo({ okAt: now - 60_000, error: null }, { remote }, now);
+  assert.equal(ok.failed, false);
+  assert.equal(ok.text, 'Last checked 1 min ago');
+  assert.match(ok.title, /get the latest branches from https:\/\/github.com\/x\/y/);
+  assert.match(ok.title, /From the remote: 1 new branch/);
+
+  const prsFailed = githubButtonInfo({ okAt: now, error: null }, { remote, prsError: 'gh is not signed in' }, now);
+  assert.ok(prsFailed.failed);
+  assert.equal(prsFailed.text, "Couldn't check the PRs");
+  assert.match(prsFailed.title, /Asking GitHub about the PRs failed: gh is not signed in/);
+  assert.doesNotMatch(prsFailed.title, /Getting the latest branches failed/);
+
+  const bothFailed = githubButtonInfo({ okAt: null, error: 'offline', errorAt: now }, { prsError: 'offline' }, now);
+  assert.equal(bothFailed.text, "Couldn't reach GitHub");
+  assert.match(bothFailed.title, /Getting the latest branches failed just now .*: offline/);
+  assert.match(bothFailed.title, /Asking GitHub about the PRs failed/);
+
+  assert.equal(githubCheckResult({ download: { changed: false } }).text, 'Nothing new on GitHub');
+  assert.equal(githubCheckResult({ download: { changed: true } }).text, 'New changes from GitHub are in the picture');
+  assert.equal(githubCheckResult({ download: { changed: false, summary: { created: [], updated: [], kept: [], skipped: [] } } }).text, 'Checked GitHub. Already up to date');
+  const r = githubCheckResult({ download: { error: 'offline' }, prsError: 'no gh' });
+  assert.ok(r.failed);
+  assert.equal(r.text, "Checked GitHub, but couldn't get the latest branches (offline) and couldn't ask about the PRs (no gh)");
+  assert.equal(describeSync({ created: [], updated: ['m'], kept: [], skipped: [] }), 'From the remote: 1 branch updated');
 });
