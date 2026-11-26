@@ -50,7 +50,7 @@ const STATUS_COLOR = {
 const LEAF = 'M0,0 C2,-6 7,-10 13,-11 C11,-6 7,-2 0,0 Z';
 
 export default function App() {
-  const { state, error, closed, refresh, setChat, setTasks } = useLiveState();
+  const { state, error, closed, refresh, setChat, setChatArchive, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   // How many of the newest commits the picture shows; older history fades away to the left until clicked.
@@ -849,6 +849,20 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
+  // Go back to a chat closed with "New chat" (errors are shown in the chat).
+  const reopenChat = async (id) => {
+    const res = await api('/api/chat/reopen', { id });
+    setChat(res.branch, res.chat);
+    setChatArchive(res.archive);
+    setChatBranch(res.branch);
+  };
+  const forgetClosedChat = async (id) => {
+    try {
+      setChatArchive((await api('/api/chat/forget-closed', { id })).archive);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
   // Tell the browser tabs of different projects apart.
   const repoName = state?.repo.name;
   useEffect(() => {
@@ -1500,7 +1514,9 @@ export default function App() {
         open={chatOpen}
         branch={chatTarget}
         chats={state.chats}
+        archive={state.chatArchive}
         jobs={state.jobs}
+        tasks={state.tasks?.tasks}
         branches={state.branches}
         defaultBranch={state.defaultBranch}
         onChangeBranch={setChatBranch}
@@ -1510,7 +1526,11 @@ export default function App() {
         onSend={sendChat}
         onStop={stopChat}
         onClear={clearChat}
+        onReopen={reopenChat}
+        onForgetClosed={forgetClosedChat}
         onShowTasks={() => showTasks(true)}
+        onStartTask={(id) => startTask(id, { rethrow: true })}
+        onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}
       />
 
       <TasksPanel

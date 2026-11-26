@@ -81,6 +81,11 @@ export function useLiveState() {
     setState((s) => (s ? { ...s, chats: { ...s.chats, [branch]: chat } } : s));
   }, []);
 
+  // The list of closed chats changed.
+  const setChatArchive = useCallback((archive) => {
+    setState((s) => (s ? { ...s, chatArchive: archive } : s));
+  }, []);
+
   // The task list changed.
   const setTasks = useCallback((tasks) => {
     setState((s) => (s ? { ...s, tasks } : s));
@@ -105,6 +110,7 @@ export function useLiveState() {
         }
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
+        if (msg.type === 'chatArchive') setChatArchive(msg.archive);
         if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'review') setState((s) => (s ? { ...s, reviews: { ...s.reviews, [msg.entry.number]: msg.entry } } : s));
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));
@@ -131,7 +137,7 @@ export function useLiveState() {
       stopped = true;
       ws?.close();
     };
-  }, [refresh, setIdeas, setChat, setTasks]);
+  }, [refresh, setIdeas, setChat, setChatArchive, setTasks]);
 
-  return { state, error, closed, refresh, setIdeas, setChat, setTasks };
+  return { state, error, closed, refresh, setIdeas, setChat, setChatArchive, setTasks };
 }

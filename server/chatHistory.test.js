@@ -1,0 +1,46 @@
+// Run with: npm test — the chat's earlier chats, and what a task added from the chat can do.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chatHistory, chatTaskState, whenAgo } from '../web/src/chatHistory.js';
+
+const branches = [{ name: 'main' }, { name: 'feature/a' }, { name: 'feature/b' }];
+const msgs = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
+
+test('earlier chats: other branches still going, newest first, and closed ones', () => {
+  const chats = {
+    main: { branch: 'main', status: 'idle', messages: msgs('on main', 10) },
+    'feature/a': { branch: 'feature/a', status: 'thinking', messages: msgs('about a', 50) },
+    'feature/b': { branch: 'feature/b', status: 'idle', messages: msgs('about b', 30) },
+    'feature/gone': { branch: 'feature/gone', status: 'idle', messages: msgs('old', 60) },
+    empty: { branch: 'main', status: 'idle', messages: [] },
+  };
+  const archive = [{ id: 'x', branch: 'main', preview: 'closed one' }, { id: 'y', branch: 'feature/gone', preview: 'gone' }];
+  const { open, closed } = chatHistory({ chats, archive, branches, current: 'main' });
+  assert.deepEqual(open.map((c) => [c.branch, c.preview, c.replying]), [['feature/a', 'about a', true], ['feature/b', 'about b', false]]);
+  assert.equal(open[0].count, 2);
+  assert.deepEqual(closed.map((c) => [c.id, c.gone]), [['x', false], ['y', true]]);
+  assert.deepEqual(chatHistory(), { open: [], closed: [] });
+});
+
+test('a task added from the chat can be started while it waits, and says where it is later', () => {
+  const tasks = [
+    { id: 't1', status: 'waiting' },
+    { id: 't2', status: 'building', branch: 'feature/t2' },
+    { id: 't3', status: 'done', branch: 'feature/t3' },
+  ];
+  assert.deepEqual(chatTaskState('t1', tasks), { canStart: true, note: null, branch: null });
+  assert.equal(chatTaskState('t2', tasks).canStart, false);
+  assert.equal(chatTaskState('t2', tasks).branch, 'feature/t2');
+  assert.match(chatTaskState('t3', tasks).note, /finished/);
+  assert.match(chatTaskState('t9', tasks).note, /No longer on the task list/);
+  assert.equal(chatTaskState(undefined, tasks).canStart, false, 'older messages without a task id offer no start');
+});
+
+test('when a chat was last used, in a few words', () => {
+  const now = 1_000_000_000_000;
+  assert.equal(whenAgo(now - 10_000, now), 'just now');
+  assert.equal(whenAgo(now - 5 * 60000, now), '5 min ago');
+  assert.equal(whenAgo(now - 3 * 3600000, now), '3 h ago');
+  assert.equal(whenAgo(now - 30 * 3600000, now), 'yesterday');
+  assert.equal(whenAgo(null, now), '');
+});

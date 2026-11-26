@@ -1,2 +1,2 @@
 description: >
-  Checks chatting with Claude about a branch: one chat per branch, carrying on the session that built it, and starting afresh when that session is gone.
+  Checks chatting with Claude about a branch: one chat per branch, carrying on the session that built it, starting afresh when that session is gone, and keeping closed chats so they can be gone back to.
