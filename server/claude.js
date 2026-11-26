@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { rateLimits } from './limits.js';
+import { rateLimits, signInOf } from './limits.js';
 import { modelArgs, readModelChoices } from './models.js';
 import { accountEnv, projectAccount } from './accounts.js';
 
@@ -40,8 +40,10 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
   const child = spawn(bin, fullArgs, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => {}); // the process may exit before reading its input
   child.stdin.end(input);
-  // Every Claude run says how much of its account's usage limits is used: keep the latest for the top bar.
-  if (child.stdout) eachLine(child.stdout, (line) => limits.record(line, account.id));
+  // Every Claude run says how much of its account's usage limits is used: keep the latest for the top bar, noting
+  // which sign-in the run really used (the folder may since have been signed in to another subscription).
+  const who = signInOf(env);
+  if (child.stdout) eachLine(child.stdout, (line) => limits.record(line, account.id, Date.now(), who));
   return child;
 }
 

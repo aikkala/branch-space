@@ -1,6 +1,9 @@
 description: >
-  Remembers how much of Claude's usage allowance is used, as last reported by Claude Code, separately for each Claude account, so each project's page can show the limits of the account it uses.
+  Remembers how much of Claude's usage allowance is used, as last reported by Claude Code, separately for each Claude account, so each project's page can show the limits of the account it uses. Each report also notes which sign-in (person and organisation) it came from, so limits from a subscription the account's folder no longer uses are never shown as its own.
 symbols:
+  signInOf:
+    description: Which Claude sign-in (person and organisation) a Claude run uses, read from Claude Code's own settings file in the run's settings folder (or the home folder), or nothing when it can't be told.
+    fingerprint: 858e1dde
   AccountLimits:
-    description: The usage limits of every Claude account, each kept and saved on its own; says which account's limits changed.
-    fingerprint: 05e36d64
+    description: The usage limits of every Claude account, each kept and saved on its own; says which account's limits changed. Asked with a sign-in, it only gives limits reported by that sign-in.
+    fingerprint: 5a920453

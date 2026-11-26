@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 
@@ -9,6 +10,10 @@ import { EventEmitter } from 'node:events';
  * account, so there is one store per account, shared by every project that uses it (see AccountLimits).
  *
  * The store only knows what the last Claude run said: nothing is asked of Anthropic directly.
+ *
+ * A settings folder can be signed in to a different Claude subscription later (or a run can inherit another folder
+ * from the app's own environment), so each saved report also says which sign-in it came from (signInOf), and limits
+ * from another sign-in than the account's current one are not shown as the account's.
  */
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -40,6 +45,38 @@ export function parseRateLimitEvent(ev) {
   };
 }
 
+const signIns = new Map(); // file -> { mtimeMs, who }
+
+/**
+ * Which Claude sign-in (person and organisation) a Claude run with the environment `env` uses, as Claude Code keeps it
+ * in its settings file (.claude.json in CLAUDE_CONFIG_DIR, or in the home folder without it), or null when that
+ * can't be read. Read again only when the file changes.
+ */
+export function signInOf(env = process.env, home = os.homedir()) {
+  const file = path.join(env?.CLAUDE_CONFIG_DIR || home, '.claude.json');
+  let mtimeMs;
+  try {
+    mtimeMs = fs.statSync(file).mtimeMs;
+  } catch {
+    signIns.delete(file);
+    return null;
+  }
+  const known = signIns.get(file);
+  if (known && known.mtimeMs === mtimeMs) return known.who;
+  let who = null;
+  try {
+    const o = JSON.parse(fs.readFileSync(file, 'utf8'))?.oauthAccount;
+    if (o?.accountUuid) who = `${o.accountUuid}/${o.organizationUuid ?? ''}`;
+  } catch {
+    // being written right now, or not Claude Code's: unknown
+  }
+  signIns.set(file, { mtimeMs, who });
+  return who;
+}
+
+/** Whether limits saved as `saved` belong to the sign-in `who` (anything goes when `who` isn't known). */
+const sameSignIn = (saved, who) => !who || saved?.who === who;
+
 export class RateLimits extends EventEmitter {
   constructor() {
     super();
@@ -58,8 +95,11 @@ export class RateLimits extends EventEmitter {
     }
   }
 
-  /** A stream-json line (or parsed event) from Claude: remember it if it is about limits. */
-  record(lineOrEvent, now = Date.now()) {
+  /**
+   * A stream-json line (or parsed event) from Claude: remember it if it is about limits. `who`: the sign-in the run
+   * used (see signInOf); what an earlier sign-in said is not mixed in.
+   */
+  record(lineOrEvent, now = Date.now(), who = null) {
     let ev = lineOrEvent;
     if (typeof ev === 'string') {
       if (!ev.includes('"rate_limit_event"')) return false;
@@ -72,17 +112,18 @@ export class RateLimits extends EventEmitter {
     const parsed = parseRateLimitEvent(ev);
     if (!parsed) return false;
     // A window this event doesn't mention keeps what it said before, unless it has reset since.
-    const windows = { ...this.current?.windows };
+    const windows = sameSignIn(this.current, who) ? { ...this.current?.windows } : {};
     for (const [k, w] of Object.entries(windows)) if (w.resetsAt && w.resetsAt <= now) delete windows[k];
     Object.assign(windows, parsed.windows);
-    this.current = { ...parsed, windows, seenAt: now };
+    this.current = { ...parsed, windows, seenAt: now, ...(who ? { who } : {}) };
     this.save();
     this.emit('change', this.current);
     return true;
   }
 
-  get() {
-    return this.current;
+  /** The latest limits, or null; with `who`, only when they came from that sign-in (see signInOf). */
+  get(who = null) {
+    return this.current && sameSignIn(this.current, who) ? this.current : null;
   }
 
   save() {
@@ -126,14 +167,14 @@ export class AccountLimits extends EventEmitter {
     return store;
   }
 
-  /** A stream-json line from a Claude run that used the account `accountId`. */
-  record(lineOrEvent, accountId = 'default', now = Date.now()) {
-    return this.for(accountId).record(lineOrEvent, now);
+  /** A stream-json line from a Claude run that used the account `accountId` (signed in as `who`, see signInOf). */
+  record(lineOrEvent, accountId = 'default', now = Date.now(), who = null) {
+    return this.for(accountId).record(lineOrEvent, now, who);
   }
 
-  /** The latest limits of the account `accountId`, or null. */
-  get(accountId = 'default') {
-    return this.for(accountId).get();
+  /** The latest limits of the account `accountId`, or null; with `who`, only those from that sign-in. */
+  get(accountId = 'default', who = null) {
+    return this.for(accountId).get(who);
   }
 }
 
