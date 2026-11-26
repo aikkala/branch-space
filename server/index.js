@@ -32,6 +32,7 @@ import { git } from './git.js';
 import { Suggestions } from './contribute.js';
 import { rateLimits } from './limits.js';
 import { IssueReports, reportRouter } from './report.js';
+import { modelsRouter } from './models.js';
 import { gatherDetails, listPlaces } from './diagnostics.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
@@ -605,6 +606,8 @@ const gatherReportDetails = ({ project, branch, commit }) => {
     ...(open ? { repo: open.repo, name: open.name, jobs: open.jobs.list(), branch, commit } : {}),
   });
 };
+// Settings → Claude models: which model and reasoning level each kind of Claude's work uses, in every project.
+app.use('/api/models', modelsRouter());
 app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails, places: reportPlaces })));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.

@@ -1,0 +1,19 @@
+description: >
+  Which Claude model, and which reasoning level, Branch Space uses for each kind of Claude's work (building branches, chatting, planning and ideas, reviewing, writing PR texts), as chosen in Settings for the whole app.
+symbols:
+  cleanModelChoices:
+    description: Keeps only known kinds of work, models and levels, so every kind of work has a choice (empty for the default).
+    fingerprint: 856f51be
+  readModelChoices:
+    description: The choices saved in Settings.
+    notes: Kept in models.json in Branch Space's own folder (~/.branch-space), so they apply in every project.
+    fingerprint: b3dc5fc5
+  saveModelChoices:
+    description: Changes the choice for some kinds of work and remembers it, refusing models or levels it does not know.
+    fingerprint: 409d2e24
+  modelArgs:
+    description: What to tell Claude Code about the model and reasoning level for one kind of work; without a chosen model, the CLAUDE_MODEL setting still applies.
+    fingerprint: e831868c
+  modelsRouter:
+    description: The app-wide routes Settings reads and changes the choices through.
+    fingerprint: a94d47b4

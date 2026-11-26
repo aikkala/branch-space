@@ -122,7 +122,7 @@ export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = sp
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(['-p', '--output-format', 'json', '--disallowedTools', BLOCKED_TOOLS], { cwd, input: prompt, bin });
+      child = spawn(['-p', '--output-format', 'json', '--disallowedTools', BLOCKED_TOOLS], { cwd, input: prompt, bin, use: 'write' });
     } catch (err) {
       reject(new Error(`Could not start Claude: ${err.message}`));
       return;

@@ -1,9 +1,9 @@
 description: >
-  The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's copies, which branch is the project's main line, the place to look for a newer version of the app and choose between every change and releases only, and the way to report a problem or idea.
+  The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's copies, which branch is the project's main line, which Claude model and reasoning level each kind of work uses, the place to look for a newer version of the app and choose between every change and releases only, and the way to report a problem or idea.
 symbols:
   SettingsDialog:
-    description: The Settings window, laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the Main line choice, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the App updates section when the app can update itself (it can start the update too), and the "Report an issue" button, whose window takes Settings' place until closed.
-    fingerprint: ea7f986a
+    description: The Settings window, laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the Main line choice, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the Claude models section, the App updates section when the app can update itself (it can start the update too), and the "Report an issue" button, whose window takes Settings' place until closed.
+    fingerprint: 969095fc
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb
@@ -14,6 +14,10 @@ symbols:
     description: >
       Settings' "Main line" part: shows which branch is the project's main line and lets the person pick another one, or "Automatic" to let Branch Space work it out.
     fingerprint: c02160ca
+  ModelsSection:
+    description: >
+      Settings' "Claude models" part: for each kind of Claude's work (building branches, chatting, planning, reviewing, writing PR texts), a choice of model and of reasoning level, kept for all projects.
+    fingerprint: f7ac17fe
   UpdateSection:
     description: >
       Settings' "App updates" part: says whether a newer version (or release) of the app has been found, with a "Check for updates" button that turns into "Update now" (or "Restart now") once one is found, and for the installed copy the choice to update to every change or to releases only.

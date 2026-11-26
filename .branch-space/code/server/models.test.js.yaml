@@ -1,0 +1,3 @@
+description: >
+  Checks choosing a Claude model and reasoning level for each kind of work: how the choices are saved and checked,
+  what Claude Code is told when it starts, and the routes Settings uses.
