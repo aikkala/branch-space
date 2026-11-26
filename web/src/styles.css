@@ -86,6 +86,8 @@
   --c-usage-warning: #fbbf24; /* …getting close */
   --c-usage-blocked: #f87171; /* …used up until it starts over */
   --c-usage-track: rgba(140, 160, 255, 0.16);
+  --c-release: #fde68a; /* release flags ("v1.4") on the picture */
+  --c-release-text: #1a1405;
   --c-here: #f0abfc;
   --c-here-text: #f5d0fe;
   --c-here-warn: #fbbf24;
@@ -280,6 +282,19 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 /* "You are here": the point the project's own folder has open. */
+/* Releases: a small flag above a commit, with the release's name on it. */
+.release-mark { cursor: pointer; }
+.release-mark .pole { stroke: var(--c-release); stroke-width: 1.4; opacity: 0.8; }
+.release-mark .flag { fill: var(--c-release); stroke: var(--bg); stroke-width: 1; }
+.release-mark .name { fill: var(--c-release-text); font-size: 11px; font-weight: 600; }
+.fix-steps { margin: 4px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
+.fix-steps li { margin: 0 0 10px; }
+.fix-steps li .wide { display: block; margin-top: 6px; }
+.fix-steps li.done { color: var(--muted); }
+.fix-steps li.done::marker { content: '✓  '; color: var(--c-clean); }
+.release-section .release-entry .wide + .link { display: block; margin-top: 8px; }
+.release-mark.selected .flag { stroke: var(--c-release); stroke-width: 2.5; }
+.release-mark:hover .flag { filter: brightness(1.1); }
 .here-pin .ring { fill: none; stroke: var(--c-here); stroke-width: 1.6; opacity: 0.8; }
 .here-pin .pin { fill: var(--c-here); stroke: var(--bg); stroke-width: 1.2; }
 .here-pin .pin-dot { fill: var(--bg); }
@@ -1641,6 +1656,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .modal input.switch:focus { outline: none; }
 .modal input.switch:focus-visible { outline: 2px solid #5c7cfa; outline-offset: 2px; }
 @media (max-width: 520px) { .settings .setting-row { flex-wrap: wrap; } }
+.settings .setting-row .plain-select { width: auto; min-width: 180px; margin-top: 0; flex: none; }
+.settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
 .theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; }
 .theme-card.on { border-color: var(--c-default); box-shadow: 0 0 0 1px var(--c-default); }

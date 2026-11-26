@@ -254,6 +254,30 @@ export class GithubOverview {
   }
 
   /**
+   * Make a GitHub Release for the release `name`, whose mark (tag) is already on GitHub, with `notes` on the
+   * project's Releases page. `latest: false` keeps GitHub from calling it the latest one (a fix for an older
+   * release); otherwise GitHub decides. Resolves to its web address.
+   */
+  async createRelease({ name, notes = '', latest = true }) {
+    const github = await this.githubRepo();
+    if (!github) throw new Error('This project is not on GitHub');
+    const args = ['release', 'create', name, '--repo', github, '--verify-tag', '--title', name, '--notes', notes];
+    if (!latest) args.push('--latest=false');
+    return (await this.gh(args)).trim();
+  }
+
+  /** Remove the GitHub Release for `name` (its mark stays until removed separately). Fine when there is none. */
+  async deleteRelease(name) {
+    const github = await this.githubRepo();
+    if (!github) return;
+    try {
+      await this.gh(['release', 'delete', name, '--repo', github, '--yes']);
+    } catch (err) {
+      if (!/not found|no release/i.test(err.message)) throw err;
+    }
+  }
+
+  /**
    * How long the last answer is good for. GitHub works out whether a PR clashes lazily and often first answers
    * 'UNKNOWN'; while any PR from this copy is still unknown, the answer is kept only briefly so it is asked again.
    */

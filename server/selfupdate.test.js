@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
-import { checkCopy, updateInstalledCopy } from './selfupdate.js';
+import { checkCopy, readUpdateChoice, saveUpdateChoice, updateInstalledCopy } from './selfupdate.js';
 import { checkForUpdate, fetchUpdates, installedSource, readReopenFile, startedVersion, writeReopenFile } from './update.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -37,7 +37,7 @@ async function setup() {
   };
   const version = () => fs.readFileSync(path.join(app, 'version.txt'), 'utf8');
   const installs = () => fs.readFileSync(path.join(dir, 'installs.log'), 'utf8').trim().split('\n');
-  return { dir, app, publish, version, installs, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return { dir, dev, app, publish, version, installs, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('the installed copy sees when GitHub has a newer version', async () => {
@@ -169,5 +169,48 @@ test('after `branch-space --update` in a terminal, the running app still offers 
     assert.equal(c.behind, 2);
   } finally {
     s.cleanup();
+  }
+});
+
+test('releases only: the copy moves to the newest release, not to every change', async () => {
+  const { dir, dev, app, publish, version, cleanup } = await setup();
+  const release = async (name) => {
+    await git([...ID, 'tag', '-a', name, '-m', name], { cwd: dev });
+    await git(['push', '-q', 'origin', name], { cwd: dev });
+  };
+  try {
+    const only = { ...quiet, releasesOnly: true };
+    // No releases yet: nothing happens, and the page says why.
+    await publish('v2');
+    await fetchUpdates(app, { branch: 'main', remote: 'origin' }, { tags: true });
+    let check = await checkForUpdate(app, 'main', { remote: 'origin', releasesOnly: true });
+    assert.equal(check.available, false);
+    assert.equal(check.release, null);
+    assert.match(updateInstalledCopy(app, only).note, /no releases yet/);
+    assert.equal(version(), 'v1');
+
+    // v1.9 and then v1.10 released, then more work that isn't a release yet.
+    await release('v1.9');
+    await publish('v3');
+    await release('v1.10');
+    await publish('v4 unreleased');
+    await fetchUpdates(app, { branch: 'main', remote: 'origin' }, { tags: true });
+    check = await checkForUpdate(app, 'main', { remote: 'origin', releasesOnly: true });
+    assert.equal(check.available, true);
+    assert.equal(check.release, 'v1.10');
+    assert.equal(updateInstalledCopy(app, only).updated, true);
+    assert.equal(version(), 'v3', 'at v1.10, not the newest change');
+    assert.equal((await checkForUpdate(app, 'main', { remote: 'origin', releasesOnly: true })).available, false);
+
+    // Every change again: the next update takes the newest change.
+    assert.equal(updateInstalledCopy(app, quiet).updated, true);
+    assert.equal(version(), 'v4 unreleased');
+
+    // The choice is kept in the state folder.
+    assert.deepEqual(readUpdateChoice(dir), { releasesOnly: false });
+    saveUpdateChoice(dir, { releasesOnly: true });
+    assert.deepEqual(readUpdateChoice(dir), { releasesOnly: true });
+  } finally {
+    cleanup();
   }
 });

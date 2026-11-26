@@ -293,3 +293,28 @@ test('lines that overlap left to right never share a lane', () => {
     }
   }
 });
+
+test('releases are flags above their commit, one per commit, oldest name first, not on top of each other', () => {
+  const commits = [c('a'), c('b', 'a'), c('d', 'b')];
+  const releases = [
+    { name: 'v1.1', sha: 'b' }, // newest first, as the server sends them
+    { name: 'v1.0', sha: 'a' },
+    { name: 'first', sha: 'a' },
+    { name: 'gone', sha: 'zzz' }, // not drawn (folded away or not here)
+  ];
+  const g = layout({ commits, branches: [{ name: 'main', sha: 'd' }], releases, defaultBranch: 'main' });
+  assert.deepEqual(g.releaseMarks.map((m) => [m.sha, m.names]), [['a', ['first', 'v1.0']], ['b', ['v1.1']]]);
+  for (const m of g.releaseMarks) {
+    assert.equal(m.node, g.nodes.get(m.sha));
+    assert.ok(m.labelY < 0, 'above the commit');
+  }
+  // Neighbouring flags that would run into each other take different rows.
+  const [p, q] = g.releaseMarks;
+  if (p.node.x + p.width > q.node.x && p.node.y === q.node.y) assert.notEqual(p.labelY, q.labelY);
+  assert.deepEqual(layout({ commits, branches: [{ name: 'main', sha: 'd' }], defaultBranch: 'main' }).releaseMarks, []);
+
+  // The "you are here" pin sits just above its commit: a flag there goes above the pin.
+  const pinned = layout({ commits, branches: [{ name: 'main', sha: 'd' }], releases: [{ name: 'v2', sha: 'd' }], pinned: [{ sha: 'd', width: 120, rows: 1 }], defaultBranch: 'main' });
+  const flag = pinned.releaseMarks[0];
+  assert.ok(flag.labelY <= -44 || flag.dx > 7, 'flag clear of the pin');
+});

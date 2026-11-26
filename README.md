@@ -9,6 +9,19 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Colours**: when idle, every branch is coloured by whether it merges cleanly into the default branch
   (green), conflicts with it (red), or is already merged (dim). While you **drag a branch's end-dot**, every other
   branch is recoloured relative to the branch you are dragging.
+- **Main line**: the branch finished work goes into and new work starts from. Branch Space uses the branch GitHub
+  treats as the project's default, or else `main`/`master`/…; to use another one (say `release`), pick it under
+  **Settings → Main line**. The choice is kept with the project.
+- **Releases**: mark a point as a version people can use, such as **v1.4**: **Mark as release…** in a commit's side
+  panel, or **Mark the newest main as release…** in the main line's. Branch Space suggests the next name and drafts
+  release notes listing the work merged since the last release; change anything before marking. The release shows
+  as a small flag on that commit (click it for the notes) and, if you tick it, goes to GitHub too, as a GitHub Release
+  with the notes on the project's Releases page (a fix for an older release isn't made GitHub's "latest"). Releases
+  are git tags, so ones made elsewhere show up as well.
+- **Fixing a release**: **🔧 Fix v1.4…** under a release starts a branch (`fix/v1.4`) from that release exactly as it
+  was, without the work merged since, and Claude is told to keep the change small. The branch's side panel then walks
+  through the rest: mark the fixed version (suggested as **v1.4.1**, with notes listing only the fix) and bring the
+  fix into the main line too, so the next release has it.
 - **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
@@ -333,6 +346,11 @@ command while the server is stopped, like updates (`server/myversion.js`). Only 
 `branch-space` command can switch (not `npm run self-host`); one started before this existed needs to be started again
 first.
 
+**Settings → App updates → Update to** chooses how the installed copy updates: **Every change** made to Branch Space
+(the default), or **Releases only**, which waits for a new release (a version such as v1.4 marked on the main line)
+and moves to the newest one. The choice is kept in `~/.branch-space/updates.json` and applies to a customised version
+too, which then brings in official releases only.
+
 To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
 in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,
 then downloads the new version, installs it with `scripts/install.sh` and restarts with the same projects open. If
@@ -412,7 +430,7 @@ estimate at API prices, not a charge.
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the copy of a remote `REPO` is kept |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a remote `REPO`; `0` turns automatic fetching off |
 | `PORT` | `3001` | API port |
-| `DEFAULT_BRANCH` | `main`/`master`/… | Branch used for the idle colouring |
+| `DEFAULT_BRANCH` | GitHub's default, then `main`/`master`/… | The main line, when none is chosen in Settings |
 | `DATA_DIR` | `~/.branch-space/<repo>` | Job records, Claude logs and temporary worktrees |
 | `CLAUDE_MODEL` | CLI default | Passed to `claude --model` |
 | `CLAUDE_ALLOWED_TOOLS` | `Bash,Read,Edit,Write,Glob,Grep,TodoWrite` | Tools Claude may use without asking |

@@ -21,14 +21,15 @@ subsystems:
       making, merging and removing branches; every window and panel can be moved, resized and folded away. Also the Settings window and the themes it offers (space, jungle,
       circuit board, sewer).
     files: [web/src/App.jsx, web/src/layout.js, web/src/Starfield.jsx, web/src/Backdrop.jsx, web/src/themes.js, web/src/Settings.jsx, web/src/youAreHere.js, web/src/SidePanel.jsx, web/src/keepWorking.js,
-      web/src/Dialogs.jsx, web/src/Window.jsx, web/src/mergeAdvice.js, web/src/unfinished.js, web/src/styles.css,
+      web/src/Dialogs.jsx, web/src/Releases.jsx, web/src/Window.jsx, web/src/mergeAdvice.js, web/src/unfinished.js, web/src/styles.css,
       web/src/TopBarFit.jsx, web/src/topbarFit.js]
   - id: git
     name: Git and branches
     description: >
       Reads branches and commits, merges them, downloads from the shared copy on GitHub, clears away merged
-      branches and sends the main line there.
-    files: [server/repo.js, server/git.js, server/remote.js, server/cleanup.js, server/publish.js]
+      branches, sends the main line there, and marks releases (named versions such as v1.4).
+    files: [server/repo.js, server/git.js, server/remote.js, server/cleanup.js, server/publish.js,
+      server/releases.js]
   - id: claude
     name: Claude's work
     description: >

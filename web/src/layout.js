@@ -6,7 +6,8 @@
 // Remote branches (e.g. origin/feature) are laid out after all local ones. A remote branch with commits that no
 // local branch has gets its own line (drawn dashed by the UI); one whose newest commit is already on a local line
 // becomes a small marker on that commit instead (`remoteMarks`), unless it is exactly where its local branch of
-// the same name is (then the local label says so).
+// the same name is (then the local label says so). Releases (`releases`: [{ name, sha }]) become flags above their
+// commit (`releaseMarks`), one per commit, listing every release name it has.
 //
 // Older history can be folded away (`recent`): only the newest commits are drawn, and lines that began before them
 // come in from the left out of a fade (see `history` in the result). x = 0 is then the first commit still drawn.
@@ -22,6 +23,12 @@ export const LABEL_DX = 18;
 const LABEL_GAP = 24;
 /** Remote-marker names go under their commit, on the first of these rows (px below the commit) that is free. */
 export const MARK_ROWS = [26, 40, 54];
+/** Release flags (e.g. "v1.4") go above their commit, on the first of these rows (px above the commit) that is free. */
+export const RELEASE_ROWS = [-16, -30, -44];
+/** Where a release flag starts, sideways from its commit (px): straight above it, or just right of a pin there. */
+const RELEASE_SHIFTS = [0, 14];
+/** How wide a release flag is for `name` (px): a small flag shape, then the name. */
+export const releaseWidth = (name) => textWidth(name, 11) + 18;
 
 /** Rough on-screen width of a text, without a DOM to measure it in. Errs a little wide. */
 export const textWidth = (text, fontSize) => String(text ?? '').length * fontSize * 0.6;
@@ -44,10 +51,12 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * Lanes are packed so no line starts under another branch's label.
  * `recent` (optional): draw only about this many of the newest commits; older ones are folded away. The newest
  * commit of every branch here and the commits in `keep` (e.g. the one the project folder has open) always stay.
+ * `pinned` (optional): [{ sha, width, rows }], commits with the "you are here" pin drawn just above them, its text
+ * (`rows` lines, the widest `width` px) ending just left of the pin. Release flags keep clear of both.
  * `pullRequests` (optional, `[{ branch, base }]`, see openPrList): the dashed line of an open PR runs on along its
  * branch's lane until it turns into the branch it goes into, so that stretch of the lane is kept for it.
  */
-export function layout({ commits, branches, remoteBranches = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pullRequests = [], remote = 'origin' }) {
+export function layout({ commits, branches, remoteBranches = [], releases = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin' }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -236,11 +245,39 @@ export function layout({ commits, branches, remoteBranches = [], defaultBranch, 
       return { ...m, labelY };
     });
 
+  // Release flags sit above their commit, on the first row that is clear of branch names, the "you are here" pin
+  // and other flags.
+  for (const pin of pinned) {
+    const n = nodes.get(pin.sha);
+    if (!n) continue;
+    taken.push({ x0: n.x - 7, x1: n.x + 7, y0: n.y - 30, y1: n.y - 6 });
+    if (pin.width) taken.push({ x0: n.x - 12 - pin.width, x1: n.x - 12, y0: n.y - 22 - 13 * ((pin.rows ?? 1) - 1) - 11, y1: n.y - 19 });
+  }
+  const releaseNames = new Map(); // sha -> names, oldest release first
+  for (const r of [...releases].reverse()) {
+    if (nodes.has(r.sha)) releaseNames.set(r.sha, [...(releaseNames.get(r.sha) ?? []), r.name]);
+  }
+  const releaseMarks = [...releaseNames]
+    .map(([sha, names]) => ({ sha, names, node: nodes.get(sha) }))
+    .sort((p, q) => p.node.x - q.node.x || p.node.y - q.node.y)
+    .map((m) => {
+      const w = releaseWidth(m.names.join(', '));
+      const boxAt = ([dx, dy]) => ({ x0: m.node.x + dx - 6, x1: m.node.x + dx - 6 + w, y0: m.node.y + dy - 11, y1: m.node.y + dy + 3 });
+      const spots = RELEASE_SHIFTS.flatMap((dx) => RELEASE_ROWS.map((dy) => [dx, dy]));
+      // The first spot that is free; when none is, the one that covers the least of what is there.
+      const covered = (spot) => taken.reduce((sum, t) => sum + overlapArea(t, boxAt(spot)), 0);
+      const [dx, labelY] = spots.find((spot) => covered(spot) === 0) ?? spots.reduce((best, spot) => (covered(spot) < covered(best) ? spot : best));
+      taken.push(boxAt([dx, labelY]));
+      // `dx`: how far right of its commit the flag starts (0: straight above it, on a short pole).
+      return { ...m, labelY, dx, width: w };
+    });
+
   return {
     nodes,
     lines,
     merges,
     remoteMarks,
+    releaseMarks,
     width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs),
     minX: from > 0 ? -HISTORY_FADE * DX : 0,
     minY: Math.min(0, ...ys),
@@ -266,6 +303,7 @@ export function foldPoint(total, recent, mustShow = []) {
 export const labelOffsetY = (lane) => (lane === 0 ? -16 : 4);
 
 const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const overlapArea = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 
 const curve = (a, b) => {
   const mx = (b.x - a.x) / 2;

@@ -2,10 +2,14 @@
 // version from GitHub with `git pull`, then run scripts/install.sh (which installs what it needs and builds the
 // page). Used by bin/branch-space.js, both for `branch-space --update` and for the app's "Update app" button.
 // The server isn't running while this happens.
+//
+// "Releases only" (Settings → App updates): instead of the newest change, the copy moves to the newest release, the
+// highest version tag (such as v1.4) in the history of the branch it follows.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { STATE_DIR } from './projects.js';
 
 const INSTALL = ['bash', [path.join('scripts', 'install.sh')]];
 
@@ -15,6 +19,51 @@ function gitSync(appDir, args) {
     encoding: 'utf8',
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' },
   });
+}
+
+const CHOICE_FILE = 'updates.json';
+
+/** How the app updates itself: { releasesOnly } (false, every change, unless chosen in Settings). */
+export function readUpdateChoice(stateDir = STATE_DIR) {
+  try {
+    return { releasesOnly: JSON.parse(fs.readFileSync(path.join(stateDir, CHOICE_FILE), 'utf8')).releasesOnly === true };
+  } catch {
+    return { releasesOnly: false };
+  }
+}
+
+export function saveUpdateChoice(stateDir = STATE_DIR, { releasesOnly }) {
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(path.join(stateDir, CHOICE_FILE), JSON.stringify({ releasesOnly: !!releasesOnly }));
+}
+
+/**
+ * The newest release in the history of `ref`: the tag with the highest version number (v1.10 is newer than v1.9),
+ * among tags with a number in them. Resolves to { name, sha } or null when there is none.
+ * `run(args)` runs git and gives its output (sync or async), so the server and the `branch-space` command share it.
+ */
+export function newestReleaseWith(run, ref) {
+  const pick = (listed) => {
+    const name = String(listed ?? '').split('\n').map((l) => l.trim()).find((l) => /\d/.test(l));
+    if (!name) return null;
+    const peel = (sha) => (String(sha ?? '').trim() ? { name, sha: String(sha).trim() } : null);
+    const sha = run(['rev-parse', '--verify', '-q', `refs/tags/${name}^{commit}`]);
+    return sha instanceof Promise ? sha.then(peel) : peel(sha);
+  };
+  const listed = run(['tag', '--merged', ref, '--sort=-v:refname']);
+  return listed instanceof Promise ? listed.then(pick) : pick(listed);
+}
+
+/** newestReleaseWith for the `branch-space` command (synchronous). */
+export function newestRelease(appDir, ref) {
+  return newestReleaseWith((args) => gitSync(appDir, args).stdout, ref);
+}
+
+/** The remote-tracking branch this copy follows ("refs/remotes/origin/main") and its remote, or null. */
+export function upstreamOf(appDir) {
+  const ref = gitSync(appDir, ['rev-parse', '--symbolic-full-name', '@{u}']).stdout.trim();
+  const m = /^refs\/remotes\/([^/]+)\//.exec(ref);
+  return m ? { ref, remote: m[1] } : null;
 }
 
 /**
@@ -43,14 +92,19 @@ export function checkCopy(appDir) {
  * not, in plain language; `broken` is true when not even the previous version could be installed again.
  * `install` is the command that installs ([cmd, args], run in `appDir`); `stdio` is passed to the commands.
  */
-export function updateInstalledCopy(appDir, { install = INSTALL, stdio = 'inherit', log = console.log } = {}) {
+export function updateInstalledCopy(appDir, { install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly = false } = {}) {
   const checked = checkCopy(appDir);
   if (checked.error) return { updated: false, note: checked.error, broken: false };
   const previous = gitSync(appDir, ['rev-parse', 'HEAD']).stdout.trim();
   const run = ([cmd, args]) => spawnSync(cmd, args, { cwd: appDir, stdio, env: process.env }).status === 0;
 
-  log(`branch-space: getting the latest version of Branch Space (${checked.branch})…`);
-  if (!run(['git', ['pull', '--ff-only', '--quiet']])) {
+  if (releasesOnly) {
+    const moved = toNewestRelease(appDir, { previous, run, log });
+    if (moved) return moved;
+  } else {
+    log(`branch-space: getting the latest version of Branch Space (${checked.branch})…`);
+  }
+  if (!releasesOnly && !run(['git', ['pull', '--ff-only', '--quiet']])) {
     // Pull may have stopped half way; make sure the copy is as it was.
     gitSync(appDir, ['reset', '--hard', '--quiet', previous]);
     return {
@@ -73,4 +127,30 @@ export function updateInstalledCopy(appDir, { install = INSTALL, stdio = 'inheri
     note: 'The latest version of Branch Space could not be installed, so the app is still running the version it had before.',
     broken,
   };
+}
+
+/**
+ * "Releases only": move the copy to the newest release of the branch it follows. Resolves to an updateInstalledCopy
+ * result when there is nothing to install (or it went wrong), or null once the copy is at the new release.
+ */
+function toNewestRelease(appDir, { previous, run, log }) {
+  const upstream = upstreamOf(appDir);
+  log('branch-space: looking for the latest release of Branch Space…');
+  if (!upstream || !run(['git', ['fetch', '--quiet', '--tags', upstream.remote]])) {
+    return {
+      updated: false,
+      note: "The latest release of Branch Space couldn't be downloaded from GitHub, so the app is still running the version it had before.",
+      broken: false,
+    };
+  }
+  const release = newestRelease(appDir, upstream.ref);
+  if (!release) return { updated: false, note: 'Branch Space has no releases yet, so the app stays as it is.', broken: false };
+  // Already there, or newer (for example after updating to every change before).
+  if (gitSync(appDir, ['merge-base', '--is-ancestor', release.sha, previous]).status === 0) return { updated: false, note: null, broken: false };
+  log(`branch-space: moving to release ${release.name}…`);
+  if (!run(['git', ['merge', '--ff-only', '--quiet', release.sha]])) {
+    gitSync(appDir, ['reset', '--hard', '--quiet', previous]);
+    return { updated: false, note: `Couldn't move to release ${release.name}, so the app is still running the version it had before.`, broken: false };
+  }
+  return null;
 }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { git } from './git.js';
 
 const SEP = '\x1f';
+const MAIN_LINE_KEY = 'branchspace.mainline';
 
 /** Everything the server needs to know about the target repository. */
 export class Repo {
@@ -258,14 +259,58 @@ export class Repo {
     return { before, after: { sha: now.sha, branch: now.branch } };
   }
 
+  /**
+   * The main line: the branch chosen in Settings (see setMainLine) while it exists; else DEFAULT_BRANCH; else the
+   * branch the shared copy (GitHub) treats as its default, when there is a local branch of that name; else main,
+   * master, trunk or develop; else whatever the project's folder has open.
+   */
   async defaultBranch(branches) {
-    if (process.env.DEFAULT_BRANCH) return process.env.DEFAULT_BRANCH;
     const names = new Set((branches ?? (await this.branches())).map((b) => b.name));
+    const chosen = await this.chosenMainLine();
+    if (chosen && names.has(chosen)) return chosen;
+    return this.automaticMainLine(names);
+  }
+
+  /** The main line defaultBranch works out when none is chosen (or the chosen one is gone); `names`: a Set. */
+  async automaticMainLine(names) {
+    if (process.env.DEFAULT_BRANCH) return process.env.DEFAULT_BRANCH;
+    const shared = await this.sharedDefault();
+    if (shared && names.has(shared)) return shared;
     for (const candidate of ['main', 'master', 'trunk', 'develop']) {
       if (names.has(candidate)) return candidate;
     }
     const { stdout } = await this.run(['symbolic-ref', '--short', 'HEAD'], { allowFail: true });
     return stdout.trim() || [...names][0];
+  }
+
+  /**
+   * The branch chosen as the main line in Settings, or null to let defaultBranch work it out. Kept in the
+   * repository's own git settings (`branchspace.mainline`), so it stays with the project.
+   */
+  async chosenMainLine() {
+    if (this.mainLineCache === undefined) {
+      const { stdout } = await this.run(['config', '--get', MAIN_LINE_KEY], { allowFail: true });
+      this.mainLineCache = stdout.trim() || null;
+    }
+    return this.mainLineCache;
+  }
+
+  /** Choose `name` as the main line, or with null go back to working it out. */
+  async setMainLine(name) {
+    if (name) {
+      if (!(await this.branchExists(name))) throw new Error(`There is no branch called '${name}'`);
+      await this.run(['config', MAIN_LINE_KEY, name]);
+    } else {
+      await this.run(['config', '--unset', MAIN_LINE_KEY], { allowFail: true });
+    }
+    this.mainLineCache = name || null;
+  }
+
+  /** The branch the shared copy's default points at (origin's HEAD, set when the project was downloaded), or null. */
+  async sharedDefault() {
+    const { stdout } = await this.run(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], { allowFail: true });
+    const ref = stdout.trim();
+    return ref.startsWith('origin/') ? ref.slice('origin/'.length) || null : null;
   }
 
   /** The newest `limit` commits on all branches; with `extra` (e.g. the folder's current commit), those too. */

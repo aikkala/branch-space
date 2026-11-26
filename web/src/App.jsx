@@ -52,6 +52,13 @@ const STATUS_COLOR = {
 // One leaf on a vine (the Jungle theme), growing from the line at 0,0 towards +x and up; flipped to grow down.
 const LEAF = 'M0,0 C2,-6 7,-10 13,-11 C11,-6 7,-2 0,0 Z';
 
+/** The room the "you are here" pin's text takes, so the layout keeps release flags clear of it. */
+function herePinSpace(state) {
+  const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
+  const texts = [t.label, ...t.notes.map((n) => n.text)];
+  return { sha: state.checkout.sha, width: Math.max(...texts.map((x) => textWidth(x, 11.5))), rows: texts.length };
+}
+
 export default function App() {
   const { state, error, closed, refresh, setChat, setChatArchive, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
@@ -139,7 +146,7 @@ export default function App() {
   const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
   const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
+    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
     [state, recent, openPrs],
   );
 
@@ -540,7 +547,7 @@ export default function App() {
   };
 
   const createBranch = async ({ from, name, prompt, deps }) => {
-    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps });
+    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps, fixes: newBranch?.fixes });
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude started on ${job.branch}`, 'ok');
@@ -930,7 +937,7 @@ export default function App() {
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
-  const { lines, merges, nodes, remoteMarks, history } = graph;
+  const { lines, merges, nodes, remoteMarks, releaseMarks, history } = graph;
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
@@ -1146,7 +1153,7 @@ export default function App() {
           <div className="tb-group">
             {barItem('usage')}
             {tbItem('settings', (
-              <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, checking for a newer version of the app, and reporting a problem or idea">
+              <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
                 <span aria-hidden="true">⚙</span> Settings
               </button>
             ))}
@@ -1307,6 +1314,18 @@ export default function App() {
               </g>
             ))}
 
+            {/* releases ("v1.4"): a flag above the commit; click to look at that commit and its release notes */}
+            {releaseMarks.map((m) => (
+              <g key={`release-${m.sha}`} className={`release-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
+                 transform={`translate(${m.node.x},${m.node.y})`}
+                 onClick={(e) => { e.stopPropagation(); selectCommit(m.sha); }}>
+                {!m.dx && <line className="pole" x1={0} y1={-6} x2={0} y2={m.labelY + 3} />}
+                <path className="flag" d={`M ${m.dx - 6} ${m.labelY - 11} H ${m.dx + m.width - 6} l -5 7 l 5 7 H ${m.dx - 6} Z`} />
+                <text className="name" x={m.dx + 2} y={m.labelY}>{m.names.join(', ')}</text>
+                <title>{`Release ${m.names.join(', ')}. Click to see its release notes.`}</title>
+              </g>
+            ))}
+
             {/* "you are here": the commit the project's own folder has open */}
             {hereNode && (() => {
               const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
@@ -1443,6 +1462,12 @@ export default function App() {
         onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
           openNewBranch({ from: sha, label: `commit ${sha.slice(0, 7)} — “${subject}”`, older: newer ?? null })}
+        onFixRelease={({ name, sha }) => {
+          const existing = new Set(state.branches.map((b) => b.name));
+          let branch = `fix/${name}`;
+          for (let i = 2; existing.has(branch); i++) branch = `fix/${name}-${i}`;
+          openNewBranch({ from: sha, label: `release ${name}`, fixes: name, name: branch });
+        }}
         onRollback={setRollingBack}
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
@@ -1581,7 +1606,7 @@ export default function App() {
       {suggest.dialog}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
-                                        autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
+                                        project={state} onChanged={refresh} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
@@ -1706,6 +1731,7 @@ export default function App() {
           onCancel={() => setNewBranch(null)}
           onSubmit={createBranch}
           onKeepWorking={newBranch.here && canKeepWorking(newBranch.from, state) ? keepWorking : null}
+          fixes={newBranch.fixes ?? null}
         />
       )}
       {rollingBack && (

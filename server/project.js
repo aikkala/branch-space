@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
+import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, releaseDraft, removeRelease } from './releases.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
@@ -280,9 +281,15 @@ export async function openProject(repoArg, opts = {}) {
     const prVsBase = await prConflicts(repo, prs.list(), branches).catch(() => ({}));
     // Branches (here and on the remote) whose work is all in the main line, for "Clear merged branches".
     const merged = await findMerged(repo, { defaultBranch, prs: prs.list(), busy: busyWith, ownWorktrees }).catch(() => null);
+    const releases = await listReleases(repo).catch(() => []);
+    // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
+    const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     res.json({
       repo: { id, path: repoPath, name, remote, github },
       defaultBranch,
+      mainLine,
+      releases,
+      fixes: await fixBranches(repo).then((all) => Object.fromEntries(Object.entries(all).filter(([b]) => branches.some((x) => x.name === b)))).catch(() => ({})),
       branches,
       remoteBranches,
       remoteVsDefault,
@@ -309,6 +316,51 @@ export async function openProject(repoArg, opts = {}) {
       depStatus: await depsState(branches.map((b) => b.name)).catch(() => ({})),
       ...(await appState()),
     });
+  }));
+
+  // Settings: choose which branch is the main line (`branch`), or null to let Branch Space work it out.
+  router.post('/main-line', wrap(async (req, res) => {
+    const branch = req.body?.branch ? String(req.body.branch) : null;
+    await repo.setMainLine(branch);
+    broadcast({ type: 'graph' });
+    res.json({ ok: true, defaultBranch: await repo.defaultBranch() });
+  }));
+
+  // Releases (see server/releases.js): named points such as v1.4, kept as git tags with release notes.
+  const commitParam = (value) => {
+    const sha = String(value ?? '');
+    if (!/^[0-9a-f]{4,64}$/i.test(sha)) throw new Error('That is not a commit');
+    return sha;
+  };
+  router.get('/releases/draft', wrap(async (req, res) => {
+    res.json(await releaseDraft(repo, commitParam(req.query.sha), { defaultBranch: await currentDefault() }));
+  }));
+  router.post('/releases', wrap(async (req, res) => {
+    const { name: releaseName, notes, share } = req.body ?? {};
+    const made = await markRelease(repo, { sha: commitParam(req.body?.sha), name: releaseName, notes, share: !!share });
+    // On GitHub, also a GitHub Release with the notes on the project's Releases page. A fix for an older release
+    // (off the main line) isn't made GitHub's "latest".
+    if (made.shared && (await githubOverview.githubRepo())) {
+      try {
+        const latest = await repo.isAncestor(made.release.sha, await currentDefault());
+        made.githubRelease = await githubOverview.createRelease({ name: made.release.name, notes: made.release.notes, latest });
+      } catch (err) {
+        made.shareError = `${made.release.name} is on GitHub as a tag, but its release notes couldn't be added to GitHub's Releases page: ${err.message}`;
+      }
+    }
+    broadcast({ type: 'graph' });
+    res.json(made);
+  }));
+  router.get('/releases/shared', wrap(async (req, res) => {
+    res.json({ shared: await isShared(repo, String(req.query.name ?? '')) });
+  }));
+  router.post('/releases/remove', wrap(async (req, res) => {
+    const releaseName = String(req.body?.name ?? '');
+    // Its GitHub Release first: without its mark, GitHub would keep it as a draft.
+    if (req.body?.fromShared) await githubOverview.deleteRelease(releaseName);
+    const done = await removeRelease(repo, releaseName, { fromShared: !!req.body?.fromShared });
+    broadcast({ type: 'graph' });
+    res.json(done);
   }));
 
   // How would merging `source` into every other branch go? Used while dragging.
@@ -462,7 +514,14 @@ export async function openProject(repoArg, opts = {}) {
     if (!branchName?.trim()) throw new Error('Give the new branch a name');
     refuseWhileUpdating();
     const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
-    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: prompt.trim(), deps, ...(await mapFor(from)) });
+    // "Fix this release": the branch starts from the release, and Claude is told what it is for.
+    const fixes = req.body.fixes ? String(req.body.fixes) : null;
+    if (fixes && !(await repo.run(['rev-parse', '--verify', '-q', `refs/tags/${fixes}`], { allowFail: true })).stdout.trim()) {
+      throw new Error(`There is no release called ${fixes}`);
+    }
+    const task = fixes ? `${prompt.trim()}\n\n${fixPromptNote(fixes, await currentDefault())}` : prompt.trim();
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, ...(await mapFor(from)) });
+    if (fixes) await markFixBranch(repo, job.branch, fixes);
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
     broadcast({ type: 'graph' });

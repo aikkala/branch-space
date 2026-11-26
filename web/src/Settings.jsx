@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
+import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 
-// The Settings window: choices about how Branch Space looks and works: the theme, whether autopilot carries on by
-// itself after Claude's usage limit resets (kept with the project's task list), looking for a newer version of
-// the app and installing it once found (the top bar shows "Update app" then too), and reporting a problem or idea.
+// The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
+// main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
+// list), looking for a newer version of the app (every change or releases only) and installing it once found (the
+// top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -31,7 +33,7 @@ export function useShowForkPrs() {
   return on;
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, autopilot = null, onAutopilot = null }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
@@ -59,6 +61,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
                          title="Show changes suggested from other people's copies"
                          hint="Faint lines rise from the bottom of the picture, one for each open PR on GitHub that comes from someone's own copy of the project." />
         </SettingsSection>
+        {project?.mainLine && <MainLineSection project={project} onChanged={onChanged} />}
         {autopilot && onAutopilot && (
           <SettingsSection title="Autopilot" scope="Saved for this project">
             <SettingSwitch checked={autopilot.resumeAfterLimit !== false}
@@ -67,7 +70,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
                            hint="Autopilot waits, then carries on with the task it was working on. When this is off, it stops instead and carries on when you switch it on again." />
           </SettingsSection>
         )}
-        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} />}
+        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
         <SettingsSection title="Report an issue">
           <div className="setting-row">
             <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or with Claude.</p>
@@ -83,23 +86,82 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
 }
 
 /**
- * "App updates": whether a newer version has been found, and one button: "Check for updates" to look right now, or,
- * once a newer version has been found, "Update now" (or "Restart now") to install it without leaving Settings.
+/**
+ * "Main line": which branch is this project's main line, the one finished work goes into and new work starts
+ * from. "Automatic" lets Branch Space work it out (it says which branch that gives).
  */
-export function UpdateSection({ update, checking, onCheck, onUpdate = null, blocked = false }) {
+export function MainLineSection({ project, onChanged }) {
+  const { mainLine, branches, defaultBranch } = project;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const chosen = mainLine.chosen && branches.some((b) => b.name === mainLine.chosen) ? mainLine.chosen : '';
+  const choose = async (name) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api('/api/main-line', { branch: name || null });
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <SettingsSection title="Main line" scope="Saved for this project">
+      <div className="setting-row">
+        <p className="muted">
+          The line finished work goes into and new work starts from; the other lines branch off it. Now: <strong>{defaultBranch}</strong>.
+        </p>
+        <select className="plain-select" value={chosen} disabled={saving} aria-label="Main line" onChange={(e) => choose(e.target.value)}>
+          <option value="">Automatic ({mainLine.automatic})</option>
+          {branches.map((b) => b.name).sort().map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </div>
+      {mainLine.chosen && !chosen && (
+        <p className="muted setting-note">The branch chosen before, {mainLine.chosen}, is gone, so Branch Space works it out again.</p>
+      )}
+      {error && <p className="error">{error}</p>}
+    </SettingsSection>
+  );
+}
+
+/**
+ * "App updates": whether a newer version has been found, (for the installed copy) whether to update to every change
+ * or to releases only, and one button: "Check for updates" to look right now, or, once a newer version has been
+ * found, "Update now" (or "Restart now") to install it without leaving Settings.
+ */
+export function UpdateSection({ update, checking, onCheck, onUpdate = null, blocked = false, onChanged = null }) {
   const found = update.available;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const choose = async (releasesOnly) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api('/api/update/choice', { releasesOnly });
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
   // Updating from here is possible when the top bar would offer it too: not while trying a branch, nor when the
   // official update clashes with the user's own changes (the top bar explains what to do then).
   const canUpdate = found && onUpdate && !update.trying && !blocked;
+  const what = update.releasesOnly && update.release ? `Release ${update.release}` : 'A newer version';
   let status;
   if (update.restarting) status = 'The app is restarting with the new version…';
   else if (update.pending) status = 'The app will update as soon as Claude has finished. You can cancel this at the top of the page.';
+  else if (update.releasesOnly && !update.release) status = 'Branch Space has no releases yet, so the app stays as it is until the first one.';
   else if (canUpdate) status = update.restartOnly
-    ? 'A newer version is installed. Restart the app to start using it.'
-    : 'A newer version is available.';
+    ? `${what} is installed. Restart the app to start using it.`
+    : `${what} is available.`;
   else if (found) status = update.trying
-    ? 'A newer version is available. Go back to your version (or the official version) first, then update.'
-    : 'A newer version is available, but it clashes with your own changes. See the top of the page for what to do.';
+    ? `${what} is available. Go back to your version (or the official version) first, then update.`
+    : `${what} is available, but it clashes with your own changes. See the top of the page for what to do.`;
+  else if (update.releasesOnly) status = `You have the latest release${update.release ? ` (${update.release}) or newer` : ''}. The app looks for a new release on GitHub every 15 minutes.`;
   else status = update.from === 'github'
     ? 'The app looks for a newer version on GitHub every 15 minutes and shows “Update app” at the top when it finds one.'
     : `The app shows “Update app” at the top when there is a newer version on ${update.branch}.`;
@@ -126,6 +188,24 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
   }
   return (
     <SettingsSection title="App updates">
+      {update.canChooseReleases && (
+        <>
+          <div className="setting-row">
+            <p className="muted">Update to</p>
+            <select className="plain-select" value={update.releasesOnly ? 'releases' : 'every'} disabled={saving} aria-label="Update to"
+                    onChange={(e) => choose(e.target.value === 'releases')}>
+              <option value="every">Every change</option>
+              <option value="releases">Releases only</option>
+            </select>
+          </div>
+          <p className="muted setting-note">
+            {update.releasesOnly
+              ? 'The app updates only when Branch Space marks a new release (a tested version such as v1.4), not with every change.'
+              : 'The app updates with every change made to Branch Space. Choose "Releases only" to wait for tested versions instead.'}
+          </p>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
       <div className="setting-row">
         <p className={`update-status${found ? ' new' : ''}`}>{status}</p>
         {button}

@@ -63,8 +63,9 @@ export function Modal({ children, onCancel, className = '', backdropClassName = 
  * `onKeepWorking` (optional, given when opened from "Continue work on this branch", see keepWorking.js): the dialog
  * then asks what Claude should do next on the branch `from` itself, and Claude adds the work there instead of making
  * a new branch.
+ * `fixes` (optional): the release (e.g. v1.4) the new branch starts from to fix it ("Fix this release").
  */
-export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', usesOthers = false, onCancel, onSubmit, onKeepWorking = null }) {
+export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', usesOthers = false, onCancel, onSubmit, onKeepWorking = null, fixes = null }) {
   const [deps, setDeps] = useState(null);
   const [start, setStart] = useState({ from: initialFrom, label: initialLabel, older });
   const { from, label } = start;
@@ -96,7 +97,13 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
   return (
     <Modal onCancel={onCancel} name="new-branch">
       <form onSubmit={submit}>
-        <h2>{initialPrompt ? 'Build this idea' : here ? `Continue work on ${from}` : 'New branch'}</h2>
+        <h2>{fixes ? `Fix release ${fixes}` : initialPrompt ? 'Build this idea' : here ? `Continue work on ${from}` : 'New branch'}</h2>
+        {fixes && (
+          <p className="small">
+            Claude starts from {fixes} exactly as it was released, without the work that came after it, so the fix can
+            go out as a small update (like {fixes}.1) to the people who use {fixes}.
+          </p>
+        )}
         <p className="muted">
           {here ? <>Claude adds to <b>{from}</b> itself</> : <>Starting from {label}</>}
           {initialPrompt && ' · Claude wrote this task; change anything you like'}
@@ -111,7 +118,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
           </p>
         )}
         <label>
-          {here ? 'What should Claude do on this branch now?' : 'What should this branch do?'}
+          {here ? 'What should Claude do on this branch now?' : fixes ? `What is wrong in ${fixes}?` : 'What should this branch do?'}
           <textarea
             ref={ref}
             rows={7}

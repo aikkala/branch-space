@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
 import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
@@ -27,7 +28,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onFixPrClash, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onFixPrClash, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -46,7 +47,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   }, [branch, head, job?.status]);
 
   if (open && commit) {
-    return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} />;
+    return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} onFixRelease={onFixRelease} />;
   }
   if (open && forkPr) return <ForkPrPanel pr={forkPr} state={state} onClose={onClose} onReview={onReviewPr} />;
   if (!open || !branch) return <aside className="panel closed" />;
@@ -152,6 +153,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       {isDefault && state.defaultVsShared && (
         <SharedCopy branch={branch} cmp={state.defaultVsShared} sending={sendingMain} onSend={onSendMain} />
       )}
+
+      {isDefault && <MainLineReleases branch={branch} state={state} />}
+      {state.fixes?.[branch] && <FixBranchSection branch={branch} release={state.fixes[branch]} state={state} busy={!!job && job.status === 'running'} />}
 
       {!onGitHub && proposal}
 
@@ -556,7 +560,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * Looking at one commit (what clicking a commit dot shows). Making a branch from it is a deliberate second step,
  * with a note when the commit is an older point and newer work exists on top of it.
  */
-function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollback }) {
+function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollback, onFixRelease }) {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -625,6 +629,9 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
               ＋ New branch from this commit…
             </button>
           </section>
+
+          <ReleaseSection sha={info.sha} subject={info.subject} state={state}
+                          onMainLine={info.branches.some((b) => b.name === state.defaultBranch)} onFix={onFixRelease} />
 
           {rollable.length > 0 && (
             <section className="rollback">

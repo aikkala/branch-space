@@ -1,5 +1,5 @@
 description: >
-  Running the installed Branch Space from the person's customised version and going back to the official one, and bringing official updates into a customised version. Also "Try this branch": running one of the customised copy's branches before it is merged, and going back to what the app ran before.
+  Running the installed Branch Space from the person's customised version and going back to the official one, and bringing official updates (or, with releases only, official releases) into a customised version. Also "Try this branch": running one of the customised copy's branches before it is merged, and going back to what the app ran before.
 symbols:
   tryBranch:
     description: Switches the installed app to a branch of the customised copy, as it is, remembering whether the person's version or the official one ran before.

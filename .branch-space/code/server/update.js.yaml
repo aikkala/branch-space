@@ -1,5 +1,5 @@
 description: >
-  How the running app notices a newer version of itself and restarts to use it once Claude has finished its work, and the notes it leaves for whatever starts it again. Also the pieces for trying a branch or a PR with the self-host script: naming what the app runs from, downloading a branch from GitHub, and the warning before trying someone else's code.
+  How the running app notices a newer version of itself (or, with releases only, a newer release) and restarts to use it once Claude has finished its work, and the notes it leaves for whatever starts it again. Also the pieces for trying a branch or a PR with the self-host script: naming what the app runs from, downloading a branch from GitHub, and the warning before trying someone else's code.
 symbols:
   describeTried:
     description: Says in words what the app runs from (a branch here, a branch from GitHub, or a PR), for the top bar and side panel.

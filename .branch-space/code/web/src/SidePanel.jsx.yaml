@@ -2,9 +2,9 @@ description: >
   The panel on the right with details and actions for whatever is picked in the picture: a branch here, a branch on the remote, a single commit, or a change suggested from someone else's copy of the project.
 symbols:
   SidePanel:
-    description: Shows a branch's state, what Claude did on it, its PR and the buttons for what can be done with it next.
+    description: Shows a branch's state, what Claude did on it, its PR and the buttons for what can be done with it next. For the main line it also shows its latest release and offers to mark its newest point as one; for a branch made to fix a release, the steps left to get the fix out.
     notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes.
-    fingerprint: ef01c4f7
+    fingerprint: f1bb58ec
   RemotePanel:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; it can be downloaded and tried in the app.
     notes: >

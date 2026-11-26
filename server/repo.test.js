@@ -692,3 +692,42 @@ test('branches with no history in common show as unmergeable instead of failing'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('main line: the chosen branch while it exists, else the shared copy\'s default, else main', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  const saved = process.env.DEFAULT_BRANCH;
+  delete process.env.DEFAULT_BRANCH;
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await git(['branch', 'release'], { cwd: dir });
+    await git(['branch', 'feature'], { cwd: dir });
+
+    const repo = new Repo(dir);
+    assert.equal(await repo.defaultBranch(), 'main');
+    assert.equal(await repo.chosenMainLine(), null);
+
+    // The shared copy (GitHub) says its default is `release`.
+    await git(['update-ref', 'refs/remotes/origin/release', 'release'], { cwd: dir });
+    await git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/release'], { cwd: dir });
+    assert.equal(await repo.defaultBranch(), 'release');
+
+    // Chosen in Settings: wins, and is kept for the next time the project is opened.
+    await repo.setMainLine('feature');
+    assert.equal(await repo.defaultBranch(), 'feature');
+    assert.equal(await new Repo(dir).defaultBranch(), 'feature');
+    await assert.rejects(repo.setMainLine('nope'), /no branch called/);
+
+    // The chosen branch is gone: worked out again, without forgetting the choice.
+    await git(['branch', '-D', 'feature'], { cwd: dir });
+    assert.equal(await repo.defaultBranch(), 'release');
+    assert.equal(await repo.chosenMainLine(), 'feature');
+
+    await repo.setMainLine(null);
+    assert.equal(await new Repo(dir).chosenMainLine(), null);
+  } finally {
+    if (saved === undefined) delete process.env.DEFAULT_BRANCH;
+    else process.env.DEFAULT_BRANCH = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -26,7 +26,7 @@ import {
   updateMyVersion,
   useOfficialVersion,
 } from '../server/myversion.js';
-import { checkCopy, updateInstalledCopy } from '../server/selfupdate.js';
+import { checkCopy, readUpdateChoice, updateInstalledCopy } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -124,7 +124,9 @@ function selfUpdate() {
  */
 function updateApp() {
   if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false };
-  return runsMyVersion(appDir) ? updateMyVersion(appDir) : updateInstalledCopy(appDir);
+  // "Releases only" in Settings: move to the newest release instead of the newest change.
+  const { releasesOnly } = readUpdateChoice();
+  return runsMyVersion(appDir) ? updateMyVersion(appDir, { releasesOnly }) : updateInstalledCopy(appDir, { releasesOnly });
 }
 
 /** `branch-space --official`: go back to the official version, for when a customised version broke the app. */

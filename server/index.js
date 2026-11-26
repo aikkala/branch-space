@@ -1,3 +1,4 @@
+import { readUpdateChoice, saveUpdateChoice } from './selfupdate.js';
 import express from 'express';
 import { createServer } from 'node:http';
 import fs from 'node:fs';
@@ -98,8 +99,10 @@ const switchesVersions = !!installed && process.env.BRANCH_SPACE_SWITCHES_VERSIO
 const runningVersion = followBranch ? await startedVersion(appDir).catch(() => null) : null;
 // The version this server runs, whether or not it can update itself ("Customise Branch Space" starts from it).
 const appVersion = runningVersion ?? (await startedVersion(appDir).catch(() => null));
+// "Releases only" (Settings → App updates) applies to the installed copy: it then moves from release to release.
+const releasesOnly = () => !!installed && readUpdateChoice().releasesOnly;
 const checkUpdate = () =>
-  checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null });
+  checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null, releasesOnly: releasesOnly() });
 // Whether the restart should download the latest version first (false: it is installed on disk already).
 let downloadOnRestart = true;
 const busyCount = () => [...projects.values()].reduce((n, p) => n + p.busyCount(), 0);
@@ -139,7 +142,7 @@ let lastFetch = Promise.resolve(false);
 let myVersionCache = { at: 0, value: null };
 const forgetMyVersion = () => (myVersionCache = { at: 0, value: null });
 function fetchLatest() {
-  if (installed) lastFetch = fetchUpdates(appDir, installed).catch(() => false).finally(forgetMyVersion);
+  if (installed) lastFetch = fetchUpdates(appDir, installed, { tags: releasesOnly() }).catch(() => false).finally(forgetMyVersion);
   return lastFetch;
 }
 if (installed && FETCH_MINUTES > 0) {
@@ -207,6 +210,8 @@ async function updateState(project) {
     // Trying a branch of the customisation (installed copy): "Update app" waits until the person goes back.
     trying: !!installed?.trying,
     canSwitch: !!branchFile && project === home,
+    // The installed copy can update to every change or to releases only (Settings → App updates).
+    canChooseReleases: !!installed,
     // Self-host: can try branches only on GitHub, and PRs.
     canTryRefs: !!branchFile && project === home && triesRefs,
     // Self-host: what the app runs from ({ kind, label, branch, number, prState, merged }).
@@ -616,6 +621,16 @@ app.post('/api/update', wrap(async (_req, res) => {
   if (myVersion(null)?.clash) throw new Error(CLASH_TEXT);
   downloadOnRestart = !check.restartOnly;
   res.json({ update: { ...(await updateState(null)), ...updater.request() } });
+}));
+
+// Settings → App updates: update to every change, or to releases only. Looks for the latest of the new kind at once.
+app.post('/api/update/choice', wrap(async (req, res) => {
+  if (!updater || !installed) throw new Error('Only a copy of the app started with the branch-space command can choose how it updates');
+  saveUpdateChoice(undefined, { releasesOnly: !!req.body?.releasesOnly });
+  await fetchLatest();
+  const update = await updateState(null);
+  updater.emit('status', updater.status());
+  res.json({ update });
 }));
 
 // "Check for updates now": ask GitHub straight away instead of waiting for the next regular check.
