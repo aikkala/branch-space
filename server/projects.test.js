@@ -55,3 +55,103 @@ test('recent projects: newest first, no duplicates', () => {
   rememberProject('/one');
   assert.deepStrictEqual(readRecent().map((e) => e.path), ['/one', '/two']);
 });
+
+// ---- the Claude sign-in check ----
+
+// A stand-in for the `claude` command: "Default" (no CLAUDE_CONFIG_DIR) is signed in when FAKE_DEFAULT_IN=1, a saved
+// account when its folder has a file called signed-in.
+const fakeClaude = path.join(tmp, 'fake-claude.sh');
+fs.writeFileSync(
+  fakeClaude,
+  `#!/bin/sh
+if [ -z "$CLAUDE_CONFIG_DIR" ]; then
+  if [ "$FAKE_DEFAULT_IN" = 1 ]; then echo '{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"pro"}'; else echo '{"loggedIn":false}'; fi
+elif [ -f "$CLAUDE_CONFIG_DIR/signed-in" ]; then echo '{"loggedIn":true}'
+else echo '{"loggedIn":false}'; fi
+`,
+  { mode: 0o755 },
+);
+
+async function claudeCheck({ defaultIn = false, accounts = [], projects = {}, folders = [] } = {}) {
+  const { checkPrerequisites } = await import('./projects.js');
+  const stateDir = fs.mkdtempSync(path.join(tmp, 'acc-'));
+  const saved = accounts.map(({ name, signedIn }) => {
+    const id = name.toLowerCase();
+    const dir = path.join(stateDir, `claude-${id}`);
+    fs.mkdirSync(dir);
+    if (signedIn) fs.writeFileSync(path.join(dir, 'signed-in'), '');
+    return { id, name, dir };
+  });
+  fs.writeFileSync(path.join(stateDir, 'accounts.json'), JSON.stringify({ accounts: saved, projects }));
+  const before = { bin: process.env.CLAUDE_BIN, def: process.env.FAKE_DEFAULT_IN, dir: process.env.CLAUDE_CONFIG_DIR };
+  delete process.env.CLAUDE_CONFIG_DIR; // "Default" is whatever Claude Code uses without it
+  process.env.CLAUDE_BIN = fakeClaude;
+  process.env.FAKE_DEFAULT_IN = defaultIn ? '1' : '0';
+  try {
+    return (await checkPrerequisites({ stateDir, folders }))[1];
+  } finally {
+    if (before.bin === undefined) delete process.env.CLAUDE_BIN;
+    else process.env.CLAUDE_BIN = before.bin;
+    if (before.def === undefined) delete process.env.FAKE_DEFAULT_IN;
+    else process.env.FAKE_DEFAULT_IN = before.def;
+    if (before.dir !== undefined) process.env.CLAUDE_CONFIG_DIR = before.dir;
+  }
+}
+
+test('the Claude check says the Default account is signed in when it is', async () => {
+  const c = await claudeCheck({ defaultIn: true });
+  assert.deepStrictEqual(c, { ok: true, label: 'Claude Code', message: 'Signed in (Pro plan)' });
+});
+
+test('with no account signed in at all, the Claude check is a real problem naming "Default"', async () => {
+  const alone = await claudeCheck();
+  assert.strictEqual(alone.ok, false);
+  assert.strictEqual(alone.accounts, true);
+  assert.match(alone.message, /^The "Default" Claude account isn't signed in, so Claude can't work yet/);
+  assert.doesNotMatch(alone.message, /claude auth login/);
+
+  const others = await claudeCheck({ accounts: [{ name: 'Work', signedIn: false }] });
+  assert.strictEqual(others.ok, false);
+  assert.match(others.message, /neither is any of your other Claude accounts/);
+});
+
+test('Default signed out but another account signed in is only a note, naming projects still on Default', async () => {
+  const onWork = path.join(tmp, 'proj-work');
+  const onDefault = path.join(tmp, 'proj-default');
+  const c = await claudeCheck({
+    accounts: [{ name: 'Work', signedIn: true }, { name: 'Home', signedIn: false }],
+    projects: { [onWork]: 'work' },
+    folders: [onWork, onDefault],
+  });
+  assert.strictEqual(c.ok, true);
+  assert.strictEqual(c.warn, true);
+  assert.strictEqual(c.accounts, true);
+  assert.deepStrictEqual(c.projects, ['proj-default']);
+  assert.match(c.message, /^The "Default" Claude account isn't signed in\./);
+  assert.match(c.message, /"Work", which is signed in/);
+  assert.doesNotMatch(c.message, /"Home"/);
+  assert.match(c.message, /This project still uses "Default", so Claude can't work in it .*: "proj-default"\./);
+});
+
+test('Default signed out with every project on another account says none use it', async () => {
+  const onWork = path.join(tmp, 'proj-work-only');
+  const c = await claudeCheck({ accounts: [{ name: 'Work', signedIn: true }], projects: { [onWork]: 'work' }, folders: [onWork] });
+  assert.strictEqual(c.ok, true);
+  assert.strictEqual(c.warn, true);
+  assert.deepStrictEqual(c.projects, []);
+  assert.match(c.message, /None of your projects use "Default" right now\./);
+});
+
+test('the Claude check keeps the "not installed" message', async () => {
+  const { checkPrerequisites } = await import('./projects.js');
+  const before = process.env.CLAUDE_BIN;
+  process.env.CLAUDE_BIN = path.join(tmp, 'no-such-claude');
+  try {
+    const c = (await checkPrerequisites({ stateDir: tmp, folders: [] }))[1];
+    assert.strictEqual(c.ok, false);
+    assert.match(c.message, /^Claude Code is not installed/);
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_BIN;
+    else process.env.CLAUDE_BIN = before;
+  }
+});
