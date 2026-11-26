@@ -23,7 +23,7 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
-import { githubCheckText } from './githubCheck.js';
+import { githubCheckText, ago } from './githubCheck.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
@@ -897,7 +897,16 @@ export default function App() {
   });
   const selectedFork = selectedForkPr != null ? state.openPrs?.forks?.find((p) => p.number === selectedForkPr) ?? null : null;
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
-  const proposed = prLinks({ lines, prs: state.prs, githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs });
+  // Red when it clashes with where it would go in (GitHub's answer, the app's own check, or the check against main).
+  const proposed = prLinks({
+    lines,
+    prs: state.prs,
+    githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
+    prVsBase: state.prVsBase,
+    vsDefault: state.vsDefault,
+    defaultBranch: state.defaultBranch,
+  });
+  const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
@@ -1052,7 +1061,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} hasForkPrs={forkDrawn.length > 0} />
+        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkDrawn.length > 0} />
       </header>
 
       <div className="stage">
@@ -1164,20 +1173,23 @@ export default function App() {
             )}
 
             {/* proposed merges (open PRs) */}
-            {proposed.map((p) => (
-              <g key={`pr-${p.branch}`} className={`pr-link ${selected === p.branch ? 'selected' : ''}`}
-                 onClick={(e) => { e.stopPropagation(); setSelected(p.branch); }}>
-                <path className="hit" d={p.d} />
-                <path className="dash" d={p.d} />
-                {p.number != null && (
-                  <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
-                    <rect x={-textWidth(`PR #${p.number}`, 10.5) / 2 - 6} y={-9} width={textWidth(`PR #${p.number}`, 10.5) + 12} height={18} rx={9} />
-                    <text textAnchor="middle" y={3.5}>PR #{p.number}</text>
-                  </g>
-                )}
-                <title>{`${p.branch} is proposed to go into ${p.base}${p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : ''}. It goes in once the PR is accepted on GitHub. Click for details.`}</title>
-              </g>
-            ))}
+            {proposed.map((p) => {
+              const badge = p.number != null ? `PR #${p.number}${p.conflict ? ' · clashes' : ''}` : null;
+              return (
+                <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.branch ? 'selected' : ''}`}
+                   onClick={(e) => { e.stopPropagation(); setSelected(p.branch); }}>
+                  <path className="hit" d={p.d} />
+                  <path className="dash" d={p.d} />
+                  {badge && (
+                    <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
+                      <rect x={-textWidth(badge, 10.5) / 2 - 6} y={-9} width={textWidth(badge, 10.5) + 12} height={18} rx={9} />
+                      <text textAnchor="middle" y={3.5}>{badge}</text>
+                    </g>
+                  )}
+                  <title>{prLinkTitle(p, githubCheckedAt)}</title>
+                </g>
+              );
+            })}
 
             {/* commits */}
             {[...nodes.values()].map((n) => (
@@ -1675,7 +1687,20 @@ export default function App() {
   );
 }
 
-function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasForkPrs }) {
+/** The hover text of a PR's dashed line: where it goes, whether it clashes, and how fresh GitHub's answer is. */
+function prLinkTitle(p, checkedAt) {
+  const pr = p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : '';
+  const parts = [`${p.branch} is proposed to go into ${p.base}${pr}. It goes in once the PR is accepted on GitHub.`];
+  if (p.conflict) parts.push(`Its changes clash with ${p.base}, so they need sorting out before it can be accepted.`);
+  const when = checkedAt ? ` (checked ${ago(checkedAt)})` : '';
+  if (p.githubSays === 'conflict') parts.push(`GitHub says it clashes${when}.`);
+  else if (p.githubSays === 'clean') parts.push(`GitHub found no clashes${when}.`);
+  else if (p.githubStale) parts.push(`GitHub's answer${when} is from before the latest changes, so it isn't counted.`);
+  parts.push('Click for details.');
+  return parts.join(' ');
+}
+
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr, hasForkPrs }) {
   return (
     <div className="legend">
       {dragging ? (
@@ -1693,8 +1718,13 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasForkPrs })
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there.">
+        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted.">
           <i className="pr-swatch" />proposed (PR waiting)
+        </span>
+      )}
+      {hasProposed && hasClashingPr && (
+        <span title="This PR's changes clash with the branch it should go into: some of the same lines were changed differently there. Click the line to see which files, and to have Claude sort it out.">
+          <i className="pr-swatch conflict" />PR clashes with where it goes in
         </span>
       )}
       {hasForkPrs && (

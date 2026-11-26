@@ -196,6 +196,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .legend i.remote-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--c-remote); }
 .legend i.fork-swatch { width: 16px; height: 0; border-radius: 0; border-top: 1.5px solid var(--c-fork-line); opacity: 0.7; }
 .legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
+.legend i.pr-swatch.conflict { border-top-color: var(--c-conflict); }
 
 /* ---- stage ------------------------------------------------------------ */
 .stage { position: absolute; inset: 0; }
@@ -328,6 +329,10 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .pr-link:hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
 .pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
 .pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
+/* A PR that clashes with where it should go in: the line and its badge take the theme's conflict colour. */
+.pr-link.conflict .dash { stroke: var(--c-conflict); }
+.pr-link.conflict .badge rect { stroke: var(--c-conflict); }
+.pr-link.conflict .badge text { fill: var(--c-conflict); }
 
 .head .handle { fill: var(--c); stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; cursor: grab; filter: url(#glow); }
 .head .handle:hover { stroke-width: 3.5; }

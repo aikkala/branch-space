@@ -1,7 +1,7 @@
 // Run with: npm test — checks the dashed "proposed merge" lines drawn for open PRs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, prLinks, DX } from '../web/src/layout.js';
+import { layout, prLinks, prClash, DX } from '../web/src/layout.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 const commits = [c('a'), c('b', 'a'), c('f1', 'b'), c('f2', 'f1'), c('m3', 'b'), c('g1', 'b')];
@@ -56,4 +56,47 @@ test("a branch only on the remote is found as origin/<name>", () => {
   const links = prLinks({ lines: g.lines, githubPrs: [{ number: 5, branch: 'remote-only', base: 'main' }] });
   assert.equal(links.length, 1);
   assert.equal(links[0].branch, 'remote-only');
+});
+
+test('prClash: GitHub, the app\'s own check, or the check against the main line can each say a PR clashes', () => {
+  const none = prClash({ base: 'main', defaultBranch: 'main', tipSha: 'f2' });
+  assert.deepEqual(none, { conflict: false, githubSays: null, githubStale: false });
+  // GitHub's answer, for the tip it checked
+  const gh = prClash({ base: 'main', githubPr: { mergeable: 'CONFLICTING', headSha: 'f2' }, tipSha: 'f2' });
+  assert.equal(gh.conflict, true);
+  assert.equal(gh.githubSays, 'conflict');
+  assert.equal(prClash({ base: 'main', githubPr: { mergeable: 'MERGEABLE', headSha: 'f2' }, tipSha: 'f2' }).githubSays, 'clean');
+  assert.equal(prClash({ base: 'main', githubPr: { mergeable: 'UNKNOWN', headSha: 'f2' }, tipSha: 'f2' }).conflict, false);
+  // the app's own check of a PR it made
+  assert.equal(prClash({ base: 'develop', prVsBase: { status: 'conflict' } }).conflict, true);
+  assert.equal(prClash({ base: 'develop', prVsBase: { status: 'clean' } }).conflict, false);
+  // the branch's check against the main line counts only when the PR goes into the main line
+  assert.equal(prClash({ base: 'main', defaultBranch: 'main', vsDefault: { status: 'conflict' } }).conflict, true);
+  assert.equal(prClash({ base: 'develop', defaultBranch: 'main', vsDefault: { status: 'conflict' } }).conflict, false);
+});
+
+test("prClash: GitHub's answer for an older tip of the branch isn't trusted", () => {
+  const stale = prClash({ base: 'main', githubPr: { mergeable: 'CONFLICTING', headSha: 'old' }, tipSha: 'f2' });
+  assert.deepEqual(stale, { conflict: false, githubSays: null, githubStale: true });
+  // …but the other checks still count
+  assert.equal(prClash({ base: 'main', githubPr: { mergeable: 'CONFLICTING', headSha: 'old' }, tipSha: 'f2', prVsBase: { status: 'conflict' } }).conflict, true);
+  assert.equal(prClash({ base: 'main', githubPr: { mergeable: 'CONFLICTING', headSha: null }, tipSha: 'f2' }).conflict, false);
+});
+
+test('PR lines say whether they clash, also for PRs opened on GitHub', () => {
+  const githubPrs = [
+    { number: 7, branch: 'other', base: 'main', mergeable: 'CONFLICTING', headSha: 'g1' },
+    { number: 8, branch: 'feature', base: 'main', mergeable: 'CONFLICTING', headSha: 'f1' }, // GitHub checked an older tip
+  ];
+  let links = prLinks({ lines: graph.lines, githubPrs, defaultBranch: 'main' });
+  assert.deepEqual(links.map((l) => [l.branch, l.conflict, l.githubStale]), [['other', true, false], ['feature', false, true]]);
+  // the branch's own check against main makes feature's line red too; a PR made here uses the app's own check
+  links = prLinks({ lines: graph.lines, githubPrs, defaultBranch: 'main', vsDefault: { feature: { status: 'conflict' } } });
+  assert.equal(links.find((l) => l.branch === 'feature').conflict, true);
+  links = prLinks({
+    lines: graph.lines,
+    prs: { feature: { number: 8, base: 'other', state: 'open' } },
+    prVsBase: { feature: { status: 'conflict' } },
+  });
+  assert.deepEqual(links.map((l) => [l.branch, l.conflict]), [['feature', true]]);
 });
