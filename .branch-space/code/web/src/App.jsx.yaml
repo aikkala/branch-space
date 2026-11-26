@@ -13,11 +13,13 @@ symbols:
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
       - Draw the dashed line for each open PR, in red with "clashes" on its badge when the PR clashes with where it goes in
+      - For a project on GitHub, one "Check GitHub now" button also gets the latest branches from the shared copy; other shared copies keep their own "Get latest" button
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "d6497d35"
+    fingerprint: "e6a19298"
   GithubCheckButton:
-    description: The "Check GitHub now" button in the top bar, with "Last checked 3 min ago" or "Couldn't reach GitHub" beside it, kept current as time passes.
-    fingerprint: 7487de34
+    description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
+    notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.
+    fingerprint: e242aa82
   Legend:
     description: The key to the line colours, a line under the top bar on the right, which changes while a branch is being dragged. It explains PR lines, including the red ones for PRs that clash.
     fingerprint: a179e702

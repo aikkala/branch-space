@@ -23,7 +23,7 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
-import { githubCheckText, ago } from './githubCheck.js';
+import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
@@ -772,15 +772,18 @@ export default function App() {
     }
   };
 
-  // "Check GitHub now": download GitHub's branches, ask about PRs and refresh the open PRs together. A failure
-  // (offline, not signed in) shows as "Couldn't reach GitHub" next to the button rather than as an error.
+  // "Check GitHub now": download GitHub's branches, ask about PRs and refresh the open PRs together. For a project
+  // opened from a URL the server's download is also "Get latest" (see /github/check), so this one click does both.
+  // A failed part shows on the button (error style, and its tooltip says which part and why) and in the toast.
   const [checkingGithub, setCheckingGithub] = useState(false);
+  const [githubPrsError, setGithubPrsError] = useState(null);
   const checkGithub = async () => {
     setCheckingGithub(true);
     try {
-      const { download } = await api('/api/github/check', {});
-      if (download?.changed) toast('New changes from GitHub are in the picture', 'ok');
-      else if (!download?.error) toast('Nothing new on GitHub');
+      const answer = await api('/api/github/check', {});
+      setGithubPrsError(answer.prsError ?? null);
+      const result = githubCheckResult(answer);
+      toast(result.text, result.failed ? 'error' : answer.download?.changed || answer.download?.summary ? 'ok' : undefined);
       refresh();
     } catch (err) {
       toast(`Couldn't ask GitHub: ${err.message}`, 'error');
@@ -998,8 +1001,12 @@ export default function App() {
             going on), and the always-there tools (usage and Settings). Empty groups are hidden (see .tb-group in styles.css). */}
         <div className="topbar-actions">
           <div className="tb-group">
-            {state.repo.github && <GithubCheckButton check={state.githubCheck} onCheck={checkGithub} checking={checkingGithub} />}
-            {state.repo.remote && (
+            {/* On GitHub, "Check GitHub now" also gets the latest branches, so "Get latest" is only for other shared copies. */}
+            {state.repo.github && (
+              <GithubCheckButton check={state.githubCheck} remote={state.repo.remote} prsError={githubPrsError}
+                                 onCheck={checkGithub} checking={checkingGithub} />
+            )}
+            {state.repo.remote && !state.repo.github && (
               <button
                 className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
                 onClick={getLatest}
@@ -1796,34 +1803,27 @@ function commitCountTitle(count, name, defaultBranch) {
   return `${name} has ${plural(count, 'commit', 'commits')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
 }
 
-/** "Check GitHub now", with when GitHub was last reached (kept current as time passes) or that it couldn't be. */
-function GithubCheckButton({ check, onCheck, checking }) {
+/**
+ * "Check GitHub now", with when GitHub was last reached (kept current as time passes) or that it couldn't be. It also
+ * gets the latest branches from the shared copy (`remote`); a failed part gives it the error style (`.needs-attention`
+ * on the wrapper, so a folded top bar can keep it in sight) and is explained in its tooltip.
+ */
+function GithubCheckButton({ check, remote, prsError, onCheck, checking }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
-  const status = githubCheckText(check, now);
+  const info = githubButtonInfo(check, { remote, prsError }, now);
   const busy = checking || check?.checking;
   return (
-    <span className="github-check">
-      <button className="fit" onClick={onCheck} disabled={busy}
-              title="Download what's new on GitHub (branches made there, PRs and whether they were accepted). Your own branches here aren't changed.">
+    <span className={`github-check${info.failed ? ' needs-attention' : ''}`}>
+      <button className={`fit${info.failed ? ' sync-error' : ''}`} onClick={onCheck} disabled={busy} title={info.title}>
         {busy ? 'Checking GitHub…' : 'Check GitHub now'}
       </button>
-      {status.text && !busy && <span className={`github-check-status${status.failed ? ' failed' : ''}`} title={status.title}>{status.text}</span>}
+      {info.text && !busy && <span className={`github-check-status${info.failed ? ' failed' : ''}`} title={info.title}>{info.text}</span>}
     </span>
   );
-}
-
-/** Plain-language result of fetching from the remote. */
-function describeSync({ created, updated, kept, skipped }) {
-  const parts = [];
-  if (created.length) parts.push(`${plural(created.length, 'new branch', 'new branches')}`);
-  if (updated.length) parts.push(`${plural(updated.length, 'branch', 'branches')} updated`);
-  if (kept.length) parts.push(`${plural(kept.length, 'branch', 'branches')} kept as they are here (they have changes of their own)`);
-  if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with unsaved changes)`);
-  return parts.length ? `From the remote: ${parts.join(', ')}` : 'Already up to date';
 }
 
 function sendMainTitle(branch, cmp) {
