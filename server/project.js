@@ -871,6 +871,14 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
+  // The person's answer to Claude's suggestion (from planning) to do several tasks as one.
+  router.post('/tasks/plan/merge', wrap(async (req, res) => {
+    if (req.body.accept) tasks.acceptMerge(String(req.body.key));
+    else tasks.declineMerge(String(req.body.key));
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
   router.post('/tasks/clear-finished', wrap(async (_req, res) => {
     tasks.clearFinished();
     res.json({ tasks: tasks.view() });

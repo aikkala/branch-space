@@ -9,7 +9,9 @@ import { PICK_UP } from './continue.js';
  * The task list: things the person wants built, each as its own new branch made from an existing branch.
  *
  * - Tasks wait in a queue until someone presses "Build it" or autopilot picks them up.
- * - "Plan" asks Claude (read-only) for a good order, and which tasks should build on another task's branch.
+ * - "Plan" asks Claude (read-only) for a good order, and which tasks should build on another task's branch. Claude
+ *   may also suggest doing two or more tasks as one when they belong together (plan.merges); nothing is combined
+ *   until the person agrees (acceptMerge / declineMerge). Meanwhile those tasks wait, and autopilot goes on with the rest.
  * - Autopilot first has Claude plan the order (again whenever new tasks have arrived since the last plan), then
  *   starts the waiting tasks by itself, in order, a few at a time, and pauses when Claude hits its
  *   usage limit or nothing more can be started.
@@ -29,7 +31,9 @@ import { PICK_UP } from './continue.js';
  *
  * A task: { id, title, prompt, base, issue, deps, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
  *   gatherInto, gathered, gatherTried }
- * (`issue`: { number, url } when it was made from a GitHub issue, else null)
+ * (`issue`: { number, url } when it was made from a GitHub issue, else null; `alsoIssues`: the issues of tasks
+ * combined into this one; `mergedFrom`: the titles of the tasks combined into it; `mergeProposal`: the key of the
+ * plan's suggestion to combine it with others, while the person hasn't answered yet)
  * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
  * (Claude looked and didn't build it: too vague, can't be done, or already there; `note` says why; its empty
  * branch is removed, see server/project.js), 'question' (Claude stopped part-way to ask the person something:
@@ -175,6 +179,10 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     '- Claude has usage limits: put the most valuable and the quick, low-risk tasks first, so the most gets done',
     '  before a limit is reached. Large or risky tasks go later.',
     `- Up to ${maxParallel} task${maxParallel === 1 ? '' : 's'} may run at the same time; independent tasks can run side by side.`,
+    '- Two or more tasks that logically belong together (for example they change the same small feature, or one is',
+    '  only a small addition to another) may be better done as one task. You may suggest combining them under "merge":',
+    '  only tasks that start from the same branch, and only when it clearly makes sense; most plans need none. The',
+    '  person decides whether to combine them; still give every task its own place in "order".',
     '',
     'Tasks (id: title, then the full description; "starts from" is the branch it is made from):',
     tasks
@@ -191,7 +199,11 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     'Reply with ONLY a JSON object, no other text, in this shape (every task id exactly once, first task first):',
     '{"summary": "two or three sentences on the overall order",',
     ' "order": [{"id": "task id", "why": "one short sentence on why it is here", "after": "id of the task it must wait',
-    '   for and build on, or null"}]}',
+    '   for and build on, or null"}],',
+    ' "merge": [{"ids": ["ids of the tasks to do as one"], "title": "short title of the combined task",',
+    '   "prompt": "the full description of the combined task, keeping everything each task asked for",',
+    '   "why": "one short sentence on why they belong together"}]}',
+    'Leave "merge" as an empty list when no tasks should be combined.',
   ].join('\n');
 }
 
@@ -236,7 +248,26 @@ export function parsePlan(text, ids) {
   }
   if (!order.length) throw new Error('Claude\'s plan did not mention any of the tasks');
   for (const id of ids.map(String)) if (!seen.has(id)) order.push({ id, why: '', after: null });
-  return { summary: String(raw.summary ?? '').trim(), order };
+  return { summary: String(raw.summary ?? '').trim(), order, merges: parseMerges(raw.merge, known) };
+}
+
+/**
+ * Claude's suggestions to do several tasks as one: [{ ids, title, prompt, why }]. Each needs at least two known
+ * tasks and a description; a task is in one suggestion at most.
+ */
+export function parseMerges(raw, known) {
+  if (!Array.isArray(raw)) return [];
+  const used = new Set();
+  const out = [];
+  for (const m of raw) {
+    if (!m || typeof m !== 'object' || !Array.isArray(m.ids)) continue;
+    const ids = [...new Set(m.ids.map(String))].filter((id) => known.has(id) && !used.has(id));
+    const prompt = String(m.prompt ?? '').trim();
+    if (ids.length < 2 || !prompt) continue;
+    for (const id of ids) used.add(id);
+    out.push({ ids, title: String(m.title ?? '').trim().slice(0, 120) || titleFor(prompt), prompt, why: String(m.why ?? '').trim() });
+  }
+  return out;
 }
 
 /**
@@ -254,6 +285,8 @@ export function startable(tasks, slots) {
     if (dep && dep.status !== 'done' && dep.status !== 'skipped') continue;
     // Its earlier task is being fitted in with the gathered work: start once that is sorted out.
     if (dep && dep.gathered === 'catching-up') continue;
+    // Claude suggested combining it with other tasks: wait for the person to say yes or no.
+    if (t.mergeProposal) continue;
     out.push(t);
     if (out.length >= slots) break;
   }
@@ -269,7 +302,8 @@ export class Tasks extends EventEmitter {
     this.file = path.join(dataDir, 'tasks.json');
     this.tasks = [];
     // plannedIds: the waiting tasks the last plan looked at, so autopilot knows when new ones need planning in.
-    this.plan = { status: 'idle', summary: null, activity: null, error: null, endedAt: null, plannedIds: [] };
+    // merges: Claude's suggestions to do several tasks as one, waiting for the person's answer.
+    this.plan = { status: 'idle', summary: null, activity: null, error: null, endedAt: null, plannedIds: [], merges: [] };
     // gather: put the finished work together on one branch; gatherFrom: the branch that one is made from (null: the
     // default branch); gatherBranch/gatherBase: the gathering branch in use and what it was made from.
     // pausedUntil: while Claude's usage limit is used up, when autopilot carries on by itself (null: not paused).
@@ -353,6 +387,7 @@ export class Tasks extends EventEmitter {
   remove(id) {
     const task = this.get(id);
     if (task.status === 'building') throw new Error('Claude is working on this task. Wait for it to finish first.');
+    this.dropMergeProposal(task);
     this.tasks = this.tasks.filter((t) => t !== task);
     for (const t of this.tasks) if (t.dependsOn === task.id) t.dependsOn = null;
     this.changed();
@@ -413,8 +448,9 @@ export class Tasks extends EventEmitter {
       changed = true;
     }
     if (!changed) return task;
-    // Claude's reason for its place in the list was about the old description.
+    // Claude's reason for its place in the list (and any suggestion to combine it) was about the old description.
     task.why = null;
+    this.dropMergeProposal(task);
     this.plan.plannedIds = (this.plan.plannedIds ?? []).filter((x) => x !== task.id);
     this.changed();
     return task;
@@ -611,6 +647,7 @@ export class Tasks extends EventEmitter {
   async start(id, { startJob, continueJob = null, taken, defaultBranch = null }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
+    this.dropMergeProposal(task); // built on its own after all
     task.status = 'building'; // claimed, so autopilot doesn't start it a second time meanwhile
     if (task.resumeFrom && continueJob) {
       let job;
@@ -677,6 +714,7 @@ export class Tasks extends EventEmitter {
         const task = this.tasks.find((t) => t.branch === current && t.status !== 'waiting');
         if (!task) break;
         if (task.issue?.number) numbers.add(task.issue.number);
+        for (const i of task.alsoIssues ?? []) if (i?.number) numbers.add(i.number);
         current = task.startedFrom;
       }
     };
@@ -894,9 +932,12 @@ export class Tasks extends EventEmitter {
           }
         }
         const asking = this.tasks.filter((t) => t.status === 'question');
-        if (!next.length && building === 0 && asking.length) {
+        const merges = (this.plan.merges ?? []).length;
+        if (!next.length && building === 0 && (asking.length || merges)) {
           // Nothing else to do until the person answers: stay on, so the rest carries on afterwards.
-          const note = `${ASKING} Claude has ${asking.length === 1 ? 'a question about a task' : `questions about ${asking.length} tasks`}. Autopilot carries on once you answer.`;
+          const note = asking.length
+            ? `${ASKING} Claude has ${asking.length === 1 ? 'a question about a task' : `questions about ${asking.length} tasks`}. Autopilot carries on once you answer.`
+            : `${ASKING} Claude suggests combining some tasks. Autopilot carries on once you say whether to combine them.`;
           if (this.autopilot.note !== note) {
             this.autopilot.note = note;
             this.changed();
@@ -905,7 +946,7 @@ export class Tasks extends EventEmitter {
           this.autopilot.note = null;
           this.changed();
         }
-        if (!next.length && building === 0 && !asking.length) {
+        if (!next.length && building === 0 && !asking.length && !merges) {
           const waiting = this.tasks.filter((t) => t.status === 'waiting');
           const skipped = this.tasks.filter((t) => t.status === 'skipped').length;
           const skippedNote = skipped ? ` Claude skipped ${skipped === 1 ? 'one task' : `${skipped} tasks`}; the list says why.` : '';
@@ -932,6 +973,8 @@ export class Tasks extends EventEmitter {
     if (this.plan.status === 'thinking') return this.plan;
     const waiting = this.tasks.filter((t) => t.status === 'waiting');
     if (waiting.length < 2) throw new Error('Add at least two waiting tasks for Claude to put in order');
+    // A new plan looks at the list afresh: earlier suggestions to combine tasks no longer stand.
+    this.clearMerges();
 
     const sha = await this.repo.resolve(context.defaultBranch);
     const worktree = path.join(this.dataDir, 'worktrees', `plan-${Date.now()}`);
@@ -1008,7 +1051,7 @@ export class Tasks extends EventEmitter {
   }
 
   /** Re-arrange the queue as planned. Tasks added or started while Claude was thinking are left as they are. */
-  applyPlan({ summary, order }) {
+  applyPlan({ summary, order, merges = [] }) {
     const still = new Set(this.tasks.filter((t) => t.status === 'waiting').map((t) => t.id));
     for (const step of order) {
       const task = this.tasks.find((t) => t.id === step.id);
@@ -1018,6 +1061,77 @@ export class Tasks extends EventEmitter {
     }
     this.plan.summary = summary || null;
     this.reorder(order.map((s) => s.id).filter((id) => still.has(id)));
+    this.clearMerges();
+    for (const m of merges) {
+      const members = this.tasks.filter((t) => m.ids.includes(t.id) && still.has(t.id) && t.status === 'waiting');
+      // Only tasks that start from the same place can become one task.
+      if (members.length < 2 || members.some((t) => t.base !== members[0].base)) continue;
+      const key = `m${Date.now().toString(36)}-${this.plan.merges.length + 1}`;
+      for (const t of members) t.mergeProposal = key;
+      this.plan.merges.push({ key, ids: members.map((t) => t.id), title: m.title, prompt: m.prompt, why: m.why || null });
+    }
+    this.save();
+  }
+
+  /** Forget every suggestion to combine tasks (the tasks stay as they are). */
+  clearMerges() {
+    for (const t of this.tasks) if (t.mergeProposal) delete t.mergeProposal;
+    this.plan.merges = [];
+  }
+
+  /** A task was removed, changed or started: Claude's suggestion to combine it with others no longer stands. */
+  dropMergeProposal(task) {
+    const key = task.mergeProposal;
+    if (!key) return;
+    for (const t of this.tasks) if (t.mergeProposal === key) delete t.mergeProposal;
+    this.plan.merges = (this.plan.merges ?? []).filter((m) => m.key !== key);
+  }
+
+  /**
+   * The person agreed to Claude's suggestion `key`: its tasks become one task, in the place of the first of them,
+   * with Claude's combined description. Tasks that built on any of them build on the combined task.
+   */
+  acceptMerge(key) {
+    const merge = (this.plan.merges ?? []).find((m) => m.key === String(key));
+    if (!merge) throw new Error('That suggestion is not there any more');
+    const members = this.tasks.filter((t) => merge.ids.includes(t.id)); // in list order
+    if (members.length !== merge.ids.length || members.some((t) => t.status !== 'waiting')) {
+      for (const t of this.tasks) if (t.mergeProposal === merge.key) delete t.mergeProposal;
+      this.plan.merges = this.plan.merges.filter((m) => m.key !== merge.key);
+      this.changed();
+      throw new Error('Some of these tasks have started or been removed since, so they can\'t be combined any more');
+    }
+    const [keep, ...rest] = members; // the combined task takes the first one's place
+    const gone = new Set(rest.map((t) => t.id));
+    const issues = members.flatMap((t) => [t.issue, ...(t.alsoIssues ?? [])]).filter((i) => i?.number);
+    const unique = issues.filter((i, n) => issues.findIndex((j) => j.number === i.number) === n);
+    const otherDep = members.map((t) => t.dependsOn).find((d) => d && !gone.has(d) && d !== keep.id) ?? null;
+    Object.assign(keep, {
+      title: merge.title || titleFor(merge.prompt),
+      prompt: merge.prompt,
+      why: merge.why || keep.why,
+      issue: unique[0] ?? null,
+      alsoIssues: unique.length > 1 ? unique.slice(1) : undefined,
+      deps: keep.deps ?? rest.find((t) => t.deps)?.deps ?? null,
+      mergedFrom: members.flatMap((t) => t.mergedFrom ?? [t.title]),
+      dependsOn: otherDep,
+    });
+    delete keep.mergeProposal;
+    this.tasks = this.tasks.filter((t) => !gone.has(t.id));
+    for (const t of this.tasks) if (t.dependsOn && gone.has(t.dependsOn)) t.dependsOn = keep.id;
+    this.plan.merges = this.plan.merges.filter((m) => m.key !== merge.key);
+    this.plan.plannedIds = (this.plan.plannedIds ?? []).filter((id) => !gone.has(id));
+    this.reorder([]); // keeps the order; a task can only build on one that comes before it
+    return keep;
+  }
+
+  /** The person said no to Claude's suggestion `key`: the tasks stay separate and can be built. */
+  declineMerge(key) {
+    const merge = (this.plan.merges ?? []).find((m) => m.key === String(key));
+    if (!merge) return;
+    for (const t of this.tasks) if (t.mergeProposal === merge.key) delete t.mergeProposal;
+    this.plan.merges = this.plan.merges.filter((m) => m.key !== merge.key);
+    this.changed();
   }
 
   async cleanup(worktree) {

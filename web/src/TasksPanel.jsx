@@ -13,7 +13,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onMove, onClearFinished, onDismissPlan, branches = [], defaultBranch, onShowBranch }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onMove, onClearFinished, onDismissPlan, onMerge, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
   const all = view?.tasks ?? [];
   const plan = view?.plan ?? {};
@@ -36,16 +36,19 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   // Branches a gathering branch can be made from (not autopilot's own gathering branches).
   const gatherChoices = [...new Set([gatherFrom, ...branches.filter((b) => !b.startsWith('autopilot/'))].filter(Boolean))];
   const paused = autopilot.on && autopilot.pausedUntil ? new Date(autopilot.pausedUntil) : null;
+  // Claude's suggestions (from planning) to do several tasks as one; nothing is combined until the person agrees.
+  const merges = (plan.merges ?? []).filter((m) => m.ids.every((id) => byId.get(id)?.status === 'waiting'));
 
   if (!open) {
     const bits = [];
     if (asking.length) bits.push(`${asking.length} ${asking.length === 1 ? 'question' : 'questions'} for you`);
+    if (merges.length) bits.push(`${merges.length === 1 ? 'a suggestion' : `${merges.length} suggestions`} to combine tasks`);
     if (building.length) bits.push(`${building.length} in progress`);
     if (continuing.length) bits.push(`${continuing.length} being continued`);
     if (waiting.length) bits.push(`${waiting.length} waiting`);
     return (
       <div className={`tasks-dock${side}`}>
-        <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}${asking.length ? ' asking' : ''}`} onClick={onOpen} title="Show the task list">
+        <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}${asking.length || merges.length ? ' asking' : ''}`} onClick={onOpen} title="Show the task list">
           {building.length + continuing.length > 0 && <span className="spinner" />}
           <b>Tasks</b>
           {bits.length > 0 ? ` · ${bits.join(', ')}` : ' · none yet'}
@@ -91,6 +94,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}
           </span>
           {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
+          {t.status === 'waiting' && t.mergeProposal && <span className="task-why">Claude suggests combining this with other tasks (see above)</span>}
+          {t.mergedFrom?.length > 1 && <span className="task-why">Combined from: {t.mergedFrom.join(' · ')}</span>}
           {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
           {t.note && <span className="task-note">{t.note}</span>}
         </button>
@@ -198,6 +203,27 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       {plan.status === 'done' && plan.summary && (waiting.length > 0 || building.length > 0) && (
         <p className="plan-summary small plan-note">{dismiss}{plan.summary}</p>
       )}
+
+      {merges.map((m) => (
+        <div key={m.key} className="merge-ask small">
+          <p>
+            <b>Do these as one task?</b> Claude suggests combining{' '}
+            {m.ids.map((id, n) => (
+              <span key={id}>{n > 0 && (n === m.ids.length - 1 ? ' and ' : ', ')}<i>{byId.get(id)?.title}</i></span>
+            ))}
+            {' '}into one task, <i>{m.title}</i>.{m.why && <> {m.why}</>}
+          </p>
+          <details>
+            <summary>What the combined task would ask for</summary>
+            <p className="merge-prompt">{m.prompt}</p>
+          </details>
+          <p className="merge-actions">
+            <button className="primary" onClick={() => onMerge(m.key, true)} title="Replace these tasks with the one combined task">Combine them</button>
+            <button onClick={() => onMerge(m.key, false)} title="Leave the tasks as they are">Keep them separate</button>
+            {autopilot.on && <span className="muted"> Autopilot leaves these tasks until you choose.</span>}
+          </p>
+        </div>
+      ))}
 
       <div className="tasks-list">
         {all.length === 0 && (

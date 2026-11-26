@@ -703,6 +703,12 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks .warning, .tasks .error { margin: 10px 0 0; }
 .tasks .activity { margin: 10px 0 0; }
 .plan-summary { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--c-plan); background: var(--c-plan-bg); border-radius: 0 8px 8px 0; line-height: 1.45; }
+.merge-ask { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--c-plan); background: var(--c-plan-bg); border-radius: 0 8px 8px 0; line-height: 1.45; }
+.merge-ask p { margin: 0 0 6px; }
+.merge-ask details { margin: 0 0 6px; }
+.merge-ask summary { cursor: pointer; color: var(--c-plan); }
+.merge-prompt { white-space: pre-wrap; margin: 4px 0 0; max-height: 160px; overflow: auto; }
+.merge-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
 .plan-note { position: relative; padding-right: 26px; }
 .plan-dismiss { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; opacity: 0.6; font-size: 15px; line-height: 1; cursor: pointer; }
 .plan-dismiss:hover { opacity: 1; }
