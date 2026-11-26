@@ -1,0 +1,15 @@
+description: >
+  Pictures and files the person attaches to a task or a chat message. They are kept in the project's data folder, outside the project itself so they are never committed by accident, and Claude is told where they are and allowed to read them.
+symbols:
+  saveAttachment:
+    description: Keeps a file the page sent, under a safe name in its own folder, and gives back its record (name, size, type).
+    fingerprint: 63ca2be2
+  cleanAttachments:
+    description: Checks the attachment records the page sent along with a task or message, keeping only files that are really kept here, each once.
+    fingerprint: a9983311
+  attachmentsPrompt:
+    description: What Claude is told about the attached files, where each one is, so it opens them (pictures and PDFs included) before starting.
+    fingerprint: f3ddfe90
+  findAttachment:
+    description: Finds a kept file by its id, so the page can show it again.
+    fingerprint: 0bce05a2

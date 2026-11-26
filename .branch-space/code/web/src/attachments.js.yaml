@@ -1,0 +1,6 @@
+description: >
+  The checks the page makes before attaching files (size, how many) and how their sizes and names are shown, including a name for a pasted screenshot.
+symbols:
+  checkFiles:
+    description: Splits the files picked into those that can be attached and plain sentences about those left out (empty, too big, too many).
+    fingerprint: 223f4195

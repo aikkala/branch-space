@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AnswerQuestion } from './Question.jsx';
+import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
 import { Window, useWindow } from './Window.jsx';
 
@@ -629,6 +630,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   const [useMap, setUseMap] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const attach = useAttachments();
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
   useEffect(() => {
@@ -641,11 +643,11 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
 
   const submit = async (e, buildNow = false) => {
     e.preventDefault();
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || attach.busy) return;
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow, deps, focus, useMap: hasMap ? useMap : true });
+      await onSubmit({ prompt, base, buildNow, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -686,8 +688,16 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
             placeholder={EXAMPLES.join('\n')}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
+            onPaste={attach.onPaste}
+            onDrop={attach.onDrop}
+            onDragOver={attach.onDragOver}
           />
         </label>
+        <div className="task-attach">
+          <AttachButton onFiles={attach.add} disabled={busy} />
+          {!attach.items.length && <span className="muted small">Pictures or files for Claude to look at, such as a screenshot or a design.</span>}
+        </div>
+        <AttachmentList attach={attach} />
         <label>
           Start from
           <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)}>
@@ -710,8 +720,10 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
-          <button type="button" onClick={(e) => submit(e, true)} disabled={busy || !prompt.trim()}>Add and build now</button>
-          <button type="submit" className="primary" disabled={busy || !prompt.trim()}>{busy ? 'Adding…' : 'Add to the list'}</button>
+          <button type="button" onClick={(e) => submit(e, true)} disabled={busy || attach.busy || !prompt.trim()}>Add and build now</button>
+          <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
+            {busy ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
+          </button>
         </div>
       </form>
     </Modal>
@@ -777,6 +789,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         <details className="earlier-questions">
           <summary>What the task asks for</summary>
           <blockquote className="task-prompt">{task.prompt}</blockquote>
+          <AttachedFiles attachments={task.attachments} />
         </details>
         {error && <div className="error">{error}</div>}
         <div className="actions">
@@ -807,6 +820,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
               onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.currentTarget.form.requestSubmit()}
             />
           </label>
+          <AttachedFiles attachments={task.attachments} />
           <label>
             Start from
             <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)}>
@@ -852,6 +866,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       {failed && editing
         ? <textarea ref={editRef} className="task-prompt-edit" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="What the task should do" />
         : !skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
+      {task.attachments?.length > 0 && (
+        <div className="task-attached">
+          <span className="muted small">Attached for Claude to look at:</span>
+          <AttachedFiles attachments={task.attachments} />
+        </div>
+      )}
       {!failed && !skipped && task.deps?.length > 0 && (
         <p className="muted small">
           Works with{' '}

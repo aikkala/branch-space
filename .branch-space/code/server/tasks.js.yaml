@@ -4,7 +4,7 @@ symbols:
   Tasks:
     description: Keeps the task list for one project and drives autopilot.
     responsibilities:
-      - Add, edit, remove, reorder and retry tasks
+      - Add, edit, remove, reorder and retry tasks, keeping the files attached to them
       - Follow a task that is stopped, continued or started over from another branch
       - Have Claude plan the order and which tasks build on others
       - Combine tasks Claude suggests doing as one, once the person agrees
@@ -12,15 +12,15 @@ symbols:
       - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings
       - Gather finished work on autopilot's branch
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "10084665"
+    fingerprint: "0e0bf87a"
   Tasks.edit:
     description: >
       Changes a waiting task's description or the branch it starts from; the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped.
     fingerprint: 0f549a22
   Tasks.acceptMerge:
     description: >
-      The person agreed to Claude's suggestion from planning to do several tasks as one: they become one task in the first one's place, keeping all their GitHub issues, and tasks that built on any of them build on it.
-    fingerprint: b1dba119
+      The person agreed to Claude's suggestion from planning to do several tasks as one: they become one task in the first one's place, keeping all their GitHub issues and attached files, and tasks that built on any of them build on it.
+    fingerprint: 7b541f9b
   Tasks.declineMerge:
     description: >
       The person said no to Claude's suggestion to combine tasks: the tasks stay separate and autopilot can build them.

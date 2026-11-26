@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
+import { allAttachments } from './attachments.js';
 
 /**
  * The task list: things the person wants built, each as its own new branch made from an existing branch.
@@ -186,7 +187,7 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     '',
     'Tasks (id: title, then the full description; "starts from" is the branch it is made from):',
     tasks
-      .map((t) => `\n[${t.id}] ${t.title}\nstarts from: ${t.base}\n${String(t.prompt).slice(0, 1500)}`)
+      .map((t) => `\n[${t.id}] ${t.title}\nstarts from: ${t.base}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
       .join('\n'),
     '',
     'Branches that already exist:',
@@ -349,7 +350,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, focus = null, useMap = true }) {
+  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -369,6 +370,8 @@ export class Tasks extends EventEmitter {
       focus: focus ?? null,
       // false: Claude starts without the map digest (to compare its usage with and without, see compareUsage).
       noMap: useMap === false ? true : undefined,
+      // Files and pictures the person attached, for Claude to look at: [{ id, name, size, type }] (see attachments.js).
+      attachments: Array.isArray(attachments) && attachments.length ? attachments : undefined,
       dependsOn: null,
       why: null,
       status: 'waiting',
@@ -686,7 +689,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(taken));
     try {
-      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}) });
+      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();
@@ -1106,6 +1109,7 @@ export class Tasks extends EventEmitter {
     const issues = members.flatMap((t) => [t.issue, ...(t.alsoIssues ?? [])]).filter((i) => i?.number);
     const unique = issues.filter((i, n) => issues.findIndex((j) => j.number === i.number) === n);
     const otherDep = members.map((t) => t.dependsOn).find((d) => d && !gone.has(d) && d !== keep.id) ?? null;
+    const files = allAttachments(...members.map((t) => t.attachments ?? []));
     Object.assign(keep, {
       title: merge.title || titleFor(merge.prompt),
       prompt: merge.prompt,
@@ -1113,6 +1117,7 @@ export class Tasks extends EventEmitter {
       issue: unique[0] ?? null,
       alsoIssues: unique.length > 1 ? unique.slice(1) : undefined,
       deps: keep.deps ?? rest.find((t) => t.deps)?.deps ?? null,
+      attachments: files.length ? files : undefined,
       mergedFrom: members.flatMap((t) => t.mergedFrom ?? [t.title]),
       dependsOn: otherDep,
     });

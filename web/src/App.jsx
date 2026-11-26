@@ -582,8 +582,8 @@ export default function App() {
     }
   };
 
-  const addTask = async ({ prompt, base, buildNow, deps, focus, useMap }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap }, { rethrow: true });
+  const addTask = async ({ prompt, base, buildNow, deps, focus, useMap, attachments }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
     if (buildNow) await startTask(res.task.id);
@@ -875,8 +875,8 @@ export default function App() {
   // choice or a branch's "Chat with Claude about this work" does.
   const chatTarget = state ? chatBranchFor(chatBranch, state.branches, state.defaultBranch) : null;
   const chatsReplying = Object.values(state?.chats ?? {}).filter((c) => c.status === 'thinking').length;
-  const sendChat = async (text, branch) => {
-    const { chat } = await api('/api/chat', { text, branch });
+  const sendChat = async (text, branch, attachments = []) => {
+    const { chat } = await api('/api/chat', { text, branch, attachments });
     setChat(branch, chat);
   };
   const stopChat = (branch) => api('/api/chat/stop', { branch }).catch((err) => toast(err.message, 'error'));

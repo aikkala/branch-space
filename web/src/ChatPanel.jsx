@@ -3,6 +3,7 @@ import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab } from './Window.jsx';
 import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
+import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -43,7 +44,7 @@ function useArea(ref, open) {
  * The panel can be dragged by its title, resized from its edges and made to fill the window (`placement`, kept by
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
  * `chats` is the server's conversations by branch and `archive` the closed ones ("Earlier chats" lists both, to go
- * back to); `onSend(text, branch)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
+ * back to); `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
  * straight away and `onShowTasks` opens the task list; `tasks` is the task list, to say where each task is now.
  */
 export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch }) {
@@ -58,6 +59,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const [minimised, setMinimised] = useState(false); // folded into a tab at the bottom of the screen
   const [showHistory, setShowHistory] = useState(false); // the list of earlier chats instead of this conversation
   const [starting, setStarting] = useState(null); // the task being started from the chat
+  const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
   const { box, full } = placement;
 
@@ -74,6 +76,8 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   }, [open, branch]);
 
   useEffect(() => setError(null), [branch]);
+  const clearAttached = attach.clear;
+  useEffect(() => clearAttached(), [branch, clearAttached]);
   useEffect(() => setMinimised(false), [branch, open]);
   useEffect(() => setShowHistory(false), [branch, open]);
 
@@ -141,13 +145,15 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
 
   const send = async (e) => {
     e?.preventDefault();
-    if (!text.trim() || thinking || sending || building) return;
+    const files = attach.ready;
+    if ((!text.trim() && !files.length) || attach.busy || thinking || sending || building) return;
     setSending(true);
     setError(null);
     setShowHistory(false);
     try {
-      await onSend(text.trim(), current);
+      await onSend(text.trim(), current, files);
       setText('');
+      attach.clear();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -302,6 +308,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
               ) : (
                 <div key={i} className={`msg ${m.role}`}>
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
+                  <AttachedFiles attachments={m.attachments} className="msg-attached" />
                 </div>
               ),
             )}
@@ -327,7 +334,11 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e);
           }}
+          onPaste={attach.onPaste}
+          onDrop={attach.onDrop}
+          onDragOver={attach.onDragOver}
         />
+        <AttachmentList attach={attach} />
         {error && <div className="error small">{error}</div>}
         <div className="chat-actions">
           <span className="chat-actions-left">
@@ -337,9 +348,10 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
             <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">
               Earlier chats{earlierCount ? ` (${earlierCount})` : ''}
             </button>
+            <AttachButton onFiles={attach.add} disabled={building} />
           </span>
-          <button type="submit" className="primary" disabled={thinking || sending || building || !text.trim()}>
-            {sending ? 'Sending…' : 'Send'}
+          <button type="submit" className="primary" disabled={thinking || sending || building || attach.busy || (!text.trim() && !attach.ready.length)}>
+            {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
         </div>
       </form>

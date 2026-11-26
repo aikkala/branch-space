@@ -24,6 +24,7 @@ import { Links, linkedCheckout } from './links.js';
 import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
+import { MAX_ATTACHMENT_BYTES, cleanAttachments, findAttachment, saveAttachment } from './attachments.js';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -88,8 +89,8 @@ export async function openProject(repoArg, opts = {}) {
     folderFor: (branch) => jobs.worktreeFor(branch),
     busy: (branch) => (jobs.isRunning(branch) ? `Claude is still working on '${branch}'. You can chat about it once it has finished.` : null),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
-    addTask: ({ title, prompt, base }) => {
-      const task = tasks.add({ title, prompt, base });
+    addTask: ({ title, prompt, base, attachments }) => {
+      const task = tasks.add({ title, prompt, base, attachments });
       autopilotTick();
       return task;
     },
@@ -766,8 +767,24 @@ export async function openProject(repoArg, opts = {}) {
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     refuseWhileUpdating();
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json({ branch, chat: await chats.send(req.body.text, branch, { defaultBranch }) });
+    const attachments = cleanAttachments(dataDir, req.body.attachments);
+    res.json({ branch, chat: await chats.send(req.body.text, branch, { defaultBranch, attachments }) });
   }));
+
+  // A file or picture attached to a new task or a chat message: the page sends the file itself (any type, as
+  // application/octet-stream so no other body reader takes it) with its name and type in the address. The reply is
+  // its record, which the page sends along with the task or message.
+  router.post('/attachments', express.raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES + 1024 }), wrap(async (req, res) => {
+    const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    res.json({ attachment: saveAttachment(dataDir, { name: req.query.name, type: req.query.type, data }) });
+  }));
+
+  // Look at an attached file again (pictures are shown in the chat and the task's window).
+  router.get('/attachments/:id', (req, res) => {
+    const found = findAttachment(dataDir, req.params.id);
+    if (!found) return res.status(404).json({ error: 'That file isn\'t there any more' });
+    res.sendFile(found.path, { headers: { 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(found.name)}`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' } });
+  });
 
   router.post('/chat/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
@@ -797,12 +814,12 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- the task list ------------------------------------------------------------------------------------------
   const takenNames = async () => (await repo.branches()).map((b) => b.name);
-  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true }) => {
+  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
     // The other projects' branches picked for the task (only for projects still linked), the rest on their main line.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
-    const job = await jobs.start({ branch, base, prompt, deps: choices, ...(await mapFor(base, { focus, useMap })) });
+    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, ...(await mapFor(base, { focus, useMap })) });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -916,7 +933,7 @@ export async function openProject(repoArg, opts = {}) {
     if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
     const task = tasks.add({
       prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()),
-      focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false,
+      focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false, attachments: cleanAttachments(dataDir, req.body.attachments),
     });
     // Made from one of Claude's ideas: take it off that branch's list.
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));

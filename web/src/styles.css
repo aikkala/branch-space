@@ -113,6 +113,9 @@
   --c-chat-code: rgba(0, 0, 0, 0.3); /* code blocks and tables in Claude's replies */
   --c-chat-shadow: rgba(0, 0, 0, 0.45); /* under the chat when it is moved or fills the window */
   --c-chat-icon-hover: rgba(255, 255, 255, 0.08);
+  --c-attachment-bg: rgba(255, 255, 255, 0.06); /* a file being attached to a task or chat message */
+  --c-attachment-border: rgba(255, 255, 255, 0.14);
+  --c-attachment-failed: #f87171;
   --c-busy: #fbbf24;
   --c-menu-hover: rgba(255, 255, 255, 0.07);
   --c-menu-shadow: rgba(0, 0, 0, 0.5); /* the shadow under the top bar's "More" menu */
@@ -1759,3 +1762,23 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .rv-clash.fixed { border-left-color: var(--c-rv-ok); background: var(--c-rv-ok-bg); }
 .pr-cant-send { margin-top: 10px; padding: 8px 12px; border-radius: 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); }
 .pr-cant-send p { margin: 0 0 8px; }
+
+/* Pictures and files attached to a new task or a chat message (Attachments.jsx). */
+.attach-button { white-space: nowrap; }
+.task-attach { display: flex; align-items: center; gap: 10px; margin: -4px 0 10px; }
+.attachments { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.attachments .error { flex-basis: 100%; margin: 0; }
+.attachment {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-size: 12.5px; padding: 3px 4px 3px 6px;
+  background: var(--c-attachment-bg); border: 1px solid var(--c-attachment-border); border-radius: 8px;
+}
+.attachment.failed { border-color: var(--c-attachment-failed); }
+.attachment img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+.attachment .spinner { display: inline-block; margin: 0; }
+.attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.attachment .close { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 0 4px; line-height: 1; cursor: pointer; }
+.attached { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; white-space: normal; }
+.attached a { color: var(--c-link); font-size: 12.5px; }
+.attached-image img { display: block; max-width: 160px; max-height: 120px; border-radius: 6px; border: 1px solid var(--c-attachment-border); }
+.attached-file { padding: 3px 8px; background: var(--c-attachment-bg); border: 1px solid var(--c-attachment-border); border-radius: 8px; text-decoration: none; }
+.task-attached { margin: 8px 0; }
