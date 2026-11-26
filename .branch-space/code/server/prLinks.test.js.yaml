@@ -1,2 +1,2 @@
 description: >
-  Checks the dashed "proposed merge" lines drawn for open pull requests.
+  Checks the dashed "proposed merge" lines drawn for open pull requests, including when they show as clashing.

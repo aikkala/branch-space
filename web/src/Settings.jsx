@@ -5,8 +5,9 @@ import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 
-// The Settings window: choices about how Branch Space looks and works: the theme, looking for a newer version of
-// the app (the top bar only shows "Update app" once one has been found), and reporting a problem or idea.
+// The Settings window: choices about how Branch Space looks and works: the theme, whether autopilot carries on by
+// itself after Claude's usage limit resets (kept with the project's task list), looking for a newer version of
+// the app and installing it once found (the top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -30,7 +31,7 @@ export function useShowForkPrs() {
   return on;
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, branch = null }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
@@ -64,7 +65,20 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
             </span>
           </label>
         </section>
-        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} />}
+        {autopilot && onAutopilot && (
+          <section>
+            <h3>Autopilot</h3>
+            <label className="setting-toggle">
+              <input type="checkbox" checked={autopilot.resumeAfterLimit !== false}
+                     onChange={(e) => onAutopilot({ resumeAfterLimit: e.target.checked })} />
+              <span>
+                Carry on by itself once Claude's usage limit resets
+                <span className="muted"> — when Claude runs out of its usage allowance, autopilot waits and then carries on, starting with the task it was working on. When this is off, autopilot stops instead, and carries on with that task when you switch it on again. Kept for this project.</span>
+              </span>
+            </label>
+          </section>
+        )}
+        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} />}
         <section>
           <h3>Report an issue</h3>
           <div className="update-row">
@@ -80,26 +94,54 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   );
 }
 
-/** "App updates": whether a newer version has been found, and a button to look right now. */
-export function UpdateSection({ update, checking, onCheck }) {
+/**
+ * "App updates": whether a newer version has been found, and one button: "Check for updates" to look right now, or,
+ * once a newer version has been found, "Update now" (or "Restart now") to install it without leaving Settings.
+ */
+export function UpdateSection({ update, checking, onCheck, onUpdate = null, blocked = false }) {
   const found = update.available;
+  // Updating from here is possible when the top bar would offer it too: not while trying a branch, nor when the
+  // official update clashes with the user's own changes (the top bar explains what to do then).
+  const canUpdate = found && onUpdate && !update.trying && !blocked;
+  let status;
+  if (update.restarting) status = 'The app is restarting with the new version…';
+  else if (update.pending) status = 'The app will update as soon as Claude has finished. You can cancel this at the top of the page.';
+  else if (canUpdate) status = update.restartOnly
+    ? 'A newer version is installed. Restart the app to start using it.'
+    : 'A newer version is available.';
+  else if (found) status = update.trying
+    ? 'A newer version is available. Go back to your version (or the official version) first, then update.'
+    : 'A newer version is available, but it clashes with your own changes. See the top of the page for what to do.';
+  else status = update.from === 'github'
+    ? 'The app looks for a newer version on GitHub every 15 minutes and shows “Update app” at the top when it finds one.'
+    : `The app shows “Update app” at the top when there is a newer version on ${update.branch}.`;
+
+  let button;
+  if (update.restarting || update.pending) {
+    button = <button disabled>{update.restarting ? 'Restarting…' : 'Waiting for Claude…'}</button>;
+  } else if (canUpdate) {
+    button = (
+      <button className="primary" onClick={onUpdate}
+              title={update.restartOnly
+                ? 'Restarts the app with the same projects open; if Claude is working, it waits until Claude has finished.'
+                : 'Installs the newer version, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished.'}>
+        {update.restartOnly ? 'Restart now' : 'Update now'}
+      </button>
+    );
+  } else {
+    button = (
+      <button onClick={onCheck} disabled={checking}
+              title={update.from === 'github' ? 'Look on GitHub for a newer version right now.' : `Look right now for a newer version of the app on ${update.branch}.`}>
+        {checking ? 'Checking…' : 'Check for updates'}
+      </button>
+    );
+  }
   return (
     <section>
       <h3>App updates</h3>
       <div className="update-row">
-        <p className={`update-status${found ? ' new' : ''}`}>
-          {found
-            ? update.restartOnly
-              ? 'A newer version is installed. Use “Restart to use the new version” at the top of the page.'
-              : 'A newer version is available. Use “Update app” at the top of the page to install it.'
-            : update.from === 'github'
-              ? 'The app looks for a newer version on GitHub every 15 minutes and shows “Update app” at the top when it finds one.'
-              : `The app shows “Update app” at the top when there is a newer version on ${update.branch}.`}
-        </p>
-        <button onClick={onCheck} disabled={checking}
-                title={update.from === 'github' ? 'Look on GitHub for a newer version right now.' : `Look right now for a newer version of the app on ${update.branch}.`}>
-          {checking ? 'Checking…' : 'Check for updates'}
-        </button>
+        <p className={`update-status${found ? ' new' : ''}`}>{status}</p>
+        {button}
       </div>
     </section>
   );

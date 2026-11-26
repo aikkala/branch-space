@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Tasks, parsePlan, planPrompt, startable, titleFor, looksRateLimited, limitResetsAt, LIMIT_FALLBACK_MS } from './tasks.js';
+import { Tasks, parsePlan, parseMerges, planPrompt, startable, titleFor, looksRateLimited, limitResetsAt, LIMIT_FALLBACK_MS } from './tasks.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-tasks-'));
 const quiet = { error() {}, log() {} };
@@ -292,6 +292,45 @@ test('autopilot pauses when Claude hits its usage limit, and holds off while the
     list.retry(task.id);
     assert.equal(task.status, 'waiting');
     assert.equal(task.branch, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('with "carry on after the limit resets" off, autopilot stops at the usage limit and resumes the task when switched on', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    assert.equal(list.autopilot.resumeAfterLimit, true, 'on by default');
+    list.add({ prompt: 'One', base: 'main' });
+    const started = [];
+    const opts = { startJob: async (job) => started.push(job), taken: async () => started.map((j) => j.branch), log: quiet };
+    list.setAutopilot({ on: true, resumeAfterLimit: false });
+    await list.tick(opts);
+    const [one] = list.tasks;
+    list.jobEnded({ branch: one.branch, status: 'failed', summary: "You've hit your 5-hour limit · resets 3pm" });
+    assert.equal(one.status, 'waiting');
+    assert.equal(one.resumeFrom, started[0].branch);
+    assert.match(one.note, /switched on again/);
+    assert.equal(list.autopilot.on, false, 'stopped instead of waiting');
+    assert.equal(list.autopilot.pausedUntil, null);
+    assert.match(list.autopilot.note, /^Stopped: .*usage limit/);
+
+    // Switched on again by hand: it carries on from the work done so far.
+    list.setAutopilot({ on: true });
+    assert.equal(list.autopilot.note, null);
+    await list.tick(opts);
+    assert.equal(started.length, 2);
+    assert.equal(started[1].base, started[0].branch);
+
+    // Turning the setting off while already paused stops autopilot right away.
+    list.setAutopilot({ resumeAfterLimit: true });
+    list.jobEnded({ branch: one.branch, status: 'failed', summary: 'Claude AI usage limit reached' });
+    assert.ok(list.autopilot.pausedUntil);
+    list.setAutopilot({ resumeAfterLimit: false });
+    assert.equal(list.autopilot.on, false);
+    assert.equal(list.autopilot.pausedUntil, null);
+    assert.match(list.autopilot.note, /resets at/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -880,6 +919,108 @@ test('a task the person stopped didn\'t finish, and starting it over from anothe
     assert.equal(t.startedFrom, 'main');
     assert.equal(t.note, null);
     assert.equal(list.restarted({ branch: 'feature/other', base: 'main' }), null, 'work not on the list has no task');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('reads Claude\'s suggestions to combine tasks, dropping ones that make no sense', () => {
+  const reply = JSON.stringify({
+    summary: 'Do the colours together.',
+    order: [{ id: '1' }, { id: '2' }, { id: '3' }],
+    merge: [
+      { ids: ['1', '2', '99'], title: 'Colours', prompt: 'Do A and B', why: 'Same screen' },
+      { ids: ['2', '3'], title: 'Again', prompt: 'B is used already' },
+      { ids: ['3'], title: 'Alone', prompt: 'Only one task' },
+      { ids: ['1', '3'], title: 'No description' },
+    ],
+  });
+  const plan = parsePlan(reply, ['1', '2', '3']);
+  assert.deepEqual(plan.merges, [{ ids: ['1', '2'], title: 'Colours', prompt: 'Do A and B', why: 'Same screen' }]);
+  assert.deepEqual(parsePlan('{"order":[{"id":"1"}]}', ['1']).merges, []);
+  assert.deepEqual(parseMerges('nonsense', new Set(['1'])), []);
+  assert.match(planPrompt({ defaultBranch: 'main', tasks: [] }), /"merge"/);
+});
+
+test('combining tasks waits for the person: yes makes one task, no keeps them apart', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, path.join(dir, 'data'));
+    const a = list.add({ prompt: 'Make the button blue', base: 'main', issue: { number: 4 } });
+    const b = list.add({ prompt: 'Make the button round', base: 'main', issue: { number: 7 } });
+    const c = list.add({ prompt: 'Add a help page', base: 'main' });
+    const d = list.add({ prompt: 'Link the help page', base: 'main' });
+    const e = list.add({ prompt: 'Something on dev', base: 'dev' });
+    list.plan.plannedIds = [a.id, b.id, c.id, d.id, e.id]; // as startPlan does
+    list.applyPlan({
+      summary: 'Buttons first.',
+      order: [{ id: a.id }, { id: c.id }, { id: b.id }, { id: d.id, after: b.id }, { id: e.id }],
+      merges: [
+        { ids: [a.id, b.id], title: 'Restyle the button', prompt: 'Make the button blue and round', why: 'Same button' },
+        { ids: [c.id, e.id], title: 'Different starts', prompt: 'x' }, // not from the same branch: not suggested
+      ],
+    });
+    assert.equal(list.plan.merges.length, 1);
+    const key = list.plan.merges[0].key;
+    assert.equal(a.mergeProposal, key);
+    assert.equal(c.mergeProposal, undefined);
+    // Until the person answers, autopilot leaves the suggested tasks alone.
+    assert.deepEqual(startable(list.tasks, 5).map((t) => t.id), [c.id, e.id]);
+
+    const combined = list.acceptMerge(key);
+    assert.equal(combined.id, a.id);
+    assert.equal(combined.title, 'Restyle the button');
+    assert.equal(combined.prompt, 'Make the button blue and round');
+    assert.deepEqual(combined.mergedFrom, ['Make the button blue', 'Make the button round']);
+    assert.deepEqual(list.tasks.map((t) => t.id), [a.id, c.id, d.id, e.id]);
+    assert.equal(d.dependsOn, a.id, 'what built on a combined task builds on the combined one');
+    assert.deepEqual(list.plan.merges, []);
+    assert.equal(list.needsPlan(), false, 'combining doesn\'t ask for a new plan');
+    Object.assign(combined, { status: 'done', branch: 'restyle' });
+    assert.deepEqual(list.issuesFor('restyle'), [4, 7], 'the combined work closes both issues');
+    assert.throws(() => list.acceptMerge(key), /not there any more/);
+
+    // Saying no: the tasks stay as they were and can be built.
+    list.applyPlan({ summary: '', order: [{ id: c.id }, { id: d.id }], merges: [{ ids: [c.id, d.id], title: 'Help', prompt: 'Help page with link' }] });
+    assert.equal(list.plan.merges.length, 1);
+    list.declineMerge(list.plan.merges[0].key);
+    assert.deepEqual(list.plan.merges, []);
+    assert.equal(c.mergeProposal, undefined);
+    assert.equal(list.tasks.length, 4);
+
+    // Changing or removing a suggested task withdraws the suggestion.
+    list.applyPlan({ summary: '', order: [{ id: c.id }, { id: d.id }], merges: [{ ids: [c.id, d.id], title: 'Help', prompt: 'Help page with link' }] });
+    list.edit(c.id, { prompt: 'Add a bigger help page' });
+    assert.deepEqual(list.plan.merges, []);
+    assert.equal(d.mergeProposal, undefined);
+
+    // Remembered across a restart.
+    list.applyPlan({ summary: '', order: [{ id: c.id }, { id: d.id }], merges: [{ ids: [c.id, d.id], title: 'Help', prompt: 'Help page with link' }] });
+    const again = new Tasks(null, path.join(dir, 'data'));
+    assert.equal(again.plan.merges.length, 1);
+    assert.equal(again.get(c.id).mergeProposal, again.plan.merges[0].key);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('autopilot stays on while Claude\'s suggestion to combine tasks waits for an answer', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, path.join(dir, 'data'));
+    const a = list.add({ prompt: 'One', base: 'main' });
+    const b = list.add({ prompt: 'Two', base: 'main' });
+    list.applyPlan({ summary: '', order: [{ id: a.id }, { id: b.id }], merges: [{ ids: [a.id, b.id], title: 'Both', prompt: 'One and two' }] });
+    const started = [];
+    const opts = { startJob: async (job) => started.push(job), taken: async () => [], log: quiet };
+    list.setAutopilot({ on: true, gather: false });
+    await list.tick(opts);
+    assert.equal(started.length, 0);
+    assert.equal(list.autopilot.on, true);
+    assert.match(list.autopilot.note, /combining/);
+    list.acceptMerge(list.plan.merges[0].key);
+    await list.tick(opts);
+    assert.deepEqual(started.map((j) => j.prompt), ['One and two']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

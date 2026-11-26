@@ -50,7 +50,7 @@ test('shapes PRs and issues for the page', () => {
     {
       number: 7, title: 'Add x', url: 'https://github.com/o/p/pull/7', author: 'ann', branch: 'feature/x', base: 'main',
       fromFork: true, createdAt: '2026-11-01T00:00:00Z', updatedAt: null, labels: [{ name: 'bug', color: 'ff0000' }],
-      comments: 2, checks: 'passing', stage: 'review',
+      comments: 2, checks: 'passing', stage: 'review', mergeable: null, headSha: null,
     },
   );
   const issue = shapeIssue({ number: 3, title: 'Broken', assignees: [{ login: 'bob' }], comments: [], author: { login: 'cy' } });

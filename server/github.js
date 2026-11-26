@@ -16,7 +16,7 @@ import { scrubCredentials } from './remote.js';
  * Issues get `stage` 'assigned' (someone is on it) or 'unassigned'.
  */
 
-const PR_FIELDS = 'number,title,url,author,headRefName,baseRefName,isDraft,createdAt,updatedAt,reviewDecision,mergeable,labels,comments,statusCheckRollup,isCrossRepository';
+const PR_FIELDS = 'number,title,url,author,headRefName,baseRefName,isDraft,createdAt,updatedAt,reviewDecision,mergeable,headRefOid,labels,comments,statusCheckRollup,isCrossRepository';
 const ISSUE_FIELDS = 'number,title,url,author,createdAt,updatedAt,labels,comments,assignees';
 const LIMIT = 100;
 
@@ -66,6 +66,10 @@ export function shapePr(pr) {
     comments: count(pr.comments),
     checks: checksSummary(pr.statusCheckRollup),
     stage: prStage(pr),
+    // GitHub's answer to "can it go in without clashes?" ('MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'), and the tip of the
+    // PR's branch it was worked out for: once the branch moves on, the answer may be out of date.
+    mergeable: pr.mergeable ? String(pr.mergeable).toUpperCase() : null,
+    headSha: pr.headRefOid ?? null,
   };
 }
 

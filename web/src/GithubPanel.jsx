@@ -28,7 +28,8 @@ const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on
  * `tasks` is the task list's tasks.
  */
 export function taskForIssue(tasks, number) {
-  const mine = (tasks ?? []).filter((t) => t.issue?.number === number);
+  // A task combined from several tasks keeps the issues of the others in alsoIssues.
+  const mine = (tasks ?? []).filter((t) => t.issue?.number === number || (t.alsoIssues ?? []).some((i) => i?.number === number));
   return mine.find((t) => t.status === 'waiting' || t.status === 'building') ?? mine[mine.length - 1] ?? null;
 }
 const DAY = 24 * 60 * 60 * 1000;
