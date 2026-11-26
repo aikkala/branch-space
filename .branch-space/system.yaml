@@ -46,7 +46,7 @@ subsystems:
       issue on its GitHub project (from Settings), where, for a problem, Claude may look at the branch and commit where it went wrong when the person
       agrees, and takes a short look in Branch Space's own code to add its guess at the likely cause.
     files: [server/github.js, server/prs.js, server/prText.js, server/review.js, server/openPrs.js, server/report.js, server/diagnostics.js,
-      web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js]
+      web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/reviewClash.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js]
   - id: linked
     name: Linked projects
     description: >

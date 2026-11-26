@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { CodeMap, useCodeMap } from './CodeMap.jsx';
 import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
+import { reviewClash } from './reviewClash.js';
 
 /**
  * Reviewing a PR here: Claude's review of how it fits into the project (architecture), the code map of what it
@@ -112,6 +113,87 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
   );
 }
 
+/**
+ * The box near the top when the PR can't go in as it is: which files clash, and a button for Claude to sort it out
+ * (on the PR's branch here, or on a new branch made from it). Nothing is sent to GitHub by itself.
+ */
+function ClashBox({ clash, onFix, onShowBranch }) {
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState(null);
+  const against = clash.against ?? 'the branch it goes into';
+  const fix = async () => {
+    setWorking(true);
+    setError(null);
+    try {
+      await onFix();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setWorking(false);
+    }
+  };
+  const showBranch = clash.branch && onShowBranch && (
+    <button className="link" onClick={() => onShowBranch(clash.branch)}>Show the branch {clash.branch}</button>
+  );
+  const notToPr = clash.fromFork && (
+    <p className="muted small">
+      This PR comes from someone else's copy of the project, so the fixed version can't be sent to it from here. Once it
+      is fixed, you can make a new PR from the branch instead.
+    </p>
+  );
+  if (clash.kind === 'working') {
+    return (
+      <div className="rv-clash working">
+        <p className="activity"><span className="spinner" />Claude is sorting out the clash with {against} on the branch <b>{clash.branch}</b>.</p>
+        <p className="muted small">
+          When it is done, check the result there and press <b>Send the newest changes</b> to update the PR. {showBranch}
+        </p>
+        {notToPr}
+      </div>
+    );
+  }
+  if (clash.kind === 'fixed') {
+    return (
+      <div className="rv-clash fixed">
+        <p>
+          <b>The clash is sorted out here, but not on GitHub yet.</b> The branch <b>{clash.branch}</b> now fits with{' '}
+          {against}. Check the result there, then press <b>Send the newest changes</b> to update the PR. {showBranch}
+        </p>
+        {notToPr}
+      </div>
+    );
+  }
+  return (
+    <div className="rv-clash">
+      <p>
+        <b>This PR can't be accepted as it is.</b>{' '}
+        {clash.unrelated
+          ? <>It and {against} have no history in common, so they can't be put together.</>
+          : <>{against} has changed since the PR was made, and both changed the same parts of
+              {clash.files.length ? (clash.files.length === 1 ? ' this file:' : ' these files:') : ' some files.'}</>}
+      </p>
+      {clash.files.length > 0 && <ul className="files">{clash.files.map((f) => <li key={f}>{f}</li>)}</ul>}
+      {!clash.unrelated && (
+        <>
+          <p className="muted small">
+            Claude can bring the newest {against} into the PR's work and sort out the clash
+            {clash.branch ? <>, on your branch <b>{clash.branch}</b></> : <>, on a new branch here made from the PR</>}. You then check
+            the result and press <b>Send the newest changes</b>; nothing is sent by itself.
+          </p>
+          {notToPr}
+          <div className="row">
+            <button className="primary" onClick={fix} disabled={working || !onFix}>
+              {working ? 'Starting…' : 'Fix the clash with Claude'}
+            </button>
+            {showBranch}
+          </div>
+        </>
+      )}
+      {error && <p className="error small">{error}</p>}
+    </div>
+  );
+}
+
 /** The PR's description and everything reviewers said, oldest first. */
 function Conversation({ pr, items }) {
   return (
@@ -204,8 +286,11 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
  * The review window for PR `number`. `liveReview` is Claude's review entry from the live state (it updates while
  * Claude works); `hint` is what is already known about the PR ({ title, branch, base }) to show while loading.
  * `onTry(pr)` tries the PR in the app (when the app can, see Trying.jsx); `triedPr` is the PR the app is trying.
+ * `here` is the branch here the PR is followed on, if any ({ branch, record, vsBase, head, running }, see
+ * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
+ * lets Claude sort out a clash (resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr }) {
+export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('review');
@@ -226,6 +311,21 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
     ? `/api/prs/${number}/codemap?base=${encodeURIComponent(pr.base ?? hint.base)}${pr.branch ? `&branch=${encodeURIComponent(pr.branch)}` : ''}`
     : null;
   const codeMap = useCodeMap(mapUrl);
+  // Does the PR's code (as it is on GitHub) clash with where it goes in? Asked again when the PR or the branch here moves.
+  const [check, setCheck] = useState(null);
+  const clashBase = pr.base ?? hint?.base ?? null;
+  const clashBranch = pr.branch ?? hint?.branch ?? null;
+  useEffect(() => {
+    if (!clashBase) return;
+    let stale = false;
+    api(`/api/prs/${number}/clash?base=${encodeURIComponent(clashBase)}${clashBranch ? `&branch=${encodeURIComponent(clashBranch)}` : ''}`)
+      .then((c) => !stale && setCheck(c))
+      .catch(() => !stale && setCheck(null));
+    return () => {
+      stale = true;
+    };
+  }, [number, clashBase, clashBranch, pr.headSha, here?.head, here?.running]);
+  const clash = reviewClash({ pr, check, here, lineClash });
   const entry = liveReview ?? data?.claude ?? null;
   const conversation = data?.conversation ?? [];
   const stage = PR_STAGES.find((s) => s.key === pr.stage);
@@ -271,6 +371,10 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
           )}
         </p>
         {error && <p className="error small">{error}</p>}
+        {clash && (
+          <ClashBox clash={clash} onShowBranch={onShowBranch}
+                    onFix={onFixClash ? () => onFixClash({ number, branch: clash.branch }) : null} />
+        )}
 
         <div className="rv-tabs" role="tablist">
           <button role="tab" className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')}>Claude's review</button>

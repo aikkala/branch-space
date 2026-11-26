@@ -1143,14 +1143,108 @@ export async function openProject(repoArg, opts = {}) {
   // out the clash there. Afterwards "Send the newest changes" updates the PR (nothing is sent by itself).
   router.post('/prs/catch-up', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    const pr = prs.get(branch);
-    if (!pr || pr.state !== 'open') throw new Error(`'${branch}' has no open PR`);
     refuseWhileUpdating();
-    const remoteBase = `refs/remotes/origin/${pr.base}`;
-    const hasRemoteBase = (await repo.run(['rev-parse', '--verify', '-q', `${remoteBase}^{commit}`], { allowFail: true })).code === 0;
-    const job = await jobs.catchUp({ branch, mergeSource: hasRemoteBase ? `origin/${pr.base}` : pr.base });
+    const job = await catchUpPrBranch(branch);
     broadcast({ type: 'graph' });
     res.json({ job });
+  }));
+
+  // Claude brings the newest version of the branch the PR on `branch` goes into (GitHub's copy, when there is one)
+  // into `branch` and sorts out the clash there.
+  async function catchUpPrBranch(branch) {
+    const pr = prs.get(branch);
+    if (!pr || pr.state !== 'open') throw new Error(`'${branch}' has no open PR`);
+    const remoteBase = `refs/remotes/origin/${pr.base}`;
+    const hasRemoteBase = (await repo.run(['rev-parse', '--verify', '-q', `${remoteBase}^{commit}`], { allowFail: true })).code === 0;
+    return jobs.catchUp({ branch, mergeSource: hasRemoteBase ? `origin/${pr.base}` : pr.base });
+  }
+
+  // The branch here that open PR `number` is followed on (made here, or taken in by fix-clash), or null.
+  async function prBranchHere(number) {
+    for (const [branch, pr] of Object.entries(prs.list())) {
+      if (pr.number === number && pr.state === 'open' && (await repo.branchExists(branch))) return branch;
+    }
+    return null;
+  }
+
+  // A branch here with the work of open PR `pr` (as the review view has it), followed as that PR from now on.
+  // It gets the PR's own branch name when that is free (or is already this work), else `pr-<number>-<name>`.
+  async function branchForPr(pr) {
+    const refs = await fetchPr(repo, pr.number, { base: pr.base, branch: pr.branch });
+    const headSha = await repo.resolve(refs.head);
+    const wanted = pr.branch && (await repo.validBranchName(pr.branch)) ? pr.branch : null;
+    let branch = null;
+    if (wanted && (await repo.branchExists(wanted))) {
+      const localSha = await repo.resolve(`refs/heads/${wanted}`);
+      // The same work (perhaps with more on top): use it as it is.
+      if (localSha === headSha || (await repo.isAncestor(headSha, localSha))) branch = wanted;
+    } else if (wanted) {
+      await repo.run(['branch', wanted, headSha]);
+      branch = wanted;
+    }
+    if (!branch) {
+      const stem = `pr-${pr.number}-${pr.branch ?? 'changes'}`.replace(/[^\w./-]+/g, '-');
+      branch = stem;
+      for (let i = 2; (await repo.branchExists(branch)) || !(await repo.validBranchName(branch)); i++) branch = `${stem}-${i}`;
+      await repo.run(['branch', branch, headSha]);
+    }
+    prs.adopt(branch, { url: pr.url, number: pr.number, title: pr.title, base: pr.base, headSha, headBranch: pr.branch, fromFork: pr.fromFork });
+    return branch;
+  }
+
+  // A PR clashes with the branch it should go into, wherever it was made: let Claude sort out the clash on a branch
+  // here. When the PR's branch isn't here yet (it is only on GitHub, or in someone else's copy), it is made first,
+  // with the PR's own branch name when that is free, and followed as that PR. Nothing is sent by itself: afterwards
+  // the person checks the result and presses "Send the newest changes" (or, when that can't reach the PR, makes a
+  // new PR from the branch). Answers { branch, job, made, fromFork }.
+  router.post('/prs/:number/fix-clash', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    if (!Number.isInteger(number) || number <= 0) throw new Error('That is not a PR number');
+    refuseWhileUpdating();
+    let branch = await prBranchHere(number);
+    let made = false;
+    if (!branch) {
+      const { pr } = await githubOverview.prForReview(number);
+      if (pr.state !== 'open') throw new Error(`PR #${number} is no longer open, so there is nothing to fix`);
+      if (!pr.base) throw new Error(`GitHub didn't say which branch PR #${number} goes into`);
+      const before = new Set((await repo.branches()).map((b) => b.name));
+      branch = await branchForPr(pr);
+      made = !before.has(branch);
+    }
+    let job;
+    try {
+      job = await catchUpPrBranch(branch);
+    } catch (err) {
+      // Couldn't start: don't leave a half-made branch behind.
+      if (made) {
+        prs.forget(branch);
+        await repo.run(['branch', '-D', branch], { allowFail: true });
+      }
+      throw err;
+    }
+    broadcast({ type: 'graph' });
+    res.json({ branch, job, made, fromFork: !!prs.get(branch)?.fromFork });
+  }));
+
+  // Does PR `number` clash with the branch it goes into? Works out from its code downloaded from GitHub (like the
+  // code map): { number, status: 'clean' | 'conflict' | 'merged', files, unrelated, against, branchHere }.
+  // `branchHere` is the branch here the PR is followed on, if any.
+  router.get('/prs/:number/clash', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    const base = req.query.base ? String(req.query.base) : null;
+    const branch = req.query.branch ? String(req.query.branch) : null;
+    const refs = await fetchPr(repo, number, { base, branch });
+    const branchHere = await prBranchHere(number);
+    if (/^[0-9a-f]{40}$/.test(refs.base)) return res.json({ number, status: 'merged', files: [], against: base, branchHere });
+    const check = await repo.mergeCheck(refs.base, refs.head);
+    res.json({
+      number,
+      status: check.status,
+      files: check.files ?? [],
+      unrelated: !!check.unrelated,
+      against: refs.base.replace(/^refs\/(remotes|heads)\//, ''),
+      branchHere,
+    });
   }));
 
   // Everything open on GitHub (all PRs and issues, not only the ones made here). `?fresh=1` asks GitHub again now.

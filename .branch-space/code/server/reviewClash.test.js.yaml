@@ -1,0 +1,2 @@
+description: >
+  Checks what the review view says about a clashing PR, from GitHub's answer, the server's check and the branch here.
