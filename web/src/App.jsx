@@ -9,7 +9,7 @@ import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
-import { SettingsDialog, useTheme } from './Settings.jsx';
+import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
@@ -1033,7 +1033,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
+        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} hasForkPrs={forkDrawn.length > 0} />
       </header>
 
       <div className="stage">
@@ -1656,7 +1656,7 @@ export default function App() {
   );
 }
 
-function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasForkPrs }) {
   return (
     <div className="legend">
       {dragging ? (
@@ -1676,6 +1676,11 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
       {hasProposed && (
         <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there.">
           <i className="pr-swatch" />proposed (PR waiting)
+        </span>
+      )}
+      {hasForkPrs && (
+        <span title="Faint lines rising from the bottom are changes other people suggested from their own copy of the project (open PRs on GitHub). Click one to look at it. They can be hidden in Settings.">
+          <i className="fork-swatch" />suggested from someone's copy
         </span>
       )}
     </div>
@@ -1778,6 +1783,8 @@ function labelWidth(name, remote, state) {
   if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
   const sync = remote ? null : remoteSyncText(name, state);
   if (sync) main += 8 + textWidth(sync.text, 11.5);
+  const prTag = prTagFor(name, { openPrs: state.openPrs, prs: state.prs });
+  if (prTag != null) main += 8 + textWidth(`PR #${prTag}`, 11);
 
   const job = state.jobs?.[name];
   let sub = '';

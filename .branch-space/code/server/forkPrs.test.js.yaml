@@ -1,0 +1,3 @@
+description: >
+  Checks the words, places and shapes of the faint lines drawn for PRs from someone else's copy, and the "PR #N"
+  tags on branches.

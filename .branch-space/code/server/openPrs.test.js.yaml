@@ -1,0 +1,3 @@
+description: >
+  Checks that open PRs from someone else's copy are listed and downloaded, and that nothing is shown when GitHub
+  can't be reached or the project isn't on GitHub.

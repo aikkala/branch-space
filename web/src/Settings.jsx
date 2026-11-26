@@ -3,6 +3,7 @@ import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
+import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, looking for a newer version of
 // the app (the top bar only shows "Update app" once one has been found), and reporting a problem or idea.
@@ -18,8 +19,20 @@ export function useTheme() {
   return themeById(id);
 }
 
+/** Whether PRs from someone else's copy of the project are drawn, following changes made in Settings. */
+export function useShowForkPrs() {
+  const [on, setOn] = useState(loadShowForkPrs);
+  useEffect(() => {
+    const changed = (e) => setOn(!!e.detail);
+    window.addEventListener(SHOW_FORK_PRS_EVENT, changed);
+    return () => window.removeEventListener(SHOW_FORK_PRS_EVENT, changed);
+  }, []);
+  return on;
+}
+
 export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, branch = null }) {
   const current = useTheme();
+  const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
   // "Report an issue" takes the window's place (one window at a time); closing it comes back to Settings.
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
@@ -40,6 +53,16 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
               </button>
             ))}
           </div>
+        </section>
+        <section>
+          <h3>On the map</h3>
+          <label className="setting-toggle">
+            <input type="checkbox" checked={showForkPrs} onChange={(e) => saveShowForkPrs(e.target.checked)} />
+            <span>
+              Show changes other people have suggested from their own copy of the project
+              <span className="muted"> — faint lines rising from the bottom of the picture, one for each open PR on GitHub that comes from someone's copy. Kept in this browser.</span>
+            </span>
+          </label>
         </section>
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} />}
         <section>
