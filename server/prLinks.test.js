@@ -100,3 +100,65 @@ test('PR lines say whether they clash, also for PRs opened on GitHub', () => {
   });
   assert.deepEqual(links.map((l) => [l.branch, l.conflict]), [['feature', true]]);
 });
+
+// A PR opened on GitHub whose branch is here only as GitHub's copy, drawn as origin/feature-x.
+const remoteOnly = layout({
+  commits: [c('a'), c('b', 'a'), c('r1', 'b'), c('m2', 'b')],
+  branches: [{ name: 'main', sha: 'm2' }],
+  remoteBranches: [{ name: 'origin/feature-x', sha: 'r1', remote: 'origin', branch: 'feature-x' }],
+  defaultBranch: 'main',
+});
+const ghPr = (extra = {}) => [{ number: 21, branch: 'feature-x', base: 'main', title: 'From GitHub', ...extra }];
+
+test('a PR whose branch is only drawn as origin/<name> is selected by the drawn name', () => {
+  const [l] = prLinks({ lines: remoteOnly.lines, githubPrs: ghPr(), defaultBranch: 'main' });
+  assert.equal(l.branch, 'feature-x');
+  assert.equal(l.line, 'origin/feature-x');
+  assert.equal(l.conflict, false);
+  // A branch here keeps its own name as the line to select.
+  assert.equal(prLinks({ lines: graph.lines, prs: { feature: { number: 1, base: 'main', state: 'open' } } })[0].line, 'feature');
+});
+
+test("a GitHub-only PR's line is red when its branch clashes with the main line", () => {
+  const conflicting = prLinks({
+    lines: remoteOnly.lines,
+    githubPrs: ghPr(),
+    defaultBranch: 'main',
+    vsDefault: {},
+    remoteVsDefault: { 'origin/feature-x': { status: 'conflict', files: ['a.txt'] } },
+  });
+  assert.equal(conflicting[0].conflict, true);
+  const clean = prLinks({
+    lines: remoteOnly.lines,
+    githubPrs: ghPr(),
+    defaultBranch: 'main',
+    remoteVsDefault: { 'origin/feature-x': { status: 'clean' } },
+  });
+  assert.equal(clean[0].conflict, false);
+  // Looked up under the drawn name, not the plain one.
+  const plain = prLinks({ lines: remoteOnly.lines, githubPrs: ghPr(), defaultBranch: 'main', vsDefault: { 'feature-x': { status: 'conflict' } } });
+  assert.equal(plain[0].conflict, false);
+});
+
+test("a GitHub-only PR's line is red when GitHub says it clashes for the drawn tip", () => {
+  const [l] = prLinks({ lines: remoteOnly.lines, githubPrs: ghPr({ mergeable: 'CONFLICTING', headSha: 'r1' }), defaultBranch: 'main' });
+  assert.equal(l.conflict, true);
+  assert.equal(l.githubSays, 'conflict');
+  const [old] = prLinks({ lines: remoteOnly.lines, githubPrs: ghPr({ mergeable: 'CONFLICTING', headSha: 'zz' }), defaultBranch: 'main' });
+  assert.equal(old.conflict, false);
+  assert.equal(old.githubStale, true);
+  const [unknown] = prLinks({ lines: remoteOnly.lines, githubPrs: ghPr({ mergeable: 'UNKNOWN', headSha: 'r1' }), defaultBranch: 'main' });
+  assert.equal(unknown.conflict, false);
+  assert.equal(unknown.githubSays, null);
+});
+
+test("prClash: the app's own record of a GitHub-only PR is still found under the plain name", () => {
+  const [l] = prLinks({
+    lines: remoteOnly.lines,
+    prs: { 'feature-x': { number: 21, base: 'main', state: 'open' } },
+    prVsBase: { 'feature-x': { status: 'conflict' } },
+    defaultBranch: 'main',
+  });
+  assert.equal(l.line, 'origin/feature-x');
+  assert.equal(l.conflict, true);
+});

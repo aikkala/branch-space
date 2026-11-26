@@ -12,7 +12,9 @@ symbols:
   prLinks:
     description: >
       Works out the dashed line from each branch with an open PR (made here or on GitHub) to the branch it would go into, and whether that PR clashes with it.
-    fingerprint: 16d84932
+    notes: >
+      A PR whose branch is here only as GitHub's copy is drawn from its origin/… line; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by.
+    fingerprint: 9dbcd668
   prClash:
     description: >
       Decides whether an open PR clashes with where it should go in: GitHub's own answer (only while the branch has not changed since GitHub checked it), the app's own check of PRs it made, or the branch's check against the main line.
