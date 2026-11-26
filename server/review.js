@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runReadOnlyClaude } from './claude.js';
-import { codeMap, codeMapText } from './codemap.js';
+import { CodeSpace } from './codespace.js';
+import { reviewLayers, reviewLayersText } from './reviewView.js';
 import { GH_CREDENTIALS, needsSignIn } from './git.js';
 
 /**
@@ -100,7 +101,7 @@ export function reviewPrompt({ pr, conversation = [], mapText }) {
     'The PR\'s description:',
     clip(pr.body, MAX_BODY) || '(no description)',
     '',
-    'What the PR touches (worked out from the changes; "used by" means other files import it):',
+    'What the PR touches (worked out from the changes; "may be affected" means unchanged code that uses the changed code):',
     mapText,
   ];
   const said = conversation.filter((c) => c.body?.trim()).slice(-MAX_COMMENTS);
@@ -188,9 +189,10 @@ export function parseReview(text) {
  * Entry: { number, headSha, status: 'thinking' | 'done' | 'failed', activity, startedAt, endedAt, review, error }.
  */
 export class Reviews extends EventEmitter {
-  constructor(repo, dataDir, { bin, run = runReadOnlyClaude } = {}) {
+  constructor(repo, dataDir, { bin, run = runReadOnlyClaude, codeSpace = null } = {}) {
     super();
     this.repo = repo;
+    this.codeSpace = codeSpace ?? new CodeSpace(repo);
     this.dataDir = dataDir;
     this.bin = bin;
     this.runClaude = run;
@@ -255,15 +257,15 @@ export class Reviews extends EventEmitter {
     try {
       const refs = await fetchPr(this.repo, number, { base: pr.base, branch: pr.branch });
       this.update(entry, { activity: 'Working out what the PR touches…' });
-      const map = await codeMap(this.repo, refs.base, refs.head);
-      const sha = map.headSha;
+      const layers = reviewLayers(await this.codeSpace.model(refs.head, { base: refs.base }));
+      const sha = layers.compared.to;
       worktree = path.join(this.dataDir, 'worktrees', `review-${number}-${Date.now()}`);
       // A detached checkout of the PR's code: Claude reads it without touching any branch.
       await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
       this.update(entry, { headSha: sha, activity: 'Starting Claude…' });
       const run = this.runClaude({
         cwd: worktree,
-        prompt: reviewPrompt({ pr, conversation, mapText: codeMapText(map) }),
+        prompt: reviewPrompt({ pr, conversation, mapText: reviewLayersText(layers) }),
         bin: this.bin,
         onActivity: (activity) => this.update(entry, { activity }),
       });

@@ -11,10 +11,10 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
   routes (`launcher.js`, `projects.js`) and self-host updates (keep the `BRANCH_SPACE_*` markers in `index.js`:
   `update.js` looks for them there). `repo.js` git reads/merges,
   `jobs.js` runs headless `claude -p` jobs in per-branch worktrees, `tasks.js` keeps the task list (Claude's planning, autopilot), `remote.js` clones/fetches when `REPO` is a URL.
-  `codemap.js` works out which files/classes/functions a change touches (no Claude); `codespace.js` is Code Space's
+  `codemap.js` finds classes/functions, imports and changed lines from git alone (no Claude); `codespace.js` is Code Space's
   semantic model (whole-tree extraction, `.branch-space/` descriptions, fingerprints, `branch-space map`, see
-  `docs/code-space.md`); `review.js` downloads a PR and has
-  Claude review it read-only.
+  `docs/code-space.md`); `reviewView.js` lays a branch's or PR's change out step by step (from Code Space's
+  comparison) for the review view; `review.js` downloads a PR and has Claude review it read-only.
 - `web/src/` — React 18 + Vite, plain JSX (no TypeScript). The graph is hand-written SVG; `layout.js` positions it.
   A project's page is `/p/<id>/`; `api.js` sends its `/api/…` requests to that project (see `apiUrl`).
 - Tests: `npm test` (Node's built-in runner, `server/*.test.js`).

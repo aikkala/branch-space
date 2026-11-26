@@ -1,0 +1,26 @@
+description: >
+  Lays out what a branch or PR changes for the review view, from the big picture down to the code: what was asked, the parts of the project, files, classes and functions changed, and where to look closely. Worked out from Code Space's comparison, without Claude.
+symbols:
+  reviewLayers:
+    description: Turns Code Space's comparison into the review's design step (the parts touched and the changed files with their classes and functions) and its look-closely step (description mismatches and what may be affected).
+    fingerprint: "51041179"
+  doneCriteria:
+    description: Picks out what counts as done from a task's or PR's text, from a heading such as "Done when" or "Acceptance criteria", else a checklist.
+    fingerprint: "3961e170"
+  askedForBranch:
+    description: >
+      What was asked for a branch: the task Claude was given and how it ended, or, with no task, what the branch's saves say.
+    fingerprint: 0e80c65b
+  askedForPr:
+    description: What was asked for a PR, from its title and description.
+    fingerprint: 1a40f02d
+  mismatchOf:
+    description: >
+      Says whether a part's description may not match its code: the code changed a lot but the description didn't, the description was reworded though the code didn't change, or new code has no description.
+    fingerprint: b598bfeb
+  reviewView:
+    description: The whole review view of a branch or PR, comparing it with its base in Code Space.
+    fingerprint: afd16100
+  reviewLayersText:
+    description: The design and look-closely steps in a few lines of text, for Claude's PR review.
+    fingerprint: 067fa7f3

@@ -28,7 +28,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onFixPrClash, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -52,7 +52,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   if (open && forkPr) return <ForkPrPanel pr={forkPr} state={state} onClose={onClose} onReview={onReviewPr} />;
   if (!open || !branch) return <aside className="panel closed" />;
   if (remote) {
-    return <RemotePanel remote={remote} state={state} prLink={prLink} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap}
+    return <RemotePanel remote={remote} state={state} prLink={prLink} details={details} onClose={onClose} onNewBranch={onNewBranch} onReviewBranch={onReviewBranch}
                         onCodeSpace={onCodeSpace} onTry={onTry} onReviewPr={onReviewPr} onFixPrClash={onFixPrClash} />;
   }
   const vs = state.vsDefault[branch];
@@ -237,9 +237,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       )}
 
       {!isDefault && (
-        <button className="wide codemap-button" onClick={() => onCodeMap(branch)}
-                title="See which files, classes and functions this branch's work touches, and how they connect">
-          ◇ Show the code map
+        <button className="wide review-button" onClick={() => onReviewBranch(branch)}
+                title="Go through this branch's work step by step: what was asked, which parts of the project it changes, where to look closely, and the changed lines">
+          ◇ Review this work
         </button>
       )}
 
@@ -444,7 +444,7 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
   );
 }
 
-function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onCodeMap, onCodeSpace, onTry, onReviewPr, onFixPrClash }) {
+function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash }) {
   const [fixing, setFixing] = useState(false);
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
@@ -466,7 +466,7 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onC
         </button>
       )}
       {remote.name !== `origin/${state.defaultBranch}` && (
-        <button className="wide" onClick={() => onCodeMap(remote.name)} title="See which files, classes and functions this branch touches">◇ Show the code map</button>
+        <button className="wide" onClick={() => onReviewBranch(remote.name)} title="Go through this branch's work step by step: what changed, where to look closely, and the changed lines">◇ Review this work</button>
       )}
       {remote.name !== `origin/${state.defaultBranch}` && <TryButton branch={remote.name} state={state} remote onTry={onTry} />}
 

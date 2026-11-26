@@ -1,10 +1,10 @@
 description: >
-  The review window for one PR: Claude's review, what the PR touches and what people said, plus writing a comment, approving or accepting it. It can also try the PR in the app.
+  The review window for one PR: the review view step by step (from what was asked down to the changed lines), Claude's review and what people said, plus writing a comment, approving or accepting it. It can also try the PR in the app.
 symbols:
   ReviewPanel:
     description: >
       The review window for one PR. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it.
-    fingerprint: 74a626da
+    fingerprint: 3645416b
   ClashBox:
     description: >
       The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works, and once the fix waits to be sent, it says so and points to "Send the newest changes".

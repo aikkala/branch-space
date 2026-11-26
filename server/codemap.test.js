@@ -6,8 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { findDefinitions, definitionAt, parseDiff, touchedSymbols, importsInLine, resolveImport, languageOf, fileRole, codeMap, codeMapText, parseHunks, fileDiff } from './codemap.js';
-import { codeMapLayout, NODE_W } from '../web/src/codemapLayout.js';
+import { findDefinitions, definitionAt, parseDiff, importsInLine, resolveImport, languageOf, fileRole, parseHunks, fileDiff } from './codemap.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -107,16 +106,6 @@ test('reads a diff: which lines of which files changed, renames, new and removed
   assert.deepEqual(files[0].oldLines, [3, 4]);
 });
 
-test('names the functions a change adds, changes and removes', () => {
-  const oldDefs = findDefinitions('function keep() {\n  return 1;\n}\nfunction drop() {\n  return 2;\n}\n', 'js');
-  const newDefs = findDefinitions('function keep() {\n  return 10;\n}\nfunction fresh() {\n  return 3;\n}\n', 'js');
-  const { symbols, other } = touchedSymbols({ newLines: [2, 4, 5, 6], oldLines: [2, 4, 5, 6] }, newDefs, oldDefs);
-  const by = Object.fromEntries(symbols.map((s) => [s.qualified, s.status]));
-  assert.deepEqual(by, { keep: 'changed', fresh: 'added', drop: 'removed' });
-  assert.equal(other, 0);
-  assert.equal(touchedSymbols({ newLines: [9] }, newDefs, oldDefs).other, 1);
-});
-
 test('finds what a line imports and which project file that is', () => {
   const files = new Set(['server/repo.js', 'server/git.js', 'web/src/App.jsx', 'pkg/__init__.py', 'pkg/models.py', 'pkg/views.py']);
   assert.deepEqual(importsInLine("import { git } from './git.js';", 'js'), ['./git.js']);
@@ -147,67 +136,6 @@ async function commit(cwd, files, msg) {
   await git([...ID, 'commit', '-q', '-m', msg], { cwd });
 }
 
-test('makes the code map of a branch: files, functions and who uses whom', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-codemap-'));
-  try {
-    await git(['init', '-q', '-b', 'main'], { cwd: dir });
-    await commit(dir, {
-      'src/store.js': 'export class Store {\n  get(k) {\n    return k;\n  }\n}\n',
-      'src/api.js': "import { Store } from './store.js';\nexport function list() {\n  return new Store().get(1);\n}\n",
-      'src/other.js': "import { list } from './api.js';\nlist();\n",
-      'README.md': '# hi\n',
-    }, 'start');
-    await git(['checkout', '-q', '-b', 'feature'], { cwd: dir });
-    await commit(dir, {
-      'src/store.js': 'export class Store {\n  get(k) {\n    return k * 2;\n  }\n\n  put(k) {\n    return k;\n  }\n}\n',
-      'src/api.js': "import { Store } from './store.js';\nexport function list() {\n  return new Store().get(1);\n}\nexport function add() {\n  return new Store().put(1);\n}\n",
-      'README.md': '# hello\n',
-    }, 'feature work');
-    // Main moves on meanwhile: that change must not show up in the branch's map.
-    await git(['checkout', '-q', 'main'], { cwd: dir });
-    await commit(dir, { 'src/later.js': 'export const later = 1;\n' }, 'later');
-
-    const map = await codeMap(new Repo(dir), 'main', 'feature');
-    assert.deepEqual(map.files.map((f) => f.path), ['README.md', 'src/api.js', 'src/store.js']);
-    const by = Object.fromEntries(map.files.map((f) => [f.path, f]));
-    assert.deepEqual(by['src/store.js'].symbols.map((s) => [s.qualified, s.kind, s.status]), [
-      ['Store.get', 'method', 'changed'],
-      ['Store.put', 'method', 'added'],
-    ]);
-    assert.deepEqual(by['src/api.js'].symbols.map((s) => [s.qualified, s.status]), [['add', 'added']]);
-    assert.deepEqual(by['src/api.js'].imports, ['src/store.js']);
-    assert.deepEqual(by['src/store.js'].usedBy, ['src/api.js']);
-    assert.equal(by['src/api.js'].usedByOthers, 1); // src/other.js, unchanged
-    assert.deepEqual(by['src/api.js'].usedByOtherFiles, ['src/other.js']);
-    assert.equal(by['README.md'].role, 'docs');
-    assert.equal(map.totals.files, 3);
-    assert.match(codeMapText(map), /src\/store\.js \[changed, \+\d+ −\d+\]: Store\.get\(\) changed, Store\.put\(\) added/);
-
-    // The diagram puts the file that uses another to its left, and the README on its own below.
-    const g = codeMapLayout(map.files);
-    const at = Object.fromEntries(g.nodes.map((n) => [n.file.path, n]));
-    assert.ok(at['src/api.js'].x < at['src/store.js'].x);
-    assert.ok(at['README.md'].loose);
-    assert.ok(at['README.md'].y > at['src/api.js'].y);
-    assert.deepEqual(g.edges.map((e) => [e.from, e.to]), [['src/api.js', 'src/store.js']]);
-    assert.ok(g.width >= 2 * NODE_W);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('the diagram copes with files that use each other in a circle, and draws only the biggest changes', () => {
-  const f = (p, imports, usedBy, size = 1) => ({ path: p, folder: '', imports, usedBy, added: size, removed: 0 });
-  const g = codeMapLayout([f('a.js', ['b.js'], ['b.js']), f('b.js', ['a.js'], ['a.js'])]);
-  assert.equal(g.nodes.length, 2);
-  assert.equal(g.edges.length, 2);
-  const many = Array.from({ length: 50 }, (_, i) => f(`f${i}.js`, [], [], i));
-  const big = codeMapLayout(many, { maxNodes: 10 });
-  assert.equal(big.nodes.length, 10);
-  assert.equal(big.hidden, 40);
-  assert.ok(big.nodes.every((n) => Number(n.file.path.slice(1, -3)) >= 40));
-});
-
 test('reads the changed parts of a diff, with line numbers on each side', () => {
   const text = [
     'diff --git a/x.js b/x.js', 'index 1..2 100644', '--- a/x.js', '+++ b/x.js',
@@ -235,7 +163,8 @@ test('shows the changes to one file, or only those to one function', async () =>
     await git(['checkout', '-q', '-b', 'feature'], { cwd: dir });
     await commit(dir, { 'src/m.js': fns(10, 20) }, 'change both');
     const repo = new Repo(dir);
-    const map = await codeMap(repo, 'main', 'feature');
+    const rev = async (r) => (await git(['rev-parse', r], { cwd: dir })).stdout.trim();
+    const map = { mergeBase: await rev('main'), headSha: await rev('feature') };
     const whole = await fileDiff(repo, map.mergeBase, map.headSha, { path: 'src/m.js' });
     assert.equal(whole.hunks.length, 2);
     assert.equal(whole.symbol, null);

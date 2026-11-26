@@ -12,7 +12,8 @@ import { Tasks } from './tasks.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
 import { GithubOverview } from './github.js';
-import { codeMap, fileDiff } from './codemap.js';
+import { fileDiff } from './codemap.js';
+import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
 import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
 import { Reviews, fetchPr } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
@@ -101,10 +102,10 @@ export async function openProject(repoArg, opts = {}) {
   const githubOverview = new GithubOverview(repo);
   // Open PRs on GitHub, including ones from someone else's copy of the project (drawn as faint lines).
   const openPrs = new OpenPullRequests(repo, prs);
-  const reviews = new Reviews(repo, dataDir);
-  const tasks = new Tasks(repo, dataDir);
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
+  const reviews = new Reviews(repo, dataDir, { codeSpace });
+  const tasks = new Tasks(repo, dataDir);
   tasks.reconcile(jobs.list());
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
@@ -390,9 +391,9 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, comparedTo: base ? (job?.baseSha ? job.base : defaultBranch) : null, ...details, job: job ?? null });
   }));
 
-  // The code map of a branch: which files, classes and functions its work touches (compared with where it
-  // started, like the side panel's list of changes), and how those files use each other.
-  router.get('/codemap', wrap(async (req, res) => {
+  // The review view of a branch (see server/reviewView.js): what was asked, what changed in the design, where to
+  // look closely and the diffs, compared with where it started (like the side panel's list of changes).
+  router.get('/review-view', wrap(async (req, res) => {
     const branch = String(req.query.branch ?? '');
     const branches = await repo.branches();
     const defaultBranch = await repo.defaultBranch(branches);
@@ -400,13 +401,16 @@ export async function openProject(repoArg, opts = {}) {
     const remoteBranch = !local && (await repo.remoteBranches()).find((r) => r.name === branch);
     if (!local && !remoteBranch) throw new Error(`There is no branch called '${branch}'`);
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line: pick another branch to see what it changes`);
-    const job = jobs.jobs.get(branch);
+    const job = jobs.jobs.get(branch) ?? null;
     const base = job?.baseSha ?? defaultBranch;
-    const map = await codeMap(repo, base, remoteBranch ? remoteBranch.sha : `refs/heads/${branch}`);
-    res.json({ branch, comparedTo: job?.baseSha ? job.base : defaultBranch, ...map });
+    const head = remoteBranch ? remoteBranch.sha : `refs/heads/${branch}`;
+    const baseLabel = job?.baseSha ? job.base ?? 'where it started' : defaultBranch;
+    const commits = job ? [] : (await repo.details(head, base).catch(() => ({ commits: [] }))).commits;
+    res.json({ branch, comparedTo: baseLabel, ...(await reviewView(codeSpace, { ref: head, base, baseLabel, asked: askedForBranch({ job, commits }) })) });
   }));
 
-  // The changes to one file of a code map (the diff window): `from`/`to` are the map's mergeBase/headSha; with
+  // The changes to one file (the diff window): `from`/`to` are the two commits compared (a comparison's mergeBase
+  // and head); with
   // `symbol` (and `kind`) only the changes to that class or function.
   router.get('/diff', wrap(async (req, res) => {
     const from = String(req.query.from ?? '');
@@ -426,7 +430,7 @@ export async function openProject(repoArg, opts = {}) {
   // classes and functions with their descriptions and whether those are up to date. `only`: comma-separated files or
   // folders whose classes and functions to include (all, up to a limit, when not given).
   // Comparing: `base` (a branch or commit) marks what is new, changed or removed since the two parted ways;
-  // `compare=1` without `base` compares a branch with where it started (like its code map).
+  // `compare=1` without `base` compares a branch with where it started (like its review view).
   router.get('/codespace', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const ref = req.query.ref ? String(req.query.ref) : defaultBranch;
@@ -1310,7 +1314,7 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // Does PR `number` clash with the branch it goes into? Works out from its code downloaded from GitHub (like the
-  // code map): { number, status: 'clean' | 'conflict' | 'merged', files, unrelated, against, branchHere }.
+  // review view): { number, status: 'clean' | 'conflict' | 'merged', files, unrelated, against, branchHere }.
   // `branchHere` is the branch here the PR is followed on, if any.
   router.get('/prs/:number/clash', wrap(async (req, res) => {
     const number = Number(req.params.number);
@@ -1347,18 +1351,22 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ ...data, claude: reviews.get(data.pr.number) });
   }));
 
-  // What a PR touches (files, classes, functions), from its code downloaded from GitHub.
-  router.get('/prs/:number/codemap', wrap(async (req, res) => {
+  // The review view of a PR (see server/reviewView.js), from its code downloaded from GitHub. Step 1 (what was
+  // asked) is the PR's description, when GitHub can be asked for it.
+  router.get('/prs/:number/review-view', wrap(async (req, res) => {
     const number = Number(req.params.number);
     const base = req.query.base ? String(req.query.base) : null;
     const branch = req.query.branch ? String(req.query.branch) : null;
-    const refs = await fetchPr(repo, number, { base, branch });
+    const [refs, pr] = await Promise.all([
+      fetchPr(repo, number, { base, branch }),
+      githubOverview.prForReview(number).then((d) => d.pr).catch(() => null),
+    ]);
     // An accepted PR is compared with its base as it was just before it went in (refs.base is then a commit).
     const comparedTo = /^[0-9a-f]{40}$/.test(refs.base) ? `${base ?? 'the main line'} just before it went in` : refs.base.replace(/^refs\/(remotes|heads)\//, '');
-    res.json({ number, comparedTo, ...(await codeMap(repo, refs.base, refs.head)) });
+    res.json({ number, comparedTo, ...(await reviewView(codeSpace, { ref: refs.head, base: refs.base, baseLabel: comparedTo, asked: pr ? askedForPr(pr) : null })) });
   }));
 
-  // A PR's code for Code Space: downloads it (like the code map) and says which commits to compare:
+  // A PR's code for Code Space: downloads it (like the review view) and says which commits to compare:
   // { number, head, base, comparedTo }. Code Space then asks for /codespace?ref=<head>&base=<base>.
   router.get('/prs/:number/codespace', wrap(async (req, res) => {
     const number = Number(req.params.number);

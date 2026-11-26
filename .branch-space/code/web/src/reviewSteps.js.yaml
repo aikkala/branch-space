@@ -1,0 +1,6 @@
+description: >
+  The plain-language pieces of the review view: the list of steps at the top, the totals line, names of files, classes and functions, and the groups of description mismatches.
+symbols:
+  reviewSteps:
+    description: The five steps for the buttons at the top of the review view, with how much there is to look at in each and whether "Where to look closely" needs attention.
+    fingerprint: 4753dc1f

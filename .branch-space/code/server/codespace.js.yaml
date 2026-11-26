@@ -4,14 +4,17 @@ symbols:
   CodeSpace:
     description: Code Space for one project, answering the page's questions about any branch or commit.
     responsibilities:
-      - Build the picture of a commit, or of what a branch changed compared with another
+      - Build the picture of a commit, or of what a branch changed compared with another (also how many lines changed, and the changed files that aren't code)
       - Show the code of one file or function
       - Give a task started from Code Space a short summary of the map around its starting point
     notes: What was read from each file is kept by its content, so moving to another branch only reads files that differ. The calls between classes and functions are joined up once per commit and kept too.
-    fingerprint: 138d7ccf
+    fingerprint: ca2f6b1f
   buildModel:
-    description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing. Files are linked by their imports, classes and functions by what calls or creates what. Each file also says how many of its descriptions may be out of date.
-    fingerprint: cdceccd7
+    description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing, and what may be affected (unchanged code that uses the changed code). Files are linked by their imports, classes and functions by what calls or creates what. Each file also says how many of its descriptions may be out of date.
+    fingerprint: 247e5bfd
+  linesPerSymbol:
+    description: Counts how many changed lines fall inside each class or function of a file, each line counting for the innermost one it is in.
+    fingerprint: ef7ef155
   workflowSteps:
     description: Reads a workflow's steps from system.yaml in order, each the code it points at plus any words the workflow gives for that step.
     fingerprint: 0340d679

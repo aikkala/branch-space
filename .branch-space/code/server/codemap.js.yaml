@@ -1,10 +1,12 @@
 description: >
-  Works out, from git alone, which files, classes and functions a branch's or PR's changes touch and how the touched files use each other, and shows the changes to one file or one function.
+  Reads code and changes from git alone: finds the files' classes and functions, what each file imports and which lines a change touches, and shows the changes to one file or one class or function. Code Space and the review view are built on it.
 symbols:
-  codeMap:
-    description: The code map of everything that changed between two commits, for the side panel and for PR reviews.
-    notes: Only the first files are looked at in detail; the rest are counted, so very large changes stay quick.
-    fingerprint: ea3d2ab4
+  findDefinitions:
+    description: Finds the classes, functions and methods in a file's text with simple patterns per language, with where each one starts and ends.
+    fingerprint: c8ccb35c
+  parseDiff:
+    description: Reads which lines of which files a change adds and takes out, including moved, new and removed files.
+    fingerprint: c207cb8a
   fileDiff:
     description: The changes to one file, or to one class or function in it, for the window that shows them.
     fingerprint: e27f43f1

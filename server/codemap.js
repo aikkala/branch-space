@@ -1,17 +1,16 @@
 import path from 'node:path';
 
 /**
- * A "code map" of a change: which files, classes, functions and methods it touches, and how the touched files
- * depend on each other (who imports whom). Worked out from git alone (no Claude), so it is quick and always the
- * same for the same change. Used for a branch (side panel) and for a PR (the review view).
+ * Reading code and changes from git alone (no Claude): finding the classes, functions and methods in a file, what
+ * a file imports, which lines a diff changes, and the changes to one file or one class or function for the diff
+ * window. Code Space (codespace.js, calls.js) is built on these, and its comparison of a branch or PR with its base
+ * is what the review view shows (reviewView.js).
  *
  * Finding classes and functions uses simple patterns per language rather than a real parser, so it is a good
- * overview but can miss unusual code. Lines changed outside any class or function count as "other changes".
+ * overview but can miss unusual code.
  */
 
-export const MAX_FILES = 80; // files looked at in detail (the rest are only counted)
 const MAX_FILE_BYTES = 400_000;
-const MAX_SYMBOLS_PER_FILE = 40;
 
 // ---- languages --------------------------------------------------------------------------------------------
 
@@ -247,47 +246,6 @@ export function parseDiff(text) {
   return files.filter((file) => file.path);
 }
 
-/**
- * The classes, functions and methods one file's change touches: [{ name, qualified, kind, parent, status,
- * added, removed }] (status 'added' | 'removed' | 'changed'), plus `other`: lines changed outside any of them.
- */
-export function touchedSymbols({ newLines = [], oldLines = [] }, newDefs, oldDefs, { newText = null, oldText = null } = {}) {
-  // Blank lines and lone brackets say nothing about what changed; don't let them mark a class as changed.
-  const trivial = (text) => {
-    if (text == null) return () => false;
-    const lines = String(text).split('\n');
-    return (n) => /^[\s{}()[\];,]*$/.test(lines[n - 1] ?? '');
-  };
-  const skipNew = trivial(newText);
-  const skipOld = trivial(oldText);
-  const byKey = new Map();
-  const key = (d) => `${d.kind === 'class' ? 'class' : 'fn'}:${d.qualified}`;
-  const newKeys = new Set(newDefs.map(key));
-  const oldKeys = new Set(oldDefs.map(key));
-  let other = 0;
-  const note = (def, side) => {
-    if (!def) {
-      other++;
-      return;
-    }
-    const k = key(def);
-    let s = byKey.get(k);
-    if (!s) {
-      const status = side === 'new' ? (oldKeys.has(k) ? 'changed' : 'added') : (newKeys.has(k) ? 'changed' : 'removed');
-      s = { name: def.name, qualified: def.qualified, kind: def.kind, parent: def.parent, status, added: 0, removed: 0, line: def.line };
-      byKey.set(k, s);
-    }
-    if (side === 'new') s.added++;
-    else s.removed++;
-  };
-  for (const n of newLines) if (!skipNew(n)) note(definitionAt(newDefs, n), 'new');
-  for (const n of oldLines) if (!skipOld(n)) note(definitionAt(oldDefs, n), 'old');
-  // A class counts as touched only through its own lines; when only its methods changed, show the methods.
-  const symbols = [...byKey.values()].sort((a, b) => a.line - b.line);
-  for (const s of symbols) delete s.line;
-  return { symbols, other };
-}
-
 // ---- imports between files --------------------------------------------------------------------------------
 
 /** The modules a line of code imports (raw specifiers, e.g. './repo.js', '..models', 'react'). */
@@ -374,11 +332,7 @@ export function resolveImport(spec, from, files, lang = languageOf(from)) {
   return null;
 }
 
-/** Files whose import lines can be found with one `git grep` (per language), and the pattern for it. */
-const IMPORT_GREP = '(^|[^A-Za-z_])(import|from|require|require_relative|use|mod)([^A-Za-z_]|$)';
-const CODE_GLOBS = Object.keys(EXT_LANG).map((e) => `*${e}`);
-
-// ---- putting it together ----------------------------------------------------------------------------------
+// ---- reading files ----------------------------------------------------------------------------------------
 
 /** A file's text at commit `sha` ('' when it isn't there or is too big to look at). */
 async function fileAt(repo, sha, file) {
@@ -387,125 +341,6 @@ async function fileAt(repo, sha, file) {
   if (r.code !== 0 || Number(r.stdout) > MAX_FILE_BYTES) return '';
   const { code, stdout } = await repo.run(['show', `${sha}:${file}`], { allowFail: true });
   return code === 0 ? stdout : '';
-}
-
-const folderOf = (p) => {
-  const d = path.posix.dirname(p);
-  return d === '.' ? '' : d;
-};
-
-/**
- * The code map of the change from `base` to `head` (any refs/shas `repo` knows). Compares `head` with where it
- * split off from `base` (like a PR does), so changes made on `base` meanwhile aren't counted.
- *
- * Resolves to { base, head, mergeBase, files: [{ path, oldPath, folder, status, role, language, added, removed,
- * symbols, other, imports: [touched files it uses], usedBy: [touched files using it], usedByOthers: n,
- * usedByOtherFiles: [up to 6 untouched files using it] }], totals: { files, added, removed, symbols }, skipped }.
- */
-export async function codeMap(repo, base, head, { maxFiles = MAX_FILES } = {}) {
-  const [headSha, mergeBase] = await Promise.all([
-    repo.resolve(head),
-    repo.run(['merge-base', base, head], { allowFail: true }).then((r) => (r.code === 0 ? r.stdout.trim() : null)),
-  ]);
-  if (!mergeBase) throw new Error(`'${head}' and '${base}' have no history in common, so there is nothing to compare`);
-  const { stdout: diffText } = await repo.run(['diff', '--no-color', '--no-ext-diff', '-U0', '--find-renames', mergeBase, headSha]);
-  const all = parseDiff(diffText);
-  // Biggest changes first when there are too many to look at in detail.
-  const ranked = [...all].sort((a, b) => b.added + b.removed - (a.added + a.removed));
-  const detailed = new Set(ranked.slice(0, maxFiles));
-
-  const show = (sha, file) => fileAt(repo, sha, file);
-
-  const files = await Promise.all(all.filter((f) => detailed.has(f)).map(async (f) => {
-    const language = f.binary ? null : languageOf(f.path);
-    let symbols = [];
-    let other = 0;
-    if (language) {
-      const [newText, oldText] = await Promise.all([
-        f.status === 'removed' ? '' : show(headSha, f.path),
-        f.status === 'added' ? '' : show(mergeBase, f.oldPath ?? f.path),
-      ]);
-      ({ symbols, other } = touchedSymbols(f, findDefinitions(newText, language), findDefinitions(oldText, language), { newText, oldText }));
-      if (symbols.length > MAX_SYMBOLS_PER_FILE) {
-        const extra = symbols.length - MAX_SYMBOLS_PER_FILE;
-        symbols = symbols.slice(0, MAX_SYMBOLS_PER_FILE);
-        symbols.more = extra;
-      }
-    }
-    return {
-      path: f.path,
-      oldPath: f.oldPath,
-      folder: folderOf(f.path),
-      status: f.status,
-      role: fileRole(f.path),
-      language,
-      binary: f.binary,
-      added: f.added,
-      removed: f.removed,
-      symbols,
-      moreSymbols: symbols.more ?? 0,
-      other: other > 0,
-      imports: [],
-      usedBy: [],
-      usedByOthers: 0,
-      usedByOtherFiles: [],
-    };
-  }));
-  files.sort((a, b) => a.folder.localeCompare(b.folder) || a.path.localeCompare(b.path));
-
-  await addDependencies(repo, headSha, files).catch(() => {});
-
-  return {
-    base,
-    head,
-    headSha,
-    mergeBase,
-    files,
-    totals: {
-      files: all.length,
-      added: all.reduce((n, f) => n + f.added, 0),
-      removed: all.reduce((n, f) => n + f.removed, 0),
-      symbols: files.reduce((n, f) => n + f.symbols.length, 0),
-    },
-    skipped: all.length - files.length,
-  };
-}
-
-/** Fill in each touched file's imports / usedBy (among touched files) and how many other files use it. */
-async function addDependencies(repo, sha, files) {
-  const { stdout: listing } = await repo.run(['ls-tree', '-r', '--name-only', '-z', sha]);
-  const allFiles = new Set(listing.split('\0').filter(Boolean));
-  const { stdout: grep } = await repo.run(['grep', '-I', '-n', '-E', IMPORT_GREP, sha, '--', ...CODE_GLOBS], { allowFail: true });
-  const touched = new Map(files.filter((f) => f.status !== 'removed').map((f) => [f.path, f]));
-  const prefix = `${sha}:`;
-  const users = new Map(); // touched path -> Set of files importing it
-  for (const row of grep.split('\n')) {
-    if (!row.startsWith(prefix)) continue;
-    const rest = row.slice(prefix.length);
-    const m = /^(.*?):(\d+):(.*)$/.exec(rest);
-    if (!m) continue;
-    const [, from, , code] = m;
-    const lang = languageOf(from);
-    for (const spec of importsInLine(code, lang)) {
-      const target = resolveImport(spec, from, allFiles, lang);
-      if (!target || target === from || !touched.has(target)) continue;
-      if (!users.has(target)) users.set(target, new Set());
-      users.get(target).add(from);
-    }
-  }
-  for (const [target, set] of users) {
-    const t = touched.get(target);
-    for (const from of set) {
-      if (touched.has(from)) {
-        const f = touched.get(from);
-        if (!f.imports.includes(target)) f.imports.push(target);
-        if (!t.usedBy.includes(from)) t.usedBy.push(from);
-      } else {
-        t.usedByOthers++;
-        if (t.usedByOtherFiles.length < 6) t.usedByOtherFiles.push(from);
-      }
-    }
-  }
 }
 
 // ---- the changes in one file (the diff window) ------------------------------------------------------------
@@ -590,20 +425,4 @@ export async function fileDiff(repo, from, to, { path: file, oldPath = null, sym
     kept.push(hk);
   }
   return { path: file, oldPath: oldPath && oldPath !== file ? oldPath : null, binary, hunks: kept, truncated, symbol: focus };
-}
-
-/** A few lines describing a code map, for Claude (the review prompt). */
-export function codeMapText(map, { maxFiles = 60 } = {}) {
-  const lines = [`${map.totals.files} files changed (+${map.totals.added} −${map.totals.removed} lines).`];
-  for (const f of map.files.slice(0, maxFiles)) {
-    const syms = f.symbols.map((s) => `${s.qualified}${s.kind === 'class' ? ' (class)' : '()'} ${s.status}`).join(', ');
-    const deps = [
-      f.imports.length ? `uses ${f.imports.join(', ')}` : '',
-      f.usedBy.length ? `used by ${f.usedBy.join(', ')}` : '',
-      f.usedByOthers ? `used by ${f.usedByOthers} unchanged file(s)` : '',
-    ].filter(Boolean).join('; ');
-    lines.push(`- ${f.path} [${f.status}${f.oldPath ? ` from ${f.oldPath}` : ''}, +${f.added} −${f.removed}]${syms ? `: ${syms}` : ''}${deps ? ` (${deps})` : ''}`);
-  }
-  if (map.files.length > maxFiles || map.skipped) lines.push(`(and ${map.totals.files - Math.min(maxFiles, map.files.length)} more files)`);
-  return lines.join('\n');
 }
