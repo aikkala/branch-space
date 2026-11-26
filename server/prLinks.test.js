@@ -194,3 +194,42 @@ test('openPrList: GitHub PRs and ones made here, a record here winning', () => {
   });
   assert.deepEqual(list.map((p) => [p.branch, p.number, p.base]).sort(), [['a', 1, 'main'], ['c', 3, 'dev']]);
 });
+
+test("a PR whose branch reaches past the main line runs on past the branch's name before turning, and ends at a ring", () => {
+  const cs = [c('a'), c('b', 'a'), c('m1', 'b'), c('f1', 'b'), c('f2', 'f1'), c('f3', 'f2')];
+  const labelWidth = (name) => name.length * 7;
+  const prs = { 'feature/long-name': { number: 3, base: 'main', state: 'open' } };
+  const g = layout({
+    commits: cs,
+    branches: [{ name: 'main', sha: 'm1' }, { name: 'feature/long-name', sha: 'f3' }],
+    defaultBranch: 'main',
+    labelWidth,
+    pullRequests: openPrList({ prs }),
+  });
+  const feature = g.lines.find((l) => l.name === 'feature/long-name');
+  const main = g.lines.find((l) => l.name === 'main');
+  assert.ok(feature.tip.x > main.tip.x, 'the branch reaches further than main');
+  const [l] = prLinks({ lines: g.lines, prs, labelWidth });
+  const nameEnd = feature.tip.x + 18 + labelWidth('feature/long-name');
+  assert.ok(l.to.x - DX >= nameEnd, 'the turn starts after the name has ended');
+  assert.deepEqual(l.landing, l.to, 'the meeting point past main is marked');
+  assert.equal(l.to.y, main.tip.y);
+  assert.ok(g.width >= l.to.x, 'the picture is wide enough to show where the line lands');
+  // Without label widths it still works, turning right after the end-dot.
+  assert.equal(prLinks({ lines: g.lines, prs })[0].to.x, feature.tip.x + DX);
+  // A PR into a branch that reaches further ends at that branch's end-dot, with no ring.
+  assert.equal(prLinks({ lines: graph.lines, prs: { feature: { number: 1, base: 'main', state: 'open' } } })[0].landing, null);
+});
+
+test("a PR followed here goes by the app's own word from GitHub, which is set aside right after a fix was sent", () => {
+  // GitHub's list still says "clashes" about the new tip (it hasn't looked again yet), but the app's record, asked
+  // since, says it fits now.
+  const githubPrs = [{ number: 8, branch: 'feature', base: 'main', mergeable: 'CONFLICTING', headSha: 'f2' }];
+  const record = { number: 8, base: 'main', state: 'open', mergeable: 'MERGEABLE', mergeableSha: 'f2' };
+  const [link] = prLinks({ lines: graph.lines, prs: { feature: record }, githubPrs });
+  assert.equal(link.conflict, false);
+  assert.equal(link.githubSays, 'clean');
+  // Without an answer of its own (just sent, not asked yet) GitHub's list counts as before.
+  const [listOnly] = prLinks({ lines: graph.lines, prs: { feature: { number: 8, base: 'main', state: 'open' } }, githubPrs });
+  assert.equal(listOnly.conflict, true);
+});

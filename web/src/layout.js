@@ -148,23 +148,25 @@ export function layout({ commits, branches, remoteBranches = [], releases = [], 
     let end = headX + 0.6;
     if (ch.name) {
       const tipX = headX + (ghost ? 0 : TIP);
-      const labelEnd = tipX + (LABEL_DX + labelWidth(ch.name, { remote: !!ch.remote }) + LABEL_GAP) / DX;
-      end = Math.max(end + (ghost ? 0 : TIP), labelEnd + 0.5);
+      ch.labelEnd = tipX + (LABEL_DX + labelWidth(ch.name, { remote: !!ch.remote }) + LABEL_GAP) / DX;
+      end = Math.max(end + (ghost ? 0 : TIP), ch.labelEnd + 0.5);
     }
     ch.busy = [startX, end];
   }
-  // An open PR's dashed line runs on from its branch's end-dot along the same lane, and only turns into the branch
-  // it goes into near that branch's end (see prLinks). Keep the lane clear until then, so the dashed line gets the
-  // lane to itself instead of running through another branch placed further along it.
+  // An open PR's dashed line runs on from its branch's end-dot along the same lane, past the branch's name, and only
+  // turns into the branch it goes into near that branch's end (see prLinks). Keep the lane clear until then, so the
+  // dashed line gets the lane to itself instead of running through another branch placed further along it.
   const byName = new Map(visible.filter((ch) => ch.name).map((ch) => [ch.name, ch]));
   const findChain = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
   const tipAt = (ch) => ch.span[1] + (ch.ghost ? 0 : TIP);
+  let prReach = -Infinity; // the furthest column a dashed PR line reaches, so the picture is fitted with it in view
   for (const { branch, base } of pullRequests ?? []) {
     const src = findChain(branch);
     const dst = findChain(base);
     if (!src || !dst || src === dst || src.id === 0) continue;
-    const toX = Math.max(tipAt(dst), tipAt(src) + 1);
+    const toX = Math.max(tipAt(dst), (src.labelEnd ?? tipAt(src)) + 1);
     src.busy[1] = Math.max(src.busy[1], toX + 0.5);
+    prReach = Math.max(prReach, toX);
   }
   // Oldest start first (then by name, named lines before unnamed ones), so adding a branch moves few lines.
   const order = visible
@@ -278,7 +280,7 @@ export function layout({ commits, branches, remoteBranches = [], releases = [], 
     merges,
     remoteMarks,
     releaseMarks,
-    width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs),
+    width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs, X(prReach)),
     minX: from > 0 ? -HISTORY_FADE * DX : 0,
     minY: Math.min(0, ...ys),
     maxY: Math.max(0, ...ys),
@@ -401,10 +403,14 @@ export function openPrList({ prs = {}, githubPrs = [] } = {}) {
  * whose ends aren't both drawn are left out. `prVsBase` and `vsDefault` (`{ [branch]: { status } }`), `remoteVsDefault`
  * (the same for lines only on the remote, keyed by their drawn name, e.g. `origin/feature`) and `defaultBranch` say
  * which PRs clash with where they go in (see prClash).
- * Resolves to [{ branch, line, base, number, title, from, to, d, mid, conflict, githubSays, githubStale }]: `branch` is
- * the PR's branch name, `line` the name of the line actually drawn for it (the one to select when the link is clicked).
+ * `labelWidth(name, { remote })` (optional, as for layout): when the PR's branch reaches further right than the branch it
+ * goes into, its dashed line runs on past the branch's name before it turns, instead of crossing the name.
+ * Resolves to [{ branch, line, base, number, title, from, to, d, mid, landing, conflict, githubSays, githubStale }]:
+ * `branch` is the PR's branch name, `line` the name of the line actually drawn for it (the one to select when the link
+ * is clicked), `landing` the point past the base branch's end where the work would come in (null when the line ends at
+ * the base branch's end-dot), drawn as a small ring so the two dashed lines meeting there don't end in a bare point.
  */
-export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, defaultBranch = null }) {
+export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, defaultBranch = null, labelWidth = null }) {
   const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
   const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
   const onGithub = new Map();
@@ -415,22 +421,31 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', pr
     const dst = find(pr.base);
     if (!src || !dst || src === dst) continue;
     const from = src.tip;
-    // The change would land at the end of the base branch; if the PR's branch reaches further right, past it.
-    const to = { x: Math.max(dst.tip.x, from.x + DX), y: dst.tip.y };
+    // The change would land at the end of the base branch; if the PR's branch reaches further right, past it, after
+    // running on beyond the branch's name (the same stretch layout keeps clear on the branch's lane).
+    const nameEnd = labelWidth ? from.x + LABEL_DX + labelWidth(src.name, { remote: !!src.remote }) + LABEL_GAP : from.x;
+    const to = { x: Math.max(dst.tip.x, nameEnd + DX), y: dst.tip.y };
     let d = mergePath(from, to);
-    if (to.x > dst.tip.x) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
+    const landing = to.x > dst.tip.x ? to : null;
+    if (landing) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
     const bendX = Math.max(from.x, to.x - DX);
     const gh = onGithub.get(branch);
+    // A PR made or taken in here keeps GitHub's word on it too, asked more often and set aside right after newer
+    // changes were sent (when GitHub may still answer about the older ones): that one wins when it has one.
+    const record = prs?.[branch];
+    const ownAnswer = record?.state === 'open' && record.number === pr.number && record.mergeable && record.mergeableSha
+      ? { number: pr.number, mergeable: record.mergeable, headSha: record.mergeableSha }
+      : null;
     // The app's own PR records are kept under the local name; the check against the main line under the drawn one.
     const clash = prClash({
       base: pr.base,
-      githubPr: gh && gh.number === pr.number ? gh : null,
+      githubPr: ownAnswer ?? (gh && gh.number === pr.number ? gh : null),
       prVsBase: prVsBase?.[src.name] ?? prVsBase?.[branch],
       vsDefault: vsDefault?.[src.name] ?? remoteVsDefault?.[src.name],
       defaultBranch,
       tipSha: src.headSha,
     });
-    links.push({ branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, ...clash });
+    links.push({ branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, landing, ...clash });
   }
   return links;
 }

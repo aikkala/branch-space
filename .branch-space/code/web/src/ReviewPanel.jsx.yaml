@@ -4,7 +4,7 @@ symbols:
   ReviewPanel:
     description: >
       The review window for one PR. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it.
-    fingerprint: 43aaa274
+    fingerprint: 74a626da
   ClashBox:
     description: >
       The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works, and once the fix waits to be sent, it says so and points to "Send the newest changes".
