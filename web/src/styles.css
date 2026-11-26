@@ -1830,3 +1830,31 @@ button.cs-review-button { margin-top: 6px; }
 .account-rename input { flex: 1; min-width: 0; }
 .account-add label { display: block; font-size: 13px; color: var(--muted); }
 .account-add input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+
+/* Workflows when comparing: what happened to a workflow and its steps (WorkflowTour.jsx, the review's design step) */
+.cs-tour-step.removed { border-color: var(--c-cs-removed); }
+.cs-tour-step.dropped { border-style: dashed; border-color: var(--c-cs-removed); opacity: 0.8; }
+.cs-tour-step.dropped .cs-tour-num { background: none; border: 1.5px dashed var(--c-cs-removed); color: var(--c-cs-removed); width: 19px; height: 19px; }
+.cs-tour-step.dropped .cs-tour-title b { text-decoration: line-through; }
+.cs-tour-step.list-added:not(.new):not(.changed) { border-color: var(--c-cs-new); }
+.cs-tour-chip.removed { color: var(--c-cs-removed); }
+.cs-tour-chip.wf-new { color: var(--c-cs-new); }
+.cs-tour-chip.wf-touched { color: var(--c-cs-changed); }
+.cs-tour-chip.wf-removed { color: var(--c-cs-removed); }
+.cs-tour-trouble.dropped { color: var(--c-cs-removed); }
+.cs-tour-changes { color: var(--c-cs-changed); }
+.cs-tour-reworded { color: var(--muted); font-style: italic; }
+.cs-tour-kicker .cs-tour-chip { text-transform: none; letter-spacing: 0; }
+.cs-tour.in-review { width: auto; max-width: none; max-height: none; background: none; border: 0; padding: 0; backdrop-filter: none; }
+.rl-workflows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rl-workflows li { background: var(--c-rl-card); border-radius: 10px; padding: 7px 10px; line-height: 1.45; border-left: 3px solid var(--c-cs-changed); }
+.rl-workflows li.wf-new { border-left-color: var(--c-cs-new); }
+.rl-workflows li.wf-removed { border-left-color: var(--c-cs-removed); }
+.rl-workflows .rl-wf-steps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.rl-wf-step { font-size: 11.5px; border-radius: 999px; border: 1px solid currentColor; padding: 0 7px; }
+.rl-wf-step.new { color: var(--c-cs-new); }
+.rl-wf-step.changed { color: var(--c-cs-changed); }
+.rl-wf-step.removed { color: var(--c-cs-removed); }
+.rl-wf-untouched { margin-top: 6px; }
+.rl-wf-panel { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; position: relative; }
+.ev-workflow { margin: 10px 0 4px; font-size: 13px; }

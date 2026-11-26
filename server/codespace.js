@@ -6,6 +6,7 @@ import YAML from 'yaml';
 import { git } from './git.js';
 import { findDefinitions, importsInLine, resolveImport, languageOf, fileRole, parseDiff } from './codemap.js';
 import { extractCalls, callLinks } from './calls.js';
+import { workflowChanges } from './workflowChanges.js';
 
 /**
  * Code Space's semantic model (see docs/code-space.md): the classes and functions of a whole commit, read straight
@@ -946,7 +947,10 @@ export class CodeSpace {
       errors,
     };
     if (compare) {
-      model.compare = { base: baseLabel ?? base, baseSha, mergeBase: compare.mergeBase, ...model.changes };
+      model.compare = {
+        base: baseLabel ?? base, baseSha, mergeBase: compare.mergeBase, ...model.changes,
+        workflows: workflowChanges({ system: system?.error ? null : system, baseSystem: compare.baseSystem, nodes: model.nodes }),
+      };
       delete model.changes;
     }
     this.models.set(key, model);
@@ -974,8 +978,9 @@ export class CodeSpace {
 
   /**
    * What changed from where commit `sha` and `baseSha` part ways (their merge base) to `sha`, for buildModel's
-   * `compare`: { mergeBase, changes, removed, baseDescriptions, others }. Changed and removed files also have
-   * `lines` (which lines changed, from parseDiff), and `others` lists the changed files that aren't code.
+   * `compare`: { mergeBase, changes, removed, baseDescriptions, others, baseSystem }. Changed and removed files also
+   * have `lines` (which lines changed, from parseDiff), `others` lists the changed files that aren't code, and
+   * `baseSystem` is parseSystem() of system.yaml where it started (or null).
    */
   async comparison(sha, baseSha) {
     const mb = await this.repo.run(['merge-base', baseSha, sha], { allowFail: true });
@@ -1015,7 +1020,10 @@ export class CodeSpace {
     const parsed = await this.parse(descFiles, parseDescriptions);
     const sourceOf = matchDescriptions(descFiles.map((t) => t.path), baseByPath.keys());
     const baseDescriptions = new Map(descFiles.map((t, i) => [sourceOf.get(t.path), parsed[i]]));
-    return { mergeBase, changes, removed, baseDescriptions, others };
+    // The workflows where it started, to say which were added, taken out or changed (server/workflowChanges.js).
+    const baseSys = baseTree.find((t) => t.path === SYSTEM_FILE && t.type === 'blob');
+    const baseSystem = baseSys ? (await this.parse([baseSys], parseSystem))[0] : null;
+    return { mergeBase, changes, removed, baseDescriptions, others, baseSystem: baseSystem?.error ? null : baseSystem };
   }
 
   /**

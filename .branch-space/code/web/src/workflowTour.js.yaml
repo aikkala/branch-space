@@ -20,5 +20,11 @@ symbols:
     description: The lines of the route between consecutive steps that can be drawn, jumping over steps whose code wasn't found and saying where it did.
     fingerprint: "8448e728"
   stepTrouble:
-    description: The gentle words shown for a step whose code isn't there (or is still being looked for).
-    fingerprint: 83ed93ea
+    description: The gentle words shown for a step whose code isn't there (or is still being looked for), or that was taken out of the workflow.
+    fingerprint: cb51abb8
+  markWorkflowChanges:
+    description: When comparing, marks a workflow's steps with what happened to them in system.yaml (added, moved, reworded) and puts back the steps taken out of it, for Code Space's tour.
+    fingerprint: 9481b3eb
+  reviewTourSteps:
+    description: The steps of a workflow as the review view shows them, worked out from the review's workflow changes, since there is no space there to look them up in.
+    fingerprint: 5553dd3a

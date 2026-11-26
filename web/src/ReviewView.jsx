@@ -3,11 +3,13 @@ import { api, apiUrl } from './api.js';
 import { DiffDialog } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
-import { reviewSteps, CHANGE_WORD, ROLE_WORD, itemLabel, mismatchGroups, totalsText, TRUST_WORD, TRUST_HINT, VERDICT, evidenceSummary } from './reviewSteps.js';
+import { reviewSteps, CHANGE_WORD, ROLE_WORD, itemLabel, mismatchGroups, totalsText, TRUST_WORD, TRUST_HINT, VERDICT, evidenceSummary, workflowGroups, stepTarget } from './reviewSteps.js';
+import { WorkflowTour, WORKFLOW_STATUS } from './WorkflowTour.jsx';
+import { reviewTourSteps } from './workflowTour.js';
 
 /**
  * The review view of a branch or PR, read from the top down: (1) what was asked, (2) evidence, (3) what
- * changed in the design, (4) where to look closely, (5) the changes line by line. Every file, class and function in
+ * changed in the design (the workflows it touches first), (4) where to look closely, (5) the changes line by line. Every file, class and function in
  * it opens its changes (or, for unchanged code that may be affected, its code) in the diff window with one click.
  * The data comes from GET /api/review-view (a branch) or /api/prs/<n>/review-view (see server/reviewView.js).
  */
@@ -79,7 +81,77 @@ function Asked({ asked, kind }) {
   );
 }
 
-function Design({ design, onOpen }) {
+/**
+ * The workflows the change touches (system.yaml's named step-by-step routes), first in the design step: each with
+ * what happened to it and its marked steps; clicking one opens its step-by-step view right here, where clicking a
+ * step opens its changed lines. Untouched workflows are named briefly at the end.
+ */
+function Workflows({ workflows, claimsOf, onOpen }) {
+  const [openId, setOpenId] = useState(null);
+  const touched = workflows.filter((w) => w.status !== 'same');
+  const same = workflows.filter((w) => w.status === 'same');
+  const shown = openId ? workflows.find((w) => w.id === openId) : null;
+  const tourSteps = useMemo(() => (shown ? reviewTourSteps(shown) : []), [shown]);
+  if (shown) {
+    const openStep = (i) => {
+      const target = stepTarget(tourSteps[i]);
+      if (target) onOpen(target);
+    };
+    return (
+      <div className="rl-wf-panel">
+        <button className="link small" onClick={() => setOpenId(null)}>← All workflows</button>
+        <WorkflowTour workflow={shown} steps={tourSteps} current={null} change={shown} inReview
+                      onStep={openStep} onClose={() => setOpenId(null)} />
+      </div>
+    );
+  }
+  return (
+    <>
+      {!touched.length && <p className="muted small">This change doesn’t touch any of the project’s workflows.</p>}
+      {touched.length > 0 && (
+        <ul className="rl-workflows">
+          {touched.map((w) => {
+            const marked = w.steps.filter((st) => st.code || st.fileChanged || st.list).slice(0, 12);
+            const claims = claimsOf.get(w.id) ?? [];
+            return (
+              <li key={w.id} className={`wf-${w.status}`}>
+                <button className="link" onClick={() => setOpenId(w.id)} title="See this workflow step by step, with the changed steps marked">
+                  <span aria-hidden="true">⇢</span> <b>{w.name}</b>
+                </button>
+                {WORKFLOW_STATUS[w.status] && <span className={`cs-tour-chip wf-${w.status}`}>{WORKFLOW_STATUS[w.status]}</span>}
+                {w.words.length > 0 && <div className="small">This change {w.words.join('; ')}.</div>}
+                {w.status !== 'new' && w.status !== 'removed' && marked.length > 0 && (
+                  <div className="rl-wf-steps">
+                    {marked.map((st) => {
+                      const kind = st.list === 'removed' ? 'removed' : st.list === 'added' ? 'new' : st.code ?? 'changed';
+                      const what = st.list === 'removed' ? 'taken out of the workflow' : st.list === 'added' ? 'added' : st.list === 'moved' && !st.code ? 'moved'
+                        : st.code ? CHANGE_WORD[st.code].toLowerCase() : 'its file changed';
+                      return (
+                        <span key={st.key} className={`rl-wf-step ${kind}`}>
+                          {st.number ?? `was ${st.oldNumber}`} · {st.name} {what}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                {claims.length > 0 && <div className="muted small">Evidence: claim{claims.length === 1 ? '' : 's'} {claims.join(', ')}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {same.length > 0 && (
+        <p className="muted small rl-wf-untouched">
+          Not touched: {same.map((w, i) => (
+            <span key={w.id}>{i > 0 && ', '}<button className="link small" onClick={() => setOpenId(w.id)}>{w.name}</button></span>
+          ))}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Design({ design, onOpen, claimsOf }) {
   const t = design.totals;
   const byPart = useMemo(() => {
     const m = new Map();
@@ -89,10 +161,18 @@ function Design({ design, onOpen }) {
     }
     return m;
   }, [design]);
-  if (!design.files.length && !design.others.length) return <p className="muted">Nothing in the code is changed.</p>;
+  const workflows = design.workflows ?? [];
+  const workflowPart = workflows.length > 0 && (
+    <>
+      <h4>Workflows it touches</h4>
+      <Workflows workflows={workflows} claimsOf={claimsOf} onOpen={onOpen} />
+    </>
+  );
+  if (!design.files.length && !design.others.length) return <><p className="muted">Nothing in the code is changed.</p>{workflowPart}</>;
   return (
     <>
       <p className="rl-totals">{totalsText(t)}</p>
+      {workflowPart}
       {design.subsystems.length > 0 && (
         <>
           <h4>Parts of the project it touches</h4>
@@ -255,12 +335,30 @@ function EvidenceItem({ e, onOpen }) {
   );
 }
 
+/** One of Claude's claims with its evidence. */
+function Claim({ c, onOpen }) {
+  return (
+    <li className={`ev-claim ${c.trust}`}>
+      <div className="ev-claim-top">
+        <span className="rl-step-no">{c.id}</span> <b>{c.text}</b> <TrustTag trust={c.trust} />
+        {c.done.length > 0 && <span className="muted small"> meets {c.done.length === 1 ? 'done-condition' : 'done-conditions'} {c.done.join(', ')}</span>}
+      </div>
+      {c.files.length > 0 && <div className="muted small">Accounts for: {c.files.map((f) => <code key={f}>{f}</code>).reduce((a, b) => [a, ', ', b])}</div>}
+      {c.evidence.length
+        ? <ul className="ev-items">{c.evidence.map((e, i) => <EvidenceItem key={i} e={e} onOpen={onOpen} />)}</ul>
+        : <p className="rl-note warn small">No evidence given for this claim.</p>}
+    </li>
+  );
+}
+
 /**
  * Step 2: Claude's claims with their evidence, the done-conditions with none (gaps), the changes no claim accounts
  * for, and Branch Space's own checks (the new tests on the old code and the new; the evidence commands rerun).
  */
-function Evidence({ ev, compared, kind, onOpen, onReload }) {
+function Evidence({ ev, compared, kind, onOpen, onReload, workflows = [] }) {
   const [check, setCheck] = useState(ev?.check ?? null);
+  const [byWorkflow, setByWorkflow] = useState(true);
+  const groups = useMemo(() => workflowGroups(ev?.claims, workflows), [ev, workflows]);
   const [error, setError] = useState(null);
   const [starting, setStarting] = useState(false);
   useEffect(() => setCheck(ev?.check ?? null), [ev]);
@@ -348,21 +446,18 @@ function Evidence({ ev, compared, kind, onOpen, onReload }) {
 
       {ev.claims.length > 0 && (
         <>
-          <h4>Claims</h4>
-          <ul className="ev-claims">
-            {ev.claims.map((c) => (
-              <li key={c.id} className={`ev-claim ${c.trust}`}>
-                <div className="ev-claim-top">
-                  <span className="rl-step-no">{c.id}</span> <b>{c.text}</b> <TrustTag trust={c.trust} />
-                  {c.done.length > 0 && <span className="muted small"> meets {c.done.length === 1 ? 'done-condition' : 'done-conditions'} {c.done.join(', ')}</span>}
-                </div>
-                {c.files.length > 0 && <div className="muted small">Accounts for: {c.files.map((f) => <code key={f}>{f}</code>).reduce((a, b) => [a, ', ', b])}</div>}
-                {c.evidence.length
-                  ? <ul className="ev-items">{c.evidence.map((e, i) => <EvidenceItem key={i} e={e} onOpen={onOpen} />)}</ul>
-                  : <p className="rl-note warn small">No evidence given for this claim.</p>}
-              </li>
-            ))}
-          </ul>
+          <h4>
+            Claims
+            {groups && <> <button className="link small" onClick={() => setByWorkflow((v) => !v)}>{byWorkflow ? 'Show them in order' : 'Group them by workflow'}</button></>}
+          </h4>
+          {groups && byWorkflow
+            ? groups.map((g) => (
+              <div key={g.id ?? '-'}>
+                <p className="ev-workflow">{g.id ? <><span aria-hidden="true">⇢</span> <b>{g.name}</b></> : <span className="muted">Not tied to a workflow</span>}</p>
+                <ul className="ev-claims">{g.claims.map((c) => <Claim key={c.id} c={c} onOpen={onOpen} />)}</ul>
+              </div>
+            ))
+            : <ul className="ev-claims">{ev.claims.map((c) => <Claim key={c.id} c={c} onOpen={onOpen} />)}</ul>}
         </>
       )}
 
@@ -437,6 +532,12 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
       symbol: isFile ? null : { qualified: item.qualified ?? item.name, kind: item.kind, label: itemLabel(item) },
     });
   };
+  // Which of Claude's claims support each workflow (a claim's `workflow:` in the evidence file).
+  const claimsOf = useMemo(() => {
+    const m = new Map();
+    for (const c of view.evidence?.claims ?? []) for (const w of c.workflows ?? []) m.set(w, [...(m.get(w) ?? []), c.id]);
+    return m;
+  }, [view]);
   const steps = reviewSteps(view);
   const jump = (id) => document.getElementById(`rl-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   return (
@@ -461,12 +562,12 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
 
       <section id="rl-evidence" className="rl-section">
         <h3><span className="rl-step-no">2</span> Evidence</h3>
-        <Evidence ev={view.evidence} compared={view.compared} kind={kind} onOpen={open} onReload={onReload} />
+        <Evidence ev={view.evidence} compared={view.compared} kind={kind} onOpen={open} onReload={onReload} workflows={view.design.workflows} />
       </section>
 
       <section id="rl-design" className="rl-section">
         <h3><span className="rl-step-no">3</span> What changed in the design</h3>
-        <Design design={view.design} onOpen={open} />
+        <Design design={view.design} onOpen={open} claimsOf={claimsOf} />
       </section>
 
       <section id="rl-closer" className="rl-section">

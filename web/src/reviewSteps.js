@@ -51,7 +51,7 @@ export function reviewSteps(view) {
   return [
     { id: 'asked', title: 'What was asked', hint: 'The task or the PR’s description, and what counts as done', count: null, attention: false },
     evidenceStep(view?.evidence),
-    { id: 'design', title: 'What changed in the design', hint: 'The parts of the project, files, classes and functions it touches', count: design ? design.subsystems.length : null, attention: false },
+    { id: 'design', title: 'What changed in the design', hint: 'The workflows, parts of the project, files, classes and functions it touches', count: design ? design.subsystems.length : null, attention: false },
     { id: 'closer', title: 'Where to look closely', hint: 'Descriptions that may not match, and code that may be affected', count: closer ? looks : null, attention: looks > 0 },
     { id: 'diffs', title: 'The changes', hint: 'Every changed file, one click from its lines', count: design ? design.files.length + design.others.length : null, attention: false },
   ];
@@ -91,4 +91,38 @@ export function evidenceSummary(ev) {
   if (c.gaps) out.push(`${n(c.gaps, 'done-condition', 'done-conditions')} with no evidence`);
   if (c.unexplained) out.push(`${n(c.unexplained, 'unexplained change', 'unexplained changes')}`);
   return out.join(' · ');
+}
+
+/**
+ * The Evidence step's claims grouped under the workflows they support (a claim's `workflow:`), in the order of the
+ * review's workflows, then the claims tied to none: [{ id, name, claims }] (id null for the last group). A claim that
+ * supports two workflows shows under both. Null when no claim names a workflow, so there is nothing to group by.
+ */
+export function workflowGroups(claims = [], workflows = []) {
+  if (!claims?.some((c) => c.workflows?.length)) return null;
+  const out = [];
+  for (const w of workflows ?? []) {
+    const mine = claims.filter((c) => c.workflows?.includes(w.id));
+    if (mine.length) out.push({ id: w.id, name: w.name, claims: mine });
+  }
+  const none = claims.filter((c) => !c.workflows?.length);
+  if (none.length) out.push({ id: null, name: null, claims: none });
+  return out;
+}
+
+/**
+ * What clicking a workflow step in the review opens (a step from reviewTourSteps in workflowTour.js): its file, class
+ * or function, as the review's diff window takes it, or null when there is nothing to show (a whole part of the
+ * project, or code that isn't there). A class or function that wasn't looked at closely opens its file's changes.
+ */
+export function stepTarget(step) {
+  if (!step || step.kind === 'subsystem' || !step.file?.path) return null;
+  if (step.state === 'missing') return null;
+  const change = step.change && !step.fileChanged ? step.change : null;
+  const oldPath = step.file.oldPath ?? null;
+  if (step.kind === 'file' || step.fileChanged || !String(step.id).includes('#')) {
+    return { id: step.file.path, kind: 'file', path: step.file.path, oldPath, change: step.fileChanged ? 'changed' : change };
+  }
+  const qualified = String(step.id).slice(String(step.id).indexOf('#') + 1);
+  return { id: step.id, kind: step.kind, path: step.file.path, oldPath, qualified, name: qualified, change };
 }

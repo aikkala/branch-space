@@ -85,7 +85,8 @@ function cleanItem(raw) {
 }
 
 /**
- * Read an evidence file's text: { done, tests: { run, setup } | null, claims: [{ text, done, files, evidence }], error }.
+ * Read an evidence file's text: { done, tests: { run, setup } | null, claims: [{ text, done, files, workflows, evidence }],
+ * error }. A claim's `workflow:` (one or a list) names the workflows in system.yaml it supports, by id or name.
  * Never throws: a file that can't be read gives { error } with nothing in it.
  */
 export function parseManifest(text) {
@@ -110,6 +111,7 @@ export function parseManifest(text) {
       text: claimText,
       done: list(c.done).map((d) => (typeof d === 'number' ? d : str(d, 600))).filter((d) => d != null && d !== ''),
       files: strings(c.files ?? c.changes),
+      workflows: strings(c.workflow ?? c.workflows),
       evidence: list(c.evidence).slice(0, MAX_ITEMS).map(cleanItem).filter(Boolean),
     };
   }).filter(Boolean);
@@ -222,7 +224,7 @@ function changedPaths(design) {
  * of a stored file.
  *
  * Resolves to { hasManifest, files, errors, conditions: [{ n, text, from, claims, gap }], claims: [{ id, text,
- * done, files, evidence, trust }], tests, unexplained, stored, check, counts }. Each piece of evidence has `trust`:
+ * done, files, workflows (ids of the workflows it supports, from design.workflows), evidence, trust }], tests, unexplained, stored, check, counts }. Each piece of evidence has `trust`:
  * 'checked' (Branch Space reran it and it held), 'failed' (it didn't), or 'claude' (only Claude says so).
  */
 export function evidenceView({ manifests = [], asked = null, design = null, check = null, stored = [], fileUrl = null } = {}) {
@@ -239,6 +241,13 @@ export function evidenceView({ manifests = [], asked = null, design = null, chec
   const changed = changedPaths(design);
   const changedSet = new Set(changed.map((c) => c.path));
   const usedStored = new Set();
+
+  // A claim's workflows, by id or name, as the ids of the workflows the review knows (on the branch or taken out).
+  const known = design?.workflows ?? [];
+  const workflowIds = (names) => [...new Set(names.map((n) => {
+    const s = String(n).trim().toLowerCase();
+    return known.find((w) => w.id.toLowerCase() === s || String(w.name).toLowerCase() === s)?.id ?? null;
+  }).filter(Boolean))];
 
   const claims = [];
   for (const m of good) {
@@ -281,7 +290,7 @@ export function evidenceView({ manifests = [], asked = null, design = null, chec
         return e;
       });
       const trust = evidence.some((e) => e.trust === 'failed') ? 'failed' : evidence.some((e) => e.trust === 'checked') ? 'checked' : 'claude';
-      claims.push({ id, text: c.text, done: [...done].sort((a, b) => a - b), files: c.files, evidence, trust, source: m.path });
+      claims.push({ id, text: c.text, done: [...done].sort((a, b) => a - b), files: c.files, workflows: workflowIds(c.workflows ?? []), evidence, trust, source: m.path });
       for (const n of done) {
         conditions[n - 1].claims.push(id);
         if (evidence.length) conditions[n - 1].gap = false;
@@ -349,7 +358,8 @@ export function evidencePrompt({ branch, store, done = [] }) {
     '- Under `claims:`, one entry per thing your work does: `claim:` in one plain sentence, `done:` the numbers of the',
     '  done-conditions it meets, `files:` the changed files it accounts for (folders and `*` patterns are fine), and',
     '  `evidence:` a list of what shows it. Every change you make should be accounted for by some claim, and every',
-    '  done-condition should have evidence; say so honestly where it hasn\'t.',
+    '  done-condition should have evidence; say so honestly where it hasn\'t. If the project has workflows in',
+    '  `.branch-space/system.yaml` and a claim supports one, add `workflow:` with its id (or a list of ids).',
     `- Each piece of evidence has \`kind:\` (one of ${KINDS.join(', ')}), \`what:\` a few words, and whichever fit:`,
     '  `test:` the test file(s); `command:` a command, run from the project folder, that shows it again (exit code 0',
     '  means it holds; add `expect:` for text its output must contain); `file:` a picture, GIF or other output;',

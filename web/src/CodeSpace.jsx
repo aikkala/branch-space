@@ -12,7 +12,7 @@ import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codes
 import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
 import { CodeFocus } from './CodeFocus.jsx';
 import { CodeOverview } from './CodeOverview.jsx';
-import { workflowSteps, filesToLoad, routeSegments } from './workflowTour.js';
+import { workflowSteps, filesToLoad, routeSegments, markWorkflowChanges } from './workflowTour.js';
 import { WorkflowPicker, WorkflowTour } from './WorkflowTour.jsx';
 
 /**
@@ -470,11 +470,22 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- workflows: following one step by step ------------------------------------------------------------------
-  const workflows = model?.system?.workflows ?? [];
+  // Comparing: what happened to each workflow (server/workflowChanges.js), and the ones taken out on this branch,
+  // which can still be followed (their steps as they were).
+  const workflowChanges = model?.compare?.workflows ?? null;
+  const changeOf = useMemo(() => new Map((workflowChanges ?? []).map((w) => [w.id, w])), [workflowChanges]);
+  const workflows = useMemo(() => {
+    const now = model?.system?.workflows ?? [];
+    const gone = (workflowChanges ?? []).filter((w) => w.status === 'removed')
+      .map((w) => ({ id: w.id, name: w.name, description: w.description, steps: w.steps.map((st) => ({ id: st.id, text: st.text })) }));
+    return [...now, ...gone];
+  }, [model, workflowChanges]);
   const tourWorkflow = tour ? workflows.find((w) => w.id === tour.id) ?? null : null;
   const comparingModel = !!model?.compare;
-  const tourSteps = useMemo(() => (tourWorkflow ? workflowSteps(tourWorkflow, index, { comparing: comparingModel }) : []),
-    [tourWorkflow, index, comparingModel]);
+  const tourChange = tourWorkflow ? changeOf.get(tourWorkflow.id) ?? null : null;
+  const tourSteps = useMemo(() => (tourWorkflow
+    ? markWorkflowChanges(workflowSteps(tourWorkflow, index, { comparing: comparingModel }), tourChange, index)
+    : []), [tourWorkflow, index, comparingModel, tourChange]);
   // Big projects: the classes and functions the steps point at may not have been sent yet.
   useEffect(() => {
     const want = filesToLoad(tourSteps);
@@ -977,12 +988,13 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                   onBack={() => openInSpace(focusView.id)} />
       )}
       {!overview && !focusView && tourWorkflow && (
-        <WorkflowTour workflow={tourWorkflow} steps={tourSteps} current={tour.step} kindIcon={KIND_ICON}
+        <WorkflowTour workflow={tourWorkflow} steps={tourSteps} current={tour.step} kindIcon={KIND_ICON} change={tourChange}
                       onStep={goToStep} onClose={() => setTour(null)} />
       )}
       {!overview && !focusView && !tourWorkflow && comparing && (
         <ChangesBox compare={model.compare} changed={index.changed} open={changesOpen} onToggle={() => setChangesOpen((o) => !o)}
-                    onPick={(id) => focus(id)} isPr={!!pr} onReview={onReview} />
+                    onPick={(id) => focus(id)} isPr={!!pr} onReview={onReview}
+                    workflows={workflowChanges} onWorkflow={startTour} />
       )}
       {!overview && !focusView && !tourWorkflow && (model || error) && infoFolded(info, !!error) && (
         <button className="cs-info-tab" onClick={() => setInfo((s) => infoOpen(s, true))}
@@ -1040,7 +1052,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         </div>
       )}
 
-      {!overview && !focusView && !tourWorkflow && workflows.length > 0 && <WorkflowPicker workflows={workflows} onPick={startTour} />}
+      {!overview && !focusView && !tourWorkflow && workflows.length > 0 && <WorkflowPicker workflows={workflows} onPick={startTour} changes={workflowChanges ? changeOf : null} />}
 
       {usageOpen && <UsageBox onClose={() => setUsageOpen(false)} />}
       </div>
@@ -1140,8 +1152,9 @@ function changeSummary(c) {
 }
 
 /** What a branch or PR changes, compared with its base, with a list of the files to fly to. */
-function ChangesBox({ compare, changed, open, onToggle, onPick, isPr, onReview }) {
+function ChangesBox({ compare, changed, open, onToggle, onPick, isPr, onReview, workflows = null, onWorkflow }) {
   const affected = compare.affected;
+  const touched = (workflows ?? []).filter((w) => w.status !== 'same');
   const files = changeSummary(compare.files);
   const symbols = changeSummary(compare.symbols);
   return (
@@ -1160,6 +1173,20 @@ function ChangesBox({ compare, changed, open, onToggle, onPick, isPr, onReview }
           <i className="cs-key-affected" /> May be affected:{' '}
           {[affected.files > 0 && plural(affected.files, 'file', 'files'), affected.symbols > 0 && plural(affected.symbols, 'class or function', 'classes and functions')].filter(Boolean).join(', ')}
         </p>
+      )}
+      {touched.length > 0 && (
+        <div className="small cs-changes-workflows">
+          Workflows it touches:{' '}
+          {touched.map((w, i) => (
+            <span key={w.id}>
+              {i > 0 && ', '}
+              <button className={`link small cs-change-text ${w.status === 'new' ? 'new' : w.status === 'removed' ? 'removed' : 'changed'}`}
+                      onClick={() => onWorkflow(w.id)} title={`This change ${w.words.join('; ')}. Click to follow it step by step.`}>
+                {w.name}
+              </button>
+            </span>
+          ))}
+        </div>
       )}
       {onReview && (
         <button className="small cs-review-button" onClick={onReview}

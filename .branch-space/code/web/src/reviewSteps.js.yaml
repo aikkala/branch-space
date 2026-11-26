@@ -3,10 +3,16 @@ description: >
 symbols:
   reviewSteps:
     description: The five steps for the buttons at the top of the review view, with how much there is to look at in each and whether Evidence or "Where to look closely" needs attention.
-    fingerprint: 6f0f0c7b
+    fingerprint: a2e89d0d
   evidenceStep:
     description: The Evidence step's button at the top, with how many claims there are and whether something is missing or didn't hold.
     fingerprint: 08275f4c
+  workflowGroups:
+    description: Groups the Evidence step's claims under the workflows they support, then the ones tied to none; nothing when no claim names a workflow.
+    fingerprint: 37be4d6b
+  stepTarget:
+    description: What clicking a workflow step in the review opens in the window with the changed lines, or nothing for a whole part of the project or code that isn't there.
+    fingerprint: 7ddcaafa
   evidenceSummary:
     description: The line at the top of the Evidence step, such as how many claims there are, how many Branch Space checked, and the gaps.
     fingerprint: 1bc8b404

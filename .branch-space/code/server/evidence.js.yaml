@@ -2,8 +2,8 @@ description: >
   Evidence that a branch's work does what was asked: the evidence file Claude keeps in the branch, the review view's Evidence step built from it, Branch Space's own checks of it, and the PR comment. See docs/evidence.md.
 symbols:
   parseManifest:
-    description: Reads an evidence file (what counts as done, how to run the tests, and the claims with their evidence), giving a plain-words error instead of failing when it can't.
-    fingerprint: 306a98d9
+    description: Reads an evidence file (what counts as done, how to run the tests, and the claims with their evidence and the workflows they support), giving a plain-words error instead of failing when it can't.
+    fingerprint: bc608961
   matchCondition:
     description: Finds which done-condition a piece of text means, by its words, so Claude's wording can differ a little from the task's.
     fingerprint: 09ef8fbd
@@ -27,11 +27,11 @@ symbols:
     fingerprint: 039ed067
   evidenceView:
     description: >
-      The review view's Evidence step: each claim with its evidence, marked "Claude says", checked by Branch Space or failed its check, the done-conditions with no evidence (gaps), and changed files no claim accounts for (unexplained changes).
-    fingerprint: dcc35a95
+      The review view's Evidence step: each claim with its evidence and the workflows it supports, marked "Claude says", checked by Branch Space or failed its check, the done-conditions with no evidence (gaps), and changed files no claim accounts for (unexplained changes).
+    fingerprint: 5d81160f
   evidencePrompt:
     description: What a task's Claude is told about evidence, with the task's done-conditions numbered and where pictures go.
-    fingerprint: 88adf688
+    fingerprint: c1571d9b
   runShell:
     description: Runs one command in a fresh copy with a time limit, keeping the end of its output, without access to this Branch Space.
     fingerprint: 837615f6

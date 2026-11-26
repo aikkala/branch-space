@@ -30,6 +30,7 @@ claims:
   - claim: Picking a theme changes the page at once     # one plain sentence
     done: [1]                    # numbers in done: above (or the condition's text)
     files: [src/settings.js, src/themes/]   # the changes it accounts for: paths, folders, * and ** patterns
+    workflow: change-theme       # optional: the workflow(s) in system.yaml it supports, by id or name (one or a list)
     evidence:
       - kind: test               # test, command, picture, gif, video, table, text, file or link
         what: Theme tests        # a few words
@@ -52,6 +53,12 @@ claims:
 
 Unknown kinds are guessed from what the item has (a `test:` is a test, a `.gif` file a GIF, …). A file that can't be
 read shows as a plain-words error in the review view, never as a crash.
+
+A claim's `workflow:` ties it to the workflows it supports (the named step-by-step routes in
+`.branch-space/system.yaml`). Names that match no workflow on the branch or where it started are left out. When any
+claim names one, the Evidence step groups the claims under their workflows (in the order the design step lists
+them, then “Not tied to a workflow”; **Show them in order** undoes it), and each workflow in the design step lists
+the claims that support it.
 
 ## Pictures and other big outputs
 
