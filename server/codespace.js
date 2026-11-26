@@ -28,7 +28,8 @@ const isMapPath = (p) => p.startsWith(`${FOLDER}/`) && p !== EVIDENCE_DIR && !p.
 /** Whether the folder `dir` has a Code Space map (a `.branch-space/` folder with more than evidence in it). */
 export function hasMapFolder(dir) {
   try {
-    return fs.readdirSync(path.join(dir, FOLDER)).some((name) => name !== 'evidence');
+    const names = fs.readdirSync(path.join(dir, FOLDER));
+    return !names.length || names.some((name) => name !== 'evidence');
   } catch {
     return false;
   }

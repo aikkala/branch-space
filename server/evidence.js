@@ -387,6 +387,7 @@ export function runShell(command, { cwd, timeout = COMMAND_TIMEOUT_MS } = {}) {
     // Don't let the commands talk to this Branch Space (or open projects in it).
     for (const k of Object.keys(env)) if (k.startsWith('BRANCH_SPACE_')) delete env[k];
     delete env.PORT;
+    delete env.NODE_TEST_CONTEXT; // a test runner's own setting, which would stop the project's tests from running
     const started = Date.now();
     const child = spawn(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/c', command] : ['-c', command], {
       cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32',
