@@ -216,6 +216,44 @@ test('reads remote branches separately and compares them with the local ones', a
 
     // A remote branch can be checked for merging into a local one by name.
     assert.equal((await repo.mergeCheck('shared', 'origin/shared')).status, 'clean');
+
+    // Branches only on the remote (e.g. a PR opened on GitHub) are compared with the main line under their drawn name.
+    const vs = await repo.remoteVsDefault(remotes, branches, 'main');
+    assert.equal(vs['origin/only-there'].status, 'clean');
+    assert.equal(vs['origin/main'].status, 'merged');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a branch only on GitHub that clashes with the main line is seen as clashing, with or without a local main line', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    const up = path.join(tmp, 'up');
+    const dir = path.join(tmp, 'here');
+    await git(['init', '-q', '-b', 'main', up]);
+    await commit(up, 'a.txt', '1');
+    await git(['checkout', '-q', '-b', 'clash'], { cwd: up });
+    await commit(up, 'a.txt', 'theirs');
+    await git(['checkout', '-q', '-b', 'fine', 'main'], { cwd: up });
+    await commit(up, 'f.txt', '1');
+    await git(['checkout', '-q', 'main'], { cwd: up });
+    await commit(up, 'a.txt', 'ours');
+    await git(['clone', '-q', up, dir]);
+
+    const repo = new Repo(dir);
+    const remotes = await repo.remoteBranches();
+    let vs = await repo.remoteVsDefault(remotes, await repo.branches(), 'main');
+    assert.equal(vs['origin/clash'].status, 'conflict');
+    assert.deepEqual(vs['origin/clash'].files, ['a.txt']);
+    assert.equal(vs['origin/fine'].status, 'clean');
+
+    // No local main line: checked against GitHub's copy of it instead (which is then left out).
+    vs = await repo.remoteVsDefault(remotes, [], 'main');
+    assert.equal(vs['origin/clash'].status, 'conflict');
+    assert.equal(vs['origin/fine'].status, 'clean');
+    assert.equal(vs['origin/main'], undefined);
+    assert.deepEqual(await repo.remoteVsDefault(remotes, [], 'nowhere'), {});
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

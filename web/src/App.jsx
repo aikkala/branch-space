@@ -40,6 +40,7 @@ const STATUS_COLOR = {
   merged: 'var(--c-merged)',
   running: 'var(--c-running)',
   pending: 'var(--c-merged)',
+  unknown: 'var(--c-merged)', // not compared with the main line (yet): neutral
   source: 'var(--c-source)',
   anon: 'var(--c-anon)',
   remote: 'var(--c-remote)',
@@ -219,7 +220,8 @@ export default function App() {
     if (prClash(name)) return 'conflict';
     // Its work already went into another branch (e.g. an autopilot branch): grey, like one merged into the main line.
     if (state.mergedInto?.[name]?.length) return 'merged';
-    return state.vsDefault[name]?.status ?? 'merged';
+    // No comparison with the main line (yet): unknown, not "already merged".
+    return state.vsDefault[name]?.status ?? 'unknown';
   };
 
   // ---- pan & zoom -------------------------------------------------------
@@ -904,6 +906,7 @@ export default function App() {
     githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
     prVsBase: state.prVsBase,
     vsDefault: state.vsDefault,
+    remoteVsDefault: state.remoteVsDefault,
     defaultBranch: state.defaultBranch,
   });
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
@@ -1176,8 +1179,8 @@ export default function App() {
             {proposed.map((p) => {
               const badge = p.number != null ? `PR #${p.number}${p.conflict ? ' · clashes' : ''}` : null;
               return (
-                <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.branch ? 'selected' : ''}`}
-                   onClick={(e) => { e.stopPropagation(); setSelected(p.branch); }}>
+                <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.line ? 'selected' : ''}`}
+                   onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
                   <path className="hit" d={p.d} />
                   <path className="dash" d={p.d} />
                   {badge && (
@@ -1340,6 +1343,7 @@ export default function App() {
         forkPr={selectedFork}
         state={state}
         status={selected ? statusOf(selected) : null}
+        prLink={selected ? proposed.find((p) => p.line === selected) ?? null : null}
         onClose={() => setSelected(null)}
         onNewBranch={(from) => openNewBranch({ from, label: `branch ${from}` })}
         onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}

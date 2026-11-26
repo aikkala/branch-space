@@ -16,6 +16,7 @@ const STATUS_TEXT = {
   merged: 'Already merged',
   running: 'Claude is working',
   remote: 'On the remote',
+  unknown: 'Not checked yet',
 };
 
 function duration(job) {
@@ -25,7 +26,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -48,7 +49,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, onClose
   }
   if (open && forkPr) return <ForkPrPanel pr={forkPr} state={state} onClose={onClose} onReview={onReviewPr} />;
   if (!open || !branch) return <aside className="panel closed" />;
-  if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} onCodeSpace={onCodeSpace} onTry={onTry} />;
+  if (remote) return <RemotePanel remote={remote} state={state} prLink={prLink} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} onCodeSpace={onCodeSpace} onTry={onTry} />;
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
   const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
@@ -437,7 +438,7 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
   );
 }
 
-function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, onCodeSpace, onTry }) {
+function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onCodeMap, onCodeSpace, onTry }) {
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
   const def = state.defaultBranch;
@@ -486,6 +487,23 @@ function RemotePanel({ remote, state, details, onClose, onNewBranch, onCodeMap, 
           </>
         )}
       </section>
+
+      {prLink && (
+        <section>
+          <h3>PR #{prLink.number} into {prLink.base}</h3>
+          {prLink.conflict ? (
+            <p className="error">
+              {vs?.status === 'conflict' && prLink.base === def
+                ? <>Clashes with <b>{prLink.base}</b> (see above), so it can't be accepted as it is.</>
+                : <>GitHub says it clashes with <b>{prLink.base}</b>, so it can't be accepted as it is.</>}
+            </p>
+          ) : prLink.githubSays === 'clean' || (prLink.base === def && vs && vs.status !== 'conflict') ? (
+            <p>Can go in without clashes once it is accepted on GitHub.</p>
+          ) : (
+            <p className="muted">Not known yet whether it clashes with <b>{prLink.base}</b>; GitHub is asked again shortly.</p>
+          )}
+        </section>
+      )}
 
       {details && (
         <section>

@@ -9,4 +9,9 @@ symbols:
       - Post a comment or review, and accept a PR
       - Say cheaply how a PR the app is trying stands (open, accepted or closed)
       - Close issues whose work was merged into the main line, and reopen them if that merge is undone
-    fingerprint: 9c67fe90
+    notes: >
+      While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
+    fingerprint: 2e1b28fa
+  hasUnknownPr:
+    description: Whether a PR from this copy is still waiting for GitHub to work out if it clashes.
+    fingerprint: "86789360"

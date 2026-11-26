@@ -259,15 +259,9 @@ export async function openProject(repoArg, opts = {}) {
           vsDefault[b.name] = await repo.mergeCheck(defaultBranch, b.name);
         }),
     );
-    // Remote branches: can each be brought into the default branch, and how do they compare with the local copy?
-    const remoteVsDefault = {};
-    if (branches.some((b) => b.name === defaultBranch)) {
-      await Promise.all(
-        remoteBranches.map(async (r) => {
-          remoteVsDefault[r.name] = await repo.mergeCheck(defaultBranch, r.sha);
-        }),
-      );
-    }
+    // Remote branches (including ones only on GitHub, e.g. a PR opened there): can each be brought into the default
+    // branch, and how do they compare with the local copy? Keyed by the drawn name (origin/…); colours PR lines too.
+    const remoteVsDefault = await repo.remoteVsDefault(remoteBranches, branches, defaultBranch).catch(() => ({}));
     const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
     // Branches whose work was merged into some other branch (not the default one: vsDefault already says so).
     const mergedInto = await repo

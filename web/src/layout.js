@@ -328,11 +328,13 @@ export function prClash({ base, githubPr = null, prVsBase = null, vsDefault = nu
  * asks to go into. `prs` are the PRs made here (`{ [branch]: { number, base, state, title } }`); `githubPrs` are all
  * open PRs on GitHub (`[{ number, branch, base, title, mergeable, headSha }]`), so PRs made elsewhere show too. A
  * branch or base without a line here of its own is looked for as `<remote>/<name>` (e.g. `origin/feature`). PRs
- * whose ends aren't both drawn are left out. `prVsBase` and `vsDefault` (`{ [branch]: { status } }`) and
- * `defaultBranch` say which PRs clash with where they go in (see prClash).
- * Resolves to [{ branch, base, number, title, from, to, d, mid, conflict, githubSays, githubStale }].
+ * whose ends aren't both drawn are left out. `prVsBase` and `vsDefault` (`{ [branch]: { status } }`), `remoteVsDefault`
+ * (the same for lines only on the remote, keyed by their drawn name, e.g. `origin/feature`) and `defaultBranch` say
+ * which PRs clash with where they go in (see prClash).
+ * Resolves to [{ branch, line, base, number, title, from, to, d, mid, conflict, githubSays, githubStale }]: `branch` is
+ * the PR's branch name, `line` the name of the line actually drawn for it (the one to select when the link is clicked).
  */
-export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', prVsBase = {}, vsDefault = {}, defaultBranch = null }) {
+export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, defaultBranch = null }) {
   const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
   const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
   const open = new Map();
@@ -359,15 +361,16 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', pr
     if (to.x > dst.tip.x) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
     const bendX = Math.max(from.x, to.x - DX);
     const gh = onGithub.get(branch);
+    // The app's own PR records are kept under the local name; the check against the main line under the drawn one.
     const clash = prClash({
       base: pr.base,
       githubPr: gh && gh.number === pr.number ? gh : null,
-      prVsBase: prVsBase?.[branch],
-      vsDefault: vsDefault?.[branch],
+      prVsBase: prVsBase?.[src.name] ?? prVsBase?.[branch],
+      vsDefault: vsDefault?.[src.name] ?? remoteVsDefault?.[src.name],
       defaultBranch,
       tipSha: src.headSha,
     });
-    links.push({ branch, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, ...clash });
+    links.push({ branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, ...clash });
   }
   return links;
 }

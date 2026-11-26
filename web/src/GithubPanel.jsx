@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 
@@ -71,6 +71,21 @@ export function useGithubOverview(enabled) {
     const t = setInterval(() => load(false), 120_000);
     return () => clearInterval(t);
   }, [enabled, load]);
+  // GitHub works out whether a PR clashes lazily and often first says 'UNKNOWN': ask again shortly (a few times).
+  const unknownTries = useRef(0);
+  const unknown = !data?.error && (data?.prs ?? []).some((p) => !p.fromFork && p.mergeable === 'UNKNOWN');
+  useEffect(() => {
+    if (!enabled || !unknown) {
+      unknownTries.current = 0;
+      return undefined;
+    }
+    if (unknownTries.current >= 6) return undefined;
+    const t = setTimeout(() => {
+      unknownTries.current += 1;
+      load(false);
+    }, 20_000);
+    return () => clearTimeout(t);
+  }, [enabled, unknown, data, load]);
   return { data, loading, refresh: () => load(true) };
 }
 
