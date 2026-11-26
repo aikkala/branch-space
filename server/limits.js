@@ -5,7 +5,8 @@ import { EventEmitter } from 'node:events';
 /**
  * Claude's usage limits (how much of the subscription's 5-hour and weekly allowance is used), as last reported by
  * the Claude Code CLI. Every `claude -p --output-format stream-json` run prints `rate_limit_event` lines; spawnClaude
- * (claude.js) passes them here. They are the same for the whole account, so there is one store for all projects.
+ * (claude.js) passes them here, saying which Claude account the run used (see accounts.js). The limits belong to the
+ * account, so there is one store per account, shared by every project that uses it (see AccountLimits).
  *
  * The store only knows what the last Claude run said: nothing is asked of Anthropic directly.
  */
@@ -95,5 +96,46 @@ export class RateLimits extends EventEmitter {
   }
 }
 
-/** The one store the app uses. */
-export const rateLimits = new RateLimits();
+/**
+ * The limits of every Claude account, one RateLimits each, kept in `dir` (limits.json for "Default",
+ * limits-<account id>.json for the others). Emits 'change' (accountId, limits).
+ */
+export class AccountLimits extends EventEmitter {
+  constructor() {
+    super();
+    this.dir = null;
+    this.stores = new Map();
+  }
+
+  /** Keep each account's limits in a file in `dir` (read what is there as each account is first asked about). */
+  useDir(dir) {
+    this.dir = dir;
+    this.stores.clear();
+  }
+
+  /** The store for the account `accountId` ('default' for the normal login). */
+  for(accountId = 'default') {
+    const id = String(accountId || 'default');
+    let store = this.stores.get(id);
+    if (!store) {
+      store = new RateLimits();
+      if (this.dir) store.useFile(path.join(this.dir, id === 'default' ? 'limits.json' : `limits-${id.replace(/[^\w-]+/g, '_')}.json`));
+      store.on('change', (limits) => this.emit('change', id, limits));
+      this.stores.set(id, store);
+    }
+    return store;
+  }
+
+  /** A stream-json line from a Claude run that used the account `accountId`. */
+  record(lineOrEvent, accountId = 'default', now = Date.now()) {
+    return this.for(accountId).record(lineOrEvent, now);
+  }
+
+  /** The latest limits of the account `accountId`, or null. */
+  get(accountId = 'default') {
+    return this.for(accountId).get();
+  }
+}
+
+/** The one set of stores the app uses. */
+export const rateLimits = new AccountLimits();

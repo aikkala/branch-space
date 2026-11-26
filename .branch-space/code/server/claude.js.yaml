@@ -1,3 +1,7 @@
 description: >
-  Starting the Claude Code command-line tool and reading what it reports while it works, shared by jobs, chats,
-  ideas, planning and reviews.
+  Starting the Claude Code command-line tool and reading what it reports while it works, shared by jobs, chats, ideas, planning, PR texts and reviews. Every run uses the Claude account chosen for the project it is for.
+symbols:
+  spawnClaude:
+    description: Starts one Claude run with the model chosen for its kind of work and the settings folder of its project's Claude account, and passes its usage-limit reports on to that account's limits.
+    notes: The account is looked up when the run starts, so choosing another one only affects runs started afterwards.
+    fingerprint: 2f8c03f5

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseRateLimitEvent, RateLimits } from './limits.js';
+import { parseRateLimitEvent, RateLimits, AccountLimits } from './limits.js';
 import { spawnClaude, setLimitsStore, eachLine } from './claude.js';
 import { rateLimits } from './limits.js';
 import { limitsView, windowText, buttonText, timeUntil } from '../web/src/limits.js';
@@ -76,7 +76,7 @@ test('every Claude run reports its limits to the store, without taking the outpu
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-limits-bin-'));
   const bin = path.join(dir, 'fake-claude');
   fs.writeFileSync(bin, `#!/bin/sh\ncat >/dev/null\necho '${JSON.stringify(EVENT)}'\necho '{"type":"result","result":"ok"}'\n`, { mode: 0o755 });
-  const store = new RateLimits();
+  const store = new AccountLimits();
   setLimitsStore(store);
   try {
     const child = spawnClaude(['-p'], { cwd: dir, input: 'hi', bin });
@@ -84,7 +84,7 @@ test('every Claude run reports its limits to the store, without taking the outpu
     eachLine(child.stdout, (l) => lines.push(l));
     await new Promise((resolve) => child.on('close', resolve));
     assert.equal(lines.length, 2);
-    assert.equal(store.get().windows.five_hour.used, 0.27);
+    assert.equal(store.get('default').windows.five_hour.used, 0.27);
   } finally {
     setLimitsStore(rateLimits);
     fs.rmSync(dir, { recursive: true, force: true });

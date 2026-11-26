@@ -1773,3 +1773,27 @@ button.cs-review-button { margin-top: 6px; }
 .attached-image img { display: block; max-width: 160px; max-height: 120px; border-radius: 6px; border: 1px solid var(--c-attachment-border); }
 .attached-file { padding: 3px 8px; background: var(--c-attachment-bg); border: 1px solid var(--c-attachment-border); border-radius: 8px; text-decoration: none; }
 .task-attached { margin: 8px 0; }
+
+/* ---- Claude accounts (start screen, Settings, the accounts window) ------- */
+.recent-row { display: flex; align-items: stretch; gap: 8px; }
+.recent-row .recent-item { flex: 1; min-width: 0; }
+.account-picker { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
+.account-picker-label { font-size: 11px; color: var(--muted); }
+.account-picker .plain-select { margin: 0; min-width: 120px; max-width: 170px; }
+.recent-account { padding-left: 2px; }
+.accounts > p { font-size: 13.5px; line-height: 1.45; }
+.account-list { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.account-list > li { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.account-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.account-line button.link { margin-left: auto; }
+.account-status { font-size: 12.5px; }
+.account-status.ok { color: var(--c-clean); }
+.account-status.bad { color: var(--c-update); }
+.sign-in-steps { margin-top: 8px; font-size: 13px; }
+.sign-in-steps ol { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.command-line { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.command-line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 8px; border-radius: 6px; background: var(--c-cs-source-bg); user-select: all; }
+.account-added { border: 1px solid var(--c-clean); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 13.5px; }
+.account-added p { margin: 0; }
+.account-add label { display: block; font-size: 13px; color: var(--muted); }
+.account-add input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }

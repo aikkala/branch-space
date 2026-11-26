@@ -13,6 +13,7 @@ import {
   repoNameFromUrl,
 } from './projects.js';
 import { git } from './git.js';
+import { listAccounts, projectAccount, signInCommand } from './accounts.js';
 import { currentCustomisation, forgetCustomisation, startCustomisation } from './customise.js';
 
 /**
@@ -44,11 +45,14 @@ export function launcherRouter({
 
   router.get('/', wrap(async (_req, res) => {
     const [recent, checks] = await Promise.all([recentProjects(), checkPrerequisites()]);
-    const open = openProjects();
+    // Each project says which Claude account it uses (see accounts.js); the page offers the others to choose from.
+    const withAccount = (p) => ({ ...p, account: projectAccount(p.path).id });
+    const open = openProjects().map(withAccount);
     const openPaths = new Map(open.map((p) => [p.path, p.id]));
     res.json({
-      recent: recent.map((r) => ({ ...r, openId: openPaths.get(r.path) ?? null })),
+      recent: recent.map((r) => withAccount({ ...r, openId: openPaths.get(r.path) ?? null })),
       open,
+      accounts: listAccounts().map((a) => ({ ...a, command: signInCommand(a) })),
       checks,
       cloneParent: defaultCloneParent(),
       clone,

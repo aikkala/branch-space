@@ -1,2 +1,2 @@
 description: >
-  Checks Claude's usage limits: reading them from Claude's output, keeping and saving them, and showing them in the top bar.
+  Checks Claude's usage limits: reading them from Claude's output, keeping and saving them (per account), and showing them in the top bar.

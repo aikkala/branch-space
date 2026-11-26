@@ -540,7 +540,7 @@ export class Jobs extends EventEmitter {
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job), use: 'build' });
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job), use: 'build', project: this.repo?.path ?? null });
     this.children.set(job.branch, child);
     const log = fs.createWriteStream(job.log, { flags: 'a' });
 

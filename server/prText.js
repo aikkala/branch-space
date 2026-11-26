@@ -115,14 +115,15 @@ export function withSignature(body) {
 }
 
 /**
- * Ask Claude (`claude -p`, no tools) to answer `prompt` and resolve with its final reply text.
+ * Ask Claude (`claude -p`, no tools) to answer `prompt` and resolve with its final reply text. `project`: the folder
+ * of the project it is for (its Claude account is used, see spawnClaude).
  * Rejects when Claude can't be started, fails, or takes longer than `timeoutMs`.
  */
-export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = spawnClaude } = {}) {
+export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = spawnClaude, project = null } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(['-p', '--output-format', 'json', '--disallowedTools', BLOCKED_TOOLS], { cwd, input: prompt, bin, use: 'write' });
+      child = spawn(['-p', '--output-format', 'json', '--disallowedTools', BLOCKED_TOOLS], { cwd, input: prompt, bin, use: 'write', project });
     } catch (err) {
       reject(new Error(`Could not start Claude: ${err.message}`));
       return;
@@ -172,7 +173,7 @@ export async function writePrText(repo, { branch, base, job = null, issues = [],
   const changes = await branchChanges(repo, branch, base);
   if (!changes.commits.length && !changes.diffstat) throw new Error(`'${branch}' has no changes that aren't on '${base}' already`);
   const prompt = prTextPrompt({ branch, base, ...changes, job, issues });
-  const reply = await (ask ?? ((p) => askClaude(p, { cwd: repo.path })))(prompt);
+  const reply = await (ask ?? ((p) => askClaude(p, { cwd: repo.path, project: repo.path })))(prompt);
   const { title, body } = parsePrText(reply);
   return { title, body: closingLines(withSignature(body), issues) };
 }

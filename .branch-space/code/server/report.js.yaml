@@ -2,10 +2,10 @@ description: >
   "Report an issue": puts a problem or idea on Branch Space's own GitHub project as an issue, written by the person or by Claude in a short chat, and sent only when the person confirms it.
 symbols:
   IssueReports:
-    description: Says whether issues can be sent from this computer, has Claude reply in the chat (looking at Branch Space's code read-only) and sends the finished issue, with any guess at the cause and details the person kept, using GitHub's helper program.
+    description: Says whether issues can be sent from this computer, has Claude reply in the chat (looking at Branch Space's code read-only) and sends the finished issue, with any guess at the cause and details the person kept, using GitHub's helper program. Claude uses the Claude account of the project the page shows.
     notes: >
       When GitHub's helper program is missing or nobody is signed in, the page is given GitHub's own "new issue" page with the text filled in instead. Only for a problem, and only after the person said yes, does Claude get to look where it happened (the chosen branch and commit, and a copy of the files it changed); this is cleaned of private details (again on every chat message), and the copy of the files is removed when the window closes or after a few hours.
-    fingerprint: 8faa8b0b
+    fingerprint: 96df4ada
   IssueReports.details:
     description: Gathers what Claude may look at for the branch and commit chosen (see diagnostics.js) for a person who agreed to it, and refuses without that yes.
     fingerprint: a3f1f857
@@ -17,7 +17,7 @@ symbols:
     fingerprint: 66908f53
   reportRouter:
     description: The app-wide routes the "Report an issue" window uses, to check GitHub, list the branches and commits to choose from, gather what Claude may look at once the person agrees (and remove it again), chat with Claude and send the issue.
-    fingerprint: a1af347e
+    fingerprint: 48deb429
   reportPrompt:
     description: Tells Claude how to help the person, which questions make a useful issue, and how to write the finished issue so the app can take it out of the reply.
     notes: Says whether it is a problem or an idea. For a problem, Claude is told to take one short look in Branch Space's code (and what was shared) for the likely cause just before writing the issue, not on every message, and to add it in a "Likely cause" section marked as a guess with how sure it is, or leave it out if nothing convincing turned up. When the person let Claude look where a problem happened, that is added as clearly marked background with the folder of the commit's files, and Claude is told to use it for exact error text and steps, put what it used in a "Details from Branch Space" section, and keep private details and the person's file contents out.

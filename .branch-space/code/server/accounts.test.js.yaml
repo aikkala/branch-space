@@ -1,0 +1,4 @@
+description: >
+  Checks choosing a Claude account for each project: adding and removing accounts and the folders picked for them,
+  each project's remembered choice, the sign-in check, every Claude run getting its project's account folder, and
+  usage limits kept per account.

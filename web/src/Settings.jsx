@@ -4,11 +4,12 @@ import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
+import { AccountSection, AccountsDialog } from './Accounts.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
-// list), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), looking for a newer version of the app (every change or releases only) and installing it once found (the
+// list), which Claude account the project uses (see Accounts.jsx), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), looking for a newer version of the app (every change or releases only) and installing it once found (the
 // top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
@@ -37,8 +38,11 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
-  // "Report an issue" takes the window's place (one window at a time); closing it comes back to Settings.
+  const [managingAccounts, setManagingAccounts] = useState(false);
+  // "Report an issue" (and the Claude accounts window) take the window's place (one window at a time); closing it
+  // comes back to Settings.
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
+  if (managingAccounts) return <AccountsDialog startAdding onClose={() => setManagingAccounts(false)} />;
   return (
     <Modal onCancel={onClose} name="settings">
       <div className="settings">
@@ -69,6 +73,10 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
                            title="Carry on by itself once Claude's usage limit resets"
                            hint="Autopilot waits, then carries on with the task it was working on. When this is off, it stops instead and carries on when you switch it on again." />
           </SettingsSection>
+        )}
+        {project?.repo?.path && (
+          <AccountSection path={project.repo.path} current={project.account?.id} onChanged={onChanged}
+                          onManage={() => setManagingAccounts(true)} Section={SettingsSection} />
         )}
         <ModelsSection />
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}

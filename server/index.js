@@ -31,6 +31,7 @@ import { fetchPr, prRef } from './review.js';
 import { git } from './git.js';
 import { Suggestions } from './contribute.js';
 import { rateLimits } from './limits.js';
+import { accountsRouter, projectAccount } from './accounts.js';
 import { IssueReports, reportRouter } from './report.js';
 import { modelsRouter } from './models.js';
 import { gatherDetails, listPlaces } from './diagnostics.js';
@@ -461,7 +462,7 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
           myVersion: myVersion(project),
           customisation: await customisationState(project),
           projects: summaries(),
-          limits: rateLimits.get(),
+          ...accountState(project),
         }),
         onPrCreated: (info) => runAppFromPr(project, info),
         openProjectAt: (folder) => [...projects.values()].find((p) => p.path === path.resolve(folder)) ?? null,
@@ -500,11 +501,18 @@ function close(project) {
   announceProjects();
 }
 
-// Claude's usage limits are the same for every project: show the newest on every open page.
-rateLimits.useFile(path.join(STATE_DIR, 'limits.json'));
-rateLimits.on('change', (limits) => {
-  for (const p of projects.values()) p.broadcast({ type: 'limits', limits });
+// Claude's usage limits belong to a Claude account (see accounts.js): show each account's newest on the pages of the
+// projects that use it.
+rateLimits.useDir(STATE_DIR);
+rateLimits.on('change', (accountId, limits) => {
+  for (const p of projects.values()) if (projectAccount(p.path).id === accountId) p.broadcast({ type: 'limits', limits });
 });
+
+/** For a project's page: the Claude account it uses ({ id, name }) and that account's usage limits. */
+function accountState(project) {
+  const account = projectAccount(project.path);
+  return { account: { id: account.id, name: account.name }, limits: rateLimits.get(account.id) };
+}
 
 /** Tell every open page which projects are open and which are busy (for the project switcher). */
 let lastAnnounced = '';
@@ -606,9 +614,17 @@ const gatherReportDetails = ({ project, branch, commit }) => {
     ...(open ? { repo: open.repo, name: open.name, jobs: open.jobs.list(), branch, commit } : {}),
   });
 };
+// The Claude accounts to choose from, and which one each project uses (start screen and Settings). A project whose
+// account changed shows that account's limits (Claude runs already going keep the account they started with).
+app.use('/api/accounts', accountsRouter({
+  onProjectChange: (folder) => {
+    const open = [...projects.values()].find((p) => p.path === folder);
+    if (open) open.broadcast({ type: 'graph' });
+  },
+}));
 // Settings → Claude models: which model and reasoning level each kind of Claude's work uses, in every project.
 app.use('/api/models', modelsRouter());
-app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails, places: reportPlaces })));
+app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails, places: reportPlaces, folderOf: (id) => projects.get(id)?.path ?? null })));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
 app.post('/api/update', wrap(async (_req, res) => {

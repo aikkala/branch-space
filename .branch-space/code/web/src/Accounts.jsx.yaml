@@ -1,0 +1,12 @@
+description: >
+  Choosing the Claude account a project uses: the small picker shown next to each project on the start screen and in a project's Settings, and the window for adding accounts and signing them in.
+symbols:
+  AccountPicker:
+    description: The small list for picking a project's Claude account, with "Add account…" at its end.
+    fingerprint: 247ca067
+  AccountsDialog:
+    description: Lists the accounts with whether each is signed in, adds one by name (then shows the one-time sign-in command to copy) and removes one.
+    fingerprint: 078cdce2
+  AccountSection:
+    description: The "Claude account" part of a project's Settings.
+    fingerprint: "84208162"

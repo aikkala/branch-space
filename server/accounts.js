@@ -1,0 +1,189 @@
+// Which Claude account each project uses (a personal plan, a team plan…). Claude Code keeps each login in its own
+// settings folder, chosen with the CLAUDE_CONFIG_DIR environment variable; "Default" is the normal login (no
+// CLAUDE_CONFIG_DIR set by Branch Space). The saved accounts and each project's choice are kept in accounts.json in
+// the app's state folder. spawnClaude (claude.js) looks the project's account up for every Claude run it starts, so a
+// change only affects runs started after it.
+
+import express from 'express';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { STATE_DIR } from './projects.js';
+
+const FILE = 'accounts.json';
+export const DEFAULT_ACCOUNT = Object.freeze({ id: 'default', name: 'Default', dir: null });
+const MAX_NAME = 40;
+
+/** The saved file, cleaned: { accounts: [{ id, name, dir }], projects: { <project folder>: <account id> } }. */
+function readFile(stateDir) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(stateDir, FILE), 'utf8'));
+    const accounts = (Array.isArray(raw?.accounts) ? raw.accounts : []).filter(
+      (a) => a && typeof a.id === 'string' && a.id !== DEFAULT_ACCOUNT.id && typeof a.name === 'string' && typeof a.dir === 'string',
+    );
+    const projects = raw?.projects && typeof raw.projects === 'object' ? { ...raw.projects } : {};
+    return { accounts: accounts.map(({ id, name, dir }) => ({ id, name, dir })), projects };
+  } catch {
+    return { accounts: [], projects: {} };
+  }
+}
+
+function writeFile(stateDir, data) {
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(path.join(stateDir, FILE), JSON.stringify(data, null, 2));
+}
+
+/** Every account to choose from, "Default" first. */
+export function listAccounts(stateDir = STATE_DIR) {
+  return [DEFAULT_ACCOUNT, ...readFile(stateDir).accounts];
+}
+
+/** A short id for an account name: "Team plan" → "team-plan". */
+export function accountSlug(name) {
+  return String(name ?? '')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30);
+}
+
+/** Where an account's Claude Code settings go: ~/.claude-<id>. */
+export function accountFolder(id, home = os.homedir()) {
+  return path.join(home, `.claude-${id}`);
+}
+
+/** Save a new account called `name`; Branch Space picks its settings folder. Resolves with the account. */
+export function addAccount(name, { stateDir = STATE_DIR, home = os.homedir() } = {}) {
+  const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+  if (!clean) throw new Error('Give the account a name, for example "Personal" or "Team".');
+  const data = readFile(stateDir);
+  const all = [DEFAULT_ACCOUNT, ...data.accounts];
+  if (all.some((a) => a.name.toLowerCase() === clean.toLowerCase())) throw new Error(`There is already an account called "${clean}".`);
+  let base = accountSlug(clean) || 'account';
+  if (base === DEFAULT_ACCOUNT.id) base = 'default-2';
+  let id = base;
+  for (let n = 2; all.some((a) => a.id === id); n++) id = `${base}-${n}`;
+  const account = { id, name: clean, dir: accountFolder(id, home) };
+  data.accounts.push(account);
+  writeFile(stateDir, data);
+  return account;
+}
+
+/**
+ * Forget the account `id` (its settings folder stays where it is, still signed in). Projects that used it go back
+ * to "Default". Returns the folders of those projects.
+ */
+export function removeAccount(id, { stateDir = STATE_DIR } = {}) {
+  if (id === DEFAULT_ACCOUNT.id) throw new Error('"Default" is always there and can\'t be removed.');
+  const data = readFile(stateDir);
+  if (!data.accounts.some((a) => a.id === id)) throw new Error('There is no such account.');
+  data.accounts = data.accounts.filter((a) => a.id !== id);
+  const moved = [];
+  for (const [folder, chosen] of Object.entries(data.projects)) {
+    if (chosen === id) {
+      delete data.projects[folder];
+      moved.push(folder);
+    }
+  }
+  writeFile(stateDir, data);
+  return moved;
+}
+
+/** The account the project in `folder` uses ("Default" when none was chosen, or the chosen one is gone). */
+export function projectAccount(folder, { stateDir = STATE_DIR } = {}) {
+  if (!folder) return DEFAULT_ACCOUNT;
+  const data = readFile(stateDir);
+  const id = data.projects[path.resolve(folder)];
+  return data.accounts.find((a) => a.id === id) ?? DEFAULT_ACCOUNT;
+}
+
+/** Use the account `id` for the project in `folder` from now on (Claude runs already going keep theirs). */
+export function setProjectAccount(folder, id, { stateDir = STATE_DIR } = {}) {
+  if (!folder) throw new Error('Which project?');
+  const data = readFile(stateDir);
+  const key = path.resolve(folder);
+  if (!id || id === DEFAULT_ACCOUNT.id) delete data.projects[key];
+  else if (!data.accounts.some((a) => a.id === id)) throw new Error('There is no such account.');
+  else data.projects[key] = id;
+  writeFile(stateDir, data);
+  return projectAccount(key, { stateDir });
+}
+
+/** The environment a Claude run for `account` needs: CLAUDE_CONFIG_DIR for a saved account, nothing for "Default". */
+export function accountEnv(account) {
+  return account?.dir ? { CLAUDE_CONFIG_DIR: account.dir } : {};
+}
+
+/** The one-time command that signs an account in (shown on the page, to paste into a terminal). */
+export function signInCommand(account, home = os.homedir()) {
+  if (!account?.dir) return 'claude';
+  const shown = account.dir.startsWith(home + path.sep) ? `~/${path.relative(home, account.dir)}` : account.dir;
+  return `CLAUDE_CONFIG_DIR=${/\s/.test(shown) ? `"${shown}"` : shown} claude`;
+}
+
+/**
+ * Is `account` signed in? Asks `claude auth status` with its settings folder: { signedIn: true | false | null, plan }.
+ * null: it couldn't be told (Claude Code missing, or too old to say).
+ */
+export function signInStatus(account, { bin = process.env.CLAUDE_BIN || 'claude', timeout = 15000 } = {}) {
+  if (account?.dir && !fs.existsSync(account.dir)) return Promise.resolve({ signedIn: false, plan: null });
+  return new Promise((resolve) => {
+    execFile(bin, ['auth', 'status'], { timeout, env: { ...process.env, ...accountEnv(account) } }, (_err, stdout) => {
+      let status = null;
+      try {
+        status = JSON.parse(String(stdout));
+      } catch {
+        /* older CLI or unexpected output */
+      }
+      if (!status || typeof status !== 'object') return resolve({ signedIn: null, plan: null });
+      const plan = status.subscriptionType ? `${status.subscriptionType[0].toUpperCase()}${status.subscriptionType.slice(1)} plan` : null;
+      resolve({ signedIn: !!status.loggedIn, plan: status.loggedIn ? [plan, status.orgName].filter(Boolean).join(', ') || null : null });
+    });
+  });
+}
+
+/**
+ * The app-wide routes under /api/accounts:
+ * - GET: { accounts: [{ id, name, dir, command }] } (add ?status=1 to also ask each one whether it is signed in).
+ * - POST /add { name }: a new account; POST /remove { id }.
+ * - POST /project { path, account }: the account a project uses.
+ * `onProjectChange(folder)` is called when a project's account changed (the server shows it that account's limits).
+ */
+export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {}, status = signInStatus } = {}) {
+  const router = express.Router();
+  router.use(express.json());
+  const wrap = (fn) => (req, res) =>
+    Promise.resolve()
+      .then(() => fn(req, res))
+      .catch((err) => res.status(400).json({ error: err.message }));
+  const described = (a) => ({ ...a, command: signInCommand(a) });
+  const all = async (withStatus) => {
+    const accounts = listAccounts(stateDir).map(described);
+    if (withStatus) await Promise.all(accounts.map(async (a) => Object.assign(a, await status(a))));
+    return { accounts };
+  };
+  router.get('/', wrap(async (req, res) => res.json(await all(req.query.status === '1'))));
+  router.post('/add', wrap(async (req, res) => {
+    const account = addAccount(req.body?.name, { stateDir });
+    res.json({ account: described(account), ...(await all(false)) });
+  }));
+  router.post('/remove', wrap(async (req, res) => {
+    for (const folder of removeAccount(String(req.body?.id ?? ''), { stateDir })) onProjectChange(folder);
+    res.json(await all(false));
+  }));
+  router.post('/project', wrap(async (req, res) => {
+    const folder = String(req.body?.path ?? '');
+    const account = setProjectAccount(folder, String(req.body?.account ?? ''), { stateDir });
+    onProjectChange(path.resolve(folder));
+    res.json({ account: described(account) });
+  }));
+  router.get('/status', wrap(async (req, res) => {
+    const account = listAccounts(stateDir).find((a) => a.id === String(req.query.id ?? ''));
+    if (!account) throw new Error('There is no such account.');
+    res.json(await status(account));
+  }));
+  return router;
+}

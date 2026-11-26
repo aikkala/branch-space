@@ -215,10 +215,11 @@ export function splitDetails(text) {
  * Reporting issues. `run(cmd, args, { cwd })` runs `gh` and `claude(options)` runs Claude read-only (both replaceable
  * in tests). `appDir` is Branch Space's own folder (Claude may look at its code), `version` the version running.
  * `gather({ project, branch })` puts the background details together (see diagnostics.js); it is only called when
- * the person has agreed to share them.
+ * the person has agreed to share them. `folderOf(project)` gives the folder of the project (by id) the page shows, so
+ * Claude uses that project's Claude account (see accounts.js).
  */
 export class IssueReports {
-  constructor({ appDir, version = null, repo = ISSUES_REPO, run = runCommand, gh = process.env.GH_BIN || 'gh', claude = runReadOnlyClaude, gather = null, places = null, now = Date.now } = {}) {
+  constructor({ appDir, version = null, repo = ISSUES_REPO, run = runCommand, gh = process.env.GH_BIN || 'gh', claude = runReadOnlyClaude, gather = null, places = null, folderOf = () => null, now = Date.now } = {}) {
     this.appDir = appDir;
     this.version = version;
     this.repo = repo;
@@ -227,6 +228,7 @@ export class IssueReports {
     this.claude = claude;
     this.gather = gather;
     this.listPlaces = places;
+    this.folderOf = folderOf;
     this.now = now;
     this.shares = new Map(); // id -> { dir, at }: the copies of a commit's files Claude may open
   }
@@ -290,7 +292,7 @@ export class IssueReports {
    * Claude's next reply in the conversation: { reply, draft }. `onStop` is given a function that stops Claude (when
    * the page goes away).
    */
-  async chat(messages, { writeNow = false, details = null, share = null, kind = null, onStop = () => {} } = {}) {
+  async chat(messages, { writeNow = false, details = null, share = null, kind = null, project = null, onStop = () => {} } = {}) {
     const clean = cleanMessages(messages);
     if (!clean.length && !writeNow) throw new Error('Say what the problem or idea is first.');
     // The details the person agreed to share (gathered by details() above); cleaned again, as they come from the page.
@@ -299,7 +301,8 @@ export class IssueReports {
     const filesDir = shared && share ? this.shares.get(String(share))?.dir ?? null : null;
     const k = kind === 'problem' || kind === 'idea' ? kind : null;
     const prompt = reportPrompt(clean, { repo: this.repo, version: this.version, writeNow, details: shared, filesDir, kind: k });
-    const job = this.claude({ cwd: this.appDir, prompt, ...(filesDir ? { addDirs: [filesDir] } : {}) });
+    const folder = project ? this.folderOf(String(project)) : null;
+    const job = this.claude({ cwd: this.appDir, prompt, ...(filesDir ? { addDirs: [filesDir] } : {}), ...(folder ? { project: folder } : {}) });
     onStop(job.stop);
     return parseReply(await job.done);
   }
@@ -322,7 +325,7 @@ export class IssueReports {
 
 /**
  * The routes under /api/report: GET status, POST places ({ project, branch }), POST details ({ consent, project,
- * branch, commit }), POST forget ({ share }), POST chat ({ messages, writeNow, details, share, kind }), POST send
+ * branch, commit }), POST forget ({ share }), POST chat ({ messages, writeNow, details, share, kind, project }), POST send
  * ({ title, body, cause, details }).
  */
 export function reportRouter(reports) {
@@ -348,7 +351,7 @@ export function reportRouter(reports) {
       if (!res.writableEnded) stop?.();
     });
     const b = req.body ?? {};
-    const out = await reports.chat(b.messages, { writeNow: !!b.writeNow, details: b.details ?? null, share: b.share ?? null, kind: b.kind ?? null, onStop: (fn) => (stop = fn) });
+    const out = await reports.chat(b.messages, { writeNow: !!b.writeNow, details: b.details ?? null, share: b.share ?? null, kind: b.kind ?? null, project: b.project ?? null, onStop: (fn) => (stop = fn) });
     res.json(out);
   }));
   router.post('/send', wrap(async (req, res) => {
