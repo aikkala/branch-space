@@ -376,11 +376,12 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .pr-link .dash { fill: none; stroke: var(--c-pr-proposed); stroke-width: 2.5; stroke-dasharray: 10 7; stroke-linecap: round; opacity: 0.85; animation: pr-flow 1.6s linear infinite; pointer-events: none; }
 @keyframes pr-flow { to { stroke-dashoffset: -34; } }
 .pr-link:hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
+.pr-link .landing { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 2; opacity: 0.9; }
 .pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
 .pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
 /* A PR that clashes with where it should go in: the line and its badge take the theme's conflict colour. */
 .pr-link.conflict .dash { stroke: var(--c-conflict); }
-.pr-link.conflict .badge rect { stroke: var(--c-conflict); }
+.pr-link.conflict .badge rect, .pr-link.conflict .landing { stroke: var(--c-conflict); }
 .pr-link.conflict .badge text { fill: var(--c-conflict); }
 
 .head .handle { fill: var(--c); stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; cursor: grab; filter: url(#glow); }

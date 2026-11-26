@@ -972,6 +972,7 @@ export default function App() {
     vsDefault: state.vsDefault,
     remoteVsDefault: state.remoteVsDefault,
     defaultBranch: state.defaultBranch,
+    labelWidth: (name, { remote }) => labelWidth(name, remote, state),
   });
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
   // The branch here the reviewed PR is followed on, for the review view's clash box.
@@ -1280,6 +1281,7 @@ export default function App() {
                    onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
                   <path className="hit" d={p.d} />
                   <path className="dash" d={p.d} />
+                  {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
                   {badge && (
                     <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
                       <rect x={-textWidth(badge, 10.5) / 2 - 6} y={-9} width={textWidth(badge, 10.5) + 12} height={18} rx={9} />
