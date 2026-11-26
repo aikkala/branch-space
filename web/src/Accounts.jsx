@@ -8,6 +8,10 @@ import { Modal } from './Dialogs.jsx';
 
 export const ACCOUNT_NOTE = 'Each account has its own sign-in, and its own Claude Code settings, memory and plugins.';
 const ADD = '__add__';
+const MAX_NAME = 40; // as in server/accounts.js
+
+/** The name the default account (the normal Claude login) goes by: the one the person gave it, else "Default". */
+export const defaultAccountName = (accounts) => accounts?.find((a) => a.id === 'default')?.name ?? 'Default';
 
 /**
  * The account picker for the project in the folder `path`. `accounts`: the accounts to choose from (from the
@@ -58,6 +62,7 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
   const [added, setAdded] = useState(null); // the account just added: show how to sign it in
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [renaming, setRenaming] = useState(null); // { id, name }: the account being renamed and the name typed
 
   const show = (list) => {
     setAccounts(list);
@@ -94,6 +99,22 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
     }
   };
 
+  const rename = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api('/api/accounts/rename', { id: renaming.id, name: renaming.name });
+      setRenaming(null);
+      show(res.accounts);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const forget = async (a) => {
     const res = await api('/api/accounts/remove', { id: a.id });
     if (added?.id === a.id) setAdded(null);
@@ -104,7 +125,7 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
     const where = a.dir ? ` Anything Claude Code saved for it stays on this computer, in ${a.dir}.` : '';
     const message = a.pending
       ? `Stop adding the account "${a.name}"?${where}`
-      : `Remove the account "${a.name}" from Branch Space?\n\nProjects that use it go back to "Default".${where}`;
+      : `Remove the account "${a.name}" from Branch Space?\n\nProjects that use it go back to "${defaultAccountName(accounts)}".${where}`;
     if (!window.confirm(message)) return;
     setError(null);
     try {
@@ -135,20 +156,35 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
         <h2>Claude accounts</h2>
         <p className="muted">
           Each project can use its own Claude account, for example a personal plan for your own projects and a team plan
-          for work. {ACCOUNT_NOTE} “Default” is the account Claude Code normally uses on this computer.
+          for work. {ACCOUNT_NOTE} “{defaultAccountName(accounts)}” is the account Claude Code normally uses on this computer.
         </p>
         {!accounts && !error && <p className="muted">Looking at the accounts…</p>}
         {accounts && (
           <ul className="account-list">
             {accounts.filter((a) => a.id !== added?.id).map((a) => (
               <li key={a.id}>
-                <div className="account-line">
-                  <strong>{a.name}</strong>
-                  {a.pending ? <span className="account-status bad">Sign-in not finished</span> : <SignedIn account={a} />}
-                  {a.id !== 'default' && <button className="small" onClick={() => remove(a)}>Remove</button>}
-                </div>
+                {renaming?.id === a.id ? (
+                  <form className="account-rename" onSubmit={rename}>
+                    <input value={renaming.name} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+                           aria-label={`New name for “${a.name}”`} placeholder={a.id === 'default' ? 'Default' : ''}
+                           maxLength={MAX_NAME} autoFocus disabled={busy}
+                           onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setRenaming(null))} />
+                    <button type="button" className="small" onClick={() => setRenaming(null)} disabled={busy}>Cancel</button>
+                    <button type="submit" className="small primary" disabled={busy || (a.id !== 'default' && !renaming.name.trim())}>Save</button>
+                  </form>
+                ) : (
+                  <div className="account-line">
+                    <strong>{a.name}</strong>
+                    {a.pending ? <span className="account-status bad">Sign-in not finished</span> : <SignedIn account={a} />}
+                    {!a.pending && (
+                      <button className="small" title="Give this account another name (its sign-in and settings stay the same)"
+                              onClick={() => { setRenaming({ id: a.id, name: a.name }); setError(null); }}>Rename</button>
+                    )}
+                    {a.id !== 'default' && <button className="small" onClick={() => remove(a)}>Remove</button>}
+                  </div>
+                )}
                 <div className="muted small">
-                  {a.dir ? `Kept in ${a.dir}` : 'Claude Code’s usual sign-in'}
+                  {a.dir ? `Kept in ${a.dir}` : 'Uses your normal Claude login (~/.claude)'}
                   {a.pending && ' · It can be chosen for a project once it is signed in.'}
                 </div>
                 {a.dir && a.signedIn === false && <SignInSteps account={a} onCheck={load} />}

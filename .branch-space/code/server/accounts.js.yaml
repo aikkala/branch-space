@@ -1,23 +1,23 @@
 description: >
-  Which Claude account (a personal plan, a team plan…) each project uses. Claude Code keeps each sign-in in its own settings folder; this keeps the list of accounts with a friendly name and folder each, and each project's choice, for the whole app. "Default" is always there and is Claude Code's usual sign-in.
+  Which Claude account (a personal plan, a team plan…) each project uses. Claude Code keeps each sign-in in its own settings folder; this keeps the list of accounts with a friendly name and folder each, and each project's choice, for the whole app. "Default" is always there and is Claude Code's usual sign-in (~/.claude); the person can give it a name of their own.
 symbols:
   listAccounts:
-    description: Every account to choose from, "Default" first; accounts still waiting for their sign-in are left out unless asked for.
+    description: Every account to choose from, the default account first (under its own name if renamed); accounts still waiting for their sign-in are left out unless asked for.
     notes: Kept in accounts.json in Branch Space's own folder (~/.branch-space), together with each project's choice.
-    fingerprint: 5232cb64
+    fingerprint: f03791e8
   addAccount:
     description: Saves a new account under the name the person gave, picking its settings folder (~/.claude-<name>); names must be different from each other.
     notes: A new account waits for its sign-in and can't be chosen for a project until the sign-in has worked, so a failed sign-in never leaves an unusable account behind.
-    fingerprint: 718bd7a2
+    fingerprint: 049f1d7f
   removeAccount:
-    description: Forgets an account (its folder and sign-in stay on the computer); projects that used it go back to "Default".
-    fingerprint: d3b049d3
+    description: Forgets an account (its folder and sign-in stay on the computer); projects that used it go back to the default account. The default account itself can't be removed.
+    fingerprint: c869e566
   confirmAccount:
     description: Marks a new account as signed in, so it can be chosen for projects from now on.
     fingerprint: 16641b7c
   projectAccount:
-    description: The account a project uses, by its folder; "Default" when none was chosen, or the chosen one is gone or not signed in yet.
-    fingerprint: e5f205e3
+    description: The account a project uses, by its folder; the default account when none was chosen, or the chosen one is gone or not signed in yet.
+    fingerprint: 135c2944
   setProjectAccount:
     description: Remembers which account a project uses from now on (refusing one not signed in yet); Claude work already going keeps the account it started with.
     fingerprint: ac556f8f
@@ -30,6 +30,13 @@ symbols:
   signInStatus:
     description: Asks Claude Code whether an account's folder is signed in, and with which plan.
     fingerprint: "95503842"
+  defaultAccount:
+    description: The default account (Claude Code's usual sign-in) under the name the person gave it, or "Default" when they didn't.
+    fingerprint: ba2fb6e3
+  renameAccount:
+    description: Gives an account a new name, keeping its settings folder; names stay different from each other, and the default account goes back to "Default" when given an empty name.
+    notes: The default account's name is kept as defaultName in accounts.json; its id stays "default" and it still can't be removed.
+    fingerprint: 0de6ad66
   accountSlug:
     description: Turns an account's name into the short id its folder is named after.
     fingerprint: 05dd3c6c
@@ -37,5 +44,5 @@ symbols:
     description: Where an account's Claude Code settings are kept.
     fingerprint: effcd8af
   accountsRouter:
-    description: The app-wide routes the start screen and Settings use to list, add and remove accounts, check their sign-in and choose a project's account. Checking the sign-in finishes adding a new account once it is signed in.
-    fingerprint: 01a961ec
+    description: The app-wide routes the start screen and Settings use to list, add, rename and remove accounts, check their sign-in and choose a project's account. Checking the sign-in finishes adding a new account once it is signed in.
+    fingerprint: ff8ecc9e
