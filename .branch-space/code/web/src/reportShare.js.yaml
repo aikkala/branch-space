@@ -11,5 +11,5 @@ symbols:
     description: What asking the server for the details about the chosen branch and commit sends, only used after a yes.
     fingerprint: e85b304b
   fullIssueBody:
-    description: The issue's text as it will appear on GitHub, with the extra information the person kept at the end.
-    fingerprint: 49d2eafb
+    description: The issue's text as it will appear on GitHub, with Claude's guess at the cause and the extra information the person kept after the main part.
+    fingerprint: 81d61da4

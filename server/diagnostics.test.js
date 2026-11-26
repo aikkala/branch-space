@@ -203,4 +203,6 @@ test('the page only sends what Claude may look at after a yes, and only for a pr
   assert.deepEqual(detailsRequest({ project: 'p', branch: '', commit: 'c' }), { consent: true, project: 'p', branch: null, commit: null });
   assert.equal(fullIssueBody('Body', ''), 'Body');
   assert.equal(fullIssueBody('Body', '- x'), 'Body\n\n## Details from Branch Space\n\n- x');
+  assert.equal(fullIssueBody('Body', '- x', 'repo.js'), 'Body\n\n## Likely cause\n\nrepo.js\n\n## Details from Branch Space\n\n- x');
+  assert.equal(fullIssueBody('Body', '', 'repo.js'), 'Body\n\n## Likely cause\n\nrepo.js');
 });

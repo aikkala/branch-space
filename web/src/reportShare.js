@@ -30,9 +30,18 @@ export function detailsRequest({ project = null, branch = null, commit = null } 
   return { consent: true, project, branch: branch || null, commit: (branch && commit) || null };
 }
 
-/** The issue text as it will appear on GitHub (without the closing line the server adds). */
-export function fullIssueBody(body, details) {
-  const b = String(body ?? '').trim();
-  const d = String(details ?? '').trim();
-  return d ? `${b}\n\n${DETAILS_HEADING}\n\n${d}`.trim() : b;
+/** The heading of the issue's section with Claude's guess at the cause (the same as CAUSE_HEADING in server/report.js). */
+export const CAUSE_HEADING = '## Likely cause';
+
+/**
+ * The issue text as it will appear on GitHub (without the closing line the server adds): the main part, then
+ * Claude's guess at the cause and the extra information, those there are.
+ */
+export function fullIssueBody(body, details, cause = '') {
+  let out = String(body ?? '').trim();
+  for (const [heading, text] of [[CAUSE_HEADING, cause], [DETAILS_HEADING, details]]) {
+    const t = String(text ?? '').trim();
+    if (t) out = `${out}\n\n${heading}\n\n${t}`.trim();
+  }
+  return out;
 }

@@ -16,6 +16,7 @@ import {
   cleanMessages,
   splitDetails,
   DETAILS_HEADING,
+  CAUSE_HEADING,
 } from './report.js';
 
 const REPO = 'someone/branch-space';
@@ -43,7 +44,7 @@ test('parseReply takes the issue block out of what Claude says', () => {
 test('parseReply without a block is just a reply; a bold title and a missing closing fence still work', () => {
   assert.deepEqual(parseReply('What did you press?'), { reply: 'What did you press?', draft: null });
   const { draft } = parseReply('```issue\n**Title:** Dark theme\n\nPlease add one.');
-  assert.deepEqual(draft, { title: 'Dark theme', body: 'Please add one.', details: '' });
+  assert.deepEqual(draft, { title: 'Dark theme', body: 'Please add one.', cause: '', details: '' });
 });
 
 test('reportPrompt includes the conversation and asks for the issue now when told to', () => {
@@ -135,7 +136,7 @@ test('chat runs Claude read-only in the app folder and returns its reply and dra
   const out = await reports.chat([{ role: 'user', text: 'It broke' }]);
   assert.equal(seen.cwd, '/app');
   assert.match(seen.prompt, /Person: It broke/);
-  assert.deepEqual(out, { reply: 'Ready:', draft: { title: 'T', body: 'Body', details: '' } });
+  assert.deepEqual(out, { reply: 'Ready:', draft: { title: 'T', body: 'Body', cause: '', details: '' } });
   await assert.rejects(reports.chat([]), /Say what the problem/);
 });
 
@@ -292,8 +293,8 @@ test('shared details reach Claude labelled as background, cleaned again', async 
 
 test('the issue’s "Details from Branch Space" section is split out and put back when sending', async () => {
   const { draft } = parseReply('```issue\nTitle: Crash\n\nIt crashed.\n\n## Details from Branch Space\n\n- Error: boom\n```');
-  assert.deepEqual(draft, { title: 'Crash', body: 'It crashed.', details: '- Error: boom' });
-  assert.deepEqual(splitDetails('Just text'), { body: 'Just text', details: '' });
+  assert.deepEqual(draft, { title: 'Crash', body: 'It crashed.', cause: '', details: '- Error: boom' });
+  assert.deepEqual(splitDetails('Just text'), { body: 'Just text', cause: '', details: '' });
   const gh = fakeGh(() => ({ code: 0, stdout: `https://github.com/${REPO}/issues/3`, stderr: '' }));
   const reports = new IssueReports({ repo: REPO, run: gh.run });
   await reports.send({ title: 'Crash', body: 'It crashed.', details: '- Error: boom' });
@@ -301,4 +302,72 @@ test('the issue’s "Details from Branch Space" section is split out and put bac
   // Removing the details leaves the issue as the person wrote it.
   await reports.send({ title: 'Crash', body: 'It crashed.', details: '' });
   assert.match(gh.calls[1][7], /^It crashed\.\n\n---/);
+});
+
+test('for a problem Claude is told to look for the likely cause once, just before writing the issue', () => {
+  const messages = [{ role: 'user', text: 'Merging did nothing' }];
+  const p = reportPrompt(messages, { repo: REPO, kind: 'problem' });
+  assert.match(p, /take one short, focused look for the likely cause in Branch Space's code/);
+  assert.match(p, /Do this once, in the reply where you write the issue, not on every message/);
+  assert.match(p, /don't look at the code for every message/);
+  assert.ok(p.includes(`starts with the line "${CAUSE_HEADING}"`));
+  assert.match(p, /This is Claude's guess, not a confirmed diagnosis/);
+  assert.match(p, /how sure you are/);
+  assert.match(p, /If you found nothing convincing, leave the section out/);
+  assert.match(p, /Never name the person's own projects, branches or files/);
+  // Without shared details, only Branch Space's own code is mentioned as a place to look.
+  assert.doesNotMatch(p, /likely cause in [^.]*background details/);
+  // With them, the background and the copy of the commit's files are places to look too.
+  const shared = reportPrompt(messages, { kind: 'problem', details: 'Error: boom', filesDir: '/tmp/share' });
+  assert.match(shared, /likely cause in Branch Space's code in the folder you are in, the background details below, the copies of the commit's files/);
+  assert.ok(shared.indexOf(CAUSE_HEADING) < shared.lastIndexOf(DETAILS_HEADING));
+  assert.match(shared, /at the very end \(after any "## Likely cause" section\)/);
+});
+
+test('an idea, or a problem not yet said to be one, never asks Claude to look for a cause', () => {
+  const messages = [{ role: 'user', text: 'A dark theme please' }];
+  const idea = reportPrompt(messages, { kind: 'idea' });
+  assert.ok(!idea.includes(CAUSE_HEADING));
+  assert.match(idea, /don't need to look at Branch Space's code/);
+  assert.ok(!reportPrompt(messages, {}).includes(CAUSE_HEADING));
+});
+
+test('the "Likely cause" section is split out whether it comes before or after the details', () => {
+  const before = parseReply('Ready:\n```issue\nTitle: Crash\n\nIt crashed.\n\n## Likely cause\n\n_Guess._ server/repo.js merge\n\n## Details from Branch Space\n\n- Error: boom\n```');
+  assert.deepEqual(before.draft, { title: 'Crash', body: 'It crashed.', cause: '_Guess._ server/repo.js merge', details: '- Error: boom' });
+  const after = splitDetails('It crashed.\n\n### Details from Branch Space:\n\n- Error: boom\n\n**Likely cause** is not a heading\n\n### Likely cause:\n\nmerge in repo.js');
+  assert.deepEqual(after, { body: 'It crashed.', cause: 'merge in repo.js', details: '- Error: boom\n\n**Likely cause** is not a heading' });
+  assert.deepEqual(splitDetails('It crashed.\n\n## Likely cause\n\nmerge'), { body: 'It crashed.', cause: 'merge', details: '' });
+});
+
+test('the guess at the cause is sent between the main part and the details, and can be removed', async () => {
+  const gh = fakeGh(() => ({ code: 0, stdout: `https://github.com/${REPO}/issues/4`, stderr: '' }));
+  const reports = new IssueReports({ repo: REPO, run: gh.run });
+  await reports.send({ title: 'Crash', body: 'It crashed.', cause: 'merge in repo.js', details: '- Error: boom' });
+  assert.match(gh.calls[0][7], /^It crashed\.\n\n## Likely cause\n\nmerge in repo\.js\n\n## Details from Branch Space\n\n- Error: boom\n\n---/);
+  await reports.send({ title: 'Crash', body: 'It crashed.', cause: '', details: '' });
+  assert.match(gh.calls[1][7], /^It crashed\.\n\n---/);
+  // A guess alone is enough text to send.
+  await reports.send({ title: 'Crash', body: '', cause: 'merge' });
+  assert.match(gh.calls[2][7], /^## Likely cause\n\nmerge/);
+});
+
+test('the send route passes the guess at the cause on', async () => {
+  const gh = fakeGh(() => ({ code: 0, stdout: `https://github.com/${REPO}/issues/5`, stderr: '' }));
+  const app = express();
+  app.use(express.json());
+  app.use('/api/report', reportRouter(new IssueReports({ repo: REPO, run: gh.run })));
+  const server = app.listen(0);
+  try {
+    const { port } = server.address();
+    const r = await fetch(`http://127.0.0.1:${port}/api/report/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Crash', body: 'It crashed.', cause: 'merge' }),
+    });
+    assert.equal(r.status, 200);
+    assert.match(gh.calls[0][7], /## Likely cause\n\nmerge/);
+  } finally {
+    server.close();
+  }
 });
