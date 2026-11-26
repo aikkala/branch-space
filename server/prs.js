@@ -16,8 +16,15 @@ import { scrubCredentials } from './remote.js';
  * createdAt, checkedAt } } where state is 'open' | 'merged' | 'closed'. A PR made elsewhere and taken in here (see
  * `adopt`) also has `adopted`, `headBranch` (its branch's name on GitHub, when that differs from the one here) and
  * `fromFork` (it comes from someone else's copy, so nothing can be sent to it from here). `sendError` says why the
- * last try to send newer changes to the PR was refused.
+ * last try to send newer changes to the PR was refused. `mergeable` is GitHub's last word on whether the PR clashes,
+ * `mergeableSha` the PR tip that word was about, and `sentAt` when newer changes were last sent to the PR.
  */
+
+/**
+ * How long after newer changes were sent to a PR GitHub's "it clashes" isn't trusted yet: GitHub works out whether
+ * the new changes fit a little later, and until then may still answer about the older ones.
+ */
+export const SEND_SETTLE_MS = 30_000;
 
 /** Run a command and resolve with { code, stdout, stderr }; `code` is 'ENOENT' when the command is not installed. */
 export function runCommand(cmd, args, { cwd } = {}) {
@@ -64,9 +71,10 @@ const looksLikeNoPermission = (text) => /permission|denied|403|not allowed|forbi
 
 export class PullRequests extends EventEmitter {
   /** `run(cmd, args, { cwd })` runs `gh` (replaceable in tests). */
-  constructor(repo, dataDir, { run = runCommand, gh = process.env.GH_BIN || 'gh' } = {}) {
+  constructor(repo, dataDir, { run = runCommand, gh = process.env.GH_BIN || 'gh', now = Date.now } = {}) {
     super();
     this.repo = repo;
+    this.now = now;
     this.file = path.join(dataDir, 'prs.json');
     this.runCmd = run;
     this.ghBin = gh;
@@ -275,8 +283,12 @@ export class PullRequests extends EventEmitter {
           'You can make a new PR from this branch instead; the old one stays as it is on GitHub.',
       );
     }
-    const next = { ...pr, headSha };
+    // GitHub's word on whether the PR clashes was about the older changes: it is unknown again until GitHub has
+    // looked at the new ones.
+    const next = { ...pr, headSha, sentAt: this.now() };
     delete next.sendError;
+    delete next.mergeable;
+    delete next.mergeableSha;
     this.set(branch, next);
     return { branch, ...this.prs[branch] };
   }
@@ -297,20 +309,28 @@ export class PullRequests extends EventEmitter {
       if (pr.state !== 'open') continue;
       let info;
       try {
-        info = JSON.parse(await this.gh(['pr', 'view', pr.url, '--json', 'state,mergeable']));
+        info = JSON.parse(await this.gh(['pr', 'view', pr.url, '--json', 'state,mergeable,headRefOid']));
       } catch (err) {
         if (this.prs[branch]) this.prs[branch] = { ...this.prs[branch], checkError: err.message, checkedAt: Date.now() };
         continue;
       }
       if (!this.prs[branch]) continue; // removed meanwhile
       const state = String(info.state ?? '').toLowerCase();
-      const next = { ...this.prs[branch], checkedAt: Date.now() };
+      const now = this.now();
+      const next = { ...this.prs[branch], checkedAt: now };
       delete next.checkError;
       if (state === 'merged' || state === 'closed') next.state = state;
-      // GitHub's own word on whether the PR can still be accepted as it is ('MERGEABLE' | 'CONFLICTING' | 'UNKNOWN').
-      if (info.mergeable) next.mergeable = String(info.mergeable).toUpperCase();
+      // GitHub's own word on whether the PR can still be accepted as it is ('MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'),
+      // and which changes it is about (`mergeableSha`, the PR's tip on GitHub). Right after newer changes were sent,
+      // GitHub can still say "clashes" about the older ones for a few seconds: that counts as not known yet.
+      if (info.mergeable) {
+        let answer = String(info.mergeable).toUpperCase();
+        if (answer === 'CONFLICTING' && next.sentAt && now - next.sentAt < SEND_SETTLE_MS) answer = 'UNKNOWN';
+        next.mergeable = answer;
+        next.mergeableSha = info.headRefOid ?? next.headSha ?? null;
+      }
       this.prs[branch] = next;
-      if (next.mergeable !== pr.mergeable && next.state === pr.state) this.emit('pr', { branch, ...next });
+      if ((next.mergeable !== pr.mergeable || next.mergeableSha !== pr.mergeableSha) && next.state === pr.state) this.emit('pr', { branch, ...next });
       if (next.state !== pr.state) {
         changed.push({ branch, ...next });
         this.emit('pr', { branch, ...next });
@@ -349,8 +369,8 @@ export class PullRequests extends EventEmitter {
  * is none), and GitHub's own answer from the last check is taken into account too.
  *
  * Resolves to { [branch]: { status: 'clean' | 'conflict' | 'merged', files, against, number } } for open PRs.
- * GitHub's answer only counts while the branch is still where it was when GitHub was asked (`headSha`), since
- * newer changes (for example Claude fixing the clash) may have sorted it out already.
+ * GitHub's answer only counts while it is about the branch's tip here (`mergeableSha`, and `headSha`: what was last
+ * sent), since newer changes (for example Claude fixing the clash) may have sorted it out already.
  */
 export async function prConflicts(repo, prs, branches, remote = 'origin') {
   const heads = new Map(branches.map((b) => [b.name, b.sha]));
@@ -367,7 +387,9 @@ export async function prConflicts(repo, prs, branches, remote = 'origin') {
       } catch {
         return; // base branch missing here: nothing to say
       }
-      const githubSays = pr.mergeable === 'CONFLICTING' && pr.headSha === heads.get(branch);
+      // Older records have no `mergeableSha`: their answer was about `headSha`.
+      const answeredFor = pr.mergeableSha ?? pr.headSha;
+      const githubSays = pr.mergeable === 'CONFLICTING' && answeredFor === heads.get(branch) && pr.headSha === heads.get(branch);
       const status = check.status === 'conflict' || githubSays ? 'conflict' : check.status;
       out[branch] = {
         status,

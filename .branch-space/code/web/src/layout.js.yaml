@@ -13,8 +13,8 @@ symbols:
     description: >
       Works out the dashed line from each branch with an open PR (made here or on GitHub) to the branch it would go into, and whether that PR clashes with it. When the branch reaches further than the one it goes into, the line runs on past the branch's name before turning, and the point where it lands past that branch's end is marked with a small ring.
     notes: >
-      A PR whose branch is here only as GitHub's copy is drawn from its origin/… line; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by.
-    fingerprint: 88bd50fd
+      A PR whose branch is here only as GitHub's copy is drawn from its origin/… line; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by. For a PR followed here, the app's own record of what GitHub said wins over GitHub's list, since it is asked more often and is set aside right after a fix was sent.
+    fingerprint: 6250dc62
   openPrList:
     description: >
       Lists the open PRs that get a dashed line: those on GitHub (not from someone else's copy) and those made here, where a PR accepted or closed here is left out even if GitHub still lists it.

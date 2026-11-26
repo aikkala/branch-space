@@ -220,3 +220,16 @@ test("a PR whose branch reaches past the main line runs on past the branch's nam
   // A PR into a branch that reaches further ends at that branch's end-dot, with no ring.
   assert.equal(prLinks({ lines: graph.lines, prs: { feature: { number: 1, base: 'main', state: 'open' } } })[0].landing, null);
 });
+
+test("a PR followed here goes by the app's own word from GitHub, which is set aside right after a fix was sent", () => {
+  // GitHub's list still says "clashes" about the new tip (it hasn't looked again yet), but the app's record, asked
+  // since, says it fits now.
+  const githubPrs = [{ number: 8, branch: 'feature', base: 'main', mergeable: 'CONFLICTING', headSha: 'f2' }];
+  const record = { number: 8, base: 'main', state: 'open', mergeable: 'MERGEABLE', mergeableSha: 'f2' };
+  const [link] = prLinks({ lines: graph.lines, prs: { feature: record }, githubPrs });
+  assert.equal(link.conflict, false);
+  assert.equal(link.githubSays, 'clean');
+  // Without an answer of its own (just sent, not asked yet) GitHub's list counts as before.
+  const [listOnly] = prLinks({ lines: graph.lines, prs: { feature: { number: 8, base: 'main', state: 'open' } }, githubPrs });
+  assert.equal(listOnly.conflict, true);
+});
