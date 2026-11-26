@@ -109,6 +109,7 @@
   --c-chat-icon-hover: rgba(255, 255, 255, 0.08);
   --c-busy: #fbbf24;
   --c-menu-hover: rgba(255, 255, 255, 0.07);
+  --c-menu-shadow: rgba(0, 0, 0, 0.5); /* the shadow under the top bar's "More" menu */
   --c-button: rgba(255, 255, 255, 0.07);
   --c-button-hover: rgba(255, 255, 255, 0.12);
   --c-autopilot: #34d399;
@@ -157,38 +158,57 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .title { font-weight: 600; letter-spacing: 0.02em; }
 .title .logo { color: var(--c-default); margin-right: 4px; }
 .title .repo { color: var(--muted); font-weight: 400; margin-left: 10px; }
-/* The branch picture's buttons: small, close together, in groups split by a thin line. A group with nothing in it
-   right now (e.g. no update waiting) is hidden, and so is its line. Clear merged and the "trying a branch" button sit
-   on the left next to the project chooser; PRs & issues and the chat in the middle; the rest on the right. The legend
-   sits on its own line below, on the right. */
-.topbar-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 10px; margin-left: auto; }
-.tb-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.tb-group:empty { display: none; }
-.tb-group:not(:empty) ~ .tb-group:not(:empty) { border-left: 1px solid var(--border); padding-left: 10px; }
-.topbar-actions .fit, .topbar-actions .usage-limits, .topbar-left .fit, .topbar-middle .fit { margin-left: 0; }
-.topbar-actions button.fit, .topbar-left button.fit, .topbar-middle button.fit { padding: 4px 10px; font-size: 12.5px; white-space: nowrap; }
+/* The branch picture's buttons: small, close together, in groups split by a thin line, all on one line that never
+   wraps. A group with nothing in it right now (e.g. no update waiting) is hidden, and so is its line. Clear merged
+   and the "trying a branch" button sit on the left next to the project chooser; PRs & issues and the chat in the
+   middle; the rest on the right. Each button that may fold is in a .tb-item: when the bar runs out of room, the
+   lower-priority ones move into the "More ▾" menu at the right end (TopBarFit.jsx measures what fits, using the gaps
+   below and the 1px line + 10px padding between groups). The key to the line colours is not in the bar: it floats in
+   the bottom-left corner of the picture (.legend-key). */
+.topbar-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 6px 10px; }
+.tb-group { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; flex: none; }
+.tb-group:empty, .tb-group:not(:has(> .tb-item:not(:empty), > :not(.tb-item))) { display: none; }
+.tb-group:has(> .tb-item:not(:empty), > :not(.tb-item)) ~ .tb-group:has(> .tb-item:not(:empty), > :not(.tb-item)) { border-left: 1px solid var(--border); padding-left: 10px; }
+.tb-item { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.tb-item:empty { display: none; }
+.tb-item .fit, .tb-item .usage-limits, .tb-more .fit, .topbar-middle .fit { margin-left: 0; }
+.branch-topbar .tb-group button.fit { padding: 4px 10px; font-size: 12.5px; white-space: nowrap; }
 .topbar > .legend { flex-basis: 100%; justify-content: flex-end; }
+/* "More ▾": shown only while something is folded into it (idle, it is still laid out, unseen, so it can be
+   measured). Its menu is laid out even while closed, only hidden, so the folded buttons can be measured too, and the
+   windows they open (drawn inside it) stay visible after it closes. */
+.tb-more { position: relative; display: inline-flex; flex: none; }
+.tb-more.idle { position: absolute; visibility: hidden; pointer-events: none; }
+.tb-more-button .caret { color: var(--muted); font-size: 11px; }
+.tb-more-button.active { background: var(--c-button-hover); }
+.tb-more-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: max-content;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
+  box-shadow: 0 18px 50px var(--c-menu-shadow);
+}
+.tb-more-menu:not(.open) { visibility: hidden; pointer-events: none; }
+.tb-more-menu .backdrop { visibility: visible; pointer-events: auto; }
+.tb-more-menu:not(:has(> .tb-item:not(:empty))) { padding: 0; border: 0; }
 /* The branch picture's bar is three columns of equal side widths, so the middle pair stays in the true middle of the
-   window however many buttons the sides show (the sides wrap their buttons onto more lines rather than push it). On
-   narrow windows the middle pair drops to a line of its own under the sides, still centred. */
+   window however many buttons the sides show (the sides fold buttons into "More" rather than push it). TopBarFit.jsx
+   picks the layout: "two" (windows up to 1000px wide, or when the buttons that never fold need the room) puts the
+   middle pair on a line of its own under the sides, still centred; "stacked" (up to 640px) gives each part a line. */
 .branch-topbar {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px 16px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px 16px;
 }
-.topbar-start { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-width: 0; }
-.topbar-middle { justify-content: center; flex-wrap: nowrap; gap: 8px; }
+.topbar-start { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px 16px; min-width: 0; }
+.topbar-start > * { flex: none; }
+.topbar-middle { justify-content: center; justify-self: center; flex-wrap: nowrap; gap: 8px; } /* as wide as its buttons, so it can be measured */
 .branch-topbar > .topbar-actions { min-width: 0; }
-.branch-topbar > .legend { grid-column: 1 / -1; }
-@media (max-width: 1000px) {
-  .branch-topbar { grid-template-columns: 1fr 1fr; }
-  .branch-topbar > .topbar-start { grid-row: 1; grid-column: 1; }
-  .branch-topbar > .topbar-actions { grid-row: 1; grid-column: 2; }
-  .branch-topbar > .topbar-middle { grid-row: 2; grid-column: 1 / -1; }
-}
-@media (max-width: 640px) {
-  .branch-topbar { grid-template-columns: 1fr; }
-  .branch-topbar > .topbar-actions { grid-row: 2; grid-column: 1; }
-  .branch-topbar > .topbar-middle { grid-row: 3; }
-}
+.branch-topbar.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.branch-topbar.two > .topbar-start { grid-row: 1; grid-column: 1; }
+.branch-topbar.two > .topbar-actions { grid-row: 1; grid-column: 2; }
+.branch-topbar.two > .topbar-middle { grid-row: 2; grid-column: 1 / -1; }
+.branch-topbar.stacked { grid-template-columns: minmax(0, 1fr); }
+.branch-topbar.stacked > .topbar-start { grid-row: 1; }
+.branch-topbar.stacked > .topbar-actions { grid-row: 2; }
+.branch-topbar.stacked > .topbar-middle { grid-row: 3; }
 .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); align-items: center; flex-wrap: wrap; }
 .legend b { color: var(--text); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -197,6 +217,18 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .legend i.fork-swatch { width: 16px; height: 0; border-radius: 0; border-top: 1.5px solid var(--c-fork-line); opacity: 0.7; }
 .legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
 .legend i.pr-swatch.conflict { border-top-color: var(--c-conflict); }
+/* The branch picture's key to the line colours: a small box floating in the bottom-left corner, above the task
+   list's button and the "Click a commit dot" hint, beside the chat when it takes room on the left (like that button).
+   It has nothing to do with the top bar, so buttons coming and going up there never move it. Under the side panel
+   and the task list when they are open; hidden on very narrow screens (see the 700px rule). */
+.legend-key {
+  position: absolute; left: 16px; bottom: 62px; z-index: 4; max-width: min(460px, calc(100% - 32px));
+  gap: 5px 12px; padding: 7px 12px; font-size: 12px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px);
+  transition: left 0.25s;
+}
+.legend-key .legend-caption { flex-basis: 100%; }
+.legend-key.beside-chat { left: 412px; }
 
 /* ---- stage ------------------------------------------------------------ */
 .stage { position: absolute; inset: 0; }
