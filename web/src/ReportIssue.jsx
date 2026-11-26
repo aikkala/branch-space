@@ -30,6 +30,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [details, setDetails] = useState(''); // the extra information in the issue, from what was shared
+  const [cause, setCause] = useState(''); // Claude's guess at what in Branch Space caused a problem
   const [kind, setKind] = useState(null); // what it is about: null (not asked yet), 'problem', 'idea'
   const [places, setPlaces] = useState(null); // the branches and commits to choose from, for a problem
   const [placeBranch, setPlaceBranch] = useState(''); // where it went wrong ('' = not about one branch)
@@ -63,7 +64,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
 
   const repo = status?.repo ?? 'aikkala/branch-space';
   const canSend = status?.github?.ok;
-  const ready = title.trim() && fullIssueBody(body, details);
+  const ready = title.trim() && fullIssueBody(body, details, cause);
   const choosing = mode === 'claude' && kind === null;
   const asking = mode === 'claude' && needsPlace(kind) && share === null;
   const waiting = choosing || asking; // a question above has to be answered before chatting
@@ -158,6 +159,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
         setTitle(data.draft.title);
         setBody(data.draft.body);
         setDetails(data.draft.details || '');
+        setCause(data.draft.cause || '');
         setDrafted(true);
         setConfirming(false);
       }
@@ -176,7 +178,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
       const res = await fetch('/api/report/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, body, details }),
+        body: JSON.stringify({ title, body, cause, details }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -193,7 +195,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
     }
   }
 
-  const webUrl = `https://github.com/${repo}/issues/new?${new URLSearchParams({ title, body: fullIssueBody(body, details).slice(0, 6000) })}`;
+  const webUrl = `https://github.com/${repo}/issues/new?${new URLSearchParams({ title, body: fullIssueBody(body, details, cause).slice(0, 6000) })}`;
 
   if (sent) {
     return (
@@ -223,6 +225,20 @@ export function ReportIssueDialog({ onClose, branch = null }) {
         <textarea rows={mode === 'write' ? 9 : 7} value={body} onChange={(e) => setBody(e.target.value)}
                   placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
       </label>
+      {cause && (
+        <div className="report-details">
+          <label>
+            Claude’s guess at the cause
+            <textarea rows={5} value={cause} onChange={(e) => setCause(e.target.value)} />
+          </label>
+          <p className="muted">
+            Claude looked through Branch Space’s own code for what probably went wrong. It’s only a guess, to help the
+            people who make Branch Space. It goes on GitHub with the issue, so check it and change or remove anything
+            you’d rather not share.
+          </p>
+          <button type="button" onClick={() => setCause('')}>Remove the guess</button>
+        </div>
+      )}
       {(details || (share === 'yes' && needsPlace(kind) && drafted && mode === 'claude')) && (
         <div className="report-details">
           {details ? (
