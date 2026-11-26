@@ -41,9 +41,8 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
     <Modal onCancel={onClose} name="settings">
       <div className="settings">
         <h2>Settings</h2>
-        <section>
-          <h3>Theme</h3>
-          <p className="muted">How the picture looks. The theme is kept in this browser and used for every project.</p>
+        <SettingsSection title="Theme" scope="Saved in this browser">
+          <p className="muted">How the picture looks, in every project.</p>
           <div className="theme-list" role="radiogroup" aria-label="Theme">
             {THEMES.map((t) => (
               <button key={t.id} role="radio" aria-checked={current.id === t.id}
@@ -54,38 +53,27 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
               </button>
             ))}
           </div>
-        </section>
-        <section>
-          <h3>On the map</h3>
-          <label className="setting-toggle">
-            <input type="checkbox" checked={showForkPrs} onChange={(e) => saveShowForkPrs(e.target.checked)} />
-            <span>
-              Show changes other people have suggested from their own copy of the project
-              <span className="muted"> — faint lines rising from the bottom of the picture, one for each open PR on GitHub that comes from someone's copy. Kept in this browser.</span>
-            </span>
-          </label>
-        </section>
+        </SettingsSection>
+        <SettingsSection title="On the map" scope="Saved in this browser">
+          <SettingSwitch checked={showForkPrs} onChange={saveShowForkPrs}
+                         title="Show changes suggested from other people's copies"
+                         hint="Faint lines rise from the bottom of the picture, one for each open PR on GitHub that comes from someone's own copy of the project." />
+        </SettingsSection>
         {autopilot && onAutopilot && (
-          <section>
-            <h3>Autopilot</h3>
-            <label className="setting-toggle">
-              <input type="checkbox" checked={autopilot.resumeAfterLimit !== false}
-                     onChange={(e) => onAutopilot({ resumeAfterLimit: e.target.checked })} />
-              <span>
-                Carry on by itself once Claude's usage limit resets
-                <span className="muted"> — when Claude runs out of its usage allowance, autopilot waits and then carries on, starting with the task it was working on. When this is off, autopilot stops instead, and carries on with that task when you switch it on again. Kept for this project.</span>
-              </span>
-            </label>
-          </section>
+          <SettingsSection title="Autopilot" scope="Saved for this project">
+            <SettingSwitch checked={autopilot.resumeAfterLimit !== false}
+                           onChange={(on) => onAutopilot({ resumeAfterLimit: on })}
+                           title="Carry on by itself once Claude's usage limit resets"
+                           hint="Autopilot waits, then carries on with the task it was working on. When this is off, it stops instead and carries on when you switch it on again." />
+          </SettingsSection>
         )}
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} />}
-        <section>
-          <h3>Report an issue</h3>
-          <div className="update-row">
-            <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or let Claude write it with you.</p>
+        <SettingsSection title="Report an issue">
+          <div className="setting-row">
+            <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or with Claude.</p>
             <button onClick={() => setReporting(true)}>Report an issue…</button>
           </div>
-        </section>
+        </SettingsSection>
       </div>
       <div className="actions">
         <button className="primary" onClick={onClose}>Done</button>
@@ -137,13 +125,39 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
     );
   }
   return (
-    <section>
-      <h3>App updates</h3>
-      <div className="update-row">
+    <SettingsSection title="App updates">
+      <div className="setting-row">
         <p className={`update-status${found ? ' new' : ''}`}>{status}</p>
         {button}
       </div>
+    </SettingsSection>
+  );
+}
+
+/** One part of the Settings window, set apart as its own card; `scope` says where the choice is kept. */
+function SettingsSection({ title, scope = null, children }) {
+  return (
+    <section className="settings-section">
+      <header>
+        <h3>{title}</h3>
+        {scope && <span className="settings-scope">{scope}</span>}
+      </header>
+      {children}
     </section>
+  );
+}
+
+/** An on/off choice: its name and a short explanation on the left, a switch on the right. */
+function SettingSwitch({ checked, onChange, title, hint }) {
+  return (
+    <label className="setting-row setting-switch">
+      <span className="setting-text">
+        <strong>{title}</strong>
+        {hint && <span className="muted">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="switch" checked={checked}
+             onChange={(e) => onChange(e.target.checked)} />
+    </label>
   );
 }
 

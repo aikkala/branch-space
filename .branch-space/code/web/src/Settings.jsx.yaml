@@ -2,8 +2,8 @@ description: >
   The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's copies, the place to look for a newer version of the app, and the way to report a problem or idea.
 symbols:
   SettingsDialog:
-    description: The Settings window with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the App updates section when the app can update itself (it can start the update too), and the "Report an issue" button, whose window takes Settings' place until closed.
-    fingerprint: 4448b406
+    description: The Settings window, laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the App updates section when the app can update itself (it can start the update too), and the "Report an issue" button, whose window takes Settings' place until closed.
+    fingerprint: 5f6953d7
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb
@@ -13,7 +13,13 @@ symbols:
   UpdateSection:
     description: >
       Settings' "App updates" part: says whether a newer version of the app has been found, with a "Check for updates" button that turns into "Update now" (or "Restart now") once one is found, so the update can be started without leaving Settings.
-    fingerprint: a9bfcf50
+    fingerprint: 32fe9999
   ThemePreview:
     description: A tiny sample of two branch lines drawn in a theme's colours and line shape.
     fingerprint: 247144c5
+  SettingsSection:
+    description: One part of the Settings window, set apart as its own card with a heading and, where it matters, a small tag saying whether the choice is saved in this browser or for this project.
+    fingerprint: 8a40d96c
+  SettingSwitch:
+    description: An on/off choice in Settings, with its name and a short explanation on the left and a sliding switch on the right.
+    fingerprint: c15c4f79
