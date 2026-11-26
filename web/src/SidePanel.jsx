@@ -7,6 +7,7 @@ import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
+import { copyName } from './forkPrs.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -24,7 +25,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, state, status, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -45,6 +46,7 @@ export function SidePanel({ open, branch, commit, state, status, onClose, onNewB
   if (open && commit) {
     return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} />;
   }
+  if (open && forkPr) return <ForkPrPanel pr={forkPr} state={state} onClose={onClose} onReview={onReviewPr} />;
   if (!open || !branch) return <aside className="panel closed" />;
   if (remote) return <RemotePanel remote={remote} state={state} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} onCodeSpace={onCodeSpace} onTry={onTry} />;
   const vs = state.vsDefault[branch];
@@ -394,6 +396,44 @@ function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
         choose “Put back in the list”.
       </p>
     </div>
+  );
+}
+
+/**
+ * A PR from someone else's copy of the project (drawn as a faint line from space): what it is, who sent it, a link
+ * to GitHub and Claude's review. It isn't one of the person's branches, so nothing here builds on it or merges it.
+ */
+function ForkPrPanel({ pr, state, onClose, onReview }) {
+  const who = pr.author ?? pr.owner ?? 'Someone';
+  return (
+    <Window as="aside" className="panel" id="side-panel" restoreKey={`fork-pr-${pr.number}`}>
+      <button className="close" onClick={onClose} aria-label="Close">×</button>
+      <h2 className="branch-name">PR #{pr.number}: {pr.title || 'untitled'}</h2>
+      <div className="chip fork-pr">From {copyName(pr)}</div>
+      <p className="muted small">
+        <b>{who}</b> suggested this change from their own copy of the project on GitHub
+        {pr.base ? <>, to go into <b>{pr.base}</b></> : null}. Its work started from the point on{' '}
+        <b>{state.defaultBranch}</b> where its line joins the picture.
+      </p>
+      <p className="muted small">
+        It isn't one of your branches, so you can't build on it or merge it here. You can look at it, have Claude
+        review it, and accept it on GitHub if you like it.
+      </p>
+      <button className="primary wide" onClick={() => onReview({ number: pr.number, title: pr.title, branch: pr.branch, base: pr.base })}
+              title="Claude reads the change and says how it fits the project and what looks risky. Nothing is changed or posted.">
+        Review with Claude
+      </button>
+      {pr.url && (
+        <a className="button-like wide fork-pr-link" href={pr.url} target="_blank" rel="noreferrer">Open PR #{pr.number} on GitHub ↗</a>
+      )}
+      <section>
+        <h3>Details</h3>
+        <p className="small">
+          From: {copyName(pr)}{pr.branch ? <> (their branch <b>{pr.branch}</b>)</> : null}
+          {pr.sha ? <><br />Newest change: <code>{pr.sha.slice(0, 7)}</code></> : null}
+        </p>
+      </section>
+    </Window>
   );
 }
 

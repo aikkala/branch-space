@@ -9,7 +9,7 @@ import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
-import { SettingsDialog, useTheme } from './Settings.jsx';
+import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
@@ -22,6 +22,7 @@ import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
+import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
@@ -55,13 +56,23 @@ export default function App() {
   const [selected, setSelectedBranch] = useState(null);
   const [selectedCommit, setSelectedCommit] = useState(null); // sha of the commit being looked at
   // Looking at a branch and looking at a commit share the side panel: picking one closes the other.
+  // A PR from someone else's copy of the project (its number), drawn as a faint line from space: it has a side
+  // panel of its own.
+  const [selectedForkPr, setSelectedForkPr] = useState(null);
   const setSelected = useCallback((name) => {
     setSelectedBranch(name);
     setSelectedCommit(null);
+    setSelectedForkPr(null);
   }, []);
   const selectCommit = (sha) => {
     setSelectedBranch(null);
     setSelectedCommit(sha);
+    setSelectedForkPr(null);
+  };
+  const selectForkPr = (number) => {
+    setSelectedBranch(null);
+    setSelectedCommit(null);
+    setSelectedForkPr(number);
   };
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
@@ -100,6 +111,7 @@ export default function App() {
   const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
+  const showForkPrs = useShowForkPrs();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -141,7 +153,7 @@ export default function App() {
     if (!graph || !svg) return;
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
-    const panel = (selected || selectedCommit) && W > 700 ? 380 : 0;
+    const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
     const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
     const historyW = graph.history ? 130 : 0; // room for the "earlier commits" label on the left
     const usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
@@ -152,11 +164,22 @@ export default function App() {
     const left = 60 + chatW + historyW;
     const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, selectedCommit, chatDocked]);
+  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
   }, [fit]);
+
+  // How tall the picture is: other people's PR lines come up from below its bottom edge.
+  const [stageH, setStageH] = useState(800);
+  useEffect(() => {
+    const ro = new ResizeObserver(() => {
+      const h = svgRef.current?.getBoundingClientRect().height;
+      if (h) setStageH(h);
+    });
+    if (svgRef.current) ro.observe(svgRef.current);
+    return () => ro.disconnect();
+  }, [!!state]);
 
   useEffect(() => {
     const ro = new ResizeObserver(() => !userMoved.current && fit());
@@ -847,6 +870,14 @@ export default function App() {
     for (const d of drawn) origins[d.group] ??= depOrigin(drawn.filter((o) => o.group === d.group).map((o) => o.touch), d.group);
     return drawn.map((d) => ({ ...d, origin: origins[d.group], geo: depGeometry(origins[d.group], d.touch) }));
   })();
+  // Open PRs from someone else's copy of the project: a faint line from deep space (below the picture) to the
+  // commit on the main line where the PR's work started (see forkPrs.js).
+  const forkDrawn = !showForkPrs ? [] : forkPrLines(state.openPrs?.forks, nodes, state.defaultBranch).map((f, i) => {
+    const touch = forkTouch({ x: f.at.x * view.k + view.x, y: f.at.y * view.k + view.y }, f.slot);
+    const origin = forkOrigin(touch, i, stageH);
+    return { ...f, touch, origin, geo: forkGeometry(origin, touch, stageH), text: forkPrText(f.pr, { defaultBranch: state.defaultBranch }) };
+  });
+  const selectedFork = selectedForkPr != null ? state.openPrs?.forks?.find((p) => p.number === selectedForkPr) ?? null : null;
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
   const proposed = prLinks({ lines, prs: state.prs, githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs });
   const hasRemote = remoteNames.size > 0;
@@ -1002,7 +1033,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
+        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} hasForkPrs={forkDrawn.length > 0} />
       </header>
 
       <div className="stage">
@@ -1030,6 +1061,24 @@ export default function App() {
                 <path className="strand" d={d.geo.d} style={{ stroke: `url(#${gid})` }} />
                 <circle className="touch" cx={d.touch.x} cy={d.touch.y} r={3} />
                 <title>{d.text.title}</title>
+              </g>
+            );
+          })}
+          {/* PRs from someone else's copy of the project: faint lines drifting up from space to where their work started */}
+          {forkDrawn.map((f, i) => {
+            const gid = `fork-fade-${i}`;
+            return (
+              <g key={`fork-${f.pr.number}`} className={`fork-line ${selectedForkPr === f.pr.number ? 'selected' : ''}`}
+                 onClick={(e) => { e.stopPropagation(); selectForkPr(f.pr.number); }} onPointerDown={(e) => e.stopPropagation()}>
+                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={f.origin.x} y1={f.origin.y} x2={f.touch.x} y2={f.touch.y}>
+                  <stop offset="0" className="fade-out" />
+                  <stop offset="1" className="fade-in" />
+                </linearGradient>
+                <path className="hit" d={f.geo.d} />
+                <path className="strand" d={f.geo.d} style={{ stroke: `url(#${gid})` }} />
+                <circle className="touch" cx={f.touch.x} cy={f.touch.y} r={3} />
+                <text className="name" x={f.geo.label.x + 10} y={f.geo.label.y}>{f.text.label}</text>
+                <title>{f.text.title}</title>
               </g>
             );
           })}
@@ -1197,6 +1246,9 @@ export default function App() {
                         <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
                       )}
                       {sync && <tspan className="sync" dx={8}>{sync.text}</tspan>}
+                      {prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs }) != null && (
+                        <tspan className="pr-tag" dx={8}>PR #{prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs })}</tspan>
+                      )}
                       {!l.remote && state.customisation?.isCustomisation && branchTag(branchSuggestion(state.customisation, l.name)) && (
                         <tspan className={`suggestion-tag suggestion-${branchSuggestion(state.customisation, l.name).state}`} dx={8}>
                           {branchTag(branchSuggestion(state.customisation, l.name))}
@@ -1251,9 +1303,10 @@ export default function App() {
       </div>
 
       <SidePanel
-        open={!!(selected || selectedCommit)}
+        open={!!(selected || selectedCommit || selectedFork)}
         branch={selected}
         commit={selectedCommit}
+        forkPr={selectedFork}
         state={state}
         status={selected ? statusOf(selected) : null}
         onClose={() => setSelected(null)}
@@ -1603,7 +1656,7 @@ export default function App() {
   );
 }
 
-function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasForkPrs }) {
   return (
     <div className="legend">
       {dragging ? (
@@ -1623,6 +1676,11 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
       {hasProposed && (
         <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there.">
           <i className="pr-swatch" />proposed (PR waiting)
+        </span>
+      )}
+      {hasForkPrs && (
+        <span title="Faint lines rising from the bottom are changes other people suggested from their own copy of the project (open PRs on GitHub). Click one to look at it. They can be hidden in Settings.">
+          <i className="fork-swatch" />suggested from someone's copy
         </span>
       )}
     </div>
@@ -1725,6 +1783,8 @@ function labelWidth(name, remote, state) {
   if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
   const sync = remote ? null : remoteSyncText(name, state);
   if (sync) main += 8 + textWidth(sync.text, 11.5);
+  const prTag = prTagFor(name, { openPrs: state.openPrs, prs: state.prs });
+  if (prTag != null) main += 8 + textWidth(`PR #${prTag}`, 11);
 
   const job = state.jobs?.[name];
   let sub = '';

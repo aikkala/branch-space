@@ -14,6 +14,7 @@ import { GithubOverview } from './github.js';
 import { codeMap, fileDiff } from './codemap.js';
 import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
 import { Reviews, fetchPr } from './review.js';
+import { OpenPullRequests } from './openPrs.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
@@ -95,6 +96,8 @@ export async function openProject(repoArg, opts = {}) {
     chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
   const prs = new PullRequests(repo, dataDir);
   const githubOverview = new GithubOverview(repo);
+  // Open PRs on GitHub, including ones from someone else's copy of the project (drawn as faint lines).
+  const openPrs = new OpenPullRequests(repo, prs);
   const reviews = new Reviews(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
@@ -248,6 +251,7 @@ export async function openProject(repoArg, opts = {}) {
       suggestions: suggestions.list(),
       chats: chats.view(),
       prs: prs.list(),
+      openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
       tasks: tasks.view(),
       prVsBase,
@@ -1149,6 +1153,7 @@ export async function openProject(repoArg, opts = {}) {
     // Also PRs accepted on GitHub itself: bring their main lines up to date.
     await noticeGithubMerges().catch(() => {});
     await catchUpBases().catch(() => {});
+    if (await openPrs.refresh().catch(() => false)) broadcast({ type: 'graph' });
     res.json({ changed, prs: prs.list() });
   }));
 
@@ -1242,6 +1247,10 @@ export async function openProject(repoArg, opts = {}) {
       if (Object.values(prs.list()).some((p) => p.state === 'open')) {
         checkPrs().catch((err) => log.error(`branch-space: could not check PRs: ${err.message}`));
       }
+      openPrs
+        .refresh()
+        .then((changed) => changed && !closed && broadcast({ type: 'graph' }))
+        .catch(() => {});
       noticeGithubMerges()
         .catch(() => {})
         .then(() => catchUpBases())

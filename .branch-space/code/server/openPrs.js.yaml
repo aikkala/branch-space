@@ -1,0 +1,13 @@
+description: >
+  Keeps the project's open PRs on GitHub up to date for the picture. PRs sent from someone else's copy of the project have their code downloaded (into the hidden PR refs reviews use) so they can be drawn as faint lines; for PRs from the project's own GitHub copy only the number is kept, for a small tag.
+symbols:
+  OpenPullRequests:
+    description: The open PRs shown in the picture, refreshed alongside the regular PR checks.
+    responsibilities:
+      - Ask GitHub for the most recent open PRs
+      - Download the code of PRs from someone else's copy and find where their work started on the main line
+      - Show nothing, without complaining, when GitHub can't be reached or the project isn't on GitHub
+    fingerprint: 2f7f671f
+  sortOpenPrs:
+    description: Splits GitHub's list of open PRs into ones from someone else's copy and ones from the project itself, newest first.
+    fingerprint: bb772bcd
