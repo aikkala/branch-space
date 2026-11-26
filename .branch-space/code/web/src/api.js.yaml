@@ -4,3 +4,6 @@ symbols:
     description: Sends one request to the server (a read, or a change when there is something to send) and gives back its answer.
     notes: Fails with the server's own message; marks the error when the project isn't open any more.
     fingerprint: 763f51dc
+  uploadAttachment:
+    description: Sends a file the person attached to a task or chat message to the server, which keeps it, and gives back its record.
+    fingerprint: e030b515

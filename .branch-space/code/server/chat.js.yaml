@@ -2,8 +2,8 @@ description: >
   Chatting with Claude about a branch: Claude can look at the branch's code but not change it, and can put tasks that come out of the conversation on the task list. Conversations closed with "New chat" are kept so the person can go back to them.
 symbols:
   Chats.send:
-    notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead.
-    fingerprint: 31fd8c76
+    notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along.
+    fingerprint: 1ada1de9
   taskHowTo:
     description: >
       Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds.

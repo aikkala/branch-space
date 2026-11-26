@@ -8,6 +8,7 @@ import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
+import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 // The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
@@ -244,7 +245,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map, attachments }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -264,7 +265,7 @@ export class Jobs extends EventEmitter {
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map, attachments });
   }
 
   worktreeFor(branch) {
@@ -348,6 +349,7 @@ export class Jobs extends EventEmitter {
       focus: previous.focus,
       digest: previous.digest,
       map: previous.map,
+      attachments: previous.attachments,
       prompt: continuePrompt(previous, { reason }),
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom, // an older record may have continued another branch
@@ -447,6 +449,7 @@ export class Jobs extends EventEmitter {
       focus: previous.focus,
       digest: previous.digest,
       map: previous.map,
+      attachments: previous.attachments,
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom,
       followUp: previous.followUp,
@@ -463,7 +466,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -502,6 +505,8 @@ export class Jobs extends EventEmitter {
       focus: focus ?? undefined,
       digest: digest ?? undefined,
       map: map ?? undefined,
+      // Files and pictures the person attached to the task: [{ id, name, size, type }] (see attachments.js).
+      attachments: attachments?.length ? attachments : undefined,
       worktree,
       // The other projects this one uses, each in its own copy for this job (see deps.js).
       deps: deps?.length ? deps : undefined,
@@ -522,13 +527,16 @@ export class Jobs extends EventEmitter {
    */
   spawnClaude(job) {
     const resuming = !!job.resumeSession && job.resumed === undefined;
+    // Files the person attached: Claude may read their folder, and is told where each one is.
+    const attached = attachmentsPrompt(this.dataDir, job.attachments, { intro: 'The person attached these files to the task' });
     const args = [
       '-p',
+      ...(attached ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
       '--output-format', 'stream-json',
       '--verbose',
       '--permission-mode', 'acceptEdits',
       '--allowedTools', ALLOWED_TOOLS,
-      '--append-system-prompt', systemPrompt(job),
+      '--append-system-prompt', attached ? `${systemPrompt(job)}\n\n${attached}` : systemPrompt(job),
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;

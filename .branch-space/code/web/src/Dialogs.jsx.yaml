@@ -6,9 +6,9 @@ symbols:
     fingerprint: "4361e625"
   NewTaskDialog:
     description: >
-      The New task form: what should be done and which branch it starts from (the main line unless a branch was picked), with a note when it builds on another branch's unmerged work. Can also tie the task to a piece of code from Code Space, linked projects' branches, and the Code Space summary.
-    fingerprint: 913c5baa
+      The New task form: what should be done and which branch it starts from (the main line unless a branch was picked), with a note when it builds on another branch's unmerged work. Can also tie the task to a piece of code from Code Space, linked projects' branches, and the Code Space summary. Pictures and files can be attached for Claude to look at.
+    fingerprint: c2e29631
   TaskDialog:
     description: >
-      The window for a task clicked on the list: build it now, edit its description or starting branch, put an unfinished or skipped task back in the list, answer Claude's question, or remove it.
-    fingerprint: c5ac0ceb
+      The window for a task clicked on the list: build it now, edit its description or starting branch, put an unfinished or skipped task back in the list, answer Claude's question, or remove it. Shows the files attached to the task.
+    fingerprint: 7c525813

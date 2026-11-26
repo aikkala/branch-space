@@ -4,6 +4,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
+import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything.
 const CHAT_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
@@ -95,7 +96,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '' }) {
   const parts = [];
   if (fromBuild) {
     parts.push(
@@ -113,11 +114,17 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     parts.push(`${lines.join('\n\n')}\n\n---\n`);
   }
   if (history.length) {
-    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.role === 'task' ? `(${m.text})` : m.text}`).join('\n\n');
+    const said = (m) => {
+      if (m.role === 'task') return `(${m.text})`;
+      const files = m.attachments?.length ? ` (attached: ${m.attachments.map((a) => a.name).join(', ')})` : '';
+      return `${m.text}${files}`;
+    };
+    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${said(m)}`).join('\n\n');
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
   }
-  parts.push(text);
+  if (attached) parts.push(`(${attached})\n`);
+  parts.push(text || '(See the attached files.)');
   return parts.join('\n');
 }
 
@@ -336,9 +343,9 @@ export class Chats extends EventEmitter {
   }
 
   /** Send a message about `branch`. Resolves once Claude has started; listen for 'chat' events for the reply. */
-  async send(text, branch, { defaultBranch } = {}) {
+  async send(text, branch, { defaultBranch, attachments = [] } = {}) {
     text = String(text ?? '').trim();
-    if (!text) throw new Error('Type a message first');
+    if (!text && !attachments.length) throw new Error('Type a message first');
     if (text.length > MAX_MESSAGE) throw new Error('That message is too long');
     if (this.isThinking(branch)) throw new Error('Claude is still replying to your last message');
     const busy = this.busy(branch);
@@ -351,8 +358,12 @@ export class Chats extends EventEmitter {
       status: 'thinking',
       activity: 'Starting Claude…',
       error: null,
-      messages: [...chat.messages, { role: 'user', text, branch, at: Date.now() }],
+      messages: [...chat.messages, { role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}) }],
     });
+    // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
+    // turn of a chat that has any, so it can look at earlier ones again.
+    const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
+    const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
 
     // Which Claude session to continue, if any: this chat's own, else the one that built the branch.
     let build = null;
@@ -379,6 +390,7 @@ export class Chats extends EventEmitter {
       }
       const args = [
         '-p',
+        ...(hasFiles ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
         '--output-format', 'stream-json',
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
@@ -388,7 +400,7 @@ export class Chats extends EventEmitter {
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [] });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -431,7 +443,9 @@ export class Chats extends EventEmitter {
   /** Put a task Claude was asked to add on the task list; the chat message that says how it went. */
   taskMessage(branch, { title, prompt }) {
     try {
-      const task = this.addTask({ title, prompt, base: branch });
+      // The files attached in the conversation go with the task, so the Claude that builds it can see them too.
+      const files = allAttachments(...(this.chats.get(branch)?.messages ?? []).map((m) => m.attachments ?? []));
+      const task = this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}) });
       return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
     } catch (err) {
       return { role: 'task', error: err.message, title, prompt, text: `Could not add the task "${title || 'Task'}": ${err.message}`, branch, at: Date.now() };

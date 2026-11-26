@@ -8,8 +8,9 @@ symbols:
       - Stop Claude part-way when the person asks, keeping the work done so far
       - Take a new request on an existing branch, building on the work already there
       - Notice when Claude skipped a task, asked something or said its work isn't finished, and save whatever it left uncommitted
+      - Let Claude read the files attached to the task, and tell it where they are
       - Keep job records across restarts
-    fingerprint: f8d9ee77
+    fingerprint: 7d9909be
   Jobs.stop:
     description: >
       "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch.

@@ -223,6 +223,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   be built (a feature, a fix, a change), Claude offers to put it on the task list; say yes, or simply ask ("add a
   task for this"), and Claude writes it up as a short, self-contained task and puts it straight on the task list,
   starting from the branch the chat is about. The chat shows what was added.
+- **Attach pictures and files**: the **New task** form and the chat have an **📎 Attach** button; you can also
+  paste a screenshot or drop files onto the text box. Claude opens them (pictures and PDFs too) as part of the
+  request: a task's files go to the Claude that builds it, and a task Claude adds from a chat takes the chat's files
+  along. Files are kept in Branch Space's own folder for the project, not in the project, so they are never
+  committed unless you ask Claude to add one (up to 10 files of 20 MB each).
 
 ## Install and start
 

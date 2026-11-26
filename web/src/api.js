@@ -34,6 +34,25 @@ export async function api(url, body) {
   return data;
 }
 
+/**
+ * Send a file the person attached (to a task or chat message) to the server, which keeps it. Resolves with its
+ * record { id, name, size, type }, to send along with the task or message. `name`: the name to keep it under.
+ */
+export async function uploadAttachment(file, name = file.name) {
+  const query = `name=${encodeURIComponent(name)}&type=${encodeURIComponent(file.type || '')}`;
+  const res = await fetch(apiUrl(`/api/attachments?${query}`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'That file is too big' : `${res.status} ${res.statusText}`));
+  return data.attachment;
+}
+
+/** The address to show or open an attached file at. */
+export const attachmentUrl = (a) => apiUrl(`/api/attachments/${encodeURIComponent(a.id)}`);
+
 /** Repository state, kept live over a WebSocket. */
 export function useLiveState() {
   const [state, setState] = useState(null);

@@ -34,9 +34,11 @@ subsystems:
     name: Claude's work
     description: >
       Runs Claude Code on tasks, each in its own folder and branch: the task list and autopilot, continuing
-      unfinished work, Claude's questions, chatting about a branch, ideas for what to build, and usage limits.
+      unfinished work, Claude's questions, chatting about a branch, ideas for what to build, pictures and files
+      attached to tasks and chat messages, and usage limits.
     files: [server/jobs.js, server/claude.js, server/tasks.js, server/continue.js, server/question.js,
-      server/chat.js, server/suggest.js, server/limits.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
+      server/chat.js, server/suggest.js, server/limits.js, server/attachments.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
+      web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js]
   - id: github
