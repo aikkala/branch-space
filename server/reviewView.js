@@ -3,8 +3,9 @@
  *
  * 1. What was asked: the task (or the PR's description) and what counts as done.
  * 2. Evidence: Claude's claims and Branch Space's checks, added by the routes (see server/evidence.js).
- * 3. What changed in the design: the parts of the project (system.yaml) it touches, and the files, classes and
- *    functions that are new, changed or taken out, from Code Space's comparison (CodeSpace.model with a `base`).
+ * 3. What changed in the design: the workflows (system.yaml) it touches and how, the parts of the project it
+ *    touches, and the files, classes and functions that are new, changed or taken out, from Code Space's comparison
+ *    (CodeSpace.model with a `base`).
  * 4. Where to look closely: descriptions that don't match how much the code changed, and what may be affected
  *    (unchanged code that uses the changed code, Code Space's `affected` marks).
  * 5. The changes themselves: every file, class and function carries what the page needs to show its diff
@@ -119,9 +120,21 @@ export function mismatchOf(n, { hasFolder = true } = {}) {
 
 const MISMATCH_ORDER = { code: 0, description: 1, undescribed: 2 };
 
+const WORKFLOW_ORDER = { touched: 0, new: 1, removed: 2, same: 3 };
+
+/**
+ * The workflows for the design step (from Code Space's `compare.workflows`, see server/workflowChanges.js): the ones
+ * the change touches first (most touched steps first), then new and taken-out ones, then the untouched ones, which
+ * the page lists briefly.
+ */
+export function designWorkflows(list = []) {
+  const weight = (w) => w.counts.code + w.counts.added + w.counts.removed + w.counts.moved + w.counts.reworded;
+  return [...(list ?? [])].sort((a, b) => WORKFLOW_ORDER[a.status] - WORKFLOW_ORDER[b.status] || weight(b) - weight(a));
+}
+
 /**
  * Steps 3 to 5 from a Code Space model made with a base (CodeSpace.model(ref, { base })). Resolves to
- * { compared: { base, from, to }, design: { totals, subsystems, files, others }, closer: { mismatches, affected,
+ * { compared: { base, from, to }, design: { totals, workflows, subsystems, files, others }, closer: { mismatches, affected,
  * affectedCount } }.
  */
 export function reviewLayers(model) {
@@ -195,6 +208,7 @@ export function reviewLayers(model) {
     compared: { base: compare.base, from: compare.mergeBase, to: model.sha },
     design: {
       totals: { files: compare.files, symbols: compare.symbols, descriptions: compare.descriptions, lines: compare.lines ?? null },
+      workflows: designWorkflows(compare.workflows),
       subsystems,
       files: fileItems,
       moreFiles: Math.max(0, changedFiles.length - fileItems.length),
@@ -225,6 +239,15 @@ export function reviewLayersText(layers, { maxFiles = 60 } = {}) {
   const t = design.totals;
   const out = [];
   out.push(`Files: ${t.files.new} new, ${t.files.changed} changed, ${t.files.removed} removed${t.lines ? ` (+${t.lines.added} −${t.lines.removed} lines)` : ''}. Classes and functions: ${t.symbols.new} new, ${t.symbols.changed} changed, ${t.symbols.removed} removed.`);
+  const touched = (design.workflows ?? []).filter((w) => w.status !== 'same');
+  if (touched.length) {
+    out.push('Workflows (named step-by-step routes through the code, in .branch-space/system.yaml) touched:');
+    for (const w of touched) {
+      const steps = w.steps.filter((st) => st.list !== 'removed' && (st.code || st.fileChanged || st.list)).slice(0, 8)
+        .map((st) => `step ${st.number} ${st.name}${st.code ? ` (code ${CHANGE[st.code]})` : st.fileChanged ? ' (its file changed)' : ''}`);
+      out.push(`- ${w.name}: ${w.words.join('; ')}${steps.length ? ` [${steps.join(', ')}]` : ''}`);
+    }
+  }
   if (design.subsystems.length) {
     out.push('Parts of the project touched:');
     for (const s of design.subsystems) out.push(`- ${s.name}: ${s.files.new + s.files.changed + s.files.removed} file(s)`);
