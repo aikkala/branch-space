@@ -1,0 +1,9 @@
+description: >
+  The words next to "Check GitHub now": when GitHub's branches were last downloaded, or that the last try failed.
+symbols:
+  ago:
+    description: A time in the past in plain words, such as "just now", "3 min ago" or "yesterday".
+    fingerprint: 681af60a
+  githubCheckText:
+    description: The status text and its longer explanation from the project's last GitHub download, preferring "Couldn't reach GitHub" when the last try failed.
+    fingerprint: 7c52421d

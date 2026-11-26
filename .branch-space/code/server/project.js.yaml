@@ -10,5 +10,7 @@ symbols:
       - Close the GitHub issues behind a branch when it is merged into the main line here (reopened by Undo)
       - Follow the open PRs on GitHub, including ones from someone else's copy of the project
       - Notice changes made outside the app, and keep a downloaded project in step with GitHub
+      - For a project opened from a folder, download GitHub's branches in the background every few minutes (only the origin/… lines), remembering when that last worked or failed
+      - '"Check GitHub now": download, check the PRs and refresh the open PRs together'
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: a1f55ecf
+    fingerprint: d3239203

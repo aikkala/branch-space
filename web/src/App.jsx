@@ -23,6 +23,7 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
+import { githubCheckText } from './githubCheck.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
@@ -766,6 +767,23 @@ export default function App() {
     }
   };
 
+  // "Check GitHub now": download GitHub's branches, ask about PRs and refresh the open PRs together. A failure
+  // (offline, not signed in) shows as "Couldn't reach GitHub" next to the button rather than as an error.
+  const [checkingGithub, setCheckingGithub] = useState(false);
+  const checkGithub = async () => {
+    setCheckingGithub(true);
+    try {
+      const { download } = await api('/api/github/check', {});
+      if (download?.changed) toast('New changes from GitHub are in the picture', 'ok');
+      else if (!download?.error) toast('Nothing new on GitHub');
+      refresh();
+    } catch (err) {
+      toast(`Couldn't ask GitHub: ${err.message}`, 'error');
+    } finally {
+      setCheckingGithub(false);
+    }
+  };
+
   const followPr = async (branch, runApp) => {
     try {
       await api('/api/prs/run-app', { branch, runApp });
@@ -951,6 +969,7 @@ export default function App() {
             going on), and the always-there tools (usage and Settings). Empty groups are hidden (see .tb-group in styles.css). */}
         <div className="topbar-actions">
           <div className="tb-group">
+            {state.repo.github && <GithubCheckButton check={state.githubCheck} onCheck={checkGithub} checking={checkingGithub} />}
             {state.repo.remote && (
               <button
                 className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
@@ -1716,6 +1735,26 @@ function commitCountTitle(count, name, defaultBranch) {
   if (count == null) return name;
   if (name === defaultBranch) return `${name} has ${plural(count, 'commit', 'commits')} in total`;
   return `${name} has ${plural(count, 'commit', 'commits')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
+}
+
+/** "Check GitHub now", with when GitHub was last reached (kept current as time passes) or that it couldn't be. */
+function GithubCheckButton({ check, onCheck, checking }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const status = githubCheckText(check, now);
+  const busy = checking || check?.checking;
+  return (
+    <span className="github-check">
+      <button className="fit" onClick={onCheck} disabled={busy}
+              title="Download what's new on GitHub (branches made there, PRs and whether they were accepted). Your own branches here aren't changed.">
+        {busy ? 'Checking GitHub…' : 'Check GitHub now'}
+      </button>
+      {status.text && !busy && <span className={`github-check-status${status.failed ? ' failed' : ''}`} title={status.title}>{status.text}</span>}
+    </span>
+  );
 }
 
 /** Plain-language result of fetching from the remote. */

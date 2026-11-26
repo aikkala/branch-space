@@ -26,3 +26,12 @@ export function git(args, { cwd, allowFail = false, input } = {}) {
     if (input !== undefined) child.stdin.end(input);
   });
 }
+
+/**
+ * Extra git options that borrow the GitHub CLI's sign-in for https downloads from github.com (what
+ * `gh auth setup-git` would set up), for private projects when a plain download is refused.
+ */
+export const GH_CREDENTIALS = ['-c', 'credential.https://github.com.helper=', '-c', `credential.https://github.com.helper=!${process.env.GH_BIN || 'gh'} auth git-credential`];
+
+/** Does this git error look like the download was refused for want of a sign-in? */
+export const needsSignIn = (stderr) => /username|authenticat|credential|403|401/i.test(String(stderr ?? ''));

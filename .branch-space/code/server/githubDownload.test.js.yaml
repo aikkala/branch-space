@@ -1,0 +1,3 @@
+description: >
+  Checks that a project opened from a folder downloads branches made on GitHub without changing its own branches or
+  folder, borrows GitHub's sign-in when refused, stays quiet when offline, and words the "Last checked" text plainly.
