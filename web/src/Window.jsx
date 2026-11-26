@@ -4,8 +4,10 @@ import { clampBox, loadBox, moveBox, resizeBox, saveBox } from './chatPlacement.
 
 // Movable, resizable windows that can be made small. Every window (the dialogs, the side panel, the task list, the
 // panel in Code Space) is drawn in a `Window`: a thin bar along its top (and its title) moves it, its edges and
-// corners resize it, and "–" folds it into a tab at the bottom of the screen. A folded window stays open (nothing
-// typed in it is lost) while the rest of the page can be used; clicking its tab brings it back.
+// corners resize it. The bar holds the same buttons as the chat: "–" folds it into a tab at the bottom of the screen,
+// "put back" returns a moved window to its usual place, "full screen" makes it fill the page, and "×" closes it.
+// A folded window stays open (nothing typed in it is lost) while the rest of the page can be used; clicking its tab
+// brings it back.
 
 const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const MIN = { w: 260, h: 140 };
@@ -44,12 +46,13 @@ export function WindowTab({ title, onShow, onClose }) {
 }
 
 /**
- * Where a window is and whether it is folded away. `id` (optional) remembers where it was moved in this browser;
+ * Where a window is, whether it is folded away and whether it fills the page. `id` (optional) remembers where it was moved in this browser;
  * `name` lets `showWindow(name)` bring it back; a change of `restoreKey` (for example another branch picked) brings
  * it back too. Modal holds one of these so that its dimmed background folds away with it.
  */
 export function useWindow({ id, name, restoreKey } = {}) {
   const [minimised, setMinimised] = useState(false);
+  const [full, setFull] = useState(false);
   const [box, setBoxState] = useState(() => (id ? loadBox(id) : null));
   const first = useRef(true);
   useEffect(() => {
@@ -66,7 +69,7 @@ export function useWindow({ id, name, restoreKey } = {}) {
     setBoxState(b);
     if (id) saveBox(id, b);
   };
-  return { minimised, setMinimised, box, setBox };
+  return { minimised, setMinimised, full, setFull, box, setBox };
 }
 
 /** The size of the area a window is placed in (its positioned parent), kept up to date. */
@@ -85,25 +88,28 @@ function useArea(ref, active) {
   return area;
 }
 
-const Icon = ({ d }) => (
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+/** One of the window buttons' pictures (shared with the chat panel, so every window's buttons look the same). */
+export const WinIcon = ({ d }) => (
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={d} />
   </svg>
 );
-const ICON_MIN = 'M3 12h10';
-const ICON_BACK = 'M6 3L2.5 6.5 6 10M3 6.5h7a3.5 3.5 0 0 1 0 7H8';
+export const ICON_MIN = 'M3 12h10';
+export const ICON_DOCK = 'M2.5 2.5h11v11h-11zM6.5 2.5v11';
+export const ICON_FULL = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
+export const ICON_SMALL = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
 
 /**
  * A window. `as` is the element to draw ('div' or 'aside'); `className` its usual classes ('modal', 'panel', …),
  * which decide where it sits until it is moved. `title` names its tab when folded (by default its first heading).
- * `onMinimise` (optional) replaces folding into a tab, for windows that have their own smaller form (the task
- * list); `minimise={false}` leaves the button out. `flexBody` lays the contents out as a column, for windows whose
+ * `onClose` (optional) adds the "×" button; `onMinimise` (optional) replaces folding into a tab, for windows that
+ * have their own smaller form (the task list); `minimise={false}` leaves the button out. `flexBody` lays the contents out as a column, for windows whose
  * own scrolling part should fill the rest of the height. `win` (from useWindow) when the owner needs the state.
  */
-export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, title, win: given, onMinimise, minimise = true, flexBody = false, style: baseStyle, children, ...rest }) {
+export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, title, win: given, onClose, onMinimise, minimise = true, flexBody = false, style: baseStyle, children, ...rest }) {
   const own = useWindow({ id, name, restoreKey });
   const win = given ?? own;
-  const { minimised, setMinimised, box, setBox } = win;
+  const { minimised, setMinimised, full, setFull, box, setBox } = win;
   const ref = useRef(null);
   const [dragging, setDragging] = useState(null);
   const [liveBox, setLiveBox] = useState(null);
@@ -113,7 +119,7 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
   // Drag the bar or the title to move the window, or an edge/corner (`edge`) to resize it. From its usual place,
   // the window starts from where it is drawn now.
   const startDrag = (e, edge) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || full) return;
     const el = ref.current;
     if (!edge) {
       if (e.target.closest('button, select, input, textarea, a, label')) return;
@@ -160,38 +166,57 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
     setMinimised(true);
   };
 
-  const shown = liveBox ?? (box && area ? clampBox(box, area.W, area.H, MIN) : box);
+  // Escape leaves full screen (unless a dialog is open on top; a dialog's own Escape is handled by Modal).
+  useEffect(() => {
+    if (!full || minimised || given) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('.backdrop:not(.minimised)')) setFull(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [full, minimised, given, setFull]);
+
+  const toggleFull = () => setFull(!full);
+  const shown = full ? null : liveBox ?? (box && area ? clampBox(box, area.W, area.H, MIN) : box);
   const style = shown
     ? { ...baseStyle, left: shown.x, top: shown.y, width: shown.w, height: shown.h, right: 'auto', bottom: 'auto', maxHeight: 'none' }
     : baseStyle;
-  const classes = `win ${className}${shown ? ' floating' : ''}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`;
+  const classes = `win ${className}${shown ? ' floating' : ''}${full ? ' full' : ''}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`;
 
   return (
     <>
       <Tag {...rest} ref={ref} className={classes} style={style} onPointerDown={(e) => startDrag(e)}>
-        <div className="win-bar" title="Drag to move this window; drag its edges to change its size">
+        <div className="win-bar" onDoubleClick={(e) => { if (!e.target.closest('button')) toggleFull(); }}
+             title={full ? 'Double-click to make this window smaller again' : 'Drag to move this window, or double-click to fill the page; drag its edges to change its size'}>
           <span className="win-grip" aria-hidden="true" />
           <span className="win-buttons">
             {minimise && (
               <button type="button" className="win-icon" onClick={fold} aria-label="Make smaller"
                       title={onMinimise ? 'Make smaller' : 'Fold this window away for now; it stays open as a tab at the bottom of the screen'}>
-                <Icon d={ICON_MIN} />
+                <WinIcon d={ICON_MIN} />
               </button>
             )}
-            {box && (
-              <button type="button" className="win-icon" onClick={() => setBox(null)} aria-label="Put the window back"
+            {box && !full && (
+              <button type="button" className="win-icon" onClick={() => setBox(null)} aria-label="Put the window back in its usual place"
                       title="Put this window back in its usual place and size">
-                <Icon d={ICON_BACK} />
+                <WinIcon d={ICON_DOCK} />
               </button>
+            )}
+            <button type="button" className="win-icon" onClick={toggleFull} aria-label={full ? 'Leave full screen' : 'Full screen'}
+                    title={full ? 'Make this window smaller again (Esc)' : 'Fill the page with this window'}>
+              <WinIcon d={full ? ICON_SMALL : ICON_FULL} />
+            </button>
+            {onClose && (
+              <button type="button" className="win-icon win-close" onClick={onClose} aria-label="Close" title="Close">×</button>
             )}
           </span>
         </div>
         <div className={`win-body${flexBody ? ' flex' : ''}`}>{children}</div>
-        {RESIZE_EDGES.map((edge) => (
+        {!full && RESIZE_EDGES.map((edge) => (
           <div key={edge} className={`win-resize ${edge}`} onPointerDown={(e) => { e.stopPropagation(); startDrag(e, edge); }} aria-hidden="true" />
         ))}
       </Tag>
-      {minimised && <WindowTab title={tabTitle} onShow={() => setMinimised(false)} />}
+      {minimised && <WindowTab title={tabTitle} onShow={() => setMinimised(false)} onClose={onClose} />}
     </>
   );
 }

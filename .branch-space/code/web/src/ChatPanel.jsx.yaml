@@ -4,4 +4,4 @@ symbols:
   ChatPanel:
     description: The chat panel for one branch at a time, with its messages, the box to write in, the list of earlier chats and the buttons to fold it away into a tab, move it back to its usual place or fill the window. Under each task Claude added it offers to start work on it now or show the task list.
     notes: While it is dragged it moves on its own; the page only hears where it ended up when the mouse is let go, so the branch picture isn't redrawn on every movement.
-    fingerprint: "610410a3"
+    fingerprint: "f6567455"
