@@ -27,28 +27,30 @@ export function slugify(text, existing) {
 }
 
 /**
- * A dialog window over a dimmed page. Escape or a click on the dimmed part cancels it. The window can be moved,
- * resized and folded away into a tab (see Window.jsx); while folded, the page can be used and Escape leaves it alone.
+ * A dialog window over a dimmed page. Escape, its "×" or a click on the dimmed part cancels it. The window can be
+ * moved, resized, made to fill the page and folded away into a tab (see Window.jsx); while folded, the page can be used and Escape leaves it alone.
  * `className` adds to the window's classes, `backdropClassName` to the dimmed part's; `name` lets `showWindow(name)`
  * bring it back; `escapeFirst` takes Escape before other windows (for a dialog opened on top of another one).
  */
 export function Modal({ children, onCancel, className = '', backdropClassName = '', name, label, flexBody = false, escapeFirst = false }) {
   const win = useWindow({ name });
-  const { minimised } = win;
+  const { minimised, full, setFull } = win;
   useEffect(() => {
     if (minimised) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       if (escapeFirst) e.stopPropagation();
-      onCancel();
+      if (full) setFull(false); // first Escape leaves full screen, the next one closes
+      else onCancel();
     };
     window.addEventListener('keydown', onKey, escapeFirst);
     return () => window.removeEventListener('keydown', onKey, escapeFirst);
-  }, [onCancel, minimised, escapeFirst]);
+  }, [onCancel, minimised, full, setFull, escapeFirst]);
   return (
     <div className={`backdrop${backdropClassName ? ` ${backdropClassName}` : ''}${minimised ? ' minimised' : ''}`}
          onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <Window className={`modal${className ? ` ${className}` : ''}`} role="dialog" aria-label={label} win={win} flexBody={flexBody}>
+      <Window className={`modal${className ? ` ${className}` : ''}`} role="dialog" aria-label={label} win={win} flexBody={flexBody}
+              onClose={(e) => { e?.stopPropagation(); onCancel(); }}>
         {children}
       </Window>
     </div>

@@ -12,7 +12,7 @@ symbols:
     description: >
       The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it (for a class or function, what it calls or creates and what calls or creates it), its changes when comparing, its code, "Show connections" and "New task here".
     notes: Asks for a file's classes and functions when they weren't sent with the first load (big projects).
-    fingerprint: 62280f9c
+    fingerprint: c38b9551
   Source:
     description: Loads and shows the code of a file, class or function on request.
     fingerprint: 640acdd0

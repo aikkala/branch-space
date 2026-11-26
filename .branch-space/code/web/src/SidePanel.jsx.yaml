@@ -4,14 +4,14 @@ symbols:
   SidePanel:
     description: Shows a branch's state, what Claude did on it, its PR and the buttons for what can be done with it next.
     notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes.
-    fingerprint: 17f26333
+    fingerprint: 9286f43a
   RemotePanel:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; it can be downloaded and tried in the app.
     notes: When the branch has an open PR, says whether it clashes with where it goes in, in line with the colour of the PR's dashed line.
-    fingerprint: 38eb9220
+    fingerprint: 9c6d70de
   ForkPrPanel:
     description: Details for a PR from someone else's copy of the project, with a link to GitHub and Claude's review; it offers no building or merging, since it isn't one of the person's branches.
-    fingerprint: "82006e08"
+    fingerprint: "07ad9ef3"
   StopTask:
     description: The "Stop Claude" button shown while Claude works on the branch; the work so far is kept.
     fingerprint: 59af2360

@@ -280,7 +280,6 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
 
   return (
     <Modal onCancel={onClose} className="gh-panel" label="PRs and issues on GitHub" name="github" flexBody>
-        <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>Waiting on GitHub</h2>
         <p className="muted small gh-sub">
           {data?.github ? (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
-import { WindowTab } from './Window.jsx';
+import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab } from './Window.jsx';
 import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
 
 const STARTERS = [
@@ -35,15 +35,7 @@ function useArea(ref, open) {
   return area;
 }
 
-const Icon = ({ d }) => (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={d} />
-  </svg>
-);
-const ICON_FULL = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
-const ICON_SMALL = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
-const ICON_DOCK = 'M2.5 2.5h11v11h-11zM6.5 2.5v11';
-const ICON_MIN = 'M3 12h10';
+// The window buttons' pictures are shared with every other window (Window.jsx), so they all look the same.
 
 /**
  * A conversation with Claude about one branch, without building anything. Each branch has its own; for a branch
@@ -217,7 +209,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           <button className="chat-icon" onClick={toggleFull} title={full ? 'Make the chat smaller again (Esc)' : 'Fill the window with the chat'} aria-label={full ? 'Leave full screen' : 'Full screen'}>
             <Icon d={full ? ICON_SMALL : ICON_FULL} />
           </button>
-          <button className="close" onClick={onClose} aria-label="Close">×</button>
+          <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         </div>
       </div>
       <p className="muted small chat-intro">{intro}{tasksHint}</p>

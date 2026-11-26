@@ -1311,8 +1311,7 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
   }[n.change];
 
   return (
-    <Window as="aside" className="panel cs-panel" id="cs-panel" restoreKey={n.id}>
-      <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
+    <Window as="aside" className="panel cs-panel" id="cs-panel" restoreKey={n.id} onClose={onClose}>
       <h2 className="branch-name"><span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span> {isSymbol ? symbolLabel(n) : n.name}</h2>
       <div className="chip">{KIND_TEXT[n.kind]}</div>
       {changeChip && <div className={`chip cs-change-chip ${n.change}`}>{changeChip}</div>}

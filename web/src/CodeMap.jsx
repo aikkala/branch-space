@@ -228,7 +228,6 @@ export function CodeMapDialog({ branch, onClose, onReview }) {
   const { map, error, loading } = useCodeMap(branch ? `/api/codemap?branch=${encodeURIComponent(branch)}` : null);
   return (
     <Modal onCancel={onClose} className="cm-panel" label={`Code map of ${branch}`} flexBody>
-        <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>Code map · <span className="branch-name">{branch}</span></h2>
         <p className="muted small">
           What this branch's work touches{map?.comparedTo ? <> compared with <b>{map.comparedTo}</b></> : ''}: the files, and inside them

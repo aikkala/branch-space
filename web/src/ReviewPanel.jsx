@@ -251,7 +251,6 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
 
   return (
     <Modal onCancel={onClose} className="rv-panel" label={`Review PR #${number}`} flexBody>
-        <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>
           Review <span className="muted">#{number}</span> {pr.title}
         </h2>
