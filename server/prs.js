@@ -13,7 +13,10 @@ import { scrubCredentials } from './remote.js';
  * fork of the project instead (made with `gh repo fork` if needed), and the PR is opened from there.
  *
  * Records are kept in DATA_DIR/prs.json: { [branch]: { url, number, title, base, state, remote, headSha, runApp,
- * createdAt, checkedAt } } where state is 'open' | 'merged' | 'closed'.
+ * createdAt, checkedAt } } where state is 'open' | 'merged' | 'closed'. A PR made elsewhere and taken in here (see
+ * `adopt`) also has `adopted`, `headBranch` (its branch's name on GitHub, when that differs from the one here) and
+ * `fromFork` (it comes from someone else's copy, so nothing can be sent to it from here). `sendError` says why the
+ * last try to send newer changes to the PR was refused.
  */
 
 /** Run a command and resolve with { code, stdout, stderr }; `code` is 'ENOENT' when the command is not installed. */
@@ -50,6 +53,11 @@ export function withClosingLines(body, issues = []) {
   if (!missing.length) return String(body ?? '');
   const lines = missing.map((n) => `Closes #${n}`).join('\n');
   return text ? `${text}\n\n${lines}` : lines;
+}
+
+/** Nothing can be sent to this PR from here: it is from someone else's copy, or GitHub refused the last try. */
+export function cantSendTo(pr) {
+  return !!pr && (!!pr.fromFork || !pr.remote || !!pr.sendError);
 }
 
 const looksLikeNoPermission = (text) => /permission|denied|403|not allowed|forbidden|protected branch/i.test(text);
@@ -130,9 +138,12 @@ export class PullRequests extends EventEmitter {
     return githubRepoFromUrl(await this.remoteUrl('origin'));
   }
 
-  /** Push `branch` to `remote`. Resolves to null, or to the error text when the push was refused. */
-  async push(remote, branch) {
-    const r = await this.repo.run(['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${branch}`], { allowFail: true });
+  /**
+   * Push `branch` to `remote` (as `remoteBranch` there, normally the same name). Resolves to null, or to the error
+   * text when the push was refused.
+   */
+  async push(remote, branch, remoteBranch = branch) {
+    const r = await this.repo.run(['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${remoteBranch}`], { allowFail: true });
     return r.code === 0 ? null : scrubCredentials(r.stderr.trim() || 'the push failed');
   }
 
@@ -155,14 +166,15 @@ export class PullRequests extends EventEmitter {
 
   /**
    * Send `branch` to GitHub and open a PR into `base`. Resolves to the stored record (with `branch`).
-   * If the branch already has an open PR, its newest commits are sent instead (see `sendUpdate`).
+   * If the branch already has an open PR, its newest commits are sent instead (see `sendUpdate`), unless nothing can
+   * be sent to that PR (it is from someone else's copy, or GitHub refused): then a new PR is made in its place.
    */
   async create({ branch, base, title, body, runApp = false }) {
     if (!(await this.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     if (branch === base) throw new Error(`'${branch}' is the main line itself; make a branch with your change first`);
     if (!title?.trim()) throw new Error('Give the proposal a title');
     const existing = this.prs[branch];
-    if (existing?.state === 'open') return this.sendUpdate(branch);
+    if (existing?.state === 'open' && !cantSendTo(existing)) return this.sendUpdate(branch);
     if (this.busy.has(branch)) throw new Error(`'${branch}' is being sent already`);
     this.busy.add(branch);
     try {
@@ -217,16 +229,55 @@ export class PullRequests extends EventEmitter {
     }
   }
 
+  /**
+   * Take in an open PR that was made elsewhere (on GitHub, or from someone else's copy of the project), whose work
+   * is now on the local `branch`, so the app follows it like its own: { url, number, title, base, headSha (the PR's
+   * newest commit on GitHub), headBranch (its branch's name there), fromFork }. Resolves to the record (with `branch`).
+   */
+  adopt(branch, { url, number, title, base, headSha, headBranch, fromFork = false }) {
+    const pr = {
+      url,
+      number,
+      title: title ?? '',
+      base,
+      state: 'open',
+      remote: fromFork ? null : 'origin',
+      headSha,
+      runApp: false,
+      adopted: true,
+      fromFork: !!fromFork,
+      createdAt: Date.now(),
+      checkedAt: Date.now(),
+    };
+    if (headBranch && headBranch !== branch) pr.headBranch = headBranch;
+    this.set(branch, pr);
+    return { branch, ...pr };
+  }
+
   /** Send commits made on `branch` since its PR was created (or last updated) to the PR. */
   async sendUpdate(branch) {
     const pr = this.prs[branch];
     if (!pr) throw new Error(`'${branch}' has no PR yet`);
     if (pr.state !== 'open') throw new Error(`The PR for '${branch}' is ${pr.state} and can't take new changes`);
+    if (pr.fromFork || !pr.remote) {
+      throw new Error(
+        "This PR comes from someone else's copy of the project, so changes can't be sent to it from here. " +
+          'You can make a new PR from this branch instead.',
+      );
+    }
     const headSha = await this.repo.resolve(`refs/heads/${branch}`);
     if (headSha === pr.headSha) return { branch, ...pr };
-    const refused = await this.push(pr.remote, branch);
-    if (refused) throw new Error(`Couldn't send the newest changes to the PR: ${refused}`);
-    this.set(branch, { ...pr, headSha });
+    const refused = await this.push(pr.remote, branch, pr.headBranch ?? branch);
+    if (refused) {
+      this.set(branch, { ...pr, sendError: refused });
+      throw new Error(
+        `GitHub didn't let the newest changes be sent to this PR (${refused}). ` +
+          'You can make a new PR from this branch instead; the old one stays as it is on GitHub.',
+      );
+    }
+    const next = { ...pr, headSha };
+    delete next.sendError;
+    this.set(branch, next);
     return { branch, ...this.prs[branch] };
   }
 

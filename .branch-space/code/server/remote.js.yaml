@@ -1,3 +1,10 @@
 description: >
-  Lets Branch Space work on a project given by its web address: keeps a local copy of it, brings in new work from
-  there safely, and keeps passwords and tokens out of anything shown or logged.
+  Lets Branch Space work on a project given by its web address: keeps a local copy of it, brings in new work from there safely, and keeps passwords and tokens out of anything shown or logged. Also downloads GitHub's branches for a project opened from a folder, without changing anything of the person's.
+symbols:
+  hasOrigin:
+    description: Whether the project has a shared copy (its `origin`, usually on GitHub) to download from.
+    fingerprint: 4def8918
+  fetchRemoteBranches:
+    description: Downloads the branches of the project's shared copy into its origin/… lines only, so branches made on GitHub or on another computer are drawn; the person's own branches and folder are never touched.
+    notes: Retries with the GitHub CLI's sign-in when a plain download is refused, and reports which origin/… lines appeared, went away or moved.
+    fingerprint: 3a98d53f

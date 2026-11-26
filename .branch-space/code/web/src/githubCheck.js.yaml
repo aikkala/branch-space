@@ -1,0 +1,19 @@
+description: >
+  The words on and next to "Check GitHub now": when GitHub's branches were last downloaded or that the last try failed, what a click did, and which part failed.
+symbols:
+  ago:
+    description: A time in the past in plain words, such as "just now", "3 min ago" or "yesterday".
+    fingerprint: 681af60a
+  githubCheckText:
+    description: The status text and its longer explanation from the project's last GitHub download, preferring "Couldn't reach GitHub" when the last try failed.
+    fingerprint: 7c52421d
+  describeSync:
+    description: >-
+      What getting the latest branches from the shared copy did, in plain words, such as "From the remote: 2 new branches" or "Already up to date".
+    fingerprint: 0f6f8d59
+  githubButtonInfo:
+    description: Everything the one "Check GitHub now" button shows, combining the GitHub check with getting the latest branches; when either part failed it is marked as failed and its tooltip says which part and why.
+    fingerprint: 975f3e4c
+  githubCheckResult:
+    description: The one-line message after a click on "Check GitHub now", saying what came in or which part didn't work.
+    fingerprint: 2091ded3

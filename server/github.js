@@ -16,7 +16,7 @@ import { scrubCredentials } from './remote.js';
  * Issues get `stage` 'assigned' (someone is on it) or 'unassigned'.
  */
 
-const PR_FIELDS = 'number,title,url,author,headRefName,baseRefName,isDraft,createdAt,updatedAt,reviewDecision,mergeable,labels,comments,statusCheckRollup,isCrossRepository';
+const PR_FIELDS = 'number,title,url,author,headRefName,baseRefName,isDraft,createdAt,updatedAt,reviewDecision,mergeable,headRefOid,labels,comments,statusCheckRollup,isCrossRepository';
 const ISSUE_FIELDS = 'number,title,url,author,createdAt,updatedAt,labels,comments,assignees';
 const LIMIT = 100;
 
@@ -66,6 +66,10 @@ export function shapePr(pr) {
     comments: count(pr.comments),
     checks: checksSummary(pr.statusCheckRollup),
     stage: prStage(pr),
+    // GitHub's answer to "can it go in without clashes?" ('MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'), and the tip of the
+    // PR's branch it was worked out for: once the branch moves on, the answer may be out of date.
+    mergeable: pr.mergeable ? String(pr.mergeable).toUpperCase() : null,
+    headSha: pr.headRefOid ?? null,
   };
 }
 
@@ -209,6 +213,14 @@ export function acceptError(message) {
   return msg || "GitHub didn't accept the PR";
 }
 
+/** How soon to ask GitHub again while it hasn't yet worked out whether a PR clashes. */
+export const UNKNOWN_RETRY_MS = 15_000;
+
+/** Does a GitHub overview (`{ prs }`) have a PR from this copy whose clashes GitHub hasn't worked out yet? */
+export function hasUnknownPr(overview) {
+  return !overview?.error && (overview?.prs ?? []).some((p) => !p.fromFork && p.mergeable === 'UNKNOWN');
+}
+
 /**
  * Reads and briefly remembers what is open on GitHub for one project.
  * `repo` is a Repo; `run(cmd, args, { cwd })` runs `gh` (replaceable in tests).
@@ -266,12 +278,20 @@ export class GithubOverview {
   }
 
   /**
+   * How long the last answer is good for. GitHub works out whether a PR clashes lazily and often first answers
+   * 'UNKNOWN'; while any PR from this copy is still unknown, the answer is kept only briefly so it is asked again.
+   */
+  maxAge() {
+    return hasUnknownPr(this.last) ? Math.min(this.maxAgeMs, UNKNOWN_RETRY_MS) : this.maxAgeMs;
+  }
+
+  /**
    * Resolves to { github, prs, issues, fetchedAt, error? }. `github` is "owner/name", or null when the project
    * isn't on GitHub (then the lists are empty). Asks GitHub again when the last answer is older than `maxAgeMs`,
    * or when `fresh` is set.
    */
   async view({ fresh = false } = {}) {
-    if (!fresh && this.last && this.now() - this.last.fetchedAt < this.maxAgeMs) return this.last;
+    if (!fresh && this.last && this.now() - this.last.fetchedAt < this.maxAge()) return this.last;
     this.loading ??= this.load().finally(() => {
       this.loading = null;
     });

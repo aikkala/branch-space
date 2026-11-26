@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GithubOverview, checksSummary, prStage, shapePr, shapeIssue, issueTaskPrompt, issueTaskTitle } from './github.js';
+import { GithubOverview, UNKNOWN_RETRY_MS, hasUnknownPr, checksSummary, prStage, shapePr, shapeIssue, issueTaskPrompt, issueTaskTitle } from './github.js';
 
 /** A stand-in Repo whose origin is `originUrl`. */
 const fakeRepo = (originUrl) => ({
@@ -50,7 +50,7 @@ test('shapes PRs and issues for the page', () => {
     {
       number: 7, title: 'Add x', url: 'https://github.com/o/p/pull/7', author: 'ann', branch: 'feature/x', base: 'main',
       fromFork: true, createdAt: '2026-11-01T00:00:00Z', updatedAt: null, labels: [{ name: 'bug', color: 'ff0000' }],
-      comments: 2, checks: 'passing', stage: 'review',
+      comments: 2, checks: 'passing', stage: 'review', mergeable: null, headSha: null,
     },
   );
   const issue = shapeIssue({ number: 3, title: 'Broken', assignees: [{ login: 'bob' }], comments: [], author: { login: 'cy' } });
@@ -84,6 +84,24 @@ test('reads open PRs and issues from GitHub, oldest first, and remembers them fo
   clock += 600;
   await overview.view(); // too old: asked again
   assert.equal(gh.calls.length, 6);
+});
+
+test("asks again soon while GitHub hasn't worked out whether a PR clashes", async () => {
+  let clock = 1000;
+  const gh = fakeGh({ prs: [{ number: 3, title: 'New', createdAt: '2026-11-10T00:00:00Z', mergeable: 'UNKNOWN' }] });
+  const overview = new GithubOverview(fakeRepo('https://github.com/o/p'), { run: gh.run, now: () => clock, maxAgeMs: 60_000 });
+  const v = await overview.view();
+  assert.equal(v.prs[0].mergeable, 'UNKNOWN');
+  assert.ok(hasUnknownPr(v));
+  await overview.view(); // still fresh enough
+  assert.equal(gh.calls.length, 2);
+  clock += UNKNOWN_RETRY_MS + 1; // well within the usual minute, but the answer was unknown: asked again
+  await overview.view();
+  assert.equal(gh.calls.length, 4);
+  // Only PRs from this copy count, and not when the last check failed.
+  assert.equal(hasUnknownPr({ prs: [{ mergeable: 'UNKNOWN', fromFork: true }] }), false);
+  assert.equal(hasUnknownPr({ prs: [{ mergeable: 'UNKNOWN' }], error: 'offline' }), false);
+  assert.equal(hasUnknownPr({ prs: [{ mergeable: 'MERGEABLE' }] }), false);
 });
 
 test('has nothing to show for projects that are not on GitHub', async () => {

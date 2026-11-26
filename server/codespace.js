@@ -5,6 +5,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { git } from './git.js';
 import { findDefinitions, importsInLine, resolveImport, languageOf, fileRole } from './codemap.js';
+import { extractCalls, callLinks } from './calls.js';
 
 /**
  * Code Space's semantic model (see docs/code-space.md): the classes and functions of a whole commit, read straight
@@ -200,9 +201,10 @@ function fileDocstring(lines, lang) {
 /**
  * Everything Code Space reads from one file's text: { symbols: [{ name, qualified, kind, parent, line, end,
  * fingerprint, docstring }], imports: [raw specifiers], docstring }. Symbols whose qualified name appears twice
- * (overloads, getter and setter) keep only the first.
+ * (overloads, getter and setter) keep only the first. For JavaScript/TypeScript and Python also the calls it makes
+ * (`calls`, `bindings`, `defaultExport`, `locals`: see extractCalls in calls.js); `jsx`: false for .ts files.
  */
-export function extractFile(text, lang) {
+export function extractFile(text, lang, { jsx = true } = {}) {
   const src = String(text ?? '');
   const lines = src.split('\n');
   const defs = findDefinitions(src, lang);
@@ -226,8 +228,12 @@ export function extractFile(text, lang) {
   }
   const imports = [];
   for (const line of lines) for (const spec of importsInLine(line, lang)) if (!imports.includes(spec)) imports.push(spec);
-  return { symbols, imports, docstring: fileDocstring(lines, lang) };
+  const calls = extractCalls(src, lang, defs, { jsx });
+  return { symbols, imports, docstring: fileDocstring(lines, lang), ...(calls ?? {}) };
 }
+
+/** Whether a file's `<Component …>` tags count as creating it (not in plain TypeScript, where `<Type>` is a cast). */
+export const jsxIn = (file) => !/\.(ts|mts|cts)$/i.test(String(file));
 
 // ---- the descriptions files -------------------------------------------------------------------------------
 
@@ -259,6 +265,30 @@ export function parseDescriptions(text) {
   return { description: asText(data.description), symbols, error: null };
 }
 
+/**
+ * A workflow's steps as [{ id, text }]: each step is a node id (`<path>#<Class.method>`, a file path or
+ * `subsystem:<id>`), written plainly, as `{ step: <id>, text: … }`, or as `<id>: <text>`. `text` is null when the
+ * workflow says nothing more about the step.
+ */
+export function workflowSteps(steps) {
+  const out = [];
+  for (const s of Array.isArray(steps) ? steps : steps == null ? [] : [steps]) {
+    if (s && typeof s === 'object' && !Array.isArray(s)) {
+      const id = asText(s.step) ?? asText(s.id) ?? asText(s.node);
+      if (id) {
+        out.push({ id, text: asText(s.text) ?? asText(s.note) ?? asText(s.description) });
+        continue;
+      }
+      const keys = Object.keys(s);
+      if (keys.length === 1 && asText(keys[0])) out.push({ id: keys[0].trim(), text: asText(s[keys[0]]) });
+      continue;
+    }
+    const id = asText(s);
+    if (id) out.push({ id, text: null });
+  }
+  return out;
+}
+
 /** `system.yaml`: { summary, subsystems: [{ id, name, description, files }], workflows: [...], error }. */
 export function parseSystem(text) {
   let data;
@@ -283,7 +313,7 @@ export function parseSystem(text) {
       id: asText(w.id) ?? `workflow-${i + 1}`,
       name: asText(w.name) ?? asText(w.id) ?? `Workflow ${i + 1}`,
       description: asText(w.description),
-      steps: asList(w.steps) ?? [],
+      steps: workflowSteps(w.steps),
     }));
   return { summary: asText(data.summary), subsystems, workflows, error: null };
 }
@@ -444,7 +474,10 @@ function ghostSymbol(file, s, parent, baseDescribed) {
  * Returns { system, nodes, leftovers, counts, omitted }. Nodes: { id, kind: subsystem|file|class|function|method,
  * name, path, line, end, parent, description, descriptionSource: code|docstring|claude|null, docstring,
  * responsibilities, notes, status: fresh|stale|undescribed|null, uses, usedBy }. File nodes that were read also have
- * `staleCount`: how many of their descriptions may be out of date.
+ * `staleCount`: how many of their descriptions may be out of date. A file's `uses`/`usedBy` are its imports; a class's
+ * or function's are what it calls or creates and what calls or creates it (`calls`: callLinks() of the whole commit,
+ * worked out here when not given; ids may point at classes and functions that weren't sent). Files whose calls are
+ * worked out (JavaScript/TypeScript, Python) have `callLinks: true`, other files that were read `false`.
  *
  * Comparing (stage 3): `compare` is { changes: Map path -> { status: added|modified|renamed, oldPath, before
  * (extractFile() of the old version, or null) }, removed: [{ path, language, extraction }] (files that are gone),
@@ -453,7 +486,7 @@ function ghostSymbol(file, s, parent, baseDescribed) {
  * symbols come back as nodes with change 'removed' (ghosts, with their old line numbers), and the result has
  * `changes`: { files: { new, changed, removed }, symbols: { new, changed, removed }, descriptions }.
  */
-export function buildModel({ files, descriptions = new Map(), system = null, allPaths = null, only = null, maxSymbols = MAX_SYMBOL_NODES, compare = null }) {
+export function buildModel({ files, descriptions = new Map(), system = null, allPaths = null, only = null, maxSymbols = MAX_SYMBOL_NODES, compare = null, calls = null }) {
   const nodes = [];
   const byId = new Map();
   const add = (n) => {
@@ -545,6 +578,8 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
       uses: [],
       usedBy: [],
     });
+    // Whether its classes' and functions' own links (calls) are worked out; if not, they borrow the file's.
+    if (ex) fileNode.callLinks = !!ex.calls;
     if (compare) {
       fileNode.change = fileChange;
       if (ch?.oldPath) fileNode.oldPath = ch.oldPath;
@@ -686,6 +721,17 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
     }
   }
 
+  // Which classes and functions call or create which (whole project, also to and from ones not sent).
+  const links = calls ?? callLinks(files, pathSet);
+  for (const n of nodes) {
+    if (n.kind !== 'class' && n.kind !== 'function' && n.kind !== 'method') continue;
+    if (n.change === 'removed') continue;
+    const u = links.uses.get(n.id);
+    const b = links.usedBy.get(n.id);
+    if (u) n.uses = [...u];
+    if (b) n.usedBy = [...b];
+  }
+
   return {
     system: system ? { summary: system.summary, subsystems: system.subsystems, workflows: system.workflows, error: system.error } : null,
     nodes,
@@ -729,6 +775,7 @@ export class CodeSpace {
     this.extractions = new Map(); // blob id -> extractFile() result
     this.parsed = new Map(); // blob id -> parsed descriptions
     this.models = new Map(); // `${sha}|${only}` -> model
+    this.calls = new Map(); // sha -> callLinks() of the whole commit
     this.maxCached = maxCached;
   }
 
@@ -739,13 +786,14 @@ export class CodeSpace {
     return stdout.trim();
   }
 
-  /** extractFile() for many blobs, reading only the ones not seen before. */
+  /** extractFile() for many blobs ({ blob, language, jsx }), reading only the ones not seen before. */
   async extract(entries) {
-    const missing = entries.filter((e) => !this.extractions.has(e.blob));
+    const key = (e) => (e.jsx === false ? `${e.blob}:ts` : e.blob);
+    const missing = entries.filter((e) => !this.extractions.has(key(e)));
     const texts = await readBlobs(this.repo.path, [...new Set(missing.map((e) => e.blob))]);
-    for (const e of missing) this.extractions.set(e.blob, extractFile(texts.get(e.blob) ?? '', e.language));
+    for (const e of missing) this.extractions.set(key(e), extractFile(texts.get(e.blob) ?? '', e.language, { jsx: e.jsx !== false }));
     trim(this.extractions, this.maxCached);
-    return entries.map((e) => this.extractions.get(e.blob));
+    return entries.map((e) => this.extractions.get(key(e)));
   }
 
   async parse(entries, parser) {
@@ -770,7 +818,7 @@ export class CodeSpace {
     const code = tree.filter((t) => t.type === 'blob' && !t.path.startsWith(`${FOLDER}/`) && languageOf(t.path));
     const readable = code.filter((t) => t.size <= MAX_FILE_BYTES).slice(0, MAX_TREE_FILES);
     const readSet = new Set(readable);
-    const extractions = await this.extract(readable.map((t) => ({ blob: t.blob, language: languageOf(t.path) })));
+    const extractions = await this.extract(readable.map((t) => ({ blob: t.blob, language: languageOf(t.path), jsx: jsxIn(t.path) })));
     const exOf = new Map(readable.map((t, i) => [t, extractions[i]]));
     const files = code.map((t) => ({ path: t.path, language: languageOf(t.path), extraction: readSet.has(t) ? exOf.get(t) : null }));
 
@@ -785,11 +833,17 @@ export class CodeSpace {
     if (system?.error) errors.push({ path: SYSTEM_FILE, error: system.error });
 
     const compare = baseSha ? await this.comparison(sha, baseSha) : null;
+    // The calls between classes and functions only depend on the commit, not on which of them are sent.
+    if (!this.calls.has(sha)) {
+      this.calls.set(sha, callLinks(files, allPaths));
+      trim(this.calls, 8);
+    }
+    const calls = this.calls.get(sha);
 
     const model = {
       sha,
       hasFolder: tree.some((t) => t.path.startsWith(`${FOLDER}/`)),
-      ...buildModel({ files, descriptions, system, allPaths, only, maxSymbols, compare }),
+      ...buildModel({ files, descriptions, system, allPaths, only, maxSymbols, compare, calls }),
       errors,
     };
     if (compare) {
@@ -834,7 +888,7 @@ export class CodeSpace {
     // The old versions of the files that changed or went away (only the readable ones).
     const oldOf = (d) => baseByPath.get(d.status === 'renamed' ? d.oldPath : d.path);
     const olds = diff.map((d) => (d.status === 'added' ? null : oldOf(d))).filter((t) => t && t.size <= MAX_FILE_BYTES).slice(0, MAX_TREE_FILES);
-    const oldExtractions = await this.extract(olds.map((t) => ({ blob: t.blob, language: languageOf(t.path) })));
+    const oldExtractions = await this.extract(olds.map((t) => ({ blob: t.blob, language: languageOf(t.path), jsx: jsxIn(t.path) })));
     const exOf = new Map(olds.map((t, i) => [t.path, oldExtractions[i]]));
     const changes = new Map();
     const removed = [];
@@ -1182,6 +1236,10 @@ export function mapDigest(model, { focus = null, maxChars = MAX_DIGEST_CHARS } =
           for (const id of ids.slice(0, DIGEST_NEIGHBOURS)) out.push(digestLine(`\`${id}\``, byId.get(id)));
           if (ids.length > DIGEST_NEIGHBOURS) out.push(`- … and ${ids.length - DIGEST_NEIGHBOURS} more`);
         };
+        if (node !== file) {
+          neighbours('What it calls or creates:', node.uses);
+          neighbours('What calls or creates it:', node.usedBy);
+        }
         neighbours(node === file ? 'Files it uses:' : 'Files its file uses:', file.uses);
         neighbours(node === file ? 'Files that use it:' : 'Files that use its file:', file.usedBy);
       }

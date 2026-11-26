@@ -7,12 +7,33 @@ symbols:
       - Add, edit, remove, reorder and retry tasks
       - Follow a task that is stopped, continued or started over from another branch
       - Have Claude plan the order and which tasks build on others
+      - Combine tasks Claude suggests doing as one, once the person agrees
       - Start waiting tasks, a few at a time, on the right starting branch
-      - Pause at usage limits and carry on from where work stopped
+      - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings
       - Gather finished work on autopilot's branch
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: 8c312fe4
+    fingerprint: "10084665"
   Tasks.edit:
     description: >
-      Changes a waiting task's description or the branch it starts from; the changed task is planned in again before autopilot starts it.
-    fingerprint: 6c7b04db
+      Changes a waiting task's description or the branch it starts from; the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped.
+    fingerprint: 0f549a22
+  Tasks.acceptMerge:
+    description: >
+      The person agreed to Claude's suggestion from planning to do several tasks as one: they become one task in the first one's place, keeping all their GitHub issues, and tasks that built on any of them build on it.
+    fingerprint: b1dba119
+  Tasks.declineMerge:
+    description: >
+      The person said no to Claude's suggestion to combine tasks: the tasks stay separate and autopilot can build them.
+    fingerprint: f8491d82
+  parseMerges:
+    description: >
+      Reads Claude's suggestions to combine tasks from its plan, keeping only ones that name at least two of the tasks and say what the combined task should do.
+    fingerprint: 83b9a19d
+  Tasks.setAutopilot:
+    description: >
+      Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets.
+    fingerprint: 50bcce55
+  Tasks.stopForLimit:
+    description: >
+      Switches autopilot off when Claude's usage limit is used up and the person doesn't want it to carry on by itself, saying when the limit resets; the interrupted tasks wait to carry on when it is switched on again.
+    fingerprint: ed20f28d

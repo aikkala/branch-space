@@ -61,6 +61,32 @@ export class Repo {
   }
 
   /**
+   * Can each remote branch be brought into the main line? { [remoteName]: mergeCheck result }, keyed by the name the
+   * picture draws it under (e.g. `origin/feature`), so branches that exist only on GitHub (such as a PR opened there)
+   * have a comparison too. Checked against the local main line, or, when there is none, against its copy on the
+   * remote (that copy itself is then left out). A branch that can't be checked is simply left out.
+   */
+  async remoteVsDefault(remoteBranches, branches, defaultBranch) {
+    let target = null;
+    if (branches.some((b) => b.name === defaultBranch)) target = defaultBranch;
+    else target = remoteBranches.find((r) => r.branch === defaultBranch && r.remote === 'origin')?.name ?? null;
+    const out = {};
+    if (!target) return out;
+    await Promise.all(
+      remoteBranches
+        .filter((r) => r.name !== target)
+        .map(async (r) => {
+          try {
+            out[r.name] = await this.mergeCheck(target, r.sha);
+          } catch {
+            // e.g. git couldn't work it out: no comparison rather than a broken picture
+          }
+        }),
+    );
+    return out;
+  }
+
+  /**
    * How each remote branch compares with the local branch of the same name:
    * { [remoteName]: { local: 'feature' | null, ahead, behind } } where `ahead` counts commits only on the remote
    * and `behind` commits only on the local branch. `local` is null when there is no local branch of that name.

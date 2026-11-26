@@ -315,3 +315,50 @@ test('asked in the chat, Claude adds a task to the list', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('"New chat" keeps the old conversation among the closed ones, and it can be gone back to', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const dataDir = path.join(dir, 'data');
+    const opts = { bin: fakeClaude(dir) };
+    const chats = new Chats(new Repo(repoDir), dataDir, opts);
+    const archived = [];
+    chats.on('archive', (list) => archived.push(list));
+
+    await chats.send('First idea', 'main', { defaultBranch: 'main' });
+    await settle(chats, 'main');
+    chats.reset('main');
+    assert.deepEqual(chats.viewOf('main').messages, []);
+    let [closed] = chats.archiveView();
+    assert.equal(closed.branch, 'main');
+    assert.equal(closed.preview, 'First idea');
+    assert.equal(closed.count, 2);
+    assert.equal(closed.sessionId, undefined, 'the session id stays on the server');
+    assert.equal(archived.length, 1, 'the page hears about it');
+
+    // A second conversation; going back to the first closes the second in its place.
+    await chats.send('Second idea', 'main', { defaultBranch: 'main' });
+    await settle(chats, 'main');
+    assert.equal(chats.reopen(closed.id), 'main');
+    assert.equal(chats.viewOf('main').messages[0].text, 'First idea');
+    assert.deepEqual(chats.archiveView().map((c) => c.preview), ['Second idea']);
+
+    // Kept across restarts, and Claude carries on in the reopened conversation's own session.
+    const reloaded = new Chats(new Repo(repoDir), dataDir, opts);
+    assert.equal(reloaded.viewOf('main').messages[0].text, 'First idea');
+    assert.equal(reloaded.archiveView().length, 1);
+    await reloaded.send('More on that', 'main', { defaultBranch: 'main' });
+    await settle(reloaded, 'main');
+    assert.match(runs(dir).at(-1), /--resume s1/);
+
+    // An empty conversation isn't kept; a closed one can be deleted for good.
+    reloaded.reset('feature/extra');
+    assert.equal(reloaded.archiveView().length, 1);
+    reloaded.removeClosed(reloaded.archiveView()[0].id);
+    assert.deepEqual(reloaded.archiveView(), []);
+    assert.throws(() => reloaded.reopen('nope'), /isn't there any more/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

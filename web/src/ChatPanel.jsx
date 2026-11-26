@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
-import { WindowTab } from './Window.jsx';
+import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab } from './Window.jsx';
+import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -34,24 +35,18 @@ function useArea(ref, open) {
   return area;
 }
 
-const Icon = ({ d }) => (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={d} />
-  </svg>
-);
-const ICON_FULL = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
-const ICON_SMALL = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
-const ICON_DOCK = 'M2.5 2.5h11v11h-11zM6.5 2.5v11';
-const ICON_MIN = 'M3 12h10';
+// The window buttons' pictures are shared with every other window (Window.jsx), so they all look the same.
 
 /**
  * A conversation with Claude about one branch, without building anything. Each branch has its own; for a branch
  * Claude built, it continues the Claude session that built it, so Claude remembers the work.
  * The panel can be dragged by its title, resized from its edges and made to fill the window (`placement`, kept by
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
- * `chats` is the server's conversations by branch; `onSend(text, branch)` etc. talk to the server.
+ * `chats` is the server's conversations by branch and `archive` the closed ones ("Earlier chats" lists both, to go
+ * back to); `onSend(text, branch)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
+ * straight away and `onShowTasks` opens the task list; `tasks` is the task list, to say where each task is now.
  */
-export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onClear, onShowTasks }) {
+export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -61,6 +56,8 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
   const [dragging, setDragging] = useState(null); // 'move' or the edge being resized, while the pointer is down
   const [liveBox, setLiveBox] = useState(null); // where the panel is while being dragged; the page hears on release
   const [minimised, setMinimised] = useState(false); // folded into a tab at the bottom of the screen
+  const [showHistory, setShowHistory] = useState(false); // the list of earlier chats instead of this conversation
+  const [starting, setStarting] = useState(null); // the task being started from the chat
   const area = useArea(panelRef, open);
   const { box, full } = placement;
 
@@ -78,6 +75,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
 
   useEffect(() => setError(null), [branch]);
   useEffect(() => setMinimised(false), [branch, open]);
+  useEffect(() => setShowHistory(false), [branch, open]);
 
   // Escape leaves full screen (unless a window such as the new-task form is open on top of it).
   useEffect(() => {
@@ -93,7 +91,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, thinking, chat?.activity, open, branch]);
+  }, [messages.length, thinking, chat?.activity, open, branch, showHistory]);
 
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
@@ -146,6 +144,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
     if (!text.trim() || thinking || sending || building) return;
     setSending(true);
     setError(null);
+    setShowHistory(false);
     try {
       await onSend(text.trim(), current);
       setText('');
@@ -165,6 +164,29 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
   const tasksHint = building ? '' : ' Ask Claude to add a task and it goes on the task list.';
   const starters = job ? BUILD_STARTERS : STARTERS;
+  const history = chatHistory({ chats, archive, branches, current });
+  const earlierCount = history.open.length + history.closed.filter((c) => !c.gone).length;
+
+  const startTask = async (id) => {
+    setStarting(id);
+    setError(null);
+    try {
+      await onStartTask(id);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setStarting(null);
+    }
+  };
+  const reopen = async (id) => {
+    setError(null);
+    try {
+      await onReopen(id);
+      setShowHistory(false);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   return (
     <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={style}>
@@ -187,7 +209,7 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
           <button className="chat-icon" onClick={toggleFull} title={full ? 'Make the chat smaller again (Esc)' : 'Fill the window with the chat'} aria-label={full ? 'Leave full screen' : 'Full screen'}>
             <Icon d={full ? ICON_SMALL : ICON_FULL} />
           </button>
-          <button className="close" onClick={onClose} aria-label="Close">×</button>
+          <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         </div>
       </div>
       <p className="muted small chat-intro">{intro}{tasksHint}</p>
@@ -203,44 +225,95 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
       </label>
 
       <div className="chat-messages" ref={listRef}>
-        {messages.length === 0 && !thinking && (
-          <div className="chat-empty">
-            <p className="muted">Not sure where to start? Try:</p>
-            {starters.map((s) => (
-              <button key={s} className="starter" onClick={() => { setText(s); inputRef.current?.focus(); }}>{s}</button>
+        {showHistory ? (
+          <div className="chat-history">
+            <div className="chat-history-head">
+              <b>Earlier chats</b>
+              <button className="link" onClick={() => setShowHistory(false)}>Back to this chat</button>
+            </div>
+            {!history.open.length && !history.closed.length && (
+              <p className="muted small">No earlier chats yet. When you start a new chat, the old one is kept here so you can come back to it.</p>
+            )}
+            {history.open.length > 0 && <p className="chat-history-group muted small">Chats about other branches</p>}
+            {history.open.map((c) => (
+              <button key={c.branch} className="chat-history-item" onClick={() => onChangeBranch(c.branch)} title={`Switch to the chat about ${c.branch}`}>
+                <span className="chat-history-meta">
+                  <b>{c.branch}</b>
+                  <span className="muted">{c.replying ? 'Claude is replying…' : whenAgo(c.at)}</span>
+                </span>
+                <span className="chat-history-preview">{c.preview}</span>
+              </button>
+            ))}
+            {history.closed.length > 0 && <p className="chat-history-group muted small">Closed chats</p>}
+            {history.closed.map((c) => (
+              <div key={c.id} className={`chat-history-item closed${c.gone ? ' gone' : ''}`}>
+                <button
+                  className="chat-history-open"
+                  disabled={c.gone}
+                  onClick={() => reopen(c.id)}
+                  title={c.gone ? `The branch ${c.branch} has been removed, so this chat can't be continued` : 'Go back to this chat and carry on where you left off'}
+                >
+                  <span className="chat-history-meta">
+                    <b>{c.branch}</b>
+                    <span className="muted">
+                      {c.gone ? 'branch removed' : `closed ${whenAgo(c.closedAt)}`} · {c.count} message{c.count === 1 ? '' : 's'}
+                      {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
+                    </span>
+                  </span>
+                  <span className="chat-history-preview">{c.preview}</span>
+                </button>
+                <button className="close chat-history-forget" onClick={() => onForgetClosed(c.id)} title="Delete this chat for good" aria-label="Delete this chat">×</button>
+              </div>
             ))}
           </div>
-        )}
-        {messages.map((m, i) =>
-          m.role === 'task' ? (
-            <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
-              {m.error ? (
-                <>Couldn't add the task <b>{m.title || 'Task'}</b>: {m.error}</>
+        ) : (
+          <>
+            {messages.length === 0 && !thinking && (
+              <div className="chat-empty">
+                <p className="muted">Not sure where to start? Try:</p>
+                {starters.map((s) => (
+                  <button key={s} className="starter" onClick={() => { setText(s); inputRef.current?.focus(); }}>{s}</button>
+                ))}
+              </div>
+            )}
+            {messages.map((m, i) =>
+              m.role === 'task' ? (
+                <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
+                  {m.error ? (
+                    <>Couldn't add the task <b>{m.title || 'Task'}</b>: {m.error}</>
+                  ) : (
+                    <>
+                      <span className="msg-task-label">Added to the task list</span>
+                      <b>{m.title}</b>
+                      <details>
+                        <summary>What Claude will be asked to do</summary>
+                        <div className="msg-task-prompt">{m.prompt}</div>
+                      </details>
+                      <ChatTaskButtons
+                        state={chatTaskState(m.taskId, tasks)}
+                        starting={starting === m.taskId}
+                        onStart={onStartTask && m.taskId ? () => startTask(m.taskId) : null}
+                        onShowTasks={onShowTasks}
+                        onShowBranch={onShowBranch}
+                      />
+                    </>
+                  )}
+                </div>
               ) : (
-                <>
-                  <span className="msg-task-label">Added to the task list</span>
-                  <b>{m.title}</b>
-                  <details>
-                    <summary>What Claude will be asked to do</summary>
-                    <div className="msg-task-prompt">{m.prompt}</div>
-                  </details>
-                  {onShowTasks && <button className="msg-build" onClick={onShowTasks}>Show the task list</button>}
-                </>
-              )}
-            </div>
-          ) : (
-            <div key={i} className={`msg ${m.role}`}>
-              {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
-            </div>
-          ),
+                <div key={i} className={`msg ${m.role}`}>
+                  {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
+                </div>
+              ),
+            )}
+            {thinking && (
+              <div className="msg claude pending">
+                <p className="activity"><span className="spinner" />{chat.activity || 'Claude is thinking…'}</p>
+                <button className="msg-build" onClick={() => onStop(current)}>Stop</button>
+              </div>
+            )}
+            {chat?.error && !thinking && <p className="error small">{chat.error}</p>}
+          </>
         )}
-        {thinking && (
-          <div className="msg claude pending">
-            <p className="activity"><span className="spinner" />{chat.activity || 'Claude is thinking…'}</p>
-            <button className="msg-build" onClick={() => onStop(current)}>Stop</button>
-          </div>
-        )}
-        {chat?.error && !thinking && <p className="error small">{chat.error}</p>}
       </div>
 
       <form className="chat-input" onSubmit={send}>
@@ -257,9 +330,14 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
         />
         {error && <div className="error small">{error}</div>}
         <div className="chat-actions">
-          <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Forget this conversation about the branch and start a new one">
-            New chat
-          </button>
+          <span className="chat-actions-left">
+            <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Close this conversation and start a new one; the old one is kept under Earlier chats">
+              New chat
+            </button>
+            <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">
+              Earlier chats{earlierCount ? ` (${earlierCount})` : ''}
+            </button>
+          </span>
           <button type="submit" className="primary" disabled={thinking || sending || building || !text.trim()}>
             {sending ? 'Sending…' : 'Send'}
           </button>
@@ -270,5 +348,25 @@ export function ChatPanel({ open, branch, chats, jobs, branches, defaultBranch, 
       ))}
       {minimised && <WindowTab title={`Chat about ${branch}`} onShow={() => setMinimised(false)} onClose={onClose} />}
     </aside>
+  );
+}
+
+/** Under a task Claude added: start it now and see the task list, or, once started, where it is. */
+function ChatTaskButtons({ state, starting, onStart, onShowTasks, onShowBranch }) {
+  return (
+    <>
+      {state.note && <span className="msg-task-note muted small">{state.note}</span>}
+      <div className="msg-task-buttons">
+        {state.canStart && onStart && (
+          <button className="msg-build primary" onClick={onStart} disabled={starting} title="Claude starts building this task now, without waiting for its turn on the list">
+            {starting ? <><span className="spinner" />Starting…</> : 'Start work on this now'}
+          </button>
+        )}
+        {state.branch && onShowBranch && (
+          <button className="msg-build" onClick={() => onShowBranch(state.branch)}>Show its branch</button>
+        )}
+        {onShowTasks && <button className="msg-build" onClick={onShowTasks}>Show the task list</button>}
+      </div>
+    </>
   );
 }

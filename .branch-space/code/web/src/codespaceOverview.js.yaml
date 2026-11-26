@@ -1,0 +1,25 @@
+description: >
+  Works out Code Space's overview of how the project is put together: the parts of the project, how often each uses another, which row each part goes in (parts that use others above the parts they rely on, loops broken sensibly) and where every box and arrow goes. Kept apart from the page so it can be tested.
+symbols:
+  overviewGraph:
+    description: The parts that have files, with their file counts and (when comparing) how many files changed, and the links between parts, counted from files using files and, when asked, classes and functions calling each other.
+    fingerprint: 32359f92
+  overviewRows:
+    description: >
+      Sorts the parts into rows, top first, so each part sits above the parts it uses. Loops are broken by a weighted ordering in which the heavier direction wins; the lighter links left pointing up or sideways are returned so they can be drawn dashed.
+    notes: Parts linked to nothing go in the bottom row. Within a row, parts are ordered so linked parts sit near each other.
+    fingerprint: "3e664179"
+  overviewLayout:
+    description: Where each box goes (rows centred under each other) and the curved path of each arrow, from the bottom of the part that uses to the top of the part used, spread along the box's edge; arrows against the flow go upwards or arc over their row.
+    fingerprint: 147db811
+  lineWidth:
+    description: How thick an arrow is drawn, growing with the square root of its links so one heavy pair doesn't drown the rest.
+    fingerprint: 283f4808
+  edgeText:
+    description: >
+      What an arrow stands for, in plain words, such as "12 links from Web page to Server", with what the links are and whether the two parts use each other.
+    fingerprint: 69cb0400
+  partText:
+    description: >
+      What a box stands for, in plain words: its file count, its changes when comparing, and what it uses and what uses it, heaviest first.
+    fingerprint: 19273f29

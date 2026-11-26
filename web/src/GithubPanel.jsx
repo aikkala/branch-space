@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 
@@ -28,7 +28,8 @@ const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on
  * `tasks` is the task list's tasks.
  */
 export function taskForIssue(tasks, number) {
-  const mine = (tasks ?? []).filter((t) => t.issue?.number === number);
+  // A task combined from several tasks keeps the issues of the others in alsoIssues.
+  const mine = (tasks ?? []).filter((t) => t.issue?.number === number || (t.alsoIssues ?? []).some((i) => i?.number === number));
   return mine.find((t) => t.status === 'waiting' || t.status === 'building') ?? mine[mine.length - 1] ?? null;
 }
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,6 +71,21 @@ export function useGithubOverview(enabled) {
     const t = setInterval(() => load(false), 120_000);
     return () => clearInterval(t);
   }, [enabled, load]);
+  // GitHub works out whether a PR clashes lazily and often first says 'UNKNOWN': ask again shortly (a few times).
+  const unknownTries = useRef(0);
+  const unknown = !data?.error && (data?.prs ?? []).some((p) => !p.fromFork && p.mergeable === 'UNKNOWN');
+  useEffect(() => {
+    if (!enabled || !unknown) {
+      unknownTries.current = 0;
+      return undefined;
+    }
+    if (unknownTries.current >= 6) return undefined;
+    const t = setTimeout(() => {
+      unknownTries.current += 1;
+      load(false);
+    }, 20_000);
+    return () => clearTimeout(t);
+  }, [enabled, unknown, data, load]);
   return { data, loading, refresh: () => load(true) };
 }
 
@@ -264,7 +280,6 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
 
   return (
     <Modal onCancel={onClose} className="gh-panel" label="PRs and issues on GitHub" name="github" flexBody>
-        <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>Waiting on GitHub</h2>
         <p className="muted small gh-sub">
           {data?.github ? (

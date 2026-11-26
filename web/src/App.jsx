@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, openPrList, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
@@ -9,7 +9,7 @@ import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld } from './unfinished.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
-import { SettingsDialog, useTheme } from './Settings.jsx';
+import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
@@ -18,16 +18,21 @@ import { ChatPanel } from './ChatPanel.jsx';
 import { loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
+import { prBranchHere } from './reviewClash.js';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
+import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
+import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { UsageLimits } from './Limits.jsx';
+import { limitsView } from './limits.js';
+import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
 import { showWindow } from './Window.jsx';
 
@@ -38,6 +43,7 @@ const STATUS_COLOR = {
   merged: 'var(--c-merged)',
   running: 'var(--c-running)',
   pending: 'var(--c-merged)',
+  unknown: 'var(--c-merged)', // not compared with the main line (yet): neutral
   source: 'var(--c-source)',
   anon: 'var(--c-anon)',
   remote: 'var(--c-remote)',
@@ -54,7 +60,7 @@ function herePinSpace(state) {
 }
 
 export default function App() {
-  const { state, error, closed, refresh, setChat, setTasks } = useLiveState();
+  const { state, error, closed, refresh, setChat, setChatArchive, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   // How many of the newest commits the picture shows; older history fades away to the left until clicked.
@@ -62,13 +68,23 @@ export default function App() {
   const [selected, setSelectedBranch] = useState(null);
   const [selectedCommit, setSelectedCommit] = useState(null); // sha of the commit being looked at
   // Looking at a branch and looking at a commit share the side panel: picking one closes the other.
+  // A PR from someone else's copy of the project (its number), drawn as a faint line from space: it has a side
+  // panel of its own.
+  const [selectedForkPr, setSelectedForkPr] = useState(null);
   const setSelected = useCallback((name) => {
     setSelectedBranch(name);
     setSelectedCommit(null);
+    setSelectedForkPr(null);
   }, []);
   const selectCommit = (sha) => {
     setSelectedBranch(null);
     setSelectedCommit(sha);
+    setSelectedForkPr(null);
+  };
+  const selectForkPr = (number) => {
+    setSelectedBranch(null);
+    setSelectedCommit(null);
+    setSelectedForkPr(number);
   };
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
@@ -107,6 +123,7 @@ export default function App() {
   const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
+  const showForkPrs = useShowForkPrs();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -125,9 +142,12 @@ export default function App() {
   }, [state?.defaultBranch]);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
+  // Open PRs' dashed lines run on along their branch's lane, so the layout keeps that stretch of the lane for them.
+  const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
+  const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
-    [state, recent],
+    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
+    [state, recent, openPrs],
   );
 
   // Showing more (or less) history moves where the picture starts. If the person has panned or zoomed, keep what
@@ -148,7 +168,7 @@ export default function App() {
     if (!graph || !svg) return;
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
-    const panel = (selected || selectedCommit) && W > 700 ? 380 : 0;
+    const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
     const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
     const historyW = graph.history ? 130 : 0; // room for the "earlier commits" label on the left
     const usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
@@ -159,11 +179,22 @@ export default function App() {
     const left = 60 + chatW + historyW;
     const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, selectedCommit, chatDocked]);
+  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
   }, [fit]);
+
+  // How tall the picture is: other people's PR lines come up from below its bottom edge.
+  const [stageH, setStageH] = useState(800);
+  useEffect(() => {
+    const ro = new ResizeObserver(() => {
+      const h = svgRef.current?.getBoundingClientRect().height;
+      if (h) setStageH(h);
+    });
+    if (svgRef.current) ro.observe(svgRef.current);
+    return () => ro.disconnect();
+  }, [!!state]);
 
   useEffect(() => {
     const ro = new ResizeObserver(() => !userMoved.current && fit());
@@ -202,7 +233,8 @@ export default function App() {
     if (prClash(name)) return 'conflict';
     // Its work already went into another branch (e.g. an autopilot branch): grey, like one merged into the main line.
     if (state.mergedInto?.[name]?.length) return 'merged';
-    return state.vsDefault[name]?.status ?? 'merged';
+    // No comparison with the main line (yet): unknown, not "already merged".
+    return state.vsDefault[name]?.status ?? 'unknown';
   };
 
   // ---- pan & zoom -------------------------------------------------------
@@ -740,6 +772,27 @@ export default function App() {
     }
   };
 
+  // Claude sorts out PR `number`'s clash: on its branch here when it has one (the same fix as above), otherwise on a
+  // branch made here from the PR's work on GitHub (see /prs/:number/fix-clash). Resolves to the branch it works on.
+  const fixPrClash = async ({ number, branch }) => {
+    const here = branch ?? prBranchHere(state.prs, state.branches, number);
+    if (here) {
+      await api('/api/prs/catch-up', { branch: here });
+      toast(`Claude is fixing the clash on ${here}`, 'ok');
+      refresh();
+      return here;
+    }
+    const res = await api(`/api/prs/${number}/fix-clash`, {});
+    toast(
+      res.fromFork
+        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so afterwards make a new PR from that branch.`
+        : `Claude is fixing the clash on ${res.branch}, made from PR #${number}`,
+      'ok',
+    );
+    refresh();
+    return res.branch;
+  };
+
   const checkPrs = async () => {
     try {
       const { changed } = await api('/api/prs/check', {});
@@ -747,6 +800,26 @@ export default function App() {
       refresh();
     } catch (err) {
       toast(`Couldn't ask GitHub: ${err.message}`, 'error');
+    }
+  };
+
+  // "Check GitHub now": download GitHub's branches, ask about PRs and refresh the open PRs together. For a project
+  // opened from a URL the server's download is also "Get latest" (see /github/check), so this one click does both.
+  // A failed part shows on the button (error style, and its tooltip says which part and why) and in the toast.
+  const [checkingGithub, setCheckingGithub] = useState(false);
+  const [githubPrsError, setGithubPrsError] = useState(null);
+  const checkGithub = async () => {
+    setCheckingGithub(true);
+    try {
+      const answer = await api('/api/github/check', {});
+      setGithubPrsError(answer.prsError ?? null);
+      const result = githubCheckResult(answer);
+      toast(result.text, result.failed ? 'error' : answer.download?.changed || answer.download?.summary ? 'ok' : undefined);
+      refresh();
+    } catch (err) {
+      toast(`Couldn't ask GitHub: ${err.message}`, 'error');
+    } finally {
+      setCheckingGithub(false);
     }
   };
 
@@ -813,6 +886,20 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
+  // Go back to a chat closed with "New chat" (errors are shown in the chat).
+  const reopenChat = async (id) => {
+    const res = await api('/api/chat/reopen', { id });
+    setChat(res.branch, res.chat);
+    setChatArchive(res.archive);
+    setChatBranch(res.branch);
+  };
+  const forgetClosedChat = async (id) => {
+    try {
+      setChatArchive((await api('/api/chat/forget-closed', { id })).archive);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
   // Tell the browser tabs of different projects apart.
   const repoName = state?.repo.name;
   useEffect(() => {
@@ -830,6 +917,19 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
+
+  // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
+  // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
+  // and usage limits that stop Claude. (Sending the main line, updates and Settings never fold.)
+  const { mode: topbarMode, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
+    suggest: true,
+    clear: true,
+    trying: true,
+    latest: !state?.repo?.remote?.lastSync?.error,
+    github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
+    myversion: !(state?.myVersion?.running && state.myVersion.clash),
+    usage: limitsView(state?.limits)?.level !== 'blocked',
+  });
 
   // -----------------------------------------------------------------------
   if (closingProject) return <div className="splash">Closing {state?.repo.name}…</div>;
@@ -854,8 +954,35 @@ export default function App() {
     for (const d of drawn) origins[d.group] ??= depOrigin(drawn.filter((o) => o.group === d.group).map((o) => o.touch), d.group);
     return drawn.map((d) => ({ ...d, origin: origins[d.group], geo: depGeometry(origins[d.group], d.touch) }));
   })();
+  // Open PRs from someone else's copy of the project: a faint line from deep space (below the picture) to the
+  // commit on the main line where the PR's work started (see forkPrs.js).
+  const forkDrawn = !showForkPrs ? [] : forkPrLines(state.openPrs?.forks, nodes, state.defaultBranch).map((f, i) => {
+    const touch = forkTouch({ x: f.at.x * view.k + view.x, y: f.at.y * view.k + view.y }, f.slot);
+    const origin = forkOrigin(touch, i, stageH);
+    return { ...f, touch, origin, geo: forkGeometry(origin, touch, stageH), text: forkPrText(f.pr, { defaultBranch: state.defaultBranch }) };
+  });
+  const selectedFork = selectedForkPr != null ? state.openPrs?.forks?.find((p) => p.number === selectedForkPr) ?? null : null;
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
-  const proposed = prLinks({ lines, prs: state.prs, githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs });
+  // Red when it clashes with where it would go in (GitHub's answer, the app's own check, or the check against main).
+  const proposed = prLinks({
+    lines,
+    prs: state.prs,
+    githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
+    prVsBase: state.prVsBase,
+    vsDefault: state.vsDefault,
+    remoteVsDefault: state.remoteVsDefault,
+    defaultBranch: state.defaultBranch,
+  });
+  const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
+  // The branch here the reviewed PR is followed on, for the review view's clash box.
+  const reviewBranch = reviewing ? prBranchHere(state.prs, state.branches, reviewing.number) : null;
+  const reviewHere = reviewBranch && {
+    branch: reviewBranch,
+    record: state.prs[reviewBranch],
+    vsBase: state.prVsBase?.[reviewBranch] ?? null,
+    head: state.branches.find((b) => b.name === reviewBranch)?.sha ?? null,
+    running: state.jobs[reviewBranch]?.status === 'running',
+  };
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
@@ -874,15 +1001,48 @@ export default function App() {
     if (pr) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
   };
 
+  // The top bar's buttons that may fold into "More ▾": each is drawn once, in the bar or in the menu.
+  const topbarNodes = {
+    clear: mergedCount > 0 && (
+      <button
+        className="fit clear-merged"
+        onClick={() => setClearingMerged(true)}
+        title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
+      >
+        Clear merged ({mergedCount})
+      </button>
+    ),
+    trying: <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />,
+    github: state.repo.github && (
+      <GithubCheckButton check={state.githubCheck} remote={state.repo.remote} prsError={githubPrsError}
+                         onCheck={checkGithub} checking={checkingGithub} />
+    ),
+    latest: state.repo.remote && !state.repo.github && (
+      <button
+        className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
+        onClick={getLatest}
+        disabled={syncing}
+        title={syncTitle(state.repo.remote)}
+      >
+        {syncing ? 'Getting latest…' : 'Get latest'}
+      </button>
+    ),
+    myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />,
+    suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
+    usage: <UsageLimits limits={state.limits} />,
+  };
+  const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
+
   return (
     <div className="app">
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
-      {/* Three columns: the project and its clean-up on the left, PRs & issues and the chat in the true middle, the rest
-          on the right; the legend on a line of its own below. On narrow windows the middle pair drops to its own line
-          (see .branch-topbar in styles.css). */}
-      <header className="topbar branch-topbar">
+      {/* One line that never wraps, in three columns: the project and its clean-up on the left, PRs & issues and the
+          chat in the true middle, the rest on the right. Buttons that don't fit fold into "More ▾" at the right end
+          (see TopBarFit.jsx). On narrow windows, or when the buttons that never fold need its room, the middle pair
+          drops to its own line (the layouts are .branch-topbar's wide, two and stacked in styles.css). The key to the line colours is not up here: it floats in the picture's bottom-left corner. */}
+      <header className={`topbar branch-topbar ${topbarMode}`} ref={topbarRef}>
         <div className="topbar-start">
-          <div className="title">
+          <div className="title" data-tb="title">
             <span className="logo">⟿</span> Branch Space
             <MyVersionTag myVersion={state.myVersion} />
             <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
@@ -890,19 +1050,11 @@ export default function App() {
           </div>
           {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
           <div className="tb-group topbar-left">
-            {mergedCount > 0 && (
-              <button
-                className="fit clear-merged"
-                onClick={() => setClearingMerged(true)}
-                title={`Remove branches whose work is all in ${state.defaultBranch} already (here, and if you like on ${remoteLabel}). You pick which ones first.`}
-              >
-                Clear merged ({mergedCount})
-              </button>
-            )}
-            <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />
+            {barItem('clear')}
+            {barItem('trying')}
           </div>
         </div>
-        {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. */}
+        {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. They never fold. */}
         <div className="tb-group topbar-middle">
           {state.repo.github && (
             <button
@@ -924,20 +1076,14 @@ export default function App() {
           </button>
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
-            going on), and the always-there tools (usage and Settings). Empty groups are hidden (see .tb-group in styles.css). */}
+            going on), and the always-there tools (usage, Settings and, when needed, "More"). Empty groups are hidden
+            (see .tb-group in styles.css). */}
         <div className="topbar-actions">
           <div className="tb-group">
-            {state.repo.remote && (
-              <button
-                className={`fit${state.repo.remote.lastSync?.error ? ' sync-error' : ''}`}
-                onClick={getLatest}
-                disabled={syncing}
-                title={syncTitle(state.repo.remote)}
-              >
-                {syncing ? 'Getting latest…' : 'Get latest'}
-              </button>
-            )}
-            {state.defaultVsShared?.ahead > 0 && (
+            {/* On GitHub, "Check GitHub now" also gets the latest branches, so "Get latest" is only for other shared copies. */}
+            {barItem('github')}
+            {barItem('latest')}
+            {tbItem('send', state.defaultVsShared?.ahead > 0 && (
               <button
                 className="fit send-main"
                 onClick={sendMain}
@@ -946,70 +1092,76 @@ export default function App() {
               >
                 {sendingMain ? `Sending ${state.defaultBranch}…` : `Send ${state.defaultBranch} to ${state.defaultVsShared.label} (${state.defaultVsShared.ahead} new)`}
               </button>
-            )}
+            ))}
           </div>
           <div className="tb-group">
-            <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />
-            <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />
-            {update?.restarting ? (
-              <button className="fit update" disabled>
-                {update.action === 'mine' ? 'Switching to your version…'
-                  : update.action === 'official' ? 'Going back to the official version…'
-                  : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
-                  : update.restartOnly ? 'Restarting with the new version…'
-                  : update.from === 'github' ? 'Installing the latest version and restarting…'
-                  : 'Restarting with the latest version…'}
-              </button>
-            ) : update?.pending ? (
-              <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
-                {update.action === 'mine' ? 'Switching to your version'
-                  : update.action === 'official' ? 'Going back to the official version'
-                  : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
-              </button>
-            ) : update?.available && update.restartOnly && !update.trying ? (
-              <button
-                className="fit update"
-                onClick={startUpdate}
-                title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
-                  'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
-              >
-                Restart to use the new version
-              </button>
-            ) : update?.available && update.trying ? (
-              <button
-                className="fit check-update"
-                onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
-                title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
-              >
-                Update after going back
-              </button>
-            ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
-              <button
-                className="fit update"
-                onClick={startUpdate}
-                title={update.customised
-                  ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
-                    'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
-                    'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
-                  : update.from === 'github'
-                  ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                    'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
-                    'If the new version can\'t be installed, the app keeps the version it has.'
-                  : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                    'Restarts the app; if Claude is working, it waits until Claude has finished.'}
-              >
-                Update app
-              </button>
-            ) : null}
+            {barItem('myversion')}
+            {barItem('suggest')}
+            {tbItem('update', (
+              <>{update?.restarting ? (
+                <button className="fit update" disabled>
+                  {update.action === 'mine' ? 'Switching to your version…'
+                    : update.action === 'official' ? 'Going back to the official version…'
+                    : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
+                    : update.restartOnly ? 'Restarting with the new version…'
+                    : update.from === 'github' ? 'Installing the latest version and restarting…'
+                    : 'Restarting with the latest version…'}
+                </button>
+              ) : update?.pending ? (
+                <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
+                  {update.action === 'mine' ? 'Switching to your version'
+                    : update.action === 'official' ? 'Going back to the official version'
+                    : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+                </button>
+              ) : update?.available && update.restartOnly && !update.trying ? (
+                <button
+                  className="fit update"
+                  onClick={startUpdate}
+                  title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
+                    'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
+                >
+                  Restart to use the new version
+                </button>
+              ) : update?.available && update.trying ? (
+                <button
+                  className="fit check-update"
+                  onClick={() => toast('A newer Branch Space is available. Go back to your version (or the official version) first, then update.', 'warn')}
+                  title="A newer Branch Space is available, but the app is trying a branch right now. Go back to your version (or the official version) first, then update."
+                >
+                  Update after going back
+                </button>
+              ) : update?.available && state.myVersion?.clash ? null : update?.available ? (
+                <button
+                  className="fit update"
+                  onClick={startUpdate}
+                  title={update.customised
+                    ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
+                      'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                      'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
+                    : update.from === 'github'
+                    ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                      'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                      'If the new version can\'t be installed, the app keeps the version it has.'
+                    : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                      'Restarts the app; if Claude is working, it waits until Claude has finished.'}
+                >
+                  Update app
+                </button>
+              ) : null}</>
+            ))}
           </div>
           <div className="tb-group">
-            <UsageLimits limits={state.limits} />
-            <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
-              <span aria-hidden="true">⚙</span> Settings
-            </button>
+            {barItem('usage')}
+            {tbItem('settings', (
+              <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
+                <span aria-hidden="true">⚙</span> Settings
+              </button>
+            ))}
+            <MoreMenu count={topbarFolded.length}>
+              {TOPBAR_MENU_ORDER.filter((key) => topbarFolded.includes(key)).map((key) => tbItem(key, topbarNodes[key]))}
+            </MoreMenu>
           </div>
         </div>
-        <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0} />
       </header>
 
       <div className="stage">
@@ -1037,6 +1189,24 @@ export default function App() {
                 <path className="strand" d={d.geo.d} style={{ stroke: `url(#${gid})` }} />
                 <circle className="touch" cx={d.touch.x} cy={d.touch.y} r={3} />
                 <title>{d.text.title}</title>
+              </g>
+            );
+          })}
+          {/* PRs from someone else's copy of the project: faint lines drifting up from space to where their work started */}
+          {forkDrawn.map((f, i) => {
+            const gid = `fork-fade-${i}`;
+            return (
+              <g key={`fork-${f.pr.number}`} className={`fork-line ${selectedForkPr === f.pr.number ? 'selected' : ''}`}
+                 onClick={(e) => { e.stopPropagation(); selectForkPr(f.pr.number); }} onPointerDown={(e) => e.stopPropagation()}>
+                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={f.origin.x} y1={f.origin.y} x2={f.touch.x} y2={f.touch.y}>
+                  <stop offset="0" className="fade-out" />
+                  <stop offset="1" className="fade-in" />
+                </linearGradient>
+                <path className="hit" d={f.geo.d} />
+                <path className="strand" d={f.geo.d} style={{ stroke: `url(#${gid})` }} />
+                <circle className="touch" cx={f.touch.x} cy={f.touch.y} r={3} />
+                <text className="name" x={f.geo.label.x + 10} y={f.geo.label.y}>{f.text.label}</text>
+                <title>{f.text.title}</title>
               </g>
             );
           })}
@@ -1103,20 +1273,23 @@ export default function App() {
             )}
 
             {/* proposed merges (open PRs) */}
-            {proposed.map((p) => (
-              <g key={`pr-${p.branch}`} className={`pr-link ${selected === p.branch ? 'selected' : ''}`}
-                 onClick={(e) => { e.stopPropagation(); setSelected(p.branch); }}>
-                <path className="hit" d={p.d} />
-                <path className="dash" d={p.d} />
-                {p.number != null && (
-                  <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
-                    <rect x={-textWidth(`PR #${p.number}`, 10.5) / 2 - 6} y={-9} width={textWidth(`PR #${p.number}`, 10.5) + 12} height={18} rx={9} />
-                    <text textAnchor="middle" y={3.5}>PR #{p.number}</text>
-                  </g>
-                )}
-                <title>{`${p.branch} is proposed to go into ${p.base}${p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : ''}. It goes in once the PR is accepted on GitHub. Click for details.`}</title>
-              </g>
-            ))}
+            {proposed.map((p) => {
+              const badge = p.number != null ? `PR #${p.number}${p.conflict ? ' · clashes' : ''}` : null;
+              return (
+                <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.line ? 'selected' : ''}`}
+                   onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
+                  <path className="hit" d={p.d} />
+                  <path className="dash" d={p.d} />
+                  {badge && (
+                    <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
+                      <rect x={-textWidth(badge, 10.5) / 2 - 6} y={-9} width={textWidth(badge, 10.5) + 12} height={18} rx={9} />
+                      <text textAnchor="middle" y={3.5}>{badge}</text>
+                    </g>
+                  )}
+                  <title>{prLinkTitle(p, githubCheckedAt)}</title>
+                </g>
+              );
+            })}
 
             {/* commits */}
             {[...nodes.values()].map((n) => (
@@ -1216,6 +1389,9 @@ export default function App() {
                         <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
                       )}
                       {sync && <tspan className="sync" dx={8}>{sync.text}</tspan>}
+                      {prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs }) != null && (
+                        <tspan className="pr-tag" dx={8}>PR #{prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs })}</tspan>
+                      )}
                       {!l.remote && state.customisation?.isCustomisation && branchTag(branchSuggestion(state.customisation, l.name)) && (
                         <tspan className={`suggestion-tag suggestion-${branchSuggestion(state.customisation, l.name).state}`} dx={8}>
                           {branchTag(branchSuggestion(state.customisation, l.name))}
@@ -1268,13 +1444,19 @@ export default function App() {
           <div className="hint">Click a commit dot or a branch to look at it. New branches start from the side panel.</div>
         )}
       </div>
+      {/* The key to the line colours, floating in the bottom-left corner above the task list's button (and beside the
+          chat when it takes room on the left, like that button). */}
+      <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0}
+              hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkDrawn.length > 0} besideChat={chatDocked} />
 
       <SidePanel
-        open={!!(selected || selectedCommit)}
+        open={!!(selected || selectedCommit || selectedFork)}
         branch={selected}
         commit={selectedCommit}
+        forkPr={selectedFork}
         state={state}
         status={selected ? statusOf(selected) : null}
+        prLink={selected ? proposed.find((p) => p.line === selected) ?? null : null}
         onClose={() => setSelected(null)}
         onNewBranch={(from) => openNewBranch({ from, label: `branch ${from}` })}
         onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
@@ -1308,6 +1490,13 @@ export default function App() {
         sendingMain={sendingMain}
         onCodeMap={setCodeMapFor}
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+        onFixPrClash={async (pr) => {
+          try {
+            setSelected(await fixPrClash(pr));
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }}
         onCodeSpace={openCodeSpace}
       />
       {/* The tall button on the right: over to Code Space, showing the branch that's picked (or the one the project
@@ -1408,12 +1597,16 @@ export default function App() {
           onPosted={() => githubOverview.refresh()}
           onTry={tryPr}
           triedPr={triedPr}
+          here={reviewHere}
+          lineClash={proposed.some((p) => p.number === reviewing.number && p.conflict)}
+          onFixClash={fixPrClash}
         />
       )}
       {trying.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} branch={selected} project={state} onChanged={refresh} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
+                                        project={state} onChanged={refresh} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
@@ -1436,7 +1629,9 @@ export default function App() {
         open={chatOpen}
         branch={chatTarget}
         chats={state.chats}
+        archive={state.chatArchive}
         jobs={state.jobs}
+        tasks={state.tasks?.tasks}
         branches={state.branches}
         defaultBranch={state.defaultBranch}
         onChangeBranch={setChatBranch}
@@ -1446,7 +1641,11 @@ export default function App() {
         onSend={sendChat}
         onStop={stopChat}
         onClear={clearChat}
+        onReopen={reopenChat}
+        onForgetClosed={forgetClosedChat}
         onShowTasks={() => showTasks(true)}
+        onStartTask={(id) => startTask(id, { rethrow: true })}
+        onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}
       />
 
       <TasksPanel
@@ -1465,6 +1664,7 @@ export default function App() {
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
         onDismissPlan={() => taskApi('/api/tasks/plan/dismiss', {})}
+        onMerge={(key, accept) => taskApi('/api/tasks/plan/merge', { key, accept })}
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
@@ -1629,9 +1829,32 @@ export default function App() {
   );
 }
 
-function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
+/** The hover text of a PR's dashed line: where it goes, whether it clashes, and how fresh GitHub's answer is. */
+function prLinkTitle(p, checkedAt) {
+  const pr = p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : '';
+  const parts = [`${p.branch} is proposed to go into ${p.base}${pr}. It goes in once the PR is accepted on GitHub.`];
+  if (p.conflict) parts.push(`Its changes clash with ${p.base}, so they need sorting out before it can be accepted.`);
+  const when = checkedAt ? ` (checked ${ago(checkedAt)})` : '';
+  if (p.githubSays === 'conflict') parts.push(`GitHub says it clashes${when}.`);
+  else if (p.githubSays === 'clean') parts.push(`GitHub found no clashes${when}.`);
+  else if (p.githubStale) parts.push(`GitHub's answer${when} is from before the latest changes, so it isn't counted.`);
+  parts.push('Click for details.');
+  return parts.join(' ');
+}
+
+/** A top-bar button (or a few that go together), marked with its key so the bar can measure and fold it. */
+const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
+
+/** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
+const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
+
+/**
+ * The key to the line colours: a small box floating in the bottom-left corner of the picture, apart from the top bar.
+ * While a branch is dragged it says what dropping it onto each colour does. Hidden on very narrow screens.
+ */
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr, hasForkPrs, besideChat }) {
   return (
-    <div className="legend">
+    <div className={`legend legend-key${besideChat ? ' beside-chat' : ''}`}>
       {dragging ? (
         <span className="legend-caption">Drop <b>{dragging}</b> onto:</span>
       ) : (
@@ -1647,8 +1870,18 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed }) {
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there.">
+        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted.">
           <i className="pr-swatch" />proposed (PR waiting)
+        </span>
+      )}
+      {hasProposed && hasClashingPr && (
+        <span title="This PR's changes clash with the branch it should go into: some of the same lines were changed differently there. Click the line to see which files, and to have Claude sort it out.">
+          <i className="pr-swatch conflict" />PR clashes with where it goes in
+        </span>
+      )}
+      {hasForkPrs && (
+        <span title="Faint lines rising from the bottom are changes other people suggested from their own copy of the project (open PRs on GitHub). Click one to look at it. They can be hidden in Settings.">
+          <i className="fork-swatch" />suggested from someone's copy
         </span>
       )}
     </div>
@@ -1686,14 +1919,27 @@ function commitCountTitle(count, name, defaultBranch) {
   return `${name} has ${plural(count, 'commit', 'commits')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
 }
 
-/** Plain-language result of fetching from the remote. */
-function describeSync({ created, updated, kept, skipped }) {
-  const parts = [];
-  if (created.length) parts.push(`${plural(created.length, 'new branch', 'new branches')}`);
-  if (updated.length) parts.push(`${plural(updated.length, 'branch', 'branches')} updated`);
-  if (kept.length) parts.push(`${plural(kept.length, 'branch', 'branches')} kept as they are here (they have changes of their own)`);
-  if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with unsaved changes)`);
-  return parts.length ? `From the remote: ${parts.join(', ')}` : 'Already up to date';
+/**
+ * "Check GitHub now", with when GitHub was last reached (kept current as time passes) or that it couldn't be. It also
+ * gets the latest branches from the shared copy (`remote`); a failed part gives it the error style (`.needs-attention`
+ * on the wrapper, so a folded top bar can keep it in sight) and is explained in its tooltip.
+ */
+function GithubCheckButton({ check, remote, prsError, onCheck, checking }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const info = githubButtonInfo(check, { remote, prsError }, now);
+  const busy = checking || check?.checking;
+  return (
+    <span className={`github-check${info.failed ? ' needs-attention' : ''}`}>
+      <button className={`fit${info.failed ? ' sync-error' : ''}`} onClick={onCheck} disabled={busy} title={info.title}>
+        {busy ? 'Checking GitHub…' : 'Check GitHub now'}
+      </button>
+      {info.text && !busy && <span className={`github-check-status${info.failed ? ' failed' : ''}`} title={info.title}>{info.text}</span>}
+    </span>
+  );
 }
 
 function sendMainTitle(branch, cmp) {
@@ -1751,6 +1997,8 @@ function labelWidth(name, remote, state) {
   if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
   const sync = remote ? null : remoteSyncText(name, state);
   if (sync) main += 8 + textWidth(sync.text, 11.5);
+  const prTag = prTagFor(name, { openPrs: state.openPrs, prs: state.prs });
+  if (prTag != null) main += 8 + textWidth(`PR #${prTag}`, 11);
 
   const job = state.jobs?.[name];
   let sub = '';
@@ -1810,6 +2058,7 @@ function issuesFor(branch, tasks = []) {
     const task = tasks.find((t) => t.branch === current && t.status !== 'waiting');
     if (!task) break;
     if (task.issue?.number) numbers.add(task.issue.number);
+    for (const i of task.alsoIssues ?? []) if (i?.number) numbers.add(i.number);
     current = task.startedFrom;
   }
   return [...numbers].sort((a, b) => a - b);

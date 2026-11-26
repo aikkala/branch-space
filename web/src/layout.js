@@ -53,8 +53,10 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * commit of every branch here and the commits in `keep` (e.g. the one the project folder has open) always stay.
  * `pinned` (optional): [{ sha, width, rows }], commits with the "you are here" pin drawn just above them, its text
  * (`rows` lines, the widest `width` px) ending just left of the pin. Release flags keep clear of both.
+ * `pullRequests` (optional, `[{ branch, base }]`, see openPrList): the dashed line of an open PR runs on along its
+ * branch's lane until it turns into the branch it goes into, so that stretch of the lane is kept for it.
  */
-export function layout({ commits, branches, remoteBranches = [], releases = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [] }) {
+export function layout({ commits, branches, remoteBranches = [], releases = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin' }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -150,6 +152,19 @@ export function layout({ commits, branches, remoteBranches = [], releases = [], 
       end = Math.max(end + (ghost ? 0 : TIP), labelEnd + 0.5);
     }
     ch.busy = [startX, end];
+  }
+  // An open PR's dashed line runs on from its branch's end-dot along the same lane, and only turns into the branch
+  // it goes into near that branch's end (see prLinks). Keep the lane clear until then, so the dashed line gets the
+  // lane to itself instead of running through another branch placed further along it.
+  const byName = new Map(visible.filter((ch) => ch.name).map((ch) => [ch.name, ch]));
+  const findChain = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
+  const tipAt = (ch) => ch.span[1] + (ch.ghost ? 0 : TIP);
+  for (const { branch, base } of pullRequests ?? []) {
+    const src = findChain(branch);
+    const dst = findChain(base);
+    if (!src || !dst || src === dst || src.id === 0) continue;
+    const toX = Math.max(tipAt(dst), tipAt(src) + 1);
+    src.busy[1] = Math.max(src.busy[1], toX + 0.5);
   }
   // Oldest start first (then by name, named lines before unnamed ones), so adding a branch moves few lines.
   const order = visible
@@ -343,25 +358,59 @@ export function mergePath(from, to, shape = 'curve') {
 }
 
 /**
- * Proposed merges: one dashed link per open PR, from the end-dot of the PR's branch to the end-dot of the branch it
- * asks to go into. `prs` are the PRs made here (`{ [branch]: { number, base, state, title } }`); `githubPrs` are all
- * open PRs on GitHub (`[{ number, branch, base, title }]`), so PRs made elsewhere show too. A branch or base without
- * a line here of its own is looked for as `<remote>/<name>` (e.g. `origin/feature`). PRs whose ends aren't both
- * drawn are left out. Resolves to [{ branch, base, number, title, from, to, d, mid }].
+ * Does an open PR clash with the branch it asks to go into? Any one of these is enough:
+ * - GitHub's own answer (`githubPr.mergeable === 'CONFLICTING'`), but only while the branch's tip (`tipSha`) is still
+ *   the one GitHub checked (`githubPr.headSha`): after a push its answer may lag behind;
+ * - the app's own check of a PR it made (`prVsBase.status === 'conflict'`, see prConflicts in server/prs.js);
+ * - the branch's own check against the main line (`vsDefault.status === 'conflict'`), when that is where the PR goes.
+ * Resolves to { conflict, githubSays, githubStale }: `githubSays` is GitHub's trusted answer ('conflict' | 'clean' |
+ * null when unknown), `githubStale` that GitHub has an answer but for an older tip.
  */
-export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin' }) {
-  const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
-  const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
+export function prClash({ base, githubPr = null, prVsBase = null, vsDefault = null, defaultBranch = null, tipSha = null }) {
+  const answer = githubPr?.mergeable ? String(githubPr.mergeable).toUpperCase() : null;
+  const known = answer === 'CONFLICTING' || answer === 'MERGEABLE';
+  const fresh = known && !!githubPr.headSha && !!tipSha && githubPr.headSha === tipSha;
+  const githubSays = fresh ? (answer === 'CONFLICTING' ? 'conflict' : 'clean') : null;
+  const ours = prVsBase?.status === 'conflict';
+  const vsMain = !!defaultBranch && base === defaultBranch && vsDefault?.status === 'conflict';
+  return { conflict: githubSays === 'conflict' || ours || vsMain, githubSays, githubStale: known && !fresh };
+}
+
+/**
+ * The open PRs a dashed line is drawn for: those on GitHub (`githubPrs`, not from someone else's copy) and those made
+ * here (`prs`); a record here wins, so a PR accepted or closed here is left out even if GitHub's list is a little
+ * behind. Resolves to [{ branch, number, base, title }].
+ */
+export function openPrList({ prs = {}, githubPrs = [] } = {}) {
   const open = new Map();
   for (const pr of githubPrs ?? []) {
     if (pr?.branch && pr.base && !pr.fromFork) open.set(pr.branch, { number: pr.number, base: pr.base, title: pr.title });
   }
   for (const [branch, pr] of Object.entries(prs ?? {})) {
     if (pr?.state === 'open' && pr.base) open.set(branch, { number: pr.number, base: pr.base, title: pr.title });
-    else open.delete(branch); // accepted or closed here, even if GitHub's list is a little behind
+    else open.delete(branch);
   }
+  return [...open].map(([branch, pr]) => ({ branch, ...pr }));
+}
+
+/**
+ * Proposed merges: one dashed link per open PR, from the end-dot of the PR's branch to the end-dot of the branch it
+ * asks to go into. `prs` are the PRs made here (`{ [branch]: { number, base, state, title } }`); `githubPrs` are all
+ * open PRs on GitHub (`[{ number, branch, base, title, mergeable, headSha }]`), so PRs made elsewhere show too. A
+ * branch or base without a line here of its own is looked for as `<remote>/<name>` (e.g. `origin/feature`). PRs
+ * whose ends aren't both drawn are left out. `prVsBase` and `vsDefault` (`{ [branch]: { status } }`), `remoteVsDefault`
+ * (the same for lines only on the remote, keyed by their drawn name, e.g. `origin/feature`) and `defaultBranch` say
+ * which PRs clash with where they go in (see prClash).
+ * Resolves to [{ branch, line, base, number, title, from, to, d, mid, conflict, githubSays, githubStale }]: `branch` is
+ * the PR's branch name, `line` the name of the line actually drawn for it (the one to select when the link is clicked).
+ */
+export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, defaultBranch = null }) {
+  const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
+  const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
+  const onGithub = new Map();
+  for (const pr of githubPrs ?? []) if (pr?.branch && pr.base && !pr.fromFork) onGithub.set(pr.branch, pr);
   const links = [];
-  for (const [branch, pr] of open) {
+  for (const { branch, ...pr } of openPrList({ prs, githubPrs })) {
     const src = find(branch);
     const dst = find(pr.base);
     if (!src || !dst || src === dst) continue;
@@ -371,7 +420,17 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin' }) 
     let d = mergePath(from, to);
     if (to.x > dst.tip.x) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
     const bendX = Math.max(from.x, to.x - DX);
-    links.push({ branch, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 } });
+    const gh = onGithub.get(branch);
+    // The app's own PR records are kept under the local name; the check against the main line under the drawn one.
+    const clash = prClash({
+      base: pr.base,
+      githubPr: gh && gh.number === pr.number ? gh : null,
+      prVsBase: prVsBase?.[src.name] ?? prVsBase?.[branch],
+      vsDefault: vsDefault?.[src.name] ?? remoteVsDefault?.[src.name],
+      defaultBranch,
+      tipSha: src.headSha,
+    });
+    links.push({ branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, ...clash });
   }
   return links;
 }

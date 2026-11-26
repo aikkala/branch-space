@@ -10,7 +10,11 @@ symbols:
       - Report and move what the project's own folder has open ("you are here")
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: 3086a460
+    fingerprint: eefcbf23
+  Repo.remoteVsDefault:
+    description: >
+      Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
+    fingerprint: c616e671
   Repo.validate:
     description: Refuses to go on when the folder is not a git repository.
     fingerprint: d60ffc9f

@@ -4,10 +4,12 @@ import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
+import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
-// main line, looking for a newer version of
-// the app (the top bar only shows "Update app" once one has been found), and reporting a problem or idea.
+// main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
+// list), looking for a newer version of the app (every change or releases only) and installing it once found (the
+// top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -20,8 +22,20 @@ export function useTheme() {
   return themeById(id);
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, branch = null, project = null, onChanged }) {
+/** Whether PRs from someone else's copy of the project are drawn, following changes made in Settings. */
+export function useShowForkPrs() {
+  const [on, setOn] = useState(loadShowForkPrs);
+  useEffect(() => {
+    const changed = (e) => setOn(!!e.detail);
+    window.addEventListener(SHOW_FORK_PRS_EVENT, changed);
+    return () => window.removeEventListener(SHOW_FORK_PRS_EVENT, changed);
+  }, []);
+  return on;
+}
+
+export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
+  const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
   // "Report an issue" takes the window's place (one window at a time); closing it comes back to Settings.
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
@@ -29,9 +43,8 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
     <Modal onCancel={onClose} name="settings">
       <div className="settings">
         <h2>Settings</h2>
-        <section>
-          <h3>Theme</h3>
-          <p className="muted">How the picture looks. The theme is kept in this browser and used for every project.</p>
+        <SettingsSection title="Theme" scope="Saved in this browser">
+          <p className="muted">How the picture looks, in every project.</p>
           <div className="theme-list" role="radiogroup" aria-label="Theme">
             {THEMES.map((t) => (
               <button key={t.id} role="radio" aria-checked={current.id === t.id}
@@ -42,16 +55,28 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
               </button>
             ))}
           </div>
-        </section>
+        </SettingsSection>
+        <SettingsSection title="On the map" scope="Saved in this browser">
+          <SettingSwitch checked={showForkPrs} onChange={saveShowForkPrs}
+                         title="Show changes suggested from other people's copies"
+                         hint="Faint lines rise from the bottom of the picture, one for each open PR on GitHub that comes from someone's own copy of the project." />
+        </SettingsSection>
         {project?.mainLine && <MainLineSection project={project} onChanged={onChanged} />}
-        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onChanged={onChanged} />}
-        <section>
-          <h3>Report an issue</h3>
-          <div className="update-row">
-            <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or let Claude write it with you.</p>
+        {autopilot && onAutopilot && (
+          <SettingsSection title="Autopilot" scope="Saved for this project">
+            <SettingSwitch checked={autopilot.resumeAfterLimit !== false}
+                           onChange={(on) => onAutopilot({ resumeAfterLimit: on })}
+                           title="Carry on by itself once Claude's usage limit resets"
+                           hint="Autopilot waits, then carries on with the task it was working on. When this is off, it stops instead and carries on when you switch it on again." />
+          </SettingsSection>
+        )}
+        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
+        <SettingsSection title="Report an issue">
+          <div className="setting-row">
+            <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or with Claude.</p>
             <button onClick={() => setReporting(true)}>Report an issue…</button>
           </div>
-        </section>
+        </SettingsSection>
       </div>
       <div className="actions">
         <button className="primary" onClick={onClose}>Done</button>
@@ -60,6 +85,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   );
 }
 
+/**
 /**
  * "Main line": which branch is this project's main line, the one finished work goes into and new work starts
  * from. "Automatic" lets Branch Space work it out (it says which branch that gives).
@@ -82,9 +108,8 @@ export function MainLineSection({ project, onChanged }) {
     }
   };
   return (
-    <section>
-      <h3>Main line</h3>
-      <div className="update-row">
+    <SettingsSection title="Main line" scope="Saved for this project">
+      <div className="setting-row">
         <p className="muted">
           The line finished work goes into and new work starts from; the other lines branch off it. Now: <strong>{defaultBranch}</strong>.
         </p>
@@ -94,18 +119,19 @@ export function MainLineSection({ project, onChanged }) {
         </select>
       </div>
       {mainLine.chosen && !chosen && (
-        <p className="muted">The branch chosen before, {mainLine.chosen}, is gone, so Branch Space works it out again.</p>
+        <p className="muted setting-note">The branch chosen before, {mainLine.chosen}, is gone, so Branch Space works it out again.</p>
       )}
       {error && <p className="error">{error}</p>}
-    </section>
+    </SettingsSection>
   );
 }
 
 /**
- * "App updates": whether a newer version has been found, a button to look right now, and (for the installed copy)
- * whether to update to every change or to releases only.
+ * "App updates": whether a newer version has been found, (for the installed copy) whether to update to every change
+ * or to releases only, and one button: "Check for updates" to look right now, or, once a newer version has been
+ * found, "Update now" (or "Restart now") to install it without leaving Settings.
  */
-export function UpdateSection({ update, checking, onCheck, onChanged }) {
+export function UpdateSection({ update, checking, onCheck, onUpdate = null, blocked = false, onChanged = null }) {
   const found = update.available;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -121,51 +147,97 @@ export function UpdateSection({ update, checking, onCheck, onChanged }) {
       setSaving(false);
     }
   };
+  // Updating from here is possible when the top bar would offer it too: not while trying a branch, nor when the
+  // official update clashes with the user's own changes (the top bar explains what to do then).
+  const canUpdate = found && onUpdate && !update.trying && !blocked;
+  const what = update.releasesOnly && update.release ? `Release ${update.release}` : 'A newer version';
+  let status;
+  if (update.restarting) status = 'The app is restarting with the new version…';
+  else if (update.pending) status = 'The app will update as soon as Claude has finished. You can cancel this at the top of the page.';
+  else if (update.releasesOnly && !update.release) status = 'Branch Space has no releases yet, so the app stays as it is until the first one.';
+  else if (canUpdate) status = update.restartOnly
+    ? `${what} is installed. Restart the app to start using it.`
+    : `${what} is available.`;
+  else if (found) status = update.trying
+    ? `${what} is available. Go back to your version (or the official version) first, then update.`
+    : `${what} is available, but it clashes with your own changes. See the top of the page for what to do.`;
+  else if (update.releasesOnly) status = `You have the latest release${update.release ? ` (${update.release}) or newer` : ''}. The app looks for a new release on GitHub every 15 minutes.`;
+  else status = update.from === 'github'
+    ? 'The app looks for a newer version on GitHub every 15 minutes and shows “Update app” at the top when it finds one.'
+    : `The app shows “Update app” at the top when there is a newer version on ${update.branch}.`;
+
+  let button;
+  if (update.restarting || update.pending) {
+    button = <button disabled>{update.restarting ? 'Restarting…' : 'Waiting for Claude…'}</button>;
+  } else if (canUpdate) {
+    button = (
+      <button className="primary" onClick={onUpdate}
+              title={update.restartOnly
+                ? 'Restarts the app with the same projects open; if Claude is working, it waits until Claude has finished.'
+                : 'Installs the newer version, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished.'}>
+        {update.restartOnly ? 'Restart now' : 'Update now'}
+      </button>
+    );
+  } else {
+    button = (
+      <button onClick={onCheck} disabled={checking}
+              title={update.from === 'github' ? 'Look on GitHub for a newer version right now.' : `Look right now for a newer version of the app on ${update.branch}.`}>
+        {checking ? 'Checking…' : 'Check for updates'}
+      </button>
+    );
+  }
   return (
-    <section>
-      <h3>App updates</h3>
+    <SettingsSection title="App updates">
       {update.canChooseReleases && (
-        <div className="update-row update-choice">
-          <p className="muted">Update to</p>
-          <select className="plain-select" value={update.releasesOnly ? 'releases' : 'every'} disabled={saving} aria-label="Update to"
-                  onChange={(e) => choose(e.target.value === 'releases')}>
-            <option value="every">Every change</option>
-            <option value="releases">Releases only</option>
-          </select>
-        </div>
-      )}
-      {update.canChooseReleases && (
-        <p className="muted small">
-          {update.releasesOnly
-            ? 'The app updates only when Branch Space marks a new release (a tested version such as v1.4), not with every change.'
-            : 'The app updates with every change made to Branch Space. Choose "Releases only" to wait for tested versions instead.'}
-        </p>
+        <>
+          <div className="setting-row">
+            <p className="muted">Update to</p>
+            <select className="plain-select" value={update.releasesOnly ? 'releases' : 'every'} disabled={saving} aria-label="Update to"
+                    onChange={(e) => choose(e.target.value === 'releases')}>
+              <option value="every">Every change</option>
+              <option value="releases">Releases only</option>
+            </select>
+          </div>
+          <p className="muted setting-note">
+            {update.releasesOnly
+              ? 'The app updates only when Branch Space marks a new release (a tested version such as v1.4), not with every change.'
+              : 'The app updates with every change made to Branch Space. Choose "Releases only" to wait for tested versions instead.'}
+          </p>
+        </>
       )}
       {error && <p className="error">{error}</p>}
-      <div className="update-row">
-        <p className={`update-status${found ? ' new' : ''}`}>
-          {update.releasesOnly && !update.release
-            ? 'Branch Space has no releases yet, so the app stays as it is until the first one.'
-            : found && update.releasesOnly
-            ? update.restartOnly
-              ? `Release ${update.release} is installed. Use “Restart to use the new version” at the top of the page.`
-              : `Release ${update.release} is available. Use “Update app” at the top of the page to install it.`
-            : !found && update.releasesOnly
-            ? `You have the latest release${update.release ? ` (${update.release}) or newer` : ''}. The app looks for a new release on GitHub every 15 minutes.`
-            : found
-            ? update.restartOnly
-              ? 'A newer version is installed. Use “Restart to use the new version” at the top of the page.'
-              : 'A newer version is available. Use “Update app” at the top of the page to install it.'
-            : update.from === 'github'
-              ? 'The app looks for a newer version on GitHub every 15 minutes and shows “Update app” at the top when it finds one.'
-              : `The app shows “Update app” at the top when there is a newer version on ${update.branch}.`}
-        </p>
-        <button onClick={onCheck} disabled={checking}
-                title={update.from === 'github' ? 'Look on GitHub for a newer version right now.' : `Look right now for a newer version of the app on ${update.branch}.`}>
-          {checking ? 'Checking…' : 'Check for updates'}
-        </button>
+      <div className="setting-row">
+        <p className={`update-status${found ? ' new' : ''}`}>{status}</p>
+        {button}
       </div>
+    </SettingsSection>
+  );
+}
+
+/** One part of the Settings window, set apart as its own card; `scope` says where the choice is kept. */
+function SettingsSection({ title, scope = null, children }) {
+  return (
+    <section className="settings-section">
+      <header>
+        <h3>{title}</h3>
+        {scope && <span className="settings-scope">{scope}</span>}
+      </header>
+      {children}
     </section>
+  );
+}
+
+/** An on/off choice: its name and a short explanation on the left, a switch on the right. */
+function SettingSwitch({ checked, onChange, title, hint }) {
+  return (
+    <label className="setting-row setting-switch">
+      <span className="setting-text">
+        <strong>{title}</strong>
+        {hint && <span className="muted">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="switch" checked={checked}
+             onChange={(e) => onChange(e.target.checked)} />
+    </label>
   );
 }
 

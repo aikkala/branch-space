@@ -15,10 +15,11 @@ import { GithubOverview } from './github.js';
 import { codeMap, fileDiff } from './codemap.js';
 import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
 import { Reviews, fetchPr } from './review.js';
+import { OpenPullRequests } from './openPrs.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
-import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote } from './remote.js';
+import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
@@ -66,6 +67,7 @@ export async function openProject(repoArg, opts = {}) {
     syncSeconds = Number(process.env.REMOTE_SYNC_SECONDS ?? 120),
     prCheckSeconds = Number(process.env.PR_CHECK_SECONDS ?? 120),
     linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
+    downloadSeconds = Number(process.env.GITHUB_DOWNLOAD_SECONDS ?? 300),
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -96,6 +98,8 @@ export async function openProject(repoArg, opts = {}) {
     chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
   const prs = new PullRequests(repo, dataDir);
   const githubOverview = new GithubOverview(repo);
+  // Open PRs on GitHub, including ones from someone else's copy of the project (drawn as faint lines).
+  const openPrs = new OpenPullRequests(repo, prs);
   const reviews = new Reviews(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
@@ -155,6 +159,8 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- keeping a remote-backed clone up to date ------------------------------------------------------------
   const remote = remoteUrl ? { url: displayUrl(remoteUrl), lastSync: null } : null;
+  // When GitHub (or the remote) was last reached, and the last failure (see downloadFromGithub below).
+  const githubCheck = { okAt: null, error: null, errorAt: null, checking: false };
   let syncing = null;
   function syncRemote() {
     if (!remote) return Promise.resolve(null);
@@ -162,10 +168,12 @@ export async function openProject(repoArg, opts = {}) {
     syncing ??= syncFromRemote(repoPath, { skip: (b) => jobs.isRunning(b) })
       .then((summary) => {
         remote.lastSync = { at: Date.now(), summary };
+        Object.assign(githubCheck, { okAt: remote.lastSync.at, error: null, errorAt: null });
         return summary;
       })
       .catch((err) => {
         remote.lastSync = { at: Date.now(), error: scrubCredentials(err.message) };
+        Object.assign(githubCheck, { error: remote.lastSync.error, errorAt: remote.lastSync.at });
         throw new Error(remote.lastSync.error);
       })
       .finally(() => {
@@ -183,6 +191,53 @@ export async function openProject(repoArg, opts = {}) {
     if (syncSeconds > 0) {
       timers.push(setInterval(() => syncRemote().catch((err) => log.error(`branch-space: fetch failed: ${err.message}`)), syncSeconds * 1000));
     }
+  }
+
+  // ---- keeping GitHub's branches downloaded ----------------------------------------------------------------
+  // A project opened from a folder only downloads GitHub's branches (into origin/…), never changing the person's own
+  // branches or folder, so branches made on GitHub or pushed from another computer (and the branches of PRs opened
+  // there) are drawn. A project opened from a URL uses its fuller syncRemote instead. Failures are quiet: they are
+  // remembered for "Couldn't reach GitHub" next to the "Check GitHub now" button, not shown as errors.
+  let downloading = null;
+  /**
+   * Download GitHub's branches now (one download at a time). Never rejects; resolves to { changed }, { skipped } or
+   * { error }. For a project opened from a URL this is its full "get latest" (syncRemote), and `summary` says what it did.
+   */
+  function downloadFromGithub() {
+    downloading ??= (async () => {
+      if (!remote && !(await hasOrigin(repoPath))) return { skipped: true };
+      githubCheck.checking = true;
+      try {
+        let changed;
+        let summary;
+        if (remote) {
+          summary = await syncRemote();
+          changed = summary.created.length + summary.updated.length > 0;
+        } else changed = (await fetchRemoteBranches(repoPath)).changed.length > 0;
+        Object.assign(githubCheck, { okAt: Date.now(), error: null, errorAt: null });
+        if (changed && !closed) broadcast({ type: 'graph' });
+        // The PR tags go on origin/… lines: match them to what was just downloaded.
+        if ((await openPrs.refresh().catch(() => false)) && !changed && !closed) broadcast({ type: 'graph' });
+        return summary ? { changed, summary } : { changed };
+      } catch (err) {
+        Object.assign(githubCheck, { error: scrubCredentials(err.message), errorAt: Date.now() });
+        return { error: githubCheck.error };
+      } finally {
+        githubCheck.checking = false;
+      }
+    })().finally(() => {
+      downloading = null;
+    });
+    return downloading;
+  }
+  if (!remote) {
+    // In the background: opening the project doesn't wait for GitHub.
+    const background = () => {
+      if (closed) return;
+      downloadFromGithub().then((r) => r.error && log.log(`branch-space: couldn't download GitHub's branches for ${name} (will try again): ${r.error}`));
+    };
+    timers.push(setTimeout(background, 0));
+    if (downloadSeconds > 0) timers.push(setInterval(background, downloadSeconds * 1000));
   }
 
   // ---- routes ------------------------------------------------------------------------------------------------
@@ -209,15 +264,9 @@ export async function openProject(repoArg, opts = {}) {
           vsDefault[b.name] = await repo.mergeCheck(defaultBranch, b.name);
         }),
     );
-    // Remote branches: can each be brought into the default branch, and how do they compare with the local copy?
-    const remoteVsDefault = {};
-    if (branches.some((b) => b.name === defaultBranch)) {
-      await Promise.all(
-        remoteBranches.map(async (r) => {
-          remoteVsDefault[r.name] = await repo.mergeCheck(defaultBranch, r.sha);
-        }),
-      );
-    }
+    // Remote branches (including ones only on GitHub, e.g. a PR opened there): can each be brought into the default
+    // branch, and how do they compare with the local copy? Keyed by the drawn name (origin/…); colours PR lines too.
+    const remoteVsDefault = await repo.remoteVsDefault(remoteBranches, branches, defaultBranch).catch(() => ({}));
     const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
     // Branches whose work was merged into some other branch (not the default one: vsDefault already says so).
     const mergedInto = await repo
@@ -254,9 +303,13 @@ export async function openProject(repoArg, opts = {}) {
       jobs: jobs.list(),
       suggestions: suggestions.list(),
       chats: chats.view(),
+      chatArchive: chats.archiveView(),
       prs: prs.list(),
+      openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
       tasks: tasks.view(),
+      // When GitHub's branches were last downloaded, and whether the last try failed (for "Last checked …").
+      githubCheck,
       prVsBase,
       merged,
       links: await linkedState(),
@@ -722,6 +775,20 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
+  // Go back to a conversation closed with "New chat", or delete one for good.
+  router.post('/chat/reopen', wrap(async (req, res) => {
+    const id = String(req.body.id ?? '');
+    const closed = chats.archive.find((c) => c.id === id);
+    if (closed && !(await repo.branchExists(closed.branch))) throw new Error(`The branch ${closed.branch} isn't there any more, so this chat can't be continued`);
+    const branch = chats.reopen(id);
+    res.json({ branch, chat: chats.viewOf(branch), archive: chats.archiveView() });
+  }));
+
+  router.post('/chat/forget-closed', wrap(async (req, res) => {
+    chats.removeClosed(String(req.body.id ?? ''));
+    res.json({ archive: chats.archiveView() });
+  }));
+
   router.post('/chat/clear', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     chats.reset(branch);
@@ -876,6 +943,14 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
+  // The person's answer to Claude's suggestion (from planning) to do several tasks as one.
+  router.post('/tasks/plan/merge', wrap(async (req, res) => {
+    if (req.body.accept) tasks.acceptMerge(String(req.body.key));
+    else tasks.declineMerge(String(req.body.key));
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
   router.post('/tasks/clear-finished', wrap(async (_req, res) => {
     tasks.clearFinished();
     res.json({ tasks: tasks.view() });
@@ -905,10 +980,10 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/tasks/autopilot', wrap(async (req, res) => {
-    const { on, maxParallel, gather, gatherFrom } = req.body;
+    const { on, maxParallel, gather, gatherFrom, resumeAfterLimit } = req.body;
     if (on) refuseWhileUpdating();
     if (gatherFrom && !(await repo.branchExists(String(gatherFrom)))) throw new Error(`There is no branch called '${gatherFrom}'`);
-    tasks.setAutopilot({ on, maxParallel, gather, gatherFrom });
+    tasks.setAutopilot({ on, maxParallel, gather, gatherFrom, resumeAfterLimit });
     // Switched on: make the gathering branch right away, so it shows up in the picture.
     if (on) {
       try {
@@ -1127,14 +1202,108 @@ export async function openProject(repoArg, opts = {}) {
   // out the clash there. Afterwards "Send the newest changes" updates the PR (nothing is sent by itself).
   router.post('/prs/catch-up', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    const pr = prs.get(branch);
-    if (!pr || pr.state !== 'open') throw new Error(`'${branch}' has no open PR`);
     refuseWhileUpdating();
-    const remoteBase = `refs/remotes/origin/${pr.base}`;
-    const hasRemoteBase = (await repo.run(['rev-parse', '--verify', '-q', `${remoteBase}^{commit}`], { allowFail: true })).code === 0;
-    const job = await jobs.catchUp({ branch, mergeSource: hasRemoteBase ? `origin/${pr.base}` : pr.base });
+    const job = await catchUpPrBranch(branch);
     broadcast({ type: 'graph' });
     res.json({ job });
+  }));
+
+  // Claude brings the newest version of the branch the PR on `branch` goes into (GitHub's copy, when there is one)
+  // into `branch` and sorts out the clash there.
+  async function catchUpPrBranch(branch) {
+    const pr = prs.get(branch);
+    if (!pr || pr.state !== 'open') throw new Error(`'${branch}' has no open PR`);
+    const remoteBase = `refs/remotes/origin/${pr.base}`;
+    const hasRemoteBase = (await repo.run(['rev-parse', '--verify', '-q', `${remoteBase}^{commit}`], { allowFail: true })).code === 0;
+    return jobs.catchUp({ branch, mergeSource: hasRemoteBase ? `origin/${pr.base}` : pr.base });
+  }
+
+  // The branch here that open PR `number` is followed on (made here, or taken in by fix-clash), or null.
+  async function prBranchHere(number) {
+    for (const [branch, pr] of Object.entries(prs.list())) {
+      if (pr.number === number && pr.state === 'open' && (await repo.branchExists(branch))) return branch;
+    }
+    return null;
+  }
+
+  // A branch here with the work of open PR `pr` (as the review view has it), followed as that PR from now on.
+  // It gets the PR's own branch name when that is free (or is already this work), else `pr-<number>-<name>`.
+  async function branchForPr(pr) {
+    const refs = await fetchPr(repo, pr.number, { base: pr.base, branch: pr.branch });
+    const headSha = await repo.resolve(refs.head);
+    const wanted = pr.branch && (await repo.validBranchName(pr.branch)) ? pr.branch : null;
+    let branch = null;
+    if (wanted && (await repo.branchExists(wanted))) {
+      const localSha = await repo.resolve(`refs/heads/${wanted}`);
+      // The same work (perhaps with more on top): use it as it is.
+      if (localSha === headSha || (await repo.isAncestor(headSha, localSha))) branch = wanted;
+    } else if (wanted) {
+      await repo.run(['branch', wanted, headSha]);
+      branch = wanted;
+    }
+    if (!branch) {
+      const stem = `pr-${pr.number}-${pr.branch ?? 'changes'}`.replace(/[^\w./-]+/g, '-');
+      branch = stem;
+      for (let i = 2; (await repo.branchExists(branch)) || !(await repo.validBranchName(branch)); i++) branch = `${stem}-${i}`;
+      await repo.run(['branch', branch, headSha]);
+    }
+    prs.adopt(branch, { url: pr.url, number: pr.number, title: pr.title, base: pr.base, headSha, headBranch: pr.branch, fromFork: pr.fromFork });
+    return branch;
+  }
+
+  // A PR clashes with the branch it should go into, wherever it was made: let Claude sort out the clash on a branch
+  // here. When the PR's branch isn't here yet (it is only on GitHub, or in someone else's copy), it is made first,
+  // with the PR's own branch name when that is free, and followed as that PR. Nothing is sent by itself: afterwards
+  // the person checks the result and presses "Send the newest changes" (or, when that can't reach the PR, makes a
+  // new PR from the branch). Answers { branch, job, made, fromFork }.
+  router.post('/prs/:number/fix-clash', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    if (!Number.isInteger(number) || number <= 0) throw new Error('That is not a PR number');
+    refuseWhileUpdating();
+    let branch = await prBranchHere(number);
+    let made = false;
+    if (!branch) {
+      const { pr } = await githubOverview.prForReview(number);
+      if (pr.state !== 'open') throw new Error(`PR #${number} is no longer open, so there is nothing to fix`);
+      if (!pr.base) throw new Error(`GitHub didn't say which branch PR #${number} goes into`);
+      const before = new Set((await repo.branches()).map((b) => b.name));
+      branch = await branchForPr(pr);
+      made = !before.has(branch);
+    }
+    let job;
+    try {
+      job = await catchUpPrBranch(branch);
+    } catch (err) {
+      // Couldn't start: don't leave a half-made branch behind.
+      if (made) {
+        prs.forget(branch);
+        await repo.run(['branch', '-D', branch], { allowFail: true });
+      }
+      throw err;
+    }
+    broadcast({ type: 'graph' });
+    res.json({ branch, job, made, fromFork: !!prs.get(branch)?.fromFork });
+  }));
+
+  // Does PR `number` clash with the branch it goes into? Works out from its code downloaded from GitHub (like the
+  // code map): { number, status: 'clean' | 'conflict' | 'merged', files, unrelated, against, branchHere }.
+  // `branchHere` is the branch here the PR is followed on, if any.
+  router.get('/prs/:number/clash', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    const base = req.query.base ? String(req.query.base) : null;
+    const branch = req.query.branch ? String(req.query.branch) : null;
+    const refs = await fetchPr(repo, number, { base, branch });
+    const branchHere = await prBranchHere(number);
+    if (/^[0-9a-f]{40}$/.test(refs.base)) return res.json({ number, status: 'merged', files: [], against: base, branchHere });
+    const check = await repo.mergeCheck(refs.base, refs.head);
+    res.json({
+      number,
+      status: check.status,
+      files: check.files ?? [],
+      unrelated: !!check.unrelated,
+      against: refs.base.replace(/^refs\/(remotes|heads)\//, ''),
+      branchHere,
+    });
   }));
 
   // Everything open on GitHub (all PRs and issues, not only the ones made here). `?fresh=1` asks GitHub again now.
@@ -1208,7 +1377,29 @@ export async function openProject(repoArg, opts = {}) {
     // Also PRs accepted on GitHub itself: bring their main lines up to date.
     await noticeGithubMerges().catch(() => {});
     await catchUpBases().catch(() => {});
+    if (await openPrs.refresh().catch(() => false)) broadcast({ type: 'graph' });
     res.json({ changed, prs: prs.list() });
+  }));
+
+  // "Check GitHub now" on the main view: download GitHub's branches, ask about the PRs made here, and refresh the
+  // open PRs, all at once. For a project opened from a URL the download is also its "get latest" (syncRemote), so
+  // the page needs only this one button. Being offline isn't an error here: the answer says when GitHub was last
+  // reached, what the download did (`download`) and, separately, why asking about the PRs failed (`prsError`).
+  router.post('/github/check', wrap(async (_req, res) => {
+    let prsError = null;
+    const [download, changed] = await Promise.all([
+      downloadFromGithub(),
+      checkPrs().catch((err) => {
+        prsError = scrubCredentials(err.message);
+        return [];
+      }),
+    ]);
+    // A PR that couldn't be asked about keeps its reason (see Prs.refresh); report the first one.
+    prsError ??= Object.values(prs.list()).find((p) => p.state === 'open' && p.checkError)?.checkError ?? null;
+    await noticeGithubMerges().catch(() => {});
+    await catchUpBases().catch(() => {});
+    if ((await openPrs.refresh().catch(() => false)) && !closed) broadcast({ type: 'graph' });
+    res.json({ download, changed, prsError: prsError && scrubCredentials(prsError), prs: prs.list(), githubCheck });
   }));
 
   let checkingPrs = null;
@@ -1301,6 +1492,10 @@ export async function openProject(repoArg, opts = {}) {
       if (Object.values(prs.list()).some((p) => p.state === 'open')) {
         checkPrs().catch((err) => log.error(`branch-space: could not check PRs: ${err.message}`));
       }
+      openPrs
+        .refresh()
+        .then((changed) => changed && !closed && broadcast({ type: 'graph' }))
+        .catch(() => {});
       noticeGithubMerges()
         .catch(() => {})
         .then(() => catchUpBases())
@@ -1472,6 +1667,8 @@ export async function openProject(repoArg, opts = {}) {
     }
   });
 
+  chats.on('archive', (archive) => broadcast({ type: 'chatArchive', archive }));
+
   let lastChatPush = 0;
   chats.on('chat', (branch, view) => {
     if (view.status !== 'thinking') onBusyChange();
@@ -1530,6 +1727,7 @@ export async function openProject(repoArg, opts = {}) {
       changes.on('change', fn);
     },
     syncRemote,
+    downloadFromGithub,
     busyCount,
     /** A browser tab showing this project connected. */
     addClient(ws) {

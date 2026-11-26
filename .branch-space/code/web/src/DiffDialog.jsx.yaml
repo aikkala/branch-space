@@ -3,4 +3,4 @@ description: >
 symbols:
   DiffDialog:
     notes: Can switch between the picked function and the whole file, and can hand the file or function to the chat as a reference.
-    fingerprint: 11b8892f
+    fingerprint: 5804c9b1

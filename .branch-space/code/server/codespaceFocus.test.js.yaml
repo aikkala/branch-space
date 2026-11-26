@@ -1,0 +1,3 @@
+description: >
+  Checks the focus view: what goes on each side one and two steps out, that a class or function uses its file's
+  connections where its calls aren't worked out (and its own otherwise), long columns, and that boxes never overlap.

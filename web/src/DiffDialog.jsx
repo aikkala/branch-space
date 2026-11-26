@@ -35,15 +35,10 @@ export function DiffDialog({ target, onClose, onComment }) {
   }, [target, symbol]);
 
   const focusNotFound = symbol && data?.symbol && !data.symbol.found;
-  const close = (e) => {
-    e.stopPropagation();
-    onClose();
-  };
 
   return createPortal(
     // Escape closes this window only, not the review or code map window under it.
     <Modal onCancel={onClose} className="diff-panel" backdropClassName="diff-backdrop" label={`Changes in ${target.path}`} flexBody escapeFirst>
-        <button className="close" onClick={close} aria-label="Close" title="Close">×</button>
         <h2>
           {target.symbol && !wholeFile ? <>Changes to <code>{target.symbol.label}</code></> : 'Changes'}
         </h2>

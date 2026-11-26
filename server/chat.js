@@ -13,6 +13,8 @@ const MAX_MESSAGE = 20000;
 // When a conversation can't be continued directly, at most this much of it is repeated to Claude.
 const MAX_TRANSCRIPT = 30000;
 const MAX_CONTEXT = 6000;
+// How many closed conversations are kept to look back at.
+const MAX_ARCHIVE = 50;
 
 /**
  * How Claude puts a task on Branch Space's task list from the chat: a ```task block in its reply, which the app
@@ -142,7 +144,8 @@ const emptyChat = (branch) => ({
  * - `busy(branch)`: a reason the branch can't be chatted about right now (Claude is building it), or null.
  * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
  *
- * Emits 'chat' with (branch, view) whenever a conversation changes.
+ * Emits 'chat' with (branch, view) whenever a conversation changes, and 'archive' with the list of closed
+ * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
   constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null } = {}) {
@@ -155,7 +158,9 @@ export class Chats extends EventEmitter {
     this.busy = busy;
     this.addTask = addTask;
     this.file = path.join(dataDir, 'chats.json');
+    this.archiveFile = path.join(dataDir, 'chat-archive.json');
     this.chats = new Map(); // branch -> state
+    this.archive = []; // closed conversations ("New chat"), newest first: { id, closedAt, ...state }
     this.children = new Map(); // branch -> running claude
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
@@ -182,12 +187,51 @@ export class Chats extends EventEmitter {
       }
       this.chats.set(branch, chat);
     }
+    try {
+      const archive = JSON.parse(fs.readFileSync(this.archiveFile, 'utf8'));
+      if (Array.isArray(archive)) this.archive = archive.filter((c) => c?.id && c.branch && c.messages?.length);
+    } catch {
+      /* none yet */
+    }
   }
 
   save() {
     const all = {};
     for (const [branch, chat] of this.chats) if (chat.messages.length || chat.sessionId) all[branch] = chat;
     fs.writeFileSync(this.file, JSON.stringify(all, null, 2));
+  }
+
+  saveArchive() {
+    fs.writeFileSync(this.archiveFile, JSON.stringify(this.archive, null, 2));
+    this.emit('archive', this.archiveView());
+  }
+
+  /**
+   * The closed conversations, newest first, as the browser lists them: which branch, when it was closed, how it
+   * started and how many messages it has (the messages themselves come back when one is reopened).
+   */
+  archiveView() {
+    return this.archive.map((c) => {
+      const first = c.messages.find((m) => m.role === 'user');
+      return {
+        id: c.id,
+        branch: c.branch,
+        closedAt: c.closedAt,
+        startedAt: c.messages[0]?.at ?? null,
+        preview: clip(String(first?.text ?? c.messages[0]?.text ?? ''), 140),
+        count: c.messages.filter((m) => m.role !== 'task').length,
+        tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
+      };
+    });
+  }
+
+  /** Put the conversation about `branch` (if it has any messages) among the closed ones. */
+  close(branch) {
+    const chat = this.chats.get(branch);
+    if (!chat?.messages.length) return;
+    const { status, activity, ...rest } = chat;
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    this.archive = [{ ...rest, id, closedAt: Date.now() }, ...this.archive].slice(0, MAX_ARCHIVE);
   }
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
@@ -220,12 +264,39 @@ export class Chats extends EventEmitter {
     this.emit('chat', branch, this.viewOf(branch));
   }
 
-  /** Start over with an empty conversation about `branch`. */
+  /** Start over with an empty conversation about `branch`; the old one is kept among the closed ones. */
   reset(branch) {
     if (this.isThinking(branch)) throw new Error('Wait for Claude to finish replying, or stop it first');
+    this.close(branch);
     this.chats.delete(branch);
     this.save();
+    this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
+  }
+
+  /**
+   * Go back to a closed conversation: it becomes its branch's chat again, and Claude carries on from where it was.
+   * The branch's current conversation, if it has messages, is closed in its place. Returns the branch.
+   */
+  reopen(id) {
+    const at = this.archive.findIndex((c) => c.id === id);
+    if (at < 0) throw new Error('That conversation isn\'t there any more');
+    const { id: _id, closedAt, ...saved } = this.archive[at];
+    const { branch } = saved;
+    if (this.isThinking(branch)) throw new Error('Claude is replying in the chat about this branch. Wait for it to finish, or stop it first.');
+    this.archive.splice(at, 1);
+    this.close(branch);
+    this.chats.set(branch, { ...emptyChat(branch), ...saved, status: 'idle', activity: null });
+    this.save();
+    this.saveArchive();
+    this.emit('chat', branch, this.viewOf(branch));
+    return branch;
+  }
+
+  /** Delete a closed conversation for good. */
+  removeClosed(id) {
+    this.archive = this.archive.filter((c) => c.id !== id);
+    this.saveArchive();
   }
 
   /** Stop Claude mid-reply. */

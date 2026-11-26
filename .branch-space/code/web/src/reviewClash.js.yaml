@@ -1,0 +1,13 @@
+description: >
+  Works out what the review view says about a PR that clashes with where it goes in: that it can't go in as it is, that Claude is sorting it out, or that the fix waits to be sent. Kept apart from the window so it can be tested.
+symbols:
+  reviewClash:
+    description: >
+      Puts together GitHub's answer, the server's look at the PR's code, the PR's line in the picture and the branch here the PR is followed on, into what the clash box should say.
+    fingerprint: a59bb7c7
+  prBranchHere:
+    description: The branch here an open PR is followed on, if there is one.
+    fingerprint: cc73b851
+  cantSendTo:
+    description: Whether nothing can be sent to a PR from here, because it comes from someone else's copy or GitHub refused the last try.
+    fingerprint: acdb42e9

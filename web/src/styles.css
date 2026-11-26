@@ -14,6 +14,9 @@
   --c-cs-method: #94a3b8;
   --c-cs-edge: rgba(160, 180, 255, 0.28);
   --c-cs-edge-on: #c7d2fe;
+  --c-cs-edge-uses: #7dd3fc; /* a lit line to what the picked thing uses */
+  --c-cs-edge-usedby: #f9a8d4; /* a lit line from what uses the picked thing */
+  --c-cs-symbol-edge: rgba(186, 230, 253, 0.3); /* a line between two classes or functions (a call) */
   --c-cs-group-edge: rgba(160, 180, 255, 0.35);
   --c-cs-member: rgba(200, 210, 255, 0.18);
   --c-cs-stale: #fbbf24;
@@ -27,17 +30,37 @@
   --c-cs-desc-changed: #67e8f9; /* …a description written or reworded (the ✎ mark) */
   --c-cs-unchanged: 0.22; /* …how visible unchanged code stays */
   --c-cs-neutral: #8f9cc4; /* …the colour of every part of the project (so only changes are coloured) */
+  --c-cs-focus-box: rgba(16, 22, 46, 0.88); /* focus view: a box's inside */
+  --c-cs-focus-line: rgba(160, 180, 255, 0.32); /* …a line between two boxes */
+  --c-cs-focus-line-on: #c7d2fe; /* …a line to the middle box, or to the box under the pointer */
+  --c-cs-focus-head: #8f9cc4; /* …the words above each column */
+  --c-cs-route: #fcd34d; /* workflows: the route from step to step, and its numbered badges */
+  --c-cs-route-faint: rgba(252, 211, 77, 0.45); /* …a part of the route that jumps over a step whose code wasn't found */
+  --c-cs-route-text: #1a1405; /* …the number on a badge */
+  --c-cs-tour-on: rgba(252, 211, 77, 0.12); /* …the step the tour is at, in the list */
+  --c-cs-tour-note: #fde68a; /* …the workflow's own words about a step */
+  --c-cs-tour-missing: #a8b0cc; /* …a step whose code wasn't found */
+  --c-cs-overview-line: rgba(160, 180, 255, 0.42); /* overview: an arrow between two parts of the project */
+  --c-cs-overview-back: rgba(249, 168, 212, 0.55); /* …a dashed arrow going up (two parts that use each other in a loop) */
+  --c-cs-overview-changed: #fbbf24; /* …a part with changes, when comparing */
+  --c-cs-overview-tip: rgba(16, 22, 46, 0.95); /* …the box saying what is under the pointer */
   --text: #e6e9f5;
   --muted: #8b93b0;
   --c-history-hover: rgba(139, 147, 176, 0.08); /* behind the faded-away older history while pointed at */
   --c-conflict-bg: rgba(248, 113, 113, 0.08);
   --c-update: #fbbf24;
+  --c-settings-card: rgba(255, 255, 255, 0.03); /* behind each part of the Settings window */
+  --c-switch-off: rgba(255, 255, 255, 0.1); /* on/off switches in Settings */
+  --c-switch-on: #4c6ef5;
+  --c-switch-knob: #f1f3fb;
   --c-danger: #f87171;
   --c-danger-bg: rgba(248, 113, 113, 0.12);
   --c-unfinished: #f87171;
   --c-warning: #fbbf24;
   --c-warning-bg: rgba(251, 191, 36, 0.12);
   --c-warning-ink: #1a1b26; /* text on a solid warning-coloured button */
+  --c-github-check: var(--muted); /* "Last checked 3 min ago" next to "Check GitHub now" */
+  --c-github-check-failed: var(--c-warning); /* …"Couldn't reach GitHub" */
   --c-run-from: #c4b5fd;
   --c-my-version: #f0abfc;
   --c-my-version-bg: rgba(240, 171, 252, 0.14);
@@ -72,6 +95,10 @@
   --c-link-line-peak: 0.38; /* how visible it is where it touches the graph (it fades to nothing at both ends) */
   --c-link-text: rgba(186, 230, 253, 0.72);
   --c-link-warn: #fbbf24; /* Claude is changing B somewhere this project doesn't see */
+  --c-fork-line: #f0abfc; /* faint line from space for a PR from someone else's copy of the project */
+  --c-fork-line-peak: 0.4; /* how visible it is where it touches the main line (it fades to nothing in space) */
+  --c-fork-text: rgba(245, 208, 254, 0.7);
+  --c-pr-tag: #c4b5fd; /* "PR #N" next to a branch's name */
   --c-idea-feature: #8fb4ff;
   --c-idea-fix: #f87171;
   --c-idea-test: #4ade80;
@@ -88,6 +115,7 @@
   --c-chat-icon-hover: rgba(255, 255, 255, 0.08);
   --c-busy: #fbbf24;
   --c-menu-hover: rgba(255, 255, 255, 0.07);
+  --c-menu-shadow: rgba(0, 0, 0, 0.5); /* the shadow under the top bar's "More" menu */
   --c-button: rgba(255, 255, 255, 0.07);
   --c-button-hover: rgba(255, 255, 255, 0.12);
   --c-autopilot: #34d399;
@@ -136,44 +164,77 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .title { font-weight: 600; letter-spacing: 0.02em; }
 .title .logo { color: var(--c-default); margin-right: 4px; }
 .title .repo { color: var(--muted); font-weight: 400; margin-left: 10px; }
-/* The branch picture's buttons: small, close together, in groups split by a thin line. A group with nothing in it
-   right now (e.g. no update waiting) is hidden, and so is its line. Clear merged and the "trying a branch" button sit
-   on the left next to the project chooser; PRs & issues and the chat in the middle; the rest on the right. The legend
-   sits on its own line below, on the right. */
-.topbar-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 10px; margin-left: auto; }
-.tb-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.tb-group:empty { display: none; }
-.tb-group:not(:empty) ~ .tb-group:not(:empty) { border-left: 1px solid var(--border); padding-left: 10px; }
-.topbar-actions .fit, .topbar-actions .usage-limits, .topbar-left .fit, .topbar-middle .fit { margin-left: 0; }
-.topbar-actions button.fit, .topbar-left button.fit, .topbar-middle button.fit { padding: 4px 10px; font-size: 12.5px; white-space: nowrap; }
+/* The branch picture's buttons: small, close together, in groups split by a thin line, all on one line that never
+   wraps. A group with nothing in it right now (e.g. no update waiting) is hidden, and so is its line. Clear merged
+   and the "trying a branch" button sit on the left next to the project chooser; PRs & issues and the chat in the
+   middle; the rest on the right. Each button that may fold is in a .tb-item: when the bar runs out of room, the
+   lower-priority ones move into the "More ▾" menu at the right end (TopBarFit.jsx measures what fits, using the gaps
+   below and the 1px line + 10px padding between groups). The key to the line colours is not in the bar: it floats in
+   the bottom-left corner of the picture (.legend-key). */
+.topbar-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 6px 10px; }
+.tb-group { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; flex: none; }
+.tb-group:empty, .tb-group:not(:has(> .tb-item:not(:empty), > :not(.tb-item))) { display: none; }
+.tb-group:has(> .tb-item:not(:empty), > :not(.tb-item)) ~ .tb-group:has(> .tb-item:not(:empty), > :not(.tb-item)) { border-left: 1px solid var(--border); padding-left: 10px; }
+.tb-item { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.tb-item:empty { display: none; }
+.tb-item .fit, .tb-item .usage-limits, .tb-more .fit, .topbar-middle .fit { margin-left: 0; }
+.branch-topbar .tb-group button.fit { padding: 4px 10px; font-size: 12.5px; white-space: nowrap; }
 .topbar > .legend { flex-basis: 100%; justify-content: flex-end; }
+/* "More ▾": shown only while something is folded into it (idle, it is still laid out, unseen, so it can be
+   measured). Its menu is laid out even while closed, only hidden, so the folded buttons can be measured too, and the
+   windows they open (drawn inside it) stay visible after it closes. */
+.tb-more { position: relative; display: inline-flex; flex: none; }
+.tb-more.idle { position: absolute; visibility: hidden; pointer-events: none; }
+.tb-more-button .caret { color: var(--muted); font-size: 11px; }
+.tb-more-button.active { background: var(--c-button-hover); }
+.tb-more-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: max-content;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
+  box-shadow: 0 18px 50px var(--c-menu-shadow);
+}
+.tb-more-menu:not(.open) { visibility: hidden; pointer-events: none; }
+.tb-more-menu .backdrop { visibility: visible; pointer-events: auto; }
+.tb-more-menu:not(:has(> .tb-item:not(:empty))) { padding: 0; border: 0; }
 /* The branch picture's bar is three columns of equal side widths, so the middle pair stays in the true middle of the
-   window however many buttons the sides show (the sides wrap their buttons onto more lines rather than push it). On
-   narrow windows the middle pair drops to a line of its own under the sides, still centred. */
+   window however many buttons the sides show (the sides fold buttons into "More" rather than push it). TopBarFit.jsx
+   picks the layout: "two" (windows up to 1000px wide, or when the buttons that never fold need the room) puts the
+   middle pair on a line of its own under the sides, still centred; "stacked" (up to 640px) gives each part a line. */
 .branch-topbar {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px 16px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px 16px;
 }
-.topbar-start { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-width: 0; }
-.topbar-middle { justify-content: center; flex-wrap: nowrap; gap: 8px; }
+.topbar-start { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px 16px; min-width: 0; }
+.topbar-start > * { flex: none; }
+.topbar-middle { justify-content: center; justify-self: center; flex-wrap: nowrap; gap: 8px; } /* as wide as its buttons, so it can be measured */
 .branch-topbar > .topbar-actions { min-width: 0; }
-.branch-topbar > .legend { grid-column: 1 / -1; }
-@media (max-width: 1000px) {
-  .branch-topbar { grid-template-columns: 1fr 1fr; }
-  .branch-topbar > .topbar-start { grid-row: 1; grid-column: 1; }
-  .branch-topbar > .topbar-actions { grid-row: 1; grid-column: 2; }
-  .branch-topbar > .topbar-middle { grid-row: 2; grid-column: 1 / -1; }
-}
-@media (max-width: 640px) {
-  .branch-topbar { grid-template-columns: 1fr; }
-  .branch-topbar > .topbar-actions { grid-row: 2; grid-column: 1; }
-  .branch-topbar > .topbar-middle { grid-row: 3; }
-}
+.branch-topbar.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.branch-topbar.two > .topbar-start { grid-row: 1; grid-column: 1; }
+.branch-topbar.two > .topbar-actions { grid-row: 1; grid-column: 2; }
+.branch-topbar.two > .topbar-middle { grid-row: 2; grid-column: 1 / -1; }
+.branch-topbar.stacked { grid-template-columns: minmax(0, 1fr); }
+.branch-topbar.stacked > .topbar-start { grid-row: 1; }
+.branch-topbar.stacked > .topbar-actions { grid-row: 2; }
+.branch-topbar.stacked > .topbar-middle { grid-row: 3; }
 .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); align-items: center; flex-wrap: wrap; }
 .legend b { color: var(--text); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .legend i.remote-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--c-remote); }
+.legend i.fork-swatch { width: 16px; height: 0; border-radius: 0; border-top: 1.5px solid var(--c-fork-line); opacity: 0.7; }
 .legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
+.legend i.pr-swatch.conflict { border-top-color: var(--c-conflict); }
+/* The branch picture's key to the line colours: a small box floating in the bottom-left corner, above the task
+   list's button and the "Click a commit dot" hint, beside the chat when it takes room on the left (like that button).
+   It has nothing to do with the top bar, so buttons coming and going up there never move it. Under the side panel
+   and the task list when they are open; hidden on very narrow screens (see the 700px rule). */
+.legend-key {
+  position: absolute; left: 16px; bottom: 62px; z-index: 4; max-width: min(460px, calc(100% - 32px));
+  gap: 5px 12px; padding: 7px 12px; font-size: 12px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px);
+  transition: left 0.25s;
+}
+.legend-key .legend-caption { flex-basis: 100%; }
+.legend-key.beside-chat { left: 412px; }
 
 /* ---- stage ------------------------------------------------------------ */
 .stage { position: absolute; inset: 0; }
@@ -259,6 +320,19 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .link-line.missing .name { fill: var(--muted); font-style: italic; }
 .link-line.words.can-open { cursor: pointer; }
 .link-line.words:hover .name { fill: var(--c-link-line); }
+.fork-line { cursor: pointer; }
+.fork-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
+.fork-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
+.fork-line .fade-out { stop-color: var(--c-fork-line); stop-opacity: 0; }
+.fork-line .fade-in { stop-color: var(--c-fork-line); stop-opacity: var(--c-fork-line-peak); }
+.fork-line .touch { fill: var(--c-fork-line); opacity: calc(var(--c-fork-line-peak) + 0.2); }
+.fork-line text { font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.fork-line .name { fill: var(--c-fork-text); }
+.fork-line:hover .fade-in, .fork-line.selected .fade-in { stop-opacity: calc(var(--c-fork-line-peak) + 0.35); }
+.fork-line:hover .name, .fork-line.selected .name { fill: var(--c-fork-line); }
+.chip.fork-pr { color: var(--c-fork-line); }
+a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; margin-top: 8px; padding: 8px 14px; }
+.head .pr-tag { fill: var(--c-pr-tag); font-size: 11px; font-weight: 600; }
 .link-line:hover .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
 .modal .link-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
 .modal .link-list label.check { margin-top: 10px; }
@@ -304,6 +378,10 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .pr-link:hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
 .pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
 .pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
+/* A PR that clashes with where it should go in: the line and its badge take the theme's conflict colour. */
+.pr-link.conflict .dash { stroke: var(--c-conflict); }
+.pr-link.conflict .badge rect { stroke: var(--c-conflict); }
+.pr-link.conflict .badge text { fill: var(--c-conflict); }
 
 .head .handle { fill: var(--c); stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; cursor: grab; filter: url(#glow); }
 .head .handle:hover { stroke-width: 3.5; }
@@ -335,7 +413,6 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
   transition: transform 0.25s, opacity 0.25s;
 }
 .panel.closed { transform: translateX(30px); opacity: 0; pointer-events: none; }
-.panel .close { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; }
 .branch-name { margin: 0 24px 8px 0; font-size: 18px; word-break: break-all; }
 .panel section { margin-top: 20px; }
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
@@ -398,6 +475,9 @@ button.primary { background: #3b5bdb; border-color: #5c7cfa; }
 button.primary:hover { background: #4c6ef5; }
 button:disabled { opacity: 0.5; cursor: default; }
 button.sync-error { border-color: var(--c-conflict); color: var(--c-conflict); }
+.github-check { display: inline-flex; align-items: center; gap: 8px; }
+.github-check-status { font-size: 12px; color: var(--c-github-check); white-space: nowrap; cursor: default; }
+.github-check-status.failed { color: var(--c-github-check-failed); }
 button.wide { width: 100%; margin-top: 4px; }
 
 .backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(3, 4, 12, 0.6); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(3px); }
@@ -544,6 +624,31 @@ button.link:hover { background: none; }
 }
 .chat-input textarea:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
 .chat-actions { display: flex; justify-content: space-between; margin-top: 8px; }
+.chat-actions-left { display: flex; gap: 6px; }
+.chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
+/* Under a task Claude added from the chat: start it now, see the task list. */
+.msg-task-note { margin-top: 4px; }
+.msg-task-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.msg-task-buttons .msg-build { display: inline-block; }
+/* "Earlier chats": other branches' chats and closed ones, to go back to. */
+.chat-history { display: flex; flex-direction: column; gap: 6px; }
+.chat-history-head { display: flex; justify-content: space-between; align-items: baseline; }
+.chat-history-group { margin: 8px 0 0; }
+.chat-history-item {
+  display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 10px; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--c-chat-claude);
+}
+.chat-history-item.closed { flex-direction: row; align-items: flex-start; gap: 6px; padding: 0; }
+.chat-history-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left;
+  padding: 7px 10px; font-size: 13px; border: 0; background: none;
+}
+.chat-history-item.gone .chat-history-open { opacity: 0.55; cursor: default; }
+.chat-history-forget { margin: 4px 4px 0 0; }
+.chat-history-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.chat-history-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-history-meta .muted { white-space: nowrap; }
+.chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 
 @media (max-width: 700px) {
@@ -657,7 +762,6 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 }
 .tasks-head { display: flex; justify-content: space-between; align-items: center; }
 .tasks-head h2 { margin: 0; font-size: 17px; }
-.tasks .close { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 0 6px; line-height: 1; }
 .tasks-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .tasks-actions button { padding: 6px 12px; font-size: 13px; }
 .autopilot-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; }
@@ -671,6 +775,12 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks .warning, .tasks .error { margin: 10px 0 0; }
 .tasks .activity { margin: 10px 0 0; }
 .plan-summary { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--c-plan); background: var(--c-plan-bg); border-radius: 0 8px 8px 0; line-height: 1.45; }
+.merge-ask { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--c-plan); background: var(--c-plan-bg); border-radius: 0 8px 8px 0; line-height: 1.45; }
+.merge-ask p { margin: 0 0 6px; }
+.merge-ask details { margin: 0 0 6px; }
+.merge-ask summary { cursor: pointer; color: var(--c-plan); }
+.merge-prompt { white-space: pre-wrap; margin: 4px 0 0; max-height: 160px; overflow: auto; }
+.merge-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
 .plan-note { position: relative; padding-right: 26px; }
 .plan-dismiss { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border: none; background: none; color: inherit; opacity: 0.6; font-size: 15px; line-height: 1; cursor: pointer; }
 .plan-dismiss:hover { opacity: 1; }
@@ -733,7 +843,6 @@ h3.question-head { color: var(--c-question); }
 /* ---- waiting on GitHub: open PRs and issues ------------------------------ */
 button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-gh-accent); }
 .modal.gh-panel { position: relative; width: min(1040px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
-.gh-panel .close { position: absolute; top: 12px; right: 14px; background: none; border: 0; color: var(--muted); font-size: 22px; }
 .gh-panel a { color: var(--c-link); }
 .gh-sub { margin: 4px 0 2px; }
 .gh-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px; min-height: 0; overflow-y: auto; }
@@ -820,7 +929,6 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
   --c-rv-msg: rgba(255, 255, 255, 0.04);
 }
 .modal.cm-panel, .modal.rv-panel { position: relative; width: min(1100px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
-.cm-panel .close, .rv-panel .close { position: absolute; top: 12px; right: 14px; background: none; border: 0; color: var(--muted); font-size: 22px; }
 .cm-panel a, .rv-panel a { color: var(--c-link); }
 .cm-panel h2 .branch-name { font-family: ui-monospace, monospace; font-size: 17px; }
 .cm-scroll, .rv-scroll { overflow-y: auto; min-height: 0; flex: 1; margin-top: 8px; padding-right: 4px; }
@@ -886,7 +994,6 @@ button.link.cm-see { font-size: 12px; }
 /* ---- the changes to one file or function (diff window) ------------------- */
 .backdrop.diff-backdrop { z-index: 30; }
 .modal.diff-panel { position: relative; width: min(1000px, 100%); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
-.diff-panel .close { position: absolute; top: 12px; right: 14px; background: none; border: 0; color: var(--muted); font-size: 22px; }
 .diff-panel h2 { padding-right: 30px; overflow-wrap: anywhere; }
 .diff-panel h2 code { font-size: 17px; }
 .diff-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; }
@@ -1083,6 +1190,10 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-legend { margin-left: auto; }
 .cs-legend .cs-kind-icon { font-size: 11px; }
 .cs-key-edge { width: 18px !important; height: 0 !important; border-radius: 0 !important; border-top: 2px solid var(--c-cs-edge-on); }
+.cs-key-edge.uses { border-top-color: var(--c-cs-edge-uses); }
+.cs-key-edge.usedby { border-top-color: var(--c-cs-edge-usedby); }
+.cs-panel h3 .cs-key-edge { display: inline-block; width: 14px; vertical-align: middle; margin-right: 2px; }
+.cs-links-note { margin-top: 10px !important; }
 .cs-key-stale { border: 1.5px dashed var(--c-cs-stale); background: none; }
 
 .cs-kind-icon { display: inline-block; width: 1.1em; text-align: center; }
@@ -1126,6 +1237,10 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-edge.group { stroke: var(--c-cs-group-edge); stroke-width: 2; }
 .cs-edges.has-lit .cs-edge:not(.on) { stroke-opacity: 0.35; }
 .cs-edge.on { stroke: var(--c-cs-edge-on); stroke-width: 1.8; }
+.cs-edge.symbol { stroke: var(--c-cs-symbol-edge); stroke-width: 1; }
+.cs-edge.on.symbol { stroke-width: 1.6; }
+.cs-edge.on.uses { stroke: var(--c-cs-edge-uses); }
+.cs-edge.on.usedby { stroke: var(--c-cs-edge-usedby); }
 
 .cs-file { cursor: pointer; transition: opacity 0.2s; }
 .cs-file .cs-core { fill: var(--c-cs-core); stroke: var(--cs); stroke-width: 2; }
@@ -1147,6 +1262,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-symbol:hover .cs-dot { stroke: var(--c-cs-selected); stroke-width: 1; }
 .cs-symbol-name { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .cs-symbol.method .cs-symbol-name { fill: var(--muted); }
+.cs-symbol { transition: opacity 0.2s; }
+.cs-symbol.dim { opacity: 0.3; }
 
 .cs-panel { width: 380px; }
 .cs-panel .branch-name { display: flex; gap: 6px; align-items: baseline; }
@@ -1207,6 +1324,79 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-desc-before { color: var(--muted); border-left: 2px solid var(--c-cs-desc-changed); padding-left: 8px; }
 .cs-diff { max-height: 50vh; overflow: auto; }
 
+/* Code Space: the focus view (CodeFocus.jsx), one thing with what it uses and what uses it */
+.cs-focus { position: absolute; overflow: auto; display: flex; flex-direction: column; align-items: safe center; justify-content: safe center; z-index: 1; }
+.cs-focus-fit { position: relative; flex: none; margin: 12px; }
+.cs-focus-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.cs-focus-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.cs-focus-line { fill: none; stroke: var(--c-cs-focus-line); stroke-width: 1.6; stroke-linecap: round; transition: stroke 0.2s, opacity 0.2s; }
+.cs-focus-line.on { stroke: var(--c-cs-focus-line-on); stroke-width: 2; }
+.cs-focus-line.faint { opacity: 0.35; }
+.cs-focus-arrowhead { fill: var(--c-cs-focus-line); }
+.cs-focus-arrowhead.on { fill: var(--c-cs-focus-line-on); }
+.cs-focus-line.on.uses { stroke: var(--c-cs-edge-uses); }
+.cs-focus-line.on.usedby { stroke: var(--c-cs-edge-usedby); }
+.cs-focus-arrowhead.uses { fill: var(--c-cs-edge-uses); }
+.cs-focus-arrowhead.usedby { fill: var(--c-cs-edge-usedby); }
+.cs-focus-head { position: absolute; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-cs-focus-head); }
+.cs-focus-head.far { opacity: 0.7; }
+.cs-focus-none { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); font-style: italic; }
+.cs-fbox {
+  position: absolute; box-sizing: border-box; padding: 8px 12px; border-radius: 12px; cursor: pointer; overflow: hidden;
+  background: var(--c-cs-focus-box); border: 1px solid var(--cs); box-shadow: 0 0 18px -8px var(--cs);
+  transition: box-shadow 0.2s, transform 0.2s, opacity 0.2s; display: flex; flex-direction: column; gap: 2px;
+}
+.cs-fbox:hover, .cs-fbox.hot { box-shadow: 0 0 24px -4px var(--cs); transform: translateY(-1px); }
+.cs-fbox:focus-visible { outline: 2px solid var(--c-cs-selected); outline-offset: 2px; }
+.cs-fbox.centre { border-width: 2px; box-shadow: 0 0 30px -2px var(--cs); cursor: default; }
+.cs-fbox-name { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-fbox-place { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-fbox-desc { font-size: 12px; line-height: 1.35; color: var(--text); opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-fbox-desc.none { color: var(--muted); font-style: italic; }
+.cs-fbox.stale .cs-fbox-desc { opacity: 0.55; }
+.cs-fbox.more { cursor: default; border-style: dashed; box-shadow: none; --cs: var(--border); color: var(--muted); font-size: 13px; align-items: center; justify-content: center; }
+.cs-fbox.ch-same { opacity: 0.5; }
+.cs-fbox.ch-same:hover, .cs-fbox.ch-same.centre { opacity: 0.9; }
+.cs-fbox.ch-removed { border-style: dashed; }
+.cs-fbox.ch-removed .cs-fbox-name { color: var(--c-cs-removed); font-style: italic; }
+.cs-fbox.ch-desc .cs-fbox-name::after { content: ' ✎'; color: var(--c-cs-desc-changed); }
+.cs-focus-lonely { color: var(--muted); font-size: 13.5px; margin: 4px 16px; text-align: center; }
+.cs-focus-box { pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); max-width: 360px; }
+.cs-focus-box p { margin: 2px 0 6px; }
+.cs-focus-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cs-focus-controls button { font-size: 13px; padding: 4px 10px; }
+.cs-focus-steps { display: inline-flex; }
+.cs-focus-steps button { border-radius: 0; opacity: 0.7; }
+.cs-focus-steps button:first-child { border-radius: 8px 0 0 8px; }
+.cs-focus-steps button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.cs-focus-steps button.on { opacity: 1; border-color: var(--c-cs-1); color: var(--c-cs-1); }
+
+/* Code Space's overview: the project's parts in rows, and which use which */
+.cs-view-switch { display: inline-flex; font-weight: 400; }
+.cs-view-switch button { font-size: 13px; padding: 4px 10px; border-radius: 0; opacity: 0.7; }
+.cs-view-switch button:first-child { border-radius: 8px 0 0 8px; }
+.cs-view-switch button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.cs-view-switch button.on { opacity: 1; border-color: var(--c-cs-1); color: var(--c-cs-1); }
+.cs-overview-lines { position: absolute; left: 0; top: 0; overflow: visible; }
+.cs-ov-line { fill: none; stroke: var(--c-cs-overview-line); stroke-linecap: round; pointer-events: none; transition: stroke 0.2s, opacity 0.2s; }
+.cs-ov-line.back { stroke: var(--c-cs-overview-back); stroke-dasharray: 6 6; }
+.cs-ov-line.on { stroke: var(--c-cs-focus-line-on); opacity: 1; }
+.cs-ov-line.on.uses { stroke: var(--c-cs-edge-uses); }
+.cs-ov-line.on.usedby { stroke: var(--c-cs-edge-usedby); }
+.cs-ov-line.faint { opacity: 0.18; }
+.cs-ov-hit { fill: none; stroke: transparent; pointer-events: stroke; cursor: help; }
+.cs-ov-arrowhead { fill: var(--c-cs-overview-line); }
+.cs-ov-arrowhead.on { fill: var(--c-cs-focus-line-on); }
+.cs-ov-arrowhead.uses { fill: var(--c-cs-edge-uses); }
+.cs-ov-arrowhead.usedby { fill: var(--c-cs-edge-usedby); }
+.cs-ov-box { justify-content: flex-start; }
+.cs-ov-desc { -webkit-line-clamp: 3; flex: none; }
+.cs-ov-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.cs-fbox.cs-ov-box.ch-same { opacity: 0.72; }
+.codespace.comparing .cs-ov-box.ov-changed { --cs: var(--c-cs-overview-changed); border-width: 2px; }
+.cs-ov-changed { color: var(--c-cs-overview-changed); font-weight: 600; }
+.cs-ov-tip { position: absolute; z-index: 3; pointer-events: none; background: var(--c-cs-overview-tip); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); white-space: pre-line; }
+
 /* Code Space: working from the map (stage 4) */
 .cs-panel-actions { display: flex; gap: 8px; margin-top: 8px; }
 .cs-panel-actions button { flex: 1; }
@@ -1230,8 +1420,9 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .task-start-note { margin: 6px 0 0; }
 
 /* ---- movable windows (Window.jsx) ------------------------------------------
-   Every dialog and panel is a .win: a bar along the top moves it, its edges resize it, "–" folds it into a tab in
-   .win-dock at the bottom of the screen. Moved windows are .floating, with their box set on the element. */
+   Every dialog and panel is a .win: a bar along the top moves it, its edges resize it. The bar's buttons (on the
+   right, in the same order as the chat's): "–" folds it into a tab in .win-dock at the bottom of the screen, put it
+   back, full screen (.full) and close. Moved windows are .floating, with their box set on the element. */
 .win { padding-top: 28px; }
 .modal.win { position: relative; display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
 .panel.win { display: flex; flex-direction: column; overflow: hidden; }
@@ -1240,14 +1431,20 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .win-bar { position: absolute; top: 0; left: 0; right: 0; height: 24px; cursor: grab; touch-action: none; display: flex; justify-content: center; align-items: center; }
 .win-grip { width: 38px; height: 4px; border-radius: 999px; background: var(--border); }
 .win-bar:hover .win-grip { background: var(--muted); }
-.win-buttons { position: absolute; left: 8px; top: 3px; display: flex; gap: 2px; }
-.win .win-icon { background: none; border: 0; color: var(--muted); padding: 3px; line-height: 0; border-radius: 6px; }
+.win-buttons { position: absolute; right: 8px; top: 2px; display: flex; align-items: center; gap: 2px; }
+.win .win-icon { background: none; border: 0; color: var(--muted); padding: 3px 4px; line-height: 0; border-radius: 6px; }
+.win .win-close { font-size: 22px; line-height: 15px; padding: 3px 4px; }
 .win .win-icon:hover { color: var(--text); background: var(--c-chat-icon-hover); }
 .win h2 { cursor: grab; }
 .win.dragging { user-select: none; transition: none; }
 .win.dragging .win-bar, .win.dragging h2 { cursor: grabbing; }
 .win.floating { position: absolute; margin: 0; box-shadow: 0 12px 40px var(--c-chat-shadow); }
 .panel.win.floating, .tasks.win.floating { z-index: 9; transition: opacity 0.25s; }
+.win.full {
+  position: fixed; inset: 12px; width: auto; height: auto; max-width: none; max-height: none; margin: 0; z-index: 15;
+  box-shadow: 0 12px 40px var(--c-chat-shadow); transition: opacity 0.25s;
+}
+.win.full .win-bar, .win.full h2 { cursor: default; }
 .win.minimised, .backdrop.minimised, .chat.minimised { display: none; }
 /* Invisible grips along the inside of the edges and corners for resizing. */
 .win-resize { position: absolute; z-index: 2; touch-action: none; }
@@ -1427,12 +1624,40 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 }
 
 /* ---- Settings ------------------------------------------------------------- */
-.settings h3 { margin: 18px 0 2px; font-size: 15px; }
-.settings p { margin: 0 0 10px; font-size: 13px; }
-.settings .update-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.settings .update-row p { margin: 0; }
-.settings .update-row .update-status.new { color: var(--c-update); }
-.settings .update-row .plain-select { width: auto; min-width: 180px; margin-top: 0; }
+.settings > h2 { margin-bottom: 14px; }
+.settings-section {
+  background: var(--c-settings-card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px; margin-top: 12px;
+}
+.settings-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.settings-section h3 { margin: 0; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.settings-scope { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.settings p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
+.settings .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings .setting-row p { margin: 0; flex: 1; }
+.settings .setting-row > button { flex: none; }
+.settings .update-status.new { color: var(--c-update); }
+.modal label.setting-switch { margin: 0; color: var(--text); font-size: 14px; cursor: pointer; }
+.setting-text { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.setting-text strong { font-weight: 600; }
+.setting-text .muted { font-size: 12.5px; line-height: 1.45; }
+/* The on/off switch (a checkbox drawn as a sliding knob). */
+.modal input.switch {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; display: inline-block;
+  width: 38px; height: 22px; margin: 0; padding: 0; border-radius: 999px; cursor: pointer;
+  background: var(--c-switch-off); border: 1px solid var(--border); transition: background 0.15s;
+}
+.modal input.switch::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--c-switch-knob); transition: transform 0.15s;
+}
+.modal input.switch:checked { background: var(--c-switch-on); border-color: var(--c-switch-on); }
+.modal input.switch:checked::after { transform: translateX(16px); }
+.modal input.switch:focus { outline: none; }
+.modal input.switch:focus-visible { outline: 2px solid #5c7cfa; outline-offset: 2px; }
+@media (max-width: 520px) { .settings .setting-row { flex-wrap: wrap; } }
+.settings .setting-row .plain-select { width: auto; min-width: 180px; margin-top: 0; flex: none; }
+.settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
 .theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; }
 .theme-card.on { border-color: var(--c-default); box-shadow: 0 0 0 1px var(--c-default); }
@@ -1473,3 +1698,63 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .report-shared summary { cursor: pointer; }
 .report-shared pre { max-height: 22vh; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 8px; background: var(--c-cs-source-bg); }
 .report-confirm { margin: 14px 0 0; color: var(--c-warning); }
+
+/* Code Space: workflows (WorkflowTour.jsx), a named route through the code followed step by step */
+.cs-workflows { pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
+.cs-workflows p { margin: 2px 0 4px; }
+.cs-workflows .cs-links { max-height: 30vh; overflow: auto; }
+.cs-wf-icon { color: var(--c-cs-route); }
+.cs-tour { pointer-events: auto; position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px 10px; backdrop-filter: blur(8px); width: 360px; max-width: calc(100vw - 40px); display: flex; flex-direction: column; max-height: calc(100vh - 130px); }
+.cs-tour p { margin: 2px 0; }
+.cs-tour-close { position: absolute; right: 6px; top: 4px; background: none; border: 0; color: var(--muted); font-size: 18px; padding: 0 6px; cursor: pointer; border-radius: 6px; }
+.cs-tour-close:hover { color: var(--text); background: var(--c-menu-hover); }
+.cs-tour-kicker { color: var(--c-cs-route); text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px !important; font-weight: 600; }
+.cs-tour-name { margin: 0 24px 2px 0; font-size: 16px; }
+.cs-tour-desc { color: var(--muted); }
+.cs-tour-missing-note { color: var(--c-cs-tour-missing); font-style: italic; }
+.cs-tour-controls { display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; }
+.cs-tour-controls button { font-size: 13px; padding: 4px 10px; }
+.cs-tour-controls button:disabled { opacity: 0.4; cursor: default; }
+.cs-tour-at { flex: 1; text-align: center; white-space: nowrap; }
+.cs-tour-steps { list-style: none; margin: 0; padding: 0 2px 2px 0; overflow: auto; min-height: 0; }
+.cs-tour-arrow { text-align: center; color: var(--c-cs-route); opacity: 0.8; line-height: 1; font-size: 14px; margin: 2px 0; }
+.cs-tour-step { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid var(--border); border-radius: 10px; padding: 7px 9px; color: var(--text); cursor: pointer; font-size: 13px; }
+.cs-tour-step:hover { background: var(--c-menu-hover); }
+.cs-tour-step.on { border-color: var(--c-cs-route); background: var(--c-cs-tour-on); }
+.cs-tour-step.missing, .cs-tour-step.removed { border-style: dashed; }
+.cs-tour-step.missing .cs-tour-title, .cs-tour-step.removed .cs-tour-title { opacity: 0.7; }
+.cs-tour-step.new { border-color: var(--c-cs-new); }
+.cs-tour-step.changed { border-color: var(--c-cs-changed); }
+.cs-tour-step.on.new, .cs-tour-step.on.changed { box-shadow: 0 0 0 1px var(--c-cs-route); }
+.cs-tour-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c-cs-route); color: var(--c-cs-route-text); font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.cs-tour-step.missing .cs-tour-num, .cs-tour-step.removed .cs-tour-num { background: none; border: 1.5px dashed var(--c-cs-tour-missing); color: var(--c-cs-tour-missing); width: 19px; height: 19px; }
+.cs-tour-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cs-tour-title { overflow-wrap: anywhere; }
+.cs-tour-where { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.cs-tour-text { font-size: 12.5px; line-height: 1.4; opacity: 0.9; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-tour-step.on .cs-tour-text { -webkit-line-clamp: 8; }
+.cs-tour-text.none { color: var(--muted); font-style: italic; }
+.cs-tour-note { font-size: 12.5px; line-height: 1.4; color: var(--c-cs-tour-note); border-left: 2px solid var(--c-cs-route); padding-left: 7px; margin-top: 2px; }
+.cs-tour-trouble { font-size: 12.5px; color: var(--c-cs-tour-missing); font-style: italic; }
+.cs-tour-trouble.removed { color: var(--c-cs-removed); }
+.cs-tour-chip { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-weight: 400; }
+.cs-tour-chip.new { color: var(--c-cs-new); }
+.cs-tour-chip.changed { color: var(--c-cs-changed); }
+.cs-route-line { fill: none; stroke: var(--c-cs-route); stroke-width: 2; stroke-linecap: round; opacity: 0.75; }
+.cs-route-line.on { stroke-width: 3; opacity: 1; }
+.cs-route-line.gap { stroke: var(--c-cs-route-faint); stroke-dasharray: 5 5; }
+.cs-route-arrowhead { fill: var(--c-cs-route); }
+.cs-route-badge { cursor: pointer; }
+.cs-route-badge circle { fill: var(--c-cs-route); stroke: var(--bg); stroke-width: 2; }
+.cs-route-badge.on circle { stroke: var(--c-cs-selected); }
+.cs-route-badge text { fill: var(--c-cs-route-text); font-size: 11px; font-weight: 700; text-anchor: middle; }
+
+/* ---- a clashing PR in the review view, and a PR that can't take changes from here ---- */
+.rv-clash { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-conflict); background: var(--c-conflict-bg); }
+.rv-clash p { margin: 4px 0; line-height: 1.5; }
+.rv-clash .files { margin: 4px 0; }
+.rv-clash .row { align-items: center; gap: 12px; }
+.rv-clash.working { border-left-color: var(--c-warning); background: var(--c-warning-bg); }
+.rv-clash.fixed { border-left-color: var(--c-rv-ok); background: var(--c-rv-ok-bg); }
+.pr-cant-send { margin-top: 10px; padding: 8px 12px; border-radius: 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); }
+.pr-cant-send p { margin: 0 0 8px; }
