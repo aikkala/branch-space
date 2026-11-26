@@ -385,7 +385,8 @@ usual). A part with only out-of-date descriptions gets no new ones.
   task's text (`originalPrompt`, so a continued task shows the first request) or the PR's description, and what
   counts as done: the points under a heading such as “Done when”, “Acceptance criteria” or “Definition of done”,
   else a checklist (`doneCriteria`); plus whether Claude said it isn't finished. A branch with no task shows its
-  commit messages. (2) *Evidence*: a placeholder for a later stage. (3) *What changed in the design*: the parts of
+  commit messages. (2) *Evidence*: Claude's claims with their evidence, gaps and unexplained changes, and Branch
+  Space's own checks (see `docs/evidence.md`). (3) *What changed in the design*: the parts of
   the project touched (subsystems from `system.yaml`, or the folder groups), biggest change first, then per part the
   changed files with their new, changed and taken-out classes and functions, and the changed files that aren't code.
   (4) *Where to look closely*: description mismatches, and what may be affected. A mismatch is a described part
@@ -496,7 +497,7 @@ panel.
 7. **Overview** (built). The project's parts in rows by how they depend on each other, with weighted arrows,
    plain-words hover text and changed parts marked when comparing (see “Overview” in the view's description).
 8. **Review view** (built). The code map folded into Code Space: its reach became the “may be affected” marks, and
-   a review view of a branch or PR leads from what was asked down to the diffs (see “Review view” above). Its
-   *Evidence* step is still to come.
+   a review view of a branch or PR leads from what was asked down to the diffs (see “Review view” above), with an
+   *Evidence* step (`docs/evidence.md`).
 9. **Later.** Calls for more languages, architecture rules ("ui must not use physics") shown as
    red lines when broken, and the local-only storage option.

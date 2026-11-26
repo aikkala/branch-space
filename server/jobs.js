@@ -9,6 +9,8 @@ import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnu
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
+import { evidencePrompt, storeDir as evidenceStore } from './evidence.js';
+import { doneCriteria } from './reviewView.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 // The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
@@ -77,7 +79,7 @@ export function followUpLines(earlier = []) {
   return lines;
 }
 
-function systemPrompt(job) {
+export function systemPrompt(job, { evidence = null } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this uses a no-code tool and will not read the code, so:',
@@ -120,6 +122,10 @@ function systemPrompt(job) {
   lines.push(...codeSpacePrompt(job.worktree));
   // Started from Code Space ("New task here") and/or with the map digest (see docs/code-space.md, stage 4).
   if (job.kind === 'task') lines.push(...startingPointPrompt({ focus: job.focus, digest: job.digest }));
+  // Evidence (see server/evidence.js): Claude writes down its claims and what shows them, pictures kept outside.
+  if (job.kind === 'task' && evidence) {
+    lines.push(...evidencePrompt({ branch: job.branch, store: evidence, done: doneCriteria(job.originalPrompt ?? job.prompt ?? '') }));
+  }
   lines.push(...UNFINISHED_RULES);
   if (job.kind === 'task') lines.push(...QUESTION_RULES);
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
@@ -529,14 +535,26 @@ export class Jobs extends EventEmitter {
     const resuming = !!job.resumeSession && job.resumed === undefined;
     // Files the person attached: Claude may read their folder, and is told where each one is.
     const attached = attachmentsPrompt(this.dataDir, job.attachments, { intro: 'The person attached these files to the task' });
+    // Where the task's pictures, GIFs and other big evidence go: Branch Space's storage, outside the project.
+    let evidence = null;
+    if (job.kind === 'task') {
+      evidence = evidenceStore(this.dataDir, job.branch);
+      try {
+        fs.mkdirSync(evidence, { recursive: true });
+      } catch {
+        evidence = null;
+      }
+    }
+    const prompt = systemPrompt(job, { evidence });
     const args = [
       '-p',
       ...(attached ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
+      ...(evidence ? ['--add-dir', evidence] : []),
       '--output-format', 'stream-json',
       '--verbose',
       '--permission-mode', 'acceptEdits',
       '--allowedTools', ALLOWED_TOOLS,
-      '--append-system-prompt', attached ? `${systemPrompt(job)}\n\n${attached}` : systemPrompt(job),
+      '--append-system-prompt', attached ? `${prompt}\n\n${attached}` : prompt,
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;

@@ -31,8 +31,9 @@ symbols:
     fingerprint: 8c50bda9
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
-    notes: Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working.
-    fingerprint: c5b4dd47
+    notes: >
+      Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage.
+    fingerprint: 628941c4
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
     fingerprint: "17694265"

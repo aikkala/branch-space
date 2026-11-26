@@ -1,0 +1,63 @@
+description: >
+  Evidence that a branch's work does what was asked: the evidence file Claude keeps in the branch, the review view's Evidence step built from it, Branch Space's own checks of it, and the PR comment. See docs/evidence.md.
+symbols:
+  parseManifest:
+    description: Reads an evidence file (what counts as done, how to run the tests, and the claims with their evidence), giving a plain-words error instead of failing when it can't.
+    fingerprint: 306a98d9
+  matchCondition:
+    description: Finds which done-condition a piece of text means, by its words, so Claude's wording can differ a little from the task's.
+    fingerprint: 09ef8fbd
+  pathMatcher:
+    description: Turns a claim's list of the changes it accounts for (files, folders or patterns) into a test on a changed file.
+    fingerprint: 4f86eba8
+  readManifests:
+    description: The evidence files a comparison added or changed, read as they are in the newer commit.
+    fingerprint: 11676ac8
+  storeDir:
+    description: Branch Space's own folder for a branch's pictures, GIFs and other big evidence, outside the project.
+    fingerprint: e2b8f634
+  storedFiles:
+    description: The pictures and files kept for a branch's evidence.
+    fingerprint: bfe59e6b
+  storedFile:
+    description: Where one kept evidence file is, only for plain names inside the branch's own folder.
+    fingerprint: "946969e9"
+  changedTests:
+    description: The test files a comparison added or changed.
+    fingerprint: 039ed067
+  evidenceView:
+    description: >
+      The review view's Evidence step: each claim with its evidence, marked "Claude says", checked by Branch Space or failed its check, the done-conditions with no evidence (gaps), and changed files no claim accounts for (unexplained changes).
+    fingerprint: dcc35a95
+  evidencePrompt:
+    description: What a task's Claude is told about evidence, with the task's done-conditions numbered and where pictures go.
+    fingerprint: 88adf688
+  runShell:
+    description: Runs one command in a fresh copy with a time limit, keeping the end of its output, without access to this Branch Space.
+    fingerprint: 837615f6
+  guessTestCommand:
+    description: A guess at how to run single test files when the evidence file doesn't say (node's test runner, vitest, jest or pytest).
+    fingerprint: 7d6ff2f0
+  testCommandFor:
+    description: The command that runs some test files, from the evidence file's template.
+    fingerprint: b3ede555
+  testVerdict:
+    description: What a test's runs on the old and the new code say, from "failed before, passes now" (the strongest proof) to "passed before, fails now".
+    fingerprint: 4567f4ad
+  EvidenceChecks:
+    description: Branch Space's own checks of a comparison's evidence, run only when the person asks, one at a time, with results kept per comparison.
+    responsibilities:
+      - Run the tests the work added or changed on the new code and on the old code with the new tests put in
+      - Rerun the evidence commands Claude wrote down and see whether they still hold
+      - Do it in fresh copies of the project that are cleaned away afterwards
+    fingerprint: 37985caf
+  EvidenceChecks.start:
+    description: Starts checking a comparison in the background and says how it is going as it moves on.
+    fingerprint: 51319a64
+  evidenceMarkdown:
+    description: The evidence as a PR comment, with pictures shown when they could be uploaded.
+    fingerprint: 1c8a7f41
+  uploadPictures:
+    description: >
+      Puts the evidence pictures in a secret gist so a PR's readers can see them without adding them to the project's history; only for public projects.
+    fingerprint: 46d74d62

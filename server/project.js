@@ -26,6 +26,8 @@ import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, findAttachment, saveAttachment } from './attachments.js';
+import { EvidenceChecks, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
+import { fileRole } from './codemap.js';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -105,6 +107,7 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
+  const evidenceChecks = new EvidenceChecks(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
   tasks.reconcile(jobs.list());
   // Other projects this one uses (see links.js).
@@ -406,7 +409,8 @@ export async function openProject(repoArg, opts = {}) {
     const head = remoteBranch ? remoteBranch.sha : `refs/heads/${branch}`;
     const baseLabel = job?.baseSha ? job.base ?? 'where it started' : defaultBranch;
     const commits = job ? [] : (await repo.details(head, base).catch(() => ({ commits: [] }))).commits;
-    res.json({ branch, comparedTo: baseLabel, ...(await reviewView(codeSpace, { ref: head, base, baseLabel, asked: askedForBranch({ job, commits }) })) });
+    const view = await reviewView(codeSpace, { ref: head, base, baseLabel, asked: askedForBranch({ job, commits }) });
+    res.json({ branch, comparedTo: baseLabel, ...view, evidence: await evidenceOf(view, local ? branch : null) });
   }));
 
   // The changes to one file (the diff window): `from`/`to` are the two commits compared (a comparison's mergeBase
@@ -1171,6 +1175,60 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job });
   }));
 
+
+  // ---- evidence (see server/evidence.js) ---------------------------------------------------------------------
+  // The review view's Evidence step for a comparison: Claude's evidence files in it, Branch Space's latest checks,
+  // and the pictures kept for `branch` (a local branch, or null).
+  async function evidenceOf(view, branch) {
+    const { from, to } = view.compared;
+    const manifests = await readManifests(repo, from, to).catch(() => []);
+    const fileUrl = branch ? (name) => `/api/evidence/file?branch=${encodeURIComponent(branch)}&name=${encodeURIComponent(name)}` : null;
+    return evidenceView({ manifests, asked: view.asked, design: view.design, check: evidenceChecks.get(from, to), stored: storedFiles(dataDir, branch), fileUrl });
+  }
+
+  /** The test files the comparison from..to added or changed (as they are at `to`). */
+  async function changedTestFiles(from, to) {
+    const { stdout } = await repo.run(['diff', '--name-only', '--no-renames', '--diff-filter=AM', from, to], { allowFail: true });
+    return stdout.split('\n').map((p) => p.trim()).filter((p) => p && !p.startsWith('.branch-space/') && fileRole(p) === 'test');
+  }
+
+  // "Let Branch Space check": run the branch's new and changed tests on the old code and the new, and rerun the
+  // evidence commands Claude wrote down, in fresh copies (this runs commands written in the branch on this computer).
+  router.post('/evidence/check', wrap(async (req, res) => {
+    const from = String(req.body.from ?? '');
+    const to = String(req.body.to ?? '');
+    if (!/^[0-9a-f]{40,64}$/i.test(from) || !/^[0-9a-f]{40,64}$/i.test(to)) throw new Error('Those are not commits');
+    const [tests, manifests] = await Promise.all([changedTestFiles(from, to), readManifests(repo, from, to)]);
+    res.json({ check: evidenceChecks.start({ from, to, tests, manifests }) });
+  }));
+
+  // How a check is going (the page asks now and then while it runs).
+  router.get('/evidence/check', wrap(async (req, res) => {
+    res.json({ check: evidenceChecks.get(String(req.query.from ?? ''), String(req.query.to ?? '')) });
+  }));
+
+  // A picture, GIF or other output Claude kept as evidence for a branch (Branch Space's storage, not the project).
+  router.get('/evidence/file', (req, res) => {
+    const file = storedFile(dataDir, String(req.query.branch ?? ''), String(req.query.name ?? ''));
+    if (!file) return res.status(404).json({ error: "That file isn't there any more" });
+    res.sendFile(file, { headers: { 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(path.basename(file))}`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' } });
+  });
+
+  // After a PR is made: its evidence as a comment on it, with the pictures where its readers can see them.
+  async function postEvidence(branch, pr, defaultBranch) {
+    const job = jobs.jobs.get(branch) ?? null;
+    const base = job?.baseSha ?? defaultBranch;
+    const view = await reviewView(codeSpace, { ref: `refs/heads/${branch}`, base, asked: askedForBranch({ job }) });
+    const evidence = await evidenceOf(view, branch);
+    if (!evidence.hasManifest) return;
+    const used = [...new Set(evidence.claims.flatMap((c) => c.evidence.map((e) => e.stored?.name).filter(Boolean)))];
+    const files = used.map((name) => ({ name, path: storedFile(dataDir, branch, name) })).filter((f) => f.path);
+    const upstream = await prs.githubRepo();
+    const { pictures, note } = files.length && upstream ? await uploadPictures({ files, upstream, gh: (args) => prs.gh(args) }) : { pictures: {}, note: null };
+    const text = evidenceMarkdown(evidence, { pictures, picturesNote: note });
+    if (text) await prs.gh(['pr', 'comment', pr.url, '--body', text]);
+  }
+
   // ---- proposing a branch's changes on GitHub (a PR) --------------------------------------------------------
   // Send a branch to GitHub as a PR into the default branch. With `runApp`, the app may also switch to run from
   // that branch (see onPrCreated in server/index.js).
@@ -1180,7 +1238,11 @@ export async function openProject(repoArg, opts = {}) {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     // Work made from a GitHub issue says "Closes #N", so GitHub closes the issue when the PR is accepted.
     const body = withClosingLines(req.body.body, tasks.issuesFor(branch));
+    const hadUrl = prs.get(branch)?.state === 'open' ? prs.get(branch)?.url : null;
     await prs.create({ branch, base: defaultBranch, title: req.body.title, body, runApp: !!req.body.runApp });
+    const made = prs.get(branch);
+    // Only a new PR gets the evidence comment (sending newer work to an open one doesn't repeat it).
+    if (made?.url && made.url !== hadUrl) postEvidence(branch, made, defaultBranch).catch((err) => console.warn(`Couldn't add the evidence to the PR: ${err.message}`));
     const note = req.body.runApp ? await onPrCreated({ branch, defaultBranch }) : null;
     broadcast({ type: 'graph' });
     res.json({ pr: prs.get(branch) && { branch, ...prs.get(branch) }, note, update: (await appState()).update ?? null });
@@ -1363,7 +1425,8 @@ export async function openProject(repoArg, opts = {}) {
     ]);
     // An accepted PR is compared with its base as it was just before it went in (refs.base is then a commit).
     const comparedTo = /^[0-9a-f]{40}$/.test(refs.base) ? `${base ?? 'the main line'} just before it went in` : refs.base.replace(/^refs\/(remotes|heads)\//, '');
-    res.json({ number, comparedTo, ...(await reviewView(codeSpace, { ref: refs.head, base: refs.base, baseLabel: comparedTo, asked: pr ? askedForPr(pr) : null })) });
+    const view = await reviewView(codeSpace, { ref: refs.head, base: refs.base, baseLabel: comparedTo, asked: pr ? askedForPr(pr) : null });
+    res.json({ number, comparedTo, ...view, evidence: await evidenceOf(view, branch) });
   }));
 
   // A PR's code for Code Space: downloads it (like the review view) and says which commits to compare:

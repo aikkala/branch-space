@@ -50,9 +50,45 @@ export function reviewSteps(view) {
   const looks = closer ? closer.mismatches.length + closer.moreMismatches + (closer.affectedCount.files ?? 0) + (closer.affectedCount.symbols ?? 0) : 0;
   return [
     { id: 'asked', title: 'What was asked', hint: 'The task or the PR’s description, and what counts as done', count: null, attention: false },
-    { id: 'evidence', title: 'Evidence', hint: 'Coming later', count: null, attention: false },
+    evidenceStep(view?.evidence),
     { id: 'design', title: 'What changed in the design', hint: 'The parts of the project, files, classes and functions it touches', count: design ? design.subsystems.length : null, attention: false },
     { id: 'closer', title: 'Where to look closely', hint: 'Descriptions that may not match, and code that may be affected', count: closer ? looks : null, attention: looks > 0 },
     { id: 'diffs', title: 'The changes', hint: 'Every changed file, one click from its lines', count: design ? design.files.length + design.others.length : null, attention: false },
   ];
+}
+
+/** Step 2's entry in the list at the top: what there is, and whether something is missing or didn't hold. */
+export function evidenceStep(ev) {
+  const step = { id: 'evidence', title: 'Evidence', hint: 'What shows the work does what was asked, and what Branch Space checked itself', count: null, attention: false };
+  if (!ev) return step;
+  const c = ev.counts ?? {};
+  return { ...step, count: c.claims ?? 0, attention: !ev.hasManifest || c.gaps > 0 || c.unexplained > 0 || c.failed > 0 || ev.errors?.length > 0 };
+}
+
+export const TRUST_WORD = { checked: 'Branch Space checked', failed: 'Checked: didn’t hold', claude: 'Claude says' };
+export const TRUST_HINT = {
+  checked: 'Branch Space ran this again itself, in a fresh copy, and it held.',
+  failed: 'Branch Space ran this again itself, in a fresh copy, and it did not hold.',
+  claude: 'Only Claude says so: Branch Space hasn’t run it again (or can’t, such as for a picture).',
+};
+
+export const VERDICT = {
+  proves: { word: 'Failed before, passes now', hint: 'The strongest proof: the test catches what was missing and the new code fixes it.' },
+  passes: { word: 'Passed before and passes now', hint: 'Fine, but it doesn’t show the change made a difference.' },
+  broke: { word: 'Passed before, fails now', hint: 'Something that worked has stopped working.' },
+  fails: { word: 'Fails now', hint: 'The test doesn’t pass on the new code.' },
+  error: { word: 'Couldn’t be run', hint: 'Branch Space couldn’t run this test.' },
+};
+
+/** "3 claims · 1 checked by Branch Space · 1 test failed before and passes now · 1 gap" for the top of step 2. */
+export function evidenceSummary(ev) {
+  if (!ev?.hasManifest) return 'Claude wrote down no evidence for this work.';
+  const c = ev.counts;
+  const out = [n(c.claims, 'claim', 'claims')];
+  if (c.checked) out.push(`${n(c.checked, 'piece', 'pieces')} of evidence checked by Branch Space`);
+  if (c.proves) out.push(`${n(c.proves, 'test', 'tests')} failed before and ${c.proves === 1 ? 'passes' : 'pass'} now`);
+  if (c.failed) out.push(`${n(c.failed, 'check', 'checks')} didn’t hold`);
+  if (c.gaps) out.push(`${n(c.gaps, 'done-condition', 'done-conditions')} with no evidence`);
+  if (c.unexplained) out.push(`${n(c.unexplained, 'unexplained change', 'unexplained changes')}`);
+  return out.join(' · ');
 }

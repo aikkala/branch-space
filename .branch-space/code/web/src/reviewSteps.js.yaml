@@ -1,6 +1,12 @@
 description: >
-  The plain-language pieces of the review view: the list of steps at the top, the totals line, names of files, classes and functions, and the groups of description mismatches.
+  The plain-language pieces of the review view: the list of steps at the top, the totals line, names of files, classes and functions, and the groups of description mismatches, and the words of the Evidence step.
 symbols:
   reviewSteps:
-    description: The five steps for the buttons at the top of the review view, with how much there is to look at in each and whether "Where to look closely" needs attention.
-    fingerprint: 4753dc1f
+    description: The five steps for the buttons at the top of the review view, with how much there is to look at in each and whether Evidence or "Where to look closely" needs attention.
+    fingerprint: 6f0f0c7b
+  evidenceStep:
+    description: The Evidence step's button at the top, with how many claims there are and whether something is missing or didn't hold.
+    fingerprint: 08275f4c
+  evidenceSummary:
+    description: The line at the top of the Evidence step, such as how many claims there are, how many Branch Space checked, and the gaps.
+    fingerprint: 1bc8b404

@@ -2,7 +2,7 @@
  * The review view of a branch or PR: what it changes, laid out to read from the big picture down to the code.
  *
  * 1. What was asked: the task (or the PR's description) and what counts as done.
- * 2. Evidence: not filled in yet (a later stage).
+ * 2. Evidence: Claude's claims and Branch Space's checks, added by the routes (see server/evidence.js).
  * 3. What changed in the design: the parts of the project (system.yaml) it touches, and the files, classes and
  *    functions that are new, changed or taken out, from Code Space's comparison (CodeSpace.model with a `base`).
  * 4. Where to look closely: descriptions that don't match how much the code changed, and what may be affected

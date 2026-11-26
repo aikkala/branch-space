@@ -20,6 +20,20 @@ export const FOLDER = '.branch-space';
 export const CODE_DIR = `${FOLDER}/code`;
 export const SYSTEM_FILE = `${FOLDER}/system.yaml`;
 export const README_FILE = `${FOLDER}/README.md`;
+// Claude's evidence files (see server/evidence.js). They live in the folder but are not part of the map: a folder
+// with nothing else in it doesn't count as describing the code.
+export const EVIDENCE_DIR = `${FOLDER}/evidence`;
+const isMapPath = (p) => p.startsWith(`${FOLDER}/`) && p !== EVIDENCE_DIR && !p.startsWith(`${EVIDENCE_DIR}/`);
+
+/** Whether the folder `dir` has a Code Space map (a `.branch-space/` folder with more than evidence in it). */
+export function hasMapFolder(dir) {
+  try {
+    const names = fs.readdirSync(path.join(dir, FOLDER));
+    return !names.length || names.some((name) => name !== 'evidence');
+  } catch {
+    return false;
+  }
+}
 export const STAMP_MESSAGE = 'Update Code Space fingerprints';
 
 export const README_TEXT = `# Code Space descriptions
@@ -927,7 +941,7 @@ export class CodeSpace {
 
     const model = {
       sha,
-      hasFolder: tree.some((t) => t.path.startsWith(`${FOLDER}/`)),
+      hasFolder: tree.some((t) => isMapPath(t.path)),
       ...buildModel({ files, descriptions, system, allPaths, only, maxSymbols, compare, calls }),
       errors,
     };
@@ -943,8 +957,8 @@ export class CodeSpace {
   /** Whether `ref` has a `.branch-space/` folder (a map Claude can start from). */
   async hasMap(ref) {
     const sha = await this.resolve(ref);
-    const { code } = await this.repo.run(['cat-file', '-e', `${sha}:${FOLDER}`], { allowFail: true });
-    return code === 0;
+    const { code, stdout } = await this.repo.run(['ls-tree', '--name-only', sha, `${FOLDER}/`], { allowFail: true });
+    return code === 0 && stdout.split('\n').some((p) => p && isMapPath(p));
   }
 
   /**
@@ -1049,7 +1063,7 @@ const readIn = (cwd, file) => {
  * Resolves with { stamped: n, files: [descriptions files changed], committed }.
  */
 export async function stampFingerprints({ cwd, from }) {
-  if (!fs.existsSync(path.join(cwd, FOLDER))) return { stamped: 0, files: [], committed: false };
+  if (!hasMapFolder(cwd)) return { stamped: 0, files: [], committed: false };
   const { stdout } = await git(['diff', '--name-only', '--no-renames', '-z', from, 'HEAD', '--', CODE_DIR], { cwd, allowFail: true });
   const changedFiles = stdout.split('\0').filter((p) => sourcePathOf(p));
   const sourceOf = matchDescriptions(changedFiles, await filesIn(cwd));
@@ -1214,7 +1228,7 @@ export async function describeStatus(paths = [], { cwd = process.cwd() } = {}) {
 
 /** The lines added to a job's system prompt when its project has a `.branch-space/` folder (else []). */
 export function codeSpacePrompt(worktree) {
-  if (!worktree || !fs.existsSync(path.join(worktree, FOLDER))) return [];
+  if (!worktree || !hasMapFolder(worktree)) return [];
   return [
     '',
     `This project describes its code in the \`${FOLDER}/\` folder (Code Space):`,
