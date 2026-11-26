@@ -2,21 +2,25 @@ description: >
   Which Claude account (a personal plan, a team plan…) each project uses. Claude Code keeps each sign-in in its own settings folder; this keeps the list of accounts with a friendly name and folder each, and each project's choice, for the whole app. "Default" is always there and is Claude Code's usual sign-in.
 symbols:
   listAccounts:
-    description: Every account to choose from, "Default" first.
+    description: Every account to choose from, "Default" first; accounts still waiting for their sign-in are left out unless asked for.
     notes: Kept in accounts.json in Branch Space's own folder (~/.branch-space), together with each project's choice.
-    fingerprint: 5da28147
+    fingerprint: 5232cb64
   addAccount:
     description: Saves a new account under the name the person gave, picking its settings folder (~/.claude-<name>); names must be different from each other.
-    fingerprint: d40f9f20
+    notes: A new account waits for its sign-in and can't be chosen for a project until the sign-in has worked, so a failed sign-in never leaves an unusable account behind.
+    fingerprint: 718bd7a2
   removeAccount:
     description: Forgets an account (its folder and sign-in stay on the computer); projects that used it go back to "Default".
     fingerprint: d3b049d3
+  confirmAccount:
+    description: Marks a new account as signed in, so it can be chosen for projects from now on.
+    fingerprint: 16641b7c
   projectAccount:
-    description: The account a project uses, by its folder; "Default" when none was chosen or the chosen one is gone.
-    fingerprint: f2375cc2
+    description: The account a project uses, by its folder; "Default" when none was chosen, or the chosen one is gone or not signed in yet.
+    fingerprint: e5f205e3
   setProjectAccount:
-    description: Remembers which account a project uses from now on; Claude work already going keeps the account it started with.
-    fingerprint: 41a7117f
+    description: Remembers which account a project uses from now on (refusing one not signed in yet); Claude work already going keeps the account it started with.
+    fingerprint: ac556f8f
   accountEnv:
     description: What a Claude run needs to use an account's settings folder (nothing for "Default", so the usual sign-in applies).
     fingerprint: 9cdff155
@@ -33,5 +37,5 @@ symbols:
     description: Where an account's Claude Code settings are kept.
     fingerprint: effcd8af
   accountsRouter:
-    description: The app-wide routes the start screen and Settings use to list, add and remove accounts, check their sign-in and choose a project's account.
-    fingerprint: f2f3e9bf
+    description: The app-wide routes the start screen and Settings use to list, add and remove accounts, check their sign-in and choose a project's account. Checking the sign-in finishes adding a new account once it is signed in.
+    fingerprint: 01a961ec

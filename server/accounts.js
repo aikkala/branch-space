@@ -15,7 +15,10 @@ const FILE = 'accounts.json';
 export const DEFAULT_ACCOUNT = Object.freeze({ id: 'default', name: 'Default', dir: null });
 const MAX_NAME = 40;
 
-/** The saved file, cleaned: { accounts: [{ id, name, dir }], projects: { <project folder>: <account id> } }. */
+/**
+ * The saved file, cleaned: { accounts: [{ id, name, dir, pending? }], projects: { <project folder>: <account id> } }.
+ * `pending`: added but not signed in yet; it can't be chosen for a project until its sign-in has worked.
+ */
 function readFile(stateDir) {
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(stateDir, FILE), 'utf8'));
@@ -23,7 +26,7 @@ function readFile(stateDir) {
       (a) => a && typeof a.id === 'string' && a.id !== DEFAULT_ACCOUNT.id && typeof a.name === 'string' && typeof a.dir === 'string',
     );
     const projects = raw?.projects && typeof raw.projects === 'object' ? { ...raw.projects } : {};
-    return { accounts: accounts.map(({ id, name, dir }) => ({ id, name, dir })), projects };
+    return { accounts: accounts.map(({ id, name, dir, pending }) => ({ id, name, dir, ...(pending === true ? { pending: true } : {}) })), projects };
   } catch {
     return { accounts: [], projects: {} };
   }
@@ -34,9 +37,12 @@ function writeFile(stateDir, data) {
   fs.writeFileSync(path.join(stateDir, FILE), JSON.stringify(data, null, 2));
 }
 
-/** Every account to choose from, "Default" first. */
-export function listAccounts(stateDir = STATE_DIR) {
-  return [DEFAULT_ACCOUNT, ...readFile(stateDir).accounts];
+/**
+ * Every account to choose from, "Default" first. Accounts added but not signed in yet are left out unless
+ * `withPending` (the accounts window shows them, to finish signing them in or remove them).
+ */
+export function listAccounts(stateDir = STATE_DIR, { withPending = false } = {}) {
+  return [DEFAULT_ACCOUNT, ...readFile(stateDir).accounts.filter((a) => withPending || !a.pending)];
 }
 
 /** A short id for an account name: "Team plan" → "team-plan". */
@@ -55,7 +61,10 @@ export function accountFolder(id, home = os.homedir()) {
   return path.join(home, `.claude-${id}`);
 }
 
-/** Save a new account called `name`; Branch Space picks its settings folder. Resolves with the account. */
+/**
+ * Save a new account called `name`; Branch Space picks its settings folder. It starts out pending: it can't be
+ * chosen for a project until its sign-in has worked (confirmAccount), and is removed if the sign-in is given up.
+ */
 export function addAccount(name, { stateDir = STATE_DIR, home = os.homedir() } = {}) {
   const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
   if (!clean) throw new Error('Give the account a name, for example "Personal" or "Team".');
@@ -66,7 +75,7 @@ export function addAccount(name, { stateDir = STATE_DIR, home = os.homedir() } =
   if (base === DEFAULT_ACCOUNT.id) base = 'default-2';
   let id = base;
   for (let n = 2; all.some((a) => a.id === id); n++) id = `${base}-${n}`;
-  const account = { id, name: clean, dir: accountFolder(id, home) };
+  const account = { id, name: clean, dir: accountFolder(id, home), pending: true };
   data.accounts.push(account);
   writeFile(stateDir, data);
   return account;
@@ -92,12 +101,24 @@ export function removeAccount(id, { stateDir = STATE_DIR } = {}) {
   return moved;
 }
 
+/** The account `id` is signed in: it can be chosen for projects from now on. Returns the account. */
+export function confirmAccount(id, { stateDir = STATE_DIR } = {}) {
+  const data = readFile(stateDir);
+  const account = data.accounts.find((a) => a.id === id);
+  if (!account) throw new Error('There is no such account.');
+  if (account.pending) {
+    delete account.pending;
+    writeFile(stateDir, data);
+  }
+  return account;
+}
+
 /** The account the project in `folder` uses ("Default" when none was chosen, or the chosen one is gone). */
 export function projectAccount(folder, { stateDir = STATE_DIR } = {}) {
   if (!folder) return DEFAULT_ACCOUNT;
   const data = readFile(stateDir);
   const id = data.projects[path.resolve(folder)];
-  return data.accounts.find((a) => a.id === id) ?? DEFAULT_ACCOUNT;
+  return data.accounts.find((a) => a.id === id && !a.pending) ?? DEFAULT_ACCOUNT;
 }
 
 /** Use the account `id` for the project in `folder` from now on (Claude runs already going keep theirs). */
@@ -106,8 +127,12 @@ export function setProjectAccount(folder, id, { stateDir = STATE_DIR } = {}) {
   const data = readFile(stateDir);
   const key = path.resolve(folder);
   if (!id || id === DEFAULT_ACCOUNT.id) delete data.projects[key];
-  else if (!data.accounts.some((a) => a.id === id)) throw new Error('There is no such account.');
-  else data.projects[key] = id;
+  else {
+    const account = data.accounts.find((a) => a.id === id);
+    if (!account) throw new Error('There is no such account.');
+    if (account.pending) throw new Error(`"${account.name}" isn't signed in yet. Sign it in first (Claude accounts…).`);
+    data.projects[key] = id;
+  }
   writeFile(stateDir, data);
   return projectAccount(key, { stateDir });
 }
@@ -147,8 +172,10 @@ export function signInStatus(account, { bin = process.env.CLAUDE_BIN || 'claude'
 
 /**
  * The app-wide routes under /api/accounts:
- * - GET: { accounts: [{ id, name, dir, command }] } (add ?status=1 to also ask each one whether it is signed in).
- * - POST /add { name }: a new account; POST /remove { id }.
+ * - GET: { accounts: [{ id, name, dir, command, pending? }] }, those still to be signed in included (add ?status=1
+ *   to also ask each one whether it is signed in; a pending one found signed in is confirmed).
+ * - POST /add { name }: a new (pending) account; POST /remove { id }.
+ * - GET /status?id: whether one account is signed in (confirming it when it is).
  * - POST /project { path, account }: the account a project uses.
  * `onProjectChange(folder)` is called when a project's account changed (the server shows it that account's limits).
  */
@@ -160,9 +187,18 @@ export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {
       .then(() => fn(req, res))
       .catch((err) => res.status(400).json({ error: err.message }));
   const described = (a) => ({ ...a, command: signInCommand(a) });
+  // Ask whether `account` is signed in; one waiting for its sign-in is ready once it is.
+  const check = async (account) => {
+    const result = await status(account);
+    if (account.pending && result.signedIn === true) {
+      confirmAccount(account.id, { stateDir });
+      delete account.pending;
+    }
+    return result;
+  };
   const all = async (withStatus) => {
-    const accounts = listAccounts(stateDir).map(described);
-    if (withStatus) await Promise.all(accounts.map(async (a) => Object.assign(a, await status(a))));
+    const accounts = listAccounts(stateDir, { withPending: true }).map(described);
+    if (withStatus) await Promise.all(accounts.map(async (a) => Object.assign(a, await check(a))));
     return { accounts };
   };
   router.get('/', wrap(async (req, res) => res.json(await all(req.query.status === '1'))));
@@ -181,9 +217,10 @@ export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {
     res.json({ account: described(account) });
   }));
   router.get('/status', wrap(async (req, res) => {
-    const account = listAccounts(stateDir).find((a) => a.id === String(req.query.id ?? ''));
+    const account = listAccounts(stateDir, { withPending: true }).find((a) => a.id === String(req.query.id ?? ''));
     if (!account) throw new Error('There is no such account.');
-    res.json(await status(account));
+    const result = await check(account);
+    res.json({ ...result, pending: !!account.pending });
   }));
   return router;
 }

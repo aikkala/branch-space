@@ -11,8 +11,8 @@ const ADD = '__add__';
 
 /**
  * The account picker for the project in the folder `path`. `accounts`: the accounts to choose from (from the
- * server), `value`: the one it uses. `onChanged(accountId)` once a new one is saved; `onManage()` opens the
- * accounts window (it is also chosen from the list as "Add account…").
+ * server; those still waiting for their sign-in aren't offered), `value`: the one it uses. `onChanged(accountId)`
+ * once a new one is saved; `onManage()` opens the accounts window (chosen from the list as "Add or remove accounts…").
  */
 export function AccountPicker({ path, value, accounts, onChanged, onManage, className = '' }) {
   const [saving, setSaving] = useState(false);
@@ -35,17 +35,21 @@ export function AccountPicker({ path, value, accounts, onChanged, onManage, clas
       <span className="account-picker-label">Claude account</span>
       <select className="plain-select" value={value ?? 'default'} disabled={saving || !accounts} aria-label="Claude account"
               onChange={(e) => choose(e.target.value)}>
-        {(accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        {onManage && <option value={ADD}>Add account…</option>}
+        {(usableAccounts(accounts) ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        {onManage && <option value={ADD}>Add or remove accounts…</option>}
       </select>
       {error && <span className="problem small">{error}</span>}
     </span>
   );
 }
 
+/** The accounts a project can use: those still waiting for their sign-in are left out. */
+export const usableAccounts = (accounts) => accounts?.filter((a) => !a.pending) ?? accounts;
+
 /**
  * The window listing the Claude accounts: whether each is signed in, how to sign one in, and adding or removing
- * one. `onChanged(accounts)` whenever the list changes.
+ * one. A new account waits for its sign-in: it can be chosen for projects only once the sign-in has worked, and if
+ * the window is closed before that, it is not kept. `onChanged(accounts)` whenever the usable accounts change.
  */
 export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
   const [accounts, setAccounts] = useState(null);
@@ -55,15 +59,20 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const show = (list) => {
+    setAccounts(list);
+    onChanged?.(usableAccounts(list));
+  };
+  // The list straight away, then again with whether each one is signed in (asking Claude Code takes a moment).
   const load = async () => {
     try {
-      const res = await api('/api/accounts?status=1');
-      setAccounts(res.accounts);
+      show((await api('/api/accounts?status=1')).accounts);
     } catch (e) {
       setError(e.message);
     }
   };
   useEffect(() => {
+    api('/api/accounts').then((res) => setAccounts((cur) => cur ?? res.accounts)).catch(() => {});
     load();
   }, []);
 
@@ -76,7 +85,7 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
       setAdded(res.account);
       setName('');
       setAdding(false);
-      onChanged?.(res.accounts);
+      setAccounts(res.accounts);
       await load();
     } catch (err) {
       setError(err.message);
@@ -85,21 +94,43 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
     }
   };
 
+  const forget = async (a) => {
+    const res = await api('/api/accounts/remove', { id: a.id });
+    if (added?.id === a.id) setAdded(null);
+    show(res.accounts);
+  };
+
   const remove = async (a) => {
-    if (!window.confirm(`Remove the account "${a.name}" from Branch Space?\n\nProjects that use it go back to "Default". Its sign-in and settings stay on this computer, in ${a.dir}.`)) return;
+    const where = a.dir ? ` Anything Claude Code saved for it stays on this computer, in ${a.dir}.` : '';
+    const message = a.pending
+      ? `Stop adding the account "${a.name}"?${where}`
+      : `Remove the account "${a.name}" from Branch Space?\n\nProjects that use it go back to "Default".${where}`;
+    if (!window.confirm(message)) return;
     setError(null);
     try {
-      const res = await api('/api/accounts/remove', { id: a.id });
-      if (added?.id === a.id) setAdded(null);
-      onChanged?.(res.accounts);
-      await load();
+      await forget(a);
     } catch (err) {
       setError(err.message);
     }
   };
 
+  // Closing the window before the new account's sign-in worked: it is not kept.
+  const close = async () => {
+    const current = added && accounts?.find((a) => a.id === added.id);
+    if (current?.pending) {
+      try {
+        await forget(current);
+      } catch {
+        /* it can still be removed later */
+      }
+    }
+    onClose();
+  };
+
+  const justAdded = added && (accounts?.find((a) => a.id === added.id) ?? added);
+
   return (
-    <Modal onCancel={onClose} name="accounts" label="Claude accounts">
+    <Modal onCancel={close} name="accounts" label="Claude accounts">
       <div className="accounts">
         <h2>Claude accounts</h2>
         <p className="muted">
@@ -109,23 +140,36 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
         {!accounts && !error && <p className="muted">Looking at the accounts…</p>}
         {accounts && (
           <ul className="account-list">
-            {accounts.map((a) => (
+            {accounts.filter((a) => a.id !== added?.id).map((a) => (
               <li key={a.id}>
                 <div className="account-line">
                   <strong>{a.name}</strong>
-                  <SignedIn account={a} />
-                  {a.id !== 'default' && <button className="link" onClick={() => remove(a)}>Remove</button>}
+                  {a.pending ? <span className="account-status bad">Sign-in not finished</span> : <SignedIn account={a} />}
+                  {a.id !== 'default' && <button className="small" onClick={() => remove(a)}>Remove</button>}
                 </div>
-                <div className="muted small">{a.dir ? `Kept in ${a.dir}` : 'Claude Code’s usual sign-in'}</div>
-                {a.dir && a.signedIn === false && added?.id !== a.id && <SignInSteps account={a} onCheck={load} />}
+                <div className="muted small">
+                  {a.dir ? `Kept in ${a.dir}` : 'Claude Code’s usual sign-in'}
+                  {a.pending && ' · It can be chosen for a project once it is signed in.'}
+                </div>
+                {a.dir && a.signedIn === false && <SignInSteps account={a} onCheck={load} />}
               </li>
             ))}
           </ul>
         )}
-        {added && (
+        {justAdded && (
           <div className="account-added">
-            <p><strong>“{added.name}” is added.</strong> Sign it in once, then choose it for a project.</p>
-            <SignInSteps account={accounts?.find((a) => a.id === added.id) ?? added} onCheck={load} />
+            {justAdded.pending ? (
+              <>
+                <p>
+                  <strong>Sign “{justAdded.name}” in to finish adding it.</strong> It can be chosen for a project once the
+                  sign-in has worked. If you close this window before that, it isn’t added.
+                </p>
+                <SignInSteps account={justAdded} onCheck={load} />
+                <button className="link" onClick={() => remove(justAdded)}>Don’t add this account</button>
+              </>
+            ) : (
+              <p><strong>“{justAdded.name}” is added and signed in.</strong> You can now choose it for a project.</p>
+            )}
           </div>
         )}
         {adding ? (
@@ -140,12 +184,12 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
             </div>
           </form>
         ) : (
-          <button onClick={() => { setAdding(true); setAdded(null); }}>Add account…</button>
+          !justAdded?.pending && <button onClick={() => { setAdding(true); setAdded(null); }}>Add account…</button>
         )}
         {error && <p className="problem">{error}</p>}
       </div>
       <div className="actions">
-        <button className="primary" onClick={onClose}>Done</button>
+        <button className="primary" onClick={close}>Done</button>
       </div>
     </Modal>
   );
@@ -218,6 +262,7 @@ export function AccountSection({ path, current, onChanged, onManage, Section }) 
         </p>
         <AccountPicker path={path} value={value} accounts={accounts} onManage={onManage}
                        onChanged={(id) => { setValue(id); onChanged?.(); }} />
+        {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
       </div>
     </Section>
   );

@@ -42,7 +42,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   // "Report an issue" (and the Claude accounts window) take the window's place (one window at a time); closing it
   // comes back to Settings.
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
-  if (managingAccounts) return <AccountsDialog startAdding onClose={() => setManagingAccounts(false)} />;
+  if (managingAccounts) return <AccountsDialog onClose={() => setManagingAccounts(false)} />;
   return (
     <Modal onCancel={onClose} name="settings">
       <div className="settings">
