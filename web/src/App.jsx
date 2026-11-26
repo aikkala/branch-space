@@ -18,6 +18,7 @@ import { ChatPanel } from './ChatPanel.jsx';
 import { loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
+import { prBranchHere } from './reviewClash.js';
 import { CodeMapDialog } from './CodeMap.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
@@ -764,6 +765,27 @@ export default function App() {
     }
   };
 
+  // Claude sorts out PR `number`'s clash: on its branch here when it has one (the same fix as above), otherwise on a
+  // branch made here from the PR's work on GitHub (see /prs/:number/fix-clash). Resolves to the branch it works on.
+  const fixPrClash = async ({ number, branch }) => {
+    const here = branch ?? prBranchHere(state.prs, state.branches, number);
+    if (here) {
+      await api('/api/prs/catch-up', { branch: here });
+      toast(`Claude is fixing the clash on ${here}`, 'ok');
+      refresh();
+      return here;
+    }
+    const res = await api(`/api/prs/${number}/fix-clash`, {});
+    toast(
+      res.fromFork
+        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so afterwards make a new PR from that branch.`
+        : `Claude is fixing the clash on ${res.branch}, made from PR #${number}`,
+      'ok',
+    );
+    refresh();
+    return res.branch;
+  };
+
   const checkPrs = async () => {
     try {
       const { changed } = await api('/api/prs/check', {});
@@ -945,6 +967,15 @@ export default function App() {
     defaultBranch: state.defaultBranch,
   });
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
+  // The branch here the reviewed PR is followed on, for the review view's clash box.
+  const reviewBranch = reviewing ? prBranchHere(state.prs, state.branches, reviewing.number) : null;
+  const reviewHere = reviewBranch && {
+    branch: reviewBranch,
+    record: state.prs[reviewBranch],
+    vsBase: state.prVsBase?.[reviewBranch] ?? null,
+    head: state.branches.find((b) => b.name === reviewBranch)?.sha ?? null,
+    running: state.jobs[reviewBranch]?.status === 'running',
+  };
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
@@ -1434,6 +1465,13 @@ export default function App() {
         sendingMain={sendingMain}
         onCodeMap={setCodeMapFor}
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+        onFixPrClash={async (pr) => {
+          try {
+            setSelected(await fixPrClash(pr));
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }}
         onCodeSpace={openCodeSpace}
       />
       {/* The tall button on the right: over to Code Space, showing the branch that's picked (or the one the project
@@ -1534,6 +1572,9 @@ export default function App() {
           onPosted={() => githubOverview.refresh()}
           onTry={tryPr}
           triedPr={triedPr}
+          here={reviewHere}
+          lineClash={proposed.some((p) => p.number === reviewing.number && p.conflict)}
+          onFixClash={fixPrClash}
         />
       )}
       {trying.dialog}

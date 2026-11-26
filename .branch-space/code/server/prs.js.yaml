@@ -7,4 +7,10 @@ symbols:
       - Send a branch to GitHub (or the person's own fork) and open its PR
       - Send newer work to a PR that is already open
       - Check now and then whether PRs were accepted or closed
-    fingerprint: 226f0421
+      - Take in a PR made elsewhere (on GitHub or from someone else's copy) whose work is now on a branch here, so it is followed like the app's own
+    notes: >
+      A PR taken in from someone else's copy can't be sent changes from here, and neither can one GitHub refused; both say so in plain words, and making a PR from the branch then makes a new one in its place.
+    fingerprint: b479a0d1
+  cantSendTo:
+    description: Whether nothing can be sent to a PR from here, because it comes from someone else's copy or GitHub refused the last try.
+    fingerprint: acdb42e9

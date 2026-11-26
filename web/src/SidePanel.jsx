@@ -8,6 +8,7 @@ import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { copyName } from './forkPrs.js';
+import { cantSendTo } from './reviewClash.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -26,7 +27,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onCodeMap, onReviewPr, onFixPrClash, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -49,7 +50,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   }
   if (open && forkPr) return <ForkPrPanel pr={forkPr} state={state} onClose={onClose} onReview={onReviewPr} />;
   if (!open || !branch) return <aside className="panel closed" />;
-  if (remote) return <RemotePanel remote={remote} state={state} prLink={prLink} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap} onCodeSpace={onCodeSpace} onTry={onTry} />;
+  if (remote) {
+    return <RemotePanel remote={remote} state={state} prLink={prLink} details={details} onClose={onClose} onNewBranch={onNewBranch} onCodeMap={onCodeMap}
+                        onCodeSpace={onCodeSpace} onTry={onTry} onReviewPr={onReviewPr} onFixPrClash={onFixPrClash} />;
+  }
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
   const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
@@ -436,7 +440,8 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
   );
 }
 
-function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onCodeMap, onCodeSpace, onTry }) {
+function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onCodeMap, onCodeSpace, onTry, onReviewPr, onFixPrClash }) {
+  const [fixing, setFixing] = useState(false);
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
   const def = state.defaultBranch;
@@ -498,6 +503,33 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onC
             <p>Can go in without clashes once it is accepted on GitHub.</p>
           ) : (
             <p className="muted">Not known yet whether it clashes with <b>{prLink.base}</b>; GitHub is asked again shortly.</p>
+          )}
+          {prLink.conflict && onFixPrClash && !(vs?.status === 'conflict' && vs.unrelated && prLink.base === def) && (
+            <div className="pr-clash">
+              <p className="muted small">
+                Claude can make a branch here from this PR's work, bring the newest <b>{prLink.base}</b> into it and sort out
+                the clash. You then check the result and press <b>Send the newest changes</b>; nothing is sent by itself.
+              </p>
+              <button className="wide" disabled={fixing}
+                      onClick={async () => {
+                        setFixing(true);
+                        try {
+                          await onFixPrClash({ number: prLink.number, branch: null });
+                        } finally {
+                          setFixing(false);
+                        }
+                      }}>
+                {fixing ? 'Starting…' : 'Fix the clash with Claude'}
+              </button>
+            </div>
+          )}
+          {onReviewPr && (
+            <div className="row">
+              <button onClick={() => onReviewPr({ number: prLink.number, title: prLink.title, branch: prLink.branch, base: prLink.base })}
+                      title="See what the PR changes, have Claude review how it fits the project, read and write comments">
+                Review
+              </button>
+            </div>
           )}
         </section>
       )}
@@ -717,18 +749,30 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onC
           {clash.files.length > 0 && <ul className="files">{clash.files.map((f) => <li key={f}>{f}</li>)}</ul>}
           <p className="muted small">
             Claude can bring the newest {clash.against} into this branch and sort out the clash. You then check the
-            result and press <b>Send the newest changes</b>; nothing is sent by itself.
+            result and {pr.fromFork || !pr.remote ? <>make a new PR from this branch</> : <>press <b>Send the newest changes</b></>};
+            nothing is sent by itself.
           </p>
           <button className="wide" onClick={run(onCatchUp)} disabled={working || busy} title={waitTitle}>
             Fix the clash with Claude
           </button>
         </div>
       )}
+      {pr.state === 'open' && cantSendTo(pr) && (
+        <div className="pr-cant-send">
+          <p className="small">
+            {pr.fromFork || !pr.remote
+              ? <>This PR comes from someone else's copy of the project, so changes made here can't be sent to it.</>
+              : <>GitHub didn't let the newest changes be sent to this PR ({pr.sendError}).</>}
+            {' '}You can make a new PR from this branch instead; the old one stays as it is on GitHub.
+          </p>
+          <button className="wide" onClick={onCreate} disabled={busy} title={waitTitle}>⇪ Make a new PR from this branch…</button>
+        </div>
+      )}
       {newer && <p className="muted small">This branch has changes made after the PR was sent.</p>}
       {pr.checkError && <p className="error small">Couldn't ask GitHub how it is going: {pr.checkError}</p>}
       {pr.state === 'open' && (
         <div className="row">
-          {newer && (
+          {newer && !(pr.fromFork || !pr.remote) && (
             <button className="primary" onClick={run(onSend)} disabled={working || busy} title={waitTitle}>
               Send the newest changes
             </button>

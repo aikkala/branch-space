@@ -13,10 +13,11 @@ symbols:
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
       - Draw the dashed line for each open PR, in red with "clashes" on its badge when the PR clashes with where it goes in
+      - Let Claude fix a clashing PR from its review or the remote branch's panel, on its branch here or on one made from the PR
       - For a project on GitHub, one "Check GitHub now" button also gets the latest branches from the shared copy; other shared copies keep their own "Get latest" button
       - Keep the top bar on one line, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "930ab567"
+    fingerprint: "32651946"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.

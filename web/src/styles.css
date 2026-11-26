@@ -1731,3 +1731,13 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-route-badge circle { fill: var(--c-cs-route); stroke: var(--bg); stroke-width: 2; }
 .cs-route-badge.on circle { stroke: var(--c-cs-selected); }
 .cs-route-badge text { fill: var(--c-cs-route-text); font-size: 11px; font-weight: 700; text-anchor: middle; }
+
+/* ---- a clashing PR in the review view, and a PR that can't take changes from here ---- */
+.rv-clash { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-conflict); background: var(--c-conflict-bg); }
+.rv-clash p { margin: 4px 0; line-height: 1.5; }
+.rv-clash .files { margin: 4px 0; }
+.rv-clash .row { align-items: center; gap: 12px; }
+.rv-clash.working { border-left-color: var(--c-warning); background: var(--c-warning-bg); }
+.rv-clash.fixed { border-left-color: var(--c-rv-ok); background: var(--c-rv-ok-bg); }
+.pr-cant-send { margin-top: 10px; padding: 8px 12px; border-radius: 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); }
+.pr-cant-send p { margin: 0 0 8px; }
