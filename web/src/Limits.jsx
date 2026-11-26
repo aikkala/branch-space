@@ -7,7 +7,8 @@ import { limitsView, windowText, buttonText, timeAgo } from './limits.js';
  * are those of the Claude account this project uses (`account`: { id, name }, see Accounts.jsx).
  */
 export function UsageLimits({ limits, account = null }) {
-  const named = account && account.id !== 'default' ? account.name : null;
+  // The default account is only named when the person gave it a name of their own.
+  const named = account && (account.id !== 'default' || account.name !== 'Default') ? account.name : null;
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   const ref = useRef(null);

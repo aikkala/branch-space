@@ -5,11 +5,14 @@ symbols:
     description: The small list for picking a project's Claude account (only accounts that are signed in), with "Add or remove accounts…" at its end.
     fingerprint: 476f32fb
   AccountsDialog:
-    description: Lists the accounts with whether each is signed in, adds one by name (then shows the one-time sign-in command to copy) and removes one. A new account is kept only once its sign-in has worked; closing the window before that drops it.
-    fingerprint: 6db78e3e
+    description: Lists the accounts with whether each is signed in, adds one by name (then shows the one-time sign-in command to copy), renames one (the default account too, which is labelled as the normal Claude login) and removes one. A new account is kept only once its sign-in has worked; closing the window before that drops it.
+    fingerprint: "603426e0"
   usableAccounts:
     description: The accounts a project can be given, leaving out those still waiting for their sign-in.
     fingerprint: 231d621b
+  defaultAccountName:
+    description: The name the default account goes by in a list of accounts, "Default" unless the person renamed it.
+    fingerprint: 797fdff8
   AccountSection:
     description: The "Claude account" part of a project's Settings, with a way to add or remove accounts.
     fingerprint: "504ed60c"

@@ -170,9 +170,10 @@ const quoted = (names) => names.map((n) => `"${n}"`).join(', ');
  * Claude can't work at all), or for the projects that still use "Default"; otherwise it is a mild note.
  */
 async function defaultSignedOutCheck({ stateDir, folders }) {
-  const { DEFAULT_ACCOUNT, listAccounts, projectAccount, signInStatus } = await import('./accounts.js');
+  const { DEFAULT_ACCOUNT, defaultAccount, listAccounts, projectAccount, signInStatus } = await import('./accounts.js');
   const label = 'Claude Code';
-  const head = `The "${DEFAULT_ACCOUNT.name}" Claude account isn't signed in`;
+  const defaultName = defaultAccount(stateDir).name;
+  const head = `The "${defaultName}" Claude account isn't signed in`;
   const others = listAccounts(stateDir).filter((a) => a.id !== DEFAULT_ACCOUNT.id);
   const statuses = await Promise.all(others.map((a) => signInStatus(a).catch(() => ({ signedIn: null }))));
   const signedIn = others.filter((_a, i) => statuses[i].signedIn === true).map((a) => a.name);
@@ -189,8 +190,8 @@ async function defaultSignedOutCheck({ stateDir, folders }) {
   const via = `You can use ${signedIn.length === 1 ? 'your other account' : 'your other accounts'} ${quoted(signedIn)}, which ${signedIn.length === 1 ? 'is' : 'are'} signed in.`;
   const projects = onDefault.map((f) => path.basename(f));
   const rest = projects.length
-    ? ` ${projects.length === 1 ? 'This project still uses' : 'These projects still use'} "${DEFAULT_ACCOUNT.name}", so Claude can't work in ${projects.length === 1 ? 'it' : 'them'} until you sign it in or choose another account: ${quoted(projects)}.`
-    : ` None of your projects use "${DEFAULT_ACCOUNT.name}" right now.`;
+    ? ` ${projects.length === 1 ? 'This project still uses' : 'These projects still use'} "${defaultName}", so Claude can't work in ${projects.length === 1 ? 'it' : 'them'} until you sign it in or choose another account: ${quoted(projects)}.`
+    : ` None of your projects use "${defaultName}" right now.`;
   return { ok: true, warn: true, label, message: `${head}. ${via}${rest}`, accounts: true, projects };
 }
 

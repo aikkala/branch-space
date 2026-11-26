@@ -12,9 +12,11 @@ import {
   addAccount,
   accountsRouter,
   confirmAccount,
+  defaultAccount,
   listAccounts,
   projectAccount,
   removeAccount,
+  renameAccount,
   setProjectAccount,
   signInCommand,
   signInStatus,
@@ -94,6 +96,70 @@ test('checking the sign-in finishes adding an account once it is signed in', asy
     // And it can be removed.
     list = await post('/remove', { id: 'personal' });
     assert.deepEqual(list.accounts.map((a) => a.id), ['default']);
+  } finally {
+    server.close();
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test('the default account can be given its own name, shown everywhere, and still not removed', () => {
+  const stateDir = tmp('bs-acc-');
+  const home = '/home/someone';
+  const personal = confirmAccount(addAccount('Personal', { stateDir, home }).id, { stateDir });
+  setProjectAccount('/work/app', personal.id, { stateDir });
+  const renamed = renameAccount('default', '  Kielo   work ', { stateDir });
+  assert.deepEqual(renamed, { id: 'default', name: 'Kielo work', dir: null });
+  assert.equal(defaultAccount(stateDir).name, 'Kielo work');
+  assert.deepEqual(listAccounts(stateDir).map((a) => [a.id, a.name]), [['default', 'Kielo work'], ['personal', 'Personal']]);
+  assert.equal(projectAccount('/other', { stateDir }).name, 'Kielo work');
+  assert.deepEqual(accountEnv(projectAccount('/other', { stateDir })), {});
+  assert.throws(() => removeAccount('default', { stateDir }), /"Kielo work" is your normal Claude login/);
+  // Other accounts and projects' choices are kept.
+  assert.equal(projectAccount('/work/app', { stateDir }).id, 'personal');
+  // Names stay unique, whichever account is renamed; "Default" is free once it is renamed.
+  assert.throws(() => renameAccount('default', 'PERSONAL', { stateDir }), /already an account called "PERSONAL"/);
+  assert.throws(() => addAccount('kielo WORK', { stateDir, home }), /already an account/);
+  assert.throws(() => renameAccount('personal', 'kielo work', { stateDir }), /already an account/);
+  assert.equal(addAccount('Default', { stateDir, home }).id, 'default-2');
+  assert.throws(() => renameAccount('default', 'default', { stateDir }), /already an account/);
+  removeAccount('default-2', { stateDir });
+  // Renaming to the same name in another case is fine; long names are cut short.
+  assert.equal(renameAccount('default', 'KIELO WORK', { stateDir }).name, 'KIELO WORK');
+  assert.equal(renameAccount('default', 'x'.repeat(60), { stateDir }).name.length, 40);
+  // An empty name goes back to "Default".
+  assert.deepEqual(renameAccount('default', '   ', { stateDir }), DEFAULT_ACCOUNT);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(stateDir, 'accounts.json'), 'utf8')).defaultName, undefined);
+  fs.rmSync(stateDir, { recursive: true, force: true });
+});
+
+test('other accounts can be renamed; their settings folder stays the same', () => {
+  const stateDir = tmp('bs-acc-');
+  const home = '/home/someone';
+  const team = confirmAccount(addAccount('Team', { stateDir, home }).id, { stateDir });
+  const renamed = renameAccount(team.id, 'Work plan', { stateDir });
+  assert.deepEqual(renamed, { id: 'team', name: 'Work plan', dir: path.join(home, '.claude-team') });
+  assert.throws(() => renameAccount(team.id, '  ', { stateDir }), /Give the account a name/);
+  assert.throws(() => renameAccount('nobody', 'X', { stateDir }), /no such account/);
+  assert.throws(() => renameAccount(team.id, 'default', { stateDir }), /already an account/);
+  fs.rmSync(stateDir, { recursive: true, force: true });
+});
+
+test('renaming through the routes tells the server which account changed', async () => {
+  const stateDir = tmp('bs-acc-');
+  const renamed = [];
+  const router = accountsRouter({ stateDir, onRename: (id) => renamed.push(id), status: async () => ({ signedIn: true, plan: null }) });
+  const express = (await import('express')).default;
+  const server = express().use('/api/accounts', router).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/accounts`;
+  const post = (url, body) => fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  try {
+    const res = await post('/rename', { id: 'default', name: 'Kielo' });
+    assert.equal(res.account.name, 'Kielo');
+    assert.equal(res.account.command, 'claude');
+    assert.equal(res.accounts[0].name, 'Kielo');
+    assert.deepEqual(renamed, ['default']);
+    await post('/add', { name: 'Personal' });
+    assert.match((await post('/rename', { id: 'personal', name: 'kielo' })).error, /already an account/);
   } finally {
     server.close();
     fs.rmSync(stateDir, { recursive: true, force: true });

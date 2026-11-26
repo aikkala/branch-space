@@ -72,7 +72,7 @@ else echo '{"loggedIn":false}'; fi
   { mode: 0o755 },
 );
 
-async function claudeCheck({ defaultIn = false, accounts = [], projects = {}, folders = [] } = {}) {
+async function claudeCheck({ defaultIn = false, accounts = [], projects = {}, folders = [], defaultName } = {}) {
   const { checkPrerequisites } = await import('./projects.js');
   const stateDir = fs.mkdtempSync(path.join(tmp, 'acc-'));
   const saved = accounts.map(({ name, signedIn }) => {
@@ -82,7 +82,7 @@ async function claudeCheck({ defaultIn = false, accounts = [], projects = {}, fo
     if (signedIn) fs.writeFileSync(path.join(dir, 'signed-in'), '');
     return { id, name, dir };
   });
-  fs.writeFileSync(path.join(stateDir, 'accounts.json'), JSON.stringify({ accounts: saved, projects }));
+  fs.writeFileSync(path.join(stateDir, 'accounts.json'), JSON.stringify({ defaultName, accounts: saved, projects }));
   const before = { bin: process.env.CLAUDE_BIN, def: process.env.FAKE_DEFAULT_IN, dir: process.env.CLAUDE_CONFIG_DIR };
   delete process.env.CLAUDE_CONFIG_DIR; // "Default" is whatever Claude Code uses without it
   process.env.CLAUDE_BIN = fakeClaude;
@@ -113,6 +113,13 @@ test('with no account signed in at all, the Claude check is a real problem namin
   const others = await claudeCheck({ accounts: [{ name: 'Work', signedIn: false }] });
   assert.strictEqual(others.ok, false);
   assert.match(others.message, /neither is any of your other Claude accounts/);
+});
+
+test('the Claude check uses the name the person gave the default account', async () => {
+  const c = await claudeCheck({ defaultName: 'Kielo', accounts: [{ name: 'Personal', signedIn: true }], folders: [path.join(tmp, 'proj-k')] });
+  assert.match(c.message, /^The "Kielo" Claude account isn't signed in\./);
+  assert.match(c.message, /This project still uses "Kielo"/);
+  assert.doesNotMatch(c.message, /Default/);
 });
 
 test('Default signed out but another account signed in is only a note, naming projects still on Default', async () => {

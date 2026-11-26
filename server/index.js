@@ -621,6 +621,10 @@ app.use('/api/accounts', accountsRouter({
     const open = [...projects.values()].find((p) => p.path === folder);
     if (open) open.broadcast({ type: 'graph' });
   },
+  // An account got a new name: the pages of the projects using it show it.
+  onRename: (id) => {
+    for (const p of projects.values()) if (projectAccount(p.path).id === id) p.broadcast({ type: 'graph' });
+  },
 }));
 // Settings → Claude models: which model and reasoning level each kind of Claude's work uses, in every project.
 app.use('/api/models', modelsRouter());

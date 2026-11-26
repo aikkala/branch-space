@@ -1797,5 +1797,7 @@ button.cs-review-button { margin-top: 6px; }
 .command-line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 8px; border-radius: 6px; background: var(--c-cs-source-bg); user-select: all; }
 .account-added { border: 1px solid var(--c-clean); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 13.5px; }
 .account-added p { margin: 0; }
+.account-rename { display: flex; align-items: center; gap: 8px; }
+.account-rename input { flex: 1; min-width: 0; }
 .account-add label { display: block; font-size: 13px; color: var(--muted); }
 .account-add input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
