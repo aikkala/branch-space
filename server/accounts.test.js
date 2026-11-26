@@ -10,6 +10,8 @@ import {
   accountFolder,
   accountSlug,
   addAccount,
+  accountsRouter,
+  confirmAccount,
   listAccounts,
   projectAccount,
   removeAccount,
@@ -35,7 +37,8 @@ test('a new account gets its own settings folder in the home folder, named after
   const stateDir = tmp('bs-acc-');
   const home = '/home/someone';
   const team = addAccount('  Team plan ', { stateDir, home });
-  assert.deepEqual(team, { id: 'team-plan', name: 'Team plan', dir: path.join(home, '.claude-team-plan') });
+  assert.deepEqual(team, { id: 'team-plan', name: 'Team plan', dir: path.join(home, '.claude-team-plan'), pending: true });
+  confirmAccount(team.id, { stateDir });
   assert.equal(accountFolder('personal', home), path.join(home, '.claude-personal'));
   assert.deepEqual(accountEnv(team), { CLAUDE_CONFIG_DIR: path.join(home, '.claude-team-plan') });
   assert.equal(signInCommand(team, home), 'CLAUDE_CONFIG_DIR=~/.claude-team-plan claude');
@@ -48,6 +51,55 @@ test('a new account gets its own settings folder in the home folder, named after
   fs.rmSync(stateDir, { recursive: true, force: true });
 });
 
+test("a new account can't be used until its sign-in has worked, and can be dropped", () => {
+  const stateDir = tmp('bs-acc-');
+  const home = '/home/someone';
+  const team = addAccount('Team', { stateDir, home });
+  assert.deepEqual(listAccounts(stateDir).map((a) => a.id), ['default']);
+  assert.deepEqual(listAccounts(stateDir, { withPending: true }).map((a) => a.id), ['default', 'team']);
+  assert.throws(() => setProjectAccount('/work/app', team.id, { stateDir }), /isn't signed in yet/);
+  assert.equal(projectAccount('/work/app', { stateDir }).id, 'default');
+  // Given up: gone, and the name is free again.
+  removeAccount(team.id, { stateDir });
+  assert.deepEqual(listAccounts(stateDir, { withPending: true }).map((a) => a.id), ['default']);
+  const again = addAccount('Team', { stateDir, home });
+  assert.equal(again.id, 'team');
+  // Signed in: usable.
+  assert.equal(confirmAccount(again.id, { stateDir }).pending, undefined);
+  setProjectAccount('/work/app', again.id, { stateDir });
+  assert.equal(projectAccount('/work/app', { stateDir }).id, 'team');
+  fs.rmSync(stateDir, { recursive: true, force: true });
+});
+
+test('checking the sign-in finishes adding an account once it is signed in', async () => {
+  const stateDir = tmp('bs-acc-');
+  const signedIn = new Set();
+  const router = accountsRouter({ stateDir, status: async (a) => ({ signedIn: a.id === 'default' || signedIn.has(a.id), plan: null }) });
+  const express = (await import('express')).default;
+  const app = express().use('/api/accounts', router);
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/accounts`;
+  const post = (url, body) => fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  try {
+    const { account } = await post('/add', { name: 'Personal' });
+    assert.equal(account.pending, true);
+    let list = await fetch(`${base}?status=1`).then((r) => r.json());
+    assert.equal(list.accounts.find((a) => a.id === 'personal').pending, true);
+    assert.equal(list.accounts.find((a) => a.id === 'personal').signedIn, false);
+    assert.equal((await post('/project', { path: '/mine', account: 'personal' })).error.includes("isn't signed in"), true);
+    signedIn.add('personal');
+    list = await fetch(`${base}?status=1`).then((r) => r.json());
+    assert.equal(list.accounts.find((a) => a.id === 'personal').pending, undefined);
+    assert.deepEqual(listAccounts(stateDir).map((a) => a.id), ['default', 'personal']);
+    // And it can be removed.
+    list = await post('/remove', { id: 'personal' });
+    assert.deepEqual(list.accounts.map((a) => a.id), ['default']);
+  } finally {
+    server.close();
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
 test('account names become short ids', () => {
   assert.equal(accountSlug('Personal'), 'personal');
   assert.equal(accountSlug('Työ / Äiti'), 'tyo-aiti');
@@ -57,8 +109,8 @@ test('account names become short ids', () => {
 test('each project remembers its own account; a removed account sends its projects back to "Default"', () => {
   const stateDir = tmp('bs-acc-');
   const home = '/home/someone';
-  const team = addAccount('Team', { stateDir, home });
-  const personal = addAccount('Personal', { stateDir, home });
+  const team = confirmAccount(addAccount('Team', { stateDir, home }).id, { stateDir });
+  const personal = confirmAccount(addAccount('Personal', { stateDir, home }).id, { stateDir });
   setProjectAccount('/work/app', team.id, { stateDir });
   setProjectAccount('/mine/game/', personal.id, { stateDir });
   assert.equal(projectAccount('/work/app', { stateDir }).id, 'team');
@@ -93,7 +145,7 @@ test("sign-in status reads Claude Code's answer for the account's folder", async
 test("every Claude run uses its project's account folder, and its limits go to that account", async () => {
   const stateDir = tmp('bs-acc-');
   const dir = tmp('bs-acc-bin-');
-  const team = addAccount('Team', { stateDir, home: dir });
+  const team = confirmAccount(addAccount('Team', { stateDir, home: dir }).id, { stateDir });
   setProjectAccount('/work/app', team.id, { stateDir });
   const bin = path.join(dir, 'fake-claude');
   // Prints the settings folder it was given, and a usage-limit report.
