@@ -8,7 +8,7 @@ import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
-// list), looking for a newer version of the app (every change or releases only) and installing it once found (the
+// list), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), looking for a newer version of the app (every change or releases only) and installing it once found (the
 // top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
@@ -70,6 +70,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
                            hint="Autopilot waits, then carries on with the task it was working on. When this is off, it stops instead and carries on when you switch it on again." />
           </SettingsSection>
         )}
+        <ModelsSection />
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
         <SettingsSection title="Report an issue">
           <div className="setting-row">
@@ -85,7 +86,6 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   );
 }
 
-/**
 /**
  * "Main line": which branch is this project's main line, the one finished work goes into and new work starts
  * from. "Automatic" lets Branch Space work it out (it says which branch that gives).
@@ -210,6 +210,68 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
         <p className={`update-status${found ? ' new' : ''}`}>{status}</p>
         {button}
       </div>
+    </SettingsSection>
+  );
+}
+
+/**
+ * "Claude models": for each kind of Claude's work (building branches, chatting, planning, reviewing, writing PR
+ * texts), which model it uses and how hard it thinks (its reasoning level). Kept for the whole app.
+ */
+export function ModelsSection() {
+  const [data, setData] = useState(null);
+  const [saving, setSaving] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api('/api/models').then((d) => live && setData(d)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, []);
+  const choose = async (use, change) => {
+    setSaving(use);
+    setError(null);
+    try {
+      setData(await api('/api/models', { choices: { [use]: change } }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(null);
+    }
+  };
+  return (
+    <SettingsSection title="Claude models" scope="Saved for all projects">
+      <p className="muted">
+        Which Claude does each kind of work, and how hard it thinks. A smaller model is quicker and uses less of your
+        Claude usage limit; a higher reasoning level thinks longer before answering. “Default” leaves it to Claude Code.
+      </p>
+      {!data && !error && <p className="muted">Loading…</p>}
+      {data && (
+        <div className="model-list">
+          {data.uses.map((u) => {
+            const c = data.choices[u.id] ?? { model: '', effort: '' };
+            return (
+              <div key={u.id} className="setting-row model-row">
+                <span className="setting-text">
+                  <strong>{u.name}</strong>
+                  <span className="muted">{u.hint}</span>
+                </span>
+                <span className="model-picks">
+                  <select className="plain-select" value={c.model} disabled={saving === u.id} aria-label={`Model for ${u.name}`}
+                          onChange={(e) => choose(u.id, { model: e.target.value })}>
+                    {data.models.map((m) => <option key={m.id} value={m.id}>{m.id ? m.name : 'Default model'}</option>)}
+                  </select>
+                  <select className="plain-select" value={c.effort} disabled={saving === u.id} aria-label={`Reasoning level for ${u.name}`}
+                          onChange={(e) => choose(u.id, { effort: e.target.value })}>
+                    {data.efforts.map((r) => <option key={r.id} value={r.id}>{r.id ? `${r.name} reasoning` : 'Default reasoning'}</option>)}
+                  </select>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="muted setting-note">A change is used from the next time Claude starts on that kind of work; work already going on carries on as it is.</p>
+      {error && <p className="error">{error}</p>}
     </SettingsSection>
   );
 }

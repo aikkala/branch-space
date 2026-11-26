@@ -204,7 +204,7 @@ export class Suggestions extends EventEmitter {
     ];
     let child;
     try {
-      child = spawnClaude(args, { cwd: worktree, input: prompt, bin: this.bin });
+      child = spawnClaude(args, { cwd: worktree, input: prompt, bin: this.bin, use: 'plan' });
     } catch (err) {
       await this.cleanup(worktree);
       this.update(entry, { status: 'failed', error: err.message, endedAt: Date.now() });

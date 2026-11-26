@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { rateLimits } from './limits.js';
+import { modelArgs, readModelChoices } from './models.js';
 
 let limits = rateLimits;
 /** For tests: where spawnClaude reports usage limits. */
@@ -7,13 +8,20 @@ export function setLimitsStore(store) {
   limits = store;
 }
 
+let modelChoices = () => readModelChoices();
+/** For tests: where spawnClaude reads the model and reasoning level chosen for each kind of work. */
+export function setModelChoices(read) {
+  modelChoices = read;
+}
+
 /**
  * Start the Claude Code CLI with `args` in `cwd`, feeding `input` on stdin.
  * Uses the CLI's claude.ai login (subscription), never API credits, unless BRANCH_SPACE_USE_API_KEY=1.
+ * `use` says what kind of work this is (see MODEL_USES in models.js): it picks the model and reasoning level chosen
+ * for it in Settings.
  */
-export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude' }) {
-  const fullArgs = [...args];
-  if (process.env.CLAUDE_MODEL) fullArgs.push('--model', process.env.CLAUDE_MODEL);
+export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null }) {
+  const fullArgs = [...args, ...modelArgs(use, modelChoices())];
   const env = { ...process.env, ...extraEnv };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
     delete env.ANTHROPIC_API_KEY;
@@ -58,7 +66,7 @@ export function describeTool(part) {
  * Calls `onActivity(text)` with what it is doing. Resolves with Claude's final reply; rejects with a plain reason.
  * Returns { done: Promise<string>, stop() }.
  */
-export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, tools = 'Read,Glob,Grep', addDirs = [] }) {
+export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, tools = 'Read,Glob,Grep', addDirs = [], use = 'review' }) {
   const args = [
     '-p',
     // Folders besides `cwd` Claude may read (e.g. the copy of a commit's files for "Report an issue").
@@ -71,7 +79,7 @@ export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, too
   let child;
   const done = new Promise((resolve, reject) => {
     try {
-      child = spawnClaude(args, { cwd, input: prompt, bin });
+      child = spawnClaude(args, { cwd, input: prompt, bin, use });
     } catch (err) {
       reject(new Error(`Could not start Claude: ${err.message}`));
       return;
