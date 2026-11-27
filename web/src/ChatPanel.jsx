@@ -4,6 +4,8 @@ import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab } from './Window.jsx';
 import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
+import { QuestionMessage } from './Question.jsx';
+import { openQuestionIndex } from './chatQuestion.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -46,8 +48,12 @@ function useArea(ref, open) {
  * `chats` is the server's conversations by branch and `archive` the closed ones ("Earlier chats" lists both, to go
  * back to); `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
  * straight away and `onShowTasks` opens the task list; `tasks` is the task list, to say where each task is now.
+ * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
+ * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
+ * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
+ * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch }) {
+export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch, onAnswer, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -68,6 +74,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const messages = chat?.messages ?? [];
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
+  // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
+  const asking = job?.status === 'question';
+  const openQuestion = openQuestionIndex(messages, job);
   const names = branches.map((b) => b.name);
   const current = branch;
 
@@ -81,6 +90,15 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   useEffect(() => setMinimised(false), [branch, open]);
   useEffect(() => setShowHistory(false), [branch, open]);
 
+  // Asked to show the chat (a question was clicked): unfold it and bring the question Claude waits on into view.
+  useEffect(() => {
+    if (!ping) return undefined;
+    setMinimised(false);
+    setShowHistory(false);
+    const t = setTimeout(() => document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
+    return () => clearTimeout(t);
+  }, [ping]);
+
   // Escape leaves full screen (unless a window such as the new-task form is open on top of it).
   useEffect(() => {
     if (!open || !full || minimised) return undefined;
@@ -91,11 +109,14 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
     return () => window.removeEventListener('keydown', onKey);
   }, [open, full, minimised, box, onPlacement]);
 
-  // Keep the newest message in view.
+  // Keep the newest message in view (but a question Claude waits on, when it is the newest, from its start).
   useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, thinking, chat?.activity, open, branch, showHistory]);
+    if (!el) return;
+    if (openQuestion >= 0 && openQuestion === messages.length - 1 && !thinking) {
+      document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start' });
+    } else el.scrollTop = el.scrollHeight;
+  }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion]);
 
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
@@ -163,12 +184,14 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
 
   const intro = building
     ? 'Claude is still working on this branch. You can chat about it once it has finished.'
-    : chat?.fromBuild
+    : asking
+      ? 'Claude stopped its work on this branch to ask you something (see its question below). Talk it over here if you like; the work carries on once you answer. Claude won\'t change anything in this chat.'
+      : chat?.fromBuild
       ? 'This continues the conversation in which Claude built this branch, so Claude remembers the work. Claude can look at the branch but won\'t change anything here.'
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building ? '' : ' Ask Claude to add a task and it goes on the task list.';
+  const tasksHint = building || asking ? '' : ' Ask Claude to add a task and it goes on the task list.';
   const starters = job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   const earlierCount = history.open.length + history.closed.filter((c) => !c.gone).length;
@@ -274,7 +297,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           </div>
         ) : (
           <>
-            {messages.length === 0 && !thinking && (
+            {messages.length === 0 && !thinking && !asking && (
               <div className="chat-empty">
                 <p className="muted">Not sure where to start? Try:</p>
                 {starters.map((s) => (
@@ -283,7 +306,17 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
               </div>
             )}
             {messages.map((m, i) =>
-              m.role === 'task' ? (
+              m.role === 'question' ? (
+                <QuestionMessage
+                  key={i}
+                  id={i === openQuestion ? 'chat-open-question' : undefined}
+                  m={m}
+                  job={job}
+                  branch={current}
+                  onAnswer={i === openQuestion && onAnswer ? (answer, opts) => onAnswer(current, answer, opts) : null}
+                  blocked={thinking ? 'Wait for Claude to finish replying in the chat first.' : null}
+                />
+              ) : m.role === 'task' ? (
                 <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
                   {m.error ? (
                     <>Couldn't add the task <b>{m.title || 'Task'}</b>: {m.error}</>
@@ -319,6 +352,17 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
               </div>
             )}
             {chat?.error && !thinking && <p className="error small">{chat.error}</p>}
+            {/* (The server puts the question in the chat; until it has, it is shown from the job.) */}
+            {asking && openQuestion < 0 && job.question && (
+              <QuestionMessage
+                id="chat-open-question"
+                m={{ role: 'question', text: job.question, pictures: job.questionPictures, askedAt: job.askedAt ?? job.endedAt }}
+                job={job}
+                branch={current}
+                onAnswer={onAnswer ? (answer, opts) => onAnswer(current, answer, opts) : null}
+                blocked={thinking ? 'Wait for Claude to finish replying in the chat first.' : null}
+              />
+            )}
           </>
         )}
       </div>
@@ -329,7 +373,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           rows={3}
           value={text}
           disabled={building}
-          placeholder={building ? 'Claude is still working on this branch…' : thinking ? 'Claude is replying…' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
+          placeholder={building ? 'Claude is still working on this branch…' : thinking ? 'Claude is replying…' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e);
@@ -340,6 +384,11 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
         />
         <AttachmentList attach={attach} />
         {error && <div className="error small">{error}</div>}
+        {asking && (
+          <button type="button" className="link small question-jump" onClick={() => document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
+            Claude's work is paused until you answer its question: go to the question
+          </button>
+        )}
         <div className="chat-actions">
           <span className="chat-actions-left">
             <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Close this conversation and start a new one; the old one is kept under Earlier chats">

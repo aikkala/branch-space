@@ -7,9 +7,9 @@ import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
-import { QUESTION_MARK, questionFrom, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
+import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { evidencePrompt, storeDir as evidenceStore } from './evidence.js';
+import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
 import { doneCriteria } from './reviewView.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -28,18 +28,6 @@ const SKIP_RULES = [
   '- the project already has this, or something so similar that building it again would add nothing.',
   'Look at the project first; when in doubt, build it. To skip: change and commit nothing, and make the last line of your',
   `final message \`${SKIP_MARK} <one or two plain-language sentences saying why, and what would make it doable>\`.`,
-];
-
-// Any plain task may stop to ask the person something (see questionFrom()), and is carried on with the answer.
-const QUESTION_RULES = [
-  '',
-  'You may stop and ask the person a question instead of guessing, but only when the answer really matters: the',
-  'request can be read in clearly different ways that lead to different results, or a choice is needed that only',
-  'they can make (e.g. what something should say or look like, or whether to remove something), and no sensible',
-  'default exists. Small choices you can make yourself. Before asking, do the parts that don\'t depend on the answer',
-  'and commit them. To ask: commit what you have, and make the last line of your final message',
-  `\`${QUESTION_MARK} <your question, in plain language without code or jargon; offer the options you see>\`.`,
-  'You will get the answer in this same conversation and carry on from where you stopped.',
 ];
 
 // Any job may say it didn't get the work done (see unfinishedReason()): the branch is then marked unfinished, like
@@ -127,7 +115,8 @@ export function systemPrompt(job, { evidence = null } = {}) {
     lines.push(...evidencePrompt({ branch: job.branch, store: evidence, done: doneCriteria(job.originalPrompt ?? job.prompt ?? '') }));
   }
   lines.push(...UNFINISHED_RULES);
-  if (job.kind === 'task') lines.push(...QUESTION_RULES);
+  // Any plain task may stop to ask the person something (see questionFrom()), with screenshots when it can take them.
+  if (job.kind === 'task') lines.push(...questionRules({ store: evidence }));
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
 }
@@ -434,8 +423,10 @@ export class Jobs extends EventEmitter {
    * the choice itself). Claude carries on on the same branch: it resumes its saved conversation with the answer, or,
    * if that can't be picked up, gets the task again with every question and answer so far (see answerPrompt). The
    * questions and answers are kept on the job (`questions`), and the log goes on in the same file.
+   * `talk`: what the person and Claude said about the question in the branch's chat before answering
+   * ([{ role, text }]); Claude gets it with the answer, so it knows what was discussed.
    */
-  async answer({ branch, answer, decide = false } = {}) {
+  async answer({ branch, answer, decide = false, talk = [] } = {}) {
     const repo = this.repo;
     const previous = this.jobs.get(branch);
     if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
@@ -457,9 +448,18 @@ export class Jobs extends EventEmitter {
     let sessionId = previous.sessionId ?? null;
     if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
     const reply = answer || LET_CLAUDE_DECIDE;
+    const talked = talkText(talk);
     const questions = [
       ...(previous.questions ?? []),
-      { question: previous.question, answer: reply, decided: !answer, askedAt: previous.endedAt ?? null, answeredAt: Date.now() },
+      {
+        question: previous.question,
+        pictures: previous.questionPictures?.length ? previous.questionPictures : undefined,
+        answer: reply,
+        decided: !answer,
+        talk: talked || undefined,
+        askedAt: previous.askedAt ?? previous.endedAt ?? null,
+        answeredAt: Date.now(),
+      },
     ];
     const job = {
       branch,
@@ -484,7 +484,7 @@ export class Jobs extends EventEmitter {
       deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir }),
     };
     job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
-    job.resumeText = sessionId ? answerMessage(job, reply) : null;
+    job.resumeText = sessionId ? answerMessage(job, reply, talked) : null;
     return this.launch(job);
   }
 
@@ -511,6 +511,8 @@ export class Jobs extends EventEmitter {
       // Questions Claude stopped to ask on this task, with the person's answers: [{ question, answer, decided, … }].
       questions: questions?.length ? questions : undefined,
       question: undefined, // while waiting for an answer (status 'question'): what Claude asks
+      questionPictures: undefined, // …the pictures it showed with it: [{ name, caption }] (in the evidence storage)
+      askedAt: undefined, // …and when it asked
       // While continuing: the saved Claude conversation to pick up first, and the message that carries it on.
       resumeSession: resumeSession ?? undefined,
       resumeText: resumeText ?? undefined,
@@ -706,9 +708,19 @@ export class Jobs extends EventEmitter {
     const nothingCommitted = headSha === (job.startSha ?? job.baseSha);
     // Work that was committed anyway counts as done: nothing is thrown away.
     // Claude stopped to ask something: the work so far stays on the branch, and it carries on once answered.
-    const question = ok && job.kind === 'task' ? questionFrom(job.summary) : null;
-    if (question) {
-      this.update(job, { status: 'question', endedAt: Date.now(), activity: 'Waiting for your answer', question });
+    const asked = ok && job.kind === 'task' ? questionFrom(job.summary) : null;
+    if (asked) {
+      // Screenshots Claude put in its question (`![…](file.png)`) are shown with it, if it really saved them.
+      const { text: question, pictures } = questionPictures(asked, storedFiles(this.dataDir, job.branch));
+      const now = Date.now();
+      this.update(job, {
+        status: 'question',
+        endedAt: now,
+        askedAt: now,
+        activity: 'Waiting for your answer',
+        question: question || asked,
+        questionPictures: pictures.length ? pictures : undefined,
+      });
       this.save();
       return;
     }

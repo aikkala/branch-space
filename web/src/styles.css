@@ -639,11 +639,11 @@ button.link:hover { background: none; }
 .msg.task details { font-size: 12.5px; margin-top: 4px; }
 .msg.task summary { cursor: pointer; opacity: 0.8; }
 .msg-task-prompt { white-space: pre-wrap; margin-top: 4px; opacity: 0.9; }
-.chat-input textarea {
+.chat-input textarea, .msg.question textarea.question-answer {
   display: block; width: 100%; font: inherit; font-size: 14px; color: var(--text);
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; resize: none;
 }
-.chat-input textarea:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
+.chat-input textarea:focus, .msg.question textarea.question-answer:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
 .chat-actions { display: flex; justify-content: space-between; margin-top: 8px; }
 .chat-actions-left { display: flex; gap: 6px; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
@@ -651,6 +651,16 @@ button.link:hover { background: none; }
 .msg-task-note { margin-top: 4px; }
 .msg-task-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg-task-buttons .msg-build { display: inline-block; }
+/* A question Claude stopped its work to ask, in the branch's chat, with its own answer box. */
+.msg.question { align-self: stretch; display: flex; flex-direction: column; gap: 4px; background: var(--c-question-bg); border-left: 3px solid var(--c-question); white-space: normal; scroll-margin-top: 8px; }
+.msg.question.open { box-shadow: 0 0 0 1px var(--c-question); }
+.msg-question-label { font-size: 12px; font-weight: 600; color: var(--c-question); }
+.question-help { margin: 4px 0 0; }
+.question-answer-box .question-answer { min-height: 64px; margin-top: 6px; resize: vertical; }
+.question-buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.question-given { margin: 4px 0 0; }
+.question-pictures { margin: 4px 0; }
+.chat-input button.question-jump { align-self: flex-start; color: var(--c-question); text-align: left; font-size: 12.5px; margin: 2px 0; }
 /* "Earlier chats": other branches' chats and closed ones, to go back to. */
 .chat-history { display: flex; flex-direction: column; gap: 6px; }
 .chat-history-head { display: flex; justify-content: space-between; align-items: baseline; }

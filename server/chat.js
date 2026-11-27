@@ -34,8 +34,24 @@ export function taskHowTo(branch) {
   ].join(' ');
 }
 
-/** Standing instructions for every turn of the chat. */
-export function chatSystemPrompt({ branch, defaultBranch }) {
+/**
+ * What Claude in the chat is told while the work on the branch is paused on a question Claude asked (`asking`:
+ * { question }): the person is talking it over, and nothing they write here is the answer.
+ */
+export function askingNote(asking) {
+  if (!asking) return '';
+  return [
+    'The work on this branch is paused: the Claude that builds it stopped to ask the person a question, which is shown',
+    `in this chat:\n"""\n${clip(String(asking.question ?? ''), MAX_CONTEXT)}\n"""\n`,
+    'The person may talk it over with you first, for example to understand the options. Help them decide: explain',
+    'plainly, give your opinion if asked, but do not change anything. What they write in this chat is NOT their answer',
+    'and does not restart the work; never say the question is answered. When they are ready they press "Answer and',
+    'carry on" (or "Let Claude decide") on the question, and the work carries on with their answer and this conversation.',
+  ].join(' ');
+}
+
+/** Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any). */
+export function chatSystemPrompt({ branch, defaultBranch, asking = null }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -53,6 +69,7 @@ export function chatSystemPrompt({ branch, defaultBranch }) {
     'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
     'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see. Use short Markdown',
     'lists only when they really help.',
+    ...(asking ? [askingNote(asking)] : []),
   ].join(' ');
 }
 
@@ -92,13 +109,21 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  * - `fromBuild`: this is the first message, continuing the Claude session that built the branch.
  * - `build`: what Claude was asked to do on the branch and what it reported, for when that session can't be continued.
  * - `history`: the conversation so far, repeated when it can't be continued directly.
+ * - `asking`: the question the work is paused on ({ question }), if any: the first message then says the person
+ *   wants to talk it over before answering (the standing instructions say the rest, see askingNote).
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '' }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null }) {
   const parts = [];
-  if (fromBuild) {
+  if (fromBuild && asking) {
+    parts.push(
+      `(You stopped your work above on branch \`${branch}\` to ask me a question. Before I answer it, I would like to ` +
+        'talk it over here; please do not change anything. What I write in this chat is not my answer yet: you will ' +
+        'get my answer separately, once I press the answer button, and then carry on with the work.)\n',
+    );
+  } else if (fromBuild) {
     parts.push(
       `(Your work above is finished and saved on branch \`${branch}\`. The folder shows the branch as it is now, which ` +
         'may include later changes. I would like to talk about it; please do not change anything.)\n',
@@ -116,10 +141,14 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
   if (history.length) {
     const said = (m) => {
       if (m.role === 'task') return `(${m.text})`;
+      if (m.role === 'question') {
+        const answer = m.answeredAt ? (m.decided ? ' (The person let Claude decide.)' : ` (The person answered: ${m.answer})`) : '';
+        return `[Claude, working on the branch, stopped to ask:] ${m.text}${answer}`;
+      }
       const files = m.attachments?.length ? ` (attached: ${m.attachments.map((a) => a.name).join(', ')})` : '';
       return `${m.text}${files}`;
     };
-    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${said(m)}`).join('\n\n');
+    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : m.role === 'question' ? 'Builder' : 'You'}: ${said(m)}`).join('\n\n');
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
   }
@@ -150,12 +179,15 @@ const emptyChat = (branch) => ({
  * - `folderFor(branch)`: the folder to chat in when there is no such session.
  * - `busy(branch)`: a reason the branch can't be chatted about right now (Claude is building it), or null.
  * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
+ * - `asking(branch)`: `{ question }` while the work on the branch is paused on a question Claude asked, or null.
+ *   The question is a message in the chat (see askQuestion); the person may talk it over there, and their messages
+ *   never count as the answer (that goes through Jobs.answer, with questionTalk).
  *
  * Emits 'chat' with (branch, view) whenever a conversation changes, and 'archive' with the list of closed
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null, asking = () => null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
@@ -164,6 +196,7 @@ export class Chats extends EventEmitter {
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.busy = busy;
     this.addTask = addTask;
+    this.asking = asking;
     this.file = path.join(dataDir, 'chats.json');
     this.archiveFile = path.join(dataDir, 'chat-archive.json');
     this.chats = new Map(); // branch -> state
@@ -274,8 +307,11 @@ export class Chats extends EventEmitter {
   /** Start over with an empty conversation about `branch`; the old one is kept among the closed ones. */
   reset(branch) {
     if (this.isThinking(branch)) throw new Error('Wait for Claude to finish replying, or stop it first');
+    // A question Claude still waits on comes along into the new chat, so it can be answered there.
+    const waiting = this.waitingQuestion(branch);
     this.close(branch);
     this.chats.delete(branch);
+    if (waiting) this.chats.set(branch, { ...emptyChat(branch), messages: [{ ...waiting }] });
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
@@ -292,8 +328,14 @@ export class Chats extends EventEmitter {
     const { branch } = saved;
     if (this.isThinking(branch)) throw new Error('Claude is replying in the chat about this branch. Wait for it to finish, or stop it first.');
     this.archive.splice(at, 1);
+    const waiting = this.waitingQuestion(branch);
     this.close(branch);
-    this.chats.set(branch, { ...emptyChat(branch), ...saved, status: 'idle', activity: null });
+    const chat = { ...emptyChat(branch), ...saved, status: 'idle', activity: null };
+    // A question Claude still waits on stays in the chat on show, so it can be answered there.
+    if (waiting && !chat.messages.some((m) => m.role === 'question' && m.askedAt === waiting.askedAt)) {
+      chat.messages = [...chat.messages, { ...waiting }];
+    }
+    this.chats.set(branch, chat);
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
@@ -328,6 +370,59 @@ export class Chats extends EventEmitter {
     this.save();
   }
 
+  /**
+   * Claude stopped its work on `branch` to ask something: the question becomes a message in the branch's chat
+   * (`pictures`: screenshots it showed, [{ name, caption }]). Asked again for the same question (`askedAt`), nothing
+   * changes, so it can be called whenever the job says it is waiting.
+   */
+  askQuestion(branch, { question, pictures = [], askedAt = null } = {}) {
+    if (!question) return;
+    const chat = this.get(branch);
+    if (chat.messages.some((m) => m.role === 'question' && askedAt != null && m.askedAt === askedAt)) return;
+    this.update(branch, {
+      messages: [
+        ...chat.messages,
+        { role: 'question', text: String(question), ...(pictures?.length ? { pictures } : {}), askedAt, branch, at: Date.now() },
+      ],
+    });
+    this.save();
+  }
+
+  /** The question on `branch` Claude still waits on, as a chat message, or null. */
+  waitingQuestion(branch) {
+    const messages = this.chats.get(branch)?.messages ?? [];
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role === 'question') return m.answeredAt ? null : m;
+    }
+    return null;
+  }
+
+  /**
+   * What the person and Claude said in the chat since the question Claude waits on: [{ role, text }], to go to the
+   * builder with the answer. Empty when there was no talk (or no question in the chat).
+   */
+  questionTalk(branch) {
+    const messages = this.chats.get(branch)?.messages ?? [];
+    const at = messages.findLastIndex((m) => m.role === 'question' && !m.answeredAt);
+    if (at < 0) return [];
+    return messages.slice(at + 1).filter((m) => m.role === 'user' || m.role === 'claude').map((m) => ({
+      role: m.role,
+      text: m.attachments?.length ? `${m.text} (attached: ${m.attachments.map((a) => a.name).join(', ')})` : m.text,
+    }));
+  }
+
+  /** The person answered the question Claude waits on (or let it decide): the chat shows the answer under it. */
+  questionAnswered(branch, { answer = '', decided = false } = {}) {
+    const chat = this.chats.get(branch);
+    const waiting = this.waitingQuestion(branch);
+    if (!chat || !waiting) return;
+    this.update(branch, {
+      messages: chat.messages.map((m) => (m === waiting ? { ...m, answer: decided ? null : String(answer), decided: !!decided, answeredAt: Date.now() } : m)),
+    });
+    this.save();
+  }
+
   /** A checkout of `sha` in `folder`, made afresh (a folder left over from earlier is replaced). */
   async checkout(folder, sha) {
     await this.removeFolder(folder);
@@ -353,7 +448,14 @@ export class Chats extends EventEmitter {
 
     const sha = await this.repo.resolve(branch);
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'question');
+    // The work on the branch may be paused on a question Claude asked: the person talks it over here.
+    let asking = null;
+    try {
+      asking = (await this.asking(branch)) ?? null;
+    } catch {
+      /* treat as not asking */
+    }
     this.update(branch, {
       status: 'thinking',
       activity: 'Starting Claude…',
@@ -374,7 +476,8 @@ export class Chats extends EventEmitter {
     }
     const plan = [];
     if (chat.sessionId && chat.folder) plan.push({ resume: chat.sessionId, folder: chat.folder });
-    else if (build?.sessionId && build.folder && !chat.buildUnavailable && !earlier.length) {
+    // (A question Claude asked is in the chat already; the builder's session knows it, so it may still be continued.)
+    else if (build?.sessionId && build.folder && !chat.buildUnavailable && !earlier.some((m) => m.role !== 'question')) {
       plan.push({ resume: build.sessionId, fork: true, folder: build.folder });
     }
     // If that can't be continued, start afresh with the conversation (and what was built) repeated.
@@ -395,12 +498,12 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {

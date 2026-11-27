@@ -11,5 +11,5 @@ symbols:
     description: The files being attached, with a small preview for pictures, their size and a button to take each off.
     fingerprint: 494dab1e
   AttachedFiles:
-    description: Files already attached to a task or chat message, pictures as small previews and the rest as links, each opening in a new tab.
-    fingerprint: 48a617da
+    description: Files already attached to a task or chat message, pictures as small previews and the rest as links, each opening in a new tab. Also shows the pictures Claude put with a question.
+    fingerprint: def37ad2
