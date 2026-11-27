@@ -22,10 +22,10 @@ import { prBranchHere } from './reviewClash.js';
 import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
-import { depText, depLines, depTouch, depOrigin, depGeometry, depMergeWarnings } from './linked.js';
+import { depText, depLines, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, branchToShow } from './linked.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
-import { LinkedProjectsDialog } from './Linked.jsx';
+import { LinkedProjectsDialog, DepLineMenu } from './Linked.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
@@ -86,6 +86,9 @@ export default function App() {
     setSelectedCommit(null);
     setSelectedForkPr(number);
   };
+  // A faint line from another project that was clicked: { key, at: { x, y } } (its menu, see DepLineMenu).
+  const [depMenu, setDepMenu] = useState(null);
+  const closeDepMenu = useCallback(() => setDepMenu(null), []);
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
@@ -184,6 +187,17 @@ export default function App() {
   useEffect(() => {
     if (!userMoved.current) fit();
   }, [fit]);
+
+  // Opened from another project's line ("look at this branch", see DepLineMenu): pick the branch in the address.
+  const askedBranch = useRef(typeof window === 'undefined' ? null : branchToShow(window.location.search));
+  useEffect(() => {
+    const wanted = askedBranch.current;
+    if (!wanted || !state) return;
+    askedBranch.current = null;
+    if (state.branches?.some((b) => b.name === wanted)) setSelected(wanted);
+    else toast(`There is no branch called ${wanted} here any more.`);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, [state, setSelected, toast]);
 
   // How tall the picture is: other people's PR lines come up from below its bottom edge.
   const [stageH, setStageH] = useState(800);
@@ -953,7 +967,10 @@ export default function App() {
     }));
     const origins = [];
     for (const d of drawn) origins[d.group] ??= depOrigin(drawn.filter((o) => o.group === d.group).map((o) => o.touch), d.group);
-    return drawn.map((d) => ({ ...d, origin: origins[d.group], geo: depGeometry(origins[d.group], d.touch) }));
+    return drawn.map((d) => {
+      const geo = depGeometry(origins[d.group], d.touch);
+      return { ...d, origin: origins[d.group], geo, words: depWordsAt(geo, d.slot) };
+    });
   })();
   // Open PRs from someone else's copy of the project: a faint line from deep space (below the picture) to the
   // commit on the main line where the PR's work started (see forkPrs.js).
@@ -1182,7 +1199,9 @@ export default function App() {
           {depDrawn.map((d, i) => {
             const gid = `dep-fade-${i}`;
             return (
-              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''}`}>
+              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
+                 onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
+                 onPointerDown={(e) => e.stopPropagation()}>
                 <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={d.origin.x} y1={d.origin.y} x2={d.touch.x} y2={d.touch.y}>
                   <stop offset="0" className="fade-out" />
                   <stop offset="1" className="fade-in" />
@@ -1190,7 +1209,11 @@ export default function App() {
                 <path className="hit" d={d.geo.d} />
                 <path className="strand" d={d.geo.d} style={{ stroke: `url(#${gid})` }} />
                 <circle className="touch" cx={d.touch.x} cy={d.touch.y} r={3} />
-                <title>{d.text.title}</title>
+                <text className="name" x={d.words.x} y={d.words.y}>
+                  {d.text.label}
+                  {d.text.note && <tspan className="dep-note" dx={6}>· {d.text.note}</tspan>}
+                </text>
+                <title>{`${d.text.title}\nClick to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}</title>
               </g>
             );
           })}
@@ -1411,37 +1434,11 @@ export default function App() {
                     {job?.status !== 'running' && !unfinished && !prClash(l.name) && state.suggestions?.[l.name]?.status === 'thinking' && (
                       <text className="sub" y={16}>Claude is thinking of ideas…</text>
                     )}
-                    {!l.remote && (state.depStatus?.[l.name] ?? []).map((dep, i) => {
-                      const t = depText(dep, { branch: l.name, project: state.repo.name });
-                      const y = (hasSubLine(l, state, job, unfinished, prClash(l.name)) ? 30 : 16) + 13 * i;
-                      return (
-                        <text key={dep.path} className={`sub dep ${t.warn ? 'warn' : ''}`} y={y}>
-                          {t.label}
-                          {t.note && <tspan className="dep-note" dx={6}>· {t.note}</tspan>}
-                          <title>{t.title}</title>
-                        </text>
-                      );
-                    })}
                   </g>
                 </g>
               );
             })}
           </g>
-          {/* which project and branch a shared group of lines comes from, above the graph so branch labels don't hide it */}
-          {/* (only where several branches share one: otherwise each branch's own label already says it) */}
-          {depDrawn.filter((d, i) => depDrawn.findIndex((o) => o.group === d.group) === i && depDrawn.filter((o) => o.group === d.group).length > 1).map((d) => {
-            const lx = d.geo.label.x + 10;
-            const ly = Math.max(d.geo.label.y, 72); // below the top bar
-            const warn = depDrawn.some((o) => o.group === d.group && o.text.warn);
-            const open = () => d.openId && window.open(projectPage(d.openId), '_blank', 'noopener');
-            return (
-              <g key={`words-${d.group}`} className={`link-line words ${warn ? 'warn' : ''} ${d.openId ? 'can-open' : ''}`}
-                 onClick={open} onPointerDown={(e) => d.openId && e.stopPropagation()}>
-                <text className="name" x={lx} y={ly}>{d.text.label}</text>
-                <title>{`${d.dep.name}'s branch ${d.dep.branch}, used by ${depDrawn.filter((o) => o.group === d.group).map((o) => o.branch).join(', ')}.${d.openId ? `\nClick to open ${d.dep.name} in a new tab.` : ''}`}</title>
-              </g>
-            );
-          })}
         </svg>
         {named.filter((l) => !l.remote).length === 1 && (
           <div className="hint">Click a commit dot or a branch to look at it. New branches start from the side panel.</div>
@@ -1617,6 +1614,10 @@ export default function App() {
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
+      {depMenu && (() => {
+        const d = depDrawn.find((o) => o.key === depMenu.key);
+        return d ? <DepLineMenu key={d.key} dep={d.dep} branch={d.branch} openId={d.openId} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} /> : null;
+      })()}
 
       {branchReview && (
         <BranchReviewDialog
@@ -1904,11 +1905,6 @@ const TASKS_OPEN_KEY = 'branch-space:tasks-open';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** Whether a branch's label has a line of small text under its name (see the heads + labels part of the graph). */
-function hasSubLine(l, state, job, unfinished, clash) {
-  return !!(l.remote || job?.status === 'running' || unfinished || clash || state.suggestions?.[l.name]?.status === 'thinking');
-}
-
 /** Plain-language notes shown in "Merge these branches?" about things that are easy to overlook. */
 function mergeWarnings(source, target, state) {
   const out = [...depMergeWarnings(source, target, { depStatus: state.depStatus, defaultBranch: state.defaultBranch })];
@@ -2018,11 +2014,7 @@ function labelWidth(name, remote, state) {
   else if (job?.status === 'running') sub = `Claude working · ${'x'.repeat(48)}`;
   else if (unfinishedWork(job)) sub = `${unfinishedWork(job).text} — click for details`;
   else if (state.suggestions?.[name]?.status === 'thinking') sub = 'Claude is thinking of ideas…';
-  const deps = remote ? [] : (state.depStatus?.[name] ?? []).map((d) => {
-    const t = depText(d);
-    return textWidth(`${t.label}${t.note ? ` · ${t.note}` : ''}`, 11.5) + 6;
-  });
-  return Math.max(main, textWidth(sub, 11.5), ...deps);
+  return Math.max(main, textWidth(sub, 11.5));
 }
 
 function remoteTitle(name) {

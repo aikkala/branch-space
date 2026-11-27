@@ -108,19 +108,64 @@ export function depTouch(tip, slot = 0) {
   return { x: tip.x, y: tip.y - 24 - slot * 7 };
 }
 
+/** The point `t` (0 to 1) of the way along a curve from `p0` to `p3` with handles `p1`, `p2`. */
+function along(p0, p1, p2, p3, t) {
+  const u = 1 - t;
+  return {
+    x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+    y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+  };
+}
+
 /**
  * The shape of one line: from `origin` (in space) curving down to `touch`, where it ends.
- * Returns { d, label } (`label`: a point high on the curve for the group's words).
+ * Returns { d, label, near } (`label`: a point high on the curve; `near`: a point on it close to the branch, where
+ * its words go, beside the line rather than far up in space).
  */
 export function depGeometry(origin, touch) {
   const c1 = { x: origin.x - 10, y: Math.max(origin.y + 40, touch.y - 140) };
   const c2 = { x: touch.x + 90, y: touch.y };
   const d = `M${origin.x},${origin.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${touch.x},${touch.y}`;
-  const t = 0.3;
-  const u = 1 - t;
-  const label = {
-    x: u * u * u * origin.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * touch.x,
-    y: u * u * u * origin.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * touch.y,
-  };
-  return { d, label };
+  return { d, label: along(origin, c1, c2, touch, 0.3), near: along(origin, c1, c2, touch, 0.72) };
+}
+
+/**
+ * Where one line's words ("bike-fit: fix-saddle-search") go: just right of the line near the branch it goes to.
+ * Several lines to one branch (`slot`) get their words one above the other. `top`: keep them below it (the top bar).
+ */
+export function depWordsAt(geo, slot = 0, top = 72) {
+  return { x: geo.near.x + 8, y: Math.max(geo.near.y - 4 - slot * 14, top) };
+}
+
+/**
+ * What clicking a line offers (see the menu in App.jsx): `dep` the other project's branch, `branch` the branch here,
+ * `openId` the other project's id if it is open in Branch Space. Returns { heading, choices: [{ id, label, hint }] }.
+ */
+export function depChoices(dep, { branch, openId = null } = {}) {
+  const gone = dep.state === 'gone' || dep.state === 'missing';
+  const where = openId ? 'in a new tab' : 'in Branch Space, in a new tab';
+  const choices = [];
+  if (dep.state !== 'missing') {
+    if (!gone) choices.push({ id: 'branch', label: `Look at ${dep.branch} in ${dep.name}`, hint: `Opens ${dep.name} ${where}, with its branch ${dep.branch} picked.` });
+    choices.push({ id: 'project', label: `Open ${dep.name}`, hint: `Opens ${dep.name} ${where}.` });
+  }
+  if (dep.state !== 'in-use') {
+    choices.push({
+      id: 'unuse',
+      label: `${branch} doesn't use ${dep.name}`,
+      hint: `Takes this line away. Claude's work on ${branch} and on ${dep.name} stays as it is.`,
+    });
+  }
+  return { heading: `${branch} worked with ${dep.name}'s branch ${dep.branch}`, choices };
+}
+
+/** The address of another project's page with one of its branches picked (see branchToShow). */
+export function branchPage(page, branch) {
+  return `${page}?branch=${encodeURIComponent(branch)}`;
+}
+
+/** The branch a page was asked to show (`?branch=…` in its address, see branchPage), or null. */
+export function branchToShow(search = '') {
+  const b = new URLSearchParams(search).get('branch');
+  return b ? b : null;
 }

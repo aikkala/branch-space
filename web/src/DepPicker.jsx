@@ -7,14 +7,32 @@ import { api } from './api.js';
 
 const NEW = '\u0000new'; // the "a new branch…" option (can't clash with a branch name)
 
+// Whether the last task made here used each project (ticked or not), so the next form starts the same way.
+const USED_KEY = 'branch-space:dep-used';
+function lastUsed() {
+  try {
+    return JSON.parse(localStorage.getItem(USED_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+function rememberUsed(path, used) {
+  try {
+    localStorage.setItem(USED_KEY, JSON.stringify({ ...lastUsed(), [path]: used }));
+  } catch {
+    // (no storage: it just starts ticked next time)
+  }
+}
+
 /**
- * `onChange(choices)`: [{ path, branch }] or [{ path, create: true, from }], one per project; called with the
- * defaults (each project's main line) once the branches are loaded. `branch`: the new branch's name here, if known,
+ * `onChange(choices)`: [{ path, branch }], [{ path, create: true, from }] or, for a project the task doesn't use
+ * (its box unticked), [{ path, skip: true }], one per project; called with the defaults (each project's main line,
+ * ticked as it was for the last task) once the branches are loaded. `branch`: the new branch's name here, if known,
  * to say what the other project's new branch will be called.
  */
 export function DepPicker({ onChange, branch = null, disabled = false }) {
   const [projects, setProjects] = useState(null);
-  const [choices, setChoices] = useState({}); // path -> { pick, from }
+  const [choices, setChoices] = useState({}); // path -> { pick, from, used }
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -22,7 +40,8 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
       .then((res) => {
         setProjects(res.projects);
         const start = {};
-        for (const p of res.projects) if (!p.missing) start[p.path] = { pick: p.defaultBranch, from: p.defaultBranch };
+        const used = lastUsed();
+        for (const p of res.projects) if (!p.missing) start[p.path] = { pick: p.defaultBranch, from: p.defaultBranch, used: used[p.path] !== false };
         setChoices(start);
       })
       .catch((err) => setError(err.message));
@@ -35,6 +54,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
         .filter((p) => choices[p.path])
         .map((p) => {
           const c = choices[p.path];
+          if (!c.used) return { path: p.path, skip: true };
           return c.pick === NEW ? { path: p.path, create: true, from: c.from } : { path: p.path, branch: c.pick };
         }),
     );
@@ -53,8 +73,20 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
         if (p.missing || !c) {
           return <p key={p.path} className="muted small">{p.name} can't be found any more ({p.path}), so Claude won't use it.</p>;
         }
+        const setUsed = (used) => {
+          rememberUsed(p.path, used);
+          set(p.path, { used });
+        };
         return (
-          <div key={p.path} className="dep-choice">
+          <div key={p.path} className={`dep-choice ${c.used ? '' : 'unused'}`}>
+            <label className="check dep-used">
+              <input type="checkbox" checked={c.used} disabled={disabled} onChange={(e) => setUsed(e.target.checked)} />
+              <span>This task uses <b>{p.name}</b></span>
+            </label>
+            {!c.used && (
+              <p className="muted small">Claude won't get a copy of {p.name}, and the branch won't be shown as working with it.</p>
+            )}
+            {c.used && (<>
             <label>
               Which version of <b>{p.name}</b> should it work with?
               <select className="plain-select" value={c.pick} disabled={disabled} onChange={(e) => set(p.path, { pick: e.target.value })}>
@@ -76,6 +108,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
                 : ''}
               Claude gets its own copy of {p.name} for this task, so your {p.name} folder stays as it is.
             </p>
+            </>)}
           </div>
         );
       })}

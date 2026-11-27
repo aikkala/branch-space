@@ -155,18 +155,21 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   you haven't committed stop the move (so nothing is carried along by surprise), as do new files that the other
   point would overwrite; branches open in another folder (e.g. where Claude is working) are skipped.
 - **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
-  depends on, e.g. a library in a folder next to it. The new-task and new-branch forms then ask, for each, which
-  version the task should work with: an existing branch (the main line to start with), or **a new branch** made from
+  depends on, e.g. a library in a folder next to it. The new-task and new-branch forms then ask, for each, whether
+  the task **uses it at all** (a tick box, which starts the way you left it for the last task; unticked, Claude gets
+  no copy of it and the branch isn't shown as working with it) and which version the task should work with: an existing branch (the main line to start with), or **a new branch** made from
   one you pick, for tasks that change that project too (it gets the same name as the task's branch when Claude
   starts). Tasks added elsewhere (from a chat, an idea or an issue) use the main line. Each task gets **its own copy**
   of the other project on that branch (a separate folder), so your own folder of it is never switched to another
   branch and tasks running side by side don't get in each other's way. Claude is told where the copy is, and Python
   finds it first (`PYTHONPATH`), so an installed package loads the copy; when Claude is done, anything it left there
-  is saved on that branch and the copy is removed. Each branch's label then says which one it used, e.g.
-  `bike-fit: fix-saddle-search`, with a faint line drifting in from space to that branch (branches that used the same
-  branch of it share one line's starting point). The label also says when that branch has **new changes since**
-  Claude worked with it, is **in the other project's main line now**, or was **removed**; the side panel explains
-  more. Merging such a branch into the main line warns you if its branch of the other project isn't in that
+  is saved on that branch and the copy is removed. A faint line then drifts in from space to each branch that used
+  one, with the other project's branch written beside it, close to the branch, e.g. `bike-fit: fix-saddle-search`
+  (branches that used the same branch of it share one line's starting point). The words also say when that branch
+  has **new changes since** Claude worked with it, is **in the other project's main line now**, or was **removed**;
+  the side panel explains more. **Click the line** to look at that project, or at the branch of it the work used, in
+  a new tab (Branch Space opens the project first if it isn't open), or to say the branch **doesn't use** that
+  project after all, which takes the line away. Merging such a branch into the main line warns you if its branch of the other project isn't in that
   project's main line yet, so the two don't get out of step.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the

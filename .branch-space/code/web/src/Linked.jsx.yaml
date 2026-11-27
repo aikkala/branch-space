@@ -1,5 +1,9 @@
-description: The window where the person picks which other projects this project uses.
+description: The window where the person picks which other projects this project uses, and the menu shown when a line from one of them is clicked.
 symbols:
   LinkedProjectsDialog:
     description: Lets the person tick which other projects this one uses, picked from the projects Branch Space has seen, and saves the choice.
     fingerprint: 4ff0c97c
+  DepLineMenu:
+    description: >
+      Shown when a faint line from another project is clicked: look at that project, or the branch the work here used, in a new tab (opening the project in Branch Space first if needed), or say this branch doesn't use it, which takes the line away.
+    fingerprint: "29427757"

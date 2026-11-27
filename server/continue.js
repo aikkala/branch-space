@@ -20,10 +20,12 @@ export function canRestart(job) {
 
 /**
  * What the other projects this one uses (see deps.js) were set to for `job`, as choices for starting it over: the
- * same branch where it used an existing one, a fresh branch from the same place where it made its own.
+ * same branch where it used an existing one, a fresh branch from the same place where it made its own. Linked
+ * projects (`linked`: their folders) the job didn't use are left out again.
  */
-export function restartChoices(job) {
-  return (job?.deps ?? []).map((d) => (d.created && d.from ? { path: d.path, from: d.from, create: true } : { path: d.path, branch: d.branch }));
+export function restartChoices(job, linked = []) {
+  const used = (job?.deps ?? []).map((d) => (d.created && d.from ? { path: d.path, from: d.from, create: true } : { path: d.path, branch: d.branch }));
+  return [...used, ...linked.filter((p) => !used.some((u) => u.path === p)).map((p) => ({ path: p, skip: true }))];
 }
 
 /** The task as first asked, also when `job` was itself a continuation of an earlier attempt. */

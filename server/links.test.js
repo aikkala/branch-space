@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { depText, depMergeWarnings, depLines, depOrigin, depTouch, depGeometry } from '../web/src/linked.js';
+import { depText, depMergeWarnings, depLines, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -182,4 +182,39 @@ test('one line from space to each branch that used another project; the same bra
   const g = depGeometry(o0, t0);
   assert.match(g.d, new RegExp(`^M${o0.x},${o0.y} C.* ${t0.x},${t0.y}$`), 'ends at the branch');
   assert.ok(g.label.y > o0.y && g.label.y < t0.y);
+});
+
+test("each line's words sit beside it, close to the branch it goes to, not far up in space", () => {
+  const touch = depTouch({ x: 200, y: 400 }, 0);
+  const origin = depOrigin([touch], 0);
+  const geo = depGeometry(origin, touch);
+  const words = depWordsAt(geo, 0);
+  assert.ok(touch.y - words.y < 60, 'within a short way above where the line meets the branch');
+  assert.ok(words.x > touch.x && words.x - touch.x < 150, 'just to the right of it');
+  assert.ok(words.y > geo.label.y, 'nearer the branch than the old spot high on the curve');
+  // A second project's line to the same branch gets its words just above the first one's.
+  const second = depWordsAt(depGeometry(depOrigin([touch], 1), depTouch({ x: 200, y: 400 }, 1)), 1);
+  assert.ok(second.y <= words.y - 12);
+  // Never under the top bar.
+  assert.equal(depWordsAt({ near: { x: 10, y: 5 } }, 0).y, 72);
+});
+
+test('clicking a line offers to look at that project or its branch, or to say this branch does not use it', () => {
+  const dep = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', state: 'current' };
+  const menu = depChoices(dep, { branch: 'feature/a', openId: 'bike-1' });
+  assert.match(menu.heading, /feature\/a worked with bike-fit's branch fix-saddle/);
+  assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'unuse']);
+  assert.match(menu.choices[0].label, /Look at fix-saddle in bike-fit/);
+  assert.match(menu.choices[2].label, /feature\/a doesn't use bike-fit/);
+  assert.match(depChoices(dep, { branch: 'feature/a' }).choices[1].hint, /in Branch Space/, 'not open yet: it is opened');
+  assert.deepEqual(depChoices({ ...dep, state: 'gone' }, { branch: 'b' }).choices.map((c) => c.id), ['project', 'unuse']);
+  assert.deepEqual(depChoices({ ...dep, state: 'missing' }, { branch: 'b' }).choices.map((c) => c.id), ['unuse']);
+  assert.deepEqual(depChoices({ ...dep, state: 'in-use' }, { branch: 'b' }).choices.map((c) => c.id), ['branch', 'project'], 'not while Claude uses it');
+});
+
+test("another project's page can be opened on one of its branches", () => {
+  const page = branchPage('/p/bike-1/', 'feature/fix saddle');
+  assert.equal(page, '/p/bike-1/?branch=feature%2Ffix%20saddle');
+  assert.equal(branchToShow(page.slice(page.indexOf('?'))), 'feature/fix saddle');
+  assert.equal(branchToShow(''), null);
 });

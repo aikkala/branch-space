@@ -104,6 +104,12 @@ test('starting over keeps the other projects as they were chosen', () => {
   );
 });
 
+test("starting over leaves out the linked projects the task didn't use", () => {
+  const job = { deps: [{ path: '/a', name: 'a', branch: 'dev', created: false }] };
+  assert.deepEqual(restartChoices(job, ['/a', '/c']), [{ path: '/a', branch: 'dev' }, { path: '/c', skip: true }]);
+  assert.deepEqual(restartChoices({}, ['/c']), [{ path: '/c', skip: true }]);
+});
+
 test('a stopped task is resumed with a note that the person stopped it', () => {
   const job = { branch: 'feature/x', status: 'stopped', prompt: 'Add a dark mode' };
   assert.match(resumeMessage(job), /stopped part-way by the person/);

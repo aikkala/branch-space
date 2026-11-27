@@ -574,3 +574,26 @@ test('usageOf reads the tokens from Claude\'s result', () => {
   assert.equal(usageOf({ type: 'result' }), null);
   assert.deepEqual(usageOf({ usage: { input_tokens: 1, output_tokens: 2 }, num_turns: 3 }), { input: 1, cacheWrite: 0, cacheRead: 0, output: 2, turns: 3 });
 });
+
+test("saying a branch doesn't use another project drops it from the job's record, and it stays dropped", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-dropdep-'));
+  try {
+    const data = path.join(dir, 'data');
+    const jobs = new Jobs(new Repo(dir), data);
+    const deps = [{ path: '/work/lib', name: 'lib', branch: 'main' }, { path: '/work/other', name: 'other', branch: 'dev' }];
+    jobs.restore({ branch: 'feature/a', status: 'done', prompt: 'x', deps });
+    jobs.restore({ branch: 'feature/busy', status: 'running', prompt: 'x', deps: [deps[0]] });
+
+    assert.equal(jobs.dropDep('feature/a', '/work/lib/'), true);
+    assert.deepEqual(jobs.list()['feature/a'].deps.map((d) => d.name), ['other']);
+    assert.equal(jobs.dropDep('feature/a', '/work/lib'), false, 'already gone');
+    assert.equal(jobs.dropDep('feature/none', '/work/lib'), false);
+    assert.throws(() => jobs.dropDep('feature/busy', '/work/lib'), /working on feature\/busy/);
+    assert.equal(jobs.dropDep('feature/a', '/work/other'), true);
+    assert.equal(jobs.list()['feature/a'].deps, undefined, 'no projects left: no lines');
+
+    assert.equal(new Jobs(new Repo(dir), data).list()['feature/a'].deps, undefined, 'saved');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -11,6 +11,7 @@ import { Repo } from './repo.js';
  * task's own branch name when the task starts). The choice is kept on the task as `deps`:
  *   [{ path, branch }]                   an existing branch of the project in folder `path`
  *   [{ path, from, create: true }]       a new branch, made from `from`
+ *   [{ path, skip: true }]               the task doesn't use that project at all: Claude gets no copy of it
  *
  * When Claude starts, each one gets its own folder (a git worktree of B) under the job's data folder, so B's own
  * folder, the one the person uses, is never switched to another branch, and tasks running side by side never get in
@@ -31,7 +32,9 @@ export function cleanChoices(raw, linked) {
     if (!c || typeof c.path !== 'string') continue;
     const p = path.resolve(c.path);
     if (!linked.includes(p) || out.some((o) => o.path === p)) continue;
-    if (c.create) {
+    if (c.skip) {
+      out.push({ path: p, skip: true });
+    } else if (c.create) {
       const from = String(c.from ?? '').trim();
       if (from) out.push({ path: p, from, create: true });
     } else {
@@ -42,13 +45,16 @@ export function cleanChoices(raw, linked) {
   return out;
 }
 
-/** The choices for every linked project: the task's own where it made one, else the project's main line. */
+/**
+ * The choices for every linked project: the task's own where it made one, else the project's main line. Projects
+ * the task said it doesn't use are left out.
+ */
 export async function choicesFor(choices, linked) {
   const out = [];
   for (const p of linked) {
     const own = (choices ?? []).find((c) => path.resolve(c.path) === p);
     if (own) {
-      out.push(own);
+      if (!own.skip) out.push(own);
       continue;
     }
     const repo = new Repo(p);
