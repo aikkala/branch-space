@@ -1032,6 +1032,29 @@ button.rl-item.affected { border-left: 3px dashed var(--c-rl-affected); }
 .rl-affected, .rl-other { display: inline-flex; align-items: center; gap: 4px; }
 .rl-affected .muted button.rl-item { margin-left: 3px; }
 
+/* Steps 3 and 4, short: a summary with the map doing the rest, a few spots worth a look, the full lists folded away. */
+.rl-summary { margin: 2px 0 8px; font-size: 14px; line-height: 1.5; }
+.rl-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 4px 0; }
+button.rl-chip { font-size: 12.5px; padding: 2px 10px; border-radius: 999px; background: var(--c-rl-chip); border: 1px solid var(--border); border-left: 3px solid var(--c-rl-step-on); color: var(--text); cursor: pointer; }
+button.rl-chip:hover:not(:disabled) { color: var(--c-link); }
+button.rl-chip:disabled { cursor: default; }
+button.rl-chip.wf-touched { border-left-color: var(--c-rl-changed); }
+button.rl-chip.wf-new { border-left-color: var(--c-rl-new); }
+button.rl-chip.wf-removed { border-left-color: var(--c-rl-removed); }
+.rl-map-cta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; padding: 8px 12px; background: var(--c-rl-card); border-radius: 10px; }
+.rl-map-cta span { flex: 1; min-width: 200px; }
+.rl-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rl-top li { display: flex; align-items: flex-start; gap: 8px; background: var(--c-rl-card); border-radius: 10px; padding: 7px 10px; border-left: 3px solid var(--c-rl-changed); }
+.rl-top li.affected { border-left: 3px dashed var(--c-rl-affected); }
+.rl-top li.reason-undescribed { border-left-color: var(--c-rl-new); }
+.rl-top li > .link { margin-left: auto; white-space: nowrap; }
+button.rl-top-go { flex: 1; text-align: left; background: none; border: 0; padding: 0; color: var(--text); cursor: pointer; line-height: 1.45; }
+button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: underline; }
+.rl-top-name { font-family: ui-monospace, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.rl-top-why { display: block; font-size: 13px; color: var(--muted); }
+.rl-everything { margin-top: 10px; }
+.rl-everything-body { margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--border); }
+
 /* ---- the changes to one file or function (diff window) ------------------- */
 .backdrop.diff-backdrop { z-index: 30; }
 .modal.diff-panel { position: relative; width: min(1000px, 100%); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }

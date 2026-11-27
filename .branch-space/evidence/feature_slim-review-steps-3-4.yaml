@@ -1,0 +1,44 @@
+done:
+  - Step 3 "What changed in the design" is a short plain-language summary (workflows and parts of the app it touches) with a "Show on the map" button that opens Code Space already comparing the branch or PR
+  - Step 4 "Where to look closely" shows at most five spots, each with one plain sentence on why it matters, and clicking one opens Code Space comparing the work, zoomed in on that spot
+  - The full detailed lists of steps 3 and 4 are still there behind a "Show everything" switch, folded away to begin with
+  - Going back from Code Space to the review is easy and returns to the same place
+  - Steps 1 and 2 are unchanged; wording is plain; colours are CSS variables in styles.css; descriptions in .branch-space are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Step 3 now opens with one or two plain sentences such as "Touches 3 workflows and 4 parts of the app", names those workflows and parts as buttons, and has a "Show on the map" button
+    done: [1, 5]
+    files: [web/src/reviewSteps.js, web/src/ReviewView.jsx, web/src/styles.css]
+    workflow: review-a-change
+    evidence:
+      - { kind: test, what: The summary sentence and what it names, test: server/reviewSteps.test.js }
+      - { kind: picture, what: The new steps 3 and 4 in the review of this branch, file: review-steps-3-4.png, result: "Step 3 reads \"Touches 3 workflows and 4 parts of the app. In all: 7 changed files, 1 other file (not code), +326 −42 lines.\" with the workflow and part buttons and \"Show on the map\"" }
+      - { kind: picture, what: '"Show on the map" opens Code Space comparing the branch', file: show-on-map.png }
+  - claim: Step 4 shows at most five spots, out-of-date descriptions and code that may be affected first, each with one sentence on why, and says how many more the full lists have
+    done: [2, 5]
+    files: [web/src/reviewSteps.js, web/src/ReviewView.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Which spots are picked and their sentences, test: server/reviewSteps.test.js }
+      - { kind: picture, what: Step 4 with five spots, file: review-steps-3-4.png, result: "Five spots such as \"web/src/Dialogs.jsx — It wasn’t changed, but 11 of its classes and functions use Modal(), which was, so it may now behave differently.\" and \"25 more in the full lists below\"" }
+  - claim: Clicking a spot, a part or a workflow in the review opens Code Space comparing the work and aimed at it (flying to the spot with its panel open, or following the workflow step by step)
+    done: [1, 2]
+    files: [web/src/CodeSpace.jsx, web/src/App.jsx, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx]
+    evidence:
+      - { kind: picture, what: Clicking the first spot (ReviewView.jsx) in step 4, file: codespace-focused.png, result: Code Space with "Show what changed" on, zoomed in on ReviewView.jsx with its panel open }
+      - { kind: picture, what: Clicking the workflow "Reviewing a change step by step" in step 3, file: workflow-on-map.png, result: Code Space following that workflow, its changed steps marked }
+  - claim: The full lists of steps 3 and 4 are kept behind "Show everything", folded away until clicked
+    done: [3]
+    files: [web/src/ReviewView.jsx, web/src/styles.css]
+    evidence:
+      - { kind: text, what: Browser check, text: "With the switch folded, step 4 shows only the five spots; after clicking \"Show everything\" the full list had 30 rows." }
+  - claim: While Code Space shows a review's comparison, the review waits hidden but as it was, and "← Back to the review" (or the tall button on the left) brings it back at the same place
+    done: [4]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/CodeSpace.jsx]
+    evidence:
+      - { kind: picture, what: The review after "← Back to the review", file: back-to-review.png, result: "The review's scroll position was 465 before going to Code Space and 465 after coming back" }
+  - claim: README, docs and the Code Space descriptions say how the review's steps 3 and 4 now work
+    done: [5]
+    files: [README.md, docs/code-space.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: All descriptions match the code }
+      - { kind: command, what: All tests pass, command: "npm test" }

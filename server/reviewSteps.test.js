@@ -40,3 +40,46 @@ test('the Evidence step says what there is and when something needs a look', asy
   assert.equal(evidenceStep({ ...ev, counts: { ...ev.counts, gaps: 1 } }).attention, true);
   assert.match(evidenceSummary({ ...ev, counts: { ...ev.counts, unexplained: 3 } }), /3 unexplained changes/);
 });
+
+test('step 3 sums the change up in a sentence and names its workflows and parts', async () => {
+  const { designSummary } = await import('../web/src/reviewSteps.js');
+  const design = {
+    totals: { files: { new: 1, changed: 4, removed: 0 }, symbols: {}, lines: { added: 40, removed: 12 } },
+    workflows: [{ id: 'start', name: 'Starting a task', status: 'touched' }, { id: 'merge', name: 'Merging', status: 'new' }, { id: 'x', name: 'Untouched', status: 'same' }],
+    subsystems: [{ id: 'subsystem:claude', name: 'Claude’s work' }, { id: 'subsystem:git', name: 'Git' }, { id: 'subsystem:tests', name: 'Tests' }],
+    files: [{ id: 'a.js' }],
+    others: [{ path: 'README.md' }],
+  };
+  const s = designSummary(design);
+  assert.equal(s.text, 'Touches 2 workflows and 3 parts of the app. In all: 1 new file and 4 changed, 1 other file (not code), +40 −12 lines.');
+  assert.deepEqual(s.workflows.map((w) => w.id), ['start', 'merge'], 'untouched workflows are left out');
+  assert.deepEqual(s.parts.map((p) => p.id), ['subsystem:claude', 'subsystem:git', 'subsystem:tests']);
+  assert.equal(designSummary({ ...design, workflows: [], subsystems: [design.subsystems[0]] }).text.split('.')[0], 'Touches 1 part of the app');
+  assert.equal(designSummary({ totals: {}, workflows: [], subsystems: [], files: [], others: [] }).text, 'Nothing in the code is changed.');
+});
+
+test('step 4 picks at most five spots, each with one plain sentence on why', async () => {
+  const { lookCloselyTop } = await import('../web/src/reviewSteps.js');
+  const mm = (id, reason, size = 0) => ({ id, kind: id.includes('#') ? 'function' : 'file', path: id.split('#')[0], qualified: id.includes('#') ? id.split('#')[1] : null, reason, size });
+  const closer = {
+    mismatches: [mm('a.js', 'code', 80), mm('b.js#run', 'code', 30), mm('c.js#go', 'code', 25), mm('d.js', 'description'), mm('e.js', 'undescribed')],
+    moreMismatches: 3,
+    affected: [
+      { path: 'u.js', file: true, because: ['a.js'], symbols: [] },
+      { path: 'v.js', file: false, because: [], symbols: [{ id: 'v.js#f', because: ['b.js#run'] }, { id: 'v.js#g', because: ['b.js#run', 'a.js'] }] },
+      { path: 'w.js', file: true, because: ['a.js'], symbols: [] },
+    ],
+    affectedCount: { files: 3, symbols: 2 },
+  };
+  const byId = new Map([['b.js#run', { kind: 'function', qualified: 'run', path: 'b.js' }]]);
+  const { items, more } = lookCloselyTop(closer, { byId });
+  assert.deepEqual(items.map((i) => i.id), ['a.js', 'b.js#run', 'u.js', 'v.js', 'c.js#go'], 'two out-of-date descriptions, two affected, then the rest');
+  assert.equal(more, 5 + 3 + 3 - 5);
+  assert.equal(items[0].why, 'Its code changed (80 lines) but its description didn’t, so the description may be out of date.');
+  assert.equal(items[2].why, 'It wasn’t changed, but it uses a.js, which was, so it may now behave differently.');
+  assert.equal(items[3].why, 'It wasn’t changed, but 2 of its classes and functions use run() and a.js, which were, so it may now behave differently.');
+  assert.ok(items.every((i) => i.why && !i.why.includes('undefined')));
+  assert.equal(lookCloselyTop(closer, { max: 3 }).items.length, 3);
+  assert.deepEqual(lookCloselyTop({ mismatches: [], moreMismatches: 0, affected: [] }), { items: [], more: 0 });
+  assert.deepEqual(lookCloselyTop(null), { items: [], more: 0 });
+});

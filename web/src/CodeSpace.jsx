@@ -103,10 +103,14 @@ function curve(ax, ay, bx, by) {
  * `canCompare`: false for the main line (it has nothing to be compared with). Unchanged code that uses changed code
  * is marked "may be affected" (a dashed ring). `onReview()` opens the review view of what is being compared.
  *
+ * `target` ({ key, id } or { key, workflow }, optional): once the code is loaded, fly to the part, file, class or
+ * function `id` and open its panel, or follow workflow `workflow` step by step. A new `key` aims again (the review's
+ * "Show on the map" and its "where to look closely" items use this).
+ *
  * Working from the map: `onNewTask(focus)` opens the New task form about a node ("New task here"; focus is
  * { id, kind, name, path, label }); "Describe this project" starts Claude describing it and calls `onDescribing(job)`.
  */
-export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true, onNewTask, onDescribing, onReview }) {
+export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true, onNewTask, onDescribing, onReview, target = null }) {
   const stageRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [model, setModel] = useState(null);
@@ -145,8 +149,12 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   // ---- loading ----------------------------------------------------------------------------------------------
   // A PR: download its code first (and find out what to compare it with).
   const prNumber = pr?.number ?? null;
+  // Whether code is still on its way (read by `target`, which waits for it; refs, so they are right at once).
+  const prWaiting = useRef(false);
+  const inFlight = useRef(false);
   useEffect(() => {
     setPrRefs(null);
+    prWaiting.current = !!prNumber;
     if (!prNumber) return undefined;
     let stale = false;
     setLoading(true);
@@ -154,9 +162,14 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     if (pr.base) q.set('base', pr.base);
     if (pr.branch) q.set('branch', pr.branch);
     api(`/api/prs/${prNumber}/codespace?${q}`)
-      .then((r) => !stale && setPrRefs(r))
+      .then((r) => {
+        if (stale) return;
+        prWaiting.current = false;
+        setPrRefs(r);
+      })
       .catch((err) => {
         if (stale) return;
+        prWaiting.current = false;
         setError(err.message);
         setLoading(false);
       });
@@ -173,6 +186,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     if (!ref) return undefined;
     let stale = false;
     setLoading(true);
+    inFlight.current = true;
     api(`/api/codespace?ref=${encodeURIComponent(ref)}${compareQuery}`)
       .then((m) => {
         if (stale) return;
@@ -180,7 +194,11 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         setError(null);
       })
       .catch((err) => !stale && setError(err.message))
-      .finally(() => !stale && setLoading(false));
+      .finally(() => {
+        if (stale) return;
+        inFlight.current = false;
+        setLoading(false);
+      });
     return () => {
       stale = true;
     };
@@ -519,6 +537,35 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     setTour({ id, step: null });
     setSelected(null);
   };
+
+  // ---- aimed at from outside (the review view): a spot to fly to, or a workflow to follow ----------------------
+  const [aim, setAim] = useState(null);
+  useEffect(() => {
+    if (target) setAim(target);
+  }, [target?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!aim || !model || !layout || !size.width || inFlight.current || prWaiting.current) return;
+    if (compare && !model.compare) return; // the comparison is still on its way
+    setAim(null);
+    setFocusView(null);
+    setOverview(false);
+    if (aim.workflow) {
+      if (workflows.some((w) => w.id === aim.workflow)) startTour(aim.workflow);
+      return;
+    }
+    setTour(null);
+    const id = aim.id;
+    if (!id) return;
+    if (index.byId.has(id)) {
+      focus(id);
+    } else if (id.includes('#')) {
+      // Big projects: its file's classes and functions weren't sent yet. Go to the file while they load.
+      const file = id.slice(0, id.indexOf('#'));
+      pending.current = { id, inFocus: false };
+      loadSymbols([file]);
+      if (index.byId.has(file)) focus(file, { select: false });
+    }
+  }, [aim, model, layout, size.width, loading, prRefs, compare, index, workflows, focus, loadSymbols]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- search -------------------------------------------------------------------------------------------------
   const results = useMemo(() => (query.trim() ? searchNodes(index.nodes, query, 8) : []), [index, query]);
@@ -905,7 +952,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
       <header className="topbar cs-topbar">
         <div className="cs-title">
-          <button className="fit cs-back" onClick={onBack} title={pr ? 'Back to the review of this PR' : 'Back to the branches'}>{backLabel}</button>
+          <button className="fit cs-back" onClick={onBack} title={pr || /review/i.test(backLabel) ? 'Back to the review' : 'Back to the branches'}>{backLabel}</button>
           <span className="cs-heading">Code Space</span>
           <span className="cs-view-switch" role="group" aria-label="What to show">
             <button className={overview ? '' : 'on'} aria-pressed={!overview} onClick={() => setOverview(false)}

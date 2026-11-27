@@ -290,7 +290,7 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
  * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
  * lets Claude sort out a clash (resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash }) {
+export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('steps');
@@ -338,9 +338,10 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   const conversation = data?.conversation ?? [];
   const stage = PR_STAGES.find((s) => s.key === pr.stage);
   const branchHere = findBranch?.(pr.branch);
-  // Code Space shows the PR's code with what it adds, changes and takes out coloured in.
+  // Code Space shows the PR's code with what it adds, changes and takes out coloured in, aimed at `target` (a spot
+  // or a workflow from the review, see ReviewLayers).
   const toCodeSpace = onCodeSpace && (pr.base || hint?.base)
-    ? () => onCodeSpace({ number, title: pr.title, base: pr.base ?? hint.base, branch: pr.branch ?? hint?.branch ?? null })
+    ? (target = {}) => onCodeSpace({ number, title: pr.title, base: pr.base ?? hint.base, branch: pr.branch ?? hint?.branch ?? null }, target)
     : null;
 
   const addToDraft = (text) => {
@@ -358,7 +359,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   };
 
   return (
-    <Modal onCancel={onClose} className="rv-panel" label={`Review PR #${number}`} flexBody>
+    <Modal onCancel={onClose} className="rv-panel" label={`Review PR #${number}`} flexBody parked={parked}>
         <h2>
           Review <span className="muted">#{number}</span> {pr.title}
         </h2>
@@ -369,7 +370,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
           {data && pr.state !== 'open' ? <b>{pr.state === 'merged' ? 'Accepted' : 'Closed'}</b> : stage && <><i className={`gh-dot stage-pr-${stage.key}`} /> {stage.label}</>}
           {pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">Open on GitHub</a></>}
           {branchHere && <> · <button className="link" onClick={() => onShowBranch(branchHere)}>Show branch</button></>}
-          {toCodeSpace && <> · <button className="link" onClick={toCodeSpace} title="See the PR's code as a space, with what it adds, changes and takes out coloured in">See it in Code Space</button></>}
+          {toCodeSpace && <> · <button className="link" onClick={() => toCodeSpace()} title="See the PR's code as a space, with what it adds, changes and takes out coloured in">See it in Code Space</button></>}
           {onTry && triedPr === number && <> · <b>The app is trying it now</b></>}
           {onTry && triedPr !== number && (!data || pr.state === 'open') && (
             <> · <button className="link" onClick={() => onTry({ number })}

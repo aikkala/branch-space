@@ -390,6 +390,13 @@ usual). A part with only out-of-date descriptions gets no new ones.
   touches (see “Workflows when comparing” below), then the parts of
   the project touched (subsystems from `system.yaml`, or the folder groups), biggest change first, then per part the
   changed files with their new, changed and taken-out classes and functions, and the changed files that aren't code.
+  Steps 3 and 4 are short on the page, with Code Space's map doing the heavy lifting: step 3 is a summary
+  (`designSummary` in `web/src/reviewSteps.js`), the touched workflows and parts as buttons (a workflow opens its
+  step-by-step tour on the map, a part flies there) and **Show on the map**; step 4 is at most five spots
+  (`lookCloselyTop`: up to two out-of-date descriptions and two affected files first), each with one sentence on why,
+  opening Code Space aimed at it (CodeSpace's `target` prop). The full lists described here are behind **Show
+  everything**. Opened from the review, Code Space keeps the review hidden but as it was (`Modal`'s `parked`), so
+  **← Back to the review** returns to the same place.
   (4) *Where to look closely*: description mismatches, and what may be affected. A mismatch is a described part
   whose code changed a lot (10 lines for a class or function, 60 for a file) or is now out of date while its
   description wasn't touched; a description reworded although its code didn't change (newly writing one isn't

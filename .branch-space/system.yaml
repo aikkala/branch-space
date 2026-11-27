@@ -46,7 +46,7 @@ subsystems:
     name: GitHub and PRs
     description: >
       Creating pull requests, following what is waiting on GitHub (including faint lines for changes suggested from someone else's copy), and reviewing PRs: a step-by-step review view
-      (also for branches) that leads from what was asked, through which workflows, parts, files and functions changed and where to look closely, down to the changed lines, and
+      (also for branches) that leads from what was asked, through a short summary of what changed and the few spots to look at closely (each opening Code Space's map comparing the work, with the full lists folded away), down to the changed lines, and
       Claude's read-only reviews, with commenting, approving and accepting them. The review's Evidence step shows the claims Claude
       wrote down with their evidence (tests, commands, pictures), marked as only Claude's word or checked by Branch Space, which can run
       the work's tests on the old code and the new and rerun Claude's commands itself; new PRs get the evidence as a comment. Also reporting a problem or idea about Branch Space itself as an

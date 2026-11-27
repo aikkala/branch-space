@@ -8,6 +8,7 @@ symbols:
       - Drag a branch onto another to merge it, recolouring branches while dragging
       - Open the side panel, dialogs and other views and pass their actions to the server
       - Go over to Code Space with the tall button on the right (the picked branch, else the one the project folder is on) and back with the one on Code Space's left
+      - Show a review's comparison in Code Space, aimed at a spot or workflow, keeping the review hidden meanwhile so "Back to the review" returns to the same place
       - Open the chat about the main line from the top bar, or about a branch from its side panel; clicking a branch only selects it
       - Show short messages about what just happened
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
@@ -18,7 +19,7 @@ symbols:
       - For a project on GitHub, one "Check GitHub now" button also gets the latest branches from the shared copy; other shared copies keep their own "Get latest" button
       - Keep the top bar on one line, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "081b4987"
+    fingerprint: "058039b4"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.
