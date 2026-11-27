@@ -9,7 +9,8 @@ import { Repo } from './repo.js';
 import { Jobs, skipReason, skippable, unfinishedReason, usageOf } from './jobs.js';
 import { unfinishedWork, canContinue as pageCanContinue } from '../web/src/unfinished.js';
 import { PICK_UP } from './continue.js';
-import { questionFrom, LET_CLAUDE_DECIDE } from './question.js';
+import { questionFrom, questionPictures, talkText, LET_CLAUDE_DECIDE } from './question.js';
+import { storeDir } from './evidence.js';
 import { STAMP_MESSAGE } from './codespace.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -57,6 +58,10 @@ if [ -e "${dir}/slow" ]; then
   echo more > "more-$n.txt"
   echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Half way"}]}}'
   sleep 30
+fi
+if [ -e "${dir}/askpics" ]; then
+  printf '%s\\n' '{"type":"result","result":"I made both.\\n\\nQUESTION: Which design do you like?\\n\\n![Option A: round](a.png)\\n![Option B](made-up.png)"}'
+  exit 0
 fi
 if [ -e "${dir}/ask" ]; then
   printf '%s\\n' '{"type":"result","result":"I made the page.\\n\\n**QUESTION:** Should the button be blue or green?\\n- blue\\n- green"}'
@@ -596,4 +601,48 @@ test("saying a branch doesn't use another project drops it from the job's record
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Claude may show screenshots with its question, and gets the chat about it with the answer', async () => {
+  const { dir, jobs, cleanup } = await setup();
+  try {
+    // A screenshot Claude saved in the branch's evidence storage (the other one it names isn't there).
+    fs.mkdirSync(storeDir(path.join(dir, 'data'), 'feature/pics'), { recursive: true });
+    fs.writeFileSync(path.join(storeDir(path.join(dir, 'data'), 'feature/pics'), 'a.png'), 'png');
+    fs.writeFileSync(path.join(dir, 'askpics'), '');
+    let done = ended(jobs, 'feature/pics');
+    await jobs.start({ branch: 'feature/pics', base: 'main', prompt: 'Make a logo' });
+    const first = await done;
+    assert.equal(first.status, 'question');
+    assert.equal(first.question, 'Which design do you like?\n\n(Option B)');
+    assert.deepEqual(first.questionPictures, [{ name: 'a.png', caption: 'Option A: round' }]);
+    assert.ok(first.askedAt);
+    const told = runs(dir)[0];
+    assert.match(told, /you can actually run the app here and take screenshots/, 'Claude is told it may show screenshots');
+    assert.match(told, /If you cannot run the app, ask in text only/);
+
+    fs.rmSync(path.join(dir, 'askpics'));
+    done = ended(jobs, 'feature/pics');
+    const talk = [{ role: 'user', text: 'What is option B?' }, { role: 'claude', text: 'The square one.' }];
+    const job = await jobs.answer({ branch: 'feature/pics', answer: 'A', talk });
+    assert.equal(job.questions[0].askedAt, first.askedAt);
+    assert.deepEqual(job.questions[0].pictures, first.questionPictures, 'the pictures stay with the earlier question');
+    assert.match(job.questions[0].talk, /Person: What is option B\?/);
+    await done;
+    const run2 = runs(dir)[1];
+    assert.match(run2, /talked your question over in the chat[\s\S]*Person: What is option B\?[\s\S]*Claude \(in the chat\): The square one\.[\s\S]*The person answered your question:\n\nA/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('questionPictures takes only the pictures Claude really saved out of the question', () => {
+  assert.deepEqual(questionPictures('Which?\n![A](a.png)\n![B](sub/b.jpg "title")', ['a.png', 'b.jpg']), {
+    text: 'Which?',
+    pictures: [{ name: 'a.png', caption: 'A' }, { name: 'b.jpg', caption: 'B' }],
+  });
+  assert.deepEqual(questionPictures('Which? ![](gone.png)', ['a.png']), { text: 'Which?', pictures: [] });
+  assert.deepEqual(questionPictures('Which? ![A](notes.txt)', ['notes.txt']).pictures, [], 'only pictures');
+  assert.equal(talkText([]), '');
+  assert.equal(talkText([{ role: 'user', text: 'Hm?' }, { role: 'task', text: 'x' }]), 'Person: Hm?');
 });

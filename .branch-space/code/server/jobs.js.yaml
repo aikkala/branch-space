@@ -10,16 +10,21 @@ symbols:
       - Notice when Claude skipped a task, asked something or said its work isn't finished, and save whatever it left uncommitted
       - Let Claude read the files attached to the task, and tell it where they are
       - Keep job records across restarts
-    fingerprint: 26ac217a
+    fingerprint: 09d29512
   Jobs.stop:
     description: >
       "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch.
     fingerprint: 6078a470
   Jobs.finish:
-    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question, was stopped by the person or didn't finish.
+    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person or didn't finish.
     notes: >
       Commits anything Claude left uncommitted so no work is lost. A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
-    fingerprint: 3eb45728
+    fingerprint: e541b3ab
+  Jobs.answer:
+    description: >
+      The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
+    notes: The question, its pictures, the chat about it and the answer are kept with the job, so they can be read again later.
+    fingerprint: "51782164"
   Jobs.dropDep:
     description: >
       Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.
@@ -37,8 +42,8 @@ symbols:
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
     notes: >
-      Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage.
-    fingerprint: 628941c4
+      Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. A plain task may stop to ask a question, with screenshots only when it can run the app (see server/question.js).
+    fingerprint: 89aac44d
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
     fingerprint: "17694265"

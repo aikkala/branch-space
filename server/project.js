@@ -91,6 +91,8 @@ export async function openProject(repoArg, opts = {}) {
     buildSession: (branch) => jobs.buildSession(branch),
     folderFor: (branch) => jobs.worktreeFor(branch),
     busy: (branch) => (jobs.isRunning(branch) ? `Claude is still working on '${branch}'. You can chat about it once it has finished.` : null),
+    // While Claude waits for an answer on a branch, its question is in the chat and can be talked over there.
+    asking: (branch) => (jobs.isAsking(branch) ? { question: jobs.jobs.get(branch).question } : null),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
     addTask: ({ title, prompt, base, attachments }) => {
       const task = tasks.add({ title, prompt, base, attachments });
@@ -100,6 +102,13 @@ export async function openProject(repoArg, opts = {}) {
   });
   jobs.folderBusy = (branch) =>
     chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
+  // A question Claude asked is a message in its branch's chat (also for questions asked before the app restarted).
+  const questionToChat = (job) => {
+    if (job.status === 'question' && job.question) {
+      chats.askQuestion(job.branch, { question: job.question, pictures: job.questionPictures, askedAt: job.askedAt ?? job.endedAt ?? null });
+    }
+  };
+  for (const job of jobs.jobs.values()) questionToChat(job);
   const prs = new PullRequests(repo, dataDir);
   const githubOverview = new GithubOverview(repo);
   // Open PRs on GitHub, including ones from someone else's copy of the project (drawn as faint lines).
@@ -615,11 +624,14 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // Claude stopped its work on `branch` to ask something: the person's answer (or `decide`: let Claude choose) and
-  // Claude carries on on the same branch, in its saved conversation when it can (see Jobs.answer).
+  // Claude carries on on the same branch, in its saved conversation when it can (see Jobs.answer). What was said
+  // about the question in the branch's chat goes along, and the chat shows the answer under the question.
   router.post('/branches/answer', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide });
+    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide, talk: chats.questionTalk(branch) });
+    const given = job.questions?.at(-1);
+    chats.questionAnswered(branch, { answer: given?.decided ? '' : given?.answer, decided: !!given?.decided });
     tasks.answered(branch);
     broadcast({ type: 'graph' });
     res.json({ job, tasks: tasks.view() });
@@ -1716,6 +1728,7 @@ export async function openProject(repoArg, opts = {}) {
   let lastPush = 0;
   const lastJobStatus = new Map();
   jobs.on('job', (job) => {
+    questionToChat(job);
     if (lastJobStatus.get(job.branch) !== job.status) {
       lastJobStatus.set(job.branch, job.status);
       changes.emit('change');

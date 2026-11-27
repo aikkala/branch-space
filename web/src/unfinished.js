@@ -11,7 +11,7 @@ export function unfinishedWork(job) {
     return {
       reason: 'question',
       text: 'Unfinished · Claude has a question',
-      long: 'Claude stopped part-way to ask you something, so the work here isn\'t finished yet. Answer it in the side panel and Claude carries on.',
+      long: 'Claude stopped part-way to ask you something, so the work here isn\'t finished yet. Answer it in the branch\'s chat and Claude carries on.',
     };
   }
   if (job?.status === 'failed' && job.unfinishedReason) {

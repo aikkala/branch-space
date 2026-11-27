@@ -1,0 +1,52 @@
+done:
+  - A question Claude stops to ask appears as a special message from Claude in that branch's chat, with its own "Answer and carry on" and "Let Claude decide" buttons that resume the work through the existing answer flow
+  - The chat can be used while Claude waits for an answer; ordinary chat messages never count as the answer, and that conversation goes along to the work so Claude has the context
+  - Clicking a waiting task in the task list, or the question in the side panel, opens the branch chat instead of the pop-up (a short pop-up stays as a fallback)
+  - Claude can attach screenshots to its question, shown as clickable thumbnails, and is told to do so only when it can actually run the app
+  - Questions answered earlier on the branch stay readable in the chat history
+  - Plain user-facing text, updated .branch-space descriptions, and tests for the server-side changes
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: When Claude asks a question, it becomes a message in its branch's chat, and the answer button there carries on the work with the person's answer
+    done: [1, 6]
+    files: [server/project.js, server/chat.js, server/jobs.js, web/src/Question.jsx, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/chatQuestion.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Ask, chat, answer through the app's own routes, test: server/question-chat.test.js }
+      - { kind: test, what: The question as a chat message, test: server/chat.test.js }
+      - { kind: test, what: When a question in the chat can be answered, test: server/chatQuestion.test.js }
+      - { kind: picture, what: The question in the chat with its buttons and pictures, file: 1-question-in-chat.png }
+  - claim: The person can talk the question over in the chat without answering it, and what was said goes to Claude with the answer
+    done: [2, 6]
+    files: [server/chat.js, server/question.js, server/jobs.js, server/project.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: Chatting leaves the work waiting; the answer brings the chat along, test: server/question-chat.test.js }
+      - { kind: test, what: Chat Claude is told its messages are not the answer, test: server/chat.test.js }
+      - { kind: test, what: The answer message carries the chat talk, test: server/jobs.test.js }
+      - { kind: command, what: Server tests for questions in the chat, command: "node --test server/question-chat.test.js server/chat.test.js server/jobs.test.js server/chatQuestion.test.js", expect: "fail 0" }
+      - { kind: picture, what: A question being talked over, file: 2-talked-over.png }
+  - claim: Clicking a waiting task or the side panel's "Answer in the chat" opens the branch's chat at the question; the task's own window is now a short version with a button to the chat and "Remove task"
+    done: [3]
+    files: [web/src/App.jsx, web/src/TasksPanel.jsx, web/src/SidePanel.jsx, web/src/Dialogs.jsx, web/src/unfinished.js]
+    evidence:
+      - { kind: picture, what: Clicking the task opened the chat (no pop-up), file: 4-clicked-task-opens-chat.png }
+      - { kind: picture, what: The side panel's short note with "Answer in the chat", file: 6-side-panel.png }
+      - { kind: picture, what: The short task window from the task's "⋯" button, file: 7-short-task-window.png }
+      - { kind: text, what: Checked in a test server with a stand-in Claude, result: "Clicking the task opened 'Chat about feature/header-colour' and no pop-up was open; 'Answer in the chat' in the side panel opened the same chat." }
+  - claim: Claude may put screenshots it really took in its question; only pictures it saved in the branch's evidence storage are shown, as clickable thumbnails, and it is told to ask in text only when it can't run the app
+    done: [4]
+    files: [server/question.js, server/jobs.js, web/src/Attachments.jsx, web/src/Question.jsx, web/src/chatQuestion.js]
+    evidence:
+      - { kind: test, what: Pictures taken from the question; instructions about screenshots, test: server/jobs.test.js }
+      - { kind: test, what: Picture addresses in the chat, test: server/chatQuestion.test.js }
+      - { kind: picture, what: Two design options shown with the question, file: 1-question-in-chat.png }
+  - claim: Answered questions stay in the chat with their answers (also after "New chat", which brings a still-open question along)
+    done: [5]
+    files: [server/chat.js, web/src/Question.jsx, web/src/chatQuestion.js]
+    evidence:
+      - { kind: test, what: Answer kept under the question; new chat keeps the open question, test: server/chat.test.js }
+      - { kind: picture, what: An answered question above a new one, file: 5-answered-and-asked-again.png }
+  - claim: The descriptions in .branch-space and the README say how questions work now
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

@@ -362,3 +362,76 @@ test('"New chat" keeps the old conversation among the closed ones, and it can be
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a question Claude asks is a message in the chat, which can be talked over without answering it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const dataDir = path.join(dir, 'data');
+    const buildFolder = path.join(dataDir, 'worktrees', 'feature_extra');
+    const question = 'Blue or green?\n- blue\n- green';
+    let waiting = true;
+    const opts = {
+      bin: fakeClaude(dir),
+      buildSession: () => ({ sessionId: 'build-1', folder: buildFolder, task: 'Add a button', summary: `Made it.\n\nQUESTION: ${question}` }),
+      asking: () => (waiting ? { question } : null),
+    };
+    const chats = new Chats(new Repo(repoDir), dataDir, opts);
+    chats.askQuestion('feature/extra', { question, pictures: [{ name: 'a.png', caption: 'Option A' }], askedAt: 111 });
+    chats.askQuestion('feature/extra', { question, askedAt: 111 }); // the same question again: no change
+    let view = chats.viewOf('feature/extra');
+    assert.equal(view.messages.length, 1);
+    assert.equal(view.messages[0].role, 'question');
+    assert.deepEqual(view.messages[0].pictures, [{ name: 'a.png', caption: 'Option A' }]);
+    assert.equal(chats.waitingQuestion('feature/extra').askedAt, 111);
+    assert.deepEqual(chats.questionTalk('feature/extra'), []);
+
+    // Talking it over continues the builder's own session (it knows the question), told this is not the answer.
+    await chats.send('What do you mean by green?', 'feature/extra', { defaultBranch: 'main' });
+    view = await settle(chats, 'feature/extra');
+    assert.equal(view.error, null);
+    const [first] = runs(dir);
+    assert.match(first, /--resume build-1 --fork-session/);
+    assert.match(first, /stopped your work above on branch `feature\/extra` to ask me a question/);
+    assert.match(first, /is not my answer yet/);
+    assert.match(first, /NOT their answer/, 'the standing instructions say chat messages are not the answer');
+    assert.match(first, /Blue or green\?/);
+    assert.ok(chats.waitingQuestion('feature/extra'), 'a chat message does not answer the question');
+    assert.deepEqual(chats.questionTalk('feature/extra'), [
+      { role: 'user', text: 'What do you mean by green?' },
+      { role: 'claude', text: 'reply 1' },
+    ]);
+
+    // "New chat" brings the waiting question along, so it can still be answered there.
+    chats.reset('feature/extra');
+    view = chats.viewOf('feature/extra');
+    assert.deepEqual(view.messages.map((m) => m.role), ['question']);
+    assert.equal(chats.archive[0].messages.length, 3, 'the old conversation, with the question, is kept');
+
+    // Answered: the chat shows the answer under the question, and it stays readable there.
+    chats.questionAnswered('feature/extra', { answer: 'Green, please' });
+    waiting = false;
+    const answered = chats.viewOf('feature/extra').messages[0];
+    assert.equal(answered.answer, 'Green, please');
+    assert.equal(answered.decided, false);
+    assert.ok(answered.answeredAt);
+    assert.equal(chats.waitingQuestion('feature/extra'), null);
+    assert.deepEqual(chats.questionTalk('feature/extra'), []);
+    // Kept across restarts.
+    const reloaded = new Chats(new Repo(repoDir), dataDir, opts);
+    assert.equal(reloaded.viewOf('feature/extra').messages[0].answer, 'Green, please');
+
+    // Later talk repeats the earlier question and its answer when the conversation is told again.
+    const repeated = turnPrompt({ text: 'And now?', branch: 'feature/extra', history: reloaded.viewOf('feature/extra').messages });
+    assert.match(repeated, /Builder: \[Claude, working on the branch, stopped to ask:\] Blue or green\?[\s\S]*The person answered: Green, please/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('while not waiting on a question, the chat is not told about one', () => {
+  assert.doesNotMatch(chatSystemPrompt({ branch: 'b', defaultBranch: 'main' }), /NOT their answer/);
+  assert.match(chatSystemPrompt({ branch: 'b', defaultBranch: 'main', asking: { question: 'Which?' } }), /paused[\s\S]*Which\?[\s\S]*Answer and carry on/);
+  assert.match(turnPrompt({ text: 'Hi', branch: 'b', fromBuild: true }), /Your work above is finished/);
+  assert.doesNotMatch(turnPrompt({ text: 'Hi', branch: 'b', fromBuild: true, asking: { question: 'Which?' } }), /Your work above is finished/);
+});

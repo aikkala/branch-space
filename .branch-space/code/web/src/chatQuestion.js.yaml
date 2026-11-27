@@ -1,0 +1,12 @@
+description: >
+  Claude's questions as messages in a branch's chat: whether one still waits for the answer, what was answered, and where the pictures Claude showed with it are kept.
+symbols:
+  questionState:
+    description: Whether a question in the chat can still be answered (Claude waits on it), or what the answer to it was.
+    fingerprint: c550f2e2
+  openQuestionIndex:
+    description: Which message in the chat is the question Claude still waits on, if any.
+    fingerprint: a9dbdf6f
+  questionPictureFiles:
+    description: A question's pictures as files the chat can show as clickable thumbnails, from the branch's stored evidence.
+    fingerprint: 5bde8212

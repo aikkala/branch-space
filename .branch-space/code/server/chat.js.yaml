@@ -1,23 +1,39 @@
 description: >
-  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, and can put tasks that come out of the conversation on the task list. Conversations closed with "New chat" are kept so the person can go back to them.
+  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, and can put tasks that come out of the conversation on the task list. Conversations closed with "New chat" are kept so the person can go back to them. A question Claude stopped its work to ask is a message in its branch's chat, where the person can talk it over before answering; chat messages never count as the answer.
 symbols:
   Chats.send:
-    notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along.
-    fingerprint: 1ada1de9
+    notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along. While the work is paused on a question, Claude is told so and that the person's messages are not the answer.
+    fingerprint: ecae62f9
   taskHowTo:
     description: >
       Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds.
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
     fingerprint: 883e471e
   Chats.reset:
-    description: Starts a new, empty conversation about a branch; the old one is kept among the closed chats.
-    fingerprint: 131efab7
+    description: Starts a new conversation about a branch; the old one is kept among the closed chats. A question Claude still waits on comes along into the new one.
+    fingerprint: f3aac3a0
   Chats.reopen:
     description: Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; the branch's current conversation is closed in its place.
-    fingerprint: 67492da0
+    fingerprint: f2d46632
   Chats.archiveView:
     description: The closed conversations as the page lists them, newest first, with their branch, when they were closed, how they started and how many messages they have.
     fingerprint: 4156f74f
   Chats.removeClosed:
     description: Deletes a closed conversation for good.
     fingerprint: "4e827879"
+  Chats.askQuestion:
+    description: Puts the question Claude stopped its work to ask into its branch's chat, with its pictures; the same question is only added once.
+    fingerprint: 7244b9f8
+  Chats.waitingQuestion:
+    description: The question in a branch's chat that Claude still waits on, if any.
+    fingerprint: 0130a9cb
+  Chats.questionTalk:
+    description: What the person and Claude said in the chat since the question Claude waits on, to go to the Claude that carries on with the answer.
+    fingerprint: b2bc0780
+  Chats.questionAnswered:
+    description: Notes the person's answer under the question in the chat, so it stays readable there.
+    fingerprint: 126babf5
+  askingNote:
+    description: >
+      Tells Claude in the chat that the work on the branch is paused on a question, that it should help the person decide, and that nothing the person writes there is the answer.
+    fingerprint: 0053a99d

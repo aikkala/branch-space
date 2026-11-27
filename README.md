@@ -211,10 +211,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   ways, or needs a choice only you can make). It first does and saves the parts that don't depend on the answer; the
   task then shows under **Claude has a question** at the top of the list (the small Tasks button says so too), and the
   branch is marked unfinished. Meanwhile Claude goes on with other tasks: autopilot starts the next one, but not tasks
-  planned to build on the asked-about one, and stays on until you answer. Click the task (or open its branch's side
-  panel), write your answer and press **Send answer**, or press **Let Claude decide**. Claude carries on on the same
-  branch, in the same conversation, from where it stopped; earlier questions and answers stay visible in the side
-  panel. Work started with **New branch** can ask too. Conflict fixes never stop to ask.
+  planned to build on the asked-about one, and stays on until you answer. The question appears as a message from
+  Claude in **the branch's chat**; clicking the task (or **Answer in the chat** in its branch's side panel) opens it
+  there. When Claude can run the app, it may show screenshots with its question (for example two design options),
+  which you can click to see bigger. You can talk the question over in the chat first ("what do you mean by option
+  B?"): that never counts as your answer. Write your answer in the box under the question and press **Answer and
+  carry on**, or press **Let Claude decide**. Claude carries on on the same branch, in the same conversation, from
+  where it stopped, and is told what you talked about in the chat. Earlier questions and their answers stay readable
+  in the chat (and the side panel). Work started with **New branch** can ask too. Conflict fixes never stop to ask.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in

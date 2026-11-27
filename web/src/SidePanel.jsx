@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
-import { AnswerQuestion, EarlierQuestions } from './Question.jsx';
+import { EarlierQuestions } from './Question.jsx';
+import { Markdown } from './Markdown.jsx';
+import { AttachedFiles } from './Attachments.jsx';
+import { questionPictureFiles } from './chatQuestion.js';
 import { depText } from './linked.js';
 import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
@@ -28,7 +31,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onAnswer, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -167,10 +170,21 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           )}
           {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
           <blockquote>{job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt}</blockquote>
+          {/* The question is answered in the branch's chat, where it can be talked over first. */}
           {job.status === 'question' && (
-            <AnswerQuestion key={`${branch}-${job.id}`} question={job.question} onAnswer={(answer, { decide }) => onAnswer(branch, answer, { decide })} />
+            <div className="question-box">
+              <div className="question-text"><Markdown text={job.question || 'Claude stopped to ask you something.'} /></div>
+              <AttachedFiles attachments={questionPictureFiles(branch, job.questionPictures)} className="question-pictures" />
+              <p className="muted small">
+                What Claude did so far is kept. Answer in this branch's chat, where you can also ask Claude about the
+                question first. Once you answer, it carries on from where it stopped.
+              </p>
+              <button className="primary wide" onClick={() => onChat(branch)} title="Open this branch's chat at Claude's question">
+                Answer in the chat
+              </button>
+            </div>
           )}
-          <EarlierQuestions questions={job.questions} />
+          <EarlierQuestions questions={job.questions} branch={branch} />
           {job.status === 'skipped' && (
             <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
           )}

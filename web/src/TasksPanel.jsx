@@ -67,7 +67,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     const dep = t.dependsOn && byId.get(t.dependsOn);
     return (
       <li key={t.id} className={`task ${t.status}`}>
-        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? 'Make it clearer and put it back, or remove it' : t.status === 'question' ? 'Answer Claude\'s question' : t.branch ? 'Show its branch' : undefined}>
+        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? 'Make it clearer and put it back, or remove it' : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
@@ -99,6 +99,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
           {t.note && <span className="task-note">{t.note}</span>}
         </button>
+        {t.status === 'question' && (
+          <button className="task-edit" onClick={() => onClickTask(t, { details: true })} aria-label="More" title="More about this task, or remove it">⋯</button>
+        )}
         {(t.status === 'waiting' || t.status === 'failed' || t.status === 'skipped') && (
           <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label="Edit" title="Change what this task asks for">✎</button>
         )}

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
-import { AnswerQuestion } from './Question.jsx';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
 import { Window, useWindow } from './Window.jsx';
@@ -733,11 +732,11 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
 /**
  * Clicked a task on the list: build it now, change it ("Edit": its description and the branch it starts from,
  * `onEdit({ prompt, base })`), or remove it. For a task that didn't finish: try again (its description can be
- * changed first), or remove it. For a task Claude stopped to ask about: answer the question
- * (`onAnswer(answer, { decide })`), or remove it. `dependsOn`: the task it was planned to build on, if any.
+ * changed first), or remove it. For a task Claude stopped to ask about: the question in short, with a button to
+ * answer it in its branch's chat (`onOpenChat`), or remove it. `dependsOn`: the task it was planned to build on, if any.
  * `editing`: open straight in edit mode (the list's "Edit" button).
  */
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, onCancel, onBuild, onRemove, onRetry, onEdit, onShowBranch, onAnswer }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, onCancel, onBuild, onRemove, onRetry, onEdit, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -785,7 +784,15 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       <Modal onCancel={onCancel}>
         <h2>Claude has a question</h2>
         <p className="muted small">About the task “{task.title}”{hasBranch && <>, on <b>{task.branch}</b></>}:</p>
-        <AnswerQuestion question={task.question} onAnswer={onAnswer} autoFocus />
+        <div className="question-box">
+          <p className="question-text">{task.question || 'Claude stopped to ask you something.'}</p>
+          <p className="muted small">
+            {hasBranch
+              ? 'Answer it in the branch\'s chat, where you can also ask Claude about it first. The work so far is kept.'
+              : 'Its branch isn\'t there any more, so this work can\'t carry on. You can remove the task.'}
+          </p>
+          {hasBranch && onOpenChat && <button className="primary" onClick={onOpenChat} autoFocus>Answer in the chat</button>}
+        </div>
         <details className="earlier-questions">
           <summary>What the task asks for</summary>
           <blockquote className="task-prompt">{task.prompt}</blockquote>

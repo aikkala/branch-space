@@ -1,1 +1,14 @@
-description: Answering a question Claude stopped its work to ask, and seeing the earlier ones.
+description: >
+  Claude's questions in the branch's chat: the question as a special message from Claude with its pictures and its own answer buttons, and the questions answered earlier.
+symbols:
+  QuestionMessage:
+    description: >
+      A question Claude stopped its work to ask, shown as a message in the branch's chat with its pictures as clickable thumbnails. While Claude waits, it has the answer box with "Answer and carry on" and "Let Claude decide"; once answered, it shows the answer.
+    notes: It says plainly that talking in the chat is not the answer; only its own buttons carry on the work.
+    fingerprint: bae9f7f1
+  AnswerQuestion:
+    description: The answer box under a question in the chat, with "Answer and carry on" and "Let Claude decide"; it waits while Claude is replying in the chat.
+    fingerprint: e35b20d3
+  EarlierQuestions:
+    description: The questions Claude asked earlier on a task, with their pictures and the answers it got.
+    fingerprint: a28c4632

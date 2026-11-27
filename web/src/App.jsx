@@ -98,6 +98,7 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
+  const [chatPing, setChatPing] = useState(0); // counts the times the chat was asked to show itself (see ChatPanel's `ping`)
   // Where the chat sits: its usual place on the left, moved/resized (`box`), or filling the window (`full`).
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
@@ -614,10 +615,12 @@ export default function App() {
     refresh();
   };
 
-  const clickTask = (task, { edit = false } = {}) => {
+  // `details`: show the task's own window, even for a question (which is otherwise answered in the branch's chat).
+  const clickTask = (task, { edit = false, details = false } = {}) => {
     setEditTask(edit);
     const hasBranch = task.branch && state.branches.some((b) => b.name === task.branch);
-    if ((task.status === 'building' || task.status === 'done') && hasBranch) setSelected(task.branch);
+    if (task.status === 'question' && hasBranch && !details) openChat(task.branch);
+    else if ((task.status === 'building' || task.status === 'done') && hasBranch) setSelected(task.branch);
     else if (task.status === 'done') toast(`The branch ${task.branch} isn't there any more`);
     else setOpenTask(task.id);
   };
@@ -884,6 +887,7 @@ export default function App() {
   const openChat = (branch) => {
     setChatBranch(branch);
     setChatOpen(true);
+    setChatPing((n) => n + 1); // unfold it, and show the question Claude waits on there, if any
   };
   // The chat stays on its branch: selecting a branch in the picture doesn't switch it. Only the chat's own branch
   // choice or a branch's "Chat with Claude about this work" does.
@@ -1474,7 +1478,6 @@ export default function App() {
         onContinue={continueTask}
         onStop={stopTask}
         onRestart={restartTask}
-        onAnswer={answerQuestion}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
         onRemove={setRemoving}
         onChat={openChat}
@@ -1659,6 +1662,8 @@ export default function App() {
         onShowTasks={() => showTasks(true)}
         onStartTask={(id) => startTask(id, { rethrow: true })}
         onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}
+        onAnswer={answerQuestion}
+        ping={chatPing}
       />
 
       <TasksPanel
@@ -1724,9 +1729,9 @@ export default function App() {
               setOpenTask(null);
               setSelected(task.branch);
             }}
-            onAnswer={async (answer, { decide }) => {
-              await answerQuestion(task.branch, answer, { decide });
+            onOpenChat={() => {
               setOpenTask(null);
+              openChat(task.branch);
             }}
           />
         );

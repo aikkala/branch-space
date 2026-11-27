@@ -114,16 +114,23 @@ export function AttachmentList({ attach }) {
   );
 }
 
-/** Files already attached to a task or message: pictures as small previews, the rest as links; each opens in a new tab. */
+/**
+ * Files already attached to a task or message: pictures as small previews, the rest as links; each opens in a new
+ * tab. A file kept elsewhere (such as the pictures Claude shows with a question) gives its own `url`.
+ */
 export function AttachedFiles({ attachments, className = '' }) {
   if (!attachments?.length) return null;
   return (
     <div className={`attached ${className}`}>
-      {attachments.map((a) => (
-        <a key={a.id} href={attachmentUrl(a)} target="_blank" rel="noreferrer" className={isImage(a) ? 'attached-image' : 'attached-file'} title={`${a.name} (${formatSize(a.size)})`}>
-          {isImage(a) ? <img src={attachmentUrl(a)} alt={a.name} /> : <>📄 {a.name}</>}
-        </a>
-      ))}
+      {attachments.map((a) => {
+        const url = a.url ?? attachmentUrl(a);
+        const image = a.image ?? isImage(a);
+        return (
+          <a key={a.id} href={url} target="_blank" rel="noreferrer" className={image ? 'attached-image' : 'attached-file'} title={a.size != null ? `${a.name} (${formatSize(a.size)})` : `${a.name} (click to see it bigger)`}>
+            {image ? <img src={url} alt={a.name} /> : <>📄 {a.name}</>}
+          </a>
+        );
+      })}
     </div>
   );
 }
