@@ -27,10 +27,16 @@
   --c-cs-new: #4ade80; /* comparing: new code */
   --c-cs-changed: #fbbf24; /* …changed code */
   --c-cs-removed: #f87171; /* …code taken out (drawn as a ghost) */
-  --c-cs-affected: #c4b5fd; /* …unchanged code that uses changed code ("may be affected") */
-  --c-cs-desc-changed: #67e8f9; /* …a description written or reworded (the ✎ mark) */
+  --c-cs-affected: #e2e8f0; /* …unchanged code that uses changed code ("may be affected"): a dashed ring, no colour of its own */
+  --c-cs-desc-changed: #e2e8f0; /* …a description written or reworded (the ✎ mark): no colour of its own */
   --c-cs-unchanged: 0.22; /* …how visible unchanged code stays */
-  --c-cs-neutral: #8f9cc4; /* …the colour of every part of the project (so only changes are coloured) */
+  --c-cs-neutral: #b4bdd8; /* …the colour of the parts of the project with changes in them (only changes are coloured) */
+  --c-cs-same: #6b7280; /* …unchanged code and parts of the project: grey, and faded */
+  --c-cs-look: #f8fafc; /* …the "!" on spots worth a close look (white, so it isn't mistaken for a change colour) */
+  --c-cs-look-text: #0b1020; /* …the "!" itself */
+  --c-cs-walk-bg: rgba(16, 22, 46, 0.94); /* …the guided walk's bar at the bottom */
+  --c-cs-route-compare: #e2e8f0; /* …a workflow's route while comparing (not amber, which means "changed") */
+  --c-cs-route-compare-faint: rgba(226, 232, 240, 0.45);
   --c-cs-focus-box: rgba(16, 22, 46, 0.88); /* focus view: a box's inside */
   --c-cs-focus-line: rgba(160, 180, 255, 0.32); /* …a line between two boxes */
   --c-cs-focus-line-on: #c7d2fe; /* …a line to the middle box, or to the box under the pointer */
@@ -1354,9 +1360,17 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-t-new, .codespace.comparing .cs-t-new { --cs: var(--c-cs-new); }
 .cs-t-changed, .codespace.comparing .cs-t-changed { --cs: var(--c-cs-changed); }
 .cs-t-removed, .codespace.comparing .cs-t-removed { --cs: var(--c-cs-removed); }
+.cs-t-same, .codespace.comparing .cs-t-same { --cs: var(--c-cs-same); }
 .cs-compare { display: flex; align-items: center; gap: 5px; font-weight: 400; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .cs-compare input { margin: 0; }
-.cs-group.ch-same { opacity: 0.4; }
+/* Only four marks for what happened: green new, amber changed, a red outline taken out, a dashed ring may be
+   affected. Everything not changed is grey and faded, so the changed parts stand out but stay in their place. */
+.codespace.comparing .ch-same, .codespace.comparing .ch-affected { --cs: var(--c-cs-same); }
+.codespace.comparing { --c-cs-route: var(--c-cs-route-compare); --c-cs-route-faint: var(--c-cs-route-compare-faint); --c-cs-tour-note: var(--text); }
+.codespace.comparing .cs-symbol:is(.ch-same, .ch-affected, .ch-inside) .cs-dot { fill: var(--c-cs-same); }
+.codespace.comparing .cs-file:is(.ch-same, .ch-affected) .cs-core { fill: var(--c-cs-same); }
+.cs-group.ch-same { opacity: 0.35; }
+.cs-group.ch-same .cs-group-name { fill: var(--c-cs-same); }
 .cs-file.ch-same, .cs-symbol.ch-same { opacity: var(--c-cs-unchanged); }
 .cs-file.ch-same:hover, .cs-symbol.ch-same:hover, .cs-file.ch-same.on, .cs-symbol.ch-same.on { opacity: 0.8; }
 .cs-file.ch-new .cs-core, .cs-file.ch-changed .cs-core { stroke-width: 2.5; }
@@ -1382,6 +1396,36 @@ button.cs-review-button { margin-top: 6px; }
 .cs-key-change.changed { background: var(--c-cs-changed); }
 .cs-key-change.removed { border: 1.5px dashed var(--c-cs-removed); background: none; width: 7px; height: 7px; }
 .cs-key-change.inside { border: 1.5px solid var(--c-cs-changed); background: none; width: 7px; height: 7px; }
+.cs-key-change.same { background: var(--c-cs-same); opacity: 0.6; }
+
+/* Comparing: the "!" on spots worth a close look, the key in the corner and the guided walk's bar */
+.cs-look { pointer-events: none; }
+.cs-look circle, .cs-look rect { fill: var(--c-cs-look); stroke: var(--bg); stroke-width: 1.5; }
+.cs-look text { fill: var(--c-cs-look-text); font-size: 11px; font-weight: 800; text-anchor: middle; }
+.cs-look-key { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--c-cs-look); color: var(--c-cs-look-text); font-size: 10.5px; font-weight: 800; font-style: normal; flex: none; }
+.cs-look-note { display: flex; gap: 6px; align-items: baseline; border-left: 2px solid var(--c-cs-look); padding: 2px 0 2px 8px; margin: 6px 0; }
+.cs-change-key {
+  position: absolute; left: 16px; bottom: 16px; z-index: 4; display: flex; flex-wrap: wrap; gap: 5px 12px; max-width: min(360px, calc(100% - 32px));
+  padding: 7px 12px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px);
+}
+.cs-change-key span { display: inline-flex; align-items: center; gap: 5px; }
+.cs-change-key i { display: inline-block; }
+.cs-change-key .cs-key-change.removed { width: 7px; height: 7px; }
+.cs-walk {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px;
+  width: max-content; max-width: min(760px, calc(100% - 420px)); min-width: 320px; padding: 6px 8px 6px 10px;
+  background: var(--c-cs-walk-bg); border: 1px solid var(--border); border-radius: 999px; backdrop-filter: blur(8px); box-shadow: 0 10px 30px var(--c-menu-shadow);
+}
+.cs-walk.look { border-color: var(--c-cs-look); }
+.cs-walk button { font-size: 13px; padding: 4px 12px; white-space: nowrap; border-radius: 999px; }
+.cs-walk button:disabled { opacity: 0.4; cursor: default; }
+.cs-walk-next { font-weight: 600; }
+.cs-walk-close { background: none !important; border: 0 !important; color: var(--muted); padding: 2px 6px !important; font-size: 16px !important; }
+.cs-walk-close:hover { color: var(--text); }
+.cs-walk-caption { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-walk.idle .cs-walk-caption { color: var(--muted); }
+@media (max-width: 900px) { .cs-walk { max-width: calc(100% - 32px); bottom: 70px; } .cs-walk-caption { white-space: normal; } }
 .cs-legend .cs-key-change.removed { width: 7px !important; height: 7px !important; }
 .cs-change-text.new { color: var(--c-cs-new); } .cs-change-text.changed { color: var(--c-cs-changed); } .cs-change-text.removed { color: var(--c-cs-removed); }
 .cs-changes { pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
