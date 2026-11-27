@@ -1,9 +1,15 @@
 description: >
-  The plain-language pieces of the review view: the list of steps at the top, the totals line, names of files, classes and functions, and the groups of description mismatches, and the words of the Evidence step.
+  The plain-language pieces of the review view: the list of steps at the top, the totals line, step 3's short summary and step 4's few spots with why each matters, names of files, classes and functions, the groups of description mismatches, and the words of the Evidence step.
 symbols:
   reviewSteps:
     description: The five steps for the buttons at the top of the review view, with how much there is to look at in each and whether Evidence or "Where to look closely" needs attention.
-    fingerprint: a2e89d0d
+    fingerprint: 71f386b5
+  designSummary:
+    description: Step 3's short summary, such as "Touches 2 workflows and 3 parts of the app", with the touched workflows and parts it names.
+    fingerprint: 2000febc
+  lookCloselyTop:
+    description: Picks step 4's few spots most worth a look (out-of-date descriptions and code that may be affected first), each with one plain sentence on why, and how many more the full lists have.
+    fingerprint: e4537900
   evidenceStep:
     description: The Evidence step's button at the top, with how many claims there are and whether something is missing or didn't hold.
     fingerprint: 08275f4c
