@@ -92,11 +92,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   code and the new (failing before and passing now is the strongest proof) and reruns Claude's commands. Done-conditions
   with no evidence show as gaps, changed files no claim accounts for as unexplained changes (see `docs/evidence.md`).
   New PRs get the evidence as a comment. (3) **What
-  changed in the design**: the parts of the project it touches (from `.branch-space/system.yaml`), and per file the
-  classes and functions that are new, changed or taken out, plus the other files (docs, styles, settings). (4)
-  **Where to look closely**: descriptions that don't match the code (the code changed a lot but its description
-  didn't, a description was reworded although the code didn't change, new code with no description) and code that
-  **may be affected**: unchanged code that uses what changed. (5) **The changes**: every changed file. Click any
+  changed in the design**: one or two plain sentences (such as "Touches 2 workflows and 3 parts of the app"), the
+  workflows and parts named (each opens on the map), and **Show on the map**, which opens Code Space already comparing
+  the work. (4) **Where to look closely**: at most five spots, each with one sentence on why: a description that may
+  be out of date (the code changed a lot but its description didn't), one reworded although the code didn't change,
+  new code with no description, or unchanged code that **may be affected** because it uses what changed. Clicking one
+  opens Code Space comparing the work and zoomed in on it. Steps 3 and 4 keep their full lists (every file, class and
+  function) behind **Show everything**. While Code Space shows, the review waits hidden: **← Back to the review**
+  returns to the same place. (5) **The changes**: every changed file. Click any
   file, class or function to open a window with its changed lines (taken out in red, put in in green; **Whole file**
   shows all of the file's changes), or, for code that may be affected, its code. Worked out from the changes and
   Code Space's map (no Claude needed, so it is quick); unusual code can be missed.
