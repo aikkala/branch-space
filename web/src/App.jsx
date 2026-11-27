@@ -139,8 +139,13 @@ export default function App() {
   }, []);
   // Code Space glides in from the side: put it in place off-screen first, then move it in on the next frames.
   // A branch other than the main line opens showing what it changes (compared with where it started).
-  const openCodeSpace = useCallback((name, { pr = null } = {}) => {
-    setCodeSpace((c) => ({ branch: name, open: !!c?.open, compare: !!pr || name !== state?.defaultBranch, pr }));
+  // From a review (`fromReview`: 'branch' or 'pr'), the review stays as it is, hidden, until "Back to the review";
+  // `target` aims Code Space at a spot or a workflow ({ id } or { workflow }, see CodeSpace).
+  const openCodeSpace = useCallback((name, { pr = null, target = null, fromReview = null } = {}) => {
+    setCodeSpace((c) => ({
+      branch: name, open: !!c?.open, compare: !!pr || name !== state?.defaultBranch, pr, fromReview,
+      target: target ? { ...target, key: Math.random() } : null,
+    }));
     requestAnimationFrame(() => requestAnimationFrame(() => setCodeSpace((c) => c && { ...c, open: true })));
   }, [state?.defaultBranch]);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
@@ -1015,9 +1020,10 @@ export default function App() {
   });
   const leaveCodeSpace = () => {
     const pr = codeSpace?.pr;
+    const fromReview = codeSpace?.fromReview;
     setCodeSpace((c) => c && { ...c, open: false });
-    // Came from a PR's review: go back to it.
-    if (pr) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
+    // Came from a review: it was only hidden, so it shows again just as it was. From elsewhere with a PR: its review.
+    if (pr && !fromReview) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
   };
 
   // The top bar's buttons that may fold into "More ▾": each is drawn once, in the bar or in the menu.
@@ -1514,12 +1520,13 @@ export default function App() {
             sha={codeSpace.pr ? null : state.branches.find((b) => b.name === codeSpace.branch)?.sha
               ?? state.remoteBranches?.find((r) => r.name === codeSpace.branch)?.sha ?? null}
             branches={[...state.branches.map((b) => b.name), ...remoteNames]}
-            onBranch={(name) => setCodeSpace({ branch: name, open: true, compare: name !== state.defaultBranch, pr: null })}
+            onBranch={(name) => setCodeSpace((c) => ({ branch: name, open: true, compare: name !== state.defaultBranch, pr: null, fromReview: c?.fromReview ?? null, target: null }))}
             compare={!!codeSpace.compare}
             canCompare={!!codeSpace.pr || codeSpace.branch !== state.defaultBranch}
             onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
             // "Review step by step": the review view of what is being compared (the PR's review window for a PR).
-            onReview={() => (codeSpace.pr
+            target={codeSpace.target}
+            onReview={() => (codeSpace.fromReview ? leaveCodeSpace() : codeSpace.pr
               ? setReviewing({ number: codeSpace.pr.number, hint: { title: codeSpace.pr.title, branch: codeSpace.pr.branch, base: codeSpace.pr.base } })
               : setBranchReview(codeSpace.branch))}
             // "New task here": the task starts from the branch on show, since the piece of code was picked there
@@ -1536,11 +1543,11 @@ export default function App() {
               toast(`Claude started describing the project on ${job.branch}`, 'ok');
               refresh();
             }}
-            backLabel={codeSpace.pr ? '← Review' : '← Branches'}
+            backLabel={codeSpace.fromReview ? '← Back to the review' : codeSpace.pr ? '← Review' : '← Branches'}
             onBack={leaveCodeSpace}
           />
-          <EdgeSwitch side="left" active={codeSpace.open} label={codeSpace.pr ? 'Back to the review' : 'Branches'}
-                      title={codeSpace.pr ? 'Back to the review of this PR' : 'Back to the branches'} onGo={leaveCodeSpace} />
+          <EdgeSwitch side="left" active={codeSpace.open} label={codeSpace.pr || codeSpace.fromReview ? 'Back to the review' : 'Branches'}
+                      title={codeSpace.fromReview ? 'Back to the review, where you left it' : codeSpace.pr ? 'Back to the review of this PR' : 'Back to the branches'} onGo={leaveCodeSpace} />
         </div>
       )}
 
@@ -1588,11 +1595,11 @@ export default function App() {
           liveReview={state.reviews?.[reviewing.number] ?? null}
           onClose={() => setReviewing(null)}
           findBranch={findPrBranch}
-          onCodeSpace={(pr) => {
-            setReviewing(null);
+          onCodeSpace={(pr, target) => {
             setGithubOpen(false);
-            openCodeSpace(pr.branch ?? state.defaultBranch, { pr });
+            openCodeSpace(pr.branch ?? state.defaultBranch, { pr, target, fromReview: 'pr' });
           }}
+          parked={!!codeSpace?.open && codeSpace.fromReview === 'pr'}
           onShowBranch={(name) => {
             setReviewing(null);
             setGithubOpen(false);
@@ -1630,11 +1637,8 @@ export default function App() {
                 setReviewing({ number: pr.number, hint: { title: pr.title, branch: branchReview, base: pr.base } });
               }
             : null}
-          onCodeSpace={() => {
-            const name = branchReview;
-            setBranchReview(null);
-            openCodeSpace(name);
-          }}
+          onCodeSpace={(target) => openCodeSpace(branchReview, { target, fromReview: 'branch' })}
+          parked={!!codeSpace?.open && codeSpace.fromReview === 'branch'}
         />
       )}
 

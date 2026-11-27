@@ -32,10 +32,12 @@ export function slugify(text, existing) {
  * moved, resized, made to fill the page and folded away into a tab (see Window.jsx); while folded, the page can be used and Escape leaves it alone.
  * `className` adds to the window's classes, `backdropClassName` to the dimmed part's; `name` lets `showWindow(name)`
  * bring it back; `escapeFirst` takes Escape before other windows (for a dialog opened on top of another one).
+ * `parked`: hidden for now but kept as it is (scrolled to the same place), such as a review while Code Space is shown.
  */
-export function Modal({ children, onCancel, className = '', backdropClassName = '', name, label, flexBody = false, escapeFirst = false }) {
+export function Modal({ children, onCancel, className = '', backdropClassName = '', name, label, flexBody = false, escapeFirst = false, parked = false }) {
   const win = useWindow({ name });
-  const { minimised, full, setFull } = win;
+  const { full, setFull } = win;
+  const minimised = win.minimised || parked;
   useEffect(() => {
     if (minimised) return undefined;
     const onKey = (e) => {

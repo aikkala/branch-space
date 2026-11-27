@@ -40,6 +40,91 @@ export function totalsText(t) {
   return out.join(' · ') || 'No changes to the code.';
 }
 
+const list = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * Step 3's short summary: { text, workflows, parts }. `text` is one or two plain sentences, such as "Touches 2
+ * workflows and 3 parts of the app. In all: 1 new file and 4 changed, +40 −12 lines."; `workflows` (the touched
+ * ones) and `parts` are what it names, [{ id, name }], biggest change first, for the page to show beside it.
+ */
+export function designSummary(design) {
+  const workflows = (design?.workflows ?? []).filter((w) => w.status !== 'same').map((w) => ({ id: w.id, name: w.name, status: w.status }));
+  const parts = (design?.subsystems ?? []).map((s) => ({ id: s.id, name: s.name }));
+  const others = design?.others?.length ?? 0;
+  if (!design || (!design.files?.length && !others && !workflows.length)) return { text: 'Nothing in the code is changed.', workflows, parts };
+  const what = [];
+  if (workflows.length) what.push(n(workflows.length, 'workflow', 'workflows'));
+  if (parts.length) what.push(`${n(parts.length, 'part', 'parts')} of the app`);
+  const out = [what.length ? `Touches ${list(what)}.` : 'Touches no part of the app’s code.'];
+  const t = design.totals ?? {};
+  const f = t.files ?? {};
+  const files = [['new', 'new'], ['changed', 'changed'], ['removed', 'taken out']].filter(([k]) => f[k] > 0).map(([k, w], i) => (i === 0 ? `${n(f[k], `${w} file`, `${w} files`)}` : `${f[k].toLocaleString()} ${w}`));
+  const bits = [];
+  if (files.length) bits.push(list(files));
+  if (others) bits.push(n(others, 'other file (not code)', 'other files (not code)'));
+  if (t.lines && (t.lines.added || t.lines.removed)) bits.push(`+${t.lines.added.toLocaleString()} −${t.lines.removed.toLocaleString()} lines`);
+  if (bits.length) out.push(`In all: ${bits.join(', ')}.`);
+  return { text: out.join(' '), workflows, parts };
+}
+
+/** How a file, class or function is named in a sentence: a file by its name only, the rest as itemLabel does. */
+const shortName = (item) => (!item.kind || item.kind === 'file' ? String(item.path ?? item.id).split('/').pop() : itemLabel(item));
+/** A changed part given by its id ("a.js" or "a.js#Store.get"), named for a sentence. */
+const nameOfId = (id, byId) => {
+  const known = byId?.get(id);
+  if (known) return shortName(known);
+  const i = id.indexOf('#');
+  return i < 0 ? id.split('/').pop() : `${id.slice(i + 1)}()`;
+};
+
+/** One plain sentence on why a description mismatch (from step 4's list) is worth a look. */
+function mismatchWhy(m) {
+  if (m.reason === 'code') {
+    const size = m.size > 0 ? ` (${n(m.size, 'line', 'lines')})` : '';
+    return `Its code changed${size} but its description didn’t, so the description may be out of date.`;
+  }
+  if (m.reason === 'description') return 'Its description was reworded though its code didn’t change: check the new words are right.';
+  return 'It is new and has no description yet, so others won’t know what it is for.';
+}
+
+/** One plain sentence on why unchanged code (an entry of step 4's "may be affected" list) is worth a look. */
+function affectedWhy(f, byId) {
+  const because = [...new Set([...(f.because ?? []), ...(f.symbols ?? []).flatMap((s) => s.because ?? [])])];
+  const named = because.slice(0, 2).map((b) => nameOfId(b, byId));
+  const rest = because.length - named.length;
+  const uses = named.length ? `${list(named)}${rest > 0 ? ` and ${rest} more` : ''}` : 'code';
+  const who = f.symbols?.length && !f.file ? `${n(f.symbols.length, 'of its classes or functions', 'of its classes and functions')} use${f.symbols.length === 1 ? 's' : ''}` : 'it uses';
+  return `It wasn’t changed, but ${who} ${uses}, which ${because.length === 1 ? 'was' : 'were'}, so it may now behave differently.`;
+}
+
+/**
+ * Step 4's few things to look at first: at most `max` (5) of the description mismatches and the code that may be
+ * affected, each with one plain sentence on why. Out-of-date descriptions and affected code come first, two of each
+ * when there are both, then the rest in that order. Returns { items, more }: items are
+ * { key, id, kind, path, name, qualified, change, affected, why }, with `id` the spot to show in Code Space; `more`
+ * is how many others the full lists have.
+ */
+export function lookCloselyTop(closer, { max = 5, byId = null } = {}) {
+  if (!closer) return { items: [], more: 0 };
+  const mism = (closer.mismatches ?? []).map((m) => ({
+    key: `m:${m.id}`, id: m.id, kind: m.kind, path: m.path, name: m.name, qualified: m.qualified ?? null, oldPath: m.oldPath ?? null,
+    change: m.change ?? null, affected: false, reason: m.reason, why: mismatchWhy(m),
+  }));
+  const aff = (closer.affected ?? []).map((f) => ({
+    key: `a:${f.path}`, id: f.path, kind: 'file', path: f.path, name: null, qualified: null, change: null, affected: true, reason: 'affected', why: affectedWhy(f, byId),
+  }));
+  const code = mism.filter((m) => m.reason === 'code');
+  const later = mism.filter((m) => m.reason !== 'code');
+  const items = [...code.slice(0, 2), ...aff.slice(0, 2)];
+  for (const m of [...code.slice(2), ...aff.slice(2), ...later]) {
+    if (items.length >= max) break;
+    items.push(m);
+  }
+  const shown = items.slice(0, max);
+  const total = mism.length + (closer.moreMismatches ?? 0) + aff.length;
+  return { items: shown, more: Math.max(0, total - shown.length) };
+}
+
 /**
  * The five steps for the list at the top: [{ id, title, hint, count, attention }]. `count` is what there is to look
  * at in that step (null when it doesn't apply); `attention` marks step 4 when something stands out there.
@@ -51,8 +136,8 @@ export function reviewSteps(view) {
   return [
     { id: 'asked', title: 'What was asked', hint: 'The task or the PR’s description, and what counts as done', count: null, attention: false },
     evidenceStep(view?.evidence),
-    { id: 'design', title: 'What changed in the design', hint: 'The workflows, parts of the project, files, classes and functions it touches', count: design ? design.subsystems.length : null, attention: false },
-    { id: 'closer', title: 'Where to look closely', hint: 'Descriptions that may not match, and code that may be affected', count: closer ? looks : null, attention: looks > 0 },
+    { id: 'design', title: 'What changed in the design', hint: 'In short, which workflows and parts of the app it touches, and the map of it in Code Space', count: design ? design.subsystems.length : null, attention: false },
+    { id: 'closer', title: 'Where to look closely', hint: 'The few spots most worth a look, each one click from the map', count: closer ? looks : null, attention: looks > 0 },
     { id: 'diffs', title: 'The changes', hint: 'Every changed file, one click from its lines', count: design ? design.files.length + design.others.length : null, attention: false },
   ];
 }
