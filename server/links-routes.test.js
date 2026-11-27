@@ -83,6 +83,13 @@ test('linking a project from the menu: it is saved, listed and shown in the stat
     r = await call('/links', { paths: [app] });
     assert.equal(r.status, 400);
 
+    // "This branch doesn't use lib", for a branch whose work did (or not): the record is dropped and the picture redrawn.
+    r = await call('/links/unuse', { branch: 'feature/none', path: lib });
+    assert.equal(r.status, 200, r.data.error);
+    assert.equal(r.data.dropped, false);
+    r = await call('/links/unuse', { branch: '', path: lib });
+    assert.equal(r.status, 400);
+
     // Unlinking.
     r = await call('/links', { paths: [] });
     assert.deepEqual(r.data.links, []);

@@ -242,6 +242,22 @@ export class Jobs extends EventEmitter {
     this.save();
   }
 
+  /**
+   * The person says the work on `branch` doesn't use the other project in folder `depPath` (see deps.js): drop it
+   * from the job's record, so the picture stops drawing a line from it. Not while Claude is working there (its copy
+   * is still open). Returns whether anything was dropped.
+   */
+  dropDep(branch, depPath) {
+    const job = this.jobs.get(branch);
+    if (!job?.deps?.length) return false;
+    if (job.status === 'running') throw new Error(`Claude is working on ${branch} right now; try again when it is done`);
+    const keep = job.deps.filter((d) => path.resolve(d.path) !== path.resolve(depPath));
+    if (keep.length === job.deps.length) return false;
+    job.deps = keep.length ? keep : undefined;
+    this.save();
+    return true;
+  }
+
   update(job, patch) {
     Object.assign(job, patch);
     this.emit('job', job);
@@ -375,7 +391,7 @@ export class Jobs extends EventEmitter {
    * the branch's first task started (or, for a branch Claude never worked on, from where it left `mainBranch`).
    * `deps`: choices for the other projects this one uses; without them, the last job's copies are used again.
    */
-  async workOn({ branch, prompt, mainBranch, deps: choices = [], focus, digest, map } = {}) {
+  async workOn({ branch, prompt, mainBranch, deps: choices, focus, digest, map } = {}) {
     const repo = this.repo;
     if (!prompt?.trim()) throw new Error('Describe what Claude should do on this branch');
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -398,8 +414,8 @@ export class Jobs extends EventEmitter {
     }
     const earlier = previous ? [...(previous.earlier ?? []), earlierTask(previous)] : [];
     const worktree = this.worktreeFor(branch);
-    const deps = choices?.length
-      ? await openCopies({ choices, branch, dataDir: this.dataDir })
+    const deps = Array.isArray(choices)
+      ? (choices.length ? await openCopies({ choices, branch, dataDir: this.dataDir }) : [])
       : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
     try {
       await repo.run(['worktree', 'add', '--force', worktree, branch]);

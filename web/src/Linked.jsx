@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { useEffect, useRef, useState } from 'react';
+import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { depChoices, branchPage } from './linked.js';
 
 // "Projects this one uses": pick other projects (from the start screen's list) that this project depends on, e.g. a
 // library in a sibling folder. Tasks then pick a branch of each to work with (see DepPicker.jsx and linked.js).
@@ -72,5 +73,73 @@ export function LinkedProjectsDialog({ project, onClose, onSaved }) {
         <button className="primary" onClick={save} disabled={busy || !options}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * The little menu shown when a faint line from another project is clicked: look at that project (on the branch the
+ * work here used) in a new tab, or say this branch doesn't use it after all (the line goes). `at`: where it was
+ * clicked, in page coordinates. Projects that aren't open in Branch Space yet are opened first.
+ */
+export function DepLineMenu({ dep, branch, openId, at, onClose, onChanged }) {
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  const { heading, choices } = depChoices(dep, { branch, openId });
+
+  useEffect(() => {
+    const away = (e) => !ref.current?.contains(e.target) && onClose();
+    const key = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', key);
+    };
+  }, [onClose]);
+
+  const pick = async (id) => {
+    setError(null);
+    if (id === 'unuse') {
+      setBusy(true);
+      try {
+        await api('/api/links/unuse', { branch, path: dep.path });
+        onChanged?.();
+        onClose();
+      } catch (err) {
+        setError(err.message);
+        setBusy(false);
+      }
+      return;
+    }
+    // The new tab is opened right away (browsers block tabs opened later), then sent to the project's page.
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    setBusy(true);
+    try {
+      const id2 = openId ?? (await api('/api/projects/open', { target: dep.path })).opened.id;
+      const page = id === 'branch' ? branchPage(projectPage(id2), dep.branch) : projectPage(id2);
+      if (tab) tab.location.href = page;
+      else window.open(page, '_blank', 'noopener');
+      onClose();
+    } catch (err) {
+      tab?.close();
+      setError(`Couldn't open ${dep.name}: ${err.message}`);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div ref={ref} className="dep-menu" role="menu" style={{ left: at.x, top: at.y }}>
+      <p className="menu-heading">{heading}</p>
+      {choices.map((c) => (
+        <button key={c.id} className="menu-action" role="menuitem" disabled={busy} title={c.hint} onClick={() => pick(c.id)}>
+          {c.label}
+          <span className="menu-hint">{c.hint}</span>
+        </button>
+      ))}
+      {error && <p className="problem small">{error}</p>}
+      <button className="menu-action cancel" disabled={busy} onClick={onClose}>Cancel</button>
+    </div>
   );
 }

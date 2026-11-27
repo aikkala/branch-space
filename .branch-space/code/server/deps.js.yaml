@@ -1,5 +1,5 @@
 description: >
-  Gives each Claude job its own copy of every project this one uses, on the branch the task chose, and tidies those copies up afterwards so the other projects' own folders are never switched.
+  Gives each Claude job its own copy of every project this one uses (except ones the task said it doesn't use), on the branch the task chose, and tidies those copies up afterwards so the other projects' own folders are never switched.
 symbols:
   openCopies:
     notes: A branch already open elsewhere gets a detached copy; Claude is told to make a branch there before changing it.

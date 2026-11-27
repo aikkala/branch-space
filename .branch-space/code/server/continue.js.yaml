@@ -8,5 +8,5 @@ symbols:
     description: Whether an unfinished task can be started over from another branch ("Start over from…"); only plain tasks can, not clash fixes.
     fingerprint: 517f3905
   restartChoices:
-    description: The other linked projects' branches an unfinished task used, as choices for starting it over the same way.
-    fingerprint: db0308f4
+    description: The other linked projects' branches an unfinished task used, as choices for starting it over the same way; linked projects it didn't use stay left out.
+    fingerprint: 9979cfcb

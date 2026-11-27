@@ -545,7 +545,9 @@ export async function openProject(repoArg, opts = {}) {
     if (!prompt.trim()) throw new Error('Describe what Claude should do on this branch');
     refuseWhileUpdating();
     const mainBranch = await repo.defaultBranch(await repo.branches());
-    const deps = await choicesFor(cleanChoices(req.body.deps, links.list()), links.list());
+    // (No choices sent: the copies Claude had last time; "doesn't use" for every project: none.)
+    const chosen = cleanChoices(req.body.deps, links.list());
+    const deps = chosen ? await choicesFor(chosen, links.list()) : undefined;
     const job = await jobs.workOn({ branch, prompt, mainBranch, deps, ...(await mapFor(branch)) });
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     broadcast({ type: 'graph' });
@@ -588,7 +590,7 @@ export async function openProject(repoArg, opts = {}) {
     const busy = busyWith(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
     const prompt = originalTask(previous);
-    const deps = await choicesFor(cleanChoices(restartChoices(previous), links.list()), links.list());
+    const deps = await choicesFor(cleanChoices(restartChoices(previous, links.list()), links.list()), links.list());
     const sha = await removeLocal(branch);
     let job;
     try {
@@ -1671,6 +1673,17 @@ export async function openProject(repoArg, opts = {}) {
     lastLinked = null;
     broadcast({ type: 'graph' });
     res.json({ links: saved });
+  }));
+
+  // "This branch doesn't use <project>": forget that the work on `branch` used the other project in `path`, so the
+  // faint line from it goes (clicked on that line, see linked.js).
+  router.post('/links/unuse', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const depPath = String(req.body.path ?? '');
+    if (!branch || !depPath) throw new Error('Which branch, and which project?');
+    const dropped = jobs.dropDep(branch, depPath);
+    if (dropped) broadcast({ type: 'graph' });
+    res.json({ dropped });
   }));
 
   // Linked projects that aren't open in the app have nobody watching them: look at them now and then. (Open ones

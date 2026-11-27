@@ -1,0 +1,42 @@
+done:
+  - The other project's branch name is written beside its faint line, close to the branch it goes to (not far up in space or only on the branch's card)
+  - Clicking that line asks what to do - look at the other project, or at the branch of it that was used, or say this branch doesn't use it
+  - The new-task and new-branch forms let the person say whether the task uses each linked project at all
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each line from another project has its words (e.g. "bike-fit - fix-saddle-search" and any "new changes since" note) right beside it, just above where it meets the branch, instead of on the branch's card or high up in space.
+    done: [1]
+    files: [web/src/linked.js, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Words sit beside the line near the branch, test: server/links.test.js }
+      - { kind: picture, what: The branch picture with the label on the line, file: line-label.png, result: "The words sit on the line just above feature/saddle-picker" }
+  - claim: Clicking a line opens a small menu - look at that branch of the other project, open the other project, or say this branch doesn't use it; looking opens the other project in a new tab (opening it in Branch Space first if needed) with that branch picked.
+    done: [2]
+    files: [web/src/Linked.jsx, web/src/linked.js, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Menu choices for each state of the other branch, and the address that picks a branch, test: server/links.test.js }
+      - { kind: picture, what: The menu after clicking the line, file: line-menu.png }
+      - { kind: picture, what: bike-fit opened with ?branch=fix-saddle-search, its branch already picked in the side panel, file: opened-on-branch.png }
+      - kind: text
+        what: Opening in a new tab from the menu itself
+        text: The new tab from a real click in the menu wasn't tested in the headless browser; the page it goes to (with the branch picked) and opening the project were checked separately.
+  - claim: Saying "this branch doesn't use it" forgets that link on the server and the line goes away (not while Claude is working on that branch).
+    done: [2]
+    files: [server/jobs.js, server/project.js]
+    evidence:
+      - { kind: test, what: Dropping a project from a branch's record, saved, refused while Claude works, test: server/jobs.test.js }
+      - { kind: test, what: The route, test: server/links-routes.test.js }
+      - { kind: picture, what: The picture after clicking "doesn't use" with a real mouse - the line is gone, file: line-gone.png }
+  - claim: The new-task and new-branch forms have a "This task uses <project>" tick box per linked project; unticked, Claude gets no copy of it and no line is drawn. Each box starts the way it was left for the last task. Starting a task over and "keep working" respect it.
+    done: [3]
+    files: [web/src/DepPicker.jsx, web/src/styles.css, server/deps.js, server/continue.js, server/project.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Skipped projects get no copy, test: server/deps.test.js }
+      - { kind: test, what: Starting over leaves unused projects out, test: server/continue.test.js }
+      - { kind: picture, what: The new-task form with the tick box, file: task-form.png }
+  - claim: README and Code Space descriptions describe the new behaviour.
+    done: [1, 2, 3]
+    files: [README.md, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "532 tests pass" }

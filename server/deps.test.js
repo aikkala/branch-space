@@ -65,6 +65,20 @@ test("every linked project gets a choice: the task's own, else its main line", a
   }
 });
 
+test("a task can say it doesn't use a linked project: it gets no copy of it", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    const other = await makeRepo(dir, 'other');
+    const chosen = cleanChoices([{ path: lib, skip: true }, { path: other, branch: 'main' }], [lib, other]);
+    assert.deepEqual(chosen, [{ path: lib, skip: true }, { path: other, branch: 'main' }]);
+    assert.deepEqual(await choicesFor(chosen, [lib, other]), [{ path: other, branch: 'main' }]);
+    assert.deepEqual(await choicesFor([{ path: lib, skip: true }], [lib]), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("each task gets its own copy; the project's own folder and other tasks' copies are never switched", async () => {
   const dir = tmp();
   try {

@@ -10,7 +10,7 @@ symbols:
       - Notice when Claude skipped a task, asked something or said its work isn't finished, and save whatever it left uncommitted
       - Let Claude read the files attached to the task, and tell it where they are
       - Keep job records across restarts
-    fingerprint: 7d9909be
+    fingerprint: 26ac217a
   Jobs.stop:
     description: >
       "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch.
@@ -20,12 +20,17 @@ symbols:
     notes: >
       Commits anything Claude left uncommitted so no work is lost. A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
     fingerprint: 3eb45728
+  Jobs.dropDep:
+    description: >
+      Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.
+    notes: Refused while Claude is working on the branch, since its copy of that project is still open.
+    fingerprint: 8ea49d90
   Jobs.workOn:
     description: >
       "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there.
     notes: >
       Refuses the main line, a branch Claude is busy with or waiting on, and one open in another folder. The last job's record moves to the new job's earlier tasks, and "changes since" keeps counting from where the branch's work began.
-    fingerprint: 1d108d5a
+    fingerprint: ba7a8d3f
   followUpLines:
     description: What Claude is told when it works on a new request on a branch that already has work, including the earlier tasks there.
     fingerprint: 8c50bda9
