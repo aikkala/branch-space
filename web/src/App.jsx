@@ -905,6 +905,12 @@ export default function App() {
     setChat(branch, chat);
   };
   const stopChat = (branch) => api('/api/chat/stop', { branch }).catch((err) => toast(err.message, 'error'));
+  // A command Claude asked to run in the chat: 'approve' ({ id, always }), 'skip' ({ id }), 'stop', or 'forget'
+  // ({ command }: ask again next time). Errors are shown in the chat.
+  const chatRun = async (branch, action, body = {}) => {
+    const res = await api(`/api/chat/run/${action}`, { branch, ...body });
+    if (res.chat) setChat(branch, res.chat);
+  };
   const clearChat = async (branch) => {
     try {
       setChat(branch, (await api('/api/chat/clear', { branch })).chat);
@@ -1666,6 +1672,7 @@ export default function App() {
         onClose={() => setChatOpen(false)}
         onSend={sendChat}
         onStop={stopChat}
+        onRun={chatRun}
         onClear={clearChat}
         onReopen={reopenChat}
         onForgetClosed={forgetClosedChat}

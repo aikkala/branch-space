@@ -125,6 +125,9 @@
   --c-chat-task: rgba(74, 222, 128, 0.08);
   --c-chat-task-accent: #4ade80;
   --c-chat-task-failed: #f87171;
+  --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
+  --c-chat-run-accent: #7dd3fc;
+  --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
   --c-chat-code: rgba(0, 0, 0, 0.3); /* code blocks and tables in Claude's replies */
   --c-chat-shadow: rgba(0, 0, 0, 0.45); /* under the chat when it is moved or fills the window */
   --c-chat-icon-hover: rgba(255, 255, 255, 0.08);
@@ -669,6 +672,22 @@ button.link:hover { background: none; }
 .msg-task-note { margin-top: 4px; }
 .msg-task-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg-task-buttons .msg-build { display: inline-block; }
+.msg.run { align-self: stretch; display: flex; flex-direction: column; gap: 4px; background: var(--c-chat-run); border-left: 3px solid var(--c-chat-run-accent); white-space: normal; }
+.msg.run.failed { border-left-color: var(--c-chat-task-failed); }
+.msg.run.off { opacity: 0.8; }
+.msg-run-label { font-size: 12px; color: var(--c-chat-run-accent); }
+.msg.run.failed .msg-run-label, .msg.run.failed .msg-run-state { color: var(--c-chat-task-failed); }
+.msg-run-command { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-code); }
+.msg-run-state { display: flex; align-items: center; gap: 6px; }
+.msg-run-state .spinner { margin: 0; }
+.msg-run-output { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.msg-run-output-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.msg-run-output-buttons { display: flex; align-items: center; gap: 10px; }
+.msg-run-output-buttons .msg-build { margin-top: 0; }
+.run-output { margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.45; border-radius: 6px; background: var(--c-chat-run-output); }
+.run-output.big { max-height: none; flex: 1; min-height: 50vh; }
+.modal.run-output-window { width: min(1100px, 92vw); }
+.modal.run-output-window h2 code { font-size: 0.8em; word-break: break-all; }
 /* A question Claude stopped its work to ask, in the branch's chat, with its own answer box. */
 .msg.question { align-self: stretch; display: flex; flex-direction: column; gap: 4px; background: var(--c-question-bg); border-left: 3px solid var(--c-question); white-space: normal; scroll-margin-top: 8px; }
 .msg.question.open { box-shadow: 0 0 0 1px var(--c-question); }

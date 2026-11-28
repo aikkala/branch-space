@@ -9,6 +9,7 @@ import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
 import { chatTitle } from './chatBranch.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
+import { RunMessage } from './ChatRun.jsx';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -53,10 +54,12 @@ function useArea(ref, open) {
  * straight away and `onShowTasks` opens the task list; `tasks` is the task list, to say where each task is now.
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
+ * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
+ * (`onRun(branch, action, body)`), and its output streams into the chat.
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch, onAnswer, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch, onAnswer, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -78,6 +81,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const messages = chat?.messages ?? [];
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
+  // A command Claude asked to run is running: the next message waits for it.
+  const commandRunning = messages.some((m) => m.role === 'run' && m.status === 'running');
+  const runStep = messages.filter((m) => m.role === 'run').map((m) => m.status).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
   const openQuestion = openQuestionIndex(messages, job);
@@ -120,7 +126,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
     if (openQuestion >= 0 && openQuestion === messages.length - 1 && !thinking) {
       document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start' });
     } else el.scrollTop = el.scrollHeight;
-  }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion]);
+  }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep]);
 
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
@@ -171,7 +177,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const send = async (e) => {
     e?.preventDefault();
     const files = attach.ready;
-    if ((!text.trim() && !files.length) || attach.busy || thinking || sending || building) return;
+    if ((!text.trim() && !files.length) || attach.busy || thinking || sending || building || commandRunning) return;
     setSending(true);
     setError(null);
     setShowHistory(false);
@@ -195,7 +201,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building || asking ? '' : ' Ask Claude to add a task and it goes on the task list.';
+  const tasksHint = building || asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first).';
   const starters = job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   const earlierCount = history.open.length + history.closed.filter((c) => !c.gone).length;
@@ -310,7 +316,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
               </div>
             )}
             {messages.map((m, i) =>
-              m.role === 'question' ? (
+              m.role === 'run' ? (
+                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} />
+              ) : m.role === 'question' ? (
                 <QuestionMessage
                   key={i}
                   id={i === openQuestion ? 'chat-open-question' : undefined}
@@ -392,7 +400,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           rows={3}
           value={text}
           disabled={building}
-          placeholder={building ? 'Claude is still working on this branch…' : thinking ? 'Claude is replying…' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
+          placeholder={building ? 'Claude is still working on this branch…' : thinking ? 'Claude is replying…' : commandRunning ? 'A command is running; you can write again once it has finished (or stop it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e);
@@ -418,7 +426,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
             </button>
             <AttachButton onFiles={attach.add} disabled={building} />
           </span>
-          <button type="submit" className="primary" disabled={thinking || sending || building || attach.busy || (!text.trim() && !attach.ready.length)}>
+          <button type="submit" className="primary" disabled={thinking || sending || building || commandRunning || attach.busy || (!text.trim() && !attach.ready.length)}>
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
         </div>
