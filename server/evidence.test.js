@@ -199,8 +199,9 @@ test('Branch Space runs the new tests on the old code and the new, and reruns ev
     assert.equal(manifests[0].claims.length, 1);
     const checks = new EvidenceChecks(repo, dataDir);
     const done = new Promise((resolve) => checks.on('change', (c) => c.status !== 'running' && resolve(c)));
-    checks.start({ from, to, tests: ['add.test.js'], manifests });
-    assert.throws(() => checks.start({ from, to, tests: [], manifests }), /already checking/);
+    const first = checks.start({ from, to, tests: ['add.test.js'], manifests });
+    // Asking again while it runs gives the same check, rather than refusing or starting another.
+    assert.equal(checks.start({ from, to, tests: [], manifests }), first);
     const check = await done;
     assert.equal(check.status, 'done', check.error ?? check.note);
     assert.deepEqual(check.tests.map((t) => [t.path, t.before, t.after, t.verdict]), [['add.test.js', 'failed', 'passed', 'proves']]);

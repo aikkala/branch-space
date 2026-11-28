@@ -26,7 +26,7 @@ import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, findAttachment, saveAttachment } from './attachments.js';
-import { EvidenceChecks, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
+import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
 
 /**
@@ -59,6 +59,7 @@ export function projectId(repoPath) {
  * - `onPrCreated({ branch, runApp, defaultBranch })`: lets the app switch to run from a PR's branch; returns a note.
  * - `openProjectAt(path)`: the open project in that folder, or null (for linked projects, see links.js).
  * - `log`: console-like.
+ * - `checkEvidenceAfterJobs`: when Claude finishes work on a branch, Branch Space checks its evidence by itself (on by default).
  */
 export async function openProject(repoArg, opts = {}) {
   const {
@@ -72,6 +73,7 @@ export async function openProject(repoArg, opts = {}) {
     prCheckSeconds = Number(process.env.PR_CHECK_SECONDS ?? 120),
     linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
     downloadSeconds = Number(process.env.GITHUB_DOWNLOAD_SECONDS ?? 300),
+    checkEvidenceAfterJobs = true,
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -1206,19 +1208,45 @@ export async function openProject(repoArg, opts = {}) {
     return stdout.split('\n').map((p) => p.trim()).filter((p) => p && !p.startsWith('.branch-space/') && fileRole(p) === 'test');
   }
 
-  // "Let Branch Space check": run the branch's new and changed tests on the old code and the new, and rerun the
-  // evidence commands Claude wrote down, in fresh copies (this runs commands written in the branch on this computer).
-  router.post('/evidence/check', wrap(async (req, res) => {
-    const from = String(req.body.from ?? '');
-    const to = String(req.body.to ?? '');
+  /**
+   * Start Branch Space's own check of the comparison from..to: the new and changed tests on the old code and the
+   * new, and Claude's evidence commands rerun, in fresh copies. `deps`: the other projects the work used (a job's).
+   */
+  async function checkEvidence({ from, to, deps = [], auto = false }) {
     if (!/^[0-9a-f]{40,64}$/i.test(from) || !/^[0-9a-f]{40,64}$/i.test(to)) throw new Error('Those are not commits');
     const [tests, manifests] = await Promise.all([changedTestFiles(from, to), readManifests(repo, from, to)]);
-    res.json({ check: evidenceChecks.start({ from, to, tests, manifests }) });
+    return evidenceChecks.start({ from, to, tests, manifests, deps, auto });
+  }
+
+  /**
+   * When Claude finishes work on one of the person's branches, check its evidence in the background, comparing it
+   * the way its review does (from where the job started), so the result is there when the review opens.
+   */
+  async function checkFinishedJob(job) {
+    const branches = await repo.branches();
+    const defaultBranch = await repo.defaultBranch(branches);
+    const tip = branches.find((b) => b.name === job.branch);
+    if (!tip || job.branch === defaultBranch) return null;
+    const mb = await repo.run(['merge-base', job.baseSha ?? defaultBranch, tip.sha], { allowFail: true });
+    const from = mb.stdout.trim();
+    if (mb.code !== 0 || !from || from === tip.sha) return null;
+    const had = evidenceChecks.get(from, tip.sha);
+    if (had && had.status !== 'failed') return had; // already checked (or being checked) as it is now
+    return checkEvidence({ from, to: tip.sha, deps: job.deps ?? [], auto: true });
+  }
+
+  // "Check again" (or, for a PR, "Let Branch Space check"): check a comparison's evidence now (this runs commands
+  // written in the branch on this computer). `branch`: the local branch it is about, so the other projects its job
+  // used are copied too.
+  router.post('/evidence/check', wrap(async (req, res) => {
+    const branch = req.body.branch ? String(req.body.branch) : null;
+    const deps = branch ? jobs.jobs.get(branch)?.deps ?? [] : [];
+    res.json({ check: checkInView(await checkEvidence({ from: String(req.body.from ?? ''), to: String(req.body.to ?? ''), deps })) });
   }));
 
   // How a check is going (the page asks now and then while it runs).
   router.get('/evidence/check', wrap(async (req, res) => {
-    res.json({ check: evidenceChecks.get(String(req.query.from ?? ''), String(req.query.to ?? '')) });
+    res.json({ check: checkInView(evidenceChecks.get(String(req.query.from ?? ''), String(req.query.to ?? ''))) });
   }));
 
   // A picture, GIF or other output Claude kept as evidence for a branch (Branch Space's storage, not the project).
@@ -1732,6 +1760,10 @@ export async function openProject(repoArg, opts = {}) {
     if (lastJobStatus.get(job.branch) !== job.status) {
       lastJobStatus.set(job.branch, job.status);
       changes.emit('change');
+      // Claude finished (or stopped, marked unfinished): Branch Space checks the evidence by itself, in the background.
+      if (checkEvidenceAfterJobs && (job.status === 'done' || (job.status === 'failed' && job.unfinishedReason))) {
+        checkFinishedJob(job).catch((err) => log.error(`branch-space: couldn't start checking the evidence of ${job.branch}: ${err.message}`));
+      }
     }
     if (job.status !== 'running') {
       const task = tasks.jobEnded(job);
@@ -1840,6 +1872,7 @@ export async function openProject(repoArg, opts = {}) {
     reviews,
     githubOverview,
     tasks,
+    evidenceChecks,
     router,
     broadcast,
     links,

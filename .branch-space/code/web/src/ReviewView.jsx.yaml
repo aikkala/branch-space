@@ -3,7 +3,7 @@ description: >
 symbols:
   ReviewLayers:
     description: The five steps of the review, with buttons at the top to jump between them, the window with the changed lines for whatever is clicked, and the way to Code Space's map of the comparison, aimed at the whole of it, a spot or a workflow.
-    fingerprint: 4e5a6453
+    fingerprint: 8beded49
   Workflows:
     description: >
       The workflows the change touches, in the design step's full lists: what happened to each and its marked steps. Clicking one opens its step-by-step view there, where clicking a step opens its changed lines.
@@ -33,8 +33,14 @@ symbols:
     fingerprint: 6ae47852
   Evidence:
     description: >
-      The Evidence step: Branch Space's own checks with the button to start them, what counts as done with the gaps marked, each claim with its evidence (pictures, tables, commands), grouped under the workflows they support when Claude named any, and the unexplained changes.
-    fingerprint: 43d64a7e
+      The Evidence step: Branch Space's own checks, with how they are going, what they ran or a plain note on why they couldn't, why a test or command failed, and "Check again"; then what counts as done with the gaps marked, each claim with its evidence (pictures, tables, commands), grouped under the workflows they support when Claude named any, and the unexplained changes.
+    fingerprint: 7477a890
+  checkIntro:
+    description: What Branch Space's own check does, in a few words; for a PR, the warning that it runs the PR's commands on this computer.
+    fingerprint: c02ea62d
+  RunOutput:
+    description: The end of what a failed test or command printed, folded away.
+    fingerprint: b9f9a2ff
   EvidenceItem:
     description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did.
     fingerprint: 923f431a
