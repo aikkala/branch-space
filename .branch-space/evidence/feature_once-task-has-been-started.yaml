@@ -1,0 +1,24 @@
+done:
+  - A task Claude has started on (running, unfinished, skipped, asked a question, finished, or waiting to carry on after a usage limit) has no way to change what it asks for, neither on the list nor in its window
+  - Clicking a task that stopped part-way (e.g. at a usage limit) shows a button to continue it from where Claude stopped
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Only a task Claude hasn't started on yet can be changed; the list's pencil button and the window's Edit button are gone for every other task, and the server refuses such changes too.
+    done: [1]
+    files: [web/src/taskActions.js, web/src/TasksPanel.jsx, web/src/Dialogs.jsx, server/tasks.js, server/tasks.test.js, server/taskActions.test.js]
+    evidence:
+      - { kind: test, what: Which tasks can be changed, test: server/taskActions.test.js, result: passes }
+      - { kind: test, what: Server refuses changing a task waiting to carry on after a usage limit, test: server/tasks.test.js, result: passes }
+  - claim: The window of an unfinished task has a "Continue this task" button that lets Claude carry on on the task's branch from where it stopped (same as the branch panel's button); "Put back in the list" still starts it over. A task waiting again after a usage limit under autopilot shows "Continue this task" instead of "Build it now".
+    done: [2]
+    files: [web/src/App.jsx, web/src/Dialogs.jsx, web/src/taskActions.js]
+    evidence:
+      - { kind: test, what: When an unfinished task can be continued, test: server/taskActions.test.js, result: passes }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "566 pass, 0 fail" }
+      - { kind: command, what: The page still builds, command: "npx vite build", expect: "built in", result: built }
+      - { kind: text, what: Not checked in a running app, text: "No screenshots: the window was not opened in a running app here, only built and its logic tested." }
+  - claim: The Code Space descriptions say what the task window, task list and the new helper file do now.
+    done: [1, 2]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

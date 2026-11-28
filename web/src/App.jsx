@@ -6,7 +6,8 @@ import { taskStartBranch } from './taskStart.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
-import { unfinishedWork, offerRemoveOld } from './unfinished.js';
+import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
+import { canEditTask, canContinueTask } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
@@ -622,7 +623,7 @@ export default function App() {
 
   // `details`: show the task's own window, even for a question (which is otherwise answered in the branch's chat).
   const clickTask = (task, { edit = false, details = false } = {}) => {
-    setEditTask(edit);
+    setEditTask(edit && canEditTask(task));
     const hasBranch = task.branch && state.branches.some((b) => b.name === task.branch);
     if (task.status === 'question' && hasBranch && !details) openChat(task.branch);
     else if ((task.status === 'building' || task.status === 'done') && hasBranch) setSelected(task.branch);
@@ -739,7 +740,7 @@ export default function App() {
 
   // An open PR clashes with newer changes on GitHub: Claude fixes it on the PR's own branch.
   // "Continue this task": Claude's job on `branch` stopped part-way; it carries on on the same branch.
-  const continueTask = async (branch) => {
+  const continueTask = async (branch, { rethrow = false } = {}) => {
     try {
       const { job } = await api('/api/branches/continue', { branch });
       toast(`Claude is continuing the task on ${job.branch}`, 'ok');
@@ -748,6 +749,7 @@ export default function App() {
       // (Older versions went on on a new branch: then offer to tidy the old one away.)
       if (offerRemoveOld(branch, job.branch, state?.defaultBranch)) setRemoveOld({ oldBranch: branch, newBranch: job.branch });
     } catch (err) {
+      if (rethrow) throw err;
       toast(err.message, 'error');
     }
   };
@@ -1725,6 +1727,12 @@ export default function App() {
             onCancel={() => setOpenTask(null)}
             onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
+            onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
+              ? async () => {
+                  await continueTask(task.branch, { rethrow: true });
+                  setOpenTask(null);
+                }
+              : null}
             onRemove={async () => {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
               setOpenTask(null);

@@ -453,12 +453,14 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * Change a waiting task: its description (`prompt`) and/or the branch it starts from (`base`). A changed task is
+   * Change a waiting task Claude hasn't started on yet: its description (`prompt`) and/or the branch it starts from (`base`). A changed task is
    * planned in again (autopilot replans before starting it, like a new task).
    */
   edit(id, { prompt, base } = {}) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('Only a task that is still waiting can be changed');
+    // Stopped by the usage limit and waiting to carry on: Claude has already started on it.
+    if (task.resumeFrom) throw new Error('Claude has already started on this task, so it can\'t be changed');
     let changed = false;
     if (prompt != null) {
       prompt = String(prompt).trim();
