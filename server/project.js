@@ -11,7 +11,7 @@ import { Chats } from './chat.js';
 import { Tasks } from './tasks.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
-import { GithubOverview } from './github.js';
+import { GithubOverview, newIssueTask } from './github.js';
 import { fileDiff } from './codemap.js';
 import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
 import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
@@ -99,6 +99,8 @@ export async function openProject(repoArg, opts = {}) {
     busy: (branch) => (jobs.isRunning(branch) ? `Claude is still working on '${branch}'. You can chat about it once it has finished.` : null),
     // While Claude waits for an answer on a branch, its question is in the chat and can be talked over there.
     asking: (branch) => (jobs.isAsking(branch) ? { question: jobs.jobs.get(branch).question } : null),
+    // Claude may draft issues for the project's own code only when it is on GitHub (made below, used only later).
+    github: () => githubOverview.githubRepo(),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
     addTask: ({ title, prompt, base, attachments }) => {
       const task = tasks.add({ title, prompt, base, attachments });
@@ -1491,6 +1493,24 @@ export async function openProject(repoArg, opts = {}) {
   // One issue in full, turned into a task description (for "Make a task from this issue").
   router.get('/github/issues/:number', wrap(async (req, res) => {
     res.json(await githubOverview.issueForTask(req.params.number));
+  }));
+
+  // A new issue on the project's GitHub repository, written by the person (or drafted by Claude in the chat and
+  // checked by the person), sent only when they press send. With `task`, a task linked to it goes on the list too
+  // (from `base`, else the main line), so the issue closes by itself once that work is merged.
+  router.post('/github/issues', wrap(async (req, res) => {
+    let base = null;
+    if (req.body?.task) {
+      base = String(req.body.base || (await repo.defaultBranch()));
+      if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
+    }
+    const created = await githubOverview.createIssue({ title: req.body?.title, body: req.body?.body });
+    let task = null;
+    if (base) {
+      task = tasks.add({ ...newIssueTask(created), base });
+      autopilotTick();
+    }
+    res.json({ issue: created, task, tasks: tasks.view(), overview: await githubOverview.view() });
   }));
 
   // ---- reviewing a PR ----------------------------------------------------------------------------------------

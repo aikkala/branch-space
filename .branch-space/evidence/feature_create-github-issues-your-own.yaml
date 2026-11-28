@@ -1,0 +1,54 @@
+done:
+  - The PRs and issues view has a "New issue" button (only when the project is on GitHub) that opens a form with a title and a description
+  - Sending the form creates the issue on the project's GitHub repository with gh, and it shows in the list straight away
+  - An optional "Also add it as a task" box also adds a task linked to the new issue, so the issue closes by itself when the work is merged
+  - The form says plainly that it posts to GitHub and that on a public project anyone can see it; a missing or signed-out gh gives the same message as the view
+  - The chat has a separate project-issue block for the project's own code, never mixed up with the Branch Space issue block, which stays as it was
+  - The chat prompt still offers a task first, drafts a project issue when asked, and explains and offers a task when the project is not on GitHub
+  - A drafted issue shows as a card in the chat whose button opens the same "New issue" form, filled in; nothing is posted without the person's click
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch Space can create an issue on the project's GitHub repository with gh, and the remembered list has it at once
+    done: [2, 4]
+    files: [server/github.js, server/project.js]
+    evidence:
+      - { kind: test, what: Creating issues through a fake gh, test: server/newIssue.test.js }
+      - { kind: test, what: Existing GitHub overview tests still pass, test: server/github.test.js }
+      - { kind: picture, what: The list right after sending shows the new issue (#4), file: 4-list-has-new-issue.png, result: "Issue #4 appeared at once, marked 'On the task list'" }
+  - claim: Ticking "Also add it as a task" adds a task linked to the new issue, like tasks made from existing issues
+    done: [3]
+    files: [server/github.js, server/project.js]
+    evidence:
+      - { kind: test, what: newIssueTask is linked to the issue and kept by the task list, test: server/newIssue.test.js }
+      - { kind: picture, what: The sent screen says it is also on the task list, file: 3-issue-sent.png }
+  - claim: The PRs and issues view has a "New issue" button that opens a form with a title, a description, the task box and a plain warning that it posts to GitHub where anyone can see it on a public project
+    done: [1, 4]
+    files: [web/src/NewIssue.jsx, web/src/GithubPanel.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The view with the New issue button, file: 1-prs-and-issues-view.png }
+      - { kind: picture, what: The form opened from Claude's draft, with the warning and the task box, file: 6-chat-opens-new-issue-form.png }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+      - { kind: text, what: Hidden when not on GitHub, text: "The button is only rendered when the overview has a GitHub repository (data.github); the server also refuses with \"This project isn't on GitHub\" (tested)." }
+  - claim: The chat takes project-issue blocks out of Claude's reply as their own cards, separately from the Branch Space issue block, only when the project is on GitHub
+    done: [5, 7]
+    files: [server/chat.js, server/project.js, web/src/chatHistory.js]
+    evidence:
+      - { kind: test, what: Parsing and keeping the two blocks apart; card made only on GitHub, test: server/chatProjectIssue.test.js }
+      - { kind: test, what: Branch Space issue block unchanged, test: server/chatIssue.test.js }
+  - claim: The chat prompt still offers a task first, drafts a project issue when asked for one, and explains and offers a task when the project is not on GitHub; the old line saying a project issue must become a task now points to the new block
+    done: [6]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Chat prompt wording, test: server/chatProjectIssue.test.js }
+      - { kind: test, what: Existing chat prompt tests, test: server/chat.test.js }
+  - claim: A drafted issue shows as a card in the chat whose "Check and send…" button opens the New issue form filled in; it is sent only when the person presses "Send to GitHub"
+    done: [7]
+    files: [web/src/ChatPanel.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: The card in the chat, file: 5-chat-issue-card.png }
+      - { kind: picture, what: The form it opens, filled in, file: 6-chat-opens-new-issue-form.png }
+  - claim: Code Space descriptions cover the new and changed functions and the new file
+    done: [1, 5]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

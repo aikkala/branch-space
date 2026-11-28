@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { NewIssueDialog } from './NewIssue.jsx';
 
 /** What each PR is waiting for, in the order they are shown (closest to being accepted first). */
 export const PR_STAGES = [
@@ -53,7 +54,8 @@ const sinceText = (at, now) => {
 
 /**
  * What is open on GitHub for this project, kept fresh every two minutes while `enabled`.
- * Resolves to { data, loading, refresh }; data is the server's { github, prs, issues, fetchedAt, error? }.
+ * Resolves to { data, loading, refresh, set }; data is the server's { github, prs, issues, fetchedAt, error? }, and
+ * `set(data)` puts in an answer the server gave some other way (for example right after making an issue).
  */
 export function useGithubOverview(enabled) {
   const [data, setData] = useState(null);
@@ -86,7 +88,7 @@ export function useGithubOverview(enabled) {
     }, 20_000);
     return () => clearTimeout(t);
   }, [enabled, unknown, data, load]);
-  return { data, loading, refresh: () => load(true) };
+  return { data, loading, refresh: () => load(true), set: setData };
 }
 
 /** One bar split into a segment per stage (width = how many), with a legend underneath that names every stage. */
@@ -263,10 +265,12 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
  * `tasks` is the task list, so issues that already have a task say so; `onShowTask(task)` shows one.
  * `onReview(pr)` opens the review view for a PR; `onAccept(pr)` accepts it on GitHub (after the "are you sure?" here;
  * rejects with a reason GitHub said no). `onTry(pr)` tries the PR in the app (see Trying.jsx), when the app can;
- * `triedPr` is the number of the PR the app is trying.
+ * `triedPr` is the number of the PR the app is trying. "New issue" opens a window to write an issue and send it to the
+ * project's GitHub page (only when the project is on GitHub); `onIssueCreated(result)` hears about one made there.
  */
-export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr }) {
+export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr, onIssueCreated }) {
   const { data, loading, refresh } = overview;
+  const [writing, setWriting] = useState(false); // the "New issue" window is open
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -279,6 +283,7 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
   const oldest = Math.max(0, ...[...prs, ...issues].map((i) => (i.createdAt ? now - Date.parse(i.createdAt) : 0)));
 
   return (
+    <>
     <Modal onCancel={onClose} className="gh-panel" label="PRs and issues on GitHub" name="github" flexBody>
         <h2>Waiting on GitHub</h2>
         <p className="muted small gh-sub">
@@ -289,6 +294,8 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
               {data.fetchedAt && <> · checked {sinceText(data.fetchedAt, now)}</>}
               {' · '}
               <button className="link" onClick={refresh} disabled={loading}>{loading ? 'Checking…' : 'Check now'}</button>
+              {' · '}
+              <button className="gh-make-task gh-new-issue" onClick={() => setWriting(true)} title="Write a new issue and post it on the project’s GitHub page">＋ New issue</button>
             </>
           ) : data ? (
             "This project isn't on GitHub, so there are no PRs or issues to show."
@@ -314,5 +321,12 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
           </>
         )}
     </Modal>
+    {writing && data?.github && (
+      <NewIssueDialog github={data.github} onClose={() => setWriting(false)} onCreated={(result) => {
+        if (result.overview) overview.set?.(result.overview);
+        onIssueCreated?.(result);
+      }} />
+    )}
+    </>
   );
 }
