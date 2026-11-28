@@ -43,7 +43,7 @@ symbols:
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
     notes: >
-      Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. A plain task may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them.
+      Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. A plain task may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it.
     fingerprint: c32e1a1d
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.

@@ -1,0 +1,28 @@
+done:
+  - Claude in any project's chat knows it can write an issue for Branch Space and never says it can't
+  - An issue Claude writes in the chat can be checked and sent to Branch Space's GitHub page from there
+  - A build task that only asks for a Branch Space issue is told what to do instead of failing
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Every project's chat tells Claude how to write an issue for Branch Space (an issue block), and the app takes it out of the reply as its own message
+    done: [1, 2]
+    files: [server/chat.js, web/src/chatHistory.js, server/chatIssue.test.js]
+    evidence:
+      - { kind: test, what: Chat issue tests, test: server/chatIssue.test.js, result: 4 tests pass }
+      - { kind: command, what: Whole test suite, command: npm test, result: 582 pass, 0 fail }
+  - claim: The issue shows in the chat with a "Check and send…" button that opens the Report an issue window filled in
+    done: [2]
+    files: [web/src/ChatPanel.jsx, web/src/ReportIssue.jsx]
+    evidence:
+      - { kind: command, what: Page builds, command: npx vite build, result: built without errors }
+      - { kind: text, what: Not tried in the running app, text: "The button and the filled-in window were checked by building the page only, not by clicking them in the app." }
+  - claim: A task asking only for a Branch Space issue is told to skip, write the issue in its summary and point to Report an issue or the chat
+    done: [3]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: Job instructions test, test: server/chatIssue.test.js }
+  - claim: The code descriptions say what changed
+    done: [1, 2, 3]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: node bin/branch-space.js map status, expect: All descriptions match the code }
