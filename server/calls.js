@@ -149,6 +149,46 @@ function blankJs(src, blank) {
 
 function blankPy(src, blank) {
   const n = src.length;
+  // Whether the string whose quote is at `i` is an f-string (`f"…"`, `rf'…'`, `Fr"""…"""`).
+  const isF = (i) => {
+    let j = i;
+    while (j > 0 && /[rRbBuUfF]/.test(src[j - 1]) && i - j < 2) j--;
+    return /[fF]/.test(src.slice(j, i)) && !(j > 0 && /\w/.test(src[j - 1]));
+  };
+  // The string whose quote is at `i`: its text blanked, but in an f-string the code inside `{…}` kept (so calls
+  // there count, as in a JavaScript template string's `${…}`). Returns where code resumes.
+  const string = (i) => {
+    const c = src[i];
+    const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+    const f = isF(i);
+    let from = i + q.length;
+    let j = from;
+    while (j < n && !src.startsWith(q, j) && (q.length === 3 || src[j] !== '\n')) {
+      if (src[j] === '\\') j += 2;
+      else if (f && src[j] === '{' && src[j + 1] === '{') j += 2;
+      else if (f && src[j] === '{') {
+        blank(from, j);
+        j = expression(j + 1, q);
+        from = j;
+      } else j++;
+    }
+    blank(from, j);
+    return j + q.length;
+  };
+  // The code in an f-string's `{…}` from `i`; returns the offset just after its `}`.
+  const expression = (i, q) => {
+    let depth = 0;
+    let j = i;
+    while (j < n && !src.startsWith(q, j)) {
+      const c = src[j];
+      if (c === '"' || c === "'") j = string(j);
+      else if (c === '{' || c === '(' || c === '[') { depth++; j++; }
+      else if (c === '}' && depth === 0) return j + 1;
+      else if (c === '}' || c === ')' || c === ']') { depth--; j++; }
+      else j++;
+    }
+    return j;
+  };
   let i = 0;
   while (i < n) {
     const c = src[i];
@@ -160,12 +200,7 @@ function blankPy(src, blank) {
       continue;
     }
     if (c === '"' || c === "'") {
-      const triple = src.startsWith(c.repeat(3), i);
-      const q = triple ? c.repeat(3) : c;
-      let j = i + q.length;
-      while (j < n && !src.startsWith(q, j) && (triple || src[j] !== '\n')) j += src[j] === '\\' ? 2 : 1;
-      blank(i + q.length, j);
-      i = j + q.length;
+      i = string(i);
       continue;
     }
     i++;

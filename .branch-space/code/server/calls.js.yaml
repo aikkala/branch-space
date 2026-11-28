@@ -3,7 +3,7 @@ description: >
 symbols:
   blankOut:
     description: Blanks out comments and strings (and regular expressions) so nothing written inside them counts as a call, keeping every line in its place.
-    notes: Code inside a template string's ${…} stays, so calls there still count.
+    notes: Code inside a JavaScript template string's ${…} and a Python f-string's {…} stays, so calls there still count.
     fingerprint: 1ca15a5d
   extractCalls:
     description: Reads one file's calls, imports and the names each function declares for itself. Kept per file version, so it is done once per change of a file.

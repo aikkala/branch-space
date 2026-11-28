@@ -117,6 +117,7 @@ test('finds what a line imports and which project file that is', () => {
   assert.deepEqual(importsInLine('from . import models, views', 'py'), ['.models', '.views']);
   assert.equal(resolveImport('.models', 'pkg/views.py', files), 'pkg/models.py');
   assert.equal(resolveImport('pkg.models', 'pkg/views.py', files), 'pkg/models.py');
+  assert.equal(resolveImport('lib.core', 'tests/test_core.py', new Set(['src/lib/core.py'])), 'src/lib/core.py', 'the src/ layout');
   assert.equal(languageOf('a/b.tsx'), 'js');
   assert.equal(languageOf('README.md'), null);
   assert.equal(fileRole('server/repo.test.js'), 'test');

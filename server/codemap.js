@@ -311,7 +311,8 @@ export function resolveImport(spec, from, files, lang = languageOf(from)) {
       if (hit) return hit;
       if (base === '.' || base === '/' || base === '') break;
     }
-    return null;
+    // The "src layout" (src/<package>/…), where the package is installed and imported without the `src.`.
+    return tryAll(path.posix.join('src', rest), ['.py', '/__init__.py']);
   }
   if (lang === 'go') {
     // "module/path/pkg": a folder; point at any .go file in a folder whose path ends like the import.

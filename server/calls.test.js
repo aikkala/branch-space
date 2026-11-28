@@ -208,6 +208,42 @@ test('Python: self and cls methods, imported functions and modules, and the clas
   });
 });
 
+test('Python: calls inside f-strings count, also from methods of classes nested in classes', () => {
+  const py = [
+    'x = f"{{not_a_call(1)}} {go(2):.1f} {d[\'k\']} {fmt(\'a(b\')!r:>{width(3)}}"',
+    "y = rf'{raw(4)}' + 'plain {nope(5)}' + F\"\"\"",
+    '{multi(6)}',
+    '"""',
+  ].join('\n');
+  const { code } = blankOut(py, 'py');
+  assert.equal(code.length, py.length);
+  assert.ok(['go(2)', 'fmt(', 'width(3)', 'raw(4)', 'multi(6)'].every((c) => code.includes(c)), code);
+  assert.ok(!code.includes('not_a_call') && !code.includes('nope') && !code.includes('a(b'), code);
+
+  // As in bike-fit: torso_angle is only called inside an f-string, in a method of a class nested in a class, and
+  // from a test that imports it from a package kept in src/.
+  const links = linksOf({
+    'src/fit/metrics/justin.py': [
+      'def torso_angle(up):',
+      '    return up[0]',
+      '',
+      'class Metric:',
+      '    class ShoulderRule:',
+      '        def visualize(self, up):',
+      '            return [f"lean {torso_angle(up):.1f} deg",',
+      '                    f"plain {up}"]',
+    ].join('\n'),
+    'tests/test_shoulder.py': [
+      'from fit.metrics.justin import torso_angle',
+      '',
+      'def test_lean():',
+      '    assert torso_angle([1]) == 1',
+    ].join('\n'),
+  });
+  assert.deepEqual(links['src/fit/metrics/justin.py#Metric.ShoulderRule.visualize'], ['src/fit/metrics/justin.py#torso_angle']);
+  assert.deepEqual(links['tests/test_shoulder.py#test_lean'], ['src/fit/metrics/justin.py#torso_angle']);
+});
+
 test('the model links classes and functions by their calls, files still by their imports', () => {
   const sources = {
     'src/a.py': 'from .b import helper\n\n\ndef main():\n    return helper()\n',
