@@ -84,7 +84,7 @@ export function issueHowTo() {
  * where the person checks it and sends it to the project's GitHub repository. `github` is the project's
  * "owner/name" on GitHub, or null when it isn't there: then Claude explains that and offers a task instead.
  */
-export function projectIssueHowTo(github) {
+export function projectIssueHowTo(github, others = []) {
   const first = [
     'When the person wants something done in this project\'s own code (a feature, a fix, a change), first offer to add it',
     'as a task, as described above: that is still the usual way to get work done.',
@@ -93,7 +93,9 @@ export function projectIssueHowTo(github) {
     return [
       ...first,
       'If the person asks you to create, draft, file or write an issue for this project, explain that the project is not',
-      'on GitHub, so it has nowhere to put issues, and offer to add a task instead. Do not write a project-issue block.',
+      'on GitHub, so it has nowhere to put issues, and offer to add a task instead. Do not write a project-issue block',
+      'for this project.',
+      ...(others.length ? [otherProjectIssueHowTo(others, { only: true })] : []),
     ].join(' ');
   }
   return [
@@ -107,6 +109,27 @@ export function projectIssueHowTo(github) {
     'where the person checks it and posts it to the project\'s GitHub page themselves (on a public project anyone can',
     'see it); nothing is posted before they do. So say in a sentence that it is ready to check and send, and do not try',
     'to post it yourself.',
+    ...(others.length ? [otherProjectIssueHowTo(others)] : []),
+  ].join(' ');
+}
+
+/**
+ * How Claude drafts an issue for another open project's GitHub page (`others`: their names): a "Project:" line in
+ * the project-issue block, only when the person says the issue is for that project. The "New issue" window then
+ * opens with that project chosen; the person still checks it and sends it. `only`: this project isn't on GitHub, so
+ * the block itself is described here.
+ */
+export function otherProjectIssueHowTo(others, { only = false } = {}) {
+  const names = others.map((n) => `"${n}"`).join(', ');
+  return [
+    `The other projects open in Branch Space are ${names}. Only when the person says an issue is for one of them, draft`,
+    only
+      ? 'it in this block, with a line "Project: <its name, exactly as written above>" straight after the Title line:\n```project-issue\nTitle: <one short line>\nProject: <the project>\n<the issue in plain Markdown>\n```\n'
+      : 'it in the same project-issue block, with a line "Project: <its name, exactly as written above>" straight after the Title line.',
+    'The "New issue" window then opens with that project chosen, and the person checks it and sends it to that',
+    'project\'s GitHub page themselves (if that project is not on GitHub, the window says so). Write it for that project.',
+    'Never pick another project yourself because an issue seems to fit it better: ask first, and leave the Project line',
+    'out unless the person says so.',
   ].join(' ');
 }
 
@@ -127,7 +150,7 @@ export function askingNote(asking) {
 }
 
 /** Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any). */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [] }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -137,7 +160,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
     taskHowTo(branch, others),
     issueHowTo(),
-    projectIssueHowTo(github),
+    projectIssueHowTo(github, issueOthers),
     runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch) }),
     'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
     'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
@@ -150,6 +173,20 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     'lists only when they really help.',
     ...(asking ? [askingNote(asking)] : []),
   ].join(' ');
+}
+
+/**
+ * Take the "Project: <name>" line out of a block's `lines` (in place) and return the name, or ''. The line sits right
+ * next to the title (`at`: where the title line was, -1 without one) or first, so a text that mentions "Project:"
+ * further down stays whole.
+ */
+function takeProjectLine(lines, at) {
+  const near = at >= 0 ? [at, at - 1] : [lines.findIndex((l) => l.trim())];
+  const pat = near.find((i) => i >= 0 && /^\s*\**project\**\s*:/i.test(lines[i] ?? ''));
+  if (pat === undefined) return '';
+  const project = lines[pat].replace(/^\s*\**project\**\s*:\s*/i, '').replace(/\*\*/g, '').trim().replace(/^["'`]|["'`]$/g, '').trim();
+  lines.splice(pat, 1);
+  return project;
 }
 
 /**
@@ -176,14 +213,7 @@ export function takeTasks(reply) {
         title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
         lines.splice(at, 1);
       }
-      // The project line sits right next to the title (or first, without one), so a description that mentions
-      // "Project:" further down stays whole.
-      const near = at >= 0 ? [at, at - 1] : [lines.findIndex((l) => l.trim())];
-      const pat = near.find((i) => i >= 0 && /^\s*\**project\**\s*:/i.test(lines[i] ?? ''));
-      if (pat !== undefined) {
-        project = lines[pat].replace(/^\s*\**project\**\s*:\s*/i, '').replace(/\*\*/g, '').trim().replace(/^["'`]|["'`]$/g, '').trim();
-        lines.splice(pat, 1);
-      }
+      project = takeProjectLine(lines, at);
       prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
     }
     if (!prompt) return whole; // not a usable task: leave it in the reply for the person to see
@@ -197,7 +227,7 @@ export function takeTasks(reply) {
  * Take the ```<name> blocks (a "Title: …" line, then the text) out of a reply. The name comes straight after the
  * backticks, so "issue" never takes a "project-issue" block, nor the other way round.
  */
-function takeTitledBlocks(reply, name) {
+function takeTitledBlocks(reply, name, { project: withProject = false } = {}) {
   const found = [];
   const re = new RegExp('```' + name + '[^\\n]*\\n([\\s\\S]*?)(?:```|$)', 'g');
   const text = String(reply ?? '').replace(re, (whole, inner) => {
@@ -208,9 +238,10 @@ function takeTitledBlocks(reply, name) {
       title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
       lines.splice(at, 1);
     }
+    const project = withProject ? takeProjectLine(lines, at) : '';
     const body = lines.join('\n').replace(/^\s*(body|description)\s*:\s*/i, '').trim();
     if (!body && !title) return whole;
-    found.push({ title: title.slice(0, 200), body });
+    found.push(project ? { title: title.slice(0, 200), body, project } : { title: title.slice(0, 200), body });
     return '';
   });
   return { text: text.replace(/\n{3,}/g, '\n\n').trim(), found };
@@ -227,10 +258,11 @@ export function takeIssues(reply) {
 
 /**
  * Take the issues for the project's own code Claude drafted (```project-issue blocks, laid out like ```issue ones)
- * out of a reply. Returns { text: the reply without them, issues: [{ title, body }] }.
+ * out of a reply. Returns { text: the reply without them, issues: [{ title, body }] }; an issue the person said is
+ * for another open project (a "Project: …" line next to the title) also has `project`, the name Claude wrote.
  */
 export function takeProjectIssues(reply) {
-  const { text, found } = takeTitledBlocks(reply, 'project-issue');
+  const { text, found } = takeTitledBlocks(reply, 'project-issue', { project: true });
   return { text, issues: found };
 }
 
@@ -256,7 +288,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [] }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -271,7 +303,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github)} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -288,7 +320,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
         return m.status === 'skipped' ? `(Asked to run \`${m.command}\`; the person chose not to run it)` : `(Asked to run \`${m.command}\`: it ${m.status === 'done' ? `finished with exit code ${m.exitCode}` : m.status}${end})`;
       }
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
-      if (m.role === 'project-issue') return `(Drafted an issue for this project's GitHub page, for the person to check and send: "${m.title}")`;
+      if (m.role === 'project-issue') return `(Drafted an issue for ${m.project?.name ? `${m.project.name}'s` : "this project's"} GitHub page, for the person to check and send: "${m.title}")`;
       if (m.role === 'question') {
         const answer = m.answeredAt ? (m.decided ? ' (The person let Claude decide.)' : ` (The person answered: ${m.answer})`) : '';
         return `[Claude, working on the branch, stopped to ask:] ${m.text}${answer}`;
@@ -655,8 +687,10 @@ export class Chats extends EventEmitter {
     } catch {
       /* treat as not on GitHub */
     }
-    // The other open projects Claude may put a task on, when the person says it is for one (and they can be reached).
-    const others = this.addTask && this.sendTask ? this.openOthers().map((p) => p.name) : [];
+    // The other open projects Claude may put a task on, when the person says it is for one (and they can be reached),
+    // or draft an issue for (the "New issue" window then opens with that project chosen).
+    const issueOthers = this.openOthers().map((p) => p.name);
+    const others = this.addTask && this.sendTask ? issueOthers : [];
     this.update(branch, {
       status: 'thinking',
       activity: followUp ? 'Claude is reading the output…' : 'Starting Claude…',
@@ -704,12 +738,12 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -717,7 +751,7 @@ export class Chats extends EventEmitter {
           if (!this.chats.has(branch)) return; // forgotten meanwhile
           if (outcome.ok) {
             const { text: withoutRuns, commands } = takeRuns(outcome.text);
-            const { text: withoutProjectIssues, issues: projectIssues } = github ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
+            const { text: withoutProjectIssues, issues: projectIssues } = github || issueOthers.length ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
             const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
             const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutIssues) : { text: withoutIssues, tasks: [] };
             const taskMessages = await Promise.all(asked.map((t) => this.taskMessage(branch, t)));
@@ -726,7 +760,7 @@ export class Chats extends EventEmitter {
               ...taskMessages,
               ...commands.map((command) => this.runMessage(branch, command)),
               ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
-              ...projectIssues.map((it) => ({ role: 'project-issue', title: it.title, body: it.body, text: `Drafted an issue for this project: "${it.title}"`, branch, at: Date.now() })),
+              ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
             ];
             this.update(branch, {
               status: 'idle',
@@ -959,6 +993,23 @@ export class Chats extends EventEmitter {
   /** Give Claude the results of the commands it asked to run, as a turn the person doesn't see as their message. */
   sendFollowUp(text, branch) {
     return this.send(text, branch, { followUp: true });
+  }
+
+  /**
+   * The chat card for an issue Claude drafted (`project`: the other open project the person said it is for, by name).
+   * The card names that project ({ id, name }), so the "New issue" window opens with it chosen; a name that isn't
+   * open is kept as `wanted`, for the window to say so. Without a project, and with this one not on GitHub, no card.
+   */
+  projectIssueMessage(branch, { title, body, project = '' }, { github = null } = {}) {
+    const wanted = String(project ?? '').trim();
+    const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+    const base = { role: 'project-issue', title, body, branch, at: Date.now() };
+    if (!wanted || (this.name && same(wanted, this.name))) {
+      return github ? { ...base, text: `Drafted an issue for this project: "${title}"` } : null;
+    }
+    const to = this.openOthers().find((p) => same(p.name, wanted));
+    if (!to) return { ...base, wanted, text: `Drafted an issue for ${wanted}: "${title}"` };
+    return { ...base, project: { id: to.id, name: to.name }, text: `Drafted an issue for ${to.name}: "${title}"` };
   }
 
   /** The other open projects, [{ id, name }] (none if they can't be listed). */

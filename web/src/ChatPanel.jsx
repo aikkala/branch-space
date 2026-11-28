@@ -59,7 +59,8 @@ function useArea(ref, open) {
  * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
  * (`onRun(branch, action, body)`), and its output streams into the chat.
  * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
- * (only when the project is on GitHub: `github` is its "owner/name"); `onIssueCreated(result)` hears about one sent.
+ * (when the project is on GitHub: `github` is its "owner/name"; or with the other open project the person said it is
+ * for already chosen there); `onIssueCreated(result)` hears about one sent.
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
@@ -355,16 +356,16 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
                 </div>
               ) : m.role === 'project-issue' ? (
                 <div key={i} className="msg task issue">
-                  <span className="msg-task-label">An issue for this project, ready to check</span>
+                  <span className="msg-task-label">An issue for {m.project?.name ?? m.wanted ?? 'this project'}, ready to check</span>
                   <b>{m.title || 'Issue'}</b>
                   <details>
                     <summary>What it says</summary>
                     <div className="msg-task-prompt"><Markdown text={m.body} /></div>
                   </details>
                   <div className="msg-task-buttons">
-                    {github ? (
-                      <button className="primary" onClick={() => setDrafting({ title: m.title, body: m.body })}
-                              title="Open “New issue” with this filled in, to check it and post it on the project’s GitHub page yourself">
+                    {github || m.project || m.wanted ? (
+                      <button className="primary" onClick={() => setDrafting({ title: m.title, body: m.body, project: m.project ?? null, wanted: m.wanted ?? null })}
+                              title={`Open “New issue” with this filled in, to check it and post it on ${m.project ? `${m.project.name}’s` : 'the project’s'} GitHub page yourself`}>
                         Check and send…
                       </button>
                     ) : (
@@ -475,7 +476,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       {minimised && <WindowTab title={chatTitle(branch, defaultBranch)} onShow={() => setMinimised(false)} onClose={onClose} />}
       {/* (Shown over the whole page, not inside the chat panel.) */}
       {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} />, document.body)}
-      {drafting && github && createPortal(
+      {drafting && createPortal(
         <NewIssueDialog github={github} draft={drafting} base={current} onClose={() => setDrafting(null)} onCreated={onIssueCreated} />,
         document.body,
       )}

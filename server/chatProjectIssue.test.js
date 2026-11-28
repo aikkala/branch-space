@@ -9,7 +9,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatSystemPrompt, turnPrompt, takeIssues, takeProjectIssues, issueHowTo, projectIssueHowTo } from './chat.js';
+import { Chats, chatSystemPrompt, turnPrompt, takeIssues, takeProjectIssues, issueHowTo, projectIssueHowTo, otherProjectIssueHowTo } from './chat.js';
 
 test('project-issue blocks come out of a reply, with their title and text', () => {
   const { text, issues } = takeProjectIssues('Here is a draft.\n```project-issue\nTitle: Sign-up forgets email\nAfter **signing up** the email is gone.\n```\nCheck it below.');
@@ -114,6 +114,56 @@ test('when the project is not on GitHub, no issue card is made from the chat', a
     const view = await reply(chats, 'Draft an issue for this project');
     assert.deepEqual(view.messages.map((m) => m.role), ['user', 'claude']);
     assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /not on GitHub/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an issue draft may name another open project the person said it is for', () => {
+  const { issues } = takeProjectIssues('```project-issue\nTitle: Saddle too high\nProject: bike-fit\nIt is too high.\n```');
+  assert.deepEqual(issues, [{ title: 'Saddle too high', body: 'It is too high.', project: 'bike-fit' }]);
+  // A "Project:" further down is part of the text; the Branch Space issue block never takes one.
+  assert.deepEqual(takeProjectIssues('```project-issue\nTitle: A\nText.\nProject: the new page\n```').issues, [{ title: 'A', body: 'Text.\nProject: the new page' }]);
+  assert.deepEqual(takeIssues('```issue\nTitle: B\nProject: bike-fit\nx\n```').issues, [{ title: 'B', body: 'Project: bike-fit\nx' }]);
+});
+
+test('Claude is told it may draft an issue for another open project, only when the person says so', () => {
+  const prompt = chatSystemPrompt({ branch: 'main', defaultBranch: 'main', github: 'o/p', others: ['bike-fit'] });
+  assert.ok(prompt.includes(otherProjectIssueHowTo(['bike-fit'])));
+  assert.match(otherProjectIssueHowTo(['bike-fit']), /Only when the person says an issue is for one of them/);
+  assert.match(otherProjectIssueHowTo(['bike-fit']), /Never pick another project yourself/);
+  assert.match(otherProjectIssueHowTo(['bike-fit']), /person checks it and sends it/);
+  assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', github: 'o/p' }), /Only when the person says an issue is for/);
+  // Not on GitHub itself: still no issues for this project, but one for another open project can be drafted.
+  const local = projectIssueHowTo(null, ['bike-fit']);
+  assert.match(local, /not on GitHub/);
+  assert.match(local, /```project-issue\nTitle: <one short line>\nProject: <the project>/);
+});
+
+test('a drafted issue for another open project names it on its card, so the window opens with it chosen', async () => {
+  const answer = [
+    'Ready.',
+    '```project-issue\nTitle: Saddle too high\nProject: Bike-Fit\nIt is.\n```',
+    '```project-issue\nTitle: Elsewhere\nProject: nowhere\nX\n```',
+    '```project-issue\nTitle: Mine\nHere.\n```',
+  ].join('\n');
+  const { dir, repoDir, fake } = setup(answer);
+  try {
+    await initRepo(repoDir);
+    // This project isn't on GitHub: its own draft gets no card, the other project's does.
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), {
+      bin: fake, name: 'here', github: async () => null, otherProjects: () => [{ id: 'bf1', name: 'bike-fit' }],
+    });
+    const view = await reply(chats, 'Draft an issue for bike-fit about the saddle');
+    assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /other projects open in Branch Space are "bike-fit"/);
+    const cards = view.messages.filter((m) => m.role === 'project-issue');
+    assert.equal(cards.length, 2);
+    assert.deepEqual(cards[0].project, { id: 'bf1', name: 'bike-fit' });
+    assert.equal(cards[0].text, 'Drafted an issue for bike-fit: "Saddle too high"');
+    assert.equal(cards[1].project, undefined);
+    assert.equal(cards[1].wanted, 'nowhere');
+    // Where it was for is part of the conversation when it has to be repeated.
+    assert.match(turnPrompt({ text: 'hi', branch: 'main', history: [cards[0]] }), /Drafted an issue for bike-fit's GitHub page/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

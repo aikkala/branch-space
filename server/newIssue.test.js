@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GithubOverview, newIssueTask } from './github.js';
+import { GithubOverview, newIssueTask, issueTargets, sendNewIssue } from './github.js';
 import { Tasks } from './tasks.js';
 
 const fakeRepo = (originUrl) => ({
@@ -83,4 +83,45 @@ test('a task for the new issue is linked to it, like one made from an existing i
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---- choosing which open project's GitHub page the issue goes on ---------------------------------------------
+
+/** An open project as the route sees it, on GitHub as `originUrl` (or not, with null). */
+const fakeProject = (id, name, originUrl, gh = fakeGh()) => ({ id, name, githubOverview: new GithubOverview(fakeRepo(originUrl), { run: gh.run }), gh });
+
+test('the issue can go on this project or another open one on GitHub; ones not on GitHub are left out', async () => {
+  const here = fakeProject('h1', 'branch-space', 'git@github.com:me/branch-space.git');
+  const bike = fakeProject('b1', 'bike-fit', 'https://github.com/me/bike-fit');
+  const local = fakeProject('l1', 'mujoco-cyclist', null);
+  assert.deepEqual(await issueTargets(here, [bike, local]), [
+    { id: 'h1', name: 'branch-space', github: 'me/branch-space', current: true },
+    { id: 'b1', name: 'bike-fit', github: 'me/bike-fit', current: false },
+  ]);
+  // This project first even when it isn't on GitHub itself: then only the others are offered.
+  assert.deepEqual((await issueTargets(local, [here, bike])).map((t) => t.name), ['branch-space', 'bike-fit']);
+  // A project that can't say where it is (an error) is left out rather than failing the list.
+  const broken = { id: 'x', name: 'broken', githubOverview: { githubRepo: async () => { throw new Error('gone'); } } };
+  assert.deepEqual((await issueTargets(here, [broken])).map((t) => t.name), ['branch-space']);
+});
+
+test('the issue is posted on the chosen project\'s repository, and its task goes on that project\'s list', async () => {
+  const gh = fakeGh({ createOut: 'https://github.com/me/bike-fit/issues/7\n' });
+  const bike = fakeProject('b1', 'bike-fit', 'https://github.com/me/bike-fit', gh);
+  const added = [];
+  const sent = await sendNewIssue({ to: { ...bike, addTask: async (t) => (added.push(t), { id: 't1', ...t }) }, title: 'Saddle too high', body: 'It is.', task: true });
+  assert.deepEqual(gh.calls[0], ['issue', 'create', '--repo', 'me/bike-fit', '--title', 'Saddle too high', '--body', 'It is.']);
+  assert.deepEqual(sent.project, { id: 'b1', name: 'bike-fit', github: 'me/bike-fit', current: false });
+  assert.equal(sent.issue.number, 7);
+  assert.equal(added.length, 1);
+  assert.deepEqual(added[0].issue, { number: 7, url: 'https://github.com/me/bike-fit/issues/7', title: 'Saddle too high' });
+  assert.match(added[0].prompt, /Resolve GitHub issue #7 in me\/bike-fit/);
+  assert.equal(sent.task.id, 't1');
+
+  // Without the box ticked no task is made; a task that can't be added doesn't hide that the issue was posted.
+  const none = await sendNewIssue({ to: { ...bike, addTask: () => assert.fail('no task') }, title: 'A' });
+  assert.equal(none.task, null);
+  const failed = await sendNewIssue({ to: { ...bike, addTask: async () => { throw new Error('bike-fit has no main line yet'); } }, title: 'B', task: true });
+  assert.equal(failed.issue.number, 7);
+  assert.equal(failed.taskError, 'bike-fit has no main line yet');
 });

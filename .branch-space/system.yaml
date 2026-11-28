@@ -51,11 +51,11 @@ subsystems:
       (also for branches) that leads from what was asked, through a short summary of what changed and the few spots to look at closely (each opening Code Space's map comparing the work, with the full lists folded away), down to the changed lines, and
       Claude's read-only reviews, with commenting, approving and accepting them. The review's Evidence step shows the claims Claude
       wrote down with their evidence (tests, commands, pictures), marked as only Claude's word or checked by Branch Space, which can run
-      the work's tests on the old code and the new and rerun Claude's commands itself (by itself when Claude finishes the person's own work, for others' PRs only when asked); new PRs get the evidence as a comment. New issues can be written and posted on the project's own GitHub page (also from a draft Claude wrote in the chat), optionally with a task linked to them. Also reporting a problem or idea about Branch Space itself as an
+      the work's tests on the old code and the new and rerun Claude's commands itself (by itself when Claude finishes the person's own work, for others' PRs only when asked); new PRs get the evidence as a comment. New issues can be written and posted on the project's own GitHub page, or on that of another open project chosen in the window (also from a draft Claude wrote in the chat, which may name the project it is for), optionally with a task linked to them on that project's list. Also reporting a problem or idea about Branch Space itself as an
       issue on its GitHub project (from Settings), where, for a problem, Claude may look at the branch and commit where it went wrong when the person
       agrees, and takes a short look in Branch Space's own code to add its guess at the likely cause.
     files: [server/github.js, server/prs.js, server/prText.js, server/review.js, server/reviewView.js, server/evidence.js, server/openPrs.js, server/report.js, server/diagnostics.js,
-      web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/reviewClash.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js, web/src/NewIssue.jsx]
+      web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/reviewClash.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js, web/src/NewIssue.jsx, web/src/newIssue.js]
   - id: linked
     name: Linked projects
     description: >
