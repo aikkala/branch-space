@@ -1,7 +1,7 @@
 // Run with: npm test — checks the dashed "proposed merge" lines drawn for open PRs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, prLinks, prClash, openPrList, DX } from '../web/src/layout.js';
+import { layout, prLinks, prLinkReview, prClash, openPrList, DX } from '../web/src/layout.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 const commits = [c('a'), c('b', 'a'), c('f1', 'b'), c('f2', 'f1'), c('m3', 'b'), c('g1', 'b')];
@@ -255,4 +255,11 @@ test("a PR followed here goes by the app's own word from GitHub, which is set as
   // Without an answer of its own (just sent, not asked yet) GitHub's list counts as before.
   const [listOnly] = prLinks({ lines: graph.lines, prs: { feature: { number: 8, base: 'main', state: 'open' } }, githubPrs });
   assert.equal(listOnly.conflict, true);
+});
+
+test("clicking a PR line's number opens that PR's review, with its title, branch and target known at once", () => {
+  const [l] = prLinks({ lines: graph.lines, prs: { feature: { number: 12, base: 'main', state: 'open', title: 'Add x' } } });
+  assert.deepEqual(prLinkReview(l), { number: 12, hint: { title: 'Add x', branch: 'feature', base: 'main' } });
+  assert.equal(prLinkReview({ branch: 'feature', base: 'main', number: null }), null, 'no PR number yet: nothing to open');
+  assert.equal(prLinkReview(null), null);
 });

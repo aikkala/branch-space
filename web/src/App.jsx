@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, openPrList, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
@@ -1408,9 +1408,11 @@ export default function App() {
                   <path className="dash" d={p.d} />
                   {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
                   {badge && (
-                    <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}>
+                    <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}
+                       onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
                       <rect x={-textWidth(badge, 10.5) / 2 - 6} y={-9} width={textWidth(badge, 10.5) + 12} height={18} rx={9} />
                       <text textAnchor="middle" y={3.5}>{badge}</text>
+                      <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
                     </g>
                   )}
                   <title>{prLinkTitle(p, githubCheckedAt)}</title>
@@ -2004,7 +2006,7 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted.">
+        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR.">
           <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}

@@ -1,0 +1,23 @@
+done:
+  - Clicking the "PR #…" tag on an open PR's purple dashed line opens that PR (its review view)
+  - Clicking elsewhere on the dashed line still selects the branch, as before
+  - The tag looks clickable and its explanation says what clicking does
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Clicking the PR number on a dashed PR line opens that PR's review view, already showing its title, branch and target
+    done: [1, 2]
+    files: [web/src/layout.js, web/src/App.jsx, server/prLinks.test.js, .branch-space/code/web/src/layout.js.yaml]
+    evidence:
+      - { kind: test, what: What the PR tag opens, test: server/prLinks.test.js, result: 17 of 17 pass }
+      - { kind: command, what: Whole test suite, command: npm test, result: 658 of 658 pass }
+      - kind: text
+        what: How it is wired
+        text: >
+          The tag on the line now has its own click, which stops the click from reaching the line (so the branch is not
+          also selected) and opens the same review view the "PRs and issues" window opens with its Review button.
+          Clicks on the rest of the line still select the branch. Not tried in a running browser here.
+  - claim: The tag shows a stronger outline on hover, a tooltip saying it opens the PR, and the key at the bottom mentions it
+    done: [3]
+    files: [web/src/styles.css, web/src/App.jsx]
+    evidence:
+      - { kind: command, what: The page still builds, command: npx vite build, result: built without errors }
