@@ -14,6 +14,7 @@ import { CodeFocus } from './CodeFocus.jsx';
 import { CodeOverview } from './CodeOverview.jsx';
 import { workflowSteps, filesToLoad, routeSegments, markWorkflowChanges } from './workflowTour.js';
 import { WorkflowPicker, WorkflowTour } from './WorkflowTour.jsx';
+import { reviewWalk, walkCaption } from './guidedWalk.js';
 
 /**
  * Code Space (see docs/code-space.md): a branch's code as a space. Parts of the project are clouds, files are
@@ -34,6 +35,7 @@ import { WorkflowPicker, WorkflowTour } from './WorkflowTour.jsx';
 const FILE_K = 0.22; // files are drawn from this zoom on
 const INFO_FOLD_K = FILE_K * 2; // zoomed in this far, the info box folds down to a small tab
 const SYMBOL_K = 1.5; // classes and functions from this zoom on
+const AREA_K = FILE_K * 0.6; // comparing starts no closer than this: only the parts of the project, no files yet
 const GROUP_EDGE_K = 0.6; // lines between parts of the project, below this zoom
 const FILE_EDGE_K = 0.3; // lines between files, from this zoom on
 const MAX_FILE_DOTS = 2500;
@@ -320,13 +322,22 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     stopFlight();
     setFocusView(null);
     setOverview(false);
-    setView(fitView(layout.bounds, areaFor(!!selected), 2.5));
-  }, [layout, size, selected, areaFor, setView]);
+    setView(fitView(layout.bounds, areaFor(!!selected), model?.compare ? AREA_K : 2.5));
+  }, [layout, size, selected, areaFor, setView, model]);
 
   // Show everything the first time; after that the view stays put when switching branches (same file, same place).
+  // Comparing starts zoomed out to the parts of the project (files and then classes and functions show as you zoom
+  // in), also each time a comparison is newly shown.
+  const startedCompare = useRef(null);
   useEffect(() => {
-    if (layout && size.width && !viewRef.current) setView(fitView(layout.bounds, areaFor(false), 2.5));
-  }, [layout, size, areaFor, setView]);
+    if (!layout || !size.width) return;
+    const base = model?.compare?.mergeBase ?? null;
+    if (!viewRef.current || (base && startedCompare.current !== base)) {
+      stopFlight();
+      setView(fitView(layout.bounds, areaFor(false), base ? AREA_K : 2.5));
+    }
+    startedCompare.current = base;
+  }, [layout, size, areaFor, setView, model]);
 
   // Another branch (or new work on this one): the layout is stable, so the view usually still shows the same
   // code. Keep what is selected exactly where it was on screen; if nothing at all is in view any more (e.g. the
@@ -431,25 +442,6 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     window.addEventListener('pointerup', up);
   };
 
-  // ---- keyboard -----------------------------------------------------------------------------------------------
-  useEffect(() => {
-    if (!active) return undefined;
-    const onKey = (e) => {
-      if (document.querySelector('.backdrop:not(.minimised)')) return; // a dialog is open
-      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
-      if (e.key === '/' && !typing) {
-        e.preventDefault();
-        searchRef.current?.focus();
-      } else if (e.key === 'Escape' && !typing) {
-        if (overview) setOverview(false);
-        else if (focusView) setFocusView(null);
-        else if (selected) setSelected(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active, selected, focusView, overview]);
-
   // ---- the focus view -------------------------------------------------------------------------------------------
   /** Show `id` with what it uses and what uses it, instead of the whole space. */
   const showConnections = useCallback((id) => {
@@ -549,6 +541,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     setAim(null);
     setFocusView(null);
     setOverview(false);
+    // Arriving at a stop of the guided walk (the review's spots are its stops): the walk carries on from there.
+    const stopAt = walk.stops.findIndex((st) => (aim.workflow ? st.workflow === aim.workflow : st.id === aim.id));
+    setWalkAt(stopAt >= 0 && (aim.workflow || aim.id) ? stopAt : null);
     if (aim.workflow) {
       if (workflows.some((w) => w.id === aim.workflow)) startTour(aim.workflow);
       return;
@@ -566,6 +561,82 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       if (index.byId.has(file)) focus(file, { select: false });
     }
   }, [aim, model, layout, size.width, loading, prRefs, compare, index, workflows, focus, loadSymbols]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- comparing: the guided walk through the change, and the "!" on spots worth a close look ----------------
+  // The same order and spots as the review view's steps 3 and 4 (see guidedWalk.js).
+  const walk = useMemo(() => reviewWalk(model, index.byId), [model, index.byId]);
+  const [walkAt, setWalkAt] = useState(null); // the stop the walk is at (null: not walking)
+  useEffect(() => setWalkAt(null), [model?.sha, model?.compare?.mergeBase]);
+  /** Fly to show all of `ids` together (a workflow's changed steps). */
+  const fitIds = useCallback((ids) => {
+    const at = ids.map((id) => positionOf(id) ?? (id.includes('#') ? positionOf(id.slice(0, id.indexOf('#'))) : null)).filter(Boolean);
+    if (!at.length) return;
+    const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const p of at) {
+      const r = Math.max(p.r ?? 4, 40);
+      b.minX = Math.min(b.minX, p.x - r);
+      b.minY = Math.min(b.minY, p.y - r);
+      b.maxX = Math.max(b.maxX, p.x + r);
+      b.maxY = Math.max(b.maxY, p.y + r);
+    }
+    flyTo(fitView(b, areaFor(false), SYMBOL_K * 0.9));
+  }, [positionOf, areaFor, flyTo]);
+  /** Go to stop `i` of the walk: follow its workflow, or fly to its part, file, class or function and open its panel. */
+  const goToStop = useCallback((i) => {
+    const stop = walk.stops[i];
+    if (!stop) return;
+    setWalkAt(i);
+    setFocusView(null);
+    setOverview(false);
+    if (stop.workflow) {
+      setSelected(null);
+      if (workflows.some((w) => w.id === stop.workflow)) setTour({ id: stop.workflow, step: null });
+      fitIds(stop.ids);
+      return;
+    }
+    setTour(null);
+    const id = stop.id;
+    if (index.byId.has(id)) {
+      focus(id);
+    } else if (id.includes('#')) {
+      // Big projects: its file's classes and functions weren't sent yet. Go to the file while they load.
+      const file = id.slice(0, id.indexOf('#'));
+      pending.current = { id, inFocus: false };
+      loadSymbols([file]);
+      if (index.byId.has(file)) focus(file, { select: false });
+    }
+  }, [walk, workflows, index, focus, fitIds, loadSymbols]);
+  const walkStep = useCallback((d) => {
+    const count = walk.stops.length;
+    if (!count) return;
+    goToStop(walkAt == null ? 0 : Math.min(count - 1, Math.max(0, walkAt + d)));
+  }, [walk, walkAt, goToStop]);
+  const endWalk = () => {
+    setWalkAt(null);
+    setTour(null);
+  };
+
+  // ---- keyboard -----------------------------------------------------------------------------------------------
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKey = (e) => {
+      if (document.querySelector('.backdrop:not(.minimised)')) return; // a dialog is open
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !typing && walkAt != null) {
+        e.preventDefault();
+        walkStep(e.key === 'ArrowRight' ? 1 : -1);
+      } else if (e.key === 'Escape' && !typing) {
+        if (overview) setOverview(false);
+        else if (focusView) setFocusView(null);
+        else if (selected) setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, selected, focusView, overview, walkAt, walkStep]);
 
   // ---- search -------------------------------------------------------------------------------------------------
   const results = useMemo(() => (query.trim() ? searchNodes(index.nodes, query, 8) : []), [index, query]);
@@ -637,6 +708,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const fileEdgeAlpha = smooth(FILE_EDGE_K * 0.7, FILE_EDGE_K * 1.4, k);
   const tooMany = visibleFiles.length > MAX_FILE_DOTS;
 
+  const comparing = !!model?.compare;
   const edges = [];
   if (g && view) {
     if (groupEdgeAlpha > 0) {
@@ -646,7 +718,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           const b = g.groups.get(to);
           if (!a || !b) continue;
           const on = !!lit && lit.has(n.id) && lit.has(to) && (litId === n.id || litId === to);
-          edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha, group: true });
+          const quiet = comparing && !(index.touched.has(n.id) && index.touched.has(to)); // comparing: lines not between changed parts fade
+          edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha * (quiet ? 0.25 : 1), group: true });
         }
       }
     }
@@ -661,7 +734,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         if (!a || !b) return;
         const on = litId === from || litId === to;
         // Zoomed in on classes and functions, their lines take over from the files'.
-        edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '', alpha: fileEdgeAlpha * (1 - 0.65 * symbolAlpha) });
+        const quiet = comparing && !index.touched.has(from) && !index.touched.has(to);
+        edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '', alpha: fileEdgeAlpha * (1 - 0.65 * symbolAlpha) * (quiet ? 0.3 : 1) });
       };
       // The lit file's lines first, so they are never the ones left out.
       if (litNode?.kind === 'file') {
@@ -750,7 +824,6 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const selectedNode = selected ? index.byId.get(selected) : null;
   const counts = model?.counts;
   // Comparing: the class names that colour a node by what happened to it ('' when not comparing).
-  const comparing = !!model?.compare;
   const changeClass = (n) => {
     if (!comparing) return '';
     const parts = [n.change ? `ch-${n.change} cs-t-${n.change}` : index.touched.has(n.id) ? 'ch-inside' : n.affected ? 'ch-affected' : 'ch-same'];
@@ -761,7 +834,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const changeTitle = (n) => {
     if (!comparing) return '';
     const what = [n.change && CHANGE_TEXT[n.change], n.descriptionChanged && 'description changed', n.affected && 'may be affected: it uses code that changed'].filter(Boolean).join(', ');
-    return what ? `\n${what[0].toUpperCase()}${what.slice(1)}` : '';
+    const look = walk.marks.get(n.id);
+    return `${what ? `\n${what[0].toUpperCase()}${what.slice(1)}` : ''}${look ? `\n! Worth a close look: ${look}` : ''}`;
   };
 
   return (
@@ -784,14 +858,14 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                if (id) focus(id);
              }}>
           <defs>
-            {Array.from({ length: PALETTE }, (_, i) => (
-              <radialGradient key={i} id={`cs-halo-${i}`} className={`cs-c${i}`}>
+            {[...Array.from({ length: PALETTE }, (_, i) => i), 'same'].map((i) => (
+              <radialGradient key={i} id={`cs-halo-${i}`} className={typeof i === 'number' ? `cs-c${i}` : `cs-t-${i}`}>
                 <stop offset="0" className="cs-halo-in" />
                 <stop offset="0.55" className="cs-halo-mid" />
                 <stop offset="1" className="cs-halo-out" />
               </radialGradient>
             ))}
-            {[...Array.from({ length: PALETTE }, (_, i) => i), 'new', 'changed', 'removed'].map((i) => (
+            {[...Array.from({ length: PALETTE }, (_, i) => i), 'new', 'changed', 'removed', 'same'].map((i) => (
               <radialGradient key={`f${i}`} id={`cs-glow-${i}`} className={typeof i === 'number' ? `cs-c${i}` : `cs-t-${i}`}>
                 <stop offset="0" className="cs-glow-in" />
                 <stop offset="1" className="cs-halo-out" />
@@ -814,7 +888,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             return (
               <g key={n.id} className={`cs-group cs-c${c}${selected === n.id ? ' on' : ''}${lit && !lit.has(n.id) && focusNode?.kind === 'subsystem' ? ' dim' : ''}${comparing && !index.touched.has(n.id) ? ' ch-same' : ''}`} data-group={n.id}
                  onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}>
-                <circle cx={sx(p.x)} cy={sy(p.y)} r={R} fill={`url(#cs-halo-${c})`} className="cs-cloud" />
+                <circle cx={sx(p.x)} cy={sy(p.y)} r={R} fill={`url(#cs-halo-${comparing && !index.touched.has(n.id) ? 'same' : c})`} className="cs-cloud" />
                 <circle cx={sx(p.x)} cy={sy(p.y)} r={R} className="cs-rim" />
                 {R > 6 && (
                   <text x={sx(p.x)} y={ty} className={`cs-group-name${far ? ' far' : ''}`}>{clip(n.name, Math.max(20, Math.floor(R / 5)))}</text>
@@ -822,7 +896,13 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 {far && R > 40 && (
                   <text x={sx(p.x)} y={ty + 18} className="cs-group-count">{plural(files, 'file', 'files')}</text>
                 )}
-                <title>{`${n.name}${n.description ? `\n${n.description}` : ''}\n${plural(files, 'file', 'files')} · click to look inside`}</title>
+                {comparing && walk.groups.get(n.id) > 0 && R > 6 && (
+                  <g className="cs-look" transform={`translate(${sx(p.x)},${ty + (far && R > 40 ? 38 : 20)})`}>
+                    <rect x={walk.groups.get(n.id) > 9 ? -17 : -14} y={-9} width={walk.groups.get(n.id) > 9 ? 34 : 28} height={18} rx={9} />
+                    <text y={4}>{`! ${walk.groups.get(n.id)}`}</text>
+                  </g>
+                )}
+                <title>{`${n.name}${n.description ? `\n${n.description}` : ''}\n${plural(files, 'file', 'files')} · click to look inside${comparing && walk.groups.get(n.id) ? `\n! ${plural(walk.groups.get(n.id), 'spot', 'spots')} in here worth a close look` : ''}`}</title>
               </g>
             );
           })}
@@ -853,12 +933,13 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                   <g key={id} className={`cs-file cs-c${c} ${n.status ?? ''}${isOn ? ' on' : ''}${dim ? ' dim' : ''}${changeClass(n)}`} data-pick={id}
                      onClick={() => setSelected(id)}
                      onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover((h) => (h === id ? null : h))}>
-                    <circle cx={X} cy={Y} r={fileCore * (comparing && n.change ? 4.2 : 3.2)} fill={`url(#cs-glow-${comparing && n.change ? n.change : c})`} className="cs-glow" />
+                    <circle cx={X} cy={Y} r={fileCore * (comparing && n.change ? 4.2 : 3.2)} fill={`url(#cs-glow-${comparing ? n.change ?? 'same' : c})`} className="cs-glow" />
                     <circle cx={X} cy={Y} r={fileCore} className="cs-core" />
                     {isOn && <circle cx={X} cy={Y} r={fileCore + 5} className="cs-ring" />}
-                    {n.status === 'stale' && <circle cx={X} cy={Y} r={fileCore + 3} className="cs-stale-ring" />}
+                    {!comparing && n.status === 'stale' && <circle cx={X} cy={Y} r={fileCore + 3} className="cs-stale-ring" />}
                     {comparing && n.affected && <circle cx={X} cy={Y} r={fileCore + 7} className="cs-affected-ring" />}
                     {comparing && n.descriptionChanged && <text x={X + fileCore + 2} y={Y - fileCore - 1} className="cs-desc-mark">✎</text>}
+                    {comparing && walk.marks.has(id) && <LookBadge x={X - fileCore - 6} y={Y - fileCore - 6} />}
                     {showName && (
                       <text x={X} y={big ? Y - fileCore - 8 : Y + fileCore + 14} className={`cs-file-name${big ? ' big' : ''}`}>
                         {clip(n.name, Math.max(10, Math.floor(room / 7)))}
@@ -903,10 +984,11 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                       ? <rect x={X - size} y={Y - size} width={size * 2} height={size * 2} transform={`rotate(45 ${X} ${Y})`} className="cs-dot" />
                       : <circle cx={X} cy={Y} r={size} className="cs-dot" />}
                     {isOn && <circle cx={X} cy={Y} r={size + 5} className="cs-ring" />}
-                    {n.status === 'stale' && <circle cx={X} cy={Y} r={size + 3} className="cs-stale-ring" />}
+                    {!comparing && n.status === 'stale' && <circle cx={X} cy={Y} r={size + 3} className="cs-stale-ring" />}
                     {comparing && n.change && <circle cx={X} cy={Y} r={size + 3.5} className="cs-change-ring" />}
                     {comparing && n.affected && <circle cx={X} cy={Y} r={size + 4} className="cs-affected-ring" />}
                     {comparing && n.descriptionChanged && <text x={X - size - 11} y={Y - size + 1} className="cs-desc-mark">✎</text>}
+                    {comparing && walk.marks.has(n.id) && <LookBadge x={X} y={Y - size - 9} small />}
                     {showName && <text x={X + size + 5} y={Y + 4} className="cs-symbol-name">{clip(symbolLabel(n), 28)}</text>}
                     <title>{`${KIND_TEXT[n.kind]}: ${n.qualified ?? n.name}${n.description ? `\n${n.description}` : ''}${changeTitle(n)}`}</title>
                   </g>
@@ -936,7 +1018,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           )}
         </svg>}
 
-        {view && model && (
+        {view && model && !(comparing && walk.stops.length > 0 && !overview && !focusView) && (
           <div className="hint cs-hint">
             {loading ? 'Loading…'
               : overview ? 'Each box is a part of the project. Point at a box or arrow to see what is behind it; click a box to fly into it.'
@@ -1008,15 +1090,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           <span><span className="cs-kind-icon file">●</span> file</span>
           <span><span className="cs-kind-icon class">◆</span> class</span>
           <span><span className="cs-kind-icon function">●</span> function</span>
-          {comparing ? (
-            <>
-              <span><i className="cs-key-change new" /> new</span>
-              <span><i className="cs-key-change changed" /> changed</span>
-              <span><i className="cs-key-change removed" /> taken out</span>
-              <span><span className="cs-desc-key">✎</span> description changed</span>
-              <span title="Not changed, but it uses something that was, so it may now behave differently"><i className="cs-key-affected" /> may be affected</span>
-            </>
-          ) : (
+          {comparing ? null : (
             <>
               <span title="Point at or pick something: the lines to what it uses take this colour"><i className="cs-key-edge uses" /> uses</span>
               <span title="Point at or pick something: the lines from what uses it take this colour"><i className="cs-key-edge usedby" /> used by</span>
@@ -1025,6 +1099,15 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           )}
         </div>
       </header>
+
+      {comparing && !focusView && !overview && (
+        <>
+          <ChangeKey />
+          {walk.stops.length > 0 && (
+            <WalkBar stops={walk.stops} at={walkAt} onStep={walkStep} onStart={() => goToStop(0)} onEnd={endWalk} />
+          )}
+        </>
+      )}
 
       <div className="cs-side">
       {overview && model && <OverviewBox comparing={comparing} calls={index.symbolLinks && !model.omitted?.symbols}
@@ -1131,6 +1214,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           onNeedSymbols={(p) => loadSymbols([p])}
           onClose={() => setSelected(null)}
           onNewTask={onNewTask ? () => onNewTask(focusOf(selectedNode)) : null}
+          look={comparing ? walk.marks.get(selectedNode.id) ?? null : null}
         />
       )}
     </div>
@@ -1190,6 +1274,60 @@ function OverviewBox({ comparing, calls, hasSystem, onBack }) {
 }
 
 // ---- comparing: the summary of what changed ------------------------------------------------------------------
+
+/** The "!" on a spot worth a close look (the review's "Where to look closely"). */
+function LookBadge({ x, y, small = false }) {
+  const r = small ? 6 : 7;
+  return (
+    <g className="cs-look" transform={`translate(${x},${y})`}>
+      <circle r={r} />
+      <text y={small ? 3.5 : 4}>!</text>
+    </g>
+  );
+}
+
+/** The small key in the corner when comparing: what each colour and mark means (and nothing else is coloured). */
+function ChangeKey() {
+  return (
+    <div className="cs-change-key" aria-label="What the colours mean">
+      <span><i className="cs-key-change new" /> new</span>
+      <span><i className="cs-key-change changed" /> changed</span>
+      <span><i className="cs-key-change removed" /> taken out</span>
+      <span title="Not changed, but it uses something that was, so it may now behave differently"><i className="cs-key-affected" /> may be affected</span>
+      <span title="Worth a close look: a description that may be out of date, or code that may be affected"><i className="cs-look-key">!</i> look closely</span>
+      <span title="Not changed: shown faded, for context"><i className="cs-key-change same" /> not changed</span>
+    </div>
+  );
+}
+
+/**
+ * The guided walk's bar at the bottom: "Step 2 of 4: …" with Previous and Next, which fly from one important changed
+ * spot to the next (stops from guidedWalk.js). Before the walk starts it offers to start it.
+ */
+function WalkBar({ stops, at, onStep, onStart, onEnd }) {
+  if (at == null) {
+    return (
+      <div className="cs-walk idle">
+        <span className="cs-walk-caption">Walk through this change in {plural(stops.length, 'stop', 'stops')}, from the big picture to the spots worth a close look.</span>
+        <button className="cs-walk-next" onClick={onStart}>Start the walk →</button>
+      </div>
+    );
+  }
+  const stop = stops[at];
+  return (
+    <div className={`cs-walk${stop.attention ? ' look' : ''}`} role="group" aria-label="Guided walk through the change">
+      <button onClick={() => onStep(-1)} disabled={at === 0} title="The stop before (← key)">← Previous</button>
+      <span className="cs-walk-caption" title={walkCaption(stop, at, stops.length)}>
+        {stop.attention && <span className="cs-look-key" aria-hidden="true">!</span>}
+        {walkCaption(stop, at, stops.length)}
+      </span>
+      {at < stops.length - 1
+        ? <button className="cs-walk-next" onClick={() => onStep(1)} title="The next stop (→ key)">Next →</button>
+        : <button className="cs-walk-next" onClick={onEnd} title="End the walk">Done</button>}
+      <button className="cs-walk-close" onClick={onEnd} title="End the walk" aria-label="End the walk">×</button>
+    </div>
+  );
+}
 
 /** "2 new, 1 changed" from { new, changed, removed } (only what isn't zero), or null when nothing changed. */
 function changeSummary(c) {
@@ -1376,7 +1514,7 @@ export function focusOf(n) {
   return { id: n.id, kind: n.kind, name, path: n.path ?? null, label };
 }
 
-function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, onNeedSymbols, onClose, onNewTask }) {
+function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, onNeedSymbols, onClose, onNewTask, look = null }) {
   const n = node;
   const isSymbol = n.kind === 'class' || n.kind === 'function' || n.kind === 'method';
   const file = isSymbol ? index.byId.get(n.path) : n.kind === 'file' ? n : null;
@@ -1409,6 +1547,7 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
       {changeChip && <div className={`chip cs-change-chip ${n.change}`}>{changeChip}</div>}
       {compare && !n.change && n.changedInside && <div className="chip cs-change-chip inside">Some of its classes or functions changed</div>}
       {compare && n.affected && <div className="chip cs-change-chip affected">May be affected</div>}
+      {look && <p className="small cs-look-note"><span className="cs-look-key" aria-hidden="true">!</span> <b>Worth a close look.</b> {look}</p>}
       {where && <p className="muted small cs-where">{where}</p>}
       {trail.length > 0 && (
         <p className="small cs-trail">

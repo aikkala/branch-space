@@ -65,7 +65,9 @@ subsystems:
     description: >
       The second space that shows a branch's whole code as clusters, files and functions, with the descriptions
       kept in .branch-space/ and comparisons of what a branch changed, including what may be affected (unchanged code
-      that uses the changed code) and the window with the changed lines. Lines show which files use which and, zoomed
+      that uses the changed code) and the window with the changed lines. When comparing, only new (green), changed
+      (amber), taken out (red outline) and may be affected (dashed ring) are marked, the rest fades to grey, the
+      spots worth a close look get a "!", and a guided walk goes from the workflows and parts touched to those spots. Lines show which files use which and, zoomed
       in close, which functions call which. A focus view shows one part with what it uses and what uses it, and
       workflows can be followed step by step through the space like a guided tour; when comparing, it says which
       workflows a change touches and marks their steps new, changed or taken out. An overview shows the project's
@@ -74,7 +76,7 @@ subsystems:
     files: [server/codespace.js, server/calls.js, server/codemap.js, server/workflowChanges.js, web/src/CodeSpace.jsx, web/src/DiffDialog.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
       web/src/codespaceInfo.js, web/src/codespaceFocus.js, web/src/CodeFocus.jsx, web/src/EdgeSwitch.jsx, web/src/edgeSwitch.js,
       web/src/workflowTour.js, web/src/WorkflowTour.jsx,
-      web/src/codespaceOverview.js, web/src/CodeOverview.jsx]
+      web/src/codespaceOverview.js, web/src/CodeOverview.jsx, web/src/guidedWalk.js]
   - id: customise
     name: Customising Branch Space
     description: >

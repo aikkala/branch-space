@@ -1,5 +1,5 @@
 description: >
-  The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed, with a dashed ring on unchanged code that may be affected and a way into the step-by-step review. Zoomed in close, lines join the functions that call each other; pointing at something colours its lines by which way they go (what it uses, what uses it). "Show connections" swaps the space for the focus view of one part. Workflows from system.yaml can be picked and followed step by step, their route drawn through the space and the camera flying from step to step; when comparing, the workflows the change touches are named in the summary of what changed and marked in the list. A Space | Overview switch in the top bar swaps the space for the overview of how the project's parts depend on each other. Also "Describe this project" (with each part's progress when describing the rest) and the usage comparison. Opened from the review view, it can be aimed at a spot (flying there and opening its panel) or a workflow (following it), once the comparison has loaded.
+  The Code Space view: flying through a branch's whole code, searching it, reading what each part is for, and seeing what a branch or PR changed, with a dashed ring on unchanged code that may be affected and a way into the step-by-step review. When comparing, only new (green), changed (amber), taken out (red outline) and may be affected (dashed ring) are marked, with a key in the corner; everything unchanged fades to grey, it starts zoomed out to the parts of the project, the spots the review says to look at closely get a "!", and a guided walk goes from stop to stop with Next and Previous. Zoomed in close, lines join the functions that call each other; pointing at something colours its lines by which way they go (what it uses, what uses it). "Show connections" swaps the space for the focus view of one part. Workflows from system.yaml can be picked and followed step by step, their route drawn through the space and the camera flying from step to step; when comparing, the workflows the change touches are named in the summary of what changed and marked in the list. A Space | Overview switch in the top bar swaps the space for the overview of how the project's parts depend on each other. Also "Describe this project" (with each part's progress when describing the rest) and the usage comparison. Opened from the review view, it can be aimed at a spot (flying there and opening its panel) or a workflow (following it), once the comparison has loaded.
 notes: Zoomed in close, the info box beside the map folds down to a small tab with a short summary; clicking the tab opens it again.
 symbols:
   FocusBox:
@@ -10,12 +10,21 @@ symbols:
     fingerprint: 7d4d2bb7
   NodePanel:
     description: >
-      The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it (for a class or function, what it calls or creates and what calls or creates it), its changes when comparing (or, when it may be affected, the changed parts it uses), its code, "Show connections" and "New task here".
+      The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it (for a class or function, what it calls or creates and what calls or creates it), its changes when comparing (or, when it may be affected, the changed parts it uses, and why it is worth a close look when it has a "!"), its code, "Show connections" and "New task here".
     notes: Asks for a file's classes and functions when they weren't sent with the first load (big projects).
-    fingerprint: 677138a9
+    fingerprint: f1210b14
   Source:
     description: Loads and shows the code of a file, class or function on request.
     fingerprint: 640acdd0
   LinkList:
     description: A list of links to other parts of the space, cut short when it gets long.
     fingerprint: 30cca646
+  WalkBar:
+    description: The guided walk's bar at the bottom when comparing, "Step 2 of 6" with one line on the stop, and Previous and Next to fly from stop to stop; before the walk it offers to start it.
+    fingerprint: 0ed00d61
+  ChangeKey:
+    description: The small key in the corner when comparing, saying what each mark means (new, changed, taken out, may be affected, look closely, not changed).
+    fingerprint: e3577654
+  LookBadge:
+    description: The white "!" on a file, class or function worth a close look when comparing.
+    fingerprint: 07d7e01f

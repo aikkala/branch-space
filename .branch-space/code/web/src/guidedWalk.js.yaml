@@ -1,0 +1,18 @@
+description: >
+  The guided walk through a change in Code Space and its "!" marks, worked out from the same data as the review view's steps 3 and 4 so the map and the review agree. Kept apart from the page so it can be tested.
+symbols:
+  walkStops:
+    description: The walk's stops in order, each with one plain caption — the workflows the change touches, the parts of the project biggest change first, then the spots worth a close look, with the biggest changed files filling in when there are few of those.
+    fingerprint: 33a03eab
+  attentionMarks:
+    description: Which files, classes and functions get a "!" (the review's description mismatches and what may be affected), with one sentence on why, and how many are in each part of the project.
+    fingerprint: f6d0b124
+  reviewWalk:
+    description: Everything the page needs for the walk from a comparing model (its stops and its marks), or none when nothing is compared.
+    fingerprint: 46db433a
+  walkCaption:
+    description: The numbered caption of a stop, such as "Step 2 of 4" followed by what the stop is.
+    fingerprint: 51828c30
+  firstSentence:
+    description: The first sentence of a description, cut short when long, for a caption.
+    fingerprint: d375a68a
