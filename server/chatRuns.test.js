@@ -262,12 +262,77 @@ test('a skipped command is only mentioned with the next message; a running one c
     await chats.approveRun('main', lastRun(view).id);
     await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
     await assert.rejects(chats.send('hello?', 'main'), /still running/);
-    assert.throws(() => chats.reset('main'), /still running/);
     chats.stopRun('main');
     view = await until(chats, 'main', (v) => lastRun(v).status === 'stopped');
     assert.doesNotMatch(lastRun(view).output, /never/);
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude' && v.messages.at(-1).text === 'reply 4');
     assert.match(runsLog(dir)[3], /`bash slow.sh`: it was stopped by the person/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('"New chat" while a command runs: it keeps running in the new chat, which can be written in meanwhile', async () => {
+  const { dir, work } = setup();
+  let chats = null;
+  try {
+    const repoDir = await makeRepo(dir);
+    fs.writeFileSync(path.join(work, 'wait.sh'), `echo started\nwhile [ ! -e "${dir}/go" ]; do sleep 0.05; done\necho finished\n`);
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash wait.sh\n```');
+    chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
+    await chats.send('run it', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
+    const id = lastRun(view).id;
+    await chats.approveRun('main', id);
+    await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
+
+    chats.reset('main');
+    view = chats.viewOf('main');
+    assert.deepEqual(view.messages.map((m) => m.role), ['run'], 'the new chat holds only the running command');
+    assert.equal(lastRun(view).id, id);
+    assert.equal(lastRun(view).status, 'running');
+    assert.equal(lastRun(view).carried, true);
+    const closed = chats.archive[0];
+    assert.equal(closed.messages[0].text, 'run it', 'the closed chat keeps the conversation');
+    assert.equal(closed.messages.some((m) => m.role === 'run'), false, 'but not the running command');
+
+    // The new chat can be written in while it runs; Claude there sees what is running.
+    await chats.send('something else', 'main');
+    view = await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 2');
+    assert.equal(lastRun(view).status, 'running', 'it still runs');
+    assert.match(runsLog(dir)[1], /Asked to run `bash wait.sh`: it running/);
+
+    // Stop still reaches it; once it ends nobody is asked to explain it, and the chat goes on as usual.
+    fs.writeFileSync(path.join(dir, 'go'), '');
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.match(lastRun(view).output, /finished/);
+    assert.equal(lastRun(view).reported, true);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(runsLog(dir).length, 2, 'Claude was not asked about the carried command');
+    assert.equal(chats.viewOf('main').status, 'idle');
+    await chats.send('and now?', 'main');
+    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 3');
+    assert.doesNotMatch(runsLog(dir)[2], /The app ran the commands you asked for/);
+  } finally {
+    chats?.commands.get('main')?.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a command carried into a new chat can still be stopped there', async () => {
+  const { dir, work } = setup();
+  try {
+    const repoDir = await makeRepo(dir);
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash slow.sh\n```');
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
+    await chats.send('run slow', 'main', { defaultBranch: 'main' });
+    const view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
+    await chats.approveRun('main', lastRun(view).id);
+    await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
+    chats.reset('main');
+    chats.stopRun('main');
+    await until(chats, 'main', (v) => lastRun(v).status === 'stopped');
+    assert.equal(chats.commands.has('main'), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

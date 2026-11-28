@@ -67,6 +67,13 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
       <code className="msg-run-command">{m.command}</code>
       {m.status === 'asking' && <span className="muted small">{runWhere(branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
+      {m.carried && (
+        <span className="muted small">
+          {running
+            ? 'Started in your earlier chat; it keeps running here. You can go on writing meanwhile.'
+            : 'Started in your earlier chat. Claude can see its output if you ask about it here.'}
+        </span>
+      )}
       {asking && !m.canAlways && m.why && (
         <span className="muted small">Asked every time: {m.why}</span>
       )}

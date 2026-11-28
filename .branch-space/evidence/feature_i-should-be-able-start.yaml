@@ -1,0 +1,25 @@
+done:
+  - '"New chat" works while a command Claude asked to run is still running, instead of being refused'
+  - The running command is not lost; it keeps running, shows its output and can still be stopped in the new chat
+  - The new chat can be written in straight away, without waiting for that command to finish
+  - When the command finishes, the new chat's Claude isn't suddenly asked to explain a command it never asked for
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Starting a new chat (or going back to an earlier one) while a command runs is allowed, and the running command moves into the chat now on show and keeps running there
+    done: [1, 2]
+    files: [server/chat.js, .branch-space/code/server/chat.js.yaml]
+    evidence:
+      - { kind: test, what: New chat while a command runs, test: server/chatRuns.test.js, result: 'passes; before this change "New chat" was refused with "A command is still running"' }
+      - { kind: test, what: A carried command can still be stopped, test: server/chatRuns.test.js }
+  - claim: The new chat can be written in while the carried command runs, and when it ends Claude is not asked about it by itself (it can see the output if the person asks)
+    done: [3, 4]
+    files: [server/chat.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Writing while it runs; no automatic follow-up, test: server/chatRuns.test.js }
+      - { kind: command, what: All tests, command: npm test, result: 657 tests pass }
+  - claim: On the page, the command's card says it started in the earlier chat, the box to write in isn't locked by it, and the New chat button's tip mentions this
+    done: [2, 3]
+    files: [web/src/ChatPanel.jsx, web/src/ChatRun.jsx, .branch-space/code/web/src/ChatRun.jsx.yaml]
+    evidence:
+      - { kind: command, what: The page builds, command: npx vite build, result: built without errors }
+      - { kind: text, what: Not tried in a running app, text: 'The page change is small and was checked by building it, not by clicking through a running copy.' }
