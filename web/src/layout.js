@@ -461,3 +461,12 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', pr
   }
   return links;
 }
+
+/**
+ * What clicking an open PR's badge on its dashed line opens: that PR's review view (with what is already known of it,
+ * so the view can show its title at once), or null when the line has no PR number yet.
+ */
+export function prLinkReview(link) {
+  if (link?.number == null) return null;
+  return { number: link.number, hint: { title: link.title ?? null, branch: link.branch ?? null, base: link.base ?? null } };
+}
