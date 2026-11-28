@@ -504,7 +504,7 @@ export class Chats extends EventEmitter {
       // A command that ran when the app stopped was stopped with it; one approved but not started is asked again.
       chat.messages = chat.messages.map((m) => {
         if (m.role !== 'run') return m;
-        if (m.status === 'running') return { ...m, status: 'stopped', note: 'the app stopped while it ran', endedAt: m.endedAt ?? Date.now() };
+        if (m.status === 'running') return { ...m, status: 'stopped', stopping: false, note: 'the app stopped while it ran', endedAt: m.endedAt ?? Date.now() };
         if (m.status === 'approved') return { ...m, status: 'asking', auto: false };
         return m;
       });
@@ -699,7 +699,8 @@ export class Chats extends EventEmitter {
     const chat = this.chats.get(branch);
     if (!chat) return null;
     this.stop(branch);
-    this.commands.get(branch)?.stop();
+    // (Nobody is left to press Force stop, so it is ended for good after a moment.)
+    this.commands.get(branch)?.end();
     this.commands.delete(branch);
     this.chats.delete(branch);
     this.removeFolder(this.ownRunFolder(branch)).catch(() => {});
@@ -1160,9 +1161,23 @@ export class Chats extends EventEmitter {
     return this.viewOf(branch);
   }
 
-  /** Stop the command running in `branch`'s chat. */
+  /**
+   * Stop the command running in `branch`'s chat as Ctrl+C would: it may take its time to finish up (its output keeps
+   * coming), and is shown as stopping until it ends. See forceStopRun.
+   */
   stopRun(branch) {
-    this.commands.get(branch)?.stop();
+    const run = this.commands.get(branch);
+    if (!run) return;
+    run.stop();
+    this.patchRun(branch, run.id, { stopping: true });
+  }
+
+  /** End the command running in `branch`'s chat at once, for when it doesn't stop by itself after Stop. */
+  forceStopRun(branch) {
+    const run = this.commands.get(branch);
+    if (!run) return;
+    run.force();
+    this.patchRun(branch, run.id, { stopping: true });
   }
 
   /** The person no longer wants `command` to run without asking. */
@@ -1191,7 +1206,7 @@ export class Chats extends EventEmitter {
     let output = '';
     let truncated = false;
     let stopped = false;
-    const stop = startCommand(m.command, folder, {
+    const command = startCommand(m.command, folder, {
       onOutput: (chunk) => {
         const next = addOutput(output, chunk);
         output = next.text;
@@ -1207,6 +1222,7 @@ export class Chats extends EventEmitter {
         const status = stopped ? 'stopped' : error ? 'failed' : signal ? 'stopped' : exitCode === 0 ? 'done' : 'failed';
         this.patchRun(branch, m.id, {
           status,
+          stopping: false,
           exitCode: exitCode ?? null,
           ...(error ? { error } : {}),
           ...(signal && !stopped ? { note: `it was ended from outside (${signal})` } : {}),
@@ -1221,7 +1237,15 @@ export class Chats extends EventEmitter {
       id: m.id,
       stop: () => {
         stopped = true;
-        stop();
+        command.stop();
+      },
+      force: () => {
+        stopped = true;
+        command.force();
+      },
+      end: () => {
+        stopped = true;
+        command.end();
       },
     });
   }

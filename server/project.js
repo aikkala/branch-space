@@ -851,6 +851,13 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
+  // After Stop, for a command that doesn't finish by itself: end it at once.
+  router.post('/chat/run/force', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    chats.forceStopRun(branch);
+    res.json({ branch, chat: chats.viewOf(branch) });
+  }));
+
   // Ask again before running a command that was always allowed.
   router.post('/chat/run/forget', wrap(async (req, res) => {
     chats.forgetAllowed(String(req.body.command ?? ''));

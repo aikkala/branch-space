@@ -29,5 +29,6 @@ symbols:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36
   startCommand:
-    description: Runs a command in a folder and passes its output on as it comes; the stop it returns ends the command and whatever it started.
-    fingerprint: 2d690ddd
+    description: Runs a command in a folder and passes its output on as it comes. What it returns reaches the command and whatever it started like a terminal does, with Stop sending only Ctrl+C (no timer, so clean-up can take as long as it needs) and Force stop ending it at once; a third way (stop, then force after 3 seconds) is for when the chat is removed and nobody is left to press Force stop.
+    notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started.
+    fingerprint: 07a5e634

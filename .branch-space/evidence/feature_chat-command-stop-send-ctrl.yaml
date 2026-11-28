@@ -1,0 +1,46 @@
+done:
+  - Stop sends only Ctrl+C (SIGINT) to the command and everything it started, with no automatic kill after 3 seconds
+  - While it finishes up after Stop, the command shows as "Stopping… the command is finishing up" and its output keeps streaming
+  - Once Stop was pressed, a Force stop button ends the command and everything it started at once (SIGKILL), through a new 'force' action next to 'stop'
+  - Both buttons show in the chat's output box and in the bigger output window
+  - When the command ends, it shows the same finished/stopped status as before
+  - On Windows, Stop ends the command as before and Force stop is still there
+  - Tests cover a command that catches Ctrl+C finishing its clean-up, and Force stop ending one that ignores it; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Stop sends only SIGINT to the command's whole process group, with no timer, so a script that catches Ctrl+C (bash trap or Python KeyboardInterrupt) can take longer than 3 seconds to clean up and exit by itself.
+    done: [1, 6]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: A bash script whose clean-up takes 4 s ends by itself with exit code 0, test: server/chatRuns.test.js, result: passes now; fails on the old code }
+      - { kind: test, what: A Python script's KeyboardInterrupt handling runs and finishes, test: server/chatRuns.test.js, result: passes now; fails on the old code }
+      - kind: text
+        what: Windows fallback (not run here, this machine is Linux)
+        text: On Windows Stop sends SIGTERM through child.kill as before; Force stop runs `taskkill /pid <pid> /T /F` to end cmd.exe and what it started, falling back to child.kill('SIGKILL').
+  - claim: Force stop sends SIGKILL to the whole process group, ending a command that ignores Ctrl+C; the chat reaches it through a new /chat/run/force route next to /chat/run/stop.
+    done: [3]
+    files: [server/chatRuns.js, server/chat.js, server/project.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: A script that ignores SIGINT is still running 1.5 s after Stop, and Force stop ends it with SIGKILL, test: server/chatRuns.test.js, result: passes now; fails on the old code }
+  - claim: In the chat, a command after Stop is marked as stopping, keeps streaming its output, and once it ends is shown as stopped as before (the stopping mark is cleared).
+    done: [2, 5]
+    files: [server/chat.js, web/src/chatRun.js]
+    evidence:
+      - { kind: test, what: Chat run shows stopping while its clean-up output streams, then stopped after Force stop and Claude is told it was stopped, test: server/chatRuns.test.js, result: passes }
+      - { kind: test, what: The card reads "Stopping… the command is finishing up (12 s).", test: server/chatRunCard.test.js, result: passes now; fails on the old code }
+  - claim: The command card shows Stop, then Force stop once Stop was pressed, both in the output box inside the chat and in the bigger output window, whose heading says Stopping.
+    done: [4]
+    files: [web/src/ChatRun.jsx]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build", result: built without errors }
+      - { kind: text, what: Not seen in a running app, text: "No screenshot taken; the buttons were checked by reading the code and building the page." }
+  - claim: When a branch's chat is removed (nobody is left to press Force stop), its running command is still ended with SIGTERM then SIGKILL after 3 seconds. Branch Space's own shutdown did not use this stop function, so it is unchanged.
+    done: [1]
+    files: [server/chat.js, server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Full test suite, command: "npm test", result: 641 tests pass }
+  - claim: The Code Space descriptions say how Stop, Force stop and the stopping state work.
+    done: [7]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code", result: All descriptions match the code. }

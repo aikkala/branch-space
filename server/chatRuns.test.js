@@ -7,7 +7,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats, chatSystemPrompt } from './chat.js';
-import { AllowedCommands, addOutput, checkCommand, commandWords, mayRunUnasked, runReport, takeRuns } from './chatRuns.js';
+import { AllowedCommands, addOutput, checkCommand, commandWords, mayRunUnasked, runReport, startCommand, takeRuns } from './chatRuns.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -303,6 +303,145 @@ test('the main chat lets Claude read the project\'s own folder, where its comman
     await until(chats, 'main', (v) => idle(v) && v.messages.length === 2);
     assert.match(runsLog(dir)[0], new RegExp(`--add-dir ${repoDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- Stop works like Ctrl+C in a terminal, Force stop ends it at once --------------------------------------------
+
+/** Run `command` in `cwd`; resolves the output and how it ended, with `started` once it printed "started". */
+function run(command, cwd) {
+  let output = '';
+  let markStarted;
+  const started = new Promise((resolve) => (markStarted = resolve));
+  let control;
+  const done = new Promise((resolve) => {
+    control = startCommand(command, cwd, {
+      onOutput: (chunk) => {
+        output += chunk;
+        if (/started/.test(output)) markStarted();
+      },
+      onDone: (how) => resolve({ ...how, output }),
+    });
+  });
+  // (Whatever happens in the test, nothing is left running; the older `stop` was a plain function.)
+  const cleanUp = () => {
+    try {
+      if (typeof control === 'function') control();
+      else control.force();
+    } catch {
+      /* already gone */
+    }
+  };
+  return { control, started, done, cleanUp, output: () => output };
+}
+
+const posix = process.platform !== 'win32';
+const python = posix && (() => {
+  try {
+    return fs.statSync('/usr/bin/python3').isFile() || fs.statSync('/bin/python3').isFile();
+  } catch {
+    return false;
+  }
+})();
+
+test('Stop lets a script that catches Ctrl+C finish its clean-up, however long it takes', { timeout: 20000, skip: !posix && 'needs POSIX signals' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-stop-'));
+  let r;
+  try {
+    // Like a script that saves its animation when interrupted: the clean-up takes longer than the old 3-second kill.
+    fs.writeFileSync(path.join(dir, 'save.sh'),
+      "trap 'echo saving; sleep 4; echo saved; exit 0' INT\necho started\nwhile true; do sleep 0.1; done\n");
+    r = run('bash save.sh', dir);
+    await r.started;
+    const at = Date.now();
+    r.control.stop();
+    const end = await r.done;
+    assert.ok(Date.now() - at >= 3500, 'not cut off after a few seconds');
+    assert.match(end.output, /saving\nsaved/);
+    assert.equal(end.exitCode, 0, 'it ended by itself');
+    assert.equal(end.signal, null);
+  } finally {
+    r?.cleanUp();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Stop reaches a Python script\'s KeyboardInterrupt handling', { timeout: 20000, skip: !python && 'needs python3' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-stop-'));
+  let r;
+  try {
+    fs.writeFileSync(path.join(dir, 'render.py'), [
+      'import time',
+      'try:',
+      '    print("started")',
+      '    while True: time.sleep(0.1)',
+      'except KeyboardInterrupt:',
+      '    print("rendering")',
+      '    time.sleep(3.5)',
+      '    print("rendered")',
+      '',
+    ].join('\n'));
+    r = run('python3 render.py', dir);
+    await r.started;
+    r.control.stop();
+    const end = await r.done;
+    assert.match(end.output, /rendering\nrendered/);
+    assert.equal(end.exitCode, 0);
+  } finally {
+    r?.cleanUp();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Force stop ends a command that ignores Ctrl+C, and what it started', { timeout: 20000, skip: !posix && 'needs POSIX signals' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-stop-'));
+  let r;
+  try {
+    fs.writeFileSync(path.join(dir, 'stubborn.sh'), "trap '' INT\necho started\nwhile true; do sleep 0.1; done\n");
+    r = run('bash stubborn.sh', dir);
+    let ended = false;
+    r.done.then(() => (ended = true));
+    await r.started;
+    r.control.stop();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(ended, false, 'Stop alone leaves it running');
+    r.control.force();
+    const end = await r.done;
+    assert.equal(end.signal, 'SIGKILL');
+  } finally {
+    r?.cleanUp();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('in the chat, a stopped command shows as stopping until it ends; Force stop ends it', { timeout: 20000, skip: !posix && 'needs POSIX signals' }, async () => {
+  const { dir, work } = setup();
+  let chats;
+  try {
+    const repoDir = await makeRepo(dir);
+    fs.writeFileSync(path.join(work, 'stubborn.sh'), "trap 'echo cleaning up' INT\necho started\nwhile true; do sleep 0.1; done\n");
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash stubborn.sh\n```');
+    chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
+    await chats.send('run it', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
+    await chats.approveRun('main', lastRun(view).id);
+    await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
+    chats.stopRun('main');
+    assert.equal(lastRun(chats.viewOf('main')).stopping, true);
+    // Its output still comes in while it is stopping.
+    view = await until(chats, 'main', (v) => /cleaning up/.test(lastRun(v).output));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    view = chats.viewOf('main');
+    assert.equal(lastRun(view).status, 'running');
+    assert.equal(lastRun(view).stopping, true);
+    chats.forceStopRun('main');
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'stopped');
+    assert.equal(lastRun(view).stopping, false);
+    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude');
+    assert.match(runsLog(dir).at(-1), /`bash stubborn.sh`: it was stopped by the person/);
+  } finally {
+    chats?.forget('main');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

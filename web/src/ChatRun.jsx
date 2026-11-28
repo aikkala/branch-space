@@ -6,8 +6,9 @@ import { outputLines, runCard, runWhere } from './chatRun.js';
 /**
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run once" or "Always
  * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. While it runs its
- * output streams into a box that can be folded away or opened in a bigger window, with a Stop button.
- * `onRun(action, body)` talks to the server ('approve', 'skip', 'stop', 'forget').
+ * output streams into a box that can be folded away or opened in a bigger window, with a Stop button. Stop works like
+ * Ctrl+C in a terminal: the command may take its time to finish up, its output still coming, and a Force stop button
+ * then ends it at once. `onRun(action, body)` talks to the server ('approve', 'skip', 'stop', 'force', 'forget').
  */
 export function RunMessage({ m, branch, defaultBranch, onRun }) {
   const [busy, setBusy] = useState(null);
@@ -35,6 +36,24 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
     }
   };
   const asking = m.status === 'asking' && !m.checking;
+  const stopping = running && !!m.stopping;
+  // Stop, then (once pressed) Force stop: the same in the chat and in the bigger window.
+  const stopButtons = (className) => running && (
+    <>
+      {!stopping && (
+        <button className={className} onClick={() => act('stop')} disabled={busy === 'stop'}
+                title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">
+          {busy === 'stop' ? 'Stopping…' : 'Stop'}
+        </button>
+      )}
+      {stopping && (
+        <button className={className} onClick={() => act('force')} disabled={busy === 'force'}
+                title="End the command right away, without letting it finish up">
+          {busy === 'force' ? 'Ending…' : 'Force stop'}
+        </button>
+      )}
+    </>
+  );
   const hasOutput = running || m.status === 'done' || m.status === 'failed' || m.status === 'stopped';
 
   return (
@@ -86,11 +105,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
             </button>
             <span className="msg-run-output-buttons">
               <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
-              {running && (
-                <button className="msg-build" onClick={() => act('stop')} disabled={busy === 'stop'} title="Stop the command">
-                  {busy === 'stop' ? 'Stopping…' : 'Stop'}
-                </button>
-              )}
+              {stopButtons('msg-build')}
             </span>
           </div>
           {!folded && <OutputBox text={m.output} live={running} />}
@@ -99,11 +114,11 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
       {error && <span className="error small">{error}</span>}
       {big && createPortal(
         <Modal onCancel={() => setBig(false)} name="chat-run-output" label="Command output" className="run-output-window" flexBody>
-          <h2>{running ? 'Running' : 'Output of'} <code>{m.command}</code></h2>
+          <h2>{stopping ? 'Stopping' : running ? 'Running' : 'Output of'} <code>{m.command}</code></h2>
           {card.state && <p className="muted small">{card.state}</p>}
           <OutputBox text={m.output} live={running} big />
           <div className="actions">
-            {running && <button onClick={() => act('stop')}>Stop</button>}
+            {stopButtons('')}
             <button className="primary" onClick={() => setBig(false)}>Close</button>
           </div>
         </Modal>,

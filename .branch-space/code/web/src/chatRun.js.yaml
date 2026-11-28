@@ -8,8 +8,8 @@ symbols:
     description: How long something took, in seconds, minutes or hours.
     fingerprint: ce2580bc
   runCard:
-    description: The heading and the state of a command card (waiting for the person, running, finished, ended with a problem, stopped or skipped), with a tone for its colour.
-    fingerprint: 4c1158d9
+    description: The heading and the state of a command card (waiting for the person, running, stopping, finished, ended with a problem, stopped or skipped), with a tone for its colour.
+    fingerprint: 80ab1f7a
   outputLines:
     description: How many lines of output a command printed, in words.
     fingerprint: 31f9438f
