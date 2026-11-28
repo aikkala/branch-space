@@ -1,10 +1,11 @@
 description: >
-  Everything the GitHub panel shows about the project on GitHub, and the few things it can do there: post a review and accept a PR, each only after the person confirms it, and close the issues whose work was merged into the main line.
+  Everything the GitHub panel shows about the project on GitHub, and the few things it can do there: post a review, accept a PR and make a new issue, each only after the person confirms it, and close the issues whose work was merged into the main line.
 symbols:
   GithubOverview:
     responsibilities:
       - List open PRs and issues, each with the one thing it is waiting for
       - Turn an issue into a task
+      - Make a new issue on the project's GitHub page, which shows in the list at once
       - Gather a PR in full for Claude's review
       - Post a comment or review, and accept a PR
       - Make and remove the GitHub Release (notes on the Releases page) for a release sent to GitHub
@@ -12,7 +13,10 @@ symbols:
       - Close issues whose work was merged into the main line, and reopen them if that merge is undone
     notes: >
       While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
-    fingerprint: 685cf2ab
+    fingerprint: 8b75f4e5
+  newIssueTask:
+    description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
+    fingerprint: "2724e459"
   hasUnknownPr:
     description: Whether a PR from this copy is still waiting for GitHub to work out if it clashes.
     fingerprint: "86789360"

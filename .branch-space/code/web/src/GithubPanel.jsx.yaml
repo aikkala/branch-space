@@ -1,6 +1,6 @@
-description: The "Waiting on GitHub" view of the project's open PRs and issues, with a way to make a task from an issue and to try a PR in the app.
+description: The "Waiting on GitHub" view of the project's open PRs and issues, with a way to make a task from an issue, to write a new issue (the "New issue" button, shown only when the project is on GitHub) and to try a PR in the app.
 symbols:
   useGithubOverview:
     description: >
-      Keeps the page's copy of what is open on GitHub, asking every couple of minutes, and a few times sooner while GitHub hasn't yet worked out whether a PR clashes.
-    fingerprint: f1c1cb9c
+      Keeps the page's copy of what is open on GitHub, asking every couple of minutes, and a few times sooner while GitHub hasn't yet worked out whether a PR clashes. It can also be given an answer the server sent some other way, so an issue just made shows at once.
+    fingerprint: 651db032

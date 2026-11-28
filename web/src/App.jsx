@@ -161,6 +161,10 @@ export default function App() {
 
   // Open PRs' dashed lines run on along their branch's lane, so the layout keeps that stretch of the lane for them.
   const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
+  // An issue was just made from the page ("New issue"): the list of what is open on GitHub has it at once.
+  const issueCreated = (result) => {
+    if (result?.overview) githubOverview.set(result.overview);
+  };
   const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
   const graph = useMemo(
     () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
@@ -1670,6 +1674,7 @@ export default function App() {
           }}
           onTry={tryPr}
           triedPr={triedPr}
+          onIssueCreated={issueCreated}
         />
       )}
 
@@ -1751,6 +1756,8 @@ export default function App() {
         onStartTask={(id) => startTask(id, { rethrow: true })}
         onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}
         onAnswer={answerQuestion}
+        github={state.repo.github ?? null}
+        onIssueCreated={issueCreated}
         ping={chatPing}
       />
 

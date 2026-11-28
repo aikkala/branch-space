@@ -9,6 +9,7 @@ import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
 import { chatTitle } from './chatBranch.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
+import { NewIssueDialog } from './NewIssue.jsx';
 import { RunMessage } from './ChatRun.jsx';
 
 const STARTERS = [
@@ -56,14 +57,17 @@ function useArea(ref, open) {
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
  * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
  * (`onRun(branch, action, body)`), and its output streams into the chat.
+ * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
+ * (only when the project is on GitHub: `github` is its "owner/name"); `onIssueCreated(result)` hears about one sent.
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch, onAnswer, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [reporting, setReporting] = useState(null); // the issue Claude wrote that the "Report an issue" window shows
+  const [drafting, setDrafting] = useState(null); // the issue for the project Claude drafted, in the "New issue" window
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const panelRef = useRef(null);
@@ -348,6 +352,25 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
                     </button>
                   </div>
                 </div>
+              ) : m.role === 'project-issue' ? (
+                <div key={i} className="msg task issue">
+                  <span className="msg-task-label">An issue for this project, ready to check</span>
+                  <b>{m.title || 'Issue'}</b>
+                  <details>
+                    <summary>What it says</summary>
+                    <div className="msg-task-prompt"><Markdown text={m.body} /></div>
+                  </details>
+                  <div className="msg-task-buttons">
+                    {github ? (
+                      <button className="primary" onClick={() => setDrafting({ title: m.title, body: m.body })}
+                              title="Open “New issue” with this filled in, to check it and post it on the project’s GitHub page yourself">
+                        Check and send…
+                      </button>
+                    ) : (
+                      <span className="muted small">This project isn’t on GitHub, so the issue can’t be sent from here.</span>
+                    )}
+                  </div>
+                </div>
               ) : m.role === 'task' ? (
                 <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
                   {m.error ? (
@@ -442,6 +465,10 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       {minimised && <WindowTab title={chatTitle(branch, defaultBranch)} onShow={() => setMinimised(false)} onClose={onClose} />}
       {/* (Shown over the whole page, not inside the chat panel.) */}
       {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} />, document.body)}
+      {drafting && github && createPortal(
+        <NewIssueDialog github={github} draft={drafting} base={current} onClose={() => setDrafting(null)} onCreated={onIssueCreated} />,
+        document.body,
+      )}
     </aside>
   );
 }

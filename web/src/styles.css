@@ -2096,3 +2096,11 @@ button.cs-review-button { margin-top: 6px; }
   .win-tab-text { max-width: 40vw; }
   .hint { display: none; }
 }
+
+/* "New issue": an issue for the project's own GitHub page (NewIssue.jsx). */
+.gh-new-issue { font-size: 12px; padding: 2px 10px; }
+.new-issue .report-fields label { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; }
+.new-issue .report-fields input.plain, .new-issue .report-fields textarea { width: 100%; }
+.new-issue .report-fields label.new-issue-task { flex-direction: row; align-items: flex-start; gap: 8px; font-size: 13px; }
+.new-issue .report-fields label.new-issue-task input { width: auto; flex: none; margin: 2px 0 0; }
+.new-issue .report-fields label.new-issue-task span { flex: 1; }

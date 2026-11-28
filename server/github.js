@@ -3,8 +3,8 @@ import { scrubCredentials } from './remote.js';
 
 /**
  * What is waiting on GitHub: the project's open pull requests ("PRs") and open issues, all of them (not only the
- * PRs made from this app). Read with the GitHub CLI (`gh`). Only postReview() and acceptPr() change anything on
- * GitHub, each after the person confirmed it on the page.
+ * PRs made from this app). Read with the GitHub CLI (`gh`). Only postReview(), acceptPr() and createIssue() change
+ * anything on GitHub, each after the person confirmed it on the page (and closing/reopening the issues of merged work).
  *
  * Each PR gets a `stage`, the one thing it is waiting for, so the page can group and colour them:
  *   draft     – still being written (marked as a draft)
@@ -130,6 +130,18 @@ export function issueTaskPrompt(issue, github) {
   }
   lines.push('', `When you commit, mention "#${issue.number}" in the commit message so the work is linked to the issue.`);
   return lines.join('\n');
+}
+
+/**
+ * The task for an issue just made from Branch Space (`created`: what createIssue resolved to), linked to it the same
+ * way as a task made from an existing issue, so the issue closes by itself once the work is merged.
+ */
+export function newIssueTask(created) {
+  return {
+    title: issueTaskTitle(created),
+    prompt: issueTaskPrompt(created, created.github),
+    issue: { number: created.number, url: created.url ?? null, title: created.title },
+  };
 }
 
 const REVIEW_PR_FIELDS = 'number,title,url,body,author,state,isDraft,headRefName,baseRefName,headRefOid,reviewDecision,mergeable,reviews,comments,additions,deletions,changedFiles,createdAt,statusCheckRollup,isCrossRepository,labels';
@@ -315,6 +327,33 @@ export class GithubOverview {
       prompt: issueTaskPrompt(issue, github),
       taskTitle: issueTaskTitle(issue),
     };
+  }
+
+  /**
+   * Make a new issue on the project's GitHub repository (visible to everyone who can see the project; the page asks
+   * the person to check it first). The remembered list gets the new issue straight away, so it shows at once.
+   * Resolves to { number, title, url, body, github }.
+   */
+  async createIssue({ title, body = '' } = {}) {
+    const t = String(title ?? '').replace(/\s+/g, ' ').trim();
+    const text = String(body ?? '').trim();
+    if (!t) throw new Error('Give the issue a title first');
+    if (t.length > 256) throw new Error('That title is too long for GitHub (at most 256 characters)');
+    if (text.length > MAX_POST) throw new Error(`That is too long for GitHub (${text.length} characters; at most ${MAX_POST})`);
+    const github = await this.githubRepo();
+    if (!github) throw new Error("This project isn't on GitHub, so issues can't be made for it here");
+    const out = (await this.gh(['issue', 'create', '--repo', github, '--title', t, '--body', text])).trim();
+    // `gh issue create` prints the new issue's web address (the last line).
+    const url = out.split('\n').map((l) => l.trim()).filter(Boolean).pop() ?? '';
+    const number = Number(url.match(/\/issues\/(\d+)\s*$/)?.[1]);
+    if (!Number.isInteger(number) || number <= 0) throw new Error(`GitHub made the issue but didn't say its number (${out || 'no answer'})`);
+    const created = { number, title: t, url, body: text, github };
+    if (this.last && this.last.github === github && !this.last.issues.some((i) => i.number === number)) {
+      const shaped = shapeIssue({ number, title: t, url, createdAt: new Date(this.now()).toISOString() });
+      shaped.author = (await this.viewer()) ?? null;
+      this.last = { ...this.last, issues: [...this.last.issues, shaped].sort(oldestFirst) };
+    }
+    return created;
   }
 
   /**
