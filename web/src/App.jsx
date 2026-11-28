@@ -22,7 +22,7 @@ import { prBranchHere } from './reviewClash.js';
 import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
-import { depText, depLines, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, branchToShow } from './linked.js';
+import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, branchToShow } from './linked.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu } from './Linked.jsx';
@@ -968,8 +968,11 @@ export default function App() {
   // Projects this one uses: a faint line from space to each branch that worked with one (see linked.js). Lines for
   // the same branch of the same project come from the same place.
   const depDrawn = (() => {
+    // Each project gets its own colour (the same one on the side panel, see depColour).
+    const paths = Object.values(state.depStatus ?? {}).flat().map((d) => d.path);
     const drawn = depLines(lines, state.depStatus).map((d) => ({
       ...d,
+      colour: depColour(d.dep.path, state.links, paths),
       touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),
       text: depText(d.dep, { branch: d.branch, project: state.repo.name }),
       openId: state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
@@ -1210,6 +1213,7 @@ export default function App() {
             const gid = `dep-fade-${i}`;
             return (
               <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
+                 style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}
                  onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
                  onPointerDown={(e) => e.stopPropagation()}>
                 <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={d.origin.x} y1={d.origin.y} x2={d.touch.x} y2={d.touch.y}>

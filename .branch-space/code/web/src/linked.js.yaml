@@ -2,3 +2,6 @@ description: >
   Words and line shapes for showing, in the branch picture, which branch of another project each branch here
   worked with (its name written beside the line, close to the branch), what clicking such a line offers, and
   warnings when merging branches that used different ones.
+depColour: >
+  Picks each linked project's own colour for its lines and name, following its place in this project's list of
+  linked projects so it stays the same everywhere; projects take turns when there are more than colours.

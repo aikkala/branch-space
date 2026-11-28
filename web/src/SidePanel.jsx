@@ -6,7 +6,7 @@ import { EarlierQuestions } from './Question.jsx';
 import { Markdown } from './Markdown.jsx';
 import { AttachedFiles } from './Attachments.jsx';
 import { questionPictureFiles } from './chatQuestion.js';
-import { depText } from './linked.js';
+import { depText, depColour } from './linked.js';
 import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
@@ -241,7 +241,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             const t = depText(dep, { branch, project: state.repo?.name });
             return (
               <p key={dep.path} className="dep-row" title={t.title}>
-                <span className="dep-name">{t.label}</span>
+                <span className="dep-name" style={{ '--dep-text': `var(--c-dep-${depColour(dep.path, state.links, Object.values(state.depStatus).flat().map((d) => d.path))}-text)` }}>{t.label}</span>
                 {t.note && <span className={t.warn ? 'dep-warn' : 'muted'}> · {t.note}</span>}
                 <span className="muted small"><br />{t.title.split('\n').slice(0, 1).join('')}</span>
               </p>
