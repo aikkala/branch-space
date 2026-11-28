@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { git } from './git.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -224,6 +225,59 @@ export function runHowTo({ where = 'the project folder' } = {}) {
   ].join(' ');
 }
 
+/**
+ * What a folder has open: { branch (null when on a bare commit), sha }, or null when it isn't a git folder (or git
+ * can't tell).
+ */
+export async function folderHead(folder) {
+  if (!folder) return null;
+  try {
+    const { code, stdout } = await git(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { cwd: folder, allowFail: true });
+    if (code !== 0 || !stdout.trim()) return null;
+    const { stdout: sym } = await git(['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: folder, allowFail: true });
+    return { branch: sym.trim() || null, sha: stdout.trim() };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the folder the chat's commands run in (`here`, see folderHead) is on something else than the chat's branch
+ * (`branch`, pointing at `sha`). A copy opened at the branch's own commit is not. Returns null when they match (or
+ * the folder's state is unknown), else { folderBranch (null on a bare commit), sha: the folder's commit }.
+ */
+export function folderMismatch(here, branch, sha = null) {
+  if (!here?.sha || !branch) return null;
+  if (here.branch === branch) return null;
+  if (!here.branch && sha && here.sha === sha) return null;
+  return { folderBranch: here.branch ?? null, sha: here.sha };
+}
+
+/** The same mismatch both times (or none both times)? */
+export const sameMismatch = (a, b) => (a?.folderBranch ?? null) === (b?.folderBranch ?? null) && (a?.sha ?? null) === (b?.sha ?? null);
+
+/** What the folder has open, for Claude: "branch `old`" or "commit abc1234 (on no branch)". */
+const folderOn = (here) => (here.folderBranch ?? here.branch ? `branch \`${here.folderBranch ?? here.branch}\`` : `commit ${String(here.sha).slice(0, 7)} (on no branch)`);
+
+/**
+ * What Claude is told about the branch of the folder its commands run in (`here`: folderHead of it; `branch`, `sha`:
+ * the chat's branch). When the two differ, it is warned that the code it reads is not what the commands run on, and
+ * not to suggest pulling or merging to fix what that causes. Empty when the folder's state is unknown.
+ */
+export function folderNote(here, branch, sha = null) {
+  if (!here?.sha || !branch) return '';
+  const mismatch = folderMismatch(here, branch, sha);
+  if (!mismatch) return `That folder is on ${folderOn(here)} right now, the same as this chat.`;
+  return [
+    `IMPORTANT: that folder is on ${folderOn(mismatch)} right now, NOT on \`${branch}\`, the branch this chat is about.`,
+    `The code you read is \`${branch}\`, but the commands run on what that folder has, so files, scripts and results`,
+    'there may differ from what you see. Before you run a command, tell the person this in plain words; the app also',
+    'warns them. When a command fails or something is missing there, say that the folder\'s branch is the likely',
+    'cause, and do not suggest pulling, merging or switching branches as a fix unless the person asks for that',
+    '(they can move the folder to the branch themselves with the "you are here" pin).',
+  ].join(' ');
+}
+
 /** What Claude is told about the commands it asked to run (the `run` messages): what happened and their output. */
 export function runReport(runs) {
   return runs
@@ -238,7 +292,8 @@ export function runReport(runs) {
       const cut = output.length > MAX_REPORT || r.truncated;
       if (output.length > MAX_REPORT) output = output.slice(-MAX_REPORT);
       const shown = output.trim() ? `\n${cut ? '(only the end of its output)\n' : ''}\`\`\`\n${output.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
-      return `Ran ${cmd}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${shown}`;
+      const where = r.mismatch ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)` : '';
+      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${shown}`;
     })
     .join('\n\n');
 }

@@ -22,9 +22,21 @@ symbols:
   runHowTo:
     description: Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first.
     fingerprint: 8561c606
+  folderHead:
+    description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
+    fingerprint: ac3f849d
+  folderMismatch:
+    description: Whether the folder the chat's commands run in is on another branch than the chat. A copy opened at the branch's own commit is not.
+    fingerprint: 58b18399
+  sameMismatch:
+    description: Whether two of those mismatches are the same, to tell when the folder moved after a card was shown.
+    fingerprint: 2c58e826
+  folderNote:
+    description: Tells Claude which branch the folder its commands run in is on right now. When that isn't the chat's branch, it warns that the commands run on other code than Claude reads, to say so to the person and not to suggest pulling or merging as a fix.
+    fingerprint: 2027f2ef
   runReport:
-    description: What Claude is told about the commands it asked to run, with how each ended and the end of its output.
-    fingerprint: 294fb9cf
+    description: What Claude is told about the commands it asked to run, with how each ended, the end of its output, and the branch the folder was on when that wasn't the chat's.
+    fingerprint: f076388b
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36

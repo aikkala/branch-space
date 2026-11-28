@@ -5,7 +5,7 @@ import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, addOutput, checkCommand, mayRunUnasked, runHowTo, runReport, sameCommand, startCommand, takeRuns } from './chatRuns.js';
+import { AllowedCommands, addOutput, checkCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, sameMismatch, runReport, sameCommand, startCommand, takeRuns } from './chatRuns.js';
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
@@ -339,10 +339,14 @@ export function takeProjectIssues(reply) {
   return { text, issues: found };
 }
 
-/** Where the chat's commands run, as Claude is told (see Chats.runFolder). */
-export function runPlace(branch, defaultBranch, folder = null) {
+/**
+ * Where the chat's commands run, as Claude is told (see Chats.runFolder). For the project's own folder, `here` (what
+ * it has open, see folderHead) and `sha` (where the branch points) say which branch it is on right now.
+ */
+export function runPlace(branch, defaultBranch, folder = null, { here = null, sha = null } = {}) {
   if (defaultBranch && branch === defaultBranch) {
-    return `the project's own folder${folder ? ` (${folder})` : ''}, which may also hold files that are not saved on the branch yet (you can read them there)`;
+    const note = folderNote(here, branch, sha);
+    return `the project's own folder${folder ? ` (${folder})` : ''}, which may also hold files that are not saved on the branch yet (you can read them there)${note ? `. ${note}` : ''}`;
   }
   return `a copy of the project on branch \`${branch}\``;
 }
@@ -843,7 +847,8 @@ export class Chats extends EventEmitter {
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
     const ran = followUp || !unreported.length ? '' : runReport(unreported);
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
-    const runWhere = runPlace(branch, defaultBranch, mainFolder);
+    // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
+    const runWhere = runPlace(branch, defaultBranch, mainFolder, { here: mainFolder ? await folderHead(mainFolder) : null, sha });
     // The work on the branch may be paused on a question Claude asked: the person talks it over here.
     let asking = null;
     try {
@@ -1127,6 +1132,18 @@ export class Chats extends EventEmitter {
     return folder;
   }
 
+  /**
+   * Whether `folder`, where `branch`'s chat commands run, is on another branch than the chat right now (see
+   * folderMismatch), or null.
+   */
+  async folderMismatchFor(branch, folder) {
+    try {
+      return folderMismatch(await folderHead(folder), branch, await this.repo.resolve(branch));
+    } catch {
+      return null;
+    }
+  }
+
   runs(branch) {
     return (this.chats.get(branch)?.messages ?? []).filter((m) => m.role === 'run');
   }
@@ -1166,10 +1183,12 @@ export class Chats extends EventEmitter {
         this.save();
         return this.afterRuns(branch);
       }
+      // (When the folder is on another branch than the chat, even an always allowed command asks first.)
+      const mismatch = await this.folderMismatchFor(branch, folder);
       for (const m of pending.filter((p) => p.checking)) {
         const check = checkCommand(m.command, folder);
-        const auto = check.simple && this.allowed.has(m.command);
-        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, ...(auto ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        const auto = check.simple && this.allowed.has(m.command) && !mismatch;
+        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, ...(auto ? { status: 'approved', auto: true } : {}) }, { quiet: true });
       }
       this.emit('chat', branch, this.viewOf(branch));
       this.save();
@@ -1187,6 +1206,19 @@ export class Chats extends EventEmitter {
     if (m.checking) throw new Error('Still getting it ready, try again in a moment');
     // (It would run in the folder Claude is building in.)
     if (await this.liveWork(branch)) throw new Error('Claude is working on this branch right now. Commands can run again once it has finished.');
+    // The folder may have moved to another branch since the card was shown: then the person is asked again.
+    let folder = null;
+    try {
+      folder = await this.runFolder(branch);
+    } catch {
+      /* startRun says so */
+    }
+    const mismatch = folder ? await this.folderMismatchFor(branch, folder) : null;
+    if (!sameMismatch(mismatch, m.mismatch)) {
+      this.patchRun(branch, id, { mismatch });
+      this.save();
+      if (mismatch) throw new Error('The project folder has just been moved to another branch. Read the warning on the card and choose again.');
+    }
     if (always) {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
       this.allowed.add(m.command);
@@ -1243,8 +1275,9 @@ export class Chats extends EventEmitter {
       this.save();
       return this.nextRun(branch);
     }
+    const mismatch = await this.folderMismatchFor(branch, folder);
     if (!this.chats.has(branch) || this.commands.has(branch)) return;
-    this.patchRun(branch, m.id, { status: 'running', startedAt: Date.now(), folder, output: '', truncated: false });
+    this.patchRun(branch, m.id, { status: 'running', startedAt: Date.now(), folder, mismatch, output: '', truncated: false });
     const flush = () => {
       clearTimeout(this.outputTimers.get(branch));
       this.outputTimers.delete(branch);
@@ -1337,6 +1370,12 @@ export class Chats extends EventEmitter {
   async laterMessage(branch, { command, wait, onlyIfOk = false }, { newRuns = [] } = {}) {
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const base = { role: 'later', id, command, wait, onlyIfOk: wait !== 'everything' && !!onlyIfOk, status: 'asking', output: '', branch, at: Date.now() };
+    // (The main line's commands run in the project's own folder, which may be on another branch: the card says so.)
+    const defaultBranch = this.get(branch).defaultBranch ?? null;
+    if (defaultBranch && branch === defaultBranch) {
+      const mismatch = await this.folderMismatchFor(branch, await this.runFolder(branch).catch(() => null));
+      if (mismatch) base.mismatch = mismatch;
+    }
     const cannot = (error) => ({ ...base, status: 'failed', exitCode: null, error });
     if (!wait) return cannot('Claude didn\'t say what it should wait for, so it can\'t be set up. Ask Claude again.');
     if (wait === 'work' && !(await this.isWorking(branch))) {
@@ -1483,7 +1522,7 @@ export class Chats extends EventEmitter {
       return;
     }
     if (!this.chats.has(branch)) return;
-    this.patchLater(branch, id, { folder });
+    this.patchLater(branch, id, { folder, mismatch: await this.folderMismatchFor(branch, folder) });
     const timer = `later:${id}`;
     const flush = () => {
       this.outputTimers.delete(timer);

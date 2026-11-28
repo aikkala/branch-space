@@ -93,3 +93,19 @@ export function laterCard(m, now = Date.now()) {
       return { label: 'Command for later:', state: '', tone: 'off' };
   }
 }
+
+/**
+ * The warning on a command card when the folder it runs in is on another branch than the chat (`m.mismatch`, see
+ * folderMismatch in server/chatRuns.js), in plain words, or '' when there is none. Before it runs, it asks whether to
+ * run it anyway; once it ran, it says where it ran.
+ */
+export function folderWarning(m, branch) {
+  const mm = m?.mismatch;
+  if (!mm) return '';
+  const on = mm.folderBranch ? `the branch ${mm.folderBranch}` : `an older point (${String(mm.sha ?? '').slice(0, 7)}) that isn't on any branch`;
+  const before = m.status === 'asking' || m.status === 'approved' || m.status === 'waiting';
+  if (before) {
+    return `Your project folder is on ${on}, but this chat is about ${branch}. The command runs on what the folder has, so it may not match what Claude looked at.${m.status === 'asking' && m.role !== 'later' ? ' Run anyway?' : ''}`;
+  }
+  return `This ran in your project folder while it was on ${on}, not on ${branch}.`;
+}
