@@ -1,0 +1,20 @@
+// Run with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { duration, outputLines, runCard, runWhere } from '../web/src/chatRun.js';
+
+test('a command card says in plain words where it runs and how it went', () => {
+  assert.equal(runWhere('main', 'main'), 'Runs in the project folder.');
+  assert.equal(runWhere('feature/x', 'main'), 'Runs in a copy of the branch feature/x.');
+  assert.equal(runCard({ status: 'asking' }).label, 'Claude wants to run:');
+  assert.equal(runCard({ status: 'asking', checking: true }).state, 'Getting ready…');
+  assert.equal(runCard({ status: 'running', startedAt: 0 }, 12_000).state, 'Still running… 12 s');
+  assert.equal(runCard({ status: 'done', startedAt: 0, endedAt: 65_000 }).state, 'Finished in 1 min 5 s.');
+  assert.equal(runCard({ status: 'failed', exitCode: 2, startedAt: 0, endedAt: 1000 }).state, 'Ended with a problem (error code 2) after 1 s.');
+  assert.equal(runCard({ status: 'failed', exitCode: null, error: 'no such folder' }).state, 'no such folder');
+  assert.equal(runCard({ status: 'skipped' }).state, 'You chose to skip it.');
+  assert.equal(runCard({ status: 'stopped', startedAt: 0, endedAt: 3000 }).tone, 'off');
+  assert.equal(duration(2 * 3600_000 + 60_000), '2 h 1 min');
+  assert.equal(outputLines(''), 'no output');
+  assert.equal(outputLines('a\nb\n'), '2 lines');
+});

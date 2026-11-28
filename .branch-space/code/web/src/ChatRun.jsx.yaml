@@ -1,0 +1,9 @@
+description: >
+  The card in the chat for a command Claude asked to run, with Run once, Always allow this one and Skip; while it runs, its output streams into a box that can be folded away or opened bigger, with a Stop button.
+symbols:
+  RunMessage:
+    description: One command card. Nothing runs until the person approves; a command that ran without asking because it is always allowed offers to ask again next time.
+    fingerprint: cd81c823
+  OutputBox:
+    description: The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read.
+    fingerprint: d583182c

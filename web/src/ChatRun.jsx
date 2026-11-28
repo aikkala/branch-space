@@ -1,0 +1,136 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Modal } from './Dialogs.jsx';
+import { outputLines, runCard, runWhere } from './chatRun.js';
+
+/**
+ * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run once" or "Always
+ * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. While it runs its
+ * output streams into a box that can be folded away or opened in a bigger window, with a Stop button.
+ * `onRun(action, body)` talks to the server ('approve', 'skip', 'stop', 'forget').
+ */
+export function RunMessage({ m, branch, defaultBranch, onRun }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const [folded, setFolded] = useState(false);
+  const [big, setBig] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const running = m.status === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [running]);
+
+  const card = runCard(m, now);
+  const act = async (action, body = {}) => {
+    setBusy(action + (body.always ? '-always' : ''));
+    setError(null);
+    try {
+      await onRun?.(action, { id: m.id, ...body });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const asking = m.status === 'asking' && !m.checking;
+  const hasOutput = running || m.status === 'done' || m.status === 'failed' || m.status === 'stopped';
+
+  return (
+    <div className={`msg run ${card.tone}`}>
+      <span className="msg-run-label">{card.label}</span>
+      <code className="msg-run-command">{m.command}</code>
+      {m.status === 'asking' && <span className="muted small">{runWhere(branch, defaultBranch)}</span>}
+      {asking && !m.canAlways && m.why && (
+        <span className="muted small">Asked every time: {m.why}</span>
+      )}
+      {m.auto && (
+        <span className="muted small">
+          Ran without asking, because you chose “Always allow” for this command.{' '}
+          {m.allowed && (
+            <button className="link small" onClick={() => act('forget', { command: m.command })} disabled={!!busy}>Ask me next time</button>
+          )}
+        </span>
+      )}
+      {card.state && (
+        <span className={`msg-run-state small${running ? ' live' : ''}`}>
+          {(running || m.checking) && <span className="spinner" />}
+          {card.state}
+        </span>
+      )}
+      {asking && (
+        <div className="msg-task-buttons">
+          <button className="msg-build primary" onClick={() => act('approve')} disabled={!!busy} title="Run this command now, this one time">
+            {busy === 'approve' ? 'Starting…' : 'Run once'}
+          </button>
+          {m.canAlways && (
+            <button className="msg-build" onClick={() => act('approve', { always: true })} disabled={!!busy}
+                    title="Run it now, and next time Claude asks for exactly this command, run it without asking">
+              Always allow this one
+            </button>
+          )}
+          <button className="msg-build" onClick={() => act('skip')} disabled={!!busy} title="Don't run it">Skip</button>
+        </div>
+      )}
+      {m.status === 'approved' && (
+        <div className="msg-task-buttons">
+          <button className="msg-build" onClick={() => act('skip')} disabled={!!busy}>Skip</button>
+        </div>
+      )}
+      {hasOutput && (
+        <div className="msg-run-output">
+          <div className="msg-run-output-head">
+            <button className="link small" onClick={() => setFolded((f) => !f)} aria-expanded={!folded}>
+              {folded ? '▸' : '▾'} Output ({outputLines(m.output)}{m.truncated ? ', only the end is kept' : ''})
+            </button>
+            <span className="msg-run-output-buttons">
+              <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
+              {running && (
+                <button className="msg-build" onClick={() => act('stop')} disabled={busy === 'stop'} title="Stop the command">
+                  {busy === 'stop' ? 'Stopping…' : 'Stop'}
+                </button>
+              )}
+            </span>
+          </div>
+          {!folded && <OutputBox text={m.output} live={running} />}
+        </div>
+      )}
+      {error && <span className="error small">{error}</span>}
+      {big && createPortal(
+        <Modal onCancel={() => setBig(false)} name="chat-run-output" label="Command output" className="run-output-window" flexBody>
+          <h2>{running ? 'Running' : 'Output of'} <code>{m.command}</code></h2>
+          {card.state && <p className="muted small">{card.state}</p>}
+          <OutputBox text={m.output} live={running} big />
+          <div className="actions">
+            {running && <button onClick={() => act('stop')}>Stop</button>}
+            <button className="primary" onClick={() => setBig(false)}>Close</button>
+          </div>
+        </Modal>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/** The output, scrollable; it follows new lines as they come unless the person scrolled up to read. */
+function OutputBox({ text, live, big = false }) {
+  const ref = useRef(null);
+  const follow = useRef(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  return (
+    <pre
+      ref={ref}
+      className={`run-output${big ? ' big' : ''}`}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      }}
+    >
+      {text || (live ? 'Nothing yet…' : 'It printed nothing.')}
+    </pre>
+  );
+}

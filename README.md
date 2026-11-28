@@ -252,6 +252,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   be built (a feature, a fix, a change), Claude offers to put it on the task list; say yes, or simply ask ("add a
   task for this"), and Claude writes it up as a short, self-contained task and puts it straight on the task list,
   starting from the branch the chat is about. The chat shows what was added.
+- **Run scripts from the chat**: say "run position_search.py" and Claude asks to run it: the chat shows the exact
+  command with **Run once**, **Always allow this one** and **Skip**, and nothing runs until you choose. The output
+  streams into the chat in a box you can fold away, scroll or open bigger, with a **Stop** button, and Claude reads
+  it afterwards to explain the result. The main line's chat runs commands in the project folder itself; another
+  branch's chat in a copy of that branch. **Always allow** remembers that exact command for the project; anything
+  new, or anything more than running an existing script (such as code typed right into the command), is asked
+  about every time. Claude is told to run only scripts that are already there, never to write new ones or change
+  files first, and it still can't edit anything itself.
 - **Attach pictures and files**: the **New task** form and the chat have an **📎 Attach** button; you can also
   paste a screenshot or drop files onto the text box. Claude opens them (pictures and PDFs too) as part of the
   request: a task's files go to the Claude that builds it, and a task Claude adds from a chat takes the chat's files
