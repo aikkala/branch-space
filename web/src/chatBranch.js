@@ -11,3 +11,12 @@ export function chatBranchFor(wanted, branches = [], defaultBranch) {
   if (wanted && branches.some((b) => b.name === wanted)) return wanted;
   return defaultBranch ?? null;
 }
+
+/**
+ * The chat window's title: just "Chat" for the main line, otherwise "Chat about <branch>" so it stays clear which
+ * branch the chat is about.
+ */
+export function chatTitle(branch, defaultBranch) {
+  if (!branch || branch === defaultBranch) return 'Chat';
+  return `Chat about ${branch}`;
+}

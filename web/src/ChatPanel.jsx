@@ -7,6 +7,7 @@ import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
+import { chatTitle } from './chatBranch.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 
 const STARTERS = [
@@ -228,7 +229,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
         onDoubleClick={(e) => { if (!e.target.closest('button, select')) toggleFull(); }}
         title={full ? 'Double-click to make the chat smaller again' : 'Drag to move the chat; double-click to fill the window'}
       >
-        <h2>Chat about {branch}</h2>
+        <h2>{chatTitle(branch, defaultBranch)}</h2>
         <div className="chat-head-buttons">
           <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">
             <Icon d={ICON_MIN} />
@@ -425,7 +426,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       {!full && RESIZE_EDGES.map((edge) => (
         <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
       ))}
-      {minimised && <WindowTab title={`Chat about ${branch}`} onShow={() => setMinimised(false)} onClose={onClose} />}
+      {minimised && <WindowTab title={chatTitle(branch, defaultBranch)} onShow={() => setMinimised(false)} onClose={onClose} />}
       {/* (Shown over the whole page, not inside the chat panel.) */}
       {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} />, document.body)}
     </aside>
