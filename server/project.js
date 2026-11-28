@@ -107,6 +107,14 @@ export async function openProject(repoArg, opts = {}) {
       autopilotTick();
       return task;
     },
+    // When the person says a task is for another open project, Claude may put it straight on that project's list.
+    name,
+    otherProjects: () => otherProjects(),
+    sendTask: async ({ to, title, prompt, attachments }) => {
+      const target = projectById(to.id);
+      if (!target || target.id === id) throw new Error(`${to.name} isn't open any more. Open it first, then ask again.`);
+      return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name });
+    },
   });
   jobs.folderBusy = (branch) =>
     chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
