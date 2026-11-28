@@ -63,7 +63,7 @@ function herePinSpace(state) {
 }
 
 export default function App() {
-  const { state, error, closed, refresh, setChat, setChatArchive, setTasks } = useLiveState();
+  const { state, error, closed, refresh, setChat, setSomeChats, setChatArchive, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const phone = usePhone(); // phone-sized page: windows become sheets, the top bar is compact
@@ -994,6 +994,12 @@ export default function App() {
     setChatArchive(res.archive);
     setChatBranch(res.branch);
   };
+  // Close the chats about other branches not used for a day, in one go (errors are shown in the chat).
+  const closeOldChats = async (except) => {
+    const res = await api('/api/chat/close-old', { except });
+    setSomeChats(res.chats);
+    setChatArchive(res.archive);
+  };
   const forgetClosedChat = async (id) => {
     try {
       setChatArchive((await api('/api/chat/forget-closed', { id })).archive);
@@ -1752,6 +1758,7 @@ export default function App() {
         onClear={clearChat}
         onReopen={reopenChat}
         onForgetClosed={forgetClosedChat}
+        onCloseOld={closeOldChats}
         onShowTasks={() => showTasks(true)}
         onStartTask={(id) => startTask(id, { rethrow: true })}
         onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}

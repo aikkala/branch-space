@@ -1,7 +1,7 @@
 // Run with: npm test — the chat's earlier chats, and what a task added from the chat can do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatHistory, chatTaskLabel, chatTaskState, whenAgo } from '../web/src/chatHistory.js';
+import { chatHistory, oldChats, OLD_CHAT_MS, chatTaskLabel, chatTaskState, whenAgo } from '../web/src/chatHistory.js';
 
 const branches = [{ name: 'main' }, { name: 'feature/a' }, { name: 'feature/b' }];
 const msgs = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
@@ -48,4 +48,17 @@ test('when a chat was last used, in a few words', () => {
 test('a task added from the chat says which project\'s task list it went on', () => {
   assert.equal(chatTaskLabel({ role: 'task', title: 'A' }), 'Added to the task list');
   assert.equal(chatTaskLabel({ role: 'task', title: 'A', project: { id: 'bf1', name: 'bike-fit' } }), "Added to bike-fit's task list");
+});
+
+test('the chats "Close chats older than a day" offers to close', () => {
+  const now = 1_000_000_000_000;
+  const open = [
+    { branch: 'a', at: now - 2 * OLD_CHAT_MS, replying: false },
+    { branch: 'b', at: now - OLD_CHAT_MS / 2, replying: false },
+    { branch: 'c', at: now - 2 * OLD_CHAT_MS, replying: true },
+    { branch: 'd', at: now - 2 * OLD_CHAT_MS, replying: false },
+  ];
+  const jobs = { d: { status: 'question' }, a: { status: 'done' } };
+  assert.deepEqual(oldChats(open, { jobs, now }).map((c) => c.branch), ['a']);
+  assert.deepEqual(oldChats([], { now }), []);
 });

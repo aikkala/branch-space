@@ -50,6 +50,9 @@ symbols:
   Chats.reset:
     description: Starts a new conversation about a branch; the old one is kept among the closed chats. A question Claude still waits on comes along into the new one.
     fingerprint: 6b1b48e9
+  Chats.closeOlderThan:
+    description: Closes, as "New chat" does, every conversation not used for a day, so each can still be reopened from the closed chats. Leaves alone the chat on show, chats where Claude is replying or a command runs, and chats on a branch whose work waits on a question; saves and tells the page once.
+    fingerprint: e4365b5d
   Chats.reopen:
     description: Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; the branch's current conversation is closed in its place.
     fingerprint: 179b3ba7

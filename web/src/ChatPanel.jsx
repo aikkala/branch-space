@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
-import { chatHistory, chatTaskLabel, chatTaskState, whenAgo } from './chatHistory.js';
+import { chatHistory, oldChats, chatTaskLabel, chatTaskState, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
@@ -64,7 +64,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onCloseOld, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -78,6 +78,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const [minimised, setMinimised] = useState(false); // folded into a tab at the bottom of the screen
   const [showHistory, setShowHistory] = useState(false); // the list of earlier chats instead of this conversation
   const [starting, setStarting] = useState(null); // the task being started from the chat
+  const [closingOld, setClosingOld] = useState(false); // the chats older than a day are being closed
   const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
   // On a phone the chat fills the screen: it isn't moved or resized, and its typing box isn't focused by itself (that
@@ -213,6 +214,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const tasksHint = building || asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first).';
   const starters = job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
+  const old = oldChats(history.open, { jobs });
   const earlierCount = history.open.length + history.closed.filter((c) => !c.gone).length;
 
   const startTask = async (id) => {
@@ -224,6 +226,17 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       setError(err.message);
     } finally {
       setStarting(null);
+    }
+  };
+  const closeOld = async () => {
+    setError(null);
+    setClosingOld(true);
+    try {
+      await onCloseOld(current);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setClosingOld(false);
     }
   };
   const reopen = async (id) => {
@@ -279,7 +292,19 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           <div className="chat-history">
             <div className="chat-history-head">
               <b>Earlier chats</b>
-              <button className="link" onClick={() => setShowHistory(false)}>Back to this chat</button>
+              <span className="chat-history-actions">
+                {old.length > 0 && onCloseOld && (
+                  <button
+                    className="link"
+                    disabled={closingOld}
+                    onClick={closeOld}
+                    title="Move chats you haven't used for a day to Closed chats; you can still reopen them"
+                  >
+                    Close {old.length} chat{old.length === 1 ? '' : 's'} older than a day
+                  </button>
+                )}
+                <button className="link" onClick={() => setShowHistory(false)}>Back to this chat</button>
+              </span>
             </div>
             {!history.open.length && !history.closed.length && (
               <p className="muted small">No earlier chats yet. When you start a new chat, the old one is kept here so you can come back to it.</p>

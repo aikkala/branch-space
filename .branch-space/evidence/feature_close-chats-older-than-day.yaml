@@ -1,0 +1,31 @@
+done:
+  - The "Earlier chats" heading has a button that closes, in one go, the chats about other branches whose last message is more than a day old
+  - Closed chats go to "Closed chats" exactly as with "New chat" (they can be reopened or deleted; nothing is deleted)
+  - The chat on show, chats where Claude is replying, and chats on a branch waiting on an unanswered question are left alone
+  - The button shows only when at least one chat qualifies and says how many, in plain wording with a plain tooltip
+  - It is one request to a new server route, so the list updates once
+  - A server test checks that only the right chats are closed, and the .branch-space descriptions are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server closes every chat not used for a day in one go, skipping the one on show, chats where Claude replies or a command runs, chats on a branch waiting on a question, and chats on removed branches; it saves and tells the page once
+    done: [1, 2, 3, 5, 6]
+    files: [server/chat.js, server/chat.test.js]
+    evidence:
+      - { kind: test, what: Only the old, idle chats are closed and can be reopened, test: server/chat.test.js, result: 18 of 18 pass }
+  - claim: A new route, /chat/close-old, does the closing in one request and sends the emptied chats and the closed list back together (and to other open tabs in one message)
+    done: [5]
+    files: [server/project.js, web/src/api.js, web/src/App.jsx]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", result: 633 pass, 0 fail }
+  - claim: The Earlier chats heading shows "Close N chats older than a day" only when some chat qualifies, with the tooltip "Move chats you haven't used for a day to Closed chats; you can still reopen them"
+    done: [1, 3, 4]
+    files: [web/src/ChatPanel.jsx, web/src/chatHistory.js, web/src/styles.css, server/chatHistory.test.js]
+    evidence:
+      - { kind: test, what: Which chats the button counts, test: server/chatHistory.test.js, result: passes }
+      - { kind: command, what: The page builds, command: "npx vite build", result: built }
+      - { kind: text, what: Not seen in a browser, text: "The button was not tried in the running app (no screenshot); it is checked by the tests and the build only." }
+  - claim: The Code Space descriptions cover the new method, the button and the picking of old chats
+    done: [6]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code", result: All descriptions match the code. }

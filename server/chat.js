@@ -18,6 +18,8 @@ const MAX_TRANSCRIPT = 30000;
 const MAX_CONTEXT = 6000;
 // How many closed conversations are kept to look back at.
 const MAX_ARCHIVE = 50;
+// How old a chat's last message is before "Close chats older than a day" closes it.
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * How Claude puts a task on Branch Space's task list from the chat: a ```task block in its reply, which the app
@@ -523,6 +525,39 @@ export class Chats extends EventEmitter {
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
+  }
+
+  /**
+   * Close, as "New chat" does, every conversation whose last message is older than `olderThan` (a day): each goes
+   * among the closed ones, where it can be reopened. Left alone: the chat about `except` (the one on show), chats on
+   * branches not in `branches` (when given), chats where Claude is replying or a command runs, and chats on a branch
+   * whose work waits on a question Claude asked. Saves and tells the page once; returns the branches closed.
+   */
+  async closeOlderThan({ olderThan = DAY_MS, now = null, except = null, branches = null } = {}) {
+    const cutOff = (now ?? Date.now()) - olderThan;
+    const known = branches ? new Set(branches) : null;
+    const closed = [];
+    for (const [branch, chat] of [...this.chats]) {
+      if (!chat.messages.length || branch === except || (known && !known.has(branch))) continue;
+      if (this.isThinking(branch) || this.commands.has(branch) || this.waitingQuestion(branch)) continue;
+      if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
+      let asking = null;
+      try {
+        asking = await this.asking(branch);
+      } catch {
+        asking = null;
+      }
+      if (asking) continue;
+      this.dropPendingRuns(branch);
+      this.close(branch);
+      this.chats.delete(branch);
+      closed.push(branch);
+    }
+    if (!closed.length) return closed;
+    this.save();
+    this.saveArchive();
+    this.emit('chats', Object.fromEntries(closed.map((b) => [b, this.viewOf(b)])));
+    return closed;
   }
 
   /**

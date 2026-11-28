@@ -512,3 +512,55 @@ test('asked in the chat to add a task to another open project, it goes on that p
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('"Close chats older than a day" closes only the other branches\' chats not used for a day, in one go', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const dataDir = path.join(dir, 'data');
+    const now = 1_000_000_000_000;
+    const day = 24 * 60 * 60 * 1000;
+    const chats = new Chats(new Repo(dir), dataDir, { bin: 'claude', asking: (b) => (b === 'paused' ? { question: 'Which?' } : null) });
+    const said = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
+    const put = (branch, messages, extra = {}) => chats.chats.set(branch, { ...chats.get(branch), messages, ...extra });
+    put('old-1', said('old one', now - 3 * day));
+    put('old-2', said('another old one', now - 2 * day));
+    put('recent', said('from this morning', now - day / 2)); // used less than a day ago
+    put('shown', said('the one on show', now - 5 * day)); // the chat the person is looking at
+    put('replying', said('Claude replies', now - 5 * day), { status: 'thinking' });
+    put('paused', said('work waits on a question', now - 5 * day)); // the job asks (see `asking` above)
+    put('question-in-chat', [...said('asked', now - 5 * day), { role: 'question', text: 'Which?', askedAt: now - 5 * day, at: now - 5 * day }]);
+    put('command', said('a command runs', now - 5 * day));
+    chats.commands.set('command', { id: 'r1', stop() {} });
+    put('removed', said('branch is gone', now - 5 * day));
+    const heard = { archive: 0, chat: 0, chats: [] };
+    chats.on('archive', () => heard.archive++);
+    chats.on('chat', () => heard.chat++);
+    chats.on('chats', (views) => heard.chats.push(views));
+
+    const branches = ['old-1', 'old-2', 'recent', 'shown', 'replying', 'paused', 'question-in-chat', 'command'];
+    const closed = await chats.closeOlderThan({ now, except: 'shown', branches });
+    assert.deepEqual(closed.sort(), ['old-1', 'old-2']);
+    assert.deepEqual(chats.archiveView().map((c) => c.branch).sort(), ['old-1', 'old-2'], 'they are among the closed chats');
+    assert.deepEqual(chats.viewOf('old-1').messages, [], 'their branch starts with an empty chat');
+    for (const b of ['recent', 'shown', 'replying', 'paused', 'question-in-chat', 'command', 'removed']) {
+      assert.ok(chats.viewOf(b).messages.length, `${b} is left alone`);
+    }
+    assert.equal(heard.archive, 1, 'the closed list is sent once');
+    assert.equal(heard.chat, 0);
+    assert.deepEqual(heard.chats.map((v) => Object.keys(v).sort()), [['old-1', 'old-2']], 'the emptied chats are sent together');
+
+    // Nothing is deleted: a closed one can be reopened, and the change is kept across restarts.
+    const reloaded = new Chats(new Repo(dir), dataDir, { bin: 'claude' });
+    assert.equal(reloaded.archiveView().length, 2);
+    assert.ok(!reloaded.chats.has('old-1'));
+    const id = reloaded.archiveView().find((c) => c.branch === 'old-1').id;
+    assert.equal(reloaded.reopen(id), 'old-1');
+    assert.equal(reloaded.viewOf('old-1').messages[0].text, 'old one');
+
+    // With nothing to close, nothing changes and the page isn't told.
+    assert.deepEqual(await chats.closeOlderThan({ now, except: 'shown', branches }), []);
+    assert.equal(heard.archive, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -28,6 +28,18 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
   return { open, closed };
 }
 
+// How long a chat about another branch goes unused before the "Earlier chats" list offers to close it.
+export const OLD_CHAT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The chats about other branches (`open` from chatHistory) that "Close N chats older than a day" closes: last used
+ * more than a day ago, Claude isn't replying in them, and their branch's work isn't waiting on a question Claude
+ * asked (`jobs` by branch). The server checks the same before closing them.
+ */
+export function oldChats(open = [], { jobs = {}, now = Date.now() } = {}) {
+  return open.filter((c) => !c.replying && c.at < now - OLD_CHAT_MS && jobs?.[c.branch]?.status !== 'question');
+}
+
 /** The heading over a task Claude added from the chat: which project's task list it went on. */
 export function chatTaskLabel(message) {
   const name = message?.project?.name;

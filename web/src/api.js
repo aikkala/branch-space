@@ -100,6 +100,11 @@ export function useLiveState() {
     setState((s) => (s ? { ...s, chats: { ...s.chats, [branch]: chat } } : s));
   }, []);
 
+  // Several chats changed at once (e.g. the old ones were closed together).
+  const setSomeChats = useCallback((views) => {
+    setState((s) => (s ? { ...s, chats: { ...s.chats, ...views } } : s));
+  }, []);
+
   // The list of closed chats changed.
   const setChatArchive = useCallback((archive) => {
     setState((s) => (s ? { ...s, chatArchive: archive } : s));
@@ -129,6 +134,7 @@ export function useLiveState() {
         }
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
+        if (msg.type === 'chats') setSomeChats(msg.chats);
         if (msg.type === 'chatArchive') setChatArchive(msg.archive);
         if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'review') setState((s) => (s ? { ...s, reviews: { ...s.reviews, [msg.entry.number]: msg.entry } } : s));
@@ -156,7 +162,7 @@ export function useLiveState() {
       stopped = true;
       ws?.close();
     };
-  }, [refresh, setIdeas, setChat, setChatArchive, setTasks]);
+  }, [refresh, setIdeas, setChat, setSomeChats, setChatArchive, setTasks]);
 
-  return { state, error, closed, refresh, setIdeas, setChat, setChatArchive, setTasks };
+  return { state, error, closed, refresh, setIdeas, setChat, setSomeChats, setChatArchive, setTasks };
 }
