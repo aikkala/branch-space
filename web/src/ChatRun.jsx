@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
-import { outputLines, runCard, runWhere } from './chatRun.js';
+import { laterCard, outputLines, runCard, runWhere } from './chatRun.js';
 
 /**
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run once" or "Always
@@ -124,6 +124,90 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
         </Modal>,
         document.body,
       )}
+    </div>
+  );
+}
+
+/**
+ * A command Claude set up to run by itself once some work has finished, as a card in the chat. The person approves it
+ * once ("Yes, run it then"); Branch Space then waits and runs exactly that command at the time, with no Claude and
+ * nobody needed at the computer. Until then it can be cancelled; once it runs its output shows in the card, with
+ * Stop (and then Force stop). `onRun(action, body)` talks to the server ('later-approve', 'later-cancel',
+ * 'later-stop', 'later-force').
+ */
+export function LaterMessage({ m, branch, defaultBranch, onRun }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const [folded, setFolded] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const running = m.status === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [running]);
+  const card = laterCard(m, now);
+  const act = async (action) => {
+    setBusy(action);
+    setError(null);
+    try {
+      await onRun?.(action, { id: m.id });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const hasOutput = m.startedAt != null && (running || m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
+  return (
+    <div className={`msg run later ${card.tone}`}>
+      <span className="msg-run-label">{card.label}</span>
+      <code className="msg-run-command">{m.command}</code>
+      {(m.status === 'asking' || m.status === 'waiting') && <span className="muted small">{runWhere(branch, defaultBranch)}</span>}
+      {card.state && (
+        <span className={`msg-run-state small${running ? ' live' : ''}`}>
+          {running && <span className="spinner" />}
+          {card.state}
+        </span>
+      )}
+      {m.status === 'asking' && (
+        <div className="msg-task-buttons">
+          <button className="msg-build primary" onClick={() => act('later-approve')} disabled={!!busy}
+                  title="Branch Space runs this exact command by itself when the time comes">
+            {busy === 'later-approve' ? 'Setting it up…' : 'Yes, run it then'}
+          </button>
+          <button className="msg-build" onClick={() => act('later-cancel')} disabled={!!busy} title="Don't set it up">No</button>
+        </div>
+      )}
+      {m.status === 'waiting' && (
+        <div className="msg-task-buttons">
+          <button className="msg-build" onClick={() => act('later-cancel')} disabled={!!busy} title="Don't run it after all">
+            {busy === 'later-cancel' ? 'Cancelling…' : 'Cancel'}
+          </button>
+        </div>
+      )}
+      {hasOutput && (
+        <div className="msg-run-output">
+          <div className="msg-run-output-head">
+            <button className="link small" onClick={() => setFolded((f) => !f)} aria-expanded={!folded}>
+              {folded ? '▸' : '▾'} Output ({outputLines(m.output)}{m.truncated ? ', only the end is kept' : ''})
+            </button>
+            {running && (
+              <span className="msg-run-output-buttons">
+                {!m.stopping ? (
+                  <button className="msg-build" onClick={() => act('later-stop')} disabled={!!busy}
+                          title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">Stop</button>
+                ) : (
+                  <button className="msg-build" onClick={() => act('later-force')} disabled={!!busy}
+                          title="End the command right away, without letting it finish up">Force stop</button>
+                )}
+              </span>
+            )}
+          </div>
+          {!folded && <OutputBox text={m.output} live={running} />}
+        </div>
+      )}
+      {error && <span className="error small">{error}</span>}
     </div>
   );
 }

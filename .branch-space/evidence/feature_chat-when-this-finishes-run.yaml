@@ -1,0 +1,43 @@
+done:
+  - Claude can write a new kind of block in its chat reply that sets up a command to run once some running work has finished
+  - The person approves it once, on a card in the chat; nothing is set up or run without that approval
+  - Branch Space then runs exactly that command by itself when the work has finished, with no Claude involved and nobody needed at the computer
+  - It can wait for Claude's work on the branch, for a command run from the chat, or for everything (all open projects)
+  - It is not run when the work it waits for was stopped (or, when asked, didn't go well), and it can be cancelled before it starts
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude is told about a when-done block (wait for work, command or everything; optionally only if it worked) and the app takes these blocks out of its reply as cards, also in the side chat while Claude is still building
+    done: [1, 4]
+    files: [server/chatLater.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Blocks are parsed and Claude is told how to use them, test: server/chatLater.test.js }
+  - claim: Nothing runs until the person presses "Yes, run it then"; after that Branch Space runs exactly that command by itself when Claude's work on the branch finishes, and Claude is not called again
+    done: [2, 3]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Approved once, runs when the work finishes without Claude, test: server/chatLater.test.js }
+  - claim: Waiting for "everything" waits until nothing has been running in any open project for a minute, starting the minute over when work starts again; waiting for a chat command runs after that command
+    done: [3, 4]
+    files: [server/chatLater.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Everything and chat-command waits, test: server/chatLater.test.js }
+      - kind: picture
+        what: In the real app, an approved "when everything is done" command ran by itself after a quiet minute (it reports a problem only because the sample email script doesn't exist in the throwaway project; the git push card below it is sample data)
+        file: chat-later-ran-by-itself.png
+  - claim: Stopped, skipped or (when asked) failed work cancels the waiting command; it can be cancelled by the person, keeps waiting across an app restart, and comes along to a new chat
+    done: [5]
+    files: [server/chat.js, server/chatLater.js]
+    evidence:
+      - { kind: test, what: Cancelling, restarts and New chat, test: server/chatLater.test.js }
+  - claim: The chat shows a card saying in plain words what the command waits for and that it will run without Claude or anyone at the computer, with Yes/No, then Cancel, then its output with Stop
+    done: [2, 3]
+    files: [web/src/ChatRun.jsx, web/src/chatRun.js, web/src/ChatPanel.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Card wording, test: server/chatLater.test.js }
+      - { kind: picture, what: Cards in the running app (asking for approval, waiting for a quiet minute), file: chat-later-cards.png }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+  - claim: The descriptions, README and system map explain the feature
+    done: [1, 2, 3, 4, 5]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

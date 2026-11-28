@@ -100,6 +100,10 @@ export async function openProject(repoArg, opts = {}) {
     building: (branch) => jobs.liveWork(branch),
     // While Claude waits for an answer on a branch, its question is in the chat and can be talked over there.
     asking: (branch) => (jobs.isAsking(branch) ? { question: jobs.jobs.get(branch).question } : null),
+    // A command the person set up in the chat to run once some work has finished waits on these (see chatLater.js):
+    // Claude's work on the branch, or nothing running in any open project ("when everything is done").
+    workStatus: (branch) => jobs.jobs.get(branch)?.status ?? null,
+    busyEverywhere: () => workCount() + otherProjects().reduce((n, p) => n + (projectById(p.id)?.workCount?.() ?? 0), 0),
     // Claude may draft issues for the project's own code only when it is on GitHub (made below, used only later).
     github: () => githubOverview.githubRepo(),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
@@ -180,14 +184,16 @@ export async function openProject(repoArg, opts = {}) {
     return out;
   };
 
-  /** How many things Claude is doing in this project right now. */
-  const busyCount = () =>
+  /** How much work is going on in this project right now (Claude's work, ideas, reviews, commands; not chat replies). */
+  const workCount = () =>
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
     Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
-    chats.thinkingCount +
     chats.commands.size +
+    chats.laterRunningCount +
     reviews.thinkingCount +
     (tasks.plan.status === 'thinking' ? 1 : 0);
+  /** How many things Claude is doing in this project right now. */
+  const busyCount = () => workCount() + chats.thinkingCount;
 
   // ---- keeping a remote-backed clone up to date ------------------------------------------------------------
   const remote = remoteUrl ? { url: displayUrl(remoteUrl), lastSync: null } : null;
@@ -856,6 +862,28 @@ export async function openProject(repoArg, opts = {}) {
     const branch = String(req.body.branch ?? '');
     chats.forceStopRun(branch);
     res.json({ branch, chat: chats.viewOf(branch) });
+  }));
+
+  // A command set up in the chat to run by itself once some work has finished: the person approves it once (it then
+  // waits), or doesn't want it; one that runs can be stopped.
+  router.post('/chat/run/later-approve', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: await chats.approveLater(branch, String(req.body.id ?? '')) });
+  }));
+
+  router.post('/chat/run/later-cancel', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.cancelLater(branch, String(req.body.id ?? '')) });
+  }));
+
+  router.post('/chat/run/later-stop', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.stopLater(branch, String(req.body.id ?? '')) });
+  }));
+
+  router.post('/chat/run/later-force', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.forceStopLater(branch, String(req.body.id ?? '')) });
   }));
 
   // Ask again before running a command that was always allowed.
@@ -1868,6 +1896,8 @@ export async function openProject(repoArg, opts = {}) {
     if (lastJobStatus.get(job.branch) !== job.status) {
       lastJobStatus.set(job.branch, job.status);
       changes.emit('change');
+      // A command set up in the chat may wait for this work to finish.
+      chats.checkLater().catch((err) => log.error(`branch-space: couldn't check the commands waiting to run: ${err.message}`));
       // Claude finished (or stopped, marked unfinished): Branch Space checks the evidence by itself, in the background.
       if (checkEvidenceAfterJobs && (job.status === 'done' || (job.status === 'failed' && job.unfinishedReason))) {
         checkFinishedJob(job).catch((err) => log.error(`branch-space: couldn't start checking the evidence of ${job.branch}: ${err.message}`));
@@ -1917,6 +1947,8 @@ export async function openProject(repoArg, opts = {}) {
   // Autopilot carries on after a restart (also picks up again once an app update has finished).
   timers.push(setTimeout(() => gatherPending().finally(autopilotTick), 3000));
   timers.push(setInterval(() => gatherPending().finally(autopilotTick), 30000));
+  // Commands set up in the chat to run once some work has finished: also when it finished in another project.
+  timers.push(setInterval(() => chats.checkLater().catch(() => {}), 5000));
 
   let lastReviewPush = 0;
   reviews.on('review', (entry) => {
@@ -2007,6 +2039,7 @@ export async function openProject(repoArg, opts = {}) {
     syncRemote,
     downloadFromGithub,
     busyCount,
+    workCount,
     /** A browser tab showing this project connected. */
     addClient(ws) {
       clients.add(ws);

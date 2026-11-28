@@ -1,0 +1,27 @@
+description: >
+  Commands the chat sets up to run by themselves once some running work has finished ("when the render is done, turn the computer off", "when this branch's work is finished, push it", "when everything is done, send me an email"). Claude writes a when-done block in its reply, the person approves it once, and from then on Branch Space alone runs exactly that command when the time comes, with no Claude and nobody needed at the computer.
+symbols:
+  waitKind:
+    description: >
+      Turns the words Claude used for what to wait for into one of those kinds, or nothing when it can't be told, so it is never guessed.
+    fingerprint: 21b38b6e
+  takeLaters:
+    description: >
+      Takes the when-done blocks Claude wrote out of its reply, with the command, what it waits for and whether it should run only if that work went well.
+    fingerprint: 488fc875
+  laterHowTo:
+    description: >
+      Tells Claude how to set up a command for later, only when the person asks, what each kind of waiting means, and that the command must work on its own because it runs without Claude or anybody at the computer.
+    fingerprint: bb769920
+  laterLive:
+    description: >
+      Whether a queued command can still change (waiting for approval, waiting for its work, or running).
+    fingerprint: 6445cd3a
+  laterCheck:
+    description: >
+      Decides whether a waiting command should start now, keep waiting, or never run. It runs once its work ends by itself; if the work was stopped, skipped or gone, or (when asked) didn't go well, it is not run. "Everything" counts only after a quiet minute.
+    fingerprint: 044afc79
+  laterSaid:
+    description: >
+      How a queued command is described to Claude in the conversation so far, with how it ended.
+    fingerprint: ba4ec390

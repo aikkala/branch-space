@@ -49,3 +49,47 @@ export function outputLines(text) {
   const n = t.split('\n').length;
   return `${n} line${n === 1 ? '' : 's'}`;
 }
+
+/** What a command set up to run later waits for, in plain words (`afterCommand`: the command it waits for). */
+export function laterWaitWords(m) {
+  if (m.wait === 'work') return "Claude's work on this branch has finished";
+  if (m.wait === 'command') return m.afterCommand ? `the command ${m.afterCommand} has finished` : 'the command above has finished';
+  if (m.wait === 'everything') return 'nothing is running in Branch Space any more, in any open project';
+  return 'some work has finished';
+}
+
+/**
+ * The card's heading and what happened, for a command Claude set up to run by itself later (`m`, a 'later' message;
+ * `now`: the time). Returns { label, state, tone } like runCard.
+ */
+export function laterCard(m, now = Date.now()) {
+  const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
+  const when = laterWaitWords(m);
+  const onlyIfOk = m.onlyIfOk ? ' Only if that work went well.' : '';
+  switch (m.status) {
+    case 'asking':
+      return {
+        label: 'Claude suggests running this by itself later:',
+        state: `It would run once ${when}.${onlyIfOk} If you say yes, Branch Space runs exactly this command at that time, without Claude and without asking again, even if nobody is at the computer.`,
+        tone: 'asking',
+      };
+    case 'waiting': {
+      const settling = m.wait === 'everything' && m.idleSince != null ? ' Nothing is running now: it starts after a minute of quiet.' : '';
+      return { label: 'Will run by itself:', state: `Waiting until ${when}.${onlyIfOk}${settling}`, tone: 'asking' };
+    }
+    case 'running':
+      if (m.stopping) return { label: 'Stopping:', state: `Stopping… the command is finishing up (${took}).`, tone: 'running' };
+      return { label: 'Running by itself:', state: `Started once ${when}. Still running… ${took}`, tone: 'running' };
+    case 'done':
+      return { label: 'Ran by itself:', state: `Finished${took ? ` in ${took}` : ''}.`, tone: 'ok' };
+    case 'failed':
+      if (m.exitCode == null) return { label: 'Could not run:', state: m.error || 'It could not be started.', tone: 'failed' };
+      return { label: 'Ran by itself:', state: `Ended with a problem (error code ${m.exitCode})${took ? ` after ${took}` : ''}.`, tone: 'failed' };
+    case 'stopped':
+      return { label: 'Ran by itself:', state: `Stopped${m.note ? `: ${m.note}` : ''}${took ? ` after ${took}` : ''}.`, tone: 'off' };
+    case 'cancelled':
+      return { label: 'Not run:', state: m.note ? `${m.note[0].toUpperCase()}${m.note.slice(1)}.` : '', tone: 'off' };
+    default:
+      return { label: 'Command for later:', state: '', tone: 'off' };
+  }
+}
