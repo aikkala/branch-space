@@ -533,13 +533,14 @@ export class Chats extends EventEmitter {
    * branches not in `branches` (when given), chats where Claude is replying or a command runs, and chats on a branch
    * whose work waits on a question Claude asked. Saves and tells the page once; returns the branches closed.
    */
-  async closeOlderThan({ olderThan = DAY_MS, now = Date.now(), except = null, branches = null } = {}) {
+  async closeOlderThan({ olderThan = DAY_MS, now = null, except = null, branches = null } = {}) {
+    const cutOff = (now ?? Date.now()) - olderThan;
     const known = branches ? new Set(branches) : null;
     const closed = [];
     for (const [branch, chat] of [...this.chats]) {
       if (!chat.messages.length || branch === except || (known && !known.has(branch))) continue;
       if (this.isThinking(branch) || this.commands.has(branch) || this.waitingQuestion(branch)) continue;
-      if ((chat.messages.at(-1)?.at ?? 0) >= now - olderThan) continue;
+      if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
       let asking = null;
       try {
         asking = await this.asking(branch);
