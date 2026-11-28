@@ -4,6 +4,8 @@ symbols:
   chatHistory:
     description: The conversations to go back to, newest first, split into other branches' chats still going and closed ones; closed chats whose branch was removed are marked so they can't be continued.
     fingerprint: 76c6b021
+  oldChats:
+    description: Picks the chats about other branches that the "Close N chats older than a day" button closes, the same ones the server would. These were last used more than a day ago, with Claude not replying and the branch's work not waiting on a question.
   chatTaskLabel:
     description: The heading over a task Claude added from the chat, saying which project's task list it went on, such as "Added to bike-fit's task list".
     fingerprint: a661b2de

@@ -700,7 +700,8 @@ button.link:hover { background: none; }
 .chat-input button.question-jump { align-self: flex-start; color: var(--c-question); text-align: left; font-size: 12.5px; margin: 2px 0; }
 /* "Earlier chats": other branches' chats and closed ones, to go back to. */
 .chat-history { display: flex; flex-direction: column; gap: 6px; }
-.chat-history-head { display: flex; justify-content: space-between; align-items: baseline; }
+.chat-history-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.chat-history-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 .chat-history-group { margin: 8px 0 0; }
 .chat-history-item {
   display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 10px; font-size: 13px;
