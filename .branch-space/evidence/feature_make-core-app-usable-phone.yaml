@@ -1,0 +1,85 @@
+done:
+  - On a phone-width page (up to 640px), the side panel, task list and dialogs show as bottom sheets and the chat full-screen, none of them draggable or resizable, each with an obvious close button
+  - Two fingers pinch-zoom the branch picture; one finger still pans; the page itself neither scrolls nor zooms meanwhile
+  - The top bar is compact on a phone (less-used buttons, Settings included, are in "More") and nothing overflows
+  - Buttons and other tap targets are about 44px on touch screens
+  - Explanations that only showed on mouse hover in the core views can be reached by tapping (or press and hold), and merging a finished branch works by tapping
+  - The page has a proper mobile viewport, and text boxes are 16px on touch screens so iOS doesn't zoom in on focus
+  - The desktop layout is unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Two fingers on the branch picture zoom it around the point between them (within the mouse wheel's limits), one finger still pans, and a second finger turns a pan or a branch drag into a pinch instead of a merge.
+    done: [2]
+    files: [web/src/touch.js, web/src/App.jsx, server/touch.test.js]
+    evidence:
+      - { kind: test, what: Pinch zoom arithmetic, test: server/touch.test.js }
+      - { kind: command, what: Pinch and zoom tests pass, command: "node --test server/touch.test.js", expect: "fail 0" }
+      - kind: text
+        what: Touch gestures sent to Chrome emulating a 390×844 phone
+        result: >
+          Picture went from scale 0.45 to 1.34 after spreading two fingers, then moved 50px left with a one-finger
+          drag; the page stayed at scroll 0,0 and browser zoom 1 throughout.
+        file: phone-checks.json
+      - { kind: picture, what: The picture after pinching in, file: phone-pinched.png }
+  - claim: On a phone-width page the side panel, task list and dialogs rise from the bottom as sheets and the chat fills the screen; they can't be dragged or resized there, and their bars keep only "–" and a large "×" that closes them.
+    done: [1]
+    files: [web/src/Window.jsx, web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: A branch's panel as a bottom sheet, file: phone-panel.png }
+      - { kind: picture, what: The chat full-screen with 16px typing box, file: phone-chat.png }
+      - { kind: picture, what: The task list as a bottom sheet, file: phone-tasks.png }
+      - { kind: picture, what: The new-task form as a bottom sheet, file: phone-new-task.png }
+      - kind: text
+        what: Measured in Chrome at 390×844
+        result: >
+          Panel 0..390 wide from y=186 to the bottom, task list and new-task form full width to the bottom, chat 390×844;
+          no resize grips on any; tapping × closed the panel, the chat and the task list.
+        file: phone-checks.json
+  - claim: On a phone the top bar has just the project, PRs & issues, the chat and "More" (Settings and every other button that may fold are inside it; buttons needing attention still stay out), and it fits the screen width.
+    done: [3]
+    files: [web/src/touch.js, web/src/TopBarFit.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Which buttons go into More on a phone, test: server/touch.test.js }
+      - { kind: picture, what: The compact top bar, file: phone-main.png }
+      - { kind: picture, what: The More menu open with Settings, file: phone-more.png }
+      - { kind: text, what: Overflow check at 390px, result: "Page scroll width 390 of 390; no top-bar element past either edge; bar 106px tall.", file: phone-checks.json }
+  - claim: On touch screens buttons, selects and window buttons are at least 44px, branch end-dots get a bigger unseen touch spot, and text boxes are 16px so iOS doesn't zoom in when typing.
+    done: [4, 6]
+    files: [web/src/styles.css, web/src/App.jsx]
+    evidence:
+      - { kind: text, what: Tap target sizes at 390×844 with touch, result: "No visible button under 44×44px in the top bar, branch panel, chat or task list; chat and new-task text boxes are 16px.", file: phone-checks.json }
+  - claim: The page's viewport covers the whole phone screen (including notches) and lets the on-screen keyboard resize the page rather than cover it.
+    done: [6]
+    files: [web/index.html]
+    evidence:
+      - { kind: command, what: Viewport tag, command: "grep -c 'viewport-fit=cover' web/index.html", expect: "1" }
+  - claim: On touch screens tapping something that only explained itself on mouse hover (a status, a label) shows that explanation in a bubble, and pressing and holding anything does too without pressing it; the tap on a branch's dot no longer presses a button in the panel it opens.
+    done: [5]
+    files: [web/src/TouchTips.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Holding a branch's dot shows its explanation, file: phone-hold-tip.png }
+      - { kind: text, what: Ghost tap fixed, result: "Before the fix, tapping fix/typo's dot opened its panel and then 'Continue work on this branch' underneath; after it, only the panel opens." }
+  - claim: On touch screens a branch that merges cleanly has a "Merge into main" button in its panel, which asks "Merge these branches?" first just like dropping it on main.
+    done: [5]
+    files: [web/src/SidePanel.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: The merge question opened from the button, file: phone-merge-ask.png }
+  - claim: The desktop layout is unchanged; all the phone behaviour sits behind phone-width and touch-screen rules.
+    done: [7]
+    files: [web/src/styles.css]
+    evidence:
+      - kind: table
+        what: Desktop 1440×900 screenshots compared with an untouched build of main
+        table: |
+          view           | pixels that differ (animated lines)
+          picture        | 0.017%
+          branch panel   | 0.015%
+          chat           | 0.010%
+        result: Same sizes, same resize grips (8) and buttons, 14px chat text box, Merge button hidden.
+      - { kind: picture, what: Desktop with a branch's panel open, file: desktop-panel.png }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0" }
+  - claim: Code Space descriptions cover the new phone and touch parts.
+    done: []
+    files: [.branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
