@@ -1,10 +1,10 @@
 description: >
-  Movable, resizable windows that can be folded away. Every dialog and panel is drawn in one: a bar along its top (or its title) moves it and its edges resize it. The bar has the same buttons as the chat: fold it into a tab at the bottom of the screen (it stays open), put it back in its usual place, fill the page, and close.
+  Movable, resizable windows that can be folded away. Every dialog and panel is drawn in one: a bar along its top (or its title) moves it and its edges resize it. The bar has the same buttons as the chat: fold it into a tab at the bottom of the screen (it stays open), put it back in its usual place, fill the page, and close. On a phone they are not moved or resized: they show as full-screen or bottom sheets with only "–" and a large "×".
 symbols:
   Window:
     description: >
-      A window with a bar to drag, grips on its edges to resize it, and the same buttons as the chat: fold it away, put it back in its usual place and size, fill the page (double-clicking the bar does too; Escape undoes it) and close. Its usual classes decide where it sits until it is moved.
-    fingerprint: "34beff8c"
+      A window with a bar to drag, grips on its edges to resize it (neither on a phone), and the same buttons as the chat: fold it away, put it back in its usual place and size, fill the page (double-clicking the bar does too; Escape undoes it) and close. Its usual classes decide where it sits until it is moved.
+    fingerprint: "1382b487"
   useWindow:
     description: >
       Where a window is, whether it is folded away and whether it fills the page; remembers where a named panel was moved, and brings a folded window back when asked or when it is given something new to show (another branch picked).
@@ -15,6 +15,9 @@ symbols:
   showWindow:
     description: Brings back a folded window by name, for buttons that open a window that may be folded away (New task, Settings, GitHub).
     fingerprint: 407cfb79
+  usePhone:
+    description: Whether the page is phone-sized right now (up to 640px wide), kept up to date as the phone turns or the window resizes.
+    fingerprint: 8a5e324c
   WinIcon:
     description: The pictures on the window buttons (fold away, put back, full screen), shared by every window and the chat so they all look the same.
     fingerprint: f0956b93

@@ -1,0 +1,10 @@
+description: >
+  Shows, on touch screens, the explanations a mouse would show on pointing: tapping something that does nothing else, or pressing and holding anything, shows its explanation in a small bubble.
+symbols:
+  TouchTips:
+    description: The bubble with the explanation of what was tapped or held; mounted once on the branch picture's page. Nothing changes for a mouse.
+    notes: After a press and hold, the click the browser still sends is ignored, so holding a button only explains it.
+    fingerprint: de37b730
+  swallowNextClick:
+    description: Ignores the click a browser sends just after a finger lifts, for taps that open something under the finger (a branch's panel).
+    fingerprint: 3b5098ab

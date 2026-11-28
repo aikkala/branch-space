@@ -2008,3 +2008,91 @@ button.cs-review-button { margin-top: 6px; }
 .rl-wf-untouched { margin-top: 6px; }
 .rl-wf-panel { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; position: relative; }
 .ev-workflow { margin: 10px 0 4px; font-size: 13px; }
+
+/* ---- phones and touch screens ------------------------------------------------
+   Layered on top of everything above, so a desktop with a mouse looks exactly as before. Touch screens (pointer:
+   coarse) get tap targets of about 44px, text boxes at 16px (smaller makes iOS zoom in on focus), a bigger unseen
+   spot to touch at each branch's end-dot, and buttons shown only to them (.touch-only, e.g. "Merge into main" in a
+   branch's panel, as dragging a dot is fiddly with a finger). Phone-sized pages (up to 640px wide, PHONE_WIDTH in
+   touch.js) show the chat full-screen and the side panel, the task list and dialogs as sheets rising from the bottom;
+   Window.jsx and ChatPanel.jsx stop them being moved or resized there. The bubble that shows what a mouse would show
+   on pointing is .touch-tip (TouchTips.jsx). */
+.touch-only { display: none; }
+.head .touch-hit { fill: transparent; display: none; }
+.touch-tip {
+  position: fixed; z-index: 40; transform: translateY(-100%);
+  background: var(--c-modal-bg); color: var(--text); border: 1px solid var(--border); border-radius: 10px;
+  padding: 8px 12px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; box-shadow: 0 12px 40px var(--c-chat-shadow);
+  animation: slidein 0.15s;
+}
+.touch-tip.below { transform: none; }
+
+@media (pointer: coarse) {
+  .touch-only { display: block; }
+  .head .touch-hit { display: inline; }
+  button:not(.link):not(.plan-dismiss) { min-height: 44px; }
+  .plan-dismiss { width: 44px; height: 44px; top: 0; right: 0; }
+  .plan-note { padding-right: 44px; }
+  .idea .dismiss { min-width: 44px; }
+  select { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+  input, textarea, select { font-size: 16px !important; }
+  /* The window bars: tall enough for 44px buttons. */
+  .win { padding-top: 48px; }
+  .win-bar { height: 46px; }
+  .win-buttons { top: 1px; right: 4px; gap: 4px; }
+  .win .win-icon, .chat .chat-icon, .chat .close { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+  .win .win-close { font-size: 28px; line-height: 1; }
+  .chat .close { font-size: 28px; line-height: 1; }
+  .win-tab-show, .win-tab-close { min-height: 44px; }
+  .tb-more-menu { gap: 8px; }
+}
+
+@media (max-width: 640px) {
+  /* The top bar: the project and "More ▾" on the first line, PRs & issues and the chat under them (the 'phone'
+     layout from TopBarFit.jsx); everything else is in "More". */
+  .topbar { padding: calc(6px + env(safe-area-inset-top)) 10px 6px; }
+  .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .branch-topbar.phone > .topbar-start { grid-row: 1; grid-column: 1; }
+  .branch-topbar.phone > .topbar-actions { grid-row: 1; grid-column: 2; flex-wrap: wrap; }
+  .branch-topbar.phone > .topbar-middle { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; }
+  .branch-topbar.phone .tb-group { flex-wrap: wrap; }
+  .branch-topbar.phone .topbar-start, .branch-topbar.phone .title { min-width: 0; }
+  .branch-topbar.phone .title { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; overflow: hidden; }
+  .branch-topbar.phone .title-name { display: none; }
+  .tb-more-menu { max-width: calc(100vw - 20px); max-height: calc(100dvh - 90px); overflow-y: auto; }
+
+  /* Sheets rising from the bottom: a branch's or commit's panel, the task list and dialogs. Above the chat, so
+     something opened from the chat ("Show its branch", the new-task form) comes on top of it. */
+  .panel.win, .tasks.win, .tasks.win.beside-chat {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 17;
+    border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -12px 40px var(--c-chat-shadow);
+    padding-left: 16px; padding-right: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .panel.win { height: 78dvh; max-height: calc(100dvh - 40px); }
+  .tasks.win { max-height: 85dvh; }
+  .tasks-dock.beside-chat, .legend-key.beside-chat { left: 16px; }
+  .tasks-dock { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .backdrop { padding: 0; place-items: end stretch; }
+  .modal.win {
+    width: 100%; max-width: none; max-height: 92dvh; border-radius: 16px 16px 0 0; border-bottom: 0;
+    padding-left: 16px; padding-right: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .win.full { inset: 0; border-radius: 0; }
+  .actions { flex-wrap: wrap; }
+
+  /* The chat fills the screen; its "×" closes it. */
+  .chat, .chat.full, .chat.phone {
+    position: fixed; inset: 0; width: auto; height: auto; z-index: 16; border: 0; border-radius: 0;
+    padding: calc(8px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  .chat.closed { transform: translateY(30px); }
+  .chat-actions { flex-wrap: wrap; gap: 6px; }
+  .chat-actions-left { flex-wrap: wrap; }
+  .chat-actions button[type="submit"] { margin-left: auto; }
+
+  .toasts { width: calc(100vw - 24px); bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .toast { max-width: none; }
+  .win-tab-text { max-width: 40vw; }
+  .hint { display: none; }
+}

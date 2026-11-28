@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
-import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab } from './Window.jsx';
+import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
 import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
@@ -74,6 +74,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const [starting, setStarting] = useState(null); // the task being started from the chat
   const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
+  // On a phone the chat fills the screen: it isn't moved or resized, and its typing box isn't focused by itself (that
+  // would bring up the keyboard over the conversation).
+  const phone = usePhone();
   const { box, full } = placement;
 
   const chat = chats?.[branch];
@@ -91,8 +94,8 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const current = branch;
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open, branch]);
+    if (open && !phone) inputRef.current?.focus();
+  }, [open, branch, phone]);
 
   useEffect(() => setError(null), [branch]);
   const clearAttached = attach.clear;
@@ -133,7 +136,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   // Drag the title to move the panel, or an edge/corner (`edge`) to resize it. From its usual place, the panel
   // starts from where it is drawn now.
   const startDrag = (e, edge) => {
-    if (e.button !== 0 || full || !onPlacement) return;
+    if (e.button !== 0 || full || phone || !onPlacement) return;
     if (!edge && e.target.closest('button, select, input, textarea, a')) return;
     const el = panelRef.current;
     const parent = el?.offsetParent;
@@ -170,9 +173,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
     window.addEventListener('pointercancel', up);
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
-  const shown = liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
+  const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
   const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' } : undefined;
-  const where = (full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
+  const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
 
   const send = async (e) => {
     e?.preventDefault();
@@ -232,7 +235,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       <div
         className="chat-head"
         onPointerDown={(e) => startDrag(e)}
-        onDoubleClick={(e) => { if (!e.target.closest('button, select')) toggleFull(); }}
+        onDoubleClick={(e) => { if (!phone && !e.target.closest('button, select')) toggleFull(); }}
         title={full ? 'Double-click to make the chat smaller again' : 'Drag to move the chat; double-click to fill the window'}
       >
         <h2>{chatTitle(branch, defaultBranch)}</h2>
@@ -240,14 +243,16 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">
             <Icon d={ICON_MIN} />
           </button>
-          {box && !full && (
+          {box && !full && !phone && (
             <button className="chat-icon" onClick={() => onPlacement?.({ box: null, full: false })} title="Put the chat back in its usual place on the left" aria-label="Put the chat back in its usual place">
               <Icon d={ICON_DOCK} />
             </button>
           )}
-          <button className="chat-icon" onClick={toggleFull} title={full ? 'Make the chat smaller again (Esc)' : 'Fill the window with the chat'} aria-label={full ? 'Leave full screen' : 'Full screen'}>
-            <Icon d={full ? ICON_SMALL : ICON_FULL} />
-          </button>
+          {!phone && (
+            <button className="chat-icon" onClick={toggleFull} title={full ? 'Make the chat smaller again (Esc)' : 'Fill the window with the chat'} aria-label={full ? 'Leave full screen' : 'Full screen'}>
+              <Icon d={full ? ICON_SMALL : ICON_FULL} />
+            </button>
+          )}
           <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         </div>
       </div>
@@ -431,7 +436,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           </button>
         </div>
       </form>
-      {!full && RESIZE_EDGES.map((edge) => (
+      {!full && !phone && RESIZE_EDGES.map((edge) => (
         <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
       ))}
       {minimised && <WindowTab title={chatTitle(branch, defaultBranch)} onShow={() => setMinimised(false)} onClose={onClose} />}

@@ -2,9 +2,9 @@ description: >
   Keeps the branch picture's top bar on one line: measures its buttons and the room it has, and draws the "More" menu that holds the buttons that don't fit.
 symbols:
   useTopBarFit:
-    description: Measures the top bar after every render and whenever it or a button changes size, and says which layout to use and which buttons are folded into "More".
+    description: On a phone, puts every button that may fold into "More" without measuring. Otherwise measures the top bar after every render and whenever it or a button changes size, and says which layout to use and which buttons are folded into "More".
     notes: Folded buttons are measured inside the closed menu, which stays laid out (only hidden) for that reason.
-    fingerprint: 57d672a2
+    fingerprint: 016bb9df
   MoreMenu:
     description: The "More" button at the right end of the top bar and its menu of folded buttons, shown only when something is folded.
     notes: The menu stays drawn while closed so windows opened from its buttons stay open; picking a button closes it.

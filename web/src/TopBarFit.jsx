@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { planTopBar, modesFor, MORE } from './topbarFit.js';
+import { planTopBar, modesFor, MORE, FOLD_ORDER } from './topbarFit.js';
+import { phoneFolded } from './touch.js';
 
 // Keeps the branch picture's top bar on one line: every button that may fold is drawn in a `.tb-item` marked with
 // its key (`data-tb`), either in the bar or in the "More ▾" menu at its right end. After each render, and whenever
@@ -21,15 +22,23 @@ const px = (v) => parseFloat(v) || 0;
 /**
  * The bar's layout ('wide', 'two' or 'stacked', see topbarFit.js) and the keys folded into "More" right now, and
  * `barRef` for the bar. `foldable` is read after every render: an object saying, for each key, whether that button
- * may fold (buttons that need the person's attention may not).
+ * may fold (buttons that need the person's attention may not). On a `phone` the layout is 'phone' (the project and
+ * "More" on one line, PRs & issues and the chat under it) and every button that may fold is in "More".
  */
-export function useTopBarFit(foldable) {
+export function useTopBarFit(foldable, { phone = false } = {}) {
   const barRef = useRef(null);
   const foldableRef = useRef(foldable);
   foldableRef.current = foldable;
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
   const [plan, setPlan] = useState({ mode: 'wide', folded: [] });
 
   const refit = useCallback(() => {
+    if (phoneRef.current) {
+      const next = { mode: 'phone', folded: phoneFolded(foldableRef.current, FOLD_ORDER) };
+      setPlan((prev) => (prev.mode === next.mode && prev.folded.join() === next.folded.join() ? prev : next));
+      return;
+    }
     const bar = barRef.current;
     const middle = bar?.querySelector('.topbar-middle');
     if (!bar || !middle) return;

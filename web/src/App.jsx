@@ -35,7 +35,9 @@ import { UsageLimits } from './Limits.jsx';
 import { limitsView } from './limits.js';
 import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
-import { showWindow } from './Window.jsx';
+import { showWindow, usePhone } from './Window.jsx';
+import { pinchView, ZOOM } from './touch.js';
+import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -64,6 +66,11 @@ export default function App() {
   const { state, error, closed, refresh, setChat, setChatArchive, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
+  const phone = usePhone(); // phone-sized page: windows become sheets, the top bar is compact
+  // Fingers on the picture (touch screens): where each is, and the pinch going on once there are two.
+  const fingers = useRef({ at: new Map(), pinch: null, pinched: false });
+  const viewRef = useRef(view);
+  viewRef.current = view;
   // How many of the newest commits the picture shows; older history fades away to the left until clicked.
   const [recent, setRecent] = useState(RECENT_COMMITS);
   const [selected, setSelectedBranch] = useState(null);
@@ -270,7 +277,7 @@ export default function App() {
     const px = e.clientX - r.left;
     const py = e.clientY - r.top;
     setView((v) => {
-      const k = Math.min(3, Math.max(0.15, v.k * Math.exp(-e.deltaY * 0.0015)));
+      const k = Math.min(ZOOM.max, Math.max(ZOOM.min, v.k * Math.exp(-e.deltaY * 0.0015)));
       return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k };
     });
   };
@@ -280,13 +287,60 @@ export default function App() {
     setSelected(null);
     userMoved.current = true;
     const start = { cx: e.clientX, cy: e.clientY, ...view };
-    const move = (ev) => setView((v) => ({ ...v, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy }));
-    const up = () => {
+    const id = e.pointerId;
+    // Only this finger (or the mouse) pans; once a second finger has made it a pinch, the pinch moves the picture.
+    const move = (ev) => {
+      if (ev.pointerId !== id || fingers.current.pinched) return;
+      setView((v) => ({ ...v, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy }));
+    };
+    const up = (ev) => {
+      if (ev.pointerId !== id) return;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
+  // Two fingers on the picture zoom it (touch screens). Every finger that touches the picture is followed from here,
+  // before anything under it hears of it; a second finger starts a pinch instead of doing what it touched (such as
+  // dragging a branch). The page itself never scrolls or zooms meanwhile (.graph has touch-action: none).
+  const onGraphTouch = (e) => {
+    if (e.pointerType !== 'touch') return;
+    const f = fingers.current;
+    const r = svgRef.current.getBoundingClientRect();
+    const at = (ev) => ({ x: ev.clientX - r.left, y: ev.clientY - r.top });
+    f.at.set(e.pointerId, at(e));
+    if (f.at.size === 2) {
+      e.stopPropagation();
+      const [a, b] = [...f.at.values()];
+      f.pinch = { view: viewRef.current, a, b };
+      f.pinched = true;
+      userMoved.current = true;
+      setDrag(null);
+    }
+    if (f.at.size !== 1) return;
+    const move = (ev) => {
+      if (!f.at.has(ev.pointerId)) return;
+      f.at.set(ev.pointerId, at(ev));
+      if (!f.pinch || f.at.size < 2) return;
+      const [a1, b1] = [...f.at.values()];
+      setView(pinchView(f.pinch.view, f.pinch.a, f.pinch.b, a1, b1));
+    };
+    const up = (ev) => {
+      if (!f.at.delete(ev.pointerId)) return;
+      if (f.at.size < 2) f.pinch = null;
+      if (f.at.size) return;
+      f.pinched = false;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   // ---- drag a branch head onto another branch to merge ------------------
@@ -298,7 +352,11 @@ export default function App() {
     let current = { source, from: line.tip, pointer: line.tip, over: null, moved: false };
     setDrag(current);
 
+    const id = e.pointerId;
     const move = (ev) => {
+      if (ev.pointerId !== id) return;
+      // A second finger made it a pinch (zooming the picture): this is no longer a drag.
+      if (fingers.current.pinched) { current = { ...current, moved: false, over: null }; return; }
       // A small wobble while clicking shouldn't start a drag (and so a merge).
       const moved = current.moved || Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) > 12;
       if (moved && !current.moved) {
@@ -310,12 +368,17 @@ export default function App() {
       current = { ...current, moved, over, pointer: toGraph(ev.clientX, ev.clientY) };
       setDrag(current);
     };
-    const up = async () => {
+    const up = async (ev) => {
+      if (ev.pointerId !== id) return;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       setDrag(null);
+      if (ev.type === 'pointercancel' || fingers.current.pinched) return;
       if (!current.moved) {
-        // Clicking a branch's end-dot only selects it (and so shows its side panel).
+        // Clicking a branch's end-dot only selects it (and so shows its side panel). A finger's tap is followed by a
+        // click, which must not press a button in the panel that opens under it.
+        if (ev.pointerType === 'touch') swallowNextClick();
         setSelected(source);
         return;
       }
@@ -323,6 +386,7 @@ export default function App() {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   // ---- drag the "you are here" pin onto another commit to open it in the project folder ---------------------
@@ -338,11 +402,12 @@ export default function App() {
       current = { moved, pointer, target: moved ? nearestCommit(graph.nodes, pointer, 22 / Math.min(view.k, 1)) : null };
       setPinDrag(current);
     };
-    const up = () => {
+    const up = (ev) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       setPinDrag(null);
       if (!current.moved) {
+        if (ev.pointerType === 'touch') swallowNextClick();
         selectCommit(hereNode.commit.sha);
         return;
       }
@@ -961,7 +1026,8 @@ export default function App() {
     github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
     myversion: !(state?.myVersion?.running && state.myVersion.clash),
     usage: limitsView(state?.limits)?.level !== 'blocked',
-  });
+    settings: phone, // only on a phone (see phoneFolded in touch.js)
+  }, { phone });
 
   // -----------------------------------------------------------------------
   if (closingProject) return <div className="splash">Closing {state?.repo.name}…</div>;
@@ -1070,11 +1136,17 @@ export default function App() {
     myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />,
     suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
     usage: <UsageLimits limits={state.limits} account={state.account} />,
+    settings: (
+      <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
+        <span aria-hidden="true">⚙</span> Settings
+      </button>
+    ),
   };
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
 
   return (
-    <div className="app">
+    <div className={`app${phone ? ' phone' : ''}`}>
+      <TouchTips />
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
       {/* One line that never wraps, in three columns: the project and its clean-up on the left, PRs & issues and the
           chat in the true middle, the rest on the right. Buttons that don't fit fold into "More ▾" at the right end
@@ -1083,7 +1155,7 @@ export default function App() {
       <header className={`topbar branch-topbar ${topbarMode}`} ref={topbarRef}>
         <div className="topbar-start">
           <div className="title" data-tb="title">
-            <span className="logo">⟿</span> Branch Space
+            <span className="logo">⟿</span><span className="title-name"> Branch Space</span>
             <MyVersionTag myVersion={state.myVersion} />
             <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
                              linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} />
@@ -1192,11 +1264,7 @@ export default function App() {
           </div>
           <div className="tb-group">
             {barItem('usage')}
-            {tbItem('settings', (
-              <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
-                <span aria-hidden="true">⚙</span> Settings
-              </button>
-            ))}
+            {barItem('settings')}
             <MoreMenu count={topbarFolded.length}>
               {TOPBAR_MENU_ORDER.filter((key) => topbarFolded.includes(key)).map((key) => tbItem(key, topbarNodes[key]))}
             </MoreMenu>
@@ -1206,7 +1274,7 @@ export default function App() {
 
       <div className="stage">
         <Backdrop kind={theme.backdrop} view={view} />
-        <svg ref={svgRef} className="graph" onWheel={onWheel} onPointerDown={startPan}>
+        <svg ref={svgRef} className="graph" onWheel={onWheel} onPointerDown={startPan} onPointerDownCapture={onGraphTouch}>
           <defs>
             <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
               <feGaussianBlur stdDeviation="4" result="b" />
@@ -1423,6 +1491,8 @@ export default function App() {
                 <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
                    transform={`translate(${h.x},${h.y})`} style={{ '--c': STATUS_COLOR[status] }}>
                   {unfinished && <circle className="unfinished-ring" r={16} />}
+                  {/* A bigger, unseen spot to touch (touch screens only, see styles.css). */}
+                  <circle className="touch-hit" r={22} onPointerDown={(e) => startDrag(e, l)} />
                   <circle className="handle" r={l.remote ? 9 : 11} onPointerDown={(e) => startDrag(e, l)}>
                     <title>
                       {l.remote
@@ -1480,6 +1550,7 @@ export default function App() {
         status={selected ? statusOf(selected) : null}
         prLink={selected ? proposed.find((p) => p.line === selected) ?? null : null}
         onClose={() => setSelected(null)}
+        onMerge={(source, target) => mergeOrAsk(source, target)}
         onNewBranch={(from) => openNewBranch({ from, label: `branch ${from}` })}
         onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
@@ -1894,7 +1965,7 @@ function prLinkTitle(p, checkedAt) {
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
 /** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
-const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
+const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'settings'];
 
 /**
  * The key to the line colours: a small box floating in the bottom-left corner of the picture, apart from the top bar.

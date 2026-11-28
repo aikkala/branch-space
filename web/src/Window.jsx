@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clampBox, loadBox, moveBox, resizeBox, saveBox } from './chatPlacement.js';
+import { PHONE_QUERY } from './touch.js';
 
 // Movable, resizable windows that can be made small. Every window (the dialogs, the side panel, the task list, the
 // panel in Code Space) is drawn in a `Window`: a thin bar along its top (and its title) moves it, its edges and
@@ -8,6 +9,8 @@ import { clampBox, loadBox, moveBox, resizeBox, saveBox } from './chatPlacement.
 // "put back" returns a moved window to its usual place, "full screen" makes it fill the page, and "×" closes it.
 // A folded window stays open (nothing typed in it is lost) while the rest of the page can be used; clicking its tab
 // brings it back.
+// On a phone (see usePhone) windows are not moved or resized: styles.css shows them as full-screen or bottom sheets,
+// with only "–" and a large "×" in their bar.
 
 const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const MIN = { w: 260, h: 140 };
@@ -16,6 +19,22 @@ const SHOW_EVENT = 'branch-space-show-window';
 /** Bring back a folded window with this `name` (for buttons that open a window that may be folded away). */
 export function showWindow(name) {
   window.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: name }));
+}
+
+const phoneNow = () => typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_QUERY).matches;
+
+/** Whether the page is phone-sized right now (see PHONE_WIDTH in touch.js), kept up to date as it turns or resizes. */
+export function usePhone() {
+  const [phone, setPhone] = useState(phoneNow);
+  useEffect(() => {
+    const mq = window.matchMedia?.(PHONE_QUERY);
+    if (!mq) return undefined;
+    const on = () => setPhone(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return phone;
 }
 
 /** The row at the bottom of the screen holding the tabs of folded windows. */
@@ -115,11 +134,12 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
   const [liveBox, setLiveBox] = useState(null);
   const [tabTitle, setTabTitle] = useState('');
   const area = useArea(ref, !!box);
+  const phone = usePhone();
 
   // Drag the bar or the title to move the window, or an edge/corner (`edge`) to resize it. From its usual place,
   // the window starts from where it is drawn now.
   const startDrag = (e, edge) => {
-    if (e.button !== 0 || full) return;
+    if (e.button !== 0 || full || phone) return;
     const el = ref.current;
     if (!edge) {
       if (e.target.closest('button, select, input, textarea, a, label')) return;
@@ -177,16 +197,16 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
   }, [full, minimised, given, setFull]);
 
   const toggleFull = () => setFull(!full);
-  const shown = full ? null : liveBox ?? (box && area ? clampBox(box, area.W, area.H, MIN) : box);
+  const shown = full || phone ? null : liveBox ?? (box && area ? clampBox(box, area.W, area.H, MIN) : box);
   const style = shown
     ? { ...baseStyle, left: shown.x, top: shown.y, width: shown.w, height: shown.h, right: 'auto', bottom: 'auto', maxHeight: 'none' }
     : baseStyle;
-  const classes = `win ${className}${shown ? ' floating' : ''}${full ? ' full' : ''}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`;
+  const classes = `win ${className}${shown ? ' floating' : ''}${full ? ' full' : ''}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}${phone ? ' phone' : ''}`;
 
   return (
     <>
       <Tag {...rest} ref={ref} className={classes} style={style} onPointerDown={(e) => startDrag(e)}>
-        <div className="win-bar" onDoubleClick={(e) => { if (!e.target.closest('button')) toggleFull(); }}
+        <div className="win-bar" onDoubleClick={(e) => { if (!phone && !e.target.closest('button')) toggleFull(); }}
              title={full ? 'Double-click to make this window smaller again' : 'Drag to move this window, or double-click to fill the page; drag its edges to change its size'}>
           <span className="win-grip" aria-hidden="true" />
           <span className="win-buttons">
@@ -196,23 +216,25 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
                 <WinIcon d={ICON_MIN} />
               </button>
             )}
-            {box && !full && (
+            {box && !full && !phone && (
               <button type="button" className="win-icon" onClick={() => setBox(null)} aria-label="Put the window back in its usual place"
                       title="Put this window back in its usual place and size">
                 <WinIcon d={ICON_DOCK} />
               </button>
             )}
-            <button type="button" className="win-icon" onClick={toggleFull} aria-label={full ? 'Leave full screen' : 'Full screen'}
-                    title={full ? 'Make this window smaller again (Esc)' : 'Fill the page with this window'}>
-              <WinIcon d={full ? ICON_SMALL : ICON_FULL} />
-            </button>
+            {!phone && (
+              <button type="button" className="win-icon" onClick={toggleFull} aria-label={full ? 'Leave full screen' : 'Full screen'}
+                      title={full ? 'Make this window smaller again (Esc)' : 'Fill the page with this window'}>
+                <WinIcon d={full ? ICON_SMALL : ICON_FULL} />
+              </button>
+            )}
             {onClose && (
               <button type="button" className="win-icon win-close" onClick={onClose} aria-label="Close" title="Close">×</button>
             )}
           </span>
         </div>
         <div className={`win-body${flexBody ? ' flex' : ''}`}>{children}</div>
-        {!full && RESIZE_EDGES.map((edge) => (
+        {!full && !phone && RESIZE_EDGES.map((edge) => (
           <div key={edge} className={`win-resize ${edge}`} onPointerDown={(e) => { e.stopPropagation(); startDrag(e, edge); }} aria-hidden="true" />
         ))}
       </Tag>
