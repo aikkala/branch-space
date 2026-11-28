@@ -19,3 +19,26 @@ export function canContinueTask(task, { branches = [], jobs = {}, canContinueJob
   if (!branches.includes(task.branch)) return false;
   return !!canContinueJob(jobs[task.branch]);
 }
+
+/**
+ * Can this task be sent to another open project (it was added to this one by mistake)? Only while Claude hasn't
+ * started on it, or after Claude skipped it. Keep in step with canSendTask in server/tasks.js.
+ */
+export function canSendTask(task) {
+  return (task?.status === 'waiting' && !task.resumeFrom) || task?.status === 'skipped';
+}
+
+/** The projects a task here can be sent to: the other open ones ({ id, name }), by name. */
+export function sendTargets(projects = [], hereId) {
+  return projects.filter((p) => p?.id && p.id !== hereId).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+/**
+ * The open project Claude said a skipped task is meant for (its `belongsIn`, a project name), among `targets`
+ * (from sendTargets), or null.
+ */
+export function suggestedTarget(task, targets = []) {
+  if (task?.status !== 'skipped' || !task.belongsIn) return null;
+  const want = String(task.belongsIn).toLowerCase();
+  return targets.find((p) => String(p.name).toLowerCase() === want) ?? null;
+}

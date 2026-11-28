@@ -7,7 +7,7 @@ import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog,
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
-import { canEditTask, canContinueTask } from './taskActions.js';
+import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
@@ -1724,6 +1724,13 @@ export default function App() {
             branches={state.branches.map((b) => b.name)}
             defaultBranch={state.defaultBranch}
             editing={editTask}
+            sendTargets={sendTargets(state.projects ?? [], state.repo.id)}
+            onSend={async (to) => {
+              const res = await taskApi('/api/tasks/send', { id: task.id, to }, { rethrow: true });
+              setOpenTask(null);
+              const there = res?.sent?.to;
+              if (there) toast(`Sent “${task.title}” to ${there.name}.`, 'info', { label: `Open ${there.name}`, run: () => window.location.assign(projectPage(there.id)) });
+            }}
             onCancel={() => setOpenTask(null)}
             onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}

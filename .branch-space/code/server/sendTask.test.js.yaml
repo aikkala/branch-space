@@ -1,0 +1,2 @@
+description: >
+  Checks sending a task added to the wrong project to another open one: which tasks can go, Claude naming the project it is meant for, and the task arriving on the other project's list with its files.

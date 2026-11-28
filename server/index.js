@@ -466,6 +466,9 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         }),
         onPrCreated: (info) => runAppFromPr(project, info),
         openProjectAt: (folder) => [...projects.values()].find((p) => p.path === path.resolve(folder)) ?? null,
+        // A task added to the wrong project by mistake can be sent to another open one.
+        otherProjects: () => summaries().filter((p) => p.id !== id).map((p) => ({ id: p.id, name: p.name })),
+        projectById: (other) => projects.get(other) ?? null,
       });
       projects.set(project.id, project);
       // "Try this branch" (and "Try this PR"): see tryHere.

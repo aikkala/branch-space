@@ -10,5 +10,5 @@ symbols:
     fingerprint: c2e29631
   TaskDialog:
     description: >
-      The window for a task clicked on the list: build it now, edit its description or starting branch (only before Claude has started on it), continue an unfinished task on its branch from where Claude stopped (for example after a usage limit), put an unfinished or skipped task back in the list, or remove it. For a task Claude asked about, it shows the question in short with a button to answer it in the branch's chat. Shows the files attached to the task.
-    fingerprint: 8e85cdcd
+      The window for a task clicked on the list: build it now, edit its description or starting branch (only before Claude has started on it), continue an unfinished task on its branch from where Claude stopped (for example after a usage limit), put an unfinished or skipped task back in the list, or remove it. For a task Claude asked about, it shows the question in short with a button to answer it in the branch's chat. Shows the files attached to the task. A task added to the wrong project by mistake can be sent to another open project from here, with one click when Claude said which project it is meant for.
+    fingerprint: 81a8eb1e

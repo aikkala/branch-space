@@ -13,3 +13,6 @@ symbols:
   findAttachment:
     description: Finds a kept file by its id, so the page can show it again.
     fingerprint: 0bce05a2
+  copyAttachments:
+    description: Copies a task's attached files from one project's data folder into another's, for a task sent there.
+    fingerprint: 487845ff
