@@ -4,3 +4,6 @@ symbols:
   chatBranchFor:
     description: Gives the branch the chat should show, the one asked for if it still exists and otherwise the main line.
     fingerprint: a2957772
+  chatTitle:
+    description: Gives the chat window's title, just "Chat" for the main line and "Chat about" the branch for any other branch.
+    fingerprint: 5b9185ac

@@ -1,0 +1,13 @@
+done:
+  - The chat about the main line is titled just "Chat", in the panel header and the folded-away tab
+  - Chats about any other branch keep the title "Chat about <branch>"
+  - The main line is recognised by the project's own main branch, not the name "main"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat window's title is "Chat" for the main line and "Chat about <branch>" for any other branch, worked out from the project's main branch
+    done: [1, 2, 3]
+    files: [web/src/chatBranch.js, web/src/ChatPanel.jsx, server/chatBranch.test.js, .branch-space/code/web/src/chatBranch.js.yaml, .branch-space/code/web/src/ChatPanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: Chat title tests (main line called main or trunk; other branches), test: server/chatBranch.test.js, result: 7 of 7 pass }
+      - { kind: command, what: Header and tab both use the title helper, command: "grep -c 'chatTitle(branch, defaultBranch)' web/src/ChatPanel.jsx", expect: "2", result: "2" }
+      - { kind: command, what: Full test suite, command: npm test, result: 588 pass, 0 fail }

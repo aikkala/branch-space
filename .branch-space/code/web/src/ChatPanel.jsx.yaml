@@ -4,4 +4,4 @@ symbols:
   ChatPanel:
     description: The chat panel for one branch at a time, with its messages, the box to write in, the list of earlier chats and the buttons to fold it away into a tab, move it back to its usual place or fill the window. Pictures and files can be attached to a message (with the Attach button, by pasting or by dropping them on the text box). Under each task Claude added it offers to start work on it now or show the task list. An issue Claude wrote for Branch Space itself is shown with a button that opens the "Report an issue" window filled in, to check and send it. A question Claude stopped its work to ask is shown as its own message with answer buttons, and the chat stays open meanwhile so the person can talk the question over first.
     notes: While it is dragged it moves on its own; the page only hears where it ended up when the mouse is let go, so the branch picture isn't redrawn on every movement.
-    fingerprint: "03d1db48"
+    fingerprint: "342328aa"
