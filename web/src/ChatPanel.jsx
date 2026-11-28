@@ -11,7 +11,7 @@ import { openQuestionIndex } from './chatQuestion.js';
 import { chatTitle } from './chatBranch.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
-import { RunMessage } from './ChatRun.jsx';
+import { LaterMessage, RunMessage } from './ChatRun.jsx';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -64,7 +64,8 @@ function useArea(ref, open) {
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
  * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
- * (`onRun(branch, action, body)`), and its output streams into the chat.
+ * (`onRun(branch, action, body)`), and its output streams into the chat. One Claude set up to run by itself once some
+ * work has finished is a card the person approves once; Branch Space then runs it at the time, without Claude.
  * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
  * (when the project is on GitHub: `github` is its "owner/name"; or with the other open project the person said it is
  * for already chosen there); `onIssueCreated(result)` hears about one sent.
@@ -100,7 +101,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const building = job?.status === 'running';
   // A command Claude asked to run is running: the next message waits for it.
   const commandRunning = messages.some((m) => m.role === 'run' && m.status === 'running');
-  const runStep = messages.filter((m) => m.role === 'run').map((m) => m.status).join(',');
+  const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later').map((m) => m.status).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
   const openQuestion = openQuestionIndex(messages, job);
@@ -218,7 +219,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building ? ' You can still ask Claude to add a task to the task list.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first).';
+  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   const old = oldChats(history.open, { jobs });
@@ -361,6 +362,8 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
             {messages.map((m, i) =>
               m.role === 'run' ? (
                 <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} />
+              ) : m.role === 'later' ? (
+                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} />
               ) : m.role === 'question' ? (
                 <QuestionMessage
                   key={i}

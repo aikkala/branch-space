@@ -5,6 +5,7 @@ symbols:
     description: Opens a project folder (or a clone of a web address) and returns everything the server needs to run it.
     responsibilities:
       - Set up the project's jobs, tasks, chats, ideas, PRs, reviews and links
+      - Tell the chat how Claude's work and the work in every open project stand, so commands set up to run once work has finished start on time
       - Answer the page's requests under /api/p/<id>/
       - Tell the open browser tabs when branches, Claude's work, chats or reviews change
       - Close the GitHub issues behind a branch when it is merged into the main line here (reopened by Undo)
@@ -19,4 +20,4 @@ symbols:
       - When Claude finishes work on a branch, check its evidence by itself in the background (never for PRs from other people)
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 090ff6b7
+    fingerprint: d3f3924c

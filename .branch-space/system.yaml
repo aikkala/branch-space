@@ -36,11 +36,11 @@ subsystems:
       Runs Claude Code on tasks, each in its own folder and branch: the task list and autopilot, sending a task
       added to the wrong project to another open one (Claude may point such a task out, and in the chat can put a task
       straight on another open project's list when the person says it is for that project), continuing
-      unfinished work, Claude's questions, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
+      unfinished work, Claude's questions, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
       attached to tasks and chat messages, usage limits, which Claude model and reasoning level each kind of work uses,
       and which Claude account (a personal or team plan, each signed in separately) each project uses.
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
-      server/chat.js, server/chatRuns.js, server/suggest.js, server/limits.js, server/attachments.js, server/models.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
+      server/chat.js, server/chatRuns.js, server/chatLater.js, server/suggest.js, server/limits.js, server/attachments.js, server/models.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
       web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js]

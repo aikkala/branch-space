@@ -975,7 +975,8 @@ export default function App() {
   };
   const stopChat = (branch) => api('/api/chat/stop', { branch }).catch((err) => toast(err.message, 'error'));
   // A command Claude asked to run in the chat: 'approve' ({ id, always }), 'skip' ({ id }), 'stop', 'force' (after Stop: end it at once), or 'forget'
-  // ({ command }: ask again next time). Errors are shown in the chat.
+  // ({ command }: ask again next time). One set up to run by itself later: 'later-approve', 'later-cancel', 'later-stop'
+  // or 'later-force' ({ id }). Errors are shown in the chat.
   const chatRun = async (branch, action, body = {}) => {
     const res = await api(`/api/chat/run/${action}`, { branch, ...body });
     if (res.chat) setChat(branch, res.chat);

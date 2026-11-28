@@ -260,6 +260,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   new, or anything more than running an existing script (such as code typed right into the command), is asked
   about every time. Claude is told to run only scripts that are already there, never to write new ones or change
   files first, and it still can't edit anything itself.
+- **Run a command once some work has finished**: say "when the render is done, turn the computer off", "when this
+  branch's work is finished, push it" or "when everything is done, send me an email". Claude puts a card in the chat
+  with the exact command and what it waits for: Claude's work on the branch, the command run from the chat, or
+  everything in every open project (after a quiet minute). Press **Yes, run it then** once; Branch Space then runs
+  exactly that command by itself when the time comes, without Claude and with nobody needed at the computer. It
+  can be cancelled until then, it keeps waiting if the app restarts, and if the work is stopped instead of finishing
+  (or, when asked, didn't go well) it isn't run.
 - **Attach pictures and files**: the **New task** form and the chat have an **📎 Attach** button; you can also
   paste a screenshot or drop files onto the text box. Claude opens them (pictures and PDFs too) as part of the
   request: a task's files go to the Claude that builds it, and a task Claude adds from a chat takes the chat's files

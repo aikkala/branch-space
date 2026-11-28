@@ -6,6 +6,7 @@ import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, addOutput, checkCommand, mayRunUnasked, runHowTo, runReport, sameCommand, startCommand, takeRuns } from './chatRuns.js';
+import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -152,7 +153,7 @@ export function askingNote(asking) {
 }
 
 /** Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any). */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -164,6 +165,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
     runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch) }),
+    laterHowTo({ working }),
     'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
     'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
     'something done, or asks about a feature, a bug fix, an improvement or a change that could be built, end your reply',
@@ -198,6 +200,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     taskHowTo(branch, others),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
+    laterHowTo({ working: true, building: true }),
     'Your own to-do or task tools are not this list: never use them for it. Only add tasks the person asked for or agreed to.',
     'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
     'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see.',
@@ -360,7 +363,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [] }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -375,7 +378,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })} ${laterHowTo({ working })})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -392,6 +395,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
         const end = out ? `; its output ended with:\n${clip(out.slice(-1500), 1500)}` : '';
         return m.status === 'skipped' ? `(Asked to run \`${m.command}\`; the person chose not to run it)` : `(Asked to run \`${m.command}\`: it ${m.status === 'done' ? `finished with exit code ${m.exitCode}` : m.status}${end})`;
       }
+      if (m.role === 'later') return laterSaid(m);
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
       if (m.role === 'project-issue') return `(Drafted an issue for ${m.project?.name ? `${m.project.name}'s` : "this project's"} GitHub page, for the person to check and send: "${m.title}")`;
       if (m.role === 'question') {
@@ -447,6 +451,11 @@ const emptyChat = (branch) => ({
  * - `runFolder(branch, defaultBranch)`: where the chat's commands run (see Chats.runFolder); for tests.
  * - `github()`: the project's "owner/name" on GitHub, or null when it isn't there; Claude may draft issues for the
  *   project's own code only when it is (see projectIssueHowTo).
+ * - `workStatus(branch)`: the status of Claude's work on the branch (running, question, done, failed, stopped, …), or
+ *   null; a command set up to run once that work has finished waits on it (see checkLater).
+ * - `busyEverywhere()`: how many things are running in Branch Space, in every open project (Claude's work, commands,
+ *   reviews; not Claude replying in a chat); a command set up to run once everything is done waits until it is 0.
+ * - `settleMs`: how long that must stay 0 first (see SETTLE_MS).
  * - `asking(branch)`: `{ question }` while the work on the branch is paused on a question Claude asked, or null.
  *   The question is a message in the chat (see askQuestion); the person may talk it over there, and their messages
  *   never count as the answer (that goes through Jobs.answer, with questionTalk).
@@ -455,8 +464,12 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS } = {}) {
     super();
+    this.workStatus = workStatus;
+    this.busyEverywhere = busyEverywhere;
+    this.settleMs = settleMs;
+    this.laters = new Map(); // id -> { branch, stop, force, end } of a command set up to run later, while it runs
     this.repo = repo;
     this.dataDir = dataDir;
     this.bin = bin;
@@ -503,6 +516,12 @@ export class Chats extends EventEmitter {
       }
       // A command that ran when the app stopped was stopped with it; one approved but not started is asked again.
       chat.messages = chat.messages.map((m) => {
+        // A command set up to run later keeps waiting across restarts (an app update may restart it meanwhile).
+        if (m.role === 'later') {
+          if (m.status === 'running') return { ...m, status: 'stopped', stopping: false, note: 'the app stopped while it ran', endedAt: m.endedAt ?? Date.now() };
+          const { idleSince, ...rest } = m;
+          return rest;
+        }
         if (m.role !== 'run') return m;
         if (m.status === 'running') return { ...m, status: 'stopped', stopping: false, note: 'the app stopped while it ran', endedAt: m.endedAt ?? Date.now() };
         if (m.status === 'approved') return { ...m, status: 'asking', auto: false };
@@ -542,7 +561,7 @@ export class Chats extends EventEmitter {
         closedAt: c.closedAt,
         startedAt: c.messages[0]?.at ?? null,
         preview: clip(String(first?.text ?? c.messages[0]?.text ?? ''), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -592,6 +611,13 @@ export class Chats extends EventEmitter {
     }
   }
 
+  /** How many commands set up to run later are running right now (also while their folder is being made ready). */
+  get laterRunningCount() {
+    let n = 0;
+    for (const chat of this.chats.values()) n += chat.messages.filter((m) => m.role === 'later' && m.status === 'running').length;
+    return n;
+  }
+
   /** How many conversations Claude is replying in right now. */
   get thinkingCount() {
     return [...this.chats.values()].filter((c) => c.status === 'thinking').length;
@@ -612,11 +638,13 @@ export class Chats extends EventEmitter {
     if (this.isThinking(branch)) throw new Error('Wait for Claude to finish replying, or stop it first');
     if (this.commands.has(branch)) throw new Error('A command is still running in this chat. Wait for it to finish, or stop it first.');
     this.dropPendingRuns(branch);
-    // A question Claude still waits on comes along into the new chat, so it can be answered there.
+    // A question Claude still waits on comes along into the new chat, so it can be answered there, and so do the
+    // commands set up to run later that haven't finished yet: they keep waiting there.
     const waiting = this.waitingQuestion(branch);
+    const laters = this.takeLiveLaters(branch);
     this.close(branch);
     this.chats.delete(branch);
-    if (waiting) this.chats.set(branch, { ...emptyChat(branch), messages: [{ ...waiting }] });
+    if (waiting || laters.length) this.chats.set(branch, { ...emptyChat(branch), messages: [...(waiting ? [{ ...waiting }] : []), ...laters] });
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
@@ -634,7 +662,7 @@ export class Chats extends EventEmitter {
     const closed = [];
     for (const [branch, chat] of [...this.chats]) {
       if (!chat.messages.length || branch === except || (known && !known.has(branch))) continue;
-      if (this.isThinking(branch) || this.commands.has(branch) || this.waitingQuestion(branch)) continue;
+      if (this.isThinking(branch) || this.commands.has(branch) || this.waitingQuestion(branch) || chat.messages.some(laterLive)) continue;
       if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
       let asking = null;
       try {
@@ -669,9 +697,13 @@ export class Chats extends EventEmitter {
     this.dropPendingRuns(branch);
     this.archive.splice(at, 1);
     const waiting = this.waitingQuestion(branch);
+    const laters = this.takeLiveLaters(branch);
     this.close(branch);
     const chat = { ...emptyChat(branch), ...saved, status: 'idle', activity: null };
     chat.messages = chat.messages.map((m) => (m.role === 'run' && ['asking', 'approved', 'running'].includes(m.status) ? { ...m, status: 'skipped', note: 'the chat was closed first', reported: false } : m));
+    chat.messages = chat.messages.map((m) => (laterLive(m) ? { ...m, status: 'cancelled', note: 'the chat was closed first' } : m));
+    // Commands set up to run later in the chat that was on show keep waiting in this one.
+    chat.messages = [...chat.messages, ...laters];
     // A question Claude still waits on stays in the chat on show, so it can be answered there.
     if (waiting && !chat.messages.some((m) => m.role === 'question' && m.askedAt === waiting.askedAt)) {
       chat.messages = [...chat.messages, { ...waiting }];
@@ -702,6 +734,11 @@ export class Chats extends EventEmitter {
     // (Nobody is left to press Force stop, so it is ended for good after a moment.)
     this.commands.get(branch)?.end();
     this.commands.delete(branch);
+    for (const [id, later] of this.laters) {
+      if (later.branch !== branch) continue;
+      later.end();
+      this.laters.delete(id);
+    }
     this.chats.delete(branch);
     this.removeFolder(this.ownRunFolder(branch)).catch(() => {});
     fs.rmSync(this.sideFolderFor(branch), { recursive: true, force: true });
@@ -712,7 +749,8 @@ export class Chats extends EventEmitter {
   /** Put back a conversation dropped with forget(). */
   restore(chat) {
     if (!chat || this.chats.has(chat.branch)) return;
-    this.chats.set(chat.branch, { ...chat, status: 'idle', sideTurn: false, activity: null });
+    const messages = chat.messages.map((m) => (m.role === 'later' && m.status === 'running' ? { ...m, status: 'stopped', stopping: false, note: 'the branch was removed while it ran', endedAt: Date.now() } : m));
+    this.chats.set(chat.branch, { ...chat, messages, status: 'idle', sideTurn: false, activity: null });
     this.save();
   }
 
@@ -800,7 +838,7 @@ export class Chats extends EventEmitter {
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
     if (!followUp) this.dropPendingRuns(branch, 'the person wrote a new message instead');
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later');
     // What happened to the commands Claude asked to run that it hasn't heard about yet (a follow-up says it itself).
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
     const ran = followUp || !unreported.length ? '' : runReport(unreported);
@@ -824,6 +862,8 @@ export class Chats extends EventEmitter {
     // or draft an issue for (the "New issue" window then opens with that project chosen).
     const issueOthers = this.openOthers().map((p) => p.name);
     const others = this.addTask && this.sendTask ? issueOthers : [];
+    // Whether Claude's work on the branch is still going on (paused on a question), so a command can wait for its end.
+    const working = await this.isWorking(branch);
     this.update(branch, {
       status: 'thinking',
       sideTurn: false,
@@ -879,13 +919,13 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [] });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -913,6 +953,7 @@ export class Chats extends EventEmitter {
               ],
             });
             this.save();
+            this.checkLater();
             return commands.length ? this.nextRun(branch) : undefined;
           }
           if (outcome.stopped) return this.fail(branch, 'Stopped.');
@@ -932,18 +973,23 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * Take what the app acts on out of Claude's reply: tasks to add, issues to check and send and (`runs`) commands to
-   * run. Returns { replyText, added: the messages for them, commands }.
+   * Take what the app acts on out of Claude's reply: tasks to add, issues to check and send, commands set up to run
+   * later and (`runs`) commands to run now. Returns { replyText, added: the messages for them, commands }.
    */
   async replyParts(branch, reply, { github = null, issueOthers = [], runs = true } = {}) {
-    const { text: withoutRuns, commands } = runs ? takeRuns(reply) : { text: reply, commands: [] };
+    const { text: withoutLaters, laters } = takeLaters(reply);
+    const { text: withoutRuns, commands } = runs ? takeRuns(withoutLaters) : { text: withoutLaters, commands: [] };
     const { text: withoutProjectIssues, issues: projectIssues } = github || issueOthers.length ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
     const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
     const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutIssues) : { text: withoutIssues, tasks: [] };
     const taskMessages = await Promise.all(asked.map((t) => this.taskMessage(branch, t)));
+    const runMessages = commands.map((command) => this.runMessage(branch, command));
+    const laterMessages = [];
+    for (const later of laters) laterMessages.push(await this.laterMessage(branch, later, { newRuns: runMessages }));
     const added = [
       ...taskMessages,
-      ...commands.map((command) => this.runMessage(branch, command)),
+      ...runMessages,
+      ...laterMessages,
       ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
     ];
@@ -1028,6 +1074,7 @@ export class Chats extends EventEmitter {
               ],
             });
             this.save();
+            this.checkLater();
             return;
           }
           if (outcome.stopped) return this.fail(branch, 'Stopped.');
@@ -1268,6 +1315,215 @@ export class Chats extends EventEmitter {
   /** Give Claude the results of the commands it asked to run, as a turn the person doesn't see as their message. */
   sendFollowUp(text, branch) {
     return this.send(text, branch, { followUp: true });
+  }
+
+  // ---- commands set up to run by themselves later, once some work has finished (see chatLater.js) -----------
+
+  /** Whether Claude's work on `branch` is still going on (running, or paused on a question). */
+  async isWorking(branch) {
+    try {
+      const status = await this.workStatus(branch);
+      return status === 'running' || status === 'question';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The chat message for a command Claude set up to run later (`later`: { command, wait, onlyIfOk }). It waits for the
+   * person's approval; one that can't wait for anything (nothing to wait for, or it didn't say what) can't be approved.
+   * `newRuns`: the commands asked for in the same reply, the latest of which `wait: command` waits for.
+   */
+  async laterMessage(branch, { command, wait, onlyIfOk = false }, { newRuns = [] } = {}) {
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const base = { role: 'later', id, command, wait, onlyIfOk: wait !== 'everything' && !!onlyIfOk, status: 'asking', output: '', branch, at: Date.now() };
+    const cannot = (error) => ({ ...base, status: 'failed', exitCode: null, error });
+    if (!wait) return cannot('Claude didn\'t say what it should wait for, so it can\'t be set up. Ask Claude again.');
+    if (wait === 'work' && !(await this.isWorking(branch))) {
+      return cannot('Claude isn\'t working on this branch right now, so there is no work to wait for.');
+    }
+    if (wait === 'command') {
+      const run = newRuns.at(-1) ?? this.runs(branch).filter((m) => ['asking', 'approved', 'running'].includes(m.status)).at(-1);
+      if (!run) return cannot('No command is running or waiting in this chat, so there is nothing to wait for.');
+      return { ...base, afterRun: run.id, afterCommand: run.command };
+    }
+    return base;
+  }
+
+  /** Change the queued command `id` in `branch`'s chat. */
+  patchLater(branch, id, patch, { quiet = false } = {}) {
+    const chat = this.chats.get(branch);
+    if (!chat) return null;
+    let found = null;
+    chat.messages = chat.messages.map((m) => (m.role === 'later' && m.id === id ? (found = { ...m, ...patch }) : m));
+    if (found && !quiet) this.emit('chat', branch, this.viewOf(branch));
+    return found;
+  }
+
+  /** Take out of `branch`'s chat the queued commands that haven't finished, to carry them into the next chat. */
+  takeLiveLaters(branch) {
+    const chat = this.chats.get(branch);
+    if (!chat) return [];
+    const live = chat.messages.filter(laterLive);
+    if (live.length) chat.messages = chat.messages.filter((m) => !laterLive(m));
+    return live;
+  }
+
+  findLater(branch, id) {
+    const m = (this.chats.get(branch)?.messages ?? []).find((x) => x.role === 'later' && x.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    return m;
+  }
+
+  /** The person approved a command set up to run later: from now on Branch Space runs it by itself when the time comes. */
+  async approveLater(branch, id) {
+    const m = this.findLater(branch, id);
+    if (m.status !== 'asking') throw new Error('That command was already dealt with');
+    this.patchLater(branch, id, { status: 'waiting', approvedAt: Date.now() });
+    this.save();
+    await this.checkLater();
+    return this.viewOf(branch);
+  }
+
+  /** The person doesn't want a command set up to run later (any more), before it started. */
+  cancelLater(branch, id) {
+    const m = this.findLater(branch, id);
+    if (m.status !== 'asking' && m.status !== 'waiting') throw new Error('That command was already dealt with');
+    this.patchLater(branch, id, { status: 'cancelled', note: m.status === 'asking' ? 'you chose not to set it up' : 'you cancelled it' });
+    this.save();
+    return this.viewOf(branch);
+  }
+
+  /** Stop a queued command that is running, as Ctrl+C would; forceStopLater ends it at once. */
+  stopLater(branch, id) {
+    const run = this.laters.get(id);
+    if (!run || run.branch !== branch) return this.viewOf(branch);
+    run.stop();
+    this.patchLater(branch, id, { stopping: true });
+    return this.viewOf(branch);
+  }
+
+  forceStopLater(branch, id) {
+    const run = this.laters.get(id);
+    if (!run || run.branch !== branch) return this.viewOf(branch);
+    run.force();
+    this.patchLater(branch, id, { stopping: true });
+    return this.viewOf(branch);
+  }
+
+  /**
+   * Look at every approved command waiting to run later: start those whose work has finished, and cancel those
+   * whose work was stopped instead (or didn't work out, when it should run only if it did). Called now and then, and
+   * whenever some work changes (`now`: the time, for tests).
+   */
+  checkLater({ now = null } = {}) {
+    // (One look at a time: asked again meanwhile, it looks once more when that one is done.)
+    this.laterAgain = { now };
+    if (!this.laterLook) {
+      this.laterLook = (async () => {
+        try {
+          while (this.laterAgain) {
+            const { now: at } = this.laterAgain;
+            this.laterAgain = null;
+            await this.checkLaterOnce(at ?? Date.now());
+          }
+        } finally {
+          this.laterLook = null;
+        }
+      })();
+    }
+    return this.laterLook;
+  }
+
+  async checkLaterOnce(now) {
+    let changed = false;
+    for (const [branch, chat] of [...this.chats]) {
+      for (const m of chat.messages.filter((x) => x.role === 'later' && x.status === 'waiting')) {
+        let work = null;
+        let busy = 0;
+        try {
+          if (m.wait === 'work') work = (await this.workStatus(branch)) ?? null;
+          if (m.wait === 'everything') busy = Number(await this.busyEverywhere()) || 0;
+        } catch {
+          continue; // (try again next time)
+        }
+        if (!this.chats.has(branch)) break;
+        const current = this.chats.get(branch).messages.find((x) => x.role === 'later' && x.id === m.id);
+        if (current?.status !== 'waiting') continue;
+        const run = m.wait === 'command' ? this.runs(branch).find((r) => r.id === m.afterRun) ?? null : null;
+        const check = laterCheck(current, { work, run, busy, now, settle: this.settleMs });
+        if (check.go) {
+          // (Marked as running at once, so a second look doesn't start it twice.)
+          this.patchLater(branch, m.id, { status: 'running', startedAt: Date.now(), output: '', truncated: false, idleSince: null });
+          this.startLater(branch, m.id).catch((err) => {
+            this.patchLater(branch, m.id, { status: 'failed', exitCode: null, error: err.message, endedAt: Date.now() });
+            this.save();
+          });
+          changed = true;
+        } else if (check.cancel) {
+          this.patchLater(branch, m.id, { status: 'cancelled', note: check.cancel, endedAt: Date.now() });
+          changed = true;
+        } else if ((check.idleSince ?? null) !== (current.idleSince ?? null)) {
+          this.patchLater(branch, m.id, { idleSince: check.idleSince }, { quiet: true });
+        }
+      }
+    }
+    if (changed) this.save();
+  }
+
+  /** Run a queued command whose time has come, in the chat's folder, its output going into its card. */
+  async startLater(branch, id) {
+    const m = this.findLater(branch, id);
+    let folder;
+    try {
+      folder = await this.runFolder(branch);
+    } catch (err) {
+      this.patchLater(branch, id, { status: 'failed', exitCode: null, error: `Couldn't open the branch to run it: ${err.message}`, endedAt: Date.now() });
+      this.save();
+      return;
+    }
+    if (!this.chats.has(branch)) return;
+    this.patchLater(branch, id, { folder });
+    const timer = `later:${id}`;
+    const flush = () => {
+      this.outputTimers.delete(timer);
+      if (this.chats.has(branch)) this.emit('chat', branch, this.viewOf(branch));
+    };
+    let output = '';
+    let truncated = false;
+    let stopped = false;
+    const command = startCommand(m.command, folder, {
+      onOutput: (chunk) => {
+        const next = addOutput(output, chunk);
+        output = next.text;
+        truncated = truncated || next.truncated;
+        this.patchLater(branch, id, { output, truncated }, { quiet: true });
+        if (!this.outputTimers.has(timer)) this.outputTimers.set(timer, setTimeout(flush, 200));
+      },
+      onDone: ({ exitCode, signal, error }) => {
+        this.laters.delete(id);
+        clearTimeout(this.outputTimers.get(timer));
+        this.outputTimers.delete(timer);
+        if (!this.chats.has(branch)) return;
+        const status = stopped ? 'stopped' : error ? 'failed' : signal ? 'stopped' : exitCode === 0 ? 'done' : 'failed';
+        this.patchLater(branch, id, {
+          status,
+          stopping: false,
+          exitCode: exitCode ?? null,
+          ...(error ? { error } : {}),
+          ...(signal && !stopped ? { note: `it was ended from outside (${signal})` } : {}),
+          endedAt: Date.now(),
+        });
+        this.save();
+        // (Something else may have waited for this one to finish.)
+        this.checkLater().catch(() => {});
+      },
+    });
+    const mark = (fn) => () => {
+      stopped = true;
+      fn();
+    };
+    this.laters.set(id, { branch, stop: mark(command.stop), force: mark(command.force), end: mark(command.end) });
   }
 
   /**

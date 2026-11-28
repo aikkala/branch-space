@@ -1,5 +1,5 @@
 description: >
-  The card in the chat for a command Claude asked to run, with Run once, Always allow this one and Skip; while it runs, its output streams into a box that can be folded away or opened bigger, with a Stop button that works like Ctrl+C in a terminal and, once pressed, a Force stop button.
+  The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). One to run now has Run once, Always allow this one and Skip; while it runs, its output streams into a box that can be folded away or opened bigger, with a Stop button that works like Ctrl+C in a terminal and, once pressed, a Force stop button.
 symbols:
   RunMessage:
     description: One command card. Nothing runs until the person approves; a command that ran without asking because it is always allowed offers to ask again next time. After Stop it shows as stopping while the command finishes up, with Force stop both in the chat and in the bigger window.
@@ -7,3 +7,6 @@ symbols:
   OutputBox:
     description: The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read.
     fingerprint: d583182c
+  LaterMessage:
+    description: The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with "Yes, run it then" and "No"; once approved it can be cancelled until it starts, and while it runs its output shows with Stop and then Force stop.
+    fingerprint: 462d1e6c
