@@ -24,11 +24,12 @@ const SHARE_ITEMS = [
 
 const NO_PLACES = { branches: [], defaultBranch: null, branch: null, commits: [] };
 
-export function ReportIssueDialog({ onClose, branch = null }) {
+// `draft` ({ title, body }): an issue Claude already wrote in a project's chat; the window opens on it, ready to check.
+export function ReportIssueDialog({ onClose, branch = null, draft = null }) {
   const [status, setStatus] = useState(null); // where issues go and whether they can be sent from here
-  const [mode, setMode] = useState('claude'); // 'claude' | 'write'
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [mode, setMode] = useState(draft ? 'write' : 'claude'); // 'claude' | 'write'
+  const [title, setTitle] = useState(draft?.title ?? '');
+  const [body, setBody] = useState(draft?.body ?? '');
   const [details, setDetails] = useState(''); // the extra information in the issue, from what was shared
   const [cause, setCause] = useState(''); // Claude's guess at what in Branch Space caused a problem
   const [kind, setKind] = useState(null); // what it is about: null (not asked yet), 'problem', 'idea'
@@ -214,6 +215,7 @@ export function ReportIssueDialog({ onClose, branch = null }) {
 
   const fields = (
     <div className="report-fields">
+      {draft && mode === 'write' && <p className="muted report-note">Claude wrote this issue in the chat. Read it through and change anything you like before sending it.</p>}
       {drafted && mode === 'claude' && <p className="muted report-note">Claude wrote the issue below. Read it through and change anything you like before sending it.</p>}
       <label>
         Title

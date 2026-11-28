@@ -35,6 +35,29 @@ export function taskHowTo(branch) {
 }
 
 /**
+ * How Claude writes an issue for Branch Space itself (a problem with the app, or an idea for it) from the chat of
+ * any project: an ```issue block in its reply, which the app takes out (see takeIssues) and shows with a button that
+ * opens the "Report an issue" window filled in, where the person checks it and sends it to Branch Space's GitHub page.
+ */
+export function issueHowTo() {
+  return [
+    'You can also help the person report a problem with Branch Space itself, or an idea for it, to the people who make',
+    'Branch Space: it goes on Branch Space\'s own GitHub project as an issue, whichever project this chat is about. When',
+    'the person asks you to create, file, write or send an issue (or a bug report or feature request) about Branch Space,',
+    'or clearly agrees to your offer to write one, ask what you need to know (for a problem: what they did, what they',
+    'expected and what happened instead; for an idea: what they would like and why) and then write it by putting this',
+    'block in your reply:',
+    '\n```issue\nTitle: <one short line, under 80 characters>\n<the issue in plain Markdown: what happened or what is',
+    'wanted, the steps or the reason, written so someone who has not seen this chat understands it; leave out private',
+    'details such as names, email addresses, file contents and folder paths>\n```\n',
+    'The app takes the block out of your reply and shows it with a button that opens the "Report an issue" window filled',
+    'in, where the person checks it and sends it themselves; so say in a sentence that it is ready to check and send.',
+    'Never say you cannot create issues, and do not try to send it yourself. An issue about this project\'s own code (not',
+    'about Branch Space) is not for this: offer to add a task instead.',
+  ].join(' ');
+}
+
+/**
  * What Claude in the chat is told while the work on the branch is paused on a question Claude asked (`asking`:
  * { question }): the person is talking it over, and nothing they write here is the answer.
  */
@@ -60,6 +83,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null }) {
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
     taskHowTo(branch),
+    issueHowTo(),
     'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
     'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
     'something done, or asks about a feature, a bug fix, an improvement or a change that could be built, end your reply',
@@ -102,6 +126,28 @@ export function takeTasks(reply) {
   return { text: text.replace(/\n{3,}/g, '\n\n').trim(), tasks };
 }
 
+/**
+ * Take the issues for Branch Space Claude wrote (```issue blocks: a "Title: …" line, then the text) out of a reply.
+ * Returns { text: the reply without them, issues: [{ title, body }] }.
+ */
+export function takeIssues(reply) {
+  const issues = [];
+  const text = String(reply ?? '').replace(/```issue[^\n]*\n([\s\S]*?)(?:```|$)/g, (whole, inner) => {
+    const lines = inner.split('\n');
+    const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
+    let title = '';
+    if (at >= 0) {
+      title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
+      lines.splice(at, 1);
+    }
+    const body = lines.join('\n').replace(/^\s*(body|description)\s*:\s*/i, '').trim();
+    if (!body && !title) return whole;
+    issues.push({ title: title.slice(0, 200), body });
+    return '';
+  });
+  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), issues };
+}
+
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /**
@@ -130,7 +176,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch)})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch)} ${issueHowTo()})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -141,6 +187,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
   if (history.length) {
     const said = (m) => {
       if (m.role === 'task') return `(${m.text})`;
+      if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
       if (m.role === 'question') {
         const answer = m.answeredAt ? (m.decided ? ' (The person let Claude decide.)' : ` (The person answered: ${m.answer})`) : '';
         return `[Claude, working on the branch, stopped to ask:] ${m.text}${answer}`;
@@ -259,7 +306,7 @@ export class Chats extends EventEmitter {
         closedAt: c.closedAt,
         startedAt: c.messages[0]?.at ?? null,
         preview: clip(String(first?.text ?? c.messages[0]?.text ?? ''), 140),
-        count: c.messages.filter((m) => m.role !== 'task').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -448,7 +495,7 @@ export class Chats extends EventEmitter {
 
     const sha = await this.repo.resolve(branch);
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'question');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'question');
     // The work on the branch may be paused on a question Claude asked: the person talks it over here.
     let asking = null;
     try {
@@ -510,8 +557,12 @@ export class Chats extends EventEmitter {
           await this.removeFolder(step.folder).catch(() => {});
           if (!this.chats.has(branch)) return; // forgotten meanwhile
           if (outcome.ok) {
-            const { text: replyText, tasks: asked } = this.addTask ? takeTasks(outcome.text) : { text: outcome.text, tasks: [] };
-            const added = asked.map((t) => this.taskMessage(branch, t));
+            const { text: withoutIssues, issues } = takeIssues(outcome.text);
+            const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutIssues) : { text: withoutIssues, tasks: [] };
+            const added = [
+              ...asked.map((t) => this.taskMessage(branch, t)),
+              ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
+            ];
             this.update(branch, {
               status: 'idle',
               activity: null,

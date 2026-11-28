@@ -20,7 +20,7 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
         branch: c.branch,
         at: lastAt(c),
         preview: String(first?.text ?? ''),
-        count: c.messages.filter((m) => m.role !== 'task').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue').length,
         replying: c.status === 'thinking',
       };
     });

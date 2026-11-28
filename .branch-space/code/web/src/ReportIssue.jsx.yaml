@@ -5,5 +5,5 @@ symbols:
     description: >
       Lets the person either write the issue themselves or tell Claude about it in a short chat, after which Claude's issue appears for them to check and change. Sending asks once more before putting it on GitHub, and offers GitHub's website instead when it can't be sent from here.
     notes: >
-      Before the chat it asks whether it is a problem or an idea. Only for a problem does it ask where it went wrong (a branch and a commit on it) and whether Claude may look there; nothing is gathered unless they say yes. Claude's guess at the cause of a problem and the extra information it put in the issue are each shown in their own box to change or remove before sending.
-    fingerprint: "5bcff9fe"
+      Before the chat it asks whether it is a problem or an idea. Only for a problem does it ask where it went wrong (a branch and a commit on it) and whether Claude may look there; nothing is gathered unless they say yes. Claude's guess at the cause of a problem and the extra information it put in the issue are each shown in their own box to change or remove before sending. Opened from an issue Claude wrote in a project's chat, it starts on that issue, filled in and ready to check and send.
+    fingerprint: "4ecc2ace"

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab } from './Window.jsx';
@@ -6,6 +7,7 @@ import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
+import { ReportIssueDialog } from './ReportIssue.jsx';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -57,6 +59,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
+  const [reporting, setReporting] = useState(null); // the issue Claude wrote that the "Report an issue" window shows
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const panelRef = useRef(null);
@@ -316,6 +319,21 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
                   onAnswer={i === openQuestion && onAnswer ? (answer, opts) => onAnswer(current, answer, opts) : null}
                   blocked={thinking ? 'Wait for Claude to finish replying in the chat first.' : null}
                 />
+              ) : m.role === 'issue' ? (
+                <div key={i} className="msg task issue">
+                  <span className="msg-task-label">An issue for Branch Space, ready to check</span>
+                  <b>{m.title || 'Issue'}</b>
+                  <details>
+                    <summary>What it says</summary>
+                    <div className="msg-task-prompt"><Markdown text={m.body} /></div>
+                  </details>
+                  <div className="msg-task-buttons">
+                    <button className="primary" onClick={() => setReporting({ title: m.title, body: m.body })}
+                            title="Open “Report an issue” with this filled in, to check it and send it to Branch Space’s GitHub page">
+                      Check and send…
+                    </button>
+                  </div>
+                </div>
               ) : m.role === 'task' ? (
                 <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
                   {m.error ? (
@@ -408,6 +426,8 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
         <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
       ))}
       {minimised && <WindowTab title={`Chat about ${branch}`} onShow={() => setMinimised(false)} onClose={onClose} />}
+      {/* (Shown over the whole page, not inside the chat panel.) */}
+      {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} />, document.body)}
     </aside>
   );
 }

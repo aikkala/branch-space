@@ -21,6 +21,17 @@ export const UNFINISHED_MARK = 'UNFINISHED:';
 export const ELSEWHERE_MARK = 'OTHER-PROJECT:';
 
 // A plain task may be turned down instead of built (see skipReason()).
+/**
+ * A task that only asks to report a problem or idea about Branch Space itself (an issue on its GitHub page) can't be
+ * done from a job: Claude writes the issue in its summary and points to the ways to send it (the chat, or Settings).
+ */
+export const BRANCH_SPACE_ISSUE_RULES = [
+  'If the task only asks to report a problem with Branch Space itself, or an idea for it, to the people who make it (an',
+  'issue on Branch Space\'s GitHub page), you cannot send that from here and there is nothing to build: skip it, put the',
+  'issue\'s title and text in your final message, and say in the SKIPPED line that the person can send it with',
+  '"Report an issue" in Branch Space\'s Settings, or by asking Claude in the chat, which writes it ready to check and send.',
+];
+
 const SKIP_RULES = [
   '',
   'You may skip the task instead of building it, but only when one of these is clearly true:',
@@ -29,6 +40,7 @@ const SKIP_RULES = [
   '- the project already has this, or something so similar that building it again would add nothing.',
   'Look at the project first; when in doubt, build it. To skip: change and commit nothing, and make the last line of your',
   `final message \`${SKIP_MARK} <one or two plain-language sentences saying why, and what would make it doable>\`.`,
+  ...BRANCH_SPACE_ISSUE_RULES,
 ];
 
 /**
