@@ -1,0 +1,11 @@
+description: >
+  Decides what the task list offers for a clicked task: whether it can still be changed, and whether its unfinished work can be continued on its branch.
+symbols:
+  canEditTask:
+    description: >
+      Whether a task can still be changed: only while Claude hasn't started on it, so not once it ran, nor while it waits to carry on after a usage limit.
+    fingerprint: 8825006f
+  canContinueTask:
+    description: >
+      Whether an unfinished task (for example one stopped by a usage limit) can be continued on its own branch from where Claude stopped: its branch is still there and Claude's job on it can be continued.
+    fingerprint: 7f02fff6

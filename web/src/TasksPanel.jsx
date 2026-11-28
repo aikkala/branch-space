@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Window } from './Window.jsx';
 import { autopilotScope } from './autopilotScope.js';
+import { canEditTask } from './taskActions.js';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
 function resetText(date) {
@@ -117,7 +118,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         {t.status === 'question' && (
           <button className="task-edit" onClick={() => onClickTask(t, { details: true })} aria-label="More" title="More about this task, or remove it">⋯</button>
         )}
-        {(t.status === 'waiting' || t.status === 'failed' || t.status === 'skipped') && (
+        {/* Only a task Claude hasn't started on yet can be changed. */}
+        {canEditTask(t) && (
           <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label="Edit" title="Change what this task asks for">✎</button>
         )}
         {t.status === 'waiting' && waiting.length > 1 && (
