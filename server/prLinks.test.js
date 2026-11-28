@@ -221,6 +221,29 @@ test("a PR whose branch reaches past the main line runs on past the branch's nam
   assert.equal(prLinks({ lines: graph.lines, prs: { feature: { number: 1, base: 'main', state: 'open' } } })[0].landing, null);
 });
 
+test("a PR's dashed line turns right after the name's row, not after the long small text under it", () => {
+  const cs = [c('a'), c('b', 'a'), c('m1', 'b'), c('f1', 'b'), c('f2', 'f1'), c('f3', 'f2')];
+  const name = 'feature/a-rather-long-branch-name';
+  // The name row is 200px wide; under it a "Claude working · …" line reserves 400px.
+  const labelWidth = (n, { nameRow } = {}) => (nameRow ? 200 : 400);
+  const prs = { [name]: { number: 5, base: 'main', state: 'open' } };
+  const g = layout({
+    commits: cs,
+    branches: [{ name: 'main', sha: 'm1' }, { name, sha: 'f3' }],
+    defaultBranch: 'main',
+    labelWidth,
+    pullRequests: openPrList({ prs }),
+  });
+  const feature = g.lines.find((l) => l.name === name);
+  const [l] = prLinks({ lines: g.lines, prs, labelWidth });
+  const turn = l.to.x - DX;
+  const nameRowEnd = feature.tip.x + 18 + 200;
+  assert.ok(turn >= nameRowEnd, 'still clears the name and the notes after it');
+  assert.ok(turn <= nameRowEnd + 16, 'turns soon after the name row ends');
+  assert.ok(turn < feature.tip.x + 18 + 400, 'does not wait for the small text under the name to end');
+  assert.ok(g.width >= l.to.x, 'the picture is still wide enough to show where it lands');
+});
+
 test("a PR followed here goes by the app's own word from GitHub, which is set aside right after a fix was sent", () => {
   // GitHub's list still says "clashes" about the new tip (it hasn't looked again yet), but the app's record, asked
   // since, says it fits now.

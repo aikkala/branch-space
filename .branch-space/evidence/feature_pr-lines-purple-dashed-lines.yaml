@@ -1,0 +1,18 @@
+done:
+  - An open PR's purple dashed line turns towards the branch it goes into soon after the branch's name and the notes on the same row, instead of running on much further
+  - Long text in the small row under the name (such as "Claude working · …") no longer makes the dashed line longer
+  - The dashed line still does not cut through the branch's name or the notes after it, and the picture still fits it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The dashed line of an open PR now runs only past the first row of the branch's label (name, counts, sync note, PR tag) plus a small gap before turning, where it used to wait for the end of the widest row, including the room kept for "Claude working · …" text under the name, plus a wider gap.
+    done: [1, 2, 3]
+    files: [web/src/layout.js, web/src/App.jsx, server/prLinks.test.js, .branch-space/code/web/src/layout.js.yaml, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: test, what: New test for where the dashed line turns, test: server/prLinks.test.js, result: "Fails on the old code (the line waits for the 400px small text), passes now" }
+      - { kind: command, what: All tests pass, command: "npm test", expect: "fail 0", result: "631 tests, 0 failing" }
+      - { kind: command, what: The page still builds, command: "npx vite build", expect: "built in", result: "built" }
+  - claim: The width of the name row now also counts the suggestion tag that customisation projects show after the name, so the dashed line does not run through it.
+    done: [3]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: text, what: Not covered by a test, text: "labelWidth in App.jsx is not exported, so this was checked by reading the code and building the page only." }
