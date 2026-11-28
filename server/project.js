@@ -174,6 +174,7 @@ export async function openProject(repoArg, opts = {}) {
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
     Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
     chats.thinkingCount +
+    chats.commands.size +
     reviews.thinkingCount +
     (tasks.plan.status === 'thinking' ? 1 : 0);
 
@@ -818,6 +819,31 @@ export async function openProject(repoArg, opts = {}) {
     const branch = String(req.body.branch ?? '');
     chats.stop(branch);
     res.json({ branch, chat: chats.viewOf(branch) });
+  }));
+
+  // A command Claude asked to run in the chat: the person runs it once, always allows that exact command, or skips
+  // it; one that runs can be stopped. The output goes into the chat and back to Claude.
+  router.post('/chat/run/approve', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always }) });
+  }));
+
+  router.post('/chat/run/skip', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: await chats.skipRun(branch, String(req.body.id ?? '')) });
+  }));
+
+  router.post('/chat/run/stop', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    chats.stopRun(branch);
+    res.json({ branch, chat: chats.viewOf(branch) });
+  }));
+
+  // Ask again before running a command that was always allowed.
+  router.post('/chat/run/forget', wrap(async (req, res) => {
+    chats.forgetAllowed(String(req.body.command ?? ''));
+    res.json({ ok: true });
   }));
 
   // Go back to a conversation closed with "New chat", or delete one for good.
