@@ -3,6 +3,7 @@ import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
+import { canEditTask, canSendTask, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 
 const EXAMPLES = [
@@ -733,12 +734,37 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
 
 /**
  * Clicked a task on the list: build it now, change it ("Edit": its description and the branch it starts from,
- * `onEdit({ prompt, base })`), or remove it. For a task that didn't finish: try again (its description can be
- * changed first), or remove it. For a task Claude stopped to ask about: the question in short, with a button to
+ * `onEdit({ prompt, base })`), or remove it. Only a task that hasn't started yet can be changed. For a task that
+ * didn't finish (e.g. stopped by a usage limit): continue it on its branch from where Claude stopped (`onContinue`,
+ * null when its work can't be continued), start it over, or remove it. For a task Claude stopped to ask about: the question in short, with a button to
  * answer it in its branch's chat (`onOpenChat`), or remove it. `dependsOn`: the task it was planned to build on, if any.
  * `editing`: open straight in edit mode (the list's "Edit" button).
  */
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, onCancel, onBuild, onRemove, onRetry, onEdit, onShowBranch, onOpenChat }) {
+/**
+ * "Meant for another project?": send the task to another open project (`targets`: [{ id, name }]), folded away
+ * until needed. `onSend(id)` sends it.
+ */
+function SendElsewhere({ targets, busy, onSend }) {
+  const [to, setTo] = useState(targets[0]?.id ?? '');
+  if (!targets.length) return null;
+  return (
+    <details className="send-elsewhere small">
+      <summary>Meant for another project?</summary>
+      <p className="muted">
+        If this task was added here by mistake, send it to the project it is for. It goes on that project's task list,
+        starting from its main line, with its attached files, and comes off this list.
+      </p>
+      <p className="send-elsewhere-row">
+        <select className="plain-select" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Project to send it to">
+          {targets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <button onClick={() => onSend(to)} disabled={!!busy || !to}>{busy === 'send' ? 'Sending…' : 'Send it there'}</button>
+      </p>
+    </details>
+  );
+}
+
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onRemove, onRetry, onEdit, onContinue = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -754,10 +780,14 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const failed = task.status === 'failed';
   const skipped = task.status === 'skipped';
   const waiting = task.status === 'waiting';
-  // A skipped task can be made clearer before it goes back on the list; a waiting or unfinished one after "Edit".
+  // Waiting again after the usage limit stopped it: "Build it now" carries on from where Claude stopped.
+  const resuming = waiting && !!task.resumeFrom;
+  const canEdit = canEditTask(task);
+  // A skipped task can be made clearer before it goes back on the list; a waiting one after "Edit". Once Claude has
+  // started on a task it can't be changed any more.
   const [prompt, setPrompt] = useState(task.prompt);
   const [base, setBase] = useState(task.base);
-  const [editing, setEditing] = useState(startEditing && (waiting || failed));
+  const [editing, setEditing] = useState(startEditing && canEdit);
   const editRef = useRef(null);
   useEffect(() => {
     if (!editing) return;
@@ -780,6 +810,10 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   // Branches the task can start from: the list, plus its own if that has gone since.
   const baseChoices = branches.includes(task.base) ? branches : [task.base, ...branches];
   const depReady = dependsOn?.status === 'done' && dependsOn.branch;
+  // Added to the wrong project by mistake: it can go to another open one (Claude may have said which).
+  const sendable = !!onSend && canSendTask(task) && sendTargets.length > 0;
+  const suggested = sendable ? suggestedTarget(task, sendTargets) : null;
+  const send = (to) => run('send', () => onSend(to))();
 
   if (task.status === 'question') {
     return (
@@ -813,7 +847,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     );
   }
 
-  if (editing && waiting) {
+  if (editing && canEdit) {
     return (
       <Modal onCancel={onCancel}>
         <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && prompt.trim()) save(); }}>
@@ -849,10 +883,21 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
 
   return (
     <Modal onCancel={onCancel}>
-      <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : 'Build this task?'}</h2>
+      <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}</h2>
       {skipped && (
         <>
           <p className="skip-note">{task.note || 'Claude looked at the project and decided not to build it.'}</p>
+          {suggested && (
+            <p className="send-suggested">
+              Claude thinks this task is meant for <b>{suggested.name}</b>.{' '}
+              <button className="primary" onClick={() => send(suggested.id)} disabled={!!busy} autoFocus>
+                {busy === 'send' ? 'Sending…' : `Send it to ${suggested.name}`}
+              </button>
+            </p>
+          )}
+          {!suggested && task.belongsIn && (
+            <p className="muted small">Claude thinks it is meant for <b>{task.belongsIn}</b>. Open that project, then send the task there from here.</p>
+          )}
           <p className="muted small">
             Nothing was changed. If you still want it, you can make the description clearer below and put it back in
             the list, or remove it.
@@ -862,19 +907,23 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       )}
       {!skipped && <p className="muted">
         {failed
-          ? <>{task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}Putting it back in the list starts it over, fresh, on a new branch.</>
+          ? <>
+              {task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}
+              {onContinue && <>“Continue this task” lets Claude carry on there from where it stopped. </>}
+              Putting it back in the list starts it over, fresh, on a new branch.
+            </>
+          : resuming
+            ? <>{task.note || 'Claude stopped before finishing.'} Continuing now picks up the work on <b>{task.resumeFrom}</b> right away.</>
           : depReady
             ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
             : <>Claude makes a new branch from <b>{task.base}</b> and builds it there.</>}
       </p>}
-      {!failed && !skipped && dependsOn && !depReady && (
+      {!failed && !skipped && !resuming && dependsOn && !depReady && (
         <p className="warning small">
           It was planned to build on “{dependsOn.title}”, which isn't finished yet. Building it now starts from <b>{task.base}</b> instead.
         </p>
       )}
-      {failed && editing
-        ? <textarea ref={editRef} className="task-prompt-edit" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="What the task should do" />
-        : !skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
+      {!skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
       {task.attachments?.length > 0 && (
         <div className="task-attached">
           <span className="muted small">Attached for Claude to look at:</span>
@@ -894,19 +943,28 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         </p>
       )}
       {!failed && !skipped && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
+      {task.sentFrom && <p className="muted small">Sent here from <b>{task.sentFrom}</b>.</p>}
+      {sendable && !suggested && <SendElsewhere targets={sendTargets} busy={busy} onSend={send} />}
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}>{busy === 'remove' ? 'Removing…' : 'Remove task'}</button>
         <span className="spacer" />
         <button onClick={onCancel}>Cancel</button>
-        {(waiting || (failed && !editing)) && (
-          <button onClick={() => setEditing(true)} disabled={!!busy} title={waiting ? 'Change what the task asks for, or the branch it starts from' : 'Change what the task asks for before putting it back in the list'}>Edit</button>
+        {canEdit && (
+          <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
         )}
         {failed && hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
         {failed || skipped ? (
-          <button className="primary" onClick={run('retry', () => onRetry(skipped || editing ? prompt : undefined))} disabled={!!busy || ((skipped || editing) && !prompt.trim())}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
+          <>
+            <button className={failed && onContinue ? '' : 'primary'} onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())} title={failed ? 'Start the task over, fresh, on a new branch' : undefined}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
+            {failed && onContinue && (
+              <button className="primary" onClick={run('continue', onContinue)} disabled={!!busy} autoFocus title="Claude carries on with the work on its branch, from where it stopped">
+                {busy === 'continue' ? 'Starting…' : '↻ Continue this task'}
+              </button>
+            )}
+          </>
         ) : (
-          <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : 'Build it now'}</button>
+          <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
         )}
       </div>
     </Modal>

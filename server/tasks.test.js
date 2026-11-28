@@ -804,6 +804,10 @@ test('a waiting task can be edited, and is planned in again', () => {
     assert.throws(() => list.edit(a.id, { prompt: '   ' }), /Describe what the task should do/);
     b.status = 'building';
     assert.throws(() => list.edit(b.id, { prompt: 'Something else' }), /still waiting/);
+    // Waiting again after the usage limit stopped it: already started, so it can't be changed either.
+    Object.assign(b, { status: 'waiting', resumeFrom: 'feature/add-a-help-page' });
+    assert.throws(() => list.edit(b.id, { prompt: 'Something else' }), /already started/);
+    Object.assign(b, { resumeFrom: null });
 
     // Saved, so it survives a restart.
     const again = new Tasks(null, dir);

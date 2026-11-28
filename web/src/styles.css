@@ -102,6 +102,14 @@
   --c-link-line-peak: 0.38; /* how visible it is where it touches the graph (it fades to nothing at both ends) */
   --c-link-text: rgba(186, 230, 253, 0.72);
   --c-link-warn: #fbbf24; /* Claude is changing B somewhere this project doesn't see */
+  /* each linked project's own colour, taken in turn (see depColour in linked.js); kept clear of the warning amber
+     and of the pink of PRs from someone else's copy. The first is --c-link-line. */
+  --c-dep-1: var(--c-link-line);  --c-dep-1-text: var(--c-link-text);
+  --c-dep-2: #bef264;  --c-dep-2-text: rgba(217, 249, 157, 0.72);
+  --c-dep-3: #a5b4fc;  --c-dep-3-text: rgba(199, 210, 254, 0.75);
+  --c-dep-4: #5eead4;  --c-dep-4-text: rgba(153, 246, 228, 0.72);
+  --c-dep-5: #fda4af;  --c-dep-5-text: rgba(254, 205, 211, 0.72);
+  --c-dep-6: #e2e8f0;  --c-dep-6-text: rgba(226, 232, 240, 0.72);
   --c-fork-line: #f0abfc; /* faint line from space for a PR from someone else's copy of the project */
   --c-fork-line-peak: 0.4; /* how visible it is where it touches the main line (it fades to nothing in space) */
   --c-fork-text: rgba(245, 208, 254, 0.7);
@@ -319,19 +327,19 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 /* linked projects: faint reference lines drifting in from the edge of the view */
 .link-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
 .link-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
-.link-line .fade-out { stop-color: var(--c-link-line); stop-opacity: 0; }
-.link-line .fade-in { stop-color: var(--c-link-line); stop-opacity: var(--c-link-line-peak); }
+.link-line .fade-out { stop-color: var(--dep-line, var(--c-link-line)); stop-opacity: 0; }
+.link-line .fade-in { stop-color: var(--dep-line, var(--c-link-line)); stop-opacity: var(--c-link-line-peak); }
 .link-line.warn .fade-out, .link-line.warn .fade-in { stop-color: var(--c-link-warn); }
-.link-line .touch { fill: var(--c-link-line); opacity: calc(var(--c-link-line-peak) + 0.2); }
+.link-line .touch { fill: var(--dep-line, var(--c-link-line)); opacity: calc(var(--c-link-line-peak) + 0.2); }
 .link-line.warn .touch { fill: var(--c-link-warn); }
 .link-line text { font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-.link-line .name { fill: var(--c-link-text); }
+.link-line .name { fill: var(--dep-text, var(--c-link-text)); }
 .link-line .warning { fill: var(--c-link-warn); opacity: 0.85; }
 .link-line.missing .name { fill: var(--muted); font-style: italic; }
 .link-line { cursor: pointer; }
 .link-line .dep-note { fill: var(--muted); }
 .link-line.warn .dep-note { fill: var(--c-link-warn); }
-.link-line:hover .name, .link-line.selected .name { fill: var(--c-link-line); }
+.link-line:hover .name, .link-line.selected .name { fill: var(--dep-line, var(--c-link-line)); }
 .link-line.selected .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
 /* what clicking a line from another project offers (see DepLineMenu) */
 .dep-menu {
@@ -371,7 +379,7 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .modal .dep-choice .dep-used { margin: 0 0 2px; }
 .modal .dep-choice p { margin: 4px 0 0; }
 .side-deps .dep-row { margin: 4px 0; }
-.side-deps .dep-row .dep-name { color: var(--c-link-text); }
+.side-deps .dep-row .dep-name { color: var(--dep-text, var(--c-link-text)); }
 .side-deps .dep-row .dep-warn { color: var(--c-link-warn); }
 .modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
@@ -861,6 +869,15 @@ h3.question-head { color: var(--c-question); }
 .autopilot-line label input { margin: 0; vertical-align: -1px; accent-color: var(--c-autopilot); }
 .task-why { font-size: 12px; color: var(--c-plan); }
 .task-note { font-size: 12px; color: var(--c-conflict); }
+.task-why.task-elsewhere { color: var(--c-question); }
+/* A task added to the wrong project: send it to another open one (the task window). */
+.send-suggested { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--c-question); background: var(--c-question-bg); border-radius: 6px; }
+.send-suggested button { margin-left: 6px; }
+.send-elsewhere { margin: 10px 0; }
+.send-elsewhere summary { cursor: pointer; color: var(--muted); }
+.send-elsewhere-row { display: flex; gap: 8px; align-items: center; }
+.send-elsewhere-row select { flex: 1 1 auto; width: auto; min-width: 0; }
+.send-elsewhere-row button { flex: none; white-space: nowrap; }
 .task-move { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding-right: 4px; }
 .task-move button { padding: 0 6px; font-size: 12px; line-height: 1.5; background: none; border-color: transparent; color: var(--muted); }
 .task-move button:hover:not(:disabled) { color: var(--text); border-color: var(--border); }

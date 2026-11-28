@@ -1,0 +1,23 @@
+done:
+  - Lines from space for different linked projects are drawn in different colours (before, all were the same light blue)
+  - A project keeps the same colour on every branch and across visits
+  - The project's name in a branch's side panel uses the same colour as its line
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each linked project gets its own colour from a set of six, chosen by its place in the list of linked projects, taking turns when there are more
+    done: [1, 2]
+    files: [web/src/linked.js, server/links.test.js, .branch-space/code/web/src/linked.js.yaml]
+    evidence:
+      - { kind: test, what: Colour choice per project, test: server/links.test.js, result: "11 tests pass" }
+  - claim: The faint lines, their end dots and their names are drawn in that project's colour; a line that has a warning still turns amber
+    done: [1]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Every colour is defined in the styles and the line uses it, test: server/links.test.js }
+      - { kind: command, what: The page builds, command: "npx vite build", result: built without errors }
+      - { kind: text, what: Not seen in the running app, text: "No screenshot was taken; checked by tests and the build only." }
+  - claim: The side panel's list of other projects a branch works with shows each name in its line's colour
+    done: [3]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build" }

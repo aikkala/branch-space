@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { depText, depMergeWarnings, depLines, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow } from '../web/src/linked.js';
+import { depText, depMergeWarnings, depLines, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -217,4 +217,28 @@ test("another project's page can be opened on one of its branches", () => {
   assert.equal(page, '/p/bike-1/?branch=feature%2Ffix%20saddle');
   assert.equal(branchToShow(page.slice(page.indexOf('?'))), 'feature/fix saddle');
   assert.equal(branchToShow(''), null);
+});
+
+test('each linked project gets its own colour, the same on every branch, in the order they were linked', () => {
+  const links = [{ path: '/w/bike' }, { path: '/w/maps' }, { path: '/w/shop' }];
+  assert.equal(depColour('/w/bike', links), 1);
+  assert.equal(depColour('/w/maps', links), 2);
+  assert.equal(depColour('/w/shop', links), 3);
+  // A project no longer in the list still gets a colour of its own, after the listed ones.
+  const seen = ['/w/maps', '/w/old', '/w/bike', '/w/older', '/w/old'];
+  assert.equal(depColour('/w/old', links, seen), 4);
+  assert.equal(depColour('/w/older', links, seen), 5);
+  // More projects than colours: they take turns.
+  const many = Array.from({ length: DEP_COLOURS + 1 }, (_, i) => ({ path: `/w/p${i}` }));
+  assert.equal(depColour(`/w/p${DEP_COLOURS}`, many), 1);
+  assert.equal(depColour('/w/x', undefined), 1);
+});
+
+test('every colour a linked project can get is defined in the page styles', async () => {
+  const css = await import('node:fs').then((fs) => fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8'));
+  for (let i = 1; i <= DEP_COLOURS; i++) {
+    assert.match(css, new RegExp(`--c-dep-${i}:`));
+    assert.match(css, new RegExp(`--c-dep-${i}-text:`));
+  }
+  assert.match(css, /\.link-line \.fade-in \{ stop-color: var\(--dep-line/);
 });

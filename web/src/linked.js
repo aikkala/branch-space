@@ -94,6 +94,23 @@ export function depLines(lines, depStatus = {}) {
   return out.map((d) => ({ ...d, groups: groups.length }));
 }
 
+/** How many colours linked projects' lines take turns with (`--c-dep-1` … in styles.css). */
+export const DEP_COLOURS = 6;
+
+/**
+ * Which colour (1 … DEP_COLOURS) a linked project's lines and name get, so each project has its own. It follows the
+ * project's place in this project's list of linked ones (`links`: [{ path }]), so it stays the same from branch to
+ * branch and from one visit to the next; a project not in the list (no longer linked) comes after the listed ones.
+ */
+export function depColour(path, links = [], others = []) {
+  let i = links.findIndex((l) => l.path === path);
+  if (i < 0) {
+    const extra = [...new Set(others.filter((p) => !links.some((l) => l.path === p)))];
+    i = links.length + Math.max(0, extra.indexOf(path));
+  }
+  return (i % DEP_COLOURS) + 1;
+}
+
 /**
  * Where a group's lines come from, in screen coordinates: high up, to the right of the branches they go to
  * (`touches`: their touch points). Groups are spread out sideways.

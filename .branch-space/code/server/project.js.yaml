@@ -14,7 +14,8 @@ symbols:
       - For a project opened from a folder, download GitHub's branches in the background every few minutes (only the origin/… lines), remembering when that last worked or failed
       - '"Check GitHub now": download, check the PRs and refresh the open PRs together'
       - Lay out a branch's or PR's review view, step by step
+      - Send a task added here by mistake to another open project, and take in tasks sent here (they start from the main line, with copies of their files)
       - When Claude finishes work on a branch, check its evidence by itself in the background (never for PRs from other people)
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 930e26c4
+    fingerprint: bcac2217

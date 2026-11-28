@@ -1,0 +1,44 @@
+// What the task list offers for a task once it is clicked. Pure, so it can be tested without the page.
+
+/**
+ * Can the person still change what this task asks for? Only while Claude hasn't started on it: a waiting task that
+ * isn't carrying on from earlier work (one stopped by the usage limit waits again with `resumeFrom` set, and that work
+ * would no longer match a changed description). Keep in step with Tasks.edit in server/tasks.js.
+ */
+export function canEditTask(task) {
+  return task?.status === 'waiting' && !task.resumeFrom;
+}
+
+/**
+ * Can this unfinished task be continued on its own branch, from where Claude stopped (for example after a usage
+ * limit)? It must have failed, its branch must still be there and Claude's job on it must be one that can be
+ * continued (`canContinueJob`: canContinue from unfinished.js, passed in to keep this file free of other modules).
+ */
+export function canContinueTask(task, { branches = [], jobs = {}, canContinueJob }) {
+  if (task?.status !== 'failed' || !task.branch) return false;
+  if (!branches.includes(task.branch)) return false;
+  return !!canContinueJob(jobs[task.branch]);
+}
+
+/**
+ * Can this task be sent to another open project (it was added to this one by mistake)? Only while Claude hasn't
+ * started on it, or after Claude skipped it. Keep in step with canSendTask in server/tasks.js.
+ */
+export function canSendTask(task) {
+  return (task?.status === 'waiting' && !task.resumeFrom) || task?.status === 'skipped';
+}
+
+/** The projects a task here can be sent to: the other open ones ({ id, name }), by name. */
+export function sendTargets(projects = [], hereId) {
+  return projects.filter((p) => p?.id && p.id !== hereId).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+/**
+ * The open project Claude said a skipped task is meant for (its `belongsIn`, a project name), among `targets`
+ * (from sendTargets), or null.
+ */
+export function suggestedTarget(task, targets = []) {
+  if (task?.status !== 'skipped' || !task.belongsIn) return null;
+  const want = String(task.belongsIn).toLowerCase();
+  return targets.find((p) => String(p.name).toLowerCase() === want) ?? null;
+}

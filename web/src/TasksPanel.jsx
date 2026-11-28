@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Window } from './Window.jsx';
 import { autopilotScope } from './autopilotScope.js';
+import { canEditTask } from './taskActions.js';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
 function resetText(date) {
@@ -81,7 +82,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     const dep = t.dependsOn && byId.get(t.dependsOn);
     return (
       <li key={t.id} className={`task ${t.status}`}>
-        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? 'Make it clearer and put it back, or remove it' : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.branch ? 'Show its branch' : undefined}>
+        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
@@ -111,13 +112,16 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
           {t.status === 'waiting' && t.mergeProposal && <span className="task-why">Claude suggests combining this with other tasks (see above)</span>}
           {t.mergedFrom?.length > 1 && <span className="task-why">Combined from: {t.mergedFrom.join(' · ')}</span>}
+          {t.sentFrom && t.status === 'waiting' && <span className="task-why">Sent here from {t.sentFrom}</span>}
+          {t.status === 'skipped' && t.belongsIn && <span className="task-why task-elsewhere">Meant for {t.belongsIn}? Click to send it there</span>}
           {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
           {t.note && <span className="task-note">{t.note}</span>}
         </button>
         {t.status === 'question' && (
           <button className="task-edit" onClick={() => onClickTask(t, { details: true })} aria-label="More" title="More about this task, or remove it">⋯</button>
         )}
-        {(t.status === 'waiting' || t.status === 'failed' || t.status === 'skipped') && (
+        {/* Only a task Claude hasn't started on yet can be changed. */}
+        {canEditTask(t) && (
           <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label="Edit" title="Change what this task asks for">✎</button>
         )}
         {t.status === 'waiting' && waiting.length > 1 && (

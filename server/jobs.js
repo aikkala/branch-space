@@ -18,6 +18,7 @@ const BIN_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 
 export const SKIP_MARK = 'SKIPPED:';
 export const UNFINISHED_MARK = 'UNFINISHED:';
+export const ELSEWHERE_MARK = 'OTHER-PROJECT:';
 
 // A plain task may be turned down instead of built (see skipReason()).
 const SKIP_RULES = [
@@ -29,6 +30,40 @@ const SKIP_RULES = [
   'Look at the project first; when in doubt, build it. To skip: change and commit nothing, and make the last line of your',
   `final message \`${SKIP_MARK} <one or two plain-language sentences saying why, and what would make it doable>\`.`,
 ];
+
+/**
+ * When the person has other projects open in Branch Space (`names`), a task asked in the wrong one by mistake may be
+ * skipped with the project it seems meant for (see belongsIn()); the task list then offers to send it there.
+ */
+export function elsewhereRules(names = []) {
+  if (!names?.length) return [];
+  return [
+    '',
+    `The person also has these other projects open in Branch Space: ${names.map((n) => `\`${n}\``).join(', ')}.`,
+    'If the task is clearly about one of them and not about this project (it was probably added to the wrong project by',
+    'mistake), do not build it here: skip it as described above, saying in the SKIPPED line that it seems meant for that',
+    `project, and put the line \`${ELSEWHERE_MARK} <that project's name, exactly as written above>\` just before it. The person can then send`,
+    'the task there with one click. Only do this when it is clear; when the task could fit this project, build it.',
+  ];
+}
+
+/**
+ * The other project Claude says a skipped task is meant for: the name on its `OTHER-PROJECT:` line, when it is one
+ * of `names` (compared without case, markdown or quotes), else null.
+ */
+export function belongsIn(summary, names = []) {
+  if (!summary || !names?.length) return null;
+  const mark = new RegExp(`^[\\s>*_\`#-]*${ELSEWHERE_MARK.replace(':', '')}[*_\`]*\\s*:[*_\`]*\\s*(.*)$`);
+  const clean = (x) => String(x).replace(/[*_`"'“”‘’]/g, '').replace(/[.\s]+$/, '').trim().toLowerCase();
+  const lines = String(summary).split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(mark);
+    if (!m) continue;
+    const said = clean(m[1]);
+    return names.find((n) => clean(n) === said) ?? null;
+  }
+  return null;
+}
 
 // Any job may say it didn't get the work done (see unfinishedReason()): the branch is then marked unfinished, like
 // after a usage limit, so it isn't merged as if it were done and can be continued.
@@ -103,7 +138,7 @@ export function systemPrompt(job, { evidence = null } = {}) {
       lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
       lines.push('', ...followUpLines(job.earlier));
     }
-    if (skippable(job)) lines.push(...SKIP_RULES);
+    if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
   lines.push(...copiesPrompt(job.deps));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
@@ -256,7 +291,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map, attachments }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map, attachments, otherProjects }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -276,7 +311,7 @@ export class Jobs extends EventEmitter {
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map, attachments });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map, attachments, otherProjects });
   }
 
   worktreeFor(branch) {
@@ -488,7 +523,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments, otherProjects }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -526,6 +561,8 @@ export class Jobs extends EventEmitter {
       usage: null, // the tokens Claude used: { input, cacheWrite, cacheRead, output, turns } (see usageOf)
       // Code Space (stage 4): the component the task was started from ("New task here"), the map digest given to
       // Claude, and whether the project had a map when it started ({ digest: true|false }, for compareUsage).
+      // The person's other open projects when it started: Claude may say the task is meant for one (see belongsIn).
+      otherProjects: otherProjects?.length ? otherProjects : undefined,
       focus: focus ?? undefined,
       digest: digest ?? undefined,
       map: map ?? undefined,
@@ -728,7 +765,7 @@ export class Jobs extends EventEmitter {
     if (skipped) {
       // Branches made in the other projects for this task, still empty, go too.
       job.deps = await dropUnused(job.deps);
-      this.update(job, { status: 'skipped', endedAt: Date.now(), activity: 'Skipped', skipReason: skipped });
+      this.update(job, { status: 'skipped', endedAt: Date.now(), activity: 'Skipped', skipReason: skipped, belongsIn: belongsIn(job.summary, job.otherProjects) ?? undefined });
       this.save();
       return;
     }

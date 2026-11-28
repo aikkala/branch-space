@@ -33,7 +33,8 @@ subsystems:
   - id: claude
     name: Claude's work
     description: >
-      Runs Claude Code on tasks, each in its own folder and branch: the task list and autopilot, continuing
+      Runs Claude Code on tasks, each in its own folder and branch: the task list and autopilot, sending a task
+      added to the wrong project to another open one (Claude may point such a task out), continuing
       unfinished work, Claude's questions, chatting about a branch, ideas for what to build, pictures and files
       attached to tasks and chat messages, usage limits, which Claude model and reasoning level each kind of work uses,
       and which Claude account (a personal or team plan, each signed in separately) each project uses.
@@ -41,7 +42,7 @@ subsystems:
       server/chat.js, server/suggest.js, server/limits.js, server/attachments.js, server/models.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
       web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
-      web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/autopilotScope.js]
+      web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js]
   - id: github
     name: GitHub and PRs
     description: >

@@ -5,3 +5,4 @@ description: >
   runs, the button stops it and tasks it was not given are marked as left for the person.
   When Claude's plan suggests doing some tasks as one, it asks whether to combine them.
   Clicking a task Claude asked a question about opens its branch's chat at the question.
+  Only tasks Claude hasn't started on yet have the button to change them.

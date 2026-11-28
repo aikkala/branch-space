@@ -6,7 +6,8 @@ import { taskStartBranch } from './taskStart.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
-import { unfinishedWork, offerRemoveOld } from './unfinished.js';
+import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
+import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
@@ -22,7 +23,7 @@ import { prBranchHere } from './reviewClash.js';
 import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
-import { depText, depLines, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, branchToShow } from './linked.js';
+import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, branchToShow } from './linked.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu } from './Linked.jsx';
@@ -622,7 +623,7 @@ export default function App() {
 
   // `details`: show the task's own window, even for a question (which is otherwise answered in the branch's chat).
   const clickTask = (task, { edit = false, details = false } = {}) => {
-    setEditTask(edit);
+    setEditTask(edit && canEditTask(task));
     const hasBranch = task.branch && state.branches.some((b) => b.name === task.branch);
     if (task.status === 'question' && hasBranch && !details) openChat(task.branch);
     else if ((task.status === 'building' || task.status === 'done') && hasBranch) setSelected(task.branch);
@@ -739,7 +740,7 @@ export default function App() {
 
   // An open PR clashes with newer changes on GitHub: Claude fixes it on the PR's own branch.
   // "Continue this task": Claude's job on `branch` stopped part-way; it carries on on the same branch.
-  const continueTask = async (branch) => {
+  const continueTask = async (branch, { rethrow = false } = {}) => {
     try {
       const { job } = await api('/api/branches/continue', { branch });
       toast(`Claude is continuing the task on ${job.branch}`, 'ok');
@@ -748,6 +749,7 @@ export default function App() {
       // (Older versions went on on a new branch: then offer to tidy the old one away.)
       if (offerRemoveOld(branch, job.branch, state?.defaultBranch)) setRemoveOld({ oldBranch: branch, newBranch: job.branch });
     } catch (err) {
+      if (rethrow) throw err;
       toast(err.message, 'error');
     }
   };
@@ -968,8 +970,11 @@ export default function App() {
   // Projects this one uses: a faint line from space to each branch that worked with one (see linked.js). Lines for
   // the same branch of the same project come from the same place.
   const depDrawn = (() => {
+    // Each project gets its own colour (the same one on the side panel, see depColour).
+    const paths = Object.values(state.depStatus ?? {}).flat().map((d) => d.path);
     const drawn = depLines(lines, state.depStatus).map((d) => ({
       ...d,
+      colour: depColour(d.dep.path, state.links, paths),
       touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),
       text: depText(d.dep, { branch: d.branch, project: state.repo.name }),
       openId: state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
@@ -1210,6 +1215,7 @@ export default function App() {
             const gid = `dep-fade-${i}`;
             return (
               <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
+                 style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}
                  onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
                  onPointerDown={(e) => e.stopPropagation()}>
                 <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={d.origin.x} y1={d.origin.y} x2={d.touch.x} y2={d.touch.y}>
@@ -1718,9 +1724,22 @@ export default function App() {
             branches={state.branches.map((b) => b.name)}
             defaultBranch={state.defaultBranch}
             editing={editTask}
+            sendTargets={sendTargets(state.projects ?? [], state.repo.id)}
+            onSend={async (to) => {
+              const res = await taskApi('/api/tasks/send', { id: task.id, to }, { rethrow: true });
+              setOpenTask(null);
+              const there = res?.sent?.to;
+              if (there) toast(`Sent “${task.title}” to ${there.name}.`, 'info', { label: `Open ${there.name}`, run: () => window.location.assign(projectPage(there.id)) });
+            }}
             onCancel={() => setOpenTask(null)}
             onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
+            onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
+              ? async () => {
+                  await continueTask(task.branch, { rethrow: true });
+                  setOpenTask(null);
+                }
+              : null}
             onRemove={async () => {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
               setOpenTask(null);
