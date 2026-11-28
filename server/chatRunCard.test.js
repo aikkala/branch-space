@@ -9,6 +9,9 @@ test('a command card says in plain words where it runs and how it went', () => {
   assert.equal(runCard({ status: 'asking' }).label, 'Claude wants to run:');
   assert.equal(runCard({ status: 'asking', checking: true }).state, 'Getting ready…');
   assert.equal(runCard({ status: 'running', startedAt: 0 }, 12_000).state, 'Still running… 12 s');
+  const stopping = runCard({ status: 'running', stopping: true, startedAt: 0 }, 12_000);
+  assert.equal(stopping.label, 'Stopping:');
+  assert.equal(stopping.state, 'Stopping… the command is finishing up (12 s).');
   assert.equal(runCard({ status: 'done', startedAt: 0, endedAt: 65_000 }).state, 'Finished in 1 min 5 s.');
   assert.equal(runCard({ status: 'failed', exitCode: 2, startedAt: 0, endedAt: 1000 }).state, 'Ended with a problem (error code 2) after 1 s.');
   assert.equal(runCard({ status: 'failed', exitCode: null, error: 'no such folder' }).state, 'no such folder');

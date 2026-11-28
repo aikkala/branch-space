@@ -26,6 +26,7 @@ export function runCard(m, now = Date.now()) {
     case 'approved':
       return { label: 'Will run:', state: 'Waits for the command before it to finish.', tone: 'asking' };
     case 'running':
+      if (m.stopping) return { label: 'Stopping:', state: `Stopping… the command is finishing up (${took}).`, tone: 'running' };
       return { label: 'Running:', state: `Still running… ${took}`, tone: 'running' };
     case 'done':
       return { label: 'Ran:', state: `Finished${took ? ` in ${took}` : ''}.`, tone: 'ok' };

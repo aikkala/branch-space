@@ -125,14 +125,17 @@ symbols:
     description: The person chose not to run a command; Claude hears about it with the next message.
     fingerprint: bdf03a04
   Chats.stopRun:
-    description: Stops the command running in a branch's chat.
-    fingerprint: "45670621"
+    description: Stops the command running in a branch's chat as Ctrl+C would, letting it finish up for as long as it needs; until it ends it shows as stopping, its output still coming.
+    fingerprint: cbb8fe8d
+  Chats.forceStopRun:
+    description: Ends the command running in a branch's chat at once, for when it doesn't stop by itself after Stop.
+    fingerprint: "44177940"
   Chats.forgetAllowed:
     description: Takes a command off the "always allowed" list, so it is asked about again.
     fingerprint: a4055d8c
   Chats.startRun:
     description: Runs an approved command in the chat's folder, putting its output into the chat as it comes.
-    fingerprint: 63492d1e
+    fingerprint: 50cbff2f
   Chats.afterRuns:
     description: Once nothing waits or runs, gives Claude what the commands printed so it can explain the results; when everything was skipped, that waits for the person's next message.
     fingerprint: 766782de

@@ -260,7 +260,12 @@ export function addOutput(sofar, chunk, max = MAX_OUTPUT) {
 
 /**
  * Run `command` in `cwd` through the shell, without input. `onOutput(chunk)` hears the output as it comes,
- * `onDone({ exitCode, signal, error })` once it ends. Returns `stop()`, which ends it (and what it started).
+ * `onDone({ exitCode, signal, error })` once it ends. Returns `{ stop, force, end }`, each reaching the command and
+ * whatever it started:
+ * - `stop()` is Ctrl+C in a terminal: SIGINT only, with no timer, so a script can finish its clean-up for as long as it
+ *   needs (on Windows, where that can't be sent to a child, it ends the command as before);
+ * - `force()` ends it at once (SIGKILL);
+ * - `end()` is for when nobody is left to press Force stop (the chat was removed): SIGTERM, then SIGKILL after 3 seconds.
  */
 export function startCommand(command, cwd, { onOutput, onDone, env = process.env } = {}) {
   const shell = process.platform === 'win32' ? true : fs.existsSync('/bin/bash') ? '/bin/bash' : true;
@@ -276,7 +281,7 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
     });
   } catch (err) {
     queueMicrotask(() => onDone?.({ exitCode: null, signal: null, error: err.message }));
-    return () => {};
+    return { stop: () => {}, force: () => {}, end: () => {} };
   }
   let ended = false;
   let startError = null;
@@ -301,9 +306,29 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
       }
     }
   };
-  return () => {
+  const windows = process.platform === 'win32';
+  const force = () => {
     if (ended) return;
-    signalAll('SIGTERM');
-    setTimeout(() => !ended && signalAll('SIGKILL'), 3000).unref?.();
+    if (windows && child.pid) {
+      // (Ends cmd.exe and everything it started.)
+      try {
+        spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => signalAll('SIGKILL'));
+        return;
+      } catch {
+        /* fall through */
+      }
+    }
+    signalAll('SIGKILL');
+  };
+  return {
+    stop: () => {
+      if (!ended) signalAll(windows ? 'SIGTERM' : 'SIGINT');
+    },
+    force,
+    end: () => {
+      if (ended) return;
+      signalAll('SIGTERM');
+      setTimeout(() => !ended && force(), 3000).unref?.();
+    },
   };
 }
