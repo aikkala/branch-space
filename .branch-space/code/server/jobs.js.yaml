@@ -10,8 +10,16 @@ symbols:
       - Notice when Claude skipped a task, asked something or said its work isn't finished, and save whatever it left uncommitted
       - Remember which of the person's other open projects Claude said a skipped task is meant for
       - Let Claude read the files attached to the task, and tell it where they are
+      - Tell the chat how the work in progress stands while Claude still works, without disturbing it
       - Keep job records across restarts
-    fingerprint: 4352966c
+    fingerprint: a0b5729f
+  Jobs.liveWork:
+    description: >
+      While Claude works on a branch, what the side chat may know about the work in progress: its folder, what it was asked, what it is doing now, its latest steps, the commits so far and the files changed since. It only reads, without taking git's locks, so the running work is never disturbed.
+    fingerprint: 488420f8
+  progressFromLog:
+    description: The latest steps in a job's log, as plain lines of what Claude wrote and did, for the chat while the work still goes on.
+    fingerprint: f8828840
   Jobs.stop:
     description: >
       "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch.

@@ -262,6 +262,37 @@ export class Jobs extends EventEmitter {
     return { sessionId, folder: job.worktree ?? this.worktreeFor(branch), task: job.originalPrompt ?? job.prompt, summary: job.summary };
   }
 
+  /**
+   * While Claude works on `branch`: what a side chat may know about the work in progress, or null when it isn't
+   * working there. `{ folder, task, activity, steps, commits, changed }`: the folder Claude works in (with its
+   * changes not committed yet), what it was asked, what it is doing now, its latest steps (from its log), the
+   * commits it made so far and the files changed since its last commit. Only reads: git is asked not to take
+   * any lock, so the running work is never disturbed.
+   */
+  async liveWork(branch) {
+    const job = this.jobs.get(branch);
+    if (job?.status !== 'running' || !job.worktree) return null;
+    const folder = job.worktree;
+    const quiet = async (args) => {
+      if (!fs.existsSync(folder)) return '';
+      const { stdout } = await git(['--no-optional-locks', ...args], { cwd: folder, allowFail: true });
+      return stdout.trim();
+    };
+    const from = job.startSha ?? job.baseSha;
+    const [commits, changed] = await Promise.all([
+      from ? quiet(['log', '--oneline', '--no-decorate', '-n', '30', `${from}..HEAD`]) : '',
+      quiet(['status', '--porcelain', '--untracked-files=all']),
+    ]);
+    return {
+      folder,
+      task: job.originalPrompt ?? job.prompt,
+      activity: job.activity ?? null,
+      steps: job.log ? progressFromLog(job.log) : [],
+      commits,
+      changed: changed.split('\n').slice(0, 80).join('\n'),
+    };
+  }
+
   /** Drop the record of Claude's work on `branch` (the branch was removed). Returns it, for undo. */
   forget(branch) {
     const job = this.jobs.get(branch);
@@ -853,6 +884,47 @@ function markedReason(summary, word) {
     return reason || 'Claude didn\'t say why.';
   }
   return null;
+}
+
+/**
+ * What Claude has done so far in a job's log: its latest steps, oldest first, as plain lines ("Said: …" for what
+ * it wrote, the tool and its target for what it did). Only the end of a long log is read; at most `max` steps.
+ */
+export function progressFromLog(file, { max = 40, tail = 512 * 1024 } = {}) {
+  let text = '';
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const start = Math.max(0, size - tail);
+    const buf = Buffer.alloc(size - start);
+    text = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, start));
+    if (start > 0) text = text.slice(text.indexOf('\n') + 1); // (the first line may be cut)
+  } catch {
+    return [];
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  const steps = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let ev;
+    try {
+      ev = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (ev.type !== 'assistant') continue;
+    for (const part of ev.message?.content ?? []) {
+      if (part.type === 'text' && part.text?.trim()) {
+        const said = part.text.trim().replace(/\s+/g, ' ');
+        steps.push(`Said: ${said.length > 400 ? `${said.slice(0, 400)}…` : said}`);
+      } else if (part.type === 'tool_use') {
+        steps.push(describeTool(part));
+      }
+    }
+  }
+  return steps.slice(-max);
 }
 
 /** The Claude session id in a job's log (the first event that names one), or null. */

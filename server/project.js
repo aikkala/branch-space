@@ -96,7 +96,8 @@ export async function openProject(repoArg, opts = {}) {
   const chats = new Chats(repo, dataDir, {
     buildSession: (branch) => jobs.buildSession(branch),
     folderFor: (branch) => jobs.worktreeFor(branch),
-    busy: (branch) => (jobs.isRunning(branch) ? `Claude is still working on '${branch}'. You can chat about it once it has finished.` : null),
+    // While Claude builds the branch, the chat goes to a separate read-only Claude that sees the work in progress.
+    building: (branch) => jobs.liveWork(branch),
     // While Claude waits for an answer on a branch, its question is in the chat and can be talked over there.
     asking: (branch) => (jobs.isAsking(branch) ? { question: jobs.jobs.get(branch).question } : null),
     // Claude may draft issues for the project's own code only when it is on GitHub (made below, used only later).
@@ -117,7 +118,7 @@ export async function openProject(repoArg, opts = {}) {
     },
   });
   jobs.folderBusy = (branch) =>
-    chats.isThinking(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
+    chats.usesFolder(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
   // A question Claude asked is a message in its branch's chat (also for questions asked before the app restarted).
   const questionToChat = (job) => {
     if (job.status === 'question' && job.question) {

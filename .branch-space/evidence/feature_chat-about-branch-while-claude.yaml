@@ -1,0 +1,44 @@
+done:
+  - While Claude builds a branch, the chat box stays open and messages are answered
+  - Those messages go to a separate, read-only Claude conversation, never to the builder's own session
+  - That Claude sees the builder's folder as it is now (uncommitted changes included) and its latest steps, and is told the work isn't finished, that it can't change anything and can't pass messages to the builder
+  - The running task is not stopped, slowed or changed, and no files in its folder change
+  - The chat's intro and placeholder say in plain words that asking won't interrupt or change the work, and that the work can't be steered from here
+  - After the task finishes, the next message continues the builder's conversation, which is given what was said in the side chat; those messages stay in the chat, marked as said during the build
+  - Descriptions in .branch-space/ are up to date, and server tests cover the above
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A message sent while Claude builds the branch is taken and answered by a separate read-only Claude, with its own session, in an empty folder of its own that only reads the builder's folder
+    done: [1, 2]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Side chat while a task runs, test: server/chatDuringBuild.test.js, result: "passes: no --resume/--fork-session of the build session, its own cwd, --add-dir of the builder's folder, a second message resumes the side session" }
+  - claim: The side Claude is told the work isn't finished, that it can't change anything or run commands, and can't reach the builder, and gets the task, current activity, latest steps from the job log, commits so far and uncommitted changed files
+    done: [3]
+    files: [server/chat.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Side chat prompt and live progress, test: [server/chatDuringBuild.test.js, server/chat.test.js], result: passes }
+  - claim: The side chat never touches the build; it reads git without taking locks, runs no commands (none are offered, and approving an old command is refused while building), and doesn't hold the branch's folder for new jobs
+    done: [4]
+    files: [server/chat.js, server/jobs.js, server/project.js]
+    evidence:
+      - { kind: test, what: Builder's commit, uncommitted file and job record unchanged after two side messages, test: server/chatDuringBuild.test.js, result: passes }
+  - claim: Once the task has finished, the next message forks the builder's session as before and is given the side talk as background once; the side messages stay in the chat marked as said during the build (and are marked in a re-told transcript)
+    done: [6]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Handover to the build's conversation, test: server/chatDuringBuild.test.js, result: passes }
+  - claim: The chat panel stays usable during a build, with new plain-language intro, placeholder and starter questions, and marks where the talk held during the build begins
+    done: [1, 5, 6]
+    files: [web/src/ChatPanel.jsx, web/src/chatHistory.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Marker placement, test: server/chatHistory.test.js, result: passes }
+      - { kind: command, what: Page builds, command: "npx vite build", result: built }
+      - { kind: text, what: Intro while building, text: "Claude is still working on this branch. You can ask about it here; this won't interrupt or change the work. A separate Claude answers, looking at the work as it is so far. It can't pass anything on to the Claude doing the work, so you can't steer the work from here: wait for it to finish (then this chat carries on with the Claude that did the work), or stop it." }
+  - claim: Code Space descriptions and tests are updated for the chat and job code
+    done: [7]
+    files: [.branch-space/, server/chat.test.js, server/chatHistory.test.js, server/chatDuringBuild.test.js]
+    workflow: describe-as-you-go
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "635 tests pass" }

@@ -73,3 +73,17 @@ export function whenAgo(at, now = Date.now()) {
   if (days < 7) return `${days} days ago`;
   return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
+
+/**
+ * Whether message `i` starts a stretch of the chat held while Claude was still working on the branch (a separate
+ * Claude answered then), so the chat marks it there once rather than on every message.
+ */
+export function duringBuildStart(messages = [], i) {
+  const m = messages[i];
+  if (!m?.duringBuild || (m.role !== 'user' && m.role !== 'claude')) return false;
+  for (let j = i - 1; j >= 0; j--) {
+    const before = messages[j];
+    if (before.role === 'user' || before.role === 'claude') return !before.duringBuild;
+  }
+  return true;
+}

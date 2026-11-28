@@ -13,3 +13,6 @@ symbols:
   whenAgo:
     description: Says in a few words when a chat was last used or closed, such as "5 min ago" or "yesterday".
     fingerprint: bf368456
+  duringBuildStart:
+    description: Whether a message starts a stretch of the chat held while Claude was still working on the branch, so the chat marks it there once.
+    fingerprint: f2a11b6c

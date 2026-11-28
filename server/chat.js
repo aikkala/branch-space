@@ -176,6 +176,74 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
 }
 
 /**
+ * Standing instructions for the side chat while Claude is still building the branch: a separate, read-only Claude
+ * that answers questions about the work in progress (the builder's folder is `folder`). It can't change anything,
+ * can't run commands, and can't pass messages to the builder.
+ */
+export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others }) {
+  return [
+    'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
+    `feature on its own branch. Right now another Claude (the builder) is still working on branch \`${branch}\`: the work`,
+    'is NOT finished yet. You are a separate helper the person can ask about the work in progress while it goes on.',
+    `The builder's working folder is ${folder}: it holds the half-finished work as it is right now, including changes`,
+    'not committed yet, and it may change while you look. You are told what the builder was asked and its latest steps.',
+    'Read files when it helps you give a grounded answer. You can NOT change anything: never try to edit, write or',
+    'delete files, and you cannot run commands or scripts here. You also cannot pass messages or instructions to the',
+    'builder, and nothing said here reaches it while it works: if the person wants to change direction, tell them',
+    'plainly that they can wait for the work to finish and then ask for changes in this chat, or stop the work.',
+    'Never say the work is done or that something definitely works: say what you see so far, and that it may still change.',
+    'When the work finishes, this conversation is shown to the builder as background for the next chat message.',
+    taskHowTo(branch, others),
+    issueHowTo(),
+    projectIssueHowTo(github, issueOthers),
+    'Your own to-do or task tools are not this list: never use them for it. Only add tasks the person asked for or agreed to.',
+    'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
+    'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see.',
+  ].join(' ');
+}
+
+/**
+ * The text sent to the side chat for one turn while Claude is still building: the latest state of the work
+ * (`live`, see Jobs.liveWork), the conversation so far (`history`, when the side session is new) and the message.
+ */
+export function duringBuildPrompt({ text, branch, live, history = [], attached = '' }) {
+  const parts = [`(Claude is still working on branch \`${branch}\`; this is how the work stands right now.)`];
+  if (live?.task) parts.push(`The builder was asked to:\n"""\n${clip(String(live.task), MAX_CONTEXT)}\n"""`);
+  if (live?.activity) parts.push(`What it is doing now: ${clip(String(live.activity), 600)}`);
+  if (live?.steps?.length) {
+    let steps = live.steps.join('\n');
+    if (steps.length > MAX_CONTEXT) steps = `…${steps.slice(-MAX_CONTEXT)}`;
+    parts.push(`Its latest steps, oldest first:\n${steps}`);
+  }
+  parts.push(live?.commits ? `What it has saved so far (newest first):\n${live.commits}` : 'It has not saved (committed) anything yet.');
+  parts.push(live?.changed ? `Files changed since its last save (git status):\n${clip(live.changed, 4000)}` : 'No files changed since its last save.');
+  if (history.length) {
+    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : 'Claude'}: ${m.text}`).join('\n\n');
+    if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
+    parts.push(`Earlier in this chat about the branch:\n\n${transcript}`);
+  }
+  parts.push('---');
+  if (attached) parts.push(`(${attached})`);
+  parts.push(text || '(See the attached files.)');
+  return parts.join('\n\n');
+}
+
+/**
+ * What the Claude that built the branch is told about the side chat held while it was still working (`talk`: those
+ * messages), as background for the first message once it has finished.
+ */
+export function sideTalkNote(talk) {
+  if (!talk?.length) return '';
+  let transcript = talk.map((m) => `${m.role === 'user' ? 'Person' : 'Helper'}: ${m.text}`).join('\n\n');
+  if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
+  return [
+    '(While you were still working on the branch, I asked about it in this chat. A separate helper Claude answered,',
+    'which could only look at the half-finished work; you did not see this then. It was:\n\n',
+    `${transcript}\n\nKeep it in mind, but the work may have changed since.)\n`,
+  ].join(' ');
+}
+
+/**
  * Take the "Project: <name>" line out of a block's `lines` (in place) and return the name, or ''. The line sits right
  * next to the title (`at`: where the title line was, -1 without one) or first, so a text that mentions "Project:"
  * further down stays whole.
@@ -284,11 +352,13 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  * - `asking`: the question the work is paused on ({ question }), if any: the first message then says the person
  *   wants to talk it over before answering (the standing instructions say the rest, see askingNote).
  * - `github`: the project's "owner/name" on GitHub, or null (see projectIssueHowTo).
+ * - `sideTalk`: what was said in the side chat while Claude was still building ([{ role, text }]), which the
+ *   session continued here never saw (see sideTalkNote).
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [] }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -311,6 +381,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     if (build.summary) lines.push(`When it finished it reported:\n${clip(build.summary, MAX_CONTEXT)}`);
     parts.push(`${lines.join('\n\n')}\n\n---\n`);
   }
+  if (sideTalk.length) parts.push(sideTalkNote(sideTalk));
   if (history.length) {
     const said = (m) => {
       if (m.role === 'task') return `(${m.text})`;
@@ -328,7 +399,9 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       const files = m.attachments?.length ? ` (attached: ${m.attachments.map((a) => a.name).join(', ')})` : '';
       return `${m.text}${files}`;
     };
-    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : m.role === 'question' ? 'Builder' : 'You'}: ${said(m)}`).join('\n\n');
+    // (What was said while Claude was still building came from a separate helper that saw the work half-done.)
+    const who = (m) => (m.role === 'user' ? 'Person' : m.role === 'question' ? 'Builder' : m.duringBuild ? 'Helper' : 'You') + (m.duringBuild ? ' (while the work was still going on)' : '');
+    let transcript = history.map((m) => `${who(m)}: ${said(m)}`).join('\n\n');
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
   }
@@ -353,12 +426,16 @@ const emptyChat = (branch) => ({
 /**
  * Conversations with Claude, one per branch. Each message runs `claude -p` (read-only) in a checkout of the
  * branch; the first one continues (a copy of) the Claude session that built the branch, so Claude remembers the
- * work, and later ones continue the conversation.
+ * work, and later ones continue the conversation. While Claude is still building the branch, messages go to a
+ * separate read-only conversation instead (see sendDuringBuild), handed over once the build has finished.
  *
  * Options:
  * - `buildSession(branch)`: `{ sessionId, folder, task, summary }` for the Claude work that made the branch, or null.
  * - `folderFor(branch)`: the folder to chat in when there is no such session.
- * - `busy(branch)`: a reason the branch can't be chatted about right now (Claude is building it), or null.
+ * - `building(branch)`: while Claude is building the branch, what the side chat may know about the work in progress
+ *   (`{ folder, task, activity, steps, commits, changed }`, see Jobs.liveWork), else null. Messages then go to a
+ *   separate read-only Claude (see sendDuringBuild), never to the builder; once it has finished, the next message
+ *   continues the builder's conversation and is given what was said meanwhile.
  * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
  * - `otherProjects()`: the other projects open in the app, [{ id, name }]; Claude may put a task on one's list when
  *   the person says it is for that project (see otherProjectHowTo).
@@ -376,14 +453,14 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
     this.bin = bin;
     this.buildSession = buildSession;
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
-    this.busy = busy;
+    this.building = building;
     this.addTask = addTask;
     this.otherProjects = otherProjects;
     this.sendTask = sendTask;
@@ -420,7 +497,7 @@ export class Chats extends EventEmitter {
     for (const [branch, state] of Object.entries(saved ?? {})) {
       const chat = { ...emptyChat(branch), ...state, branch };
       if (chat.status === 'thinking') {
-        Object.assign(chat, { status: 'idle', activity: null, error: 'Interrupted when the app restarted. Send your message again.' });
+        Object.assign(chat, { status: 'idle', sideTurn: false, activity: null, error: 'Interrupted when the app restarted. Send your message again.' });
       }
       // A command that ran when the app stopped was stopped with it; one approved but not started is asked again.
       chat.messages = chat.messages.map((m) => {
@@ -480,7 +557,7 @@ export class Chats extends EventEmitter {
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
   viewOf(branch) {
-    const { sessionId, folder, buildUnavailable, defaultBranch, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
+    const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
     const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command) } : m));
     return { ...rest, messages };
@@ -493,6 +570,24 @@ export class Chats extends EventEmitter {
 
   isThinking(branch) {
     return this.chats.get(branch)?.status === 'thinking';
+  }
+
+  /**
+   * Claude is replying in the chat about `branch` in the branch's own folder (a checkout of it). The side chat
+   * while Claude is still building doesn't count: it only reads the builder's folder and never checks anything out.
+   */
+  usesFolder(branch) {
+    const chat = this.chats.get(branch);
+    return chat?.status === 'thinking' && !chat.sideTurn;
+  }
+
+  /** What the side chat may know about the work while Claude is still building `branch`, or null (see `building`). */
+  async liveWork(branch) {
+    try {
+      return (await this.building(branch)) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** How many conversations Claude is replying in right now. */
@@ -573,6 +668,7 @@ export class Chats extends EventEmitter {
     this.commands.delete(branch);
     this.chats.delete(branch);
     this.removeFolder(this.ownRunFolder(branch)).catch(() => {});
+    fs.rmSync(this.sideFolderFor(branch), { recursive: true, force: true });
     this.save();
     return chat;
   }
@@ -580,7 +676,7 @@ export class Chats extends EventEmitter {
   /** Put back a conversation dropped with forget(). */
   restore(chat) {
     if (!chat || this.chats.has(chat.branch)) return;
-    this.chats.set(chat.branch, { ...chat, status: 'idle', activity: null });
+    this.chats.set(chat.branch, { ...chat, status: 'idle', sideTurn: false, activity: null });
     this.save();
   }
 
@@ -658,8 +754,9 @@ export class Chats extends EventEmitter {
     if (!followUp && text.length > MAX_MESSAGE) throw new Error('That message is too long');
     if (this.isThinking(branch)) throw new Error('Claude is still replying to your last message');
     if (this.commands.has(branch)) throw new Error('A command is still running in this chat. Wait for it to finish, or stop it first.');
-    const busy = this.busy(branch);
-    if (busy) throw new Error(busy);
+    // Claude is still building the branch: a separate, read-only Claude answers instead, and the build goes on undisturbed.
+    const live = followUp ? null : await this.liveWork(branch);
+    if (live) return this.sendDuringBuild(text, branch, { defaultBranch, attachments, live });
 
     const sha = await this.repo.resolve(branch);
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
@@ -693,6 +790,7 @@ export class Chats extends EventEmitter {
     const others = this.addTask && this.sendTask ? issueOthers : [];
     this.update(branch, {
       status: 'thinking',
+      sideTurn: false,
       activity: followUp ? 'Claude is reading the output…' : 'Starting Claude…',
       error: null,
       messages: [
@@ -715,11 +813,18 @@ export class Chats extends EventEmitter {
     const plan = [];
     if (chat.sessionId && chat.folder) plan.push({ resume: chat.sessionId, folder: chat.folder });
     // (A question Claude asked is in the chat already; the builder's session knows it, so it may still be continued.)
-    else if (build?.sessionId && build.folder && !chat.buildUnavailable && !earlier.some((m) => m.role !== 'question')) {
+    // (Nor does the side chat held while it was still building: that is given to it as background, see sideTalk.)
+    else if (build?.sessionId && build.folder && !chat.buildUnavailable && !earlier.some((m) => m.role !== 'question' && !m.duringBuild)) {
       plan.push({ resume: build.sessionId, fork: true, folder: build.folder });
     }
     // If that can't be continued, start afresh with the conversation (and what was built) repeated.
     plan.push({ folder: chat.folder ?? build?.folder ?? this.folderFor(branch), history: earlier });
+
+    // What was said in the side chat while Claude was still building, which a continued session hasn't seen yet.
+    const sideTalk = earlier.filter((m) => m.duringBuild && !m.handedOver && (m.role === 'user' || m.role === 'claude')).map((m) => ({
+      role: m.role,
+      text: m.attachments?.length ? `${m.text} (attached: ${m.attachments.map((a) => a.name).join(', ')})` : m.text,
+    }));
 
     const attempt = async (i) => {
       const step = plan[i];
@@ -743,26 +848,22 @@ export class Chats extends EventEmitter {
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers });
+      // (A conversation told afresh has the side chat in its history already.)
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [] });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
           await this.removeFolder(step.folder).catch(() => {});
           if (!this.chats.has(branch)) return; // forgotten meanwhile
           if (outcome.ok) {
-            const { text: withoutRuns, commands } = takeRuns(outcome.text);
-            const { text: withoutProjectIssues, issues: projectIssues } = github || issueOthers.length ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
-            const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
-            const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutIssues) : { text: withoutIssues, tasks: [] };
-            const taskMessages = await Promise.all(asked.map((t) => this.taskMessage(branch, t)));
+            const { replyText, added, commands } = await this.replyParts(branch, outcome.text, { github, issueOthers });
             if (!this.chats.has(branch)) return; // forgotten meanwhile
-            const added = [
-              ...taskMessages,
-              ...commands.map((command) => this.runMessage(branch, command)),
-              ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
-              ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
-            ];
+            // The side chat has now been handed over: it was given to this conversation (or is in its history).
+            const sideOver = this.get(branch).sideFolder;
+            if (sideOver) fs.rmSync(sideOver, { recursive: true, force: true });
             this.update(branch, {
+              sideSessionId: null,
+              sideFolder: null,
               status: 'idle',
               activity: null,
               error: null,
@@ -770,7 +871,7 @@ export class Chats extends EventEmitter {
               folder: step.folder,
               fromBuild: step.fork ? true : step.resume ? this.get(branch).fromBuild : false,
               messages: [
-                ...this.get(branch).messages,
+                ...this.get(branch).messages.map((m) => (m.duringBuild && !m.handedOver ? { ...m, handedOver: true } : m)),
                 ...(replyText || !added.length ? [{ role: 'claude', text: replyText, branch, at: Date.now() }] : []),
                 ...added,
               ],
@@ -791,6 +892,119 @@ export class Chats extends EventEmitter {
       });
     };
     attempt(0).catch((err) => this.fail(branch, err.message));
+    return this.viewOf(branch);
+  }
+
+  /**
+   * Take what the app acts on out of Claude's reply: tasks to add, issues to check and send and (`runs`) commands to
+   * run. Returns { replyText, added: the messages for them, commands }.
+   */
+  async replyParts(branch, reply, { github = null, issueOthers = [], runs = true } = {}) {
+    const { text: withoutRuns, commands } = runs ? takeRuns(reply) : { text: reply, commands: [] };
+    const { text: withoutProjectIssues, issues: projectIssues } = github || issueOthers.length ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
+    const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
+    const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutIssues) : { text: withoutIssues, tasks: [] };
+    const taskMessages = await Promise.all(asked.map((t) => this.taskMessage(branch, t)));
+    const added = [
+      ...taskMessages,
+      ...commands.map((command) => this.runMessage(branch, command)),
+      ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
+      ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
+    ];
+    return { replyText, added, commands };
+  }
+
+  /** The empty folder the side chat runs in while Claude builds `branch` (never the builder's own folder). */
+  sideFolderFor(branch) {
+    return path.join(this.dataDir, 'worktrees', `side-${branch.replace(/[^\w.-]+/g, '_')}`);
+  }
+
+  /**
+   * A message while Claude is still building `branch` (`live`: the work so far, see Jobs.liveWork). It goes to a
+   * separate, read-only Claude conversation of its own (kept across messages of the same build), never to the
+   * builder, whose session can't be resumed while it runs. That Claude runs in an empty folder of its own and may
+   * only read the builder's folder, so nothing there changes (not even git's own files) and the build goes on
+   * undisturbed; it can't run commands. Its messages are marked `duringBuild`, and are handed to the builder's
+   * conversation with the first message after the work finished (see send).
+   */
+  async sendDuringBuild(text, branch, { defaultBranch = null, attachments = [], live }) {
+    if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
+    this.dropPendingRuns(branch, 'the person wrote a new message instead');
+    const chat = this.get(branch);
+    // A new side session repeats the chat so far (the conversation before this build, and an earlier side session's).
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'question');
+    let github = null;
+    try {
+      github = (await this.github()) ?? null;
+    } catch {
+      /* treat as not on GitHub */
+    }
+    const issueOthers = this.openOthers().map((p) => p.name);
+    const others = this.addTask && this.sendTask ? issueOthers : [];
+    this.update(branch, {
+      status: 'thinking',
+      sideTurn: true,
+      activity: 'Starting Claude…',
+      error: null,
+      messages: [...chat.messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}) }],
+    });
+    const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
+    const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
+    const folder = chat.sideFolder ?? this.sideFolderFor(branch);
+    fs.mkdirSync(folder, { recursive: true });
+
+    const plan = [];
+    if (chat.sideSessionId) plan.push({ resume: chat.sideSessionId });
+    plan.push({ history: earlier.map((m) => (m.role === 'question' ? { role: 'claude', text: `[The builder asked earlier:] ${m.text}` } : m)) });
+    const attempt = (i) => {
+      const step = plan[i];
+      const args = [
+        '-p',
+        '--add-dir', live.folder,
+        ...(hasFiles ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
+        '--output-format', 'stream-json',
+        '--verbose',
+        '--allowedTools', CHAT_TOOLS,
+        '--disallowedTools', BLOCKED_TOOLS,
+        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers }),
+      ];
+      if (step.resume) args.push('--resume', step.resume);
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached });
+      this.run(branch, args, folder, input, {
+        resumed: step.resume,
+        onDone: async (outcome) => {
+          if (!this.chats.has(branch)) return; // forgotten meanwhile
+          if (outcome.ok) {
+            // (No commands from here: they would run in the builder's folder.)
+            const { replyText, added } = await this.replyParts(branch, outcome.text, { github, issueOthers, runs: false });
+            if (!this.chats.has(branch)) return;
+            this.update(branch, {
+              status: 'idle',
+              sideTurn: false,
+              activity: null,
+              error: null,
+              sideSessionId: outcome.sessionId ?? step.resume ?? null,
+              sideFolder: folder,
+              messages: [
+                ...this.get(branch).messages,
+                ...(replyText || !added.length ? [{ role: 'claude', text: replyText, branch, at: Date.now(), duringBuild: true }] : []),
+                ...added.map((m) => ({ ...m, duringBuild: true })),
+              ],
+            });
+            this.save();
+            return;
+          }
+          if (outcome.stopped) return this.fail(branch, 'Stopped.');
+          if (step.resume && i + 1 < plan.length) {
+            this.get(branch).sideSessionId = null;
+            this.update(branch, { activity: 'Starting a fresh conversation…' });
+            return attempt(i + 1);
+          }
+          return this.fail(branch, outcome.error);
+        },
+      });
+    };
+    attempt(0);
     return this.viewOf(branch);
   }
 
@@ -888,6 +1102,8 @@ export class Chats extends EventEmitter {
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
     if (m.checking) throw new Error('Still getting it ready, try again in a moment');
+    // (It would run in the folder Claude is building in.)
+    if (await this.liveWork(branch)) throw new Error('Claude is working on this branch right now. Commands can run again once it has finished.');
     if (always) {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
       this.allowed.add(m.command);
@@ -1050,7 +1266,7 @@ export class Chats extends EventEmitter {
   fail(branch, error) {
     this.children.delete(branch);
     if (!this.chats.has(branch)) return; // forgotten meanwhile
-    this.update(branch, { status: 'idle', activity: null, error });
+    this.update(branch, { status: 'idle', sideTurn: false, activity: null, error });
     this.save();
   }
 

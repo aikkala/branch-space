@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, turnPrompt, chatSystemPrompt, takeTasks, otherProjectHowTo } from './chat.js';
+import { Chats, turnPrompt, chatSystemPrompt, takeTasks, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
 import { sessionFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -198,16 +198,21 @@ test('when the build session is gone, the chat starts afresh with what was built
   }
 });
 
-test('no chat while Claude is building the branch', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
-  try {
-    const repoDir = await makeRepo(dir);
-    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), busy: (b) => (b === 'main' ? 'Still building' : null) });
-    await assert.rejects(chats.send('Hi', 'main'), /Still building/);
-    assert.equal(chats.viewOf('main').messages.length, 0);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+test('while Claude is still building, the side chat is told the work is unfinished, read-only and cut off from the builder', () => {
+  const system = duringBuildSystemPrompt({ branch: 'b', folder: '/work/b' });
+  assert.match(system, /the work\s+is NOT finished yet/);
+  assert.match(system, /You can NOT change anything/);
+  assert.match(system, /cannot run commands/);
+  assert.match(system, /cannot pass messages or instructions to the\s+builder/);
+  assert.match(system, /\/work\/b/);
+  assert.doesNotMatch(system, /```run/, 'no commands from the side chat');
+  const turn = duringBuildPrompt({ text: 'How is it going?', branch: 'b', live: { task: 'Add dark mode', activity: 'Edit: a.css', steps: ['Read: a.css', 'Said: Adding it'], commits: 'abc First step', changed: '?? new.css' } });
+  assert.match(turn, /still working on branch `b`/);
+  assert.match(turn, /asked to:\n"""\nAdd dark mode/);
+  assert.match(turn, /Said: Adding it/);
+  assert.match(turn, /abc First step/);
+  assert.match(turn, /\?\? new\.css/);
+  assert.ok(turn.endsWith('How is it going?'));
 });
 
 test('the one chat from before becomes the chat of the branch it was about', async () => {
