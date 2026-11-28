@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
-import { chatHistory, oldChats, chatTaskLabel, chatTaskState, whenAgo } from './chatHistory.js';
+import { chatHistory, oldChats, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
@@ -24,6 +24,13 @@ const BUILD_STARTERS = [
   'What did you build here, in simple terms?',
   'Is anything unfinished or risky on this branch?',
   'How can I try this out?',
+];
+
+// While Claude is still working on the branch: ask about the work in progress.
+const LIVE_STARTERS = [
+  'What has Claude done so far, in simple terms?',
+  'How far along is the work?',
+  'Does anything look like it is going wrong?',
 ];
 
 const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
@@ -187,7 +194,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const send = async (e) => {
     e?.preventDefault();
     const files = attach.ready;
-    if ((!text.trim() && !files.length) || attach.busy || thinking || sending || building || commandRunning) return;
+    if ((!text.trim() && !files.length) || attach.busy || thinking || sending || commandRunning) return;
     setSending(true);
     setError(null);
     setShowHistory(false);
@@ -203,7 +210,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   };
 
   const intro = building
-    ? 'Claude is still working on this branch. You can chat about it once it has finished.'
+    ? 'Claude is still working on this branch. You can ask about it here; this won\'t interrupt or change the work. A separate Claude answers, looking at the work as it is so far. It can\'t pass anything on to the Claude doing the work, so you can\'t steer the work from here: wait for it to finish (then this chat carries on with the Claude that did the work), or stop it.'
     : asking
       ? 'Claude stopped its work on this branch to ask you something (see its question below). Talk it over here if you like; the work carries on once you answer. Claude won\'t change anything in this chat.'
       : chat?.fromBuild
@@ -211,8 +218,8 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building || asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first).';
-  const starters = job ? BUILD_STARTERS : STARTERS;
+  const tasksHint = building ? ' You can still ask Claude to add a task to the task list.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first).';
+  const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   const old = oldChats(history.open, { jobs });
   const earlierCount = history.open.length + history.closed.filter((c) => !c.gone).length;
@@ -430,7 +437,10 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
                   )}
                 </div>
               ) : (
-                <div key={i} className={`msg ${m.role}`}>
+                <div key={i} className={`msg ${m.role}${m.duringBuild ? ' during-build' : ''}`}>
+                  {duringBuildStart(messages, i) && (
+                    <span className="msg-during-build">Asked while Claude was still working; a separate Claude answered</span>
+                  )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />
                 </div>
@@ -463,8 +473,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
           ref={inputRef}
           rows={3}
           value={text}
-          disabled={building}
-          placeholder={building ? 'Claude is still working on this branch…' : thinking ? 'Claude is replying…' : commandRunning ? 'A command is running; you can write again once it has finished (or stop it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
+          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : commandRunning ? 'A command is running; you can write again once it has finished (or stop it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e);
@@ -488,9 +497,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
             <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">
               Earlier chats{earlierCount ? ` (${earlierCount})` : ''}
             </button>
-            <AttachButton onFiles={attach.add} disabled={building} />
+            <AttachButton onFiles={attach.add} />
           </span>
-          <button type="submit" className="primary" disabled={thinking || sending || building || commandRunning || attach.busy || (!text.trim() && !attach.ready.length)}>
+          <button type="submit" className="primary" disabled={thinking || sending || commandRunning || attach.busy || (!text.trim() && !attach.ready.length)}>
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
         </div>
