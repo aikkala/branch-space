@@ -8,6 +8,7 @@ import { git } from './git.js';
 import { fileRole } from './codemap.js';
 import { EVIDENCE_DIR } from './codespace.js';
 import { safeFileName } from './attachments.js';
+import { copiesEnv } from './deps.js';
 
 /**
  * Evidence: what shows that a branch's work does what was asked (see docs/evidence.md).
@@ -218,6 +219,26 @@ function changedPaths(design) {
 }
 
 /**
+ * What the review shows of a check (EvidenceChecks): how it is going or how it went, in plain words, with the
+ * commands it reran and the end of what each said. Also what GET /api/evidence/check gives the page.
+ */
+export function checkInView(check) {
+  if (!check) return null;
+  return {
+    status: check.status,
+    auto: !!check.auto,
+    startedAt: check.startedAt,
+    endedAt: check.endedAt,
+    error: check.error ?? null,
+    note: check.note ?? null,
+    step: check.step ?? null,
+    summary: check.summary ?? null,
+    testCommand: check.testCommand ?? null,
+    commands: (check.commands ?? []).map((c) => ({ command: c.command, passed: c.passed, timedOut: c.timedOut, missing: c.missing, why: c.why ?? null, output: c.passed ? null : String(c.output ?? '').slice(-1500) })),
+  };
+}
+
+/**
  * The Evidence step of the review view. `manifests` from readManifests; `asked` the review's step 1 (its `done` are
  * the task's done-conditions); `design` from reviewLayers; `check` the latest EvidenceChecks result for this
  * comparison (or null); `stored` the names in the branch's evidence storage; `fileUrl(name)` the page's address
@@ -321,7 +342,7 @@ export function evidenceView({ manifests = [], asked = null, design = null, chec
     testFiles: changedTests(design),
     unexplained,
     stored: stored.map((s) => s.name ?? s).filter((n) => !usedStored.has(n)).map((name) => ({ name, url: fileUrl ? fileUrl(name) : null, show: showAs(name) })),
-    check: check ? { status: check.status, startedAt: check.startedAt, endedAt: check.endedAt, error: check.error ?? null, note: check.note ?? null, step: check.step ?? null, testCommand: check.testCommand ?? null } : null,
+    check: checkInView(check),
     counts: {
       claims: claims.length,
       checked: allEvidence.filter((e) => e.trust === 'checked').length,
@@ -390,10 +411,10 @@ export function evidencePrompt({ branch, store, done = [] }) {
 
 // ---- Branch Space's own checks ------------------------------------------------------------------------------
 
-/** Run `command` in a shell in `cwd`: { code, output (its last part), timedOut, ms }. */
-export function runShell(command, { cwd, timeout = COMMAND_TIMEOUT_MS } = {}) {
+/** Run `command` in a shell in `cwd` (`env`: more environment): { code, output (its last part), timedOut, ms }. */
+export function runShell(command, { cwd, timeout = COMMAND_TIMEOUT_MS, env: extra = {} } = {}) {
   return new Promise((resolve) => {
-    const env = { ...process.env, CI: '1' };
+    const env = { ...process.env, ...extra, CI: '1' };
     // Don't let the commands talk to this Branch Space (or open projects in it).
     for (const k of Object.keys(env)) if (k.startsWith('BRANCH_SPACE_')) delete env[k];
     delete env.PORT;
@@ -474,10 +495,57 @@ export function testVerdict(before, after) {
   return 'error';
 }
 
+// What in a failed run's output says something it needs isn't there (a module, a package, a program): the clearer
+// wordings first, then the bare error names.
+const MISSING_CLEAR = /No module named .+|Cannot find (module|package) .+|\S+: command not found|\S+: not found|'?\S+'? is not recognized as .+/;
+const MISSING_NAMES = /(ModuleNotFoundError|ImportError|ERR_MODULE_NOT_FOUND).*/;
+
+/** The words in a failed run's output saying something it needs is missing in the fresh copy, or null. */
+export function missingThing(output) {
+  const lines = String(output ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  for (const pattern of [MISSING_CLEAR, MISSING_NAMES]) {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const m = lines[i].match(pattern);
+      if (m) return m[0].replace(/ (imported )?from \S+$/, '').replace(/ \(\S+\)$/, '').slice(0, 200);
+    }
+  }
+  return null;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** One plain sentence on what a finished check ran and how it went, or null when it ran nothing. */
+export function checkSummary(check) {
+  const tests = check?.tests ?? [];
+  const commands = check?.commands ?? [];
+  if (!tests.length && !commands.length) return null;
+  const parts = [];
+  if (tests.length) {
+    const n = (v) => tests.filter((t) => t.verdict === v).length;
+    const bits = [
+      n('proves') && `${n('proves')} failed before and pass${n('proves') === 1 ? 'es' : ''} now`,
+      n('passes') && `${n('passes')} passed before and now`,
+      n('fails') && `${n('fails')} fail${n('fails') === 1 ? 's' : ''} now`,
+      n('broke') && `${n('broke')} passed before but fail${n('broke') === 1 ? 's' : ''} now`,
+      n('error') && `${n('error')} couldn't be run`,
+    ].filter(Boolean);
+    parts.push(`ran ${plural(tests.length, 'test file')} on the old code and the new (${bits.join(', ')})`);
+  }
+  if (commands.length) {
+    const held = commands.filter((c) => c.passed).length;
+    parts.push(commands.length === 1
+      ? `reran Claude’s command (it ${held ? 'held' : 'didn’t hold'})`
+      : `reran ${commands.length} of Claude’s commands (${held} held${commands.length - held ? `, ${commands.length - held} didn’t` : ''})`);
+  }
+  const text = parts.join(', and ');
+  return `Branch Space ${text}.`;
+}
+
 /**
- * Branch Space's own checks of a comparison's evidence, run when the person asks (they run commands written in the
- * branch on this computer). One at a time per project; results are kept by comparison (`from..to`) in
- * evidence-checks.json. Emits 'change' with the check whenever it moves on.
+ * Branch Space's own checks of a comparison's evidence. They run commands written in the branch on this computer,
+ * so they start by themselves only for the person's own branches (when Claude finishes); for PRs from other people
+ * only when the person asks. One runs at a time per project, the others wait their turn; results are kept by
+ * comparison (`from..to`) in evidence-checks.json. Emits 'change' with the check whenever it moves on.
  */
 export class EvidenceChecks extends EventEmitter {
   constructor(repo, dataDir, { run = runShell, tmpRoot = null } = {}) {
@@ -490,11 +558,14 @@ export class EvidenceChecks extends EventEmitter {
     this.checks = {};
     try {
       this.checks = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      for (const c of Object.values(this.checks)) if (c.status === 'running') Object.assign(c, { status: 'failed', error: 'Branch Space was closed while checking' });
+      for (const c of Object.values(this.checks)) {
+        if (c.status === 'running' || c.status === 'waiting') Object.assign(c, { status: 'failed', step: null, error: 'Branch Space was closed while checking. Check again to run it.' });
+      }
     } catch {
       /* first run */
     }
     this.current = null;
+    this.queue = [];
   }
 
   save() {
@@ -514,29 +585,56 @@ export class EvidenceChecks extends EventEmitter {
 
   /**
    * Start checking the comparison `from` (the merge base) .. `to` (the newest commit): `tests` the test files it
-   * added or changed, `manifests` its evidence files (readManifests). Resolves at once with the check; it runs on
-   * in the background.
+   * added or changed, `manifests` its evidence files (readManifests), `deps` the other projects the work used (a
+   * job's deps: each gets a fresh copy too, put on PYTHONPATH as for Claude), `auto` whether Branch Space started it
+   * by itself. Returns the check at once ('running', or 'waiting' while another one runs); it goes on in the
+   * background. Asking again while the same comparison is being checked gives that check.
    */
-  start({ from, to, tests = [], manifests = [] }) {
+  start({ from, to, tests = [], manifests = [], deps = [], auto = false }) {
     if (!/^[0-9a-f]{40,64}$/i.test(String(from)) || !/^[0-9a-f]{40,64}$/i.test(String(to))) throw new Error('Those are not commits');
-    if (this.current) throw new Error('Branch Space is already checking some evidence. Wait for it to finish first.');
     const key = `${from}..${to}`;
-    const check = { key, from, to, status: 'running', startedAt: Date.now(), endedAt: null, step: 'Getting ready…', tests: [], commands: [], error: null, note: null };
+    const busy = this.checks[key];
+    if (busy && (busy.status === 'running' || busy.status === 'waiting')) return busy;
+    const check = {
+      key, from, to, auto: !!auto, status: 'waiting', startedAt: Date.now(), endedAt: null, step: 'Waiting for another check to finish…',
+      tests: [], commands: [], error: null, note: null, summary: null,
+    };
     this.checks[key] = check;
+    this.queue.push({ check, tests: tests.slice(0, MAX_TEST_FILES), manifests, deps: Array.isArray(deps) ? deps : [] });
+    this.next();
+    if (check.status === 'waiting') {
+      this.save();
+      this.emit('change', check);
+    }
+    return check;
+  }
+
+  /** Start the next waiting check, if none is running. */
+  next() {
+    if (this.current || !this.queue.length) return;
+    const { check, ...what } = this.queue.shift();
     this.current = check;
+    Object.assign(check, { status: 'running', startedAt: Date.now(), step: 'Getting ready…' });
     this.save();
     this.emit('change', check);
-    this.work(check, { tests: tests.slice(0, MAX_TEST_FILES), manifests })
+    this.work(check, what)
       .catch((err) => Object.assign(check, { status: 'failed', error: err.message }))
       .finally(() => {
         if (check.status === 'running') check.status = 'done';
+        check.summary = checkSummary(check);
+        if (check.status === 'done' && !check.summary && !check.note) check.note = 'Branch Space ran nothing this time.';
         check.endedAt = Date.now();
         check.step = null;
         this.current = null;
         this.save();
         this.emit('change', check);
+        this.next();
       });
-    return check;
+  }
+
+  /** Resolves once nothing is running or waiting (for tests and for closing). */
+  async idle() {
+    while (this.current || this.queue.length) await new Promise((r) => this.once('change', r));
   }
 
   step(check, text) {
@@ -544,58 +642,98 @@ export class EvidenceChecks extends EventEmitter {
     this.emit('change', check);
   }
 
-  /** A fresh copy of the project at `sha`, in Branch Space's own folder; returns its folder. */
-  async copyAt(sha, name) {
+  /** Add a plain-words note to a check (several can come up in one check). */
+  addNote(check, text) {
+    check.note = check.note ? `${check.note}\n${text}` : text;
+  }
+
+  /** A fresh copy of the project (or of the project in `cwd`) at `sha`, in Branch Space's own folder; returns its folder. */
+  async copyAt(sha, name, cwd = null) {
     fs.mkdirSync(this.tmpRoot, { recursive: true });
     const dir = fs.mkdtempSync(path.join(this.tmpRoot, `${name}-`));
     fs.rmSync(dir, { recursive: true, force: true });
-    await this.repo.run(['worktree', 'add', '--detach', '--force', dir, sha]);
+    const args = ['worktree', 'add', '--detach', '--force', dir, sha];
+    const r = cwd ? await git(args, { cwd, allowFail: true }) : await this.repo.run(args, { allowFail: true });
+    if (r.code !== 0) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw new Error(`Branch Space couldn't make a fresh copy of ${cwd ? path.basename(cwd) : 'the project'} to run things in (${String(r.stderr || r.stdout).trim().slice(0, 300)}).`);
+    }
     return dir;
   }
 
-  async removeCopy(dir) {
+  async removeCopy(dir, cwd = null) {
     if (!dir) return;
-    await this.repo.run(['worktree', 'remove', '--force', dir], { allowFail: true });
+    const run = (args) => (cwd ? git(args, { cwd, allowFail: true }) : this.repo.run(args, { allowFail: true }));
+    await run(['worktree', 'remove', '--force', dir]);
     fs.rmSync(dir, { recursive: true, force: true });
-    await this.repo.run(['worktree', 'prune'], { allowFail: true });
+    await run(['worktree', 'prune']);
   }
 
-  async work(check, { tests, manifests }) {
+  /** Fresh copies of the other projects the work used, at the versions it used: [{ path, name, copy }]. */
+  async linkedCopies(check, deps) {
+    const out = [];
+    for (const d of deps) {
+      if (!d?.path || d.skip || !fs.existsSync(d.path)) continue;
+      const name = d.name ?? path.basename(d.path);
+      const at = d.seenSha ?? d.startSha ?? d.branch;
+      if (!at) continue;
+      this.step(check, `Making a fresh copy of ${name}, which this work uses…`);
+      try {
+        out.push({ path: d.path, name, copy: await this.copyAt(at, `linked-${safeFileName(name) || 'project'}`, d.path) });
+      } catch (err) {
+        this.addNote(check, `${err.message} Things that need ${name} may fail.`);
+      }
+    }
+    return out;
+  }
+
+  async work(check, { tests, manifests, deps }) {
     const good = manifests.filter((m) => !m.error);
     let testCmd = good.find((m) => m.tests)?.tests ?? null;
     if (!testCmd && tests.length) testCmd = await guessTestCommand(this.repo, check.to, tests);
     check.testCommand = testCmd;
     const commands = [...new Set(good.flatMap((m) => m.claims.flatMap((c) => c.evidence.map((e) => e.command).filter(Boolean))))].slice(0, MAX_COMMANDS);
+    const runTests = !!(testCmd && tests.length);
+    if (tests.length && !testCmd) {
+      this.addNote(check, `Branch Space couldn't work out how to run this project's tests (${plural(tests.length, 'test file')} added or changed). Claude can say how in its evidence file (tests: run:).`);
+    }
     if (!tests.length && !commands.length) {
-      check.note = 'There was nothing Branch Space could run: no tests were added or changed, and no evidence commands were written down.';
+      this.addNote(check, manifests.length && !good.length
+        ? 'There was nothing Branch Space could run: the evidence file couldn’t be read, and no tests were added or changed.'
+        : 'There was nothing Branch Space could run: no tests were added or changed, and Claude wrote down no commands to rerun.');
       return;
     }
-    if (tests.length && !testCmd) {
-      check.note = "Branch Space doesn't know how to run this project's tests. Claude can say how in the evidence file (tests: run:).";
-    }
+    if (!runTests && !commands.length) return;
     const setup = testCmd?.setup ?? null;
     let after = null;
     let before = null;
+    const linked = [];
     try {
+      // The other projects this work used, so its tests and commands can load them as Claude's did.
+      linked.push(...(await this.linkedCopies(check, deps ?? [])));
+      const env = copiesEnv(linked);
       // The new code: its tests, then the evidence commands.
       this.step(check, 'Making a fresh copy of the new code…');
       after = await this.copyAt(check.to, 'new');
-      const afterReady = await this.setUp(check, after, setup, 'new');
-      const runTests = testCmd && tests.length;
+      const afterReady = await this.setUp(check, after, setup, 'new', env);
       const results = new Map(tests.map((t) => [t, { path: t, before: null, after: null, beforeOutput: null, afterOutput: null }]));
       if (runTests) {
         for (const t of tests) {
           this.step(check, `Running ${t} on the new code…`);
-          const r = afterReady ? await this.run(testCommandFor(testCmd.run, [t]), { cwd: after, timeout: COMMAND_TIMEOUT_MS }) : null;
+          const r = afterReady ? await this.run(testCommandFor(testCmd.run, [t]), { cwd: after, timeout: COMMAND_TIMEOUT_MS, env }) : null;
           Object.assign(results.get(t), { after: r ? (r.code === 0 ? 'passed' : 'failed') : 'not run', afterOutput: r?.output ?? null, timedOut: r?.timedOut || undefined });
         }
       }
       for (const command of commands) {
         this.step(check, `Rerunning: ${command.slice(0, 80)}`);
-        const r = afterReady ? await this.run(command, { cwd: after, timeout: COMMAND_TIMEOUT_MS }) : { code: 1, output: 'The fresh copy could not be set up.' };
+        const r = afterReady ? await this.run(command, { cwd: after, timeout: COMMAND_TIMEOUT_MS, env }) : { code: 1, output: 'The fresh copy could not be set up.' };
         const expects = good.flatMap((m) => m.claims.flatMap((c) => c.evidence.filter((e) => e.command === command && e.expect).map((e) => e.expect)));
         const missing = expects.filter((x) => !r.output.includes(x));
-        check.commands.push({ command, passed: r.code === 0 && !missing.length, code: r.code, output: r.output, timedOut: r.timedOut || undefined, missing: missing.length ? missing : undefined, ranAt: Date.now() });
+        const passed = r.code === 0 && !missing.length;
+        check.commands.push({
+          command, passed, code: r.code, output: r.output, timedOut: r.timedOut || undefined, missing: missing.length ? missing : undefined,
+          why: passed ? undefined : r.timedOut ? 'It took too long and was stopped.' : missingThing(r.output) ?? undefined, ranAt: Date.now(),
+        });
         this.emit('change', check);
       }
       await this.removeCopy(after);
@@ -612,27 +750,37 @@ export class EvidenceChecks extends EventEmitter {
           fs.mkdirSync(path.dirname(target), { recursive: true });
           fs.writeFileSync(target, r.stdout);
         }
-        const beforeReady = await this.setUp(check, before, setup, 'old');
+        const beforeReady = await this.setUp(check, before, setup, 'old', env);
         for (const t of tests) {
           this.step(check, `Running ${t} on the old code…`);
-          const r = beforeReady ? await this.run(testCommandFor(testCmd.run, [t]), { cwd: before, timeout: COMMAND_TIMEOUT_MS }) : null;
+          const r = beforeReady ? await this.run(testCommandFor(testCmd.run, [t]), { cwd: before, timeout: COMMAND_TIMEOUT_MS, env }) : null;
           Object.assign(results.get(t), { before: r ? (r.code === 0 ? 'passed' : 'failed') : 'not run', beforeOutput: r?.output ?? null });
         }
-        check.tests = [...results.values()].map((t) => ({ ...t, verdict: testVerdict(t.before, t.after) }));
+        check.tests = [...results.values()].map((t) => {
+          const verdict = testVerdict(t.before, t.after);
+          const why = t.after === 'failed' ? (t.timedOut ? 'It took too long and was stopped.' : missingThing(t.afterOutput)) : null;
+          return { ...t, verdict, why: why ?? undefined };
+        });
+      }
+      // Tests or commands that couldn't even start because something they need isn't in the fresh copy.
+      const missing = [...check.tests, ...check.commands].map((x) => (x.why && x.why !== 'It took too long and was stopped.' ? x.why : null)).filter(Boolean);
+      if (missing.length) {
+        this.addNote(check, `Some of it couldn't start in the fresh copy, because something it needs isn't there: ${missing[0]}. That says more about this computer than about the work.`);
       }
     } finally {
       await this.removeCopy(after);
       await this.removeCopy(before);
+      for (const l of linked) await this.removeCopy(l.copy, l.path);
     }
   }
 
   /** Run the setup command in a copy; false (with a note) when it fails. */
-  async setUp(check, dir, setup, which) {
+  async setUp(check, dir, setup, which, env = {}) {
     if (!setup) return true;
     this.step(check, `Setting up the ${which} code (${setup.slice(0, 60)})…`);
-    const r = await this.run(setup, { cwd: dir, timeout: SETUP_TIMEOUT_MS });
+    const r = await this.run(setup, { cwd: dir, timeout: SETUP_TIMEOUT_MS, env });
     if (r.code === 0) return true;
-    check.note = `Setting up the ${which} code failed (${setup}): ${r.output.slice(-600)}`;
+    this.addNote(check, `Setting up the ${which} code failed (${setup}), so its tests and commands couldn't run: ${r.output.slice(-600)}`);
     return false;
   }
 }

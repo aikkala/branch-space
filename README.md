@@ -88,8 +88,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   (points under a "Done when" or "Acceptance criteria" heading, or a checklist), and whether Claude said it isn't
   finished; for a branch without a task, what its saved steps say. (2) **Evidence**: the claims Claude wrote down as it
   worked, each with what counts as done and its evidence (tests, commands, tables, pictures, GIFs), marked **Claude
-  says** or **Branch Space checked**; **Let Branch Space check** runs the tests the work added or changed on the old
-  code and the new (failing before and passing now is the strongest proof) and reruns Claude's commands. Done-conditions
+  says** or **Branch Space checked**; when Claude finishes, Branch Space runs the tests the work added or changed on the
+  old code and the new (failing before and passing now is the strongest proof) and reruns Claude's commands, by itself
+  in the background (**Check again** reruns it; for PRs from other people only when asked). Done-conditions
   with no evidence show as gaps, changed files no claim accounts for as unexplained changes (see `docs/evidence.md`).
   New PRs get the evidence as a comment. (3) **What
   changed in the design**: one or two plain sentences (such as "Touches 2 workflows and 3 parts of the app"), the

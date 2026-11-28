@@ -1,0 +1,64 @@
+done:
+  - Pressing "Let Branch Space check" or "Check again" runs the check and shows its progress and results, or a plain message saying why it couldn't (never nothing)
+  - A test in server/*.test.js covers the fixed behaviour
+  - For the person's own branches, the check starts by itself in the background when Claude's job finishes, without holding up other jobs or the page, and the button stays as "Check again"
+  - For PRs from other people the check never starts by itself; the button and the warning about running the PR's commands stay
+  - The explanation text is short and plain, and the .branch-space descriptions match the changed code
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: >
+      The check no longer looks like it did nothing: a second check waits its turn instead of being refused, the page
+      shows each step, then one sentence on what ran, or a plain note on why it couldn't (nothing to run, no way found
+      to run the tests, setup failed, a fresh copy couldn't be made), and a test or command that failed because
+      something it needs is missing says so, with what it printed folded away under it.
+    done: [1, 2]
+    files: [server/evidence.js, server/evidence.test.js, server/evidence-checks.test.js, web/src/ReviewView.jsx]
+    workflow: evidence
+    evidence:
+      - { kind: test, what: "Nothing to run, unknown test runner, failed copy, waiting its turn, missing module: each says so", test: server/evidence-checks.test.js }
+      - { kind: test, what: The existing check test, now expecting the same check back instead of a refusal, test: server/evidence.test.js }
+      - { kind: picture, what: The Evidence step while a check runs, file: add-running.png }
+      - { kind: picture, what: "A check whose test and command fail because a package is missing in the fresh copy: the sentence, the note and the reason", file: missing-done.png }
+      - { kind: picture, what: A check that proves the work (failed before, passes now), file: add-done.png }
+      - kind: text
+        what: Why it seemed to run nothing
+        text: >
+          In the bike-fit project the one check that ran took 2 seconds: its test failed on both the old and the new
+          code with "No module named 'mujoco_cyclist'" (the linked project Claude had on PYTHONPATH wasn't there in the
+          fresh copy) and its command failed the same way, but the page showed only "Fails now" with no reason.
+          Starting a check while another ran was refused. The Branch Space project itself has no saved check at all;
+          an exact "click and nothing happens" couldn't be reproduced here: in a browser the button ran and showed
+          results both for a small project and for a copy of this one.
+  - claim: >
+      The other projects a job used (its linked projects) get fresh copies at the versions Claude worked with, put on
+      PYTHONPATH as they were for Claude, so tests that import them can run in the check.
+    done: [1]
+    files: [server/evidence.js]
+    evidence:
+      - { kind: test, what: A linked project's copy is on PYTHONPATH for every command and cleaned away after, test: server/evidence-checks.test.js }
+  - claim: >
+      When a Claude job finishes on one of the person's branches (done, or stopped and marked unfinished), Branch Space
+      starts the check by itself in the background, comparing it the same way the review does, so the result is
+      already there; "Check again" reruns it and passes the branch so its linked projects are copied too.
+    done: [3]
+    files: [server/project.js]
+    workflow: evidence
+    evidence:
+      - { kind: test, what: A finished job's branch gets checked by itself and the review shows it, test: server/evidence-routes.test.js }
+      - kind: text
+        what: Not blocking
+        text: >
+          The check is started without waiting for it (the job's end goes on at once); its commands run as separate
+          processes, one check at a time per project, so jobs and the page carry on meanwhile.
+  - claim: >
+      PRs are never checked by themselves (only finished jobs start a check), and their review keeps the button
+      "Let Branch Space check" with the warning that it runs commands from the PR on this computer.
+    done: [4]
+    files: [web/src/ReviewView.jsx]
+    evidence:
+      - { kind: command, what: The PR warning is still there, command: "grep -c 'This runs commands from the PR on this computer, so only do it for work from someone you trust' web/src/ReviewView.jsx", expect: "1" }
+  - claim: The descriptions, docs and README say what the check does now, and every description matches the code.
+    done: [5]
+    files: [.branch-space/code/, .branch-space/system.yaml, docs/evidence.md, README.md, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Code Space descriptions are up to date, command: "node bin/branch-space.js map status", expect: All descriptions match the code. }

@@ -98,3 +98,61 @@ test('the review view shows a branch\'s evidence, Branch Space checks it, and it
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("when Claude finishes a branch, Branch Space checks its evidence by itself, and the review shows the result", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-evidence-auto-'));
+  process.env.BRANCH_SPACE_HOME = path.join(dir, 'home');
+  const { openProject } = await import('./project.js');
+  let project;
+  let server;
+  try {
+    const app = path.join(dir, 'app');
+    fs.mkdirSync(app, { recursive: true });
+    await git(['init', '-q', '-b', 'main'], { cwd: app });
+    write(app, { 'src/add.js': 'export const add = (a, b) => a - b;\n', 'package.json': '{"type":"module"}\n' });
+    await git(['add', '-A'], { cwd: app });
+    await git([...ID, 'commit', '-q', '-m', 'start'], { cwd: app });
+    const baseSha = (await git(['rev-parse', 'HEAD'], { cwd: app })).stdout.trim();
+    await git(['checkout', '-q', '-b', 'feature/add'], { cwd: app });
+    write(app, {
+      'src/add.js': 'export const add = (a, b) => a + b;\n',
+      'src/add.test.js': "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { add } from './add.js';\ntest('adds', () => assert.equal(add(1, 2), 3));\n",
+      '.branch-space/evidence/feature_add.yaml': 'done: [Adding gives the sum]\ntests: { run: "node --test {files}" }\nclaims:\n  - claim: add() adds\n    done: [1]\n    files: [src/add.js]\n    evidence:\n      - { kind: test, test: src/add.test.js }\n',
+    });
+    await git(['add', '-A'], { cwd: app });
+    await git([...ID, 'commit', '-q', '-m', 'add'], { cwd: app });
+    await git(['checkout', '-q', 'main'], { cwd: app });
+
+    project = await openProject(app, { dataDir: path.join(dir, 'data'), log: { log() {}, error() {}, warn() {} }, syncSeconds: 0, prCheckSeconds: 0, linkCheckSeconds: 0 });
+    const web = express();
+    web.use(express.json());
+    web.use('/api', project.router);
+    server = http.createServer(web);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+
+    // Before Claude finishes, nothing has been checked.
+    let ev = (await (await fetch(`${base}/review-view?branch=feature%2Fadd`)).json()).evidence;
+    assert.equal(ev.check, null);
+
+    // Claude finishes its work on the branch.
+    const job = { branch: 'feature/add', base: 'main', baseSha, status: 'running', prompt: 'Make add() add', startedAt: Date.now() };
+    project.jobs.jobs.set(job.branch, job);
+    project.jobs.update(job, { status: 'done', endedAt: Date.now() });
+    for (let i = 0; i < 100 && !project.evidenceChecks.current && !project.evidenceChecks.queue.length && !Object.keys(project.evidenceChecks.checks).length; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await project.evidenceChecks.idle();
+
+    ev = (await (await fetch(`${base}/review-view?branch=feature%2Fadd`)).json()).evidence;
+    assert.equal(ev.check?.status, 'done', ev.check?.error ?? ev.check?.note);
+    assert.equal(ev.check.auto, true);
+    assert.match(ev.check.summary, /ran 1 test file on the old code and the new/);
+    assert.deepEqual(ev.tests.map((t) => [t.path, t.verdict]), [['src/add.test.js', 'proves']]);
+    assert.equal(ev.claims[0].trust, 'checked');
+  } finally {
+    server?.close();
+    await project?.close?.();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

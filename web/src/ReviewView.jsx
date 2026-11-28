@@ -444,26 +444,57 @@ function Claim({ c, onOpen }) {
   );
 }
 
+/** Whether a check is still going (running, or waiting for another check to finish). */
+const checkRunning = (check) => check?.status === 'running' || check?.status === 'waiting';
+
+/** What "Checked by Branch Space" does, in a few words; for PRs, the warning that it runs the PR's commands. */
+function checkIntro(kind) {
+  const what = 'In fresh copies of the project, Branch Space runs the tests this work added or changed on the old code and the new (failing before and passing now is the strongest proof), and reruns Claude’s commands.';
+  return kind === 'pr'
+    ? `${what} This runs commands from the PR on this computer, so only do it for work from someone you trust.`
+    : `${what} It does this by itself when Claude finishes.`;
+}
+
+/** The end of what a failed test or command printed, folded away. */
+function RunOutput({ output }) {
+  return (
+    <details className="small">
+      <summary className="muted">What it printed</summary>
+      <pre className="ev-output">{output.slice(-1500)}</pre>
+    </details>
+  );
+}
+
 /**
  * Step 2: Claude's claims with their evidence, the done-conditions with none (gaps), the changes no claim accounts
  * for, and Branch Space's own checks (the new tests on the old code and the new; the evidence commands rerun).
  */
-function Evidence({ ev, compared, kind, onOpen, onReload, workflows = [] }) {
+function Evidence({ ev, compared, kind, branch, onOpen, onReload, workflows = [] }) {
   const [check, setCheck] = useState(ev?.check ?? null);
   const [byWorkflow, setByWorkflow] = useState(true);
   const groups = useMemo(() => workflowGroups(ev?.claims, workflows), [ev, workflows]);
   const [error, setError] = useState(null);
   const [starting, setStarting] = useState(false);
   useEffect(() => setCheck(ev?.check ?? null), [ev]);
-  const running = check?.status === 'running';
+  const running = checkRunning(check);
   useEffect(() => {
     if (!running) return undefined;
     const q = `/api/evidence/check?from=${compared.from}&to=${compared.to}`;
+    let misses = 0;
     const timer = setInterval(() => {
       api(q).then((r) => {
+        misses = 0;
+        if (!r.check) {
+          setError('Branch Space lost track of the check. Press “Check again” to start it once more.');
+          setCheck(null);
+          return;
+        }
         setCheck(r.check);
-        if (r.check?.status !== 'running') onReload?.();
-      }).catch(() => {});
+        if (!checkRunning(r.check)) onReload?.();
+      }).catch((err) => {
+        misses += 1;
+        if (misses >= 3) setError(`Branch Space can't say how the check is going just now: ${err.message}`);
+      });
     }, 2000);
     return () => clearInterval(timer);
   }, [running, compared.from, compared.to]);
@@ -471,12 +502,16 @@ function Evidence({ ev, compared, kind, onOpen, onReload, workflows = [] }) {
   const start = () => {
     setStarting(true);
     setError(null);
-    api('/api/evidence/check', { from: compared.from, to: compared.to })
-      .then((r) => setCheck(r.check))
-      .catch((err) => setError(err.message))
+    api('/api/evidence/check', { from: compared.from, to: compared.to, ...(kind === 'branch' && branch ? { branch } : {}) })
+      .then((r) => {
+        if (!r.check) throw new Error('Branch Space didn’t start the check. Try again; if it keeps happening, restart Branch Space.');
+        setCheck(r.check);
+      })
+      .catch((err) => setError(`The check couldn’t start: ${err.message}`))
       .finally(() => setStarting(false));
   };
   const canCheck = ev.hasManifest || ev.testFiles.length > 0;
+  const failedCommands = (check?.commands ?? []).filter((c) => !c.passed);
   return (
     <>
       <p className="rl-totals">{evidenceSummary(ev)}</p>
@@ -490,21 +525,23 @@ function Evidence({ ev, compared, kind, onOpen, onReload, workflows = [] }) {
 
       <div className="ev-check">
         <h4>Checked by Branch Space</h4>
-        <p className="muted small">
-          Branch Space can check for itself, in fresh copies of the project: it runs the tests this work added or changed on the
-          old code and on the new (a test that failed before and passes now is the strongest proof), and runs Claude’s evidence
-          commands again. This runs commands written in the {kind === 'pr' ? 'PR' : 'branch'} on this computer
-          {kind === 'pr' ? ', so only do it for work from someone you trust.' : '.'}
-        </p>
+        <p className="muted small">{checkIntro(kind)}</p>
         {canCheck && !running && (
-          <button onClick={start} disabled={starting}>{check ? 'Check again' : 'Let Branch Space check'}</button>
+          <button onClick={start} disabled={starting}>{starting ? 'Starting…' : check ? 'Check again' : 'Let Branch Space check'}</button>
         )}
         {!canCheck && <p className="muted small">There is nothing to run: no tests were added or changed, and no evidence was written down.</p>}
         {running && <p className="activity small"><span className="spinner" />{check.step ?? 'Checking…'}</p>}
         {error && <p className="error small">{error}</p>}
         {check?.status === 'failed' && check.error && <p className="error small">The check stopped: {check.error}</p>}
-        {check?.note && <p className="rl-note warn small">{check.note}</p>}
-        {check && !running && check.endedAt && <p className="muted small">Last checked {new Date(check.endedAt).toLocaleString()}{check.testCommand?.run && <> · tests run with <code>{check.testCommand.run}</code></>}.</p>}
+        {!running && check?.summary && <p className="small">{check.summary}</p>}
+        {check?.note && check.note.split('\n').map((n, i) => <p key={i} className="rl-note warn small">{n}</p>)}
+        {check && !running && check.endedAt && (
+          <p className="muted small">
+            {check.auto ? 'Checked by itself when Claude finished, ' : 'Last checked '}{new Date(check.endedAt).toLocaleString()}
+            {check.testCommand?.run && <> · tests run with <code>{check.testCommand.run}</code></>}.
+          </p>
+        )}
+        {!check && canCheck && !running && kind !== 'pr' && <p className="muted small">Not checked yet.</p>}
         {ev.tests?.length > 0 && (
           <ul className="rl-list">
             {ev.tests.map((t) => (
@@ -512,6 +549,20 @@ function Evidence({ ev, compared, kind, onOpen, onReload, workflows = [] }) {
                 <span className={`ev-verdict ${t.verdict}`} title={VERDICT[t.verdict]?.hint}>{VERDICT[t.verdict]?.word ?? t.verdict}</span>{' '}
                 <Item item={{ id: t.path, kind: 'file', path: t.path, change: 'changed' }} onOpen={onOpen} showPath />
                 {t.timedOut && <span className="muted small"> took too long</span>}
+                {t.why && <div className="muted small">Why: <code>{t.why}</code></div>}
+                {t.after === 'failed' && t.afterOutput && <RunOutput output={t.afterOutput} />}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!running && failedCommands.length > 0 && (
+          <ul className="rl-list">
+            {failedCommands.map((c) => (
+              <li key={c.command}>
+                <span className="ev-verdict fails">Didn’t hold</span> <code>{c.command}</code>
+                {c.missing && <div className="muted small">Its output didn’t contain: {c.missing.join(', ')}</div>}
+                {c.why && <div className="muted small">Why: <code>{c.why}</code></div>}
+                {c.output && <RunOutput output={c.output} />}
               </li>
             ))}
           </ul>
@@ -661,7 +712,7 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
 
       <section id="rl-evidence" className="rl-section">
         <h3><span className="rl-step-no">2</span> Evidence</h3>
-        <Evidence ev={view.evidence} compared={view.compared} kind={kind} onOpen={open} onReload={onReload} workflows={view.design.workflows} />
+        <Evidence ev={view.evidence} compared={view.compared} kind={kind} branch={view.branch} onOpen={open} onReload={onReload} workflows={view.design.workflows} />
       </section>
 
       <section id="rl-design" className="rl-section">

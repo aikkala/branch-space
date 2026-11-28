@@ -77,11 +77,15 @@ asked for evidence.
 
 ## Branch Space's own checks
 
-The Evidence step has **Let Branch Space check** (`POST /api/evidence/check` with the comparison's `from` and `to`;
-`GET` the same address for how it is going). It runs commands written in the branch on this computer, so it only
-runs when the person asks, and for PRs the button says to do it only for work from someone you trust. In fresh,
-detached copies of the project (git worktrees under `DATA_DIR/evidence-checks/`, removed afterwards), one check at a
-time per project:
+For the person's own branches, Branch Space starts the check by itself in the background when a Claude job finishes
+(done, or stopped and marked unfinished), comparing from where the job started as the review does, so the result is
+there when the review opens; **Check again** in the Evidence step runs it again (`POST /api/evidence/check` with the
+comparison's `from` and `to`, and `branch` for a branch's review; `GET` the same address for how it is going). PRs
+from other people are never checked by themselves: it runs commands written in the PR on this computer, so the
+button (**Let Branch Space check**) says to do it only for work from someone you trust. In fresh, detached copies of
+the project (git worktrees under `DATA_DIR/evidence-checks/`, removed afterwards), one check at a time per project;
+others wait their turn. When the work used other projects (a job's linked projects, see `deps.js`), each gets a
+fresh copy at the version the job used, put first on `PYTHONPATH` as it was for Claude.
 
 1. **Tests on the old code and the new.** The test files the branch added or changed (by name, see `fileRole`) run
    one by one on the new code, then on the old code (the merge base) with the branch's versions of those test files
@@ -94,6 +98,11 @@ time per project:
 
 Each command has 5 minutes (setup 10). Results are kept by comparison in `DATA_DIR/evidence-checks.json`, so the
 same commits show the same results after a restart, and newer commits start afresh.
+
+A check never quietly does nothing: it shows each step as it goes, then one sentence on what it ran (`checkSummary`),
+or a plain note on why it couldn't (nothing to run, no way found to run the tests, setup failed, a fresh copy couldn't
+be made). A test or command that failed because something it needs is missing in the fresh copy (a module, a
+package, a program; `missingThing`) says so, with what it printed folded away under it.
 
 A piece of evidence is **Branch Space checked** when one of these runs covered it and held, **Checked: didn't hold**
 when it didn't, and **Claude says** otherwise (also for what can't be rerun, like a picture). A claim is checked
