@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Window } from './Window.jsx';
+import { autopilotScope } from './autopilotScope.js';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
 function resetText(date) {
@@ -15,10 +16,23 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  */
 export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onMove, onClearFinished, onDismissPlan, onMerge, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
+  // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
+  const [choosing, setChoosing] = useState(false);
+  const [pickMode, setPickMode] = useState('all');
+  const [picked, setPicked] = useState([]);
   const all = view?.tasks ?? [];
   const plan = view?.plan ?? {};
   const autopilot = view?.autopilot ?? {};
   const waiting = all.filter((t) => t.status === 'waiting');
+  // Tasks picked earlier may have started meanwhile: only waiting ones can still be picked.
+  const pickedNow = picked.filter((id) => waiting.some((t) => t.id === id));
+  const canStart = pickMode === 'pick' ? pickedNow.length > 0 : waiting.length > 0;
+  const startAutopilot = () => {
+    onAutopilot(pickMode === 'pick' ? { on: true, only: pickedNow } : { on: true });
+    setChoosing(false);
+  };
+  // While autopilot builds only picked tasks: those and the tasks they build on (as on the server).
+  const scope = autopilot.on && Array.isArray(autopilot.only) ? autopilotScope(all, autopilot.only) : null;
   const building = all.filter((t) => t.status === 'building' && !t.continuing);
   // Unfinished work Claude is picking up again ("Continue this task") stays with the unfinished tasks until it is done.
   const continuing = all.filter((t) => t.status === 'building' && t.continuing);
@@ -84,6 +98,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   ? <> · carries on from {t.resumeFrom}</>
                   : <> · from {t.base}</>
               : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
+            {t.status === 'waiting' && scope && !scope.has(t.id) && <> · <span className="task-left">not for autopilot</span></>}
             {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
               <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
             )}
@@ -132,15 +147,84 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         >
           {thinking ? 'Planning…' : '✦ Plan the order'}
         </button>
-        <label className={`autopilot-toggle${autopilot.on ? ' on' : ''}`} title="Claude first plans the order of the waiting tasks (and plans again when you add more), then builds them by itself, from the top of the list down">
-          <input type="checkbox" checked={!!autopilot.on} onChange={(e) => onAutopilot({ on: e.target.checked })} />
-          Autopilot
-        </label>
+        {autopilot.on ? (
+          <button className="autopilot-toggle on" onClick={() => onAutopilot({ on: false })} title="Stop autopilot (tasks Claude is working on now carry on to the end)">
+            ■ Stop autopilot
+          </button>
+        ) : (
+          <button className={`autopilot-toggle${choosing ? ' choosing' : ''}`} onClick={() => setChoosing((c) => !c)} aria-expanded={choosing}
+                  title="Claude first plans the order of the tasks (and plans again when you add more), then builds them by itself, from the top of the list down. You choose which tasks first.">
+            ▶ Autopilot…
+          </button>
+        )}
       </div>
+
+      {!autopilot.on && choosing && (
+        <div className="autopilot-choose small">
+          <p className="autopilot-choose-head"><b>Which tasks should autopilot build?</b></p>
+          <label>
+            <input type="radio" name="autopilot-which" checked={pickMode === 'all'} onChange={() => setPickMode('all')} />
+            {' '}All waiting tasks ({waiting.length}), and any you add later
+          </label>
+          <label>
+            <input type="radio" name="autopilot-which" checked={pickMode === 'pick'} onChange={() => setPickMode('pick')} disabled={!waiting.length} />
+            {' '}Only the tasks I pick
+          </label>
+          {pickMode === 'pick' && (
+            <>
+              <ul className="autopilot-pick">
+                {waiting.map((t) => (
+                  <li key={t.id}>
+                    <label>
+                      <input type="checkbox" checked={picked.includes(t.id)}
+                             onChange={(e) => setPicked((p) => (e.target.checked ? [...p, t.id] : p.filter((id) => id !== t.id)))} />
+                      {' '}{t.title}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted">
+                <button className="link" onClick={() => setPicked(waiting.map((t) => t.id))}>Pick all</button>
+                {' · '}
+                <button className="link" onClick={() => setPicked([])}>Pick none</button>
+                {' '}· If a picked task builds on another task, that one is built first too.
+              </p>
+            </>
+          )}
+          <p className="muted autopilot-line">
+            <label title="Autopilot makes one new branch and adds each finished task to it, instead of leaving many separate branches that may clash with each other">
+              <input type="checkbox" checked={gather} onChange={(e) => onAutopilot({ gather: e.target.checked })} />
+              {' '}Put the finished work together on one new branch
+            </label>
+            {gather && (
+              <>
+                {' '}made from{' '}
+                <select value={gatherFrom ?? ''} onChange={(e) => onAutopilot({ gatherFrom: e.target.value === defaultBranch ? null : e.target.value })}>
+                  {gatherChoices.map((b) => <option key={b} value={b}>{b}</option>)}
+                </select>
+                {autopilot.gatherBranch && autopilot.gatherBase === gatherFrom && branches.includes(autopilot.gatherBranch) && (
+                  <> (carries on with{' '}
+                    <button className="link" onClick={() => onShowBranch(autopilot.gatherBranch)} title="Show this branch">{autopilot.gatherBranch}</button>
+                    {' '}unless all of its work is in {gatherFrom} already)</>
+                )}
+              </>
+            )}
+          </p>
+          <p className="merge-actions">
+            <button className="primary" onClick={startAutopilot} disabled={!canStart}
+                    title={canStart ? 'Switch autopilot on' : waiting.length ? 'Pick at least one task' : 'There are no waiting tasks to build'}>
+              Start autopilot{pickMode === 'pick' && picked.length ? ` (${picked.length} ${picked.length === 1 ? 'task' : 'tasks'})` : ''}
+            </button>
+            <button onClick={() => setChoosing(false)}>Cancel</button>
+          </p>
+        </div>
+      )}
 
       {autopilot.on && (
         <p className="small muted autopilot-line">
-          Claude plans the order first (and again when you add tasks), then builds the waiting tasks by itself,{' '}
+          {scope
+            ? <>Building only the {autopilot.only.length === 1 ? 'task' : `${autopilot.only.length} tasks`} you picked{scope.size > autopilot.only.length ? ' (and the tasks they build on)' : ''}; the others wait for you. Claude plans the order first, then builds them by itself,{' '}</>
+            : <>Claude plans the order first (and again when you add tasks), then builds the waiting tasks by itself,{' '}</>}
           <select value={autopilot.maxParallel ?? 1} onChange={(e) => onAutopilot({ maxParallel: Number(e.target.value) })}>
             <option value={1}>one at a time</option>
             <option value={2}>two at a time</option>
@@ -163,27 +247,6 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           <button className="link" onClick={() => onShowBranch(autopilot.gatherBranch)} title="Show this branch">{autopilot.gatherBranch}</button>
           {' '}(made from {autopilot.gatherBase}), together with tasks from branches that are already part of it. When you
           are happy with it, create one PR from that branch.
-        </p>
-      )}
-      {!autopilot.on && (
-        <p className="small muted autopilot-line">
-          <label title="Autopilot makes one new branch and adds each finished task to it, instead of leaving many separate branches that may clash with each other">
-            <input type="checkbox" checked={gather} onChange={(e) => onAutopilot({ gather: e.target.checked })} />
-            {' '}Put the finished work together on one new branch
-          </label>
-          {gather && (
-            <>
-              {' '}made from{' '}
-              <select value={gatherFrom ?? ''} onChange={(e) => onAutopilot({ gatherFrom: e.target.value === defaultBranch ? null : e.target.value })}>
-                {gatherChoices.map((b) => <option key={b} value={b}>{b}</option>)}
-              </select>
-              {autopilot.gatherBranch && autopilot.gatherBase === gatherFrom && branches.includes(autopilot.gatherBranch) && (
-                <> (carries on with{' '}
-                  <button className="link" onClick={() => onShowBranch(autopilot.gatherBranch)} title="Show this branch">{autopilot.gatherBranch}</button>
-                  {' '}unless all of its work is in {gatherFrom} already)</>
-              )}
-            </>
-          )}
         </p>
       )}
       {!autopilot.on && autopilot.note && <p className="small warning">{autopilot.note}</p>}
@@ -232,7 +295,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         {all.length === 0 && (
           <p className="muted small">
             Nothing here yet. Add things you'd like built; each one becomes its own new branch. Then let Claude plan the
-            order, build them one by one yourself, or switch on autopilot.
+            order, build them one by one yourself, or start autopilot.
           </p>
         )}
         {asking.length > 0 && (

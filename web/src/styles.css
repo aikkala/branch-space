@@ -803,9 +803,15 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks-head h2 { margin: 0; font-size: 17px; }
 .tasks-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .tasks-actions button { padding: 6px 12px; font-size: 13px; }
-.autopilot-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; }
-.autopilot-toggle.on { color: var(--c-autopilot); border-color: var(--c-autopilot); }
-.autopilot-toggle input { margin: 0; accent-color: var(--c-autopilot); }
+.autopilot-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; padding: 5px 12px; border: 1px solid var(--border); border-radius: 999px; }
+.autopilot-toggle:hover, .autopilot-toggle.choosing, .autopilot-toggle.on { color: var(--c-autopilot); border-color: var(--c-autopilot); }
+.autopilot-choose { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--c-autopilot); border-radius: 10px; background: var(--c-task-bg); display: flex; flex-direction: column; gap: 4px; }
+.autopilot-choose p { margin: 4px 0 0; }
+.autopilot-choose .autopilot-choose-head { margin: 0 0 2px; }
+.autopilot-choose label { cursor: pointer; }
+.autopilot-choose input { margin: 0; vertical-align: -1px; accent-color: var(--c-autopilot); }
+.autopilot-pick { list-style: none; margin: 4px 0 0 18px; padding: 0; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.task-left { color: var(--muted); font-style: italic; }
 .autopilot-line { margin: 10px 0 0; line-height: 1.6; }
 .autopilot-line select, .plain-select {
   font: inherit; color: var(--text); background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px;

@@ -1,0 +1,23 @@
+done:
+  - Autopilot is started and stopped with a button in the task list, not a checkbox
+  - Clicking the button asks which tasks autopilot should build, all of them or only the ones you pick
+  - When only some tasks are picked, autopilot builds just those (and tasks they build on) and leaves the rest waiting
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The checkbox is replaced by an "Autopilot…" button that opens a chooser (all waiting tasks, or only ticked ones, plus the "put the work on one branch" option), and by a "Stop autopilot" button while it runs; tasks it wasn't given are marked "not for autopilot".
+    done: [1, 2]
+    files: [web/src/TasksPanel.jsx, web/src/styles.css, web/src/autopilotScope.js, README.md]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build", result: built without errors }
+      - { kind: text, what: Not seen in a browser, text: "No browser was available in the job, so the new chooser was checked by building the page and by the tests below, not by clicking it." }
+  - claim: Autopilot remembers which tasks it was given and starts only those and the tasks they build on, stops with "The tasks you picked for autopilot are done", keeps the pick when tasks are removed or combined, and refuses an empty pick.
+    done: [3]
+    files: [server/tasks.js, server/project.js, server/autopilotPick.test.js, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Autopilot with picked tasks, test: server/autopilotPick.test.js, result: 7 tests pass }
+      - { kind: command, what: Whole test suite, command: "npm test", result: all 562 tests pass }
+  - claim: The code descriptions in .branch-space/ cover the new chooser, the picking and the new files.
+    done: [1, 2, 3]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
