@@ -25,7 +25,7 @@ import { Links, linkedCheckout } from './links.js';
 import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
-import { MAX_ATTACHMENT_BYTES, cleanAttachments, findAttachment, saveAttachment } from './attachments.js';
+import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
 
@@ -58,6 +58,8 @@ export function projectId(repoPath) {
  * - `appState()`: resolves with what the app adds to the state (app updates, the list of open projects).
  * - `onPrCreated({ branch, runApp, defaultBranch })`: lets the app switch to run from a PR's branch; returns a note.
  * - `openProjectAt(path)`: the open project in that folder, or null (for linked projects, see links.js).
+ * - `otherProjects()`: the other projects open in the app, [{ id, name }] (a task added here by mistake can be sent to one).
+ * - `projectById(id)`: the open project with that id, or null (to send a task to it, see receiveTask).
  * - `log`: console-like.
  * - `checkEvidenceAfterJobs`: when Claude finishes work on a branch, Branch Space checks its evidence by itself (on by default).
  */
@@ -68,6 +70,8 @@ export async function openProject(repoArg, opts = {}) {
     appState = async () => ({}),
     onPrCreated = async () => null,
     openProjectAt = () => null,
+    otherProjects = () => [],
+    projectById = () => null,
     log = console,
     syncSeconds = Number(process.env.REMOTE_SYNC_SECONDS ?? 120),
     prCheckSeconds = Number(process.env.PR_CHECK_SECONDS ?? 120),
@@ -843,7 +847,9 @@ export async function openProject(repoArg, opts = {}) {
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
     // The other projects' branches picked for the task (only for projects still linked), the rest on their main line.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
-    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, ...(await mapFor(base, { focus, useMap })) });
+    // The person's other open projects: Claude may say the task is meant for one of them (see elsewhereRules).
+    const others = [...new Set(otherProjects().map((p) => p.name).filter((n) => n && n !== name))];
+    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, ...(await mapFor(base, { focus, useMap })) });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -963,6 +969,18 @@ export async function openProject(repoArg, opts = {}) {
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     autopilotTick();
     res.json({ task, tasks: tasks.view() });
+  }));
+
+  // Send a task added here by mistake to another open project: it goes on that project's list (from its main line,
+  // with its attached files) and comes off this one.
+  router.post('/tasks/send', wrap(async (req, res) => {
+    const id = String(req.body.id);
+    const target = projectById(String(req.body.to ?? ''));
+    if (!target || target.id === id) throw new Error('That project isn\'t open any more. Open it first, then send the task there.');
+    const parcel = tasks.parcel(id);
+    const task = await target.receiveTask({ ...parcel, fromDir: dataDir, fromName: name });
+    tasks.remove(id);
+    res.json({ sent: { to: { id: target.id, name: target.name }, task }, tasks: tasks.view() });
   }));
 
   router.post('/tasks/remove', wrap(async (req, res) => {
@@ -1859,6 +1877,19 @@ export async function openProject(repoArg, opts = {}) {
     }, 1500),
   );
 
+  /**
+   * A task sent here from another open project (`fromName`, data folder `fromDir`), where it was added by mistake:
+   * it goes on this list, starting from the main line, with copies of its attached files.
+   */
+  async function receiveTask({ title, prompt, attachments, fromDir, fromName }) {
+    const base = await currentDefault();
+    if (!base) throw new Error(`${name} has no main line yet for the task to start from`);
+    const files = fromDir ? copyAttachments(fromDir, dataDir, attachments) : [];
+    const task = tasks.add({ title, prompt, base, attachments: files, sentFrom: fromName });
+    autopilotTick();
+    return task;
+  }
+
   return {
     id,
     name,
@@ -1877,6 +1908,7 @@ export async function openProject(repoArg, opts = {}) {
     router,
     broadcast,
     links,
+    receiveTask,
     /** Call `fn` whenever the picture of this project changes (branches move, Claude starts or finishes). */
     onChange(fn) {
       changes.on('change', fn);

@@ -1,0 +1,33 @@
+done:
+  - A task added to the wrong project can be sent to another project that is open in Branch Space, from the task's window
+  - The sent task arrives on the other project's task list (starting from its main line, with its attached files) and leaves this one
+  - Only tasks Claude hasn't started on yet, or that Claude skipped, can be sent (others have work on a branch here)
+  - When Claude starts a task that is clearly meant for another open project, it doesn't build it but skips it and says which project; the person can then send it there with one click
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A waiting or skipped task can be sent to another open project; it lands on that project's list from its main line with copies of its files, and comes off this list
+    done: [1, 2, 3]
+    files: [server/tasks.js, server/project.js, server/index.js, server/attachments.js, server/sendTask.test.js]
+    evidence:
+      - { kind: test, what: Sending through the app's own routes between two real projects, test: server/sendTask.test.js }
+      - { kind: picture, what: "A waiting task's window with 'Meant for another project?' opened", file: waiting-task-send.png }
+      - { kind: picture, what: "The message after sending, with a button to open the other project", file: after-sending.png }
+      - { kind: picture, what: "The task on the other project's list, marked 'Sent here from library'", file: arrived-in-website.png }
+  - claim: Claude is told which other projects are open, and may skip a task as meant for one of them; the project it names is kept with the skipped task
+    done: [4]
+    files: [server/jobs.js, server/jobs.test.js]
+    evidence:
+      - { kind: test, what: A job that skips a task as meant for another project, test: server/jobs.test.js }
+      - { kind: test, what: Reading the project name Claude gives, test: server/sendTask.test.js }
+  - claim: The task list and task window show Claude's suggestion and offer to send the task there with one click
+    done: [1, 4]
+    files: [web/src/TasksPanel.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/taskActions.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Which tasks and projects the page offers, test: server/sendTask.test.js }
+      - { kind: picture, what: "The task list with 'Meant for website? Click to send it there'", file: task-list.png }
+      - { kind: picture, what: "A skipped task's window with 'Send it to website'", file: skipped-task-send.png }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+  - claim: The code descriptions say what the new parts do
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

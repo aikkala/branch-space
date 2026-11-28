@@ -3,7 +3,7 @@ import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
-import { canEditTask } from './taskActions.js';
+import { canEditTask, canSendTask, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 
 const EXAMPLES = [
@@ -740,7 +740,31 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
  * answer it in its branch's chat (`onOpenChat`), or remove it. `dependsOn`: the task it was planned to build on, if any.
  * `editing`: open straight in edit mode (the list's "Edit" button).
  */
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, onCancel, onBuild, onRemove, onRetry, onEdit, onContinue = null, onShowBranch, onOpenChat }) {
+/**
+ * "Meant for another project?": send the task to another open project (`targets`: [{ id, name }]), folded away
+ * until needed. `onSend(id)` sends it.
+ */
+function SendElsewhere({ targets, busy, onSend }) {
+  const [to, setTo] = useState(targets[0]?.id ?? '');
+  if (!targets.length) return null;
+  return (
+    <details className="send-elsewhere small">
+      <summary>Meant for another project?</summary>
+      <p className="muted">
+        If this task was added here by mistake, send it to the project it is for. It goes on that project's task list,
+        starting from its main line, with its attached files, and comes off this list.
+      </p>
+      <p className="send-elsewhere-row">
+        <select className="plain-select" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Project to send it to">
+          {targets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <button onClick={() => onSend(to)} disabled={!!busy || !to}>{busy === 'send' ? 'Sending…' : 'Send it there'}</button>
+      </p>
+    </details>
+  );
+}
+
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onRemove, onRetry, onEdit, onContinue = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -786,6 +810,10 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   // Branches the task can start from: the list, plus its own if that has gone since.
   const baseChoices = branches.includes(task.base) ? branches : [task.base, ...branches];
   const depReady = dependsOn?.status === 'done' && dependsOn.branch;
+  // Added to the wrong project by mistake: it can go to another open one (Claude may have said which).
+  const sendable = !!onSend && canSendTask(task) && sendTargets.length > 0;
+  const suggested = sendable ? suggestedTarget(task, sendTargets) : null;
+  const send = (to) => run('send', () => onSend(to))();
 
   if (task.status === 'question') {
     return (
@@ -859,6 +887,17 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       {skipped && (
         <>
           <p className="skip-note">{task.note || 'Claude looked at the project and decided not to build it.'}</p>
+          {suggested && (
+            <p className="send-suggested">
+              Claude thinks this task is meant for <b>{suggested.name}</b>.{' '}
+              <button className="primary" onClick={() => send(suggested.id)} disabled={!!busy} autoFocus>
+                {busy === 'send' ? 'Sending…' : `Send it to ${suggested.name}`}
+              </button>
+            </p>
+          )}
+          {!suggested && task.belongsIn && (
+            <p className="muted small">Claude thinks it is meant for <b>{task.belongsIn}</b>. Open that project, then send the task there from here.</p>
+          )}
           <p className="muted small">
             Nothing was changed. If you still want it, you can make the description clearer below and put it back in
             the list, or remove it.
@@ -904,6 +943,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         </p>
       )}
       {!failed && !skipped && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
+      {task.sentFrom && <p className="muted small">Sent here from <b>{task.sentFrom}</b>.</p>}
+      {sendable && !suggested && <SendElsewhere targets={sendTargets} busy={busy} onSend={send} />}
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}>{busy === 'remove' ? 'Removing…' : 'Remove task'}</button>

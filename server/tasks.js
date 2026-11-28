@@ -313,6 +313,15 @@ export function startable(tasks, slots, only = null) {
   return out;
 }
 
+/**
+ * Can this task be sent to another open project (added there by mistake)? Only while Claude hasn't started on it (a
+ * waiting task not carrying on from earlier work), or after Claude skipped it (it changed nothing). The page has a
+ * copy (canSendTask in web/src/taskActions.js).
+ */
+export function canSendTask(task) {
+  return (task?.status === 'waiting' && !task.resumeFrom) || task?.status === 'skipped';
+}
+
 export class Tasks extends EventEmitter {
   constructor(repo, dataDir, { bin } = {}) {
     super();
@@ -371,7 +380,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null }) {
+  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null, sentFrom = null }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -393,6 +402,8 @@ export class Tasks extends EventEmitter {
       noMap: useMap === false ? true : undefined,
       // Files and pictures the person attached, for Claude to look at: [{ id, name, size, type }] (see attachments.js).
       attachments: Array.isArray(attachments) && attachments.length ? attachments : undefined,
+      // Sent here from another project's task list (it was added there by mistake): that project's name.
+      sentFrom: sentFrom ? String(sentFrom) : undefined,
       dependsOn: null,
       why: null,
       status: 'waiting',
@@ -417,6 +428,17 @@ export class Tasks extends EventEmitter {
     if (Array.isArray(this.autopilot.only)) this.autopilot.only = this.autopilot.only.filter((i) => i !== task.id);
     this.changed();
     return task;
+  }
+
+  /**
+   * What sending task `id` to another project takes along: its title, description and attached files. Throws when
+   * it can't be sent (see canSendTask). The task stays here until the other project has it (then remove() it).
+   */
+  parcel(id) {
+    const task = this.get(id);
+    if (task.status === 'building') throw new Error('Claude is working on this task. Wait for it to finish first.');
+    if (!canSendTask(task)) throw new Error('Claude has already started on this task, so it can\'t be sent to another project. Put a new task there instead.');
+    return { title: task.title, prompt: task.prompt, attachments: task.attachments ?? [] };
   }
 
   /** Drop every finished task from the list (their branches stay). */
@@ -447,7 +469,7 @@ export class Tasks extends EventEmitter {
     if (task.status !== 'failed' && task.status !== 'skipped') throw new Error('Only a task that didn\'t finish or was skipped can be tried again');
     prompt = String(prompt ?? '').trim();
     if (prompt && prompt !== task.prompt) Object.assign(task, { prompt, title: titleFor(prompt) });
-    Object.assign(task, { status: 'waiting', skipReason: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
+    Object.assign(task, { status: 'waiting', skipReason: null, belongsIn: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
     this.changed();
     return task;
   }
@@ -852,7 +874,7 @@ export class Tasks extends EventEmitter {
       return task;
     }
     if (job.status === 'skipped') {
-      Object.assign(task, { continuing: false, status: 'skipped', endedAt: Date.now(), skipReason: job.skipReason ?? null, note: job.skipReason ?? null, gathered: null });
+      Object.assign(task, { continuing: false, status: 'skipped', endedAt: Date.now(), skipReason: job.skipReason ?? null, note: job.skipReason ?? null, gathered: null, belongsIn: job.belongsIn ?? null });
       this.changed();
       return task;
     }

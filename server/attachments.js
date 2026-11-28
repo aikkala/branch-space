@@ -75,6 +75,20 @@ export function cleanAttachments(dataDir, list) {
   return out;
 }
 
+/**
+ * Copy the attachments `list` of one project (data folder `fromDir`) into another's (`toDir`), for a task sent
+ * there; returns their records in the other project (each with a new id). Files no longer there are left out.
+ */
+export function copyAttachments(fromDir, toDir, list) {
+  const out = [];
+  for (const a of list ?? []) {
+    const file = attachmentPath(fromDir, a);
+    if (!file) continue;
+    out.push(saveAttachment(toDir, { name: a.name, type: a.type, data: fs.readFileSync(file) }));
+  }
+  return out;
+}
+
 /** Every attachment in `lists` (arrays of records, or null), each once, in order. */
 export function allAttachments(...lists) {
   const seen = new Set();

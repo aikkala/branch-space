@@ -30,7 +30,7 @@ async function makeRepo(dir) {
 /**
  * A stand-in for the claude CLI. Each run appends (cwd, args, stdin) to runs.log and leaves a file work-N.txt.
  * It reports the session id in the file `session` (default s1). If the file `limit` exists it stops at the usage
- * limit; if the file `skip` exists it changes nothing and skips the task; if the file `ask` exists it does its work
+ * limit; if the file `skip` exists it changes nothing and skips the task (with `elsewhere`: as meant for the project "website"); if the file `ask` exists it does its work
  * and then stops to ask a question; if the file `slow` exists it commits its work, leaves another file uncommitted and
  * keeps working for a long time (until it is stopped); asked to resume session "gone", it fails without doing anything (the conversation can't be found).
  */
@@ -45,6 +45,11 @@ echo $n > "${dir}/count"
 { echo "=== run $n"; echo "cwd: $(pwd)"; echo "args: $*"; echo "stdin: $input"; } >> "${dir}/runs.log"
 case "$*" in *"--resume gone"*) echo "No conversation found with session ID: gone" >&2; exit 1;; esac
 session=$(cat "${dir}/session" 2>/dev/null || echo s1)
+if [ -e "${dir}/elsewhere" ]; then
+  echo '{"type":"system","subtype":"init","session_id":"'$session'"}'
+  printf '%s\\n' '{"type":"result","result":"This asks for a page of the website, and this project is a library.\\n\\nOTHER-PROJECT: website\\nSKIPPED: This seems meant for the website project."}'
+  exit 0
+fi
 if [ -e "${dir}/skip" ]; then
   echo '{"type":"system","subtype":"init","session_id":"'$session'"}'
   printf '%s\\n' '{"type":"result","result":"I looked around: the project already has a dark mode.\\n\\n**SKIPPED:** There is already a dark mode in the settings."}'
@@ -304,6 +309,22 @@ test('Claude may skip a task: nothing is changed and its reason is kept', async 
     assert.equal(await repo.resolve('feature/dark'), started.baseSha, 'nothing was committed');
     assert.equal(jobs.isUnfinished('feature/dark'), false);
     assert.match(runs(dir)[0], /You may skip the task/, 'Claude is told it may skip');
+  } finally {
+    cleanup();
+  }
+});
+
+test('Claude may skip a task as meant for another open project: the project is kept with it', async () => {
+  const { dir, jobs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'elsewhere'), '');
+    const done = ended(jobs, 'feature/contact');
+    await jobs.start({ branch: 'feature/contact', base: 'main', prompt: 'Add a contact page', otherProjects: ['website', 'app'] });
+    const job = await done;
+    assert.equal(job.status, 'skipped');
+    assert.equal(job.belongsIn, 'website');
+    assert.equal(job.skipReason, 'This seems meant for the website project.');
+    assert.match(runs(dir)[0], /other projects open in Branch Space: `website`, `app`/, 'Claude is told which other projects are open');
   } finally {
     cleanup();
   }
