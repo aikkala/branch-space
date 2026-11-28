@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
-import { chatHistory, chatTaskState, whenAgo } from './chatHistory.js';
+import { chatHistory, chatTaskLabel, chatTaskState, whenAgo } from './chatHistory.js';
+import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
@@ -374,22 +375,31 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
               ) : m.role === 'task' ? (
                 <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
                   {m.error ? (
-                    <>Couldn't add the task <b>{m.title || 'Task'}</b>: {m.error}</>
+                    <>Couldn't add the task <b>{m.title || 'Task'}</b>{m.project ? <> to {m.project.name}'s task list</> : null}: {m.error}</>
                   ) : (
                     <>
-                      <span className="msg-task-label">Added to the task list</span>
+                      <span className="msg-task-label">{chatTaskLabel(m)}</span>
                       <b>{m.title}</b>
                       <details>
                         <summary>What Claude will be asked to do</summary>
                         <div className="msg-task-prompt">{m.prompt}</div>
                       </details>
-                      <ChatTaskButtons
-                        state={chatTaskState(m.taskId, tasks)}
-                        starting={starting === m.taskId}
-                        onStart={onStartTask && m.taskId ? () => startTask(m.taskId) : null}
-                        onShowTasks={onShowTasks}
-                        onShowBranch={onShowBranch}
-                      />
+                      {m.project ? (
+                        <div className="msg-task-buttons">
+                          <button onClick={() => window.location.assign(projectPage(m.project.id))}
+                                  title={`Go to ${m.project.name}, where this task waits on its task list`}>
+                            Open {m.project.name}
+                          </button>
+                        </div>
+                      ) : (
+                        <ChatTaskButtons
+                          state={chatTaskState(m.taskId, tasks)}
+                          starting={starting === m.taskId}
+                          onStart={onStartTask && m.taskId ? () => startTask(m.taskId) : null}
+                          onShowTasks={onShowTasks}
+                          onShowBranch={onShowBranch}
+                        />
+                      )}
                     </>
                   )}
                 </div>

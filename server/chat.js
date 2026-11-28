@@ -21,9 +21,10 @@ const MAX_ARCHIVE = 50;
 
 /**
  * How Claude puts a task on Branch Space's task list from the chat: a ```task block in its reply, which the app
- * takes out and adds (see takeTasks).
+ * takes out and adds (see takeTasks). `others` are the names of the other projects open in the app: when the person
+ * says a task is for one of them, a "Project:" line in the block puts it on that project's list instead.
  */
-export function taskHowTo(branch) {
+export function taskHowTo(branch, others = []) {
   return [
     'Branch Space has a task list: each task is later built by a separate Claude session, on a new branch made from',
     `\`${branch}\`, and that session will NOT see this chat. When the person asks you to create, start or add a task (or`,
@@ -33,6 +34,24 @@ export function taskHowTo(branch) {
     'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
     'This works in every chat, about any branch, even though you cannot change files here.',
+    ...(others.length ? [otherProjectHowTo(others)] : []),
+  ].join(' ');
+}
+
+/**
+ * How Claude puts a task on another open project's task list (`others`: their names): a "Project:" line in the task
+ * block, only when the person says the task is for that project.
+ */
+export function otherProjectHowTo(others) {
+  const names = others.map((n) => `"${n}"`).join(', ');
+  return [
+    `The person also has these other projects open in Branch Space: ${names}. Tasks normally go on this project's own`,
+    'list. Only when the person says a task is for one of those projects (for example "add this to',
+    `${others[0]}" or "this is for ${others[0]}"), put it on that project's list instead, by adding a line`,
+    '"Project: <its name, exactly as written above>" straight after the Title line of the task block. That task then',
+    'starts from that project\'s main line, so write it for that project. Never pick another project yourself because a',
+    'task seems to fit it better: if you think it might be meant for one, ask first, and leave the Project line out',
+    'unless the person says so. In your sentence about what you added, say which project\'s list it went on.',
   ].join(' ');
 }
 
@@ -108,7 +127,7 @@ export function askingNote(asking) {
 }
 
 /** Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any). */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [] }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -116,7 +135,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     `The current folder holds the project as it is on branch \`${branch}\`${branch === defaultBranch ? ' (the main line)' : ''}.`,
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
-    taskHowTo(branch),
+    taskHowTo(branch, others),
     issueHowTo(),
     projectIssueHowTo(github),
     runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch) }),
@@ -135,17 +154,21 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
 
 /**
  * Take the tasks Claude asked to add (```task blocks: a "Title: …" line, then the description; or JSON with
- * title/description) out of a reply. Returns { text: the reply without them, tasks: [{ title, prompt }] }.
+ * title/description) out of a reply. Returns { text: the reply without them, tasks: [{ title, prompt }] }; a task
+ * for another open project (a "Project: …" line among the first lines, or "project" in JSON) also has `project`,
+ * the name Claude wrote.
  */
 export function takeTasks(reply) {
   const tasks = [];
   const text = String(reply ?? '').replace(/```task[^\n]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
     let title = '';
     let prompt = '';
+    let project = '';
     const json = body.trim().startsWith('{') ? extractObject(body) : null;
     if (json) {
       title = String(json.title ?? '').trim();
       prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
+      project = String(json.project ?? '').trim();
     } else {
       const lines = body.split('\n');
       const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
@@ -153,10 +176,18 @@ export function takeTasks(reply) {
         title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
         lines.splice(at, 1);
       }
+      // The project line sits right next to the title (or first, without one), so a description that mentions
+      // "Project:" further down stays whole.
+      const near = at >= 0 ? [at, at - 1] : [lines.findIndex((l) => l.trim())];
+      const pat = near.find((i) => i >= 0 && /^\s*\**project\**\s*:/i.test(lines[i] ?? ''));
+      if (pat !== undefined) {
+        project = lines[pat].replace(/^\s*\**project\**\s*:\s*/i, '').replace(/\*\*/g, '').trim().replace(/^["'`]|["'`]$/g, '').trim();
+        lines.splice(pat, 1);
+      }
       prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
     }
     if (!prompt) return whole; // not a usable task: leave it in the reply for the person to see
-    tasks.push({ title, prompt });
+    tasks.push(project ? { title, prompt, project } : { title, prompt });
     return '';
   });
   return { text: text.replace(/\n{3,}/g, '\n\n').trim(), tasks };
@@ -225,7 +256,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [] }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -240,7 +271,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch)} ${issueHowTo()} ${projectIssueHowTo(github)} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github)} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -297,6 +328,11 @@ const emptyChat = (branch) => ({
  * - `folderFor(branch)`: the folder to chat in when there is no such session.
  * - `busy(branch)`: a reason the branch can't be chatted about right now (Claude is building it), or null.
  * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
+ * - `otherProjects()`: the other projects open in the app, [{ id, name }]; Claude may put a task on one's list when
+ *   the person says it is for that project (see otherProjectHowTo).
+ * - `sendTask({ to, title, prompt, attachments })`: put a task on the list of the open project `to` ({ id, name });
+ *   resolves with the task.
+ * - `name`: this project's own name (a task Claude says is for it just goes on this list).
  * - `runFolder(branch, defaultBranch)`: where the chat's commands run (see Chats.runFolder); for tests.
  * - `github()`: the project's "owner/name" on GitHub, or null when it isn't there; Claude may draft issues for the
  *   project's own code only when it is (see projectIssueHowTo).
@@ -308,7 +344,7 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, busy = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
@@ -317,6 +353,9 @@ export class Chats extends EventEmitter {
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.busy = busy;
     this.addTask = addTask;
+    this.otherProjects = otherProjects;
+    this.sendTask = sendTask;
+    this.name = name;
     this.asking = asking;
     this.github = github;
     this.file = path.join(dataDir, 'chats.json');
@@ -616,6 +655,8 @@ export class Chats extends EventEmitter {
     } catch {
       /* treat as not on GitHub */
     }
+    // The other open projects Claude may put a task on, when the person says it is for one (and they can be reached).
+    const others = this.addTask && this.sendTask ? this.openOthers().map((p) => p.name) : [];
     this.update(branch, {
       status: 'thinking',
       activity: followUp ? 'Claude is reading the output…' : 'Starting Claude…',
@@ -663,12 +704,12 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -679,8 +720,10 @@ export class Chats extends EventEmitter {
             const { text: withoutProjectIssues, issues: projectIssues } = github ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
             const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
             const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutIssues) : { text: withoutIssues, tasks: [] };
+            const taskMessages = await Promise.all(asked.map((t) => this.taskMessage(branch, t)));
+            if (!this.chats.has(branch)) return; // forgotten meanwhile
             const added = [
-              ...asked.map((t) => this.taskMessage(branch, t)),
+              ...taskMessages,
               ...commands.map((command) => this.runMessage(branch, command)),
               ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
               ...projectIssues.map((it) => ({ role: 'project-issue', title: it.title, body: it.body, text: `Drafted an issue for this project: "${it.title}"`, branch, at: Date.now() })),
@@ -918,15 +961,38 @@ export class Chats extends EventEmitter {
     return this.send(text, branch, { followUp: true });
   }
 
-  /** Put a task Claude was asked to add on the task list; the chat message that says how it went. */
-  taskMessage(branch, { title, prompt }) {
+  /** The other open projects, [{ id, name }] (none if they can't be listed). */
+  openOthers() {
+    try {
+      return (this.otherProjects() ?? []).filter((p) => p?.id && p?.name && p.name !== this.name);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Put a task Claude was asked to add on the task list, or on another open project's list when Claude named one
+   * (`project`, as the person asked); the chat message that says how it went, and where it went.
+   */
+  async taskMessage(branch, { title, prompt, project = '' }) {
+    const wanted = String(project ?? '').trim();
+    const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+    let to = null;
     try {
       // The files attached in the conversation go with the task, so the Claude that builds it can see them too.
       const files = allAttachments(...(this.chats.get(branch)?.messages ?? []).map((m) => m.attachments ?? []));
+      if (wanted && !(this.name && same(wanted, this.name))) {
+        to = this.openOthers().find((p) => same(p.name, wanted)) ?? null;
+        if (!to || !this.sendTask) throw new Error(`${wanted} isn't open in Branch Space. Open it first, then ask again.`);
+        const task = await this.sendTask({ to, title, prompt, attachments: files });
+        const project = { id: to.id, name: to.name };
+        return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, project, text: `Added the task "${task.title}" to ${to.name}'s task list`, branch, at: Date.now() };
+      }
       const task = this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}) });
       return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
     } catch (err) {
-      return { role: 'task', error: err.message, title, prompt, text: `Could not add the task "${title || 'Task'}": ${err.message}`, branch, at: Date.now() };
+      const where = to ? ` to ${to.name}'s task list` : '';
+      return { role: 'task', error: err.message, title, prompt, ...(to ? { project: { id: to.id, name: to.name } } : {}), text: `Could not add the task "${title || 'Task'}"${where}: ${err.message}`, branch, at: Date.now() };
     }
   }
 
