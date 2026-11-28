@@ -167,7 +167,7 @@ export default function App() {
   };
   const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote }) => labelWidth(name, remote, state) }) : null),
+    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }) }) : null),
     [state, recent, openPrs],
   );
 
@@ -1080,7 +1080,7 @@ export default function App() {
     vsDefault: state.vsDefault,
     remoteVsDefault: state.remoteVsDefault,
     defaultBranch: state.defaultBranch,
-    labelWidth: (name, { remote }) => labelWidth(name, remote, state),
+    labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }),
   });
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
   // The branch here the reviewed PR is followed on, for the review view's clash box.
@@ -2111,8 +2111,10 @@ function remoteSubText(name, state) {
  * About how wide a branch's label is on screen (px), so the layout can keep other lines out from under it.
  * Mirrors what the heads + labels part of the graph draws. While Claude is working the line under the name keeps
  * changing, so room for the longest version is reserved to keep the picture from jumping around.
+ * `nameRow`: only the first row (the name and the notes after it), which is what an open PR's dashed line, running
+ * on along the branch's lane, has to get past; the small text under it sits below that line.
  */
-function labelWidth(name, remote, state) {
+function labelWidth(name, remote, state, { nameRow = false } = {}) {
   let main = textWidth(name, 13.5);
   const count = remote ? null : state.commitCounts?.[name];
   if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
@@ -2120,6 +2122,9 @@ function labelWidth(name, remote, state) {
   if (sync) main += 8 + textWidth(sync.text, 11.5);
   const prTag = prTagFor(name, { openPrs: state.openPrs, prs: state.prs });
   if (prTag != null) main += 8 + textWidth(`PR #${prTag}`, 11);
+  const suggestion = !remote && state.customisation?.isCustomisation ? branchTag(branchSuggestion(state.customisation, name)) : null;
+  if (suggestion) main += 8 + textWidth(suggestion, 11);
+  if (nameRow) return main;
 
   const job = state.jobs?.[name];
   let sub = '';

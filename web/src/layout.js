@@ -21,6 +21,15 @@ export const TIP = 0.55;
 export const LABEL_DX = 18;
 /** Empty space kept after a branch's name before another line may start on the same lane (px). */
 const LABEL_GAP = 24;
+/** Space kept after a branch's name before an open PR's dashed line, running on past it, may start to turn (px). */
+const PR_TURN_GAP = 10;
+/**
+ * How far past a branch's end-dot (px) its open PR's dashed line runs straight before turning into where it goes:
+ * just past the first row of the label (the name and the notes after it), which that line runs through. The small
+ * text under the name lies below the line, so a long "Claude working · …" there doesn't stretch it.
+ * `labelWidth` is asked with `{ nameRow: true }`; one that doesn't know that option just gives the whole label's width.
+ */
+const prTurnAfter = (name, remote, labelWidth) => LABEL_DX + labelWidth(name, { remote, nameRow: true }) + PR_TURN_GAP;
 /** Remote-marker names go under their commit, on the first of these rows (px below the commit) that is free. */
 export const MARK_ROWS = [26, 40, 54];
 /** Release flags (e.g. "v1.4") go above their commit, on the first of these rows (px above the commit) that is free. */
@@ -47,8 +56,9 @@ const MIN_FOLD = 4;
 const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY : (lane / 2) * DY);
 
 /**
- * `labelWidth(name, { remote })` (optional): how wide, in px, the label drawn next to that branch's end-dot is.
- * Lanes are packed so no line starts under another branch's label.
+ * `labelWidth(name, { remote, nameRow })` (optional): how wide, in px, the label drawn next to that branch's end-dot
+ * is (with `nameRow`, only its first row: the name and the notes after it). Lanes are packed so no line starts under
+ * another branch's label.
  * `recent` (optional): draw only about this many of the newest commits; older ones are folded away. The newest
  * commit of every branch here and the commits in `keep` (e.g. the one the project folder has open) always stay.
  * `pinned` (optional): [{ sha, width, rows }], commits with the "you are here" pin drawn just above them, its text
@@ -149,6 +159,7 @@ export function layout({ commits, branches, remoteBranches = [], releases = [], 
     if (ch.name) {
       const tipX = headX + (ghost ? 0 : TIP);
       ch.labelEnd = tipX + (LABEL_DX + labelWidth(ch.name, { remote: !!ch.remote }) + LABEL_GAP) / DX;
+      ch.nameRowEnd = tipX + prTurnAfter(ch.name, !!ch.remote, labelWidth) / DX;
       end = Math.max(end + (ghost ? 0 : TIP), ch.labelEnd + 0.5);
     }
     ch.busy = [startX, end];
@@ -164,7 +175,7 @@ export function layout({ commits, branches, remoteBranches = [], releases = [], 
     const src = findChain(branch);
     const dst = findChain(base);
     if (!src || !dst || src === dst || src.id === 0) continue;
-    const toX = Math.max(tipAt(dst), (src.labelEnd ?? tipAt(src)) + 1);
+    const toX = Math.max(tipAt(dst), (src.nameRowEnd ?? tipAt(src)) + 1);
     src.busy[1] = Math.max(src.busy[1], toX + 0.5);
     prReach = Math.max(prReach, toX);
   }
@@ -404,7 +415,8 @@ export function openPrList({ prs = {}, githubPrs = [] } = {}) {
  * (the same for lines only on the remote, keyed by their drawn name, e.g. `origin/feature`) and `defaultBranch` say
  * which PRs clash with where they go in (see prClash).
  * `labelWidth(name, { remote })` (optional, as for layout): when the PR's branch reaches further right than the branch it
- * goes into, its dashed line runs on past the branch's name before it turns, instead of crossing the name.
+ * goes into, its dashed line runs on past the branch's name (the label's first row only) before it turns, instead of
+ * crossing the name.
  * Resolves to [{ branch, line, base, number, title, from, to, d, mid, landing, conflict, githubSays, githubStale }]:
  * `branch` is the PR's branch name, `line` the name of the line actually drawn for it (the one to select when the link
  * is clicked), `landing` the point past the base branch's end where the work would come in (null when the line ends at
@@ -423,7 +435,7 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', pr
     const from = src.tip;
     // The change would land at the end of the base branch; if the PR's branch reaches further right, past it, after
     // running on beyond the branch's name (the same stretch layout keeps clear on the branch's lane).
-    const nameEnd = labelWidth ? from.x + LABEL_DX + labelWidth(src.name, { remote: !!src.remote }) + LABEL_GAP : from.x;
+    const nameEnd = labelWidth ? from.x + prTurnAfter(src.name, !!src.remote, labelWidth) : from.x;
     const to = { x: Math.max(dst.tip.x, nameEnd + DX), y: dst.tip.y };
     let d = mergePath(from, to);
     const landing = to.x > dst.tip.x ? to : null;
