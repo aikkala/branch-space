@@ -1,0 +1,47 @@
+done:
+  - Claude can ask from the chat to run an existing script or command, and the chat shows the exact command with Run once, Always allow this one and Skip; nothing runs without approval
+  - Always allow remembers that exact command for the project; anything new, or anything more than running an existing script (such as inline code), always asks
+  - While a command runs, its output streams live into a collapsible, scrollable box with a "still running" note, a Stop button and a bigger view
+  - Claude gets the output afterwards and explains it
+  - Commands run in the folder the chat is about (the project folder itself for the main chat)
+  - The chat otherwise stays read-only (Bash, Edit, Write stay blocked) and Claude is told to run only existing scripts, never write new ones or change files first
+  - Code Space descriptions are up to date, and there are tests for the approval flow and the always-allow list
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude asks to run a command with a run block; the chat holds it until the person runs it once, always allows it or skips it, then runs it and gives Claude the output in a turn of its own
+    done: [1, 4, 6]
+    files: [server/chat.js, server/chatRuns.js, server/project.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Approval flow, follow-up to Claude, stop and skip, test: server/chatRuns.test.js, result: 9 of 9 pass }
+      - { kind: command, what: Bash, Edit and Write stay blocked for Claude in the chat, command: "grep -c \"BLOCKED_TOOLS = 'Bash,Edit,Write\" server/chat.js", expect: "1", result: "1" }
+      - { kind: picture, what: The card asking before anything runs, file: 1-asks-first.png }
+      - { kind: picture, what: Claude explaining the output (scripted stand-in for Claude in the test app), file: 4-claude-explains.png }
+  - claim: Always allow keeps that exact command for the project and runs it unasked next time, but only while it is a simple run of a script that exists; inline code, several commands joined, missing scripts and file-changing commands are asked about every time
+    done: [2]
+    files: [server/chatRuns.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Always-allow list and the command check, test: server/chatRuns.test.js, result: pass }
+  - claim: The chat shows each command as a card, with live output in a box that folds, scrolls, opens bigger and can be stopped, and the person can't write again while a command runs
+    done: [3]
+    files: [web/src/ChatRun.jsx, web/src/chatRun.js, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/styles.css, server/chatRunCard.test.js]
+    evidence:
+      - { kind: test, what: The card's plain-language wording, test: server/chatRunCard.test.js, result: pass }
+      - { kind: picture, what: A command running with its output streaming and a Stop button, file: 2-running-live.png }
+      - { kind: picture, what: The bigger output window, file: 3-bigger-view.png }
+      - { kind: command, what: The page builds, command: npx vite build, result: built }
+  - claim: The main line's chat runs commands in the project folder itself (and Claude may read it there); another branch's chat in the folder where the branch is open, else a copy of it
+    done: [5]
+    files: [server/chat.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Where commands run, test: server/chatRuns.test.js, result: pass }
+  - claim: The chat setup tells Claude to run only scripts and commands that already exist, never to write new scripts, pass code inline or change files first
+    done: [6]
+    files: [server/chatRuns.js, server/chat.js]
+    evidence:
+      - { kind: test, what: The instructions Claude gets, test: server/chatRuns.test.js, result: pass }
+  - claim: Code Space descriptions, the map of the app's parts and the README describe the new feature
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/feature_chat-can-run-existing-scripts.yaml]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: node bin/branch-space.js map status, expect: All descriptions match the code, result: All descriptions match the code }
+      - { kind: command, what: Full test suite, command: npm test, result: 598 pass, 0 fail }

@@ -1,0 +1,33 @@
+description: >
+  Running the project's existing scripts and commands from the chat. Claude never runs anything itself: it writes a run block in its reply, the person approves it (once, or always for that exact command), and the app runs it and hands the output back to Claude.
+symbols:
+  commandWords:
+    description: Splits a command into its words, and refuses anything that is more than one plain command, such as several commands joined together or output sent into a file.
+    fingerprint: cf71ef77
+  checkCommand:
+    description: Decides whether a command just runs an existing script or program of the project, which may then be always allowed, or says in plain words why it is asked about every time (code written right into the command, a missing script, a command that changes files).
+    fingerprint: f27b7bed
+  sameCommand:
+    description: Writes a command the same way each time, so extra spaces don't make it look new.
+    fingerprint: 0052690a
+  AllowedCommands:
+    description: The commands the person chose to "Always allow" in a project's chat, kept in its data folder and matched exactly.
+    fingerprint: 4d772d3c
+  mayRunUnasked:
+    description: Whether a command can run without asking, being always allowed and still a simple run of an existing script.
+    fingerprint: 24bacc8e
+  takeRuns:
+    description: Takes the commands Claude asked to run out of its reply, so the chat can show each one as a card to approve.
+    fingerprint: 3a46919c
+  runHowTo:
+    description: Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first.
+    fingerprint: 8561c606
+  runReport:
+    description: What Claude is told about the commands it asked to run, with how each ended and the end of its output.
+    fingerprint: 294fb9cf
+  addOutput:
+    description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
+    fingerprint: 49adde36
+  startCommand:
+    description: Runs a command in a folder and passes its output on as it comes; the stop it returns ends the command and whatever it started.
+    fingerprint: 2d690ddd
