@@ -137,6 +137,10 @@
   --c-button: rgba(255, 255, 255, 0.07);
   --c-button-hover: rgba(255, 255, 255, 0.12);
   --c-autopilot: #34d399;
+  --c-pick-edge: #34d399; /* a task picked for autopilot in the task list */
+  --c-pick-bg: rgba(52, 211, 153, 0.14);
+  --c-pick-along-edge: rgba(52, 211, 153, 0.5); /* a task that comes along because a picked one builds on it */
+  --c-pick-along-bg: rgba(52, 211, 153, 0.06);
   --c-plan: #c4b5fd;
   --c-plan-bg: rgba(196, 181, 253, 0.08);
   --c-task-bg: rgba(255, 255, 255, 0.04);
@@ -818,7 +822,15 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .autopilot-choose .autopilot-choose-head { margin: 0 0 2px; }
 .autopilot-choose label { cursor: pointer; }
 .autopilot-choose input { margin: 0; vertical-align: -1px; accent-color: var(--c-autopilot); }
-.autopilot-pick { list-style: none; margin: 4px 0 0 18px; padding: 0; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.pick-hint { margin: 8px 0 2px; padding: 6px 10px; border-radius: 8px; border: 1px dashed var(--c-pick-edge); line-height: 1.5; }
+.tasks-list.picking .task.pick-free { border-left-color: var(--border); }
+.tasks-list.picking .task.pick-picked { background: var(--c-pick-bg); border-left: 4px solid var(--c-pick-edge); box-shadow: inset 0 0 0 1px var(--c-pick-edge); }
+.tasks-list.picking .task.pick-along { background: var(--c-pick-along-bg); border-left: 4px dashed var(--c-pick-along-edge); }
+.tasks-list.picking .task.pick-off { opacity: 0.4; }
+.tasks-list.picking .task.pick-off .task-main { cursor: default; pointer-events: none; }
+.pick-tick { margin-left: auto; flex: none; color: var(--c-pick-edge); font-weight: 700; }
+.pick-along-tag { margin-left: auto; flex: none; align-self: center; font-size: 11px; font-weight: 500; color: var(--c-pick-edge); border: 1px solid var(--c-pick-along-edge); border-radius: 999px; padding: 0 7px; }
+.merge-actions.pick-foot { flex: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .task-left { color: var(--muted); font-style: italic; }
 .autopilot-line { margin: 10px 0 0; line-height: 1.6; }
 .autopilot-line select, .plain-select {

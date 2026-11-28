@@ -1,8 +1,10 @@
 description: >
   The task list: work waiting for Claude, Claude's plan for the order to build it in, and autopilot, which builds
   the tasks one after another by itself.
-  The Autopilot button first asks which tasks to build: all of them, or only the ones the person ticks; while it
-  runs, the button stops it and tasks it was not given are marked as left for the person.
+  The Autopilot button first asks which tasks to build: all of them, or only the ones the person picks. Picking happens
+  in the list itself: clicking a waiting task picks or un-picks it, the tasks a picked one builds on are marked as
+  coming along, other tasks are faded, and the start button stays pinned below the list.
+  While autopilot runs, the button stops it and tasks it was not given are marked as left for the person.
   When Claude's plan suggests doing some tasks as one, it asks whether to combine them.
   Clicking a task Claude asked a question about opens its branch's chat at the question.
   Only tasks Claude hasn't started on yet have the button to change them.

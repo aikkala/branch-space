@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Window } from './Window.jsx';
 import { autopilotScope } from './autopilotScope.js';
+import { pickLooks, togglePicked } from './autopilotPick.js';
 import { canEditTask } from './taskActions.js';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
@@ -28,6 +29,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   // Tasks picked earlier may have started meanwhile: only waiting ones can still be picked.
   const pickedNow = picked.filter((id) => waiting.some((t) => t.id === id));
   const canStart = pickMode === 'pick' ? pickedNow.length > 0 : waiting.length > 0;
+  // Picking in the task list itself: clicking a waiting task picks or un-picks it instead of opening it.
+  const picking = !autopilot.on && choosing && pickMode === 'pick';
+  const looks = picking ? pickLooks(all, picked) : null;
   const startAutopilot = () => {
     onAutopilot(pickMode === 'pick' ? { on: true, only: pickedNow } : { on: true });
     setChoosing(false);
@@ -74,18 +78,38 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     );
   }
 
+  // Start and Cancel: in the options box, or pinned below the list while picking so a long list can't scroll them away.
+  const startActions = (
+    <p className={`merge-actions${picking ? ' pick-foot' : ''}`}>
+      <button className="primary" onClick={startAutopilot} disabled={!canStart}
+              title={canStart ? 'Switch autopilot on' : waiting.length ? 'Pick at least one task' : 'There are no waiting tasks to build'}>
+        Start autopilot{pickMode === 'pick' && pickedNow.length ? ` (${pickedNow.length} ${pickedNow.length === 1 ? 'task' : 'tasks'})` : ''}
+      </button>
+      <button onClick={() => setChoosing(false)}>Cancel</button>
+    </p>
+  );
+
   const dismiss = (
     <button className="plan-dismiss" onClick={onDismissPlan} aria-label="Hide this" title="Hide this (the order of the tasks stays)">×</button>
   );
 
   const row = (t, i) => {
     const dep = t.dependsOn && byId.get(t.dependsOn);
+    const look = looks?.get(t.id);
+    const pickTitle = look === 'picked' ? 'Picked: click to leave it out'
+      : look === 'off' ? 'Only waiting tasks can be picked'
+        : look === 'along' ? 'Built anyway, because a picked task builds on it; click to pick it too'
+          : 'Click to pick it for autopilot';
     return (
-      <li key={t.id} className={`task ${t.status}`}>
-        <button className="task-main" onClick={() => onClickTask(t)} title={t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.branch ? 'Show its branch' : undefined}>
+      <li key={t.id} className={`task ${t.status}${look ? ` pick-${look}` : ''}`}>
+        <button className="task-main" aria-pressed={look ? look === 'picked' : undefined} aria-disabled={look === 'off' || undefined}
+                onClick={() => (look ? look !== 'off' && setPicked((p) => togglePicked(p, t.id)) : onClickTask(t))}
+                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
+            {look === 'picked' && <span className="pick-tick" aria-hidden="true">✓</span>}
+            {look === 'along' && <span className="pick-along-tag">comes along</span>}
           </span>
           <span className="task-meta">
             <span className={`task-status ${t.status}`}>
@@ -117,11 +141,11 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
           {t.note && <span className="task-note">{t.note}</span>}
         </button>
-        {t.status === 'question' && (
+        {!look && t.status === 'question' && (
           <button className="task-edit" onClick={() => onClickTask(t, { details: true })} aria-label="More" title="More about this task, or remove it">⋯</button>
         )}
         {/* Only a task Claude hasn't started on yet can be changed. */}
-        {canEditTask(t) && (
+        {!look && canEditTask(t) && (
           <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label="Edit" title="Change what this task asks for">✎</button>
         )}
         {t.status === 'waiting' && waiting.length > 1 && (
@@ -174,27 +198,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <input type="radio" name="autopilot-which" checked={pickMode === 'pick'} onChange={() => setPickMode('pick')} disabled={!waiting.length} />
             {' '}Only the tasks I pick
           </label>
-          {pickMode === 'pick' && (
-            <>
-              <ul className="autopilot-pick">
-                {waiting.map((t) => (
-                  <li key={t.id}>
-                    <label>
-                      <input type="checkbox" checked={picked.includes(t.id)}
-                             onChange={(e) => setPicked((p) => (e.target.checked ? [...p, t.id] : p.filter((id) => id !== t.id)))} />
-                      {' '}{t.title}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              <p className="muted">
-                <button className="link" onClick={() => setPicked(waiting.map((t) => t.id))}>Pick all</button>
-                {' · '}
-                <button className="link" onClick={() => setPicked([])}>Pick none</button>
-                {' '}· If a picked task builds on another task, that one is built first too.
-              </p>
-            </>
-          )}
+          {pickMode === 'pick' && <p className="muted">Pick them in the list below.</p>}
           <p className="muted autopilot-line">
             <label title="Autopilot makes one new branch and adds each finished task to it, instead of leaving many separate branches that may clash with each other">
               <input type="checkbox" checked={gather} onChange={(e) => onAutopilot({ gather: e.target.checked })} />
@@ -214,13 +218,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               </>
             )}
           </p>
-          <p className="merge-actions">
-            <button className="primary" onClick={startAutopilot} disabled={!canStart}
-                    title={canStart ? 'Switch autopilot on' : waiting.length ? 'Pick at least one task' : 'There are no waiting tasks to build'}>
-              Start autopilot{pickMode === 'pick' && picked.length ? ` (${picked.length} ${picked.length === 1 ? 'task' : 'tasks'})` : ''}
-            </button>
-            <button onClick={() => setChoosing(false)}>Cancel</button>
-          </p>
+          {!picking && startActions}
         </div>
       )}
 
@@ -295,7 +293,17 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         </div>
       ))}
 
-      <div className="tasks-list">
+      <div className={`tasks-list${picking ? ' picking' : ''}`}>
+        {picking && (
+          <p className="pick-hint small">
+            <b>Click the tasks autopilot should build.</b>{' '}
+            <button className="link" onClick={() => setPicked(waiting.map((t) => t.id))}>Pick all</button>
+            {' · '}
+            <button className="link" onClick={() => setPicked([])}>Pick none</button>
+            <br />
+            <span className="muted">If a picked task builds on another task, that one comes along and is built first.</span>
+          </p>
+        )}
         {all.length === 0 && (
           <p className="muted small">
             Nothing here yet. Add things you'd like built; each one becomes its own new branch. Then let Claude plan the
@@ -344,6 +352,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           </>
         )}
       </div>
+      {picking && startActions}
     </Window>
   );
 }

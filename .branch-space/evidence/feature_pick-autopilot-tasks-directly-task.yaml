@@ -1,0 +1,31 @@
+done:
+  - The separate list of tasks with ticks under "Only the tasks I pick" is gone
+  - While picking, the main task list shows a short hint and clicking a waiting task picks or un-picks it instead of opening it
+  - Picked tasks are clearly highlighted (coloured edge and a tick); tasks that can't be picked are faded and ignore clicks
+  - Tasks a picked task builds on get a lighter highlight and a "comes along" label, using the server's rule
+  - The start button stays visible below the list while picking; the other options stay where they were
+  - Closing the options, switching back to "all tasks" or starting autopilot ends picking, and what is sent on start is unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The task list decides how each task looks while picking (picked, comes along, can be picked, can't be picked) with the same rule the server uses, and a click picks or un-picks a task
+    done: [3, 4]
+    files: [web/src/autopilotPick.js, server/autopilotPickList.test.js]
+    evidence:
+      - { kind: test, what: Picking looks and clicks, test: server/autopilotPickList.test.js, result: 5 tests pass, including one comparing with the server's rule }
+  - claim: Choosing "Only the tasks I pick" now turns the main task list into a picking list with a hint, highlights and a start button pinned below it, instead of showing a second list
+    done: [1, 2, 3, 4, 5, 6]
+    files: [web/src/TasksPanel.jsx, web/src/styles.css]
+    evidence:
+      - kind: picture
+        what: Picking in the running app, two tasks picked, two coming along, unfinished tasks faded
+        file: picking-chosen.png
+        result: Start autopilot (2 tasks) stays pinned at the bottom; clicking a faded task did nothing
+      - { kind: picture, what: Picking just switched on, nothing picked yet, file: picking-empty.png }
+      - { kind: picture, what: After switching back to "all tasks" the list is normal again, file: back-to-all.png, result: no picking list and no pinned button }
+      - { kind: command, what: The page still builds, command: "npx vite build" }
+      - { kind: text, what: Request on start, text: "startAutopilot still sends onAutopilot({ on: true, only: [...] }) with the picked waiting tasks; only the button now counts only tasks that are still waiting." }
+  - claim: The Code Space descriptions cover the new picking helper, its test and the changed task list
+    done: []
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
