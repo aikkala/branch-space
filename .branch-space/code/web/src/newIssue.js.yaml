@@ -1,0 +1,12 @@
+description: >
+  The "New issue" window's choice of which open project's GitHub page an issue goes on, kept apart from the window so it can be tested.
+symbols:
+  newIssueNotice:
+    description: The sentence shown above the send button, naming the chosen project and its GitHub repository (and saying when it isn't this project), or asking the person to choose one first.
+    fingerprint: 4d3ae724
+  targetLabel:
+    description: How a project is listed in the window's choice, with its GitHub repository and "(this project)" for the current one.
+    fingerprint: 65f39965
+  firstTarget:
+    description: Which project the window starts with, this one or the one Claude's draft names. When the draft names a project that isn't open or isn't on GitHub, nothing is chosen and the window says so.
+    fingerprint: 8e7241a1

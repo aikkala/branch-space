@@ -17,6 +17,12 @@ symbols:
   newIssueTask:
     description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
     fingerprint: "2724e459"
+  issueTargets:
+    description: The open projects a new issue can be posted on from here, this one first, each with its GitHub repository. Projects that aren't on GitHub are left out.
+    fingerprint: f26f70e7
+  sendNewIssue:
+    description: Posts a new issue on the chosen open project's GitHub page and, when asked, puts a task linked to it on that project's list. If the task can't be added, the issue still counts as sent and the reason is passed back, so it isn't posted twice.
+    fingerprint: 0123f8b9
   hasUnknownPr:
     description: Whether a PR from this copy is still waiting for GitHub to work out if it clashes.
     fingerprint: "86789360"
