@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, turnPrompt, chatSystemPrompt, takeTasks } from './chat.js';
+import { Chats, turnPrompt, chatSystemPrompt, takeTasks, otherProjectHowTo } from './chat.js';
 import { sessionFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -434,4 +434,81 @@ test('while not waiting on a question, the chat is not told about one', () => {
   assert.match(chatSystemPrompt({ branch: 'b', defaultBranch: 'main', asking: { question: 'Which?' } }), /paused[\s\S]*Which\?[\s\S]*Answer and carry on/);
   assert.match(turnPrompt({ text: 'Hi', branch: 'b', fromBuild: true }), /Your work above is finished/);
   assert.doesNotMatch(turnPrompt({ text: 'Hi', branch: 'b', fromBuild: true, asking: { question: 'Which?' } }), /Your work above is finished/);
+});
+
+test('a task block may say which other open project the task is for', () => {
+  const { text, tasks } = takeTasks('Added it to bike-fit.\n```task\nTitle: Saddle height\nProject: bike-fit\nWork out the saddle height.\n```');
+  assert.equal(text, 'Added it to bike-fit.');
+  assert.deepEqual(tasks, [{ title: 'Saddle height', prompt: 'Work out the saddle height.', project: 'bike-fit' }]);
+  // Also written before the title, in bold or quoted, or in JSON.
+  assert.equal(takeTasks('```task\n**Project:** "bike-fit"\nTitle: A\nDo A\n```').tasks[0].project, 'bike-fit');
+  assert.equal(takeTasks('```task\n{"title": "A", "description": "Do A", "project": "bike-fit"}\n```').tasks[0].project, 'bike-fit');
+  // Without the line the task stays here; a "Project:" further down is part of the description.
+  assert.deepEqual(takeTasks('```task\nTitle: A\nDo A.\nProject: the new page\n```').tasks, [{ title: 'A', prompt: 'Do A.\nProject: the new page' }]);
+});
+
+test('Claude is told about the other open projects, and to use one only when the person says so', () => {
+  assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /Project: </, 'nothing about it with no other project open');
+  const prompt = chatSystemPrompt({ branch: 'main', defaultBranch: 'main', others: ['bike-fit', 'mujoco-cyclist'] });
+  assert.match(prompt, /other projects open in Branch Space: "bike-fit", "mujoco-cyclist"/);
+  assert.match(prompt, /Project: <its name/);
+  assert.match(prompt, /Only when the person says a task is for one of those projects/);
+  assert.match(prompt, /Never pick another project yourself/);
+  assert.match(prompt, /say which project's list it went on/);
+  // Also repeated to a chat that continues the session that built the branch.
+  assert.ok(turnPrompt({ text: 'hi', branch: 'b', continuesBuild: true, others: ['bike-fit'] }).includes(otherProjectHowTo(['bike-fit'])));
+});
+
+test('asked in the chat to add a task to another open project, it goes on that project\'s list', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const here = [];
+    const sent = [];
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), {
+      bin: fakeClaude(dir),
+      name: 'branch-space',
+      otherProjects: () => [{ id: 'bf1', name: 'bike-fit' }, { id: 'mc1', name: 'mujoco-cyclist' }],
+      addTask: (t) => {
+        here.push(t);
+        return { id: `h${here.length}`, title: t.title, prompt: t.prompt };
+      },
+      sendTask: async ({ to, title, prompt }) => {
+        sent.push({ to, title, prompt });
+        return { id: 't9', title, prompt };
+      },
+    });
+    const reply = [
+      'Added them.',
+      '```task\nTitle: Saddle height\nProject: Bike-Fit\nWork out the saddle height.\n```',
+      '```task\nTitle: Here\nDo it here.\n```',
+      '```task\nTitle: Own\nProject: branch-space\nAlso here.\n```',
+      '```task\nTitle: Lost\nProject: nowhere\nCan\'t go anywhere.\n```',
+    ].join('\n');
+    fs.writeFileSync(path.join(dir, 'reply.json'), JSON.stringify(reply));
+    await chats.send('Add the saddle task to bike-fit, and the other one here', 'main', { defaultBranch: 'main' });
+    let view = await settle(chats, 'main');
+    // Claude was told which other projects are open.
+    assert.match(runs(dir).at(-1), /other projects open in Branch Space: "bike-fit", "mujoco-cyclist"/);
+
+    assert.deepEqual(sent, [{ to: { id: 'bf1', name: 'bike-fit' }, title: 'Saddle height', prompt: 'Work out the saddle height.' }]);
+    assert.deepEqual(here.map((t) => t.title), ['Here', 'Own'], 'a task naming no project, or this one, stays here');
+    const [, , other, plain, own, lost] = view.messages;
+    assert.equal(other.text, 'Added the task "Saddle height" to bike-fit\'s task list');
+    assert.deepEqual(other.project, { id: 'bf1', name: 'bike-fit' });
+    assert.equal(other.taskId, 't9');
+    assert.equal(plain.text, 'Added the task "Here" to the task list');
+    assert.equal(plain.project, undefined);
+    assert.equal(own.project, undefined);
+    assert.match(lost.error, /nowhere isn't open in Branch Space/);
+
+    // Where it went is part of the conversation when it has to be repeated.
+    fs.rmSync(path.join(dir, 'reply.json'));
+    Object.assign(chats.get('main'), { sessionId: null });
+    await chats.send('Thanks', 'main', { defaultBranch: 'main' });
+    view = await settle(chats, 'main');
+    assert.match(runs(dir).at(-1), /You: \(Added the task "Saddle height" to bike-fit's task list\)/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

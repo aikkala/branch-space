@@ -1,14 +1,29 @@
 description: >
-  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, can ask to run the project's existing scripts (each runs only once the person approves it, and Claude gets the output to explain), and can put tasks that come out of the conversation on the task list, or write a problem or idea about Branch Space itself as an issue for the person to send. When the project is on GitHub, Claude can also draft an issue for the project's own code, which the person checks and posts from the "New issue" window. Conversations closed with "New chat" are kept so the person can go back to them. A question Claude stopped its work to ask is a message in its branch's chat, where the person can talk it over before answering; chat messages never count as the answer.
+  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, can ask to run the project's existing scripts (each runs only once the person approves it, and Claude gets the output to explain), and can put tasks that come out of the conversation on the task list, including another open project's list when the person says the task is for that project, or write a problem or idea about Branch Space itself as an issue for the person to send. When the project is on GitHub, Claude can also draft an issue for the project's own code, which the person checks and posts from the "New issue" window. Conversations closed with "New chat" are kept so the person can go back to them. A question Claude stopped its work to ask is a message in its branch's chat, where the person can talk it over before answering; chat messages never count as the answer.
 symbols:
   Chats.send:
-    notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along. An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code (only taken out when the project is on GitHub). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval, and is refused while one runs; the output of commands that ran goes to Claude in a turn of its own, not shown as the person's message.
-    fingerprint: b8caa47b
+    notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval, and is refused while one runs; the output of commands that ran goes to Claude in a turn of its own, not shown as the person's message.
+    fingerprint: 073bd852
   taskHowTo:
     description: >
-      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds.
+      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo).
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
-    fingerprint: 883e471e
+    fingerprint: f706dfd5
+  otherProjectHowTo:
+    description: >
+      Tells Claude in the chat which other projects are open in Branch Space and that a "Project:" line in a task block puts the task on that project's list instead. Claude is told to do this only when the person says the task is for that project, never to pick one itself, and to say which project's list the task went on.
+    notes: Only given when another project is open; part of taskHowTo, so it is repeated like it.
+    fingerprint: dc7cfff4
+  takeTasks:
+    description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, and the other project it is for when Claude named one next to the title.
+    fingerprint: 250b44ee
+  Chats.taskMessage:
+    description: >
+      Puts a task Claude asked to add on this project's task list, or on the named other open project's list (starting from that project's main line, with the chat's attached files); the chat message says which project's list it went on, or why it couldn't be added, for example when that project isn't open.
+    fingerprint: 3ceb3ff4
+  Chats.openOthers:
+    description: The other projects open in Branch Space that Claude may put tasks on from the chat.
+    fingerprint: ccfc2009
   issueHowTo:
     description: >
       Tells Claude in every project's chat that it can write a problem or idea about Branch Space itself as an issue, by putting an issue block in its reply, which the person then checks and sends from the "Report an issue" window. Claude is told never to say it can't create issues, and that an issue about the project's own code uses the separate project-issue block instead.
@@ -19,12 +34,19 @@ symbols:
     fingerprint: c7fe472a
   projectIssueHowTo:
     description: >
-      Tells Claude in the chat to still offer a task first when the person wants something done in the project's code, but to draft an issue with a project-issue block when they ask for an issue for their project. When the project isn't on GitHub, Claude is told to explain that and offer a task instead.
+      Tells Claude in the chat to still offer a task first when the person wants something done in the project's code, but to draft an issue with a project-issue block when they ask for an issue for their project. When the project isn't on GitHub, Claude is told to explain that and offer a task instead. When other projects are open, it also says how to draft an issue for one of them (see otherProjectIssueHowTo).
     notes: Repeated in every message of a chat that continues the session that built the branch, like taskHowTo.
-    fingerprint: d972f3a0
+    fingerprint: 9bf0db88
   takeProjectIssues:
-    description: Takes the project-issue blocks Claude wrote out of its reply, with each one's title and text, so the chat can show them as issues for the project ready to check and send. It never takes Branch Space's issue blocks, nor does takeIssues take these.
-    fingerprint: 653d264d
+    description: Takes the project-issue blocks Claude wrote out of its reply, with each one's title and text, and the other open project it is for when Claude named one next to the title, so the chat can show them as issues ready to check and send. It never takes Branch Space's issue blocks, nor does takeIssues take these.
+    fingerprint: 5596d3c5
+  otherProjectIssueHowTo:
+    description: >
+      Tells Claude in the chat which other projects are open and that a "Project:" line in a project-issue block makes the "New issue" window open with that project chosen. Claude is told to do this only when the person says the issue is for that project, never to pick one itself; the person still checks it and sends it.
+    fingerprint: 9877d637
+  Chats.projectIssueMessage:
+    description: The chat card for an issue Claude drafted, naming the other open project it is for so the "New issue" window opens with it chosen. A project that isn't open is kept by name for the window to say so; an issue for this project gets no card when it isn't on GitHub.
+    fingerprint: 8a801100
   Chats.reset:
     description: Starts a new conversation about a branch; the old one is kept among the closed chats. A question Claude still waits on comes along into the new one.
     fingerprint: 6b1b48e9

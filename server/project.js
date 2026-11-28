@@ -11,7 +11,7 @@ import { Chats } from './chat.js';
 import { Tasks } from './tasks.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
-import { GithubOverview, newIssueTask } from './github.js';
+import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
 import { fileDiff } from './codemap.js';
 import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
 import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
@@ -106,6 +106,14 @@ export async function openProject(repoArg, opts = {}) {
       const task = tasks.add({ title, prompt, base, attachments });
       autopilotTick();
       return task;
+    },
+    // When the person says a task is for another open project, Claude may put it straight on that project's list.
+    name,
+    otherProjects: () => otherProjects(),
+    sendTask: async ({ to, title, prompt, attachments }) => {
+      const target = projectById(to.id);
+      if (!target || target.id === id) throw new Error(`${to.name} isn't open any more. Open it first, then ask again.`);
+      return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name });
     },
   });
   jobs.folderBusy = (branch) =>
@@ -1495,22 +1503,40 @@ export async function openProject(repoArg, opts = {}) {
     res.json(await githubOverview.issueForTask(req.params.number));
   }));
 
-  // A new issue on the project's GitHub repository, written by the person (or drafted by Claude in the chat and
-  // checked by the person), sent only when they press send. With `task`, a task linked to it goes on the list too
-  // (from `base`, else the main line), so the issue closes by itself once that work is merged.
+  // The open projects a new issue can be posted on: this one first, then the other open ones on GitHub.
+  router.get('/github/issue-targets', wrap(async (req, res) => {
+    const others = otherProjects().map((p) => projectById(p.id)).filter(Boolean);
+    res.json({ targets: await issueTargets({ id, name, githubOverview }, others) });
+  }));
+
+  // A new issue on the GitHub repository of this project, or of another open one (`to`: its id), written by the
+  // person (or drafted by Claude in the chat and checked by the person), sent only when they press send. With
+  // `task`, a task linked to it goes on that project's list too (here from `base`, else the main line; there from its
+  // main line), so the issue closes by itself once that work is merged.
   router.post('/github/issues', wrap(async (req, res) => {
-    let base = null;
-    if (req.body?.task) {
-      base = String(req.body.base || (await repo.defaultBranch()));
-      if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
+    const toId = req.body?.to ? String(req.body.to) : id;
+    let to;
+    if (toId === id) {
+      let base = null;
+      if (req.body?.task) {
+        base = String(req.body.base || (await repo.defaultBranch()));
+        if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
+      }
+      to = {
+        id, name, githubOverview,
+        addTask: (t) => {
+          const task = tasks.add({ ...t, base });
+          autopilotTick();
+          return task;
+        },
+      };
+    } else {
+      const target = projectById(toId);
+      if (!target || target.id === id) throw new Error('That project isn\'t open any more. Open it first, then send the issue there.');
+      to = { id: target.id, name: target.name, githubOverview: target.githubOverview, addTask: (t) => target.receiveTask({ ...t, fromName: name }) };
     }
-    const created = await githubOverview.createIssue({ title: req.body?.title, body: req.body?.body });
-    let task = null;
-    if (base) {
-      task = tasks.add({ ...newIssueTask(created), base });
-      autopilotTick();
-    }
-    res.json({ issue: created, task, tasks: tasks.view(), overview: await githubOverview.view() });
+    const sent = await sendNewIssue({ to, title: req.body?.title, body: req.body?.body, task: !!req.body?.task, current: toId === id });
+    res.json({ ...sent, tasks: tasks.view(), overview: toId === id ? await githubOverview.view() : null });
   }));
 
   // ---- reviewing a PR ----------------------------------------------------------------------------------------
@@ -1925,13 +1951,14 @@ export async function openProject(repoArg, opts = {}) {
 
   /**
    * A task sent here from another open project (`fromName`, data folder `fromDir`), where it was added by mistake:
-   * it goes on this list, starting from the main line, with copies of its attached files.
+   * it goes on this list, starting from the main line, with copies of its attached files. Also a task for an issue
+   * just posted on this project's GitHub page from another project's "New issue" window (`issue`: linked to it).
    */
-  async function receiveTask({ title, prompt, attachments, fromDir, fromName }) {
+  async function receiveTask({ title, prompt, attachments, fromDir, fromName, issue = null }) {
     const base = await currentDefault();
     if (!base) throw new Error(`${name} has no main line yet for the task to start from`);
     const files = fromDir ? copyAttachments(fromDir, dataDir, attachments) : [];
-    const task = tasks.add({ title, prompt, base, attachments: files, sentFrom: fromName });
+    const task = tasks.add({ title, prompt, base, attachments: files, sentFrom: fromName, ...(issue ? { issue } : {}) });
     autopilotTick();
     return task;
   }

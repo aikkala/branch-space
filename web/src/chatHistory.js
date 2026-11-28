@@ -28,6 +28,12 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
   return { open, closed };
 }
 
+/** The heading over a task Claude added from the chat: which project's task list it went on. */
+export function chatTaskLabel(message) {
+  const name = message?.project?.name;
+  return name ? `Added to ${name}'s task list` : 'Added to the task list';
+}
+
 /**
  * What the chat says under a task Claude put on the task list, from where that task is now. `canStart`: it is
  * still waiting, so it can be started straight away; `branch`: the branch Claude is building it on, once started.

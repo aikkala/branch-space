@@ -144,6 +144,43 @@ export function newIssueTask(created) {
   };
 }
 
+/**
+ * The open projects a new issue can be posted on from `here` (an open project: { id, name, githubOverview }): this
+ * one first, then the `others` that are on GitHub, each { id, name, github: "owner/name", current }. Projects that
+ * aren't on GitHub (or can't say) are left out, this one too.
+ */
+export async function issueTargets(here, others = []) {
+  const all = [here, ...others.filter((p) => p && p.id !== here.id)];
+  const found = await Promise.all(all.map(async (p) => {
+    try {
+      return (await p.githubOverview?.githubRepo()) ?? null;
+    } catch {
+      return null;
+    }
+  }));
+  return all.map((p, i) => (found[i] ? { id: p.id, name: p.name, github: found[i], current: p === here } : null)).filter(Boolean);
+}
+
+/**
+ * Post a new issue on the GitHub page of the open project `to` ({ id, name, githubOverview }, `current` when it is
+ * the one the person is in), and with `task`, put a task linked to it on that project's list with `to.addTask(task)`
+ * (so the issue closes by itself once that work is merged there). Resolves to { issue, task, project } (and
+ * `taskError` when the issue was posted but the task couldn't be added): `project` says where it went
+ * ({ id, name, github, current }).
+ */
+export async function sendNewIssue({ to, title, body = '', task = false, current = false }) {
+  const issue = await to.githubOverview.createIssue({ title, body });
+  const project = { id: to.id, name: to.name, github: issue.github, current: !!current };
+  if (!task) return { issue, task: null, project };
+  // The issue is already on GitHub: if the task can't be added, say so rather than fail (sending again would post
+  // the issue twice).
+  try {
+    return { issue, task: (await to.addTask(newIssueTask(issue))) ?? null, project };
+  } catch (err) {
+    return { issue, task: null, taskError: err.message, project };
+  }
+}
+
 const REVIEW_PR_FIELDS = 'number,title,url,body,author,state,isDraft,headRefName,baseRefName,headRefOid,reviewDecision,mergeable,reviews,comments,additions,deletions,changedFiles,createdAt,statusCheckRollup,isCrossRepository,labels';
 const MAX_POST = 60_000; // GitHub takes up to 65 536 characters per comment
 

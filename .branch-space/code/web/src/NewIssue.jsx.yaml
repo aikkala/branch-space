@@ -1,10 +1,7 @@
 description: >
-  The "New issue" window, for writing an issue and posting it on the project's own GitHub page, from the PRs and issues view or from an issue Claude drafted in the chat.
+  The "New issue" window, for writing an issue and posting it on the GitHub page of this project or of another open one, from the PRs and issues view or from an issue Claude drafted in the chat.
 symbols:
   NewIssueDialog:
     description: >
-      A title, a description and an "Also add it as a task" box. It says plainly that sending posts the issue on GitHub, where anyone can see it on a public project, and nothing is posted until the person presses send. With the box ticked, a task linked to the new issue goes on the list too, so the issue closes by itself once that work is merged.
-    fingerprint: cedc842b
-  newIssueNotice:
-    description: The sentence the window shows before sending, saying the issue goes on the project's GitHub page and that anyone can see it if the project is public.
-    fingerprint: 3f273f2d
+      A choice of which open project's GitHub page the issue goes on (this project first, then the other open projects on GitHub; the one Claude's draft names is chosen at the start), a title, a description and an "Also add it as a task" box. The notice above the send button names the chosen project and its GitHub repository, says anyone can see the issue on a public project, and changes with the choice; nothing is posted until the person presses send. With the box ticked, a task linked to the new issue goes on the chosen project's list, so the issue closes by itself once that work is merged.
+    fingerprint: db6a828b

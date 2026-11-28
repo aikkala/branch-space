@@ -1,0 +1,31 @@
+done:
+  - The "New issue" window has a choice of where the issue goes, listing this project (chosen at the start) and the other open projects on GitHub, leaving out the ones that aren't
+  - The notice above the send button names the chosen project and its GitHub repository, and changes when the choice changes
+  - Sending posts the issue on the chosen project's GitHub repository, and "Also add it as a task" puts the task on that project's list
+  - In the chat, a draft Claude writes for another open project names it, and the window opens with that project chosen; the person still checks and sends it
+  - Server tests for the route, plain wording kept, and the .branch-space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server lists the open projects an issue can go to (this one first, then the others on GitHub) and posts the issue on the chosen one's repository, with its linked task on that project's list.
+    done: [1, 3, 5]
+    files: [server/github.js, server/project.js]
+    evidence:
+      - { kind: test, what: The routes end to end with two open projects and a stand-in for gh, test: server/newIssueRoute.test.js, result: "Issue posted to me/bike-fit, its task on bike-fit's list (not this one's); a project not open or not on GitHub is refused without posting" }
+      - { kind: test, what: Choosing the projects and sending to one, test: server/newIssue.test.js }
+  - claim: The window has a project choice, starts with this project or the one Claude's draft names, and its notice and task box name the chosen project and its repository.
+    done: [1, 2, 3, 4]
+    files: [web/src/NewIssue.jsx, web/src/newIssue.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Which project the window starts with, and the notice text, test: server/newIssueTarget.test.js }
+      - { kind: picture, what: The window with this project chosen, file: new-issue-this-project.png, result: "Notice: posts on this project’s GitHub page (shop-site, ann/shop-site)" }
+      - { kind: picture, what: The same window after choosing bike-fit, file: new-issue-other-project.png, result: "Notice changed to: the GitHub page of bike-fit (ann/bike-fit), not this project’s; task box says bike-fit’s task list. Taken from a test copy of the app with three projects open, one not on GitHub (left out of the list)" }
+  - claim: In the chat, Claude may name another open project in an issue draft when the person says it is for that project; the card names it and opens the window with it chosen.
+    done: [4]
+    files: [server/chat.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: Draft blocks with a Project line, Claude's instructions and the chat card, test: server/chatProjectIssue.test.js }
+  - claim: The Code Space descriptions say what changed.
+    done: [5]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
