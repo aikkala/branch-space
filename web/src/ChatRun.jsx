@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
-import { laterCard, outputLines, runCard, runWhere } from './chatRun.js';
+import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
 
 /**
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run once" or "Always
- * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. While it runs its
+ * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. When the project
+ * folder is on another branch than the chat, the card warns about it and offers "Run anyway" or "Cancel" instead
+ * (an always allowed command then asks too). While it runs its
  * output streams into a box that can be folded away or opened in a bigger window, with a Stop button. Stop works like
  * Ctrl+C in a terminal: the command may take its time to finish up, its output still coming, and a Force stop button
  * then ends it at once. `onRun(action, body)` talks to the server ('approve', 'skip', 'stop', 'force', 'forget').
@@ -36,6 +38,9 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
     }
   };
   const asking = m.status === 'asking' && !m.checking;
+  // The project folder is on another branch than this chat: the card warns, and asks to run it anyway or cancel.
+  const warning = m.checking ? '' : folderWarning(m, branch);
+  const mismatched = asking && !!m.mismatch;
   const stopping = running && !!m.stopping;
   // Stop, then (once pressed) Force stop: the same in the chat and in the bigger window.
   const stopButtons = (className) => running && (
@@ -61,6 +66,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
       <span className="msg-run-label">{card.label}</span>
       <code className="msg-run-command">{m.command}</code>
       {m.status === 'asking' && <span className="muted small">{runWhere(branch, defaultBranch)}</span>}
+      {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {asking && !m.canAlways && m.why && (
         <span className="muted small">Asked every time: {m.why}</span>
       )}
@@ -80,16 +86,17 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
       )}
       {asking && (
         <div className="msg-task-buttons">
-          <button className="msg-build primary" onClick={() => act('approve')} disabled={!!busy} title="Run this command now, this one time">
-            {busy === 'approve' ? 'Starting…' : 'Run once'}
+          <button className="msg-build primary" onClick={() => act('approve')} disabled={!!busy}
+                  title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time'}>
+            {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run once'}
           </button>
-          {m.canAlways && (
+          {m.canAlways && !mismatched && (
             <button className="msg-build" onClick={() => act('approve', { always: true })} disabled={!!busy}
                     title="Run it now, and next time Claude asks for exactly this command, run it without asking">
               Always allow this one
             </button>
           )}
-          <button className="msg-build" onClick={() => act('skip')} disabled={!!busy} title="Don't run it">Skip</button>
+          <button className="msg-build" onClick={() => act('skip')} disabled={!!busy} title="Don't run it">{mismatched ? 'Cancel' : 'Skip'}</button>
         </div>
       )}
       {m.status === 'approved' && (
@@ -164,6 +171,9 @@ export function LaterMessage({ m, branch, defaultBranch, onRun }) {
       <span className="msg-run-label">{card.label}</span>
       <code className="msg-run-command">{m.command}</code>
       {(m.status === 'asking' || m.status === 'waiting') && <span className="muted small">{runWhere(branch, defaultBranch)}</span>}
+      {folderWarning(m, branch) && (
+        <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{folderWarning(m, branch)}</span>
+      )}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>
           {running && <span className="spinner" />}

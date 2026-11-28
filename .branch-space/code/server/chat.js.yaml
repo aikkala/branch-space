@@ -3,7 +3,7 @@ description: >
 symbols:
   Chats.send:
     notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval, and is refused while one runs; the output of commands that ran goes to Claude in a turn of its own, not shown as the person's message.
-    fingerprint: 8ff95b9f
+    fingerprint: d1f5e76f
   taskHowTo:
     description: >
       Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo).
@@ -107,20 +107,23 @@ symbols:
     fingerprint: 0053a99d
   runPlace:
     description: >
-      Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, otherwise a copy of the branch.
-    fingerprint: 74dfe167
+      Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a copy of the branch.
+    fingerprint: 59b8ec48
   Chats.runMessage:
-    description: The chat message for a command Claude asked to run; it waits for the person, or runs straight away when that exact command is always allowed.
+    description: The chat message for a command Claude asked to run; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch.
     fingerprint: eab4fe30
   Chats.runFolder:
     description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch.
     fingerprint: 41a92305
+  Chats.folderMismatchFor:
+    description: Whether the folder where a branch's chat commands run is on another branch than the chat right now.
+    fingerprint: 1eec2204
   Chats.nextRun:
-    description: Moves the chat's commands along in the order Claude asked for them, starting the next approved one when nothing runs, and once none is waiting any more gives Claude the results.
-    fingerprint: 097c7760
+    description: Moves the chat's commands along in the order Claude asked for them, starting the next approved one when nothing runs, and once none is waiting any more gives Claude the results. New commands are marked when the folder is on another branch than the chat; those always ask, even when always allowed.
+    fingerprint: 518a21c4
   Chats.approveRun:
-    description: The person ran a command once, or chose "Always allow this one", which remembers that exact command for the project. Only commands that simply run an existing script can be always allowed. Refused while Claude is building the branch, since the command would run in the folder it works in.
-    fingerprint: 11a11209
+    description: The person ran a command once, or chose "Always allow this one", which remembers that exact command for the project. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in.
+    fingerprint: e42180d4
   Chats.skipRun:
     description: The person chose not to run a command; Claude hears about it with the next message.
     fingerprint: bdf03a04
@@ -135,7 +138,7 @@ symbols:
     fingerprint: a4055d8c
   Chats.startRun:
     description: Runs an approved command in the chat's folder, putting its output into the chat as it comes.
-    fingerprint: 50cbff2f
+    fingerprint: 777716ae
   Chats.afterRuns:
     description: Once nothing waits or runs, gives Claude what the commands printed so it can explain the results; when everything was skipped, that waits for the person's next message.
     fingerprint: 766782de
@@ -146,8 +149,8 @@ symbols:
     description: Whether Claude's work on the branch is still going on (running, or paused on a question), so a command can wait for its end.
     fingerprint: ed3a4f90
   Chats.laterMessage:
-    description: The chat card for a command Claude set up to run later. It waits for the person's approval; one with nothing to wait for (no work going on, no command in the chat, or Claude didn't say what) can't be approved and says why. One waiting for a chat command waits for the latest one, also when asked for in the same reply.
-    fingerprint: b0dd49f1
+    description: The chat card for a command Claude set up to run later. It waits for the person's approval; one with nothing to wait for (no work going on, no command in the chat, or Claude didn't say what) can't be approved and says why. One waiting for a chat command waits for the latest one, also when asked for in the same reply. In the main line's chat it is marked when the project folder is on another branch, so the card warns.
+    fingerprint: 51404d90
   Chats.patchLater:
     description: Changes a queued command's card in a branch's chat.
     fingerprint: 56627b0d
@@ -177,7 +180,7 @@ symbols:
     fingerprint: 8bfce788
   Chats.startLater:
     description: Runs a queued command whose time has come in the chat's folder, its output going into its card; when it ends, other commands waiting on work are looked at again.
-    fingerprint: 71637a94
+    fingerprint: 28004d54
   Chats.laterRunningCount:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
