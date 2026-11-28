@@ -708,6 +708,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const fileEdgeAlpha = smooth(FILE_EDGE_K * 0.7, FILE_EDGE_K * 1.4, k);
   const tooMany = visibleFiles.length > MAX_FILE_DOTS;
 
+  const comparing = !!model?.compare;
   const edges = [];
   if (g && view) {
     if (groupEdgeAlpha > 0) {
@@ -717,7 +718,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           const b = g.groups.get(to);
           if (!a || !b) continue;
           const on = !!lit && lit.has(n.id) && lit.has(to) && (litId === n.id || litId === to);
-          edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha, group: true });
+          const quiet = comparing && !(index.touched.has(n.id) && index.touched.has(to)); // comparing: lines not between changed parts fade
+          edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha * (quiet ? 0.25 : 1), group: true });
         }
       }
     }
@@ -732,7 +734,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         if (!a || !b) return;
         const on = litId === from || litId === to;
         // Zoomed in on classes and functions, their lines take over from the files'.
-        edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '', alpha: fileEdgeAlpha * (1 - 0.65 * symbolAlpha) });
+        const quiet = comparing && !index.touched.has(from) && !index.touched.has(to);
+        edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '', alpha: fileEdgeAlpha * (1 - 0.65 * symbolAlpha) * (quiet ? 0.3 : 1) });
       };
       // The lit file's lines first, so they are never the ones left out.
       if (litNode?.kind === 'file') {
@@ -821,7 +824,6 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const selectedNode = selected ? index.byId.get(selected) : null;
   const counts = model?.counts;
   // Comparing: the class names that colour a node by what happened to it ('' when not comparing).
-  const comparing = !!model?.compare;
   const changeClass = (n) => {
     if (!comparing) return '';
     const parts = [n.change ? `ch-${n.change} cs-t-${n.change}` : index.touched.has(n.id) ? 'ch-inside' : n.affected ? 'ch-affected' : 'ch-same'];
@@ -895,9 +897,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                   <text x={sx(p.x)} y={ty + 18} className="cs-group-count">{plural(files, 'file', 'files')}</text>
                 )}
                 {comparing && walk.groups.get(n.id) > 0 && R > 6 && (
-                  <g className="cs-look" transform={`translate(${sx(p.x) + Math.min(R * 0.7, 90)},${(far && R > 40 ? ty : sy(p.y) - R) - 4})`}>
-                    <rect x={-11} y={-9} width={walk.groups.get(n.id) > 9 ? 34 : 28} height={18} rx={9} />
-                    <text x={walk.groups.get(n.id) > 9 ? 6 : 3} y={4}>{`! ${walk.groups.get(n.id)}`}</text>
+                  <g className="cs-look" transform={`translate(${sx(p.x)},${ty + (far && R > 40 ? 38 : 20)})`}>
+                    <rect x={walk.groups.get(n.id) > 9 ? -17 : -14} y={-9} width={walk.groups.get(n.id) > 9 ? 34 : 28} height={18} rx={9} />
+                    <text y={4}>{`! ${walk.groups.get(n.id)}`}</text>
                   </g>
                 )}
                 <title>{`${n.name}${n.description ? `\n${n.description}` : ''}\n${plural(files, 'file', 'files')} · click to look inside${comparing && walk.groups.get(n.id) ? `\n! ${plural(walk.groups.get(n.id), 'spot', 'spots')} in here worth a close look` : ''}`}</title>

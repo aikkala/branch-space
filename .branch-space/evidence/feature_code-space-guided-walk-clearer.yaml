@@ -1,0 +1,58 @@
+done:
+  - When comparing, Code Space has a guided walk with Previous and Next that flies from one important changed spot to the next, each stop with a one-line plain caption such as "Step 2 of 4 …"; stops go workflows, then parts of the app, then the spots worth a close look, taken from the review view's own data
+  - Only four marks for what happened (green new, amber changed, red outline taken out, dashed ring may be affected), explained by a small key always visible in a corner; no other colours for change status
+  - Unchanged parts of the project are grey and faded, but still shown for context
+  - Comparing starts zoomed out at the level of the app's parts; files and then classes and functions appear only when zooming in
+  - Spots that need a close look (descriptions that may be out of date, code that may be affected) carry a "!" badge, matching the review's "Where to look closely" list
+  - Colours are CSS variables in styles.css, all wording is plain, and the .branch-space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The walk's stops and captions are worked out from the same data as the review view (its steps 3 and 4), in the order workflows, parts of the app, then the look-closely spots, with the biggest changed files filling in when there are few of those
+    done: [1]
+    files: [web/src/guidedWalk.js, server/guidedWalk.test.js]
+    workflow: review-a-change
+    evidence:
+      - { kind: test, what: Order of stops, captions, fill-in files and nothing when not comparing, test: server/guidedWalk.test.js }
+  - claim: A bar at the bottom of Code Space offers "Start the walk" and then shows "Step n of N" with the caption, Previous and Next (also the arrow keys), flying to each stop (a workflow's changed steps with its route, a part, a file, a class or function) and opening its panel; arriving from one of the review's spots puts the walk at that stop
+    done: [1]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    workflow: open-code-space
+    evidence:
+      - { kind: picture, what: The walk at its first stop, a workflow with its changed step framed, file: 2-walk-first-stop.png }
+      - { kind: picture, what: A look-closely stop, CodeSpace.jsx with its panel saying why, file: 3-walk-later-stop.png }
+      - { kind: picture, what: The last stop, a new function with no description yet, file: 4-walk-look-closely.png }
+      - kind: text
+        what: Captions the walk showed on this very branch (headless Chrome against a test server on port 3097)
+        text: |
+          Step 1 of 8: The workflow “Showing a branch in Code Space”: changes step 1
+          Step 2 of 8: In “Code Space”, only CodeSpace.jsx is changed (223 lines)
+          Step 3 of 8: In “web/”, only guidedWalk.js is new (165 lines)
+          Step 4 of 8: Look closely at CodeSpace.jsx: its code changed (223 lines) but its description didn’t, so the description may be out of date
+          Step 6 of 8: Look closely at App.jsx: it wasn’t changed, but it uses CodeSpace() and CodeSpace.jsx, which were, so it may now behave differently
+        result: The branch had not yet updated its descriptions when this ran, which is why they showed as worth a look; they are updated now.
+  - claim: While comparing, only green (new), amber (changed), red outline (taken out) and a dashed ring (may be affected) mark what happened; the ✎ mark, the may-be-affected ring and a workflow's route lose their own colours, the amber "may be out of date" ring is left out, and a key in the bottom-left corner explains the marks instead of the top bar
+    done: [2, 6]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The key in the corner and the start of the comparison, file: 1-start-zoomed-out.png }
+  - claim: Unchanged parts, files, classes and functions turn grey and fade, and lines between unchanged parts fade too, so the changed areas stand out
+    done: [3]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Only Code Space and web/ stand out; the rest is grey and faint, file: 1-start-zoomed-out.png }
+  - claim: Comparing starts zoomed out so that only the parts of the app show (also when the comparison is switched on and for Show all); files and then classes and functions appear as you zoom in
+    done: [4]
+    files: [web/src/CodeSpace.jsx]
+    evidence:
+      - { kind: picture, what: First view after ticking "Show what changed", file: 1-start-zoomed-out.png }
+  - claim: Files, classes and functions in the review's "Where to look closely" lists get a white "!", each part of the app gets a "! n" count, and the panel says why it is worth a close look; the marks come from the same lists as the review
+    done: [5]
+    files: [web/src/guidedWalk.js, web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The marks match the review's lists and are counted per part, test: server/guidedWalk.test.js }
+      - { kind: picture, what: "! counts on the parts and ! badges on functions", file: 4-walk-look-closely.png }
+  - claim: The README, docs/code-space.md, system.yaml and the Code Space descriptions describe the new marks and the walk
+    done: [6]
+    files: [README.md, docs/code-space.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: All descriptions match the code, command: "node bin/branch-space.js map status", expect: All descriptions match the code }

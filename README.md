@@ -111,8 +111,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   Click anything to read what it is for (and whether Claude wrote that, it came from a comment, or it may be out of
   date), what it uses and what uses it, and its code. **← Branches** goes back. See `docs/code-space.md`.
   **Show what changed** (on for any branch but the main line) colours what the branch changed since it started:
-  new code glows green, changed amber, code taken out shows as red ghosts, reworded descriptions get a ✎, and
-  everything else dims; unchanged code that uses what changed gets a dashed ring (**may be affected**). A box on the
+  new code glows green, changed amber, code taken out shows as a red outline, and everything else turns grey and
+  fades; unchanged code that uses what changed gets a dashed ring (**may be affected**), and the spots the review
+  lists under “Where to look closely” get a white **!** (with a count on each part of the project). A small key in
+  the corner says what each mark means. It starts zoomed out to the parts of the project; files, then classes and
+  functions, appear as you zoom in. **Start the walk** at the bottom goes through the change stop by stop with
+  **Next** and **Previous** (or the arrow keys), each stop with one line of explanation: the workflows it touches,
+  the parts of the project, then the spots worth a close look. A box on the
   left counts and lists the changes and has **Review step by step** (the review view above), and a changed
   function's panel shows exactly which lines changed. A PR's review window has **See it in Code Space** to look at a PR the same way.
   **New task here** in a panel starts a task about that piece of code, from the branch on show. In a project with descriptions, Claude starts

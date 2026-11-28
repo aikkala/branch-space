@@ -45,7 +45,7 @@ function workflowCaption(w) {
 /** One caption for a part of the project the change touches. */
 function partCaption(p, files) {
   const mine = files.filter((f) => f.subsystem === p.id);
-  const lines = p.lines ? ` (+/− ${n(p.lines, 'line', 'lines')})` : '';
+  const lines = p.lines ? ` (${n(p.lines, 'line', 'lines')})` : '';
   if (mine.length === 1) {
     const f = mine[0];
     const what = f.change ? CHANGE[f.change] : 'changed inside';

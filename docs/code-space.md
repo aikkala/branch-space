@@ -377,9 +377,23 @@ usual). A part with only out-of-date descriptions gets no new ones.
   in them dim, the ones with changes inside stay bright. A box on the left sums it up (“Files: 3 new, 5 changed, 1
   taken out”, the same for classes and functions, and how many descriptions were written or reworded, and how much
   may be affected) and lists the changed files to fly to; its **Review step by step** opens the review view (below)
-  of the same comparison. Code that may be affected keeps more of its brightness and gets a dashed violet ring
-  (`--c-cs-affected`, also in the legend); its panel has a “May be affected” chip and lists the changed parts it
+  of the same comparison. Code that may be affected keeps more of its brightness and gets a dashed ring
+  (`--c-cs-affected`, no colour of its own); its panel has a “May be affected” chip and lists the changed parts it
   uses.
+
+  Clearer comparing (later): only four marks mean what happened — green new, amber changed, a red outline taken
+  out, a dashed ring may be affected — explained by a small key in the bottom-left corner (`ChangeKey`) instead of
+  the top bar. Unchanged clusters, files, classes and functions turn grey (`--c-cs-same`) and fade, and so do the
+  lines between unchanged parts; the ✎ and a workflow's route lose their own colours while comparing, and the
+  amber “may be out of date” ring is left out (the **!** below covers it). Comparing starts zoomed out to the
+  clusters (`AREA_K`, also when the comparison is switched on and for **Show all**). The spots in the review's
+  “Where to look closely” (description mismatches and what may be affected, `attentionMarks` in
+  `web/src/guidedWalk.js`) get a white **!**, clusters a “! n” count, and their panel says why. A **guided walk**
+  (`walkStops`, the bar at the bottom) goes through the change: the touched workflows (their route shown, the camera
+  framing their changed steps), the parts of the project biggest change first, then `lookCloselyTop`'s spots (the
+  biggest changed files fill in when there are few), each with one caption (“Step 2 of 6: …”). It is built in the
+  page from the same `reviewLayers` the review view uses, so the two always agree; arriving from one of the review's
+  spots puts the walk at that stop.
 - **Review view** (`web/src/ReviewView.jsx`, from `server/reviewView.js`): a branch's or PR's change read from the
   big picture down to the code, in five steps with a row of step buttons at the top: (1) *What was asked*: the
   task's text (`originalPrompt`, so a continued task shows the first request) or the PR's description, and what
