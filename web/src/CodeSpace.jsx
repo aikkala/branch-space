@@ -10,6 +10,7 @@ import {
 import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
 import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
+import { LINE_FILTERS, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter } from './lineFilter.js';
 import { CodeFocus } from './CodeFocus.jsx';
 import { CodeOverview } from './CodeOverview.jsx';
 import { workflowSteps, filesToLoad, routeSegments, markWorkflowChanges } from './workflowTour.js';
@@ -137,6 +138,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const [focusView, setFocusView] = useState(null); // { id, depth }: the focus view on one thing, instead of the space
   const [tour, setTour] = useState(null); // { id, step }: the workflow being followed, and the step it is at (or null)
   const [overview, setOverview] = useState(false); // the overview of the project's parts, instead of the space
+  const [lineFilter, setLineFilterState] = useState(savedLineFilter); // which lines to draw (see lineFilter.js)
+  const setLineFilter = (id) => { setLineFilterState(id); saveLineFilter(id); };
 
   const setView = useCallback((v) => {
     const next = typeof v === 'function' ? v(viewRef.current) : v;
@@ -718,6 +721,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           const b = g.groups.get(to);
           if (!a || !b) continue;
           const on = !!lit && lit.has(n.id) && lit.has(to) && (litId === n.id || litId === to);
+          if (!keepLine(lineFilter, n.id, to, { on, byId: index.byId })) continue;
           const quiet = comparing && !(index.touched.has(n.id) && index.touched.has(to)); // comparing: lines not between changed parts fade
           edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha * (quiet ? 0.25 : 1), group: true });
         }
@@ -733,6 +737,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         const b = g.files.get(to);
         if (!a || !b) return;
         const on = litId === from || litId === to;
+        if (!keepLine(lineFilter, from, to, { on, byId: index.byId })) return;
         // Zoomed in on classes and functions, their lines take over from the files'.
         const quiet = comparing && !index.touched.has(from) && !index.touched.has(to);
         edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '', alpha: fileEdgeAlpha * (1 - 0.65 * symbolAlpha) * (quiet ? 0.3 : 1) });
@@ -779,6 +784,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       const b = drawnAt.get(to) ?? positionOf(to);
       if (!a || !b) return;
       const on = from === litId || to === litId;
+      if (!keepLine(lineFilter, from, to, { on, byId: index.byId })) return;
       symbolEdges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '' });
     };
     if (litSymbol) {
@@ -1086,6 +1092,12 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           )}
         </div>
         <button className="fit" onClick={fitAll} title="Show the whole project">Show all</button>
+        {!overview && !focusView && (
+          <select className="cs-lines" value={lineFilter} onChange={(e) => setLineFilter(e.target.value)}
+                  title={LINE_FILTERS.find((f) => f.id === lineFilter)?.title}>
+            {LINE_FILTERS.map((f) => <option key={f.id} value={f.id} title={f.title}>{f.label}</option>)}
+          </select>
+        )}
         <div className="legend cs-legend">
           <span><span className="cs-kind-icon file">●</span> file</span>
           <span><span className="cs-kind-icon class">◆</span> class</span>
@@ -1644,6 +1656,9 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
           {uses.length ? <LinkList ids={uses} index={index} onPick={onPick} /> : <p className="muted small">Nothing else in the project.</p>}
           <h3 className="cs-h3-gap"><i className="cs-key-edge usedby" /> {isSymbol && viaFile ? 'Its file is used by' : 'Used by'}</h3>
           {usedBy.length ? <LinkList ids={usedBy} index={index} onPick={onPick} /> : <p className="muted small">Nothing else in the project.</p>}
+          {onlyTestsUse(n, usedBy, index.byId) && (
+            <p className="muted small cs-tests-only">Only tests use it: nothing else in the project does.</p>
+          )}
           {ownCalls && (
             <p className="muted small cs-links-note">
               The classes and functions it calls or creates, and the ones that call or create it. Calls Code Space can’t

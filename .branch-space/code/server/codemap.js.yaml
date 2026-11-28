@@ -10,3 +10,6 @@ symbols:
   fileDiff:
     description: The changes to one file, or to one class or function in it, for the window that shows them.
     fingerprint: e27f43f1
+  resolveImport:
+    description: Which project file an import points at, or nothing for a package from outside the project. Python imports are also looked for under src/, for packages kept in a src folder.
+    fingerprint: 8663a3d4

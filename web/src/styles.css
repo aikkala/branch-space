@@ -1284,6 +1284,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-back { margin-left: 0; }
 .cs-heading { letter-spacing: 0.02em; }
 .cs-branch { background: var(--c-button); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; max-width: 240px; }
+.cs-lines { background: var(--c-button); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; }
+.cs-tests-only { margin-top: 4px; font-style: italic; }
 .cs-search { position: relative; flex: 1 1 260px; max-width: 440px; }
 .cs-search input { width: 100%; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13.5px; }
 .cs-search input:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }

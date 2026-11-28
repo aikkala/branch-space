@@ -1,0 +1,36 @@
+done:
+  - A function called only from a method of a class nested in a class (like bike-fit's torso_angle and sacral_angle) gets its call lines in Code Space
+  - Calls from tests are linked too, and a function only tests use is marked as such instead of looking unused
+  - There is a way to cut down the lines drawn in Code Space
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The real cause was that the calls sit inside Python f-strings (f"… {torso_angle(up)} …"), which were blanked out like plain text; the code inside an f-string's {…} now counts, as it already did in JavaScript template strings. Calls from methods of nested classes were already followed.
+    done: [1]
+    files: [server/calls.js, server/calls.test.js, .branch-space/code/server/calls.js.yaml]
+    evidence:
+      - { kind: test, what: f-string calls and the bike-fit case in miniature, test: server/calls.test.js }
+      - kind: text
+        what: Run over every Python file of bike-fit at commit b7470dc
+        result: >
+          torso_angle is now used by JustinMetric.ShoulderFlexionRule.visualize and two tests in tests/test_shoulder_flexion_rule.py;
+          sacral_angle by JustinMetric.HipFlexionRule.visualize and two tests in tests/test_hip_flexion_rule.py. Before the change neither had any link.
+      - { kind: text, what: New tests on the old code, result: "The f-string test and the import test fail on the old code and pass on the new." }
+  - claim: Python imports of a package kept in a src/ folder (from bike_fit.… in tests, with the code in src/bike_fit/) now find the file, so test calls and file lines show.
+    done: [2]
+    files: [server/codemap.js, server/codemap.test.js, .branch-space/code/server/codemap.js.yaml]
+    evidence:
+      - { kind: test, what: src layout import, test: server/codemap.test.js }
+      - { kind: test, what: A test calling a src/ function is linked, test: server/calls.test.js }
+  - claim: Code Space has a lines menu next to "Show all" (All lines / No lines to tests / Only what I point at), kept for next time; what is pointed at or picked always shows all its lines. The side panel says "Only tests use it" when only tests call something.
+    done: [2, 3]
+    files: [web/src/lineFilter.js, web/src/CodeSpace.jsx, web/src/styles.css, server/lineFilter.test.js, .branch-space/code/web/src/lineFilter.js.yaml, .branch-space/code/web/src/CodeSpace.jsx.yaml, .branch-space/system.yaml]
+    workflow: open-code-space
+    evidence:
+      - { kind: test, what: Filter choices and test-only check, test: server/lineFilter.test.js }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+      - { kind: text, what: Not seen in a running app, result: "The menu was not tried in a browser here; only its logic is tested and the page builds." }
+  - claim: All existing checks still pass.
+    done: [1, 2, 3]
+    files: [.branch-space/evidence/feature_title-code-space-map-shows.yaml]
+    evidence:
+      - { kind: command, what: Full test run, command: "npm test", result: "586 tests, all pass" }

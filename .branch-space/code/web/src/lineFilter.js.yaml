@@ -1,0 +1,18 @@
+description: >
+  Which lines Code Space draws between parts, files, classes and functions: all of them, all but those to and from tests, or only those of what is pointed at or picked. Also tells when only tests use something.
+symbols:
+  keepLine:
+    description: Whether one line is drawn under the chosen filter. The lines of what is pointed at or picked are always drawn.
+    fingerprint: 07c0ece2
+  inTests:
+    description: Whether a file, class or function is in a test file.
+    fingerprint: 49576a30
+  onlyTestsUse:
+    description: Whether everything that uses something is a test, so the side panel can say it is only used by tests rather than looking unused.
+    fingerprint: 781fb7a4
+  savedLineFilter:
+    description: The lines filter chosen last time in this browser, or all lines.
+    fingerprint: b7de1e69
+  saveLineFilter:
+    description: Keeps the chosen lines filter in this browser for next time.
+    fingerprint: 42e37e4f
