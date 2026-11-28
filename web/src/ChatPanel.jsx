@@ -99,8 +99,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const messages = chat?.messages ?? [];
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
-  // A command Claude asked to run is running: the next message waits for it.
-  const commandRunning = messages.some((m) => m.role === 'run' && m.status === 'running');
+  // A command Claude asked to run is running: the next message waits for it (not for one carried over from a chat
+  // closed with "New chat" while it ran: it just keeps running here).
+  const commandRunning = messages.some((m) => m.role === 'run' && m.status === 'running' && !m.carried);
   const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later').map((m) => m.status).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
@@ -494,7 +495,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
         )}
         <div className="chat-actions">
           <span className="chat-actions-left">
-            <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Close this conversation and start a new one; the old one is kept under Earlier chats">
+            <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Close this conversation and start a new one; the old one is kept under Earlier chats (a command still running comes along and keeps running)">
               New chat
             </button>
             <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">

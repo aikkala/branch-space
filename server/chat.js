@@ -637,18 +637,22 @@ export class Chats extends EventEmitter {
     this.emit('chat', branch, this.viewOf(branch));
   }
 
-  /** Start over with an empty conversation about `branch`; the old one is kept among the closed ones. */
+  /**
+   * Start over with an empty conversation about `branch`; the old one is kept among the closed ones. A command still
+   * running in the chat comes along into the new one and keeps running there (see takeRunning).
+   */
   reset(branch) {
     if (this.isThinking(branch)) throw new Error('Wait for Claude to finish replying, or stop it first');
-    if (this.commands.has(branch)) throw new Error('A command is still running in this chat. Wait for it to finish, or stop it first.');
     this.dropPendingRuns(branch);
     // A question Claude still waits on comes along into the new chat, so it can be answered there, and so do the
-    // commands set up to run later that haven't finished yet: they keep waiting there.
+    // command still running and the commands set up to run later that haven't finished yet: they go on there.
     const waiting = this.waitingQuestion(branch);
+    const running = this.takeRunning(branch);
     const laters = this.takeLiveLaters(branch);
     this.close(branch);
     this.chats.delete(branch);
-    if (waiting || laters.length) this.chats.set(branch, { ...emptyChat(branch), messages: [...(waiting ? [{ ...waiting }] : []), ...laters] });
+    const carried = [...(waiting ? [{ ...waiting }] : []), ...running, ...laters];
+    if (carried.length) this.chats.set(branch, { ...emptyChat(branch), messages: carried });
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
@@ -697,17 +701,18 @@ export class Chats extends EventEmitter {
     const { id: _id, closedAt, ...saved } = this.archive[at];
     const { branch } = saved;
     if (this.isThinking(branch)) throw new Error('Claude is replying in the chat about this branch. Wait for it to finish, or stop it first.');
-    if (this.commands.has(branch)) throw new Error('A command is still running in the chat about this branch. Wait for it to finish, or stop it first.');
     this.dropPendingRuns(branch);
     this.archive.splice(at, 1);
     const waiting = this.waitingQuestion(branch);
+    const running = this.takeRunning(branch);
     const laters = this.takeLiveLaters(branch);
     this.close(branch);
     const chat = { ...emptyChat(branch), ...saved, status: 'idle', activity: null };
     chat.messages = chat.messages.map((m) => (m.role === 'run' && ['asking', 'approved', 'running'].includes(m.status) ? { ...m, status: 'skipped', note: 'the chat was closed first', reported: false } : m));
     chat.messages = chat.messages.map((m) => (laterLive(m) ? { ...m, status: 'cancelled', note: 'the chat was closed first' } : m));
-    // Commands set up to run later in the chat that was on show keep waiting in this one.
-    chat.messages = [...chat.messages, ...laters];
+    // The command running in the chat that was on show keeps running in this one, and those set up to run later
+    // there keep waiting in it.
+    chat.messages = [...chat.messages, ...running, ...laters];
     // A question Claude still waits on stays in the chat on show, so it can be answered there.
     if (waiting && !chat.messages.some((m) => m.role === 'question' && m.askedAt === waiting.askedAt)) {
       chat.messages = [...chat.messages, { ...waiting }];
@@ -831,7 +836,7 @@ export class Chats extends EventEmitter {
     if (!text && !attachments.length) throw new Error('Type a message first');
     if (!followUp && text.length > MAX_MESSAGE) throw new Error('That message is too long');
     if (this.isThinking(branch)) throw new Error('Claude is still replying to your last message');
-    if (this.commands.has(branch)) throw new Error('A command is still running in this chat. Wait for it to finish, or stop it first.');
+    if (this.runBlocks(branch)) throw new Error('A command is still running in this chat. Wait for it to finish, or stop it first.');
     // Claude is still building the branch: a separate, read-only Claude answers instead, and the build goes on undisturbed.
     const live = followUp ? null : await this.liveWork(branch);
     if (live) return this.sendDuringBuild(text, branch, { defaultBranch, attachments, live });
@@ -1158,6 +1163,31 @@ export class Chats extends EventEmitter {
     return found;
   }
 
+  /**
+   * Whether the command running in `branch`'s chat holds up the next message: one Claude asked for in this
+   * conversation does (Claude explains its output first); one carried over from a closed chat doesn't.
+   */
+  runBlocks(branch) {
+    const id = this.commands.get(branch)?.id;
+    if (!id) return false;
+    return !this.runs(branch).find((m) => m.id === id)?.carried;
+  }
+
+  /**
+   * Take the command still running out of `branch`'s chat, to carry it into the next chat ("New chat" while it
+   * runs): it keeps running there, marked as started in an earlier chat. When it ends, nobody is asked to explain
+   * its output (that Claude's conversation was closed), and the next message isn't held up by it.
+   */
+  takeRunning(branch) {
+    const chat = this.chats.get(branch);
+    const id = this.commands.get(branch)?.id;
+    if (!chat || !id) return [];
+    const taken = chat.messages.filter((m) => m.role === 'run' && m.id === id);
+    if (!taken.length) return [];
+    chat.messages = chat.messages.filter((m) => !(m.role === 'run' && m.id === id));
+    return taken.map((m) => ({ ...m, carried: true }));
+  }
+
   /** Commands still waiting for the person become skipped (the chat goes on without them). */
   dropPendingRuns(branch, note = 'the chat went on without it') {
     for (const m of this.runs(branch)) {
@@ -1300,6 +1330,8 @@ export class Chats extends EventEmitter {
         this.outputTimers.delete(branch);
         if (!this.chats.has(branch)) return;
         const status = stopped ? 'stopped' : error ? 'failed' : signal ? 'stopped' : exitCode === 0 ? 'done' : 'failed';
+        // (One carried into a new chat isn't given to Claude there: that conversation didn't ask for it.)
+        const carried = !!this.runs(branch).find((r) => r.id === m.id)?.carried;
         this.patchRun(branch, m.id, {
           status,
           stopping: false,
@@ -1307,7 +1339,7 @@ export class Chats extends EventEmitter {
           ...(error ? { error } : {}),
           ...(signal && !stopped ? { note: `it was ended from outside (${signal})` } : {}),
           endedAt: Date.now(),
-          reported: false,
+          reported: carried,
         });
         this.save();
         this.nextRun(branch).catch((err) => this.fail(branch, err.message));
