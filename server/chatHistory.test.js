@@ -1,7 +1,7 @@
 // Run with: npm test — the chat's earlier chats, and what a task added from the chat can do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatHistory, oldChats, OLD_CHAT_MS, chatTaskLabel, chatTaskState, whenAgo } from '../web/src/chatHistory.js';
+import { chatHistory, oldChats, OLD_CHAT_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
 
 const branches = [{ name: 'main' }, { name: 'feature/a' }, { name: 'feature/b' }];
 const msgs = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
@@ -61,4 +61,20 @@ test('the chats "Close chats older than a day" offers to close', () => {
   const jobs = { d: { status: 'question' }, a: { status: 'done' } };
   assert.deepEqual(oldChats(open, { jobs, now }).map((c) => c.branch), ['a']);
   assert.deepEqual(oldChats([], { now }), []);
+});
+
+test('the chat marks where talk held while Claude was still working begins, once per stretch', () => {
+  const messages = [
+    { role: 'user', text: 'before' },
+    { role: 'claude', text: 'ok' },
+    { role: 'user', text: 'how is it going?', duringBuild: true },
+    { role: 'task', text: 'Added a task', duringBuild: true },
+    { role: 'claude', text: 'fine', duringBuild: true },
+    { role: 'user', text: 'and now?', duringBuild: true },
+    { role: 'claude', text: 'done', duringBuild: true },
+    { role: 'user', text: 'after' },
+    { role: 'user', text: 'next build', duringBuild: true },
+  ];
+  assert.deepEqual(messages.map((_, i) => duringBuildStart(messages, i)), [false, false, true, false, false, false, false, false, true]);
+  assert.equal(duringBuildStart([{ role: 'user', duringBuild: true }], 0), true);
 });
