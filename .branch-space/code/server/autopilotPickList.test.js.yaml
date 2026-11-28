@@ -1,0 +1,3 @@
+description: >
+  Checks picking autopilot's tasks in the task list: which tasks show as picked, coming along or not pickable
+  (matching the server's rule), and that clicking picks and un-picks a task.

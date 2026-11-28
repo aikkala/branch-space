@@ -1,0 +1,11 @@
+description: >
+  How the task list looks while the person picks which tasks autopilot builds, and what clicking a task does then.
+symbols:
+  pickLooks:
+    description: >
+      For each task, whether it is picked, comes along because a picked task builds on it, can still be picked, or can't be picked because it isn't waiting. Uses the same rule as the server.
+    fingerprint: a4d45108
+  togglePicked:
+    description: >
+      Picks a clicked task, or un-picks it when it was already picked.
+    fingerprint: b894cd43
