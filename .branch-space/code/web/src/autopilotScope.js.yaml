@@ -1,0 +1,7 @@
+description: >
+  The page's copy of which tasks autopilot works on when the person picked only some, so the task list can mark the ones it leaves alone.
+symbols:
+  autopilotScope:
+    description: >
+      The picked tasks and every task they build on; nothing picked means autopilot works on every task.
+    fingerprint: 4d1d7a50

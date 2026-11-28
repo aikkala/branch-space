@@ -311,7 +311,7 @@ test('with "carry on after the limit resets" off, autopilot stops at the usage l
     list.jobEnded({ branch: one.branch, status: 'failed', summary: "You've hit your 5-hour limit · resets 3pm" });
     assert.equal(one.status, 'waiting');
     assert.equal(one.resumeFrom, started[0].branch);
-    assert.match(one.note, /switched on again/);
+    assert.match(one.note, /autopilot is started again/);
     assert.equal(list.autopilot.on, false, 'stopped instead of waiting');
     assert.equal(list.autopilot.pausedUntil, null);
     assert.match(list.autopilot.note, /^Stopped: .*usage limit/);

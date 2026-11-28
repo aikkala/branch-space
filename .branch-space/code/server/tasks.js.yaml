@@ -12,7 +12,7 @@ symbols:
       - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings
       - Gather finished work on autopilot's branch
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "0e0bf87a"
+    fingerprint: "5cb34ae5"
   Tasks.edit:
     description: >
       Changes a waiting task's description or the branch it starts from; the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped.
@@ -20,7 +20,7 @@ symbols:
   Tasks.acceptMerge:
     description: >
       The person agreed to Claude's suggestion from planning to do several tasks as one: they become one task in the first one's place, keeping all their GitHub issues and attached files, and tasks that built on any of them build on it.
-    fingerprint: 7b541f9b
+    fingerprint: 006b61cd
   Tasks.declineMerge:
     description: >
       The person said no to Claude's suggestion to combine tasks: the tasks stay separate and autopilot can build them.
@@ -31,9 +31,17 @@ symbols:
     fingerprint: 83b9a19d
   Tasks.setAutopilot:
     description: >
-      Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets.
-    fingerprint: 50bcce55
+      Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets. When switched on it also takes which tasks to build: all of them (also ones added later), or only the ones the person picked.
+    fingerprint: 35067a01
+  autopilotScope:
+    description: >
+      The tasks autopilot works on when the person picked only some: the picked ones and every task they build on, so a picked task never waits for one autopilot would leave alone.
+    fingerprint: 4d1d7a50
+  startable:
+    description: >
+      Which waiting tasks autopilot can start now, in list order: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given.
+    fingerprint: 7884ea78
   Tasks.stopForLimit:
     description: >
       Switches autopilot off when Claude's usage limit is used up and the person doesn't want it to carry on by itself, saying when the limit resets; the interrupted tasks wait to carry on when it is switched on again.
-    fingerprint: ed20f28d
+    fingerprint: 34416f75

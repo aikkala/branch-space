@@ -52,6 +52,7 @@ const READ_TOOLS = 'Read,Glob,Grep';
 const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task';
 export const MAX_PARALLEL = 3;
 const ALL_DONE = 'All tasks are done.';
+const CHOSEN_DONE = 'The tasks you picked for autopilot are done.';
 const PAUSED = 'Paused:';
 const ASKING = 'Waiting for you:';
 
@@ -272,15 +273,33 @@ export function parseMerges(raw, known) {
 }
 
 /**
- * Which waiting tasks autopilot can start now, at most `slots` of them, in queue order. A task that builds on
- * another one waits until that one is done.
+ * The tasks autopilot works on when the person picked some (`only`: their ids; null or undefined: every task):
+ * the picked ones and every task they build on, however far back, so a picked task is never left waiting for
+ * an earlier one autopilot wouldn't start. Returns a Set of ids, or null for "all". The page has a copy
+ * (web/src/autopilotScope.js) to show the same.
  */
-export function startable(tasks, slots) {
+export function autopilotScope(tasks, only) {
+  if (!Array.isArray(only)) return null;
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const scope = new Set();
+  for (const id of only) {
+    for (let t = byId.get(String(id)); t && !scope.has(t.id); t = t.dependsOn && byId.get(t.dependsOn)) scope.add(t.id);
+  }
+  return scope;
+}
+
+/**
+ * Which waiting tasks autopilot can start now, at most `slots` of them, in queue order. A task that builds on
+ * another one waits until that one is done. `only`: the ids autopilot was given (see autopilotScope); others wait.
+ */
+export function startable(tasks, slots, only = null) {
   if (slots <= 0) return [];
   const byId = new Map(tasks.map((t) => [t.id, t]));
+  const scope = autopilotScope(tasks, only);
   const out = [];
   for (const t of tasks) {
     if (t.status !== 'waiting') continue;
+    if (scope && !scope.has(t.id)) continue;
     const dep = t.dependsOn && byId.get(t.dependsOn);
     // A skipped earlier task left nothing to build on: start from the task's own branch (see baseFor).
     if (dep && dep.status !== 'done' && dep.status !== 'skipped') continue;
@@ -309,7 +328,9 @@ export class Tasks extends EventEmitter {
     // default branch); gatherBranch/gatherBase: the gathering branch in use and what it was made from.
     // pausedUntil: while Claude's usage limit is used up, when autopilot carries on by itself (null: not paused).
     // resumeAfterLimit: whether autopilot waits for the limit to reset and then carries on by itself (else it stops).
-    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null };
+    // only: the ids of the tasks the person picked for autopilot when switching it on (null: every task, including
+    // ones added later).
+    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null, only: null };
     this.nextId = 1;
     this.ticking = null;
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
@@ -393,6 +414,7 @@ export class Tasks extends EventEmitter {
     this.dropMergeProposal(task);
     this.tasks = this.tasks.filter((t) => t !== task);
     for (const t of this.tasks) if (t.dependsOn === task.id) t.dependsOn = null;
+    if (Array.isArray(this.autopilot.only)) this.autopilot.only = this.autopilot.only.filter((i) => i !== task.id);
     this.changed();
     return task;
   }
@@ -492,9 +514,10 @@ export class Tasks extends EventEmitter {
    * Change autopilot's settings. `gather`: put the finished work together on one branch; `gatherFrom`: the branch
    * to make it from (null or '' for the default branch). Choosing another branch to gather on starts a new
    * gathering branch the next time autopilot needs one. `resumeAfterLimit`: carry on by itself once Claude's usage
-   * limit resets (switching it off while paused stops autopilot right away).
+   * limit resets (switching it off while paused stops autopilot right away). `only` (with `on: true`): the ids of
+   * the tasks to build; left out or null, autopilot builds every task, also ones added later.
    */
-  setAutopilot({ on, maxParallel, gather, gatherFrom, resumeAfterLimit }) {
+  setAutopilot({ on, maxParallel, gather, gatherFrom, resumeAfterLimit, only }) {
     const a = this.autopilot;
     if (resumeAfterLimit !== undefined) {
       a.resumeAfterLimit = !!resumeAfterLimit;
@@ -502,6 +525,14 @@ export class Tasks extends EventEmitter {
         this.stopForLimit(a.pausedUntil);
         return;
       }
+    }
+    if (on && Array.isArray(only)) {
+      const known = new Set(this.tasks.map((t) => t.id));
+      const picked = [...new Set(only.map(String))].filter((id) => known.has(id));
+      if (!picked.length) throw new Error('Pick at least one task for autopilot');
+      a.only = picked;
+    } else if (on !== undefined) {
+      a.only = null;
     }
     if (on !== undefined) a.on = !!on;
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
@@ -531,7 +562,7 @@ export class Tasks extends EventEmitter {
     Object.assign(a, {
       on: false,
       pausedUntil: null,
-      note: `Stopped: Claude has reached its usage limit.${at} Switch autopilot on again to carry on, starting with the task it was working on.`,
+      note: `Stopped: Claude has reached its usage limit.${at} Start autopilot again to carry on, starting with the task it was working on.`,
     });
     this.changed();
   }
@@ -837,7 +868,7 @@ export class Tasks extends EventEmitter {
         gathered: null,
         gatherTried: false,
         note: this.autopilot.resumeAfterLimit === false
-          ? 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot is switched on again.'
+          ? 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot is started again.'
           : 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot does.',
       });
       const resets = limitResetsAt(job.summary);
@@ -865,12 +896,19 @@ export class Tasks extends EventEmitter {
     }
   }
 
+  /** The ids of the tasks autopilot works on (see autopilotScope), or null when it works on every task. */
+  scope() {
+    return autopilotScope(this.tasks, this.autopilot.only);
+  }
+
   /**
    * Whether the waiting tasks should be planned before autopilot starts more of them: there are at least two, and
-   * some have not been part of a plan yet (new since the last plan, or no plan made at all).
+   * some have not been part of a plan yet (new since the last plan, or no plan made at all). When the person picked
+   * tasks for autopilot, only the picked ones count (the plan still puts the whole list in order).
    */
   needsPlan() {
-    const waiting = this.tasks.filter((t) => t.status === 'waiting');
+    const scope = this.scope();
+    const waiting = this.tasks.filter((t) => t.status === 'waiting' && (!scope || scope.has(t.id)));
     const planned = new Set(this.plan.plannedIds ?? []);
     return waiting.length >= 2 && waiting.some((t) => !planned.has(t.id));
   }
@@ -912,7 +950,10 @@ export class Tasks extends EventEmitter {
           }
           if (this.plan.status === 'thinking') return;
         }
-        if (this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1).length) {
+        const only = this.autopilot.only;
+        const scope = this.scope();
+        const mine = (t) => !scope || scope.has(t.id);
+        if (this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1, only).length) {
           try {
             await this.ensureGatherBranch({ defaultBranch: await defaultBranch() });
           } catch (err) {
@@ -923,7 +964,7 @@ export class Tasks extends EventEmitter {
         }
         // Fitting a finished task in with the gathered work also keeps Claude busy, so it takes a place too.
         const building = this.tasks.filter((t) => t.status === 'building' || t.gathered === 'catching-up').length;
-        const next = startable(this.tasks, this.autopilot.maxParallel - building);
+        const next = startable(this.tasks, this.autopilot.maxParallel - building, only);
         for (const task of next) {
           try {
             await this.start(task.id, { startJob, continueJob, taken: await taken(), defaultBranch });
@@ -934,8 +975,9 @@ export class Tasks extends EventEmitter {
             this.tickAgain = true;
           }
         }
-        const asking = this.tasks.filter((t) => t.status === 'question');
-        const merges = (this.plan.merges ?? []).length;
+        // Only the tasks autopilot was given count: a question or suggestion about another task doesn't hold it up.
+        const asking = this.tasks.filter((t) => t.status === 'question' && mine(t));
+        const merges = (this.plan.merges ?? []).filter((m) => m.ids.some((id) => !scope || scope.has(id))).length;
         if (!next.length && building === 0 && (asking.length || merges)) {
           // Nothing else to do until the person answers: stay on, so the rest carries on afterwards.
           const note = asking.length
@@ -950,15 +992,17 @@ export class Tasks extends EventEmitter {
           this.changed();
         }
         if (!next.length && building === 0 && !asking.length && !merges) {
-          const waiting = this.tasks.filter((t) => t.status === 'waiting');
-          const skipped = this.tasks.filter((t) => t.status === 'skipped').length;
+          const waiting = this.tasks.filter((t) => t.status === 'waiting' && mine(t));
+          const skipped = this.tasks.filter((t) => t.status === 'skipped' && mine(t)).length;
           const skippedNote = skipped ? ` Claude skipped ${skipped === 1 ? 'one task' : `${skipped} tasks`}; the list says why.` : '';
+          const done = scope ? CHOSEN_DONE : ALL_DONE;
           this.autopilot.on = false;
+          this.autopilot.only = null;
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
             : this.autopilot.gather && this.autopilot.gatherBranch
-              ? `${ALL_DONE} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
-              : `${ALL_DONE}${skippedNote}`;
+              ? `${done} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
+              : `${done}${skippedNote}`;
           this.changed();
         }
       } while (this.tickAgain);
@@ -1122,6 +1166,12 @@ export class Tasks extends EventEmitter {
       dependsOn: otherDep,
     });
     delete keep.mergeProposal;
+    // Picked for autopilot: the combined task is picked when any of the tasks it combines was.
+    const only = this.autopilot.only;
+    if (Array.isArray(only)) {
+      const picked = members.some((t) => only.includes(t.id));
+      this.autopilot.only = [...only.filter((id) => !gone.has(id) && id !== keep.id), ...(picked ? [keep.id] : [])];
+    }
     this.tasks = this.tasks.filter((t) => !gone.has(t.id));
     for (const t of this.tasks) if (t.dependsOn && gone.has(t.dependsOn)) t.dependsOn = keep.id;
     this.plan.merges = this.plan.merges.filter((m) => m.key !== merge.key);

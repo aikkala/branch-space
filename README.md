@@ -195,17 +195,19 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   by hand. **✦ Plan the order** lets Claude look at the project (reading only) and re-arrange the waiting tasks:
   what needs what first, what would clash if built side by side, and the most valuable, quick tasks first in case
   Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one is built
-  on that task's branch once it is done. **Autopilot** first has Claude plan the order (and plans again
+  on that task's branch once it is done. Pressing **▶ Autopilot…** asks which tasks it should build: all the
+  waiting tasks (and any added later), or only the ones you tick (a ticked task that builds on another one brings
+  that one along); the others stay waiting, marked *not for autopilot*. **■ Stop autopilot** stops it. Autopilot first has Claude plan the order (and plans again
   whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
   waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
   finish, or when Claude hits its usage limit (it then waits for the limit to reset and carries on with the
   interrupted task on that task's own branch, the same way as **Continue this task**). So that autopilot doesn't leave lots of
   separate branches off main that are hard to bring in together, it first makes **one new branch**
-  (`autopilot/<date>`) from main, or from the branch you pick under the Autopilot switch, and each finished task is
+  (`autopilot/<date>`) from main, or from the branch you pick when starting autopilot, and each finished task is
   added to it. Tasks start from that branch, so they already have the earlier tasks' work. If a task's work clashes
   with what is there already, Claude sorts out the clash once on the task's branch and then adds it; if it still
   clashes, the task says so and you can drag its branch in by hand. When you are happy with the result, create one
-  PR from the autopilot branch (it closes the GitHub issues of all the tasks in it). Switching autopilot on again
+  PR from the autopilot branch (it closes the GitHub issues of all the tasks in it). Starting autopilot again
   carries on with the same branch until its work is in main; then a fresh one is made. Untick **Put the finished
   work together on one new branch** to keep each task on its own branch instead. A task that didn't finish can be put back
   in the list to try again on a fresh branch. Autopilot carries on after the app restarts, and holds off while the

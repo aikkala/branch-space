@@ -1,0 +1,3 @@
+description: >
+  Checks autopilot started for only some tasks: it builds those and what they build on, leaves the rest waiting,
+  keeps the pick when tasks are removed or combined, and refuses an empty pick.

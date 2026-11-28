@@ -1,5 +1,7 @@
 description: >
   The task list: work waiting for Claude, Claude's plan for the order to build it in, and autopilot, which builds
   the tasks one after another by itself.
+  The Autopilot button first asks which tasks to build: all of them, or only the ones the person ticks; while it
+  runs, the button stops it and tasks it was not given are marked as left for the person.
   When Claude's plan suggests doing some tasks as one, it asks whether to combine them.
   Clicking a task Claude asked a question about opens its branch's chat at the question.
