@@ -1,0 +1,26 @@
+description: >
+  The branch panel's console: what Claude ran during a job and what it printed, taken from the job's stream, plus the live output of long commands, which jobs also write to log files in a folder git ignores. Everything kept is limited, so it never grows without bound.
+symbols:
+  StepLog:
+    description: >
+      The steps of one job, built from Claude's stream as it comes: each tool Claude used (the command, or a plain description) with its output once it finished, and Claude's short messages.
+    notes: Keeps only the last few thousand lines of each command's output (a few lines for files read or searches), at most a few hundred steps, and cuts the oldest outputs down when they add up to too much.
+    fingerprint: 22c52906
+  stepsFromLog:
+    description: A finished job's console rebuilt from its log file, with the last live output kept when it ended, so it still shows after a restart.
+    fingerprint: 8f14ee07
+  LiveTail:
+    description: Follows the newest log file in a job's folder for long commands, like tail -f, keeping its last few thousand lines and passing on what was added.
+    fingerprint: 5fb85857
+  keepLast:
+    description: The last lines of a text, within a limit of lines and characters, and whether anything was cut.
+    fingerprint: 2d3ce359
+  toolResultText:
+    description: The text of what a tool gave back to Claude, whether a plain text or a list of parts (pictures are just named).
+    fingerprint: 6d9969b5
+  prepareRunFolder:
+    description: Makes the folder for long commands' log files in a job's folder, ignored by git through a .gitignore inside it, so the logs are never committed.
+    fingerprint: efcd2999
+  runFolderPrompt:
+    description: What a job is told about long commands - to also send their output to a log file in that folder, so the person can watch it while it runs.
+    fingerprint: 85389b1e

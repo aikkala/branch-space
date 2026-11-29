@@ -11,6 +11,7 @@ import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, 
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
 import { doneCriteria } from './reviewView.js';
+import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 // The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
@@ -161,6 +162,8 @@ export function systemPrompt(job, { evidence = null } = {}) {
   if (job.kind === 'task' && evidence) {
     lines.push(...evidencePrompt({ branch: job.branch, store: evidence, done: doneCriteria(job.originalPrompt ?? job.prompt ?? '') }));
   }
+  // Long commands also write their output to a log file the panel's console follows live (see server/console.js).
+  lines.push(...runFolderPrompt());
   lines.push(...UNFINISHED_RULES);
   // Any plain task may stop to ask the person something (see questionFrom()), with screenshots when it can take them.
   if (job.kind === 'task') lines.push(...questionRules({ store: evidence }));
@@ -177,6 +180,9 @@ export class Jobs extends EventEmitter {
     this.file = path.join(dataDir, 'jobs.json');
     this.jobs = new Map(); // branch -> job
     this.children = new Map(); // branch -> the running Claude process (so it can be stopped)
+    // branch -> the panel's console of the latest job run here: { jobId, steps: StepLog, tail: LiveTail|null, live }
+    // (kept in memory only: a finished job's console is rebuilt from its log, see console()).
+    this.consoles = new Map();
     // A reason Claude can't work in a branch's folder right now (set by the project: a chat about it is replying).
     this.folderBusy = () => null;
     fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
@@ -291,6 +297,23 @@ export class Jobs extends EventEmitter {
       commits,
       changed: changed.split('\n').slice(0, 80).join('\n'),
     };
+  }
+
+  /**
+   * The branch panel's console for the latest job on `branch`: `{ jobId, running, steps, dropped, live }`, or null
+   * when Claude never worked there. `steps` are what Claude ran and said, with the output (see StepLog); `live` is
+   * the newest log file of a long command (`{ file, text, cut }`), followed while the job runs and kept afterwards.
+   * While the job runs (and after, until a restart) it comes from memory; otherwise it is rebuilt from the job's log.
+   */
+  console(branch) {
+    const job = this.jobs.get(branch);
+    if (!job) return null;
+    const con = this.consoles.get(branch);
+    if (con && con.jobId === job.id) {
+      return { jobId: job.id, running: job.status === 'running', ...con.steps.view(), live: con.tail?.snapshot() ?? con.live ?? null };
+    }
+    const rebuilt = job.log ? stepsFromLog(job.log) : { steps: [], dropped: 0, live: null };
+    return { jobId: job.id, running: false, ...rebuilt };
   }
 
   /** Drop the record of Claude's work on `branch` (the branch was removed). Returns it, for undo. */
@@ -620,6 +643,13 @@ export class Jobs extends EventEmitter {
     this.jobs.set(branch, job);
     this.save();
     this.emit('job', job);
+    // The console: a job carrying on in the same log (after an answer) starts with the steps already there.
+    const old = this.consoles.get(branch);
+    old?.tail?.stop();
+    const steps = new StepLog();
+    if (log && fs.existsSync(log)) stepsFromLog(log, { into: steps });
+    this.consoles.set(branch, { jobId: job.id, steps, tail: null, live: null });
+    this.emit('console', { branch, jobId: job.id, reset: true });
     this.spawnClaude(job);
     return job;
   }
@@ -659,6 +689,7 @@ export class Jobs extends EventEmitter {
     const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job), use: 'build', project: this.repo?.path ?? null });
     this.children.set(job.branch, child);
     const log = fs.createWriteStream(job.log, { flags: 'a' });
+    const tail = this.followRunFolder(job);
 
     let stderr = '';
     child.stdout.on('data', (chunk) => log.write(chunk));
@@ -693,12 +724,44 @@ export class Jobs extends EventEmitter {
         return;
       }
       if (resuming) this.update(job, { resumed: true });
+      // The last live output stays readable after the folder is gone, also after a restart (see stepsFromLog).
+      const live = this.unfollowRunFolder(job, tail);
+      if (live) log.write(JSON.stringify({ type: LIVE_EVENT, file: live.file, text: live.text }) + '\n');
       log.end();
       this.finish(job, code, stderr).catch((err) => {
         this.update(job, { status: 'failed', summary: `${job.summary ?? ''}\n\n${err.message}`.trim() });
         this.save();
       });
     });
+  }
+
+  /**
+   * Follow the log files long commands write in the job's RUN_FOLDER (see server/console.js), sending new lines to
+   * the page as 'console' events. Returns the LiveTail, or null.
+   */
+  followRunFolder(job) {
+    const con = this.consoles.get(job.branch);
+    if (!con || con.jobId !== job.id) return null;
+    if (con.tail) return con.tail;
+    const folder = prepareRunFolder(job.worktree);
+    if (!folder) return null;
+    const tail = new LiveTail(folder);
+    tail.on('output', (live) => this.emit('console', { branch: job.branch, jobId: job.id, live }));
+    con.tail = tail.start();
+    return tail;
+  }
+
+  /** Stop following the job's log files; returns the last live output kept (or null). */
+  unfollowRunFolder(job, tail) {
+    if (!tail) return null;
+    tail.stop();
+    const live = tail.snapshot();
+    const con = this.consoles.get(job.branch);
+    if (con?.tail === tail) {
+      con.tail = null;
+      con.live = live;
+    }
+    return live;
   }
 
   /** Extra environment for Claude's process: the other projects' copies, and the `branch-space` command on PATH. */
@@ -718,6 +781,12 @@ export class Jobs extends EventEmitter {
       ev = JSON.parse(line);
     } catch {
       return;
+    }
+    // The console: what Claude ran and its output (tool_result events come in `user` messages).
+    const con = this.consoles.get(job.branch);
+    if (con?.jobId === job.id) {
+      const changed = con.steps.add(ev);
+      if (changed.length) this.emit('console', { branch: job.branch, jobId: job.id, steps: changed, dropped: con.steps.dropped });
     }
     if (ev.type === 'assistant') {
       job.gotWork = true;
@@ -742,6 +811,9 @@ export class Jobs extends EventEmitter {
   }
 
   async finish(job, code, stderr) {
+    // (Normally done when Claude's process closes; this catches a job stopped while starting over.)
+    const con = this.consoles.get(job.branch);
+    if (con?.jobId === job.id && con.tail) this.unfollowRunFolder(job, con.tail);
     // Conflicts Claude didn't get to: the work is still saved below, but the job counts as unfinished, so the
     // branch isn't merged as if it were done (its leftover conflict markers also block merging, see mergeCheck).
     const { stdout: unmerged } = await git(['diff', '--name-only', '--diff-filter=U'], { cwd: job.worktree, allowFail: true });

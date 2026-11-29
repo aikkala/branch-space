@@ -60,6 +60,14 @@
   --c-switch-off: rgba(255, 255, 255, 0.1); /* on/off switches in Settings */
   --c-switch-on: #4c6ef5;
   --c-switch-knob: #f1f3fb;
+  --c-console-bg: #0a0d18; /* the branch panel's console: what Claude ran and what it printed */
+  --c-console-border: rgba(160, 180, 255, 0.18);
+  --c-console-text: #c9d1e8; /* …a command's output */
+  --c-console-command: #8fe3b0; /* …what Claude ran */
+  --c-console-label: #7c86a8; /* …small notes ("Still running…", "No output") */
+  --c-console-said: #b8c4ff; /* …Claude's short messages */
+  --c-console-failed: #f87171; /* …a command that failed */
+  --c-console-live: #fcd34d; /* …the edge of live output from a long command */
   --c-danger: #f87171;
   --c-danger-bg: rgba(248, 113, 113, 0.12);
   --c-unfinished: #f87171;
@@ -461,6 +469,21 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
 .panel p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
 blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: rgba(143, 180, 255, 0.07); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
+/* The branch panel's console (JobConsole.jsx). */
+.job-console { margin-top: 10px; }
+.console-toggle { background: none; border: 0; padding: 4px 0; color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.console-arrow { display: inline-block; width: 1em; color: var(--muted); }
+.console { margin-top: 6px; max-height: 420px; overflow: auto; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--c-console-text); }
+.console pre { margin: 0; font: inherit; white-space: pre-wrap; word-break: break-word; }
+.console-step { padding: 6px 0; border-top: 1px solid var(--c-console-border); }
+.console-step:first-child, .console-note + .console-step { border-top: 0; }
+.console-command { color: var(--c-console-command); word-break: break-word; }
+.console-step.failed .console-command { color: var(--c-console-failed); }
+.console-label, .console-note { color: var(--c-console-label); font-size: 11.5px; }
+.console-said { padding: 6px 0; color: var(--c-console-said); white-space: pre-wrap; word-break: break-word; font-family: inherit; }
+.console-output { margin-top: 3px !important; }
+.console-output.live { border-left: 2px solid var(--c-console-live); padding-left: 8px; }
+.console-more { font-size: 11.5px; padding: 0; }
 .summary { margin-top: 10px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; background: rgba(255, 255, 255, 0.04); padding: 10px 12px; border-radius: 8px; max-height: 320px; overflow-y: auto; }
 .activity { color: var(--muted); font-size: 13px !important; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
 .chip { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; margin-bottom: 14px; }

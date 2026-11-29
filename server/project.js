@@ -427,6 +427,11 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ source, results });
   }));
 
+  // The branch panel's console: what Claude ran on the branch's latest job and what it printed (see server/console.js).
+  router.get('/console', wrap(async (req, res) => {
+    res.json(jobs.console(String(req.query.branch ?? '')) ?? { jobId: null, running: false, steps: [], dropped: 0, live: null });
+  }));
+
   router.get('/details', wrap(async (req, res) => {
     const branch = String(req.query.branch);
     const branches = await repo.branches();
@@ -1950,6 +1955,9 @@ export async function openProject(repoArg, opts = {}) {
       broadcast({ type: 'job', job });
     }
   });
+
+  // The console's steps and live output go out as they come (live output at most about once a second).
+  jobs.on('console', (msg) => broadcast({ type: 'console', ...msg }));
 
   let lastIdeasPush = 0;
   suggestions.on('suggestions', (entry) => {

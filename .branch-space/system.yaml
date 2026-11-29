@@ -36,14 +36,15 @@ subsystems:
       Runs Claude Code on tasks, each in its own folder and branch: the task list and autopilot, sending a task
       added to the wrong project to another open one (Claude may point such a task out, and in the chat can put a task
       straight on another open project's list when the person says it is for that project, or change a task still waiting on the list when asked), continuing
-      unfinished work, Claude's questions, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
+      unfinished work, Claude's questions, the console in the branch panel showing what Claude ran during its work and what it printed (live, for long commands), chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
       attached to tasks and chat messages, usage limits, which Claude model and reasoning level each kind of work uses,
       and which Claude account (a personal or team plan, each signed in separately) each project uses.
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
       server/chat.js, server/chatRuns.js, server/chatLater.js, server/suggest.js, server/limits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
       web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
-      web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js]
+      web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js,
+      server/console.js, web/src/JobConsole.jsx, web/src/jobConsole.js]
   - id: github
     name: GitHub and PRs
     description: >
@@ -87,6 +88,20 @@ subsystems:
     files: [server/customise.js, server/myversion.js, server/contribute.js, server/update.js, server/selfupdate.js,
       web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/Suggest.jsx, web/src/suggestions.js, web/src/Trying.jsx]
 workflows:
+  - id: watch-claude-run
+    name: Watching what Claude runs
+    description: From Claude running a command during a task to its output in the branch panel's console.
+    steps:
+      - step: server/console.js#runFolderPrompt
+        text: Each job is told to also send the output of long commands to a log file in a folder git ignores.
+      - step: server/jobs.js#Jobs.onEvent
+        text: Each thing Claude runs, and the output it gets back when it ends, is noted as a step.
+      - step: server/console.js#StepLog
+        text: The steps are kept within limits, with only the last few thousand lines of each output.
+      - step: server/console.js#LiveTail
+        text: While a long command runs, new lines of its log file are followed, like tail -f.
+      - step: web/src/JobConsole.jsx#JobConsole
+        text: The branch panel's console shows the steps and the live output, following along at the bottom.
   - id: open-code-space
     name: Showing a branch in Code Space
     description: From opening Code Space to a branch's code drawn as a space.

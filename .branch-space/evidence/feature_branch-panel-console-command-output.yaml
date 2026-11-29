@@ -1,0 +1,54 @@
+done:
+  - While Claude works on a branch, the server keeps a list of steps (what Claude ran, with its output once it ends, and Claude's short messages), taken from the tool_use and tool_result events in its stream
+  - The steps reach the page over the project's live updates, and a finished job's steps are rebuilt from its log file, so they still show after a restart
+  - The branch panel has a foldable, scrolling console with these steps, newest at the bottom, following along unless the person scrolled up, in a monospace font with its colours as CSS variables
+  - What is kept and shown is limited (the last few thousand lines per step with an "(earlier output cut)" note, a limited number of steps and total size), and the job state sent to the page does not grow
+  - Jobs are told to also send the output of commands that may run over about a minute to a log file in .branch-space-run/ in their folder, which git ignores
+  - The server follows the newest log file there while the job runs and shows new lines live under the step that is running, limited to the last few thousand lines, and they stay readable after the job ends
+  - Descriptions in .branch-space/ are updated, and there are tests for reading tool_result events and for the limits
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each command Claude runs and the output that comes back for it (tool_result in the stream's user messages) become one step, next to Claude's short messages
+    done: [1]
+    files: [server/console.js, server/jobs.js]
+    workflow: watch-claude-run
+    evidence:
+      - { kind: test, what: Steps from tool_use and tool_result events, test: server/console.test.js }
+  - claim: The steps and live output go to the page as 'console' live updates, and a /console request gives the whole console, rebuilt from the job's log when the job isn't running (also after a restart)
+    done: [2]
+    files: [server/project.js, server/jobs.js, web/src/api.js]
+    workflow: watch-claude-run
+    evidence:
+      - { kind: test, what: A fake job's console during and after its run and after the memory is cleared, test: server/console.test.js }
+  - claim: The branch panel has a "What Claude ran" console that folds away, scrolls, shows the newest at the bottom and follows along unless scrolled up; long finished outputs show their last lines until "Show all output"
+    done: [3]
+    files: [web/src/JobConsole.jsx, web/src/jobConsole.js, web/src/SidePanel.jsx, web/src/styles.css]
+    workflow: watch-claude-run
+    evidence:
+      - { kind: picture, what: The console following a long command's live output in the running app, file: console-live.png, result: "New lines of train.log appear at the bottom as they are written" }
+      - { kind: picture, what: The console scrolled up, with Claude's message, a file read, the tests' output and the running command with its live output under it, file: console-steps.png }
+      - { kind: command, what: The page still builds, command: "npx vite build", expect: "built in" }
+  - claim: Output is kept within limits - the last 3000 lines (and 200,000 characters) per command with an "(earlier output cut)" note, 40 lines for files read and searches, at most 200 steps and about 2 MB in all - and the steps are kept apart from the job record, so the job state sent to the page does not grow
+    done: [4]
+    files: [server/console.js, web/src/jobConsole.js]
+    evidence:
+      - { kind: test, what: Limits on lines, characters, steps and total size, on the server and on the page, test: server/console.test.js }
+  - claim: Every job is told to also tee the output of commands that may run longer than about a minute into .branch-space-run/<short-name>.log; that folder is made in the job's folder with a .gitignore of `*` inside it, so it is never committed and the project's own .gitignore is left alone
+    done: [5]
+    files: [server/console.js, server/jobs.js]
+    workflow: watch-claude-run
+    evidence:
+      - { kind: test, what: The prompt mentions it and the fake job's log file is not in its commits, test: server/console.test.js }
+  - claim: While the job runs, the server follows the newest log file in .branch-space-run/ (once a second, like tail -f), sends new lines to the page, and the console shows them under the running command; the last live output is kept in the job's log when Claude stops, so it stays readable after the folder is removed and after a restart
+    done: [6]
+    files: [server/console.js, server/jobs.js, web/src/JobConsole.jsx]
+    workflow: watch-claude-run
+    evidence:
+      - { kind: test, what: LiveTail and a fake long-running job, test: server/console.test.js }
+      - { kind: picture, what: Live output under the running command, file: console-steps.png }
+  - claim: The descriptions of the new and changed code are written and confirmed, with a new workflow "Watching what Claude runs"
+    done: [7]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+      - { kind: command, what: The whole test suite, command: "npm test", result: "690 tests pass" }
