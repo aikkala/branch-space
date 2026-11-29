@@ -1,0 +1,6 @@
+description: >
+  "Results kept from its folder" in the branch panel: files the work wrote that aren't saved on the branch, which Branch Space kept before removing the branch's temporary folder.
+symbols:
+  KeptOutputs:
+    description: Lists the kept files with their sizes and the folder on the computer they are in, and can move them into the project's own folder or delete them (after asking).
+    fingerprint: 9f813a63

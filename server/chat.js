@@ -8,6 +8,7 @@ import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments
 import { AllowedCommands, addOutput, checkCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, sameMismatch, runReport, sameCommand, startCommand, takeRuns } from './chatRuns.js';
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
+import { keepOutputs, outputsDir } from './outputs.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -440,7 +441,7 @@ export function runPlace(branch, defaultBranch, folder = null, { here = null, sh
     const note = folderNote(here, branch, sha);
     return `the project's own folder${folder ? ` (${folder})` : ''}, which may also hold files that are not saved on the branch yet (you can read them there)${note ? `. ${note}` : ''}`;
   }
-  return `a copy of the project on branch \`${branch}\``;
+  return `a copy of the project on branch \`${branch}\` (a temporary copy: files the commands write there that git doesn't keep, such as results, are moved to the branch's results folder kept by Branch Space, which its panel lists)`;
 }
 
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -933,7 +934,7 @@ export class Chats extends EventEmitter {
       this.laters.delete(id);
     }
     this.chats.delete(branch);
-    this.removeFolder(this.ownRunFolder(branch)).catch(() => {});
+    this.keepRunOutputs(branch).then(() => this.removeFolder(this.ownRunFolder(branch))).catch(() => {});
     fs.rmSync(this.sideFolderFor(branch), { recursive: true, force: true });
   }
 
@@ -1329,8 +1330,22 @@ export class Chats extends EventEmitter {
     } catch {
       /* not there yet */
     }
-    if (head !== sha) await this.checkout(folder, sha);
+    if (head !== sha) {
+      // The copy is made afresh: what earlier commands wrote there that git doesn't keep is moved out first.
+      if (head) await this.keepRunOutputs(branch);
+      await this.checkout(folder, sha);
+    }
     return folder;
+  }
+
+  /**
+   * Move what the chat's commands left in the branch's own run folder that git doesn't keep (a script's results,
+   * say) into the branch's results folder, before that copy is replaced or removed (see outputs.js).
+   */
+  async keepRunOutputs(branch) {
+    const folder = this.ownRunFolder(branch);
+    if (!fs.existsSync(folder)) return null;
+    return keepOutputs(folder, outputsDir(this.dataDir, branch)).catch(() => null);
   }
 
   /**

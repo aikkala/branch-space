@@ -2180,3 +2180,10 @@ button.cs-review-button { margin-top: 6px; }
 .new-issue .report-fields label.new-issue-task { flex-direction: row; align-items: flex-start; gap: 8px; font-size: 13px; }
 .new-issue .report-fields label.new-issue-task input { width: auto; flex: none; margin: 2px 0 0; }
 .new-issue .report-fields label.new-issue-task span { flex: 1; }
+
+/* Branch panel: results kept from a branch's temporary folder (KeptOutputs.jsx). */
+.kept-outputs .kept-files summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.kept-outputs .kept-files .files { max-height: 220px; overflow: auto; }
+.kept-outputs .kept-folder { word-break: break-all; }
+.kept-outputs button.wide { margin-top: 6px; }
+.kept-outputs .kept-sure { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }

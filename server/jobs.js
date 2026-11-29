@@ -11,6 +11,7 @@ import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, 
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
 import { doneCriteria } from './reviewView.js';
+import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -115,7 +116,7 @@ export function followUpLines(earlier = []) {
   return lines;
 }
 
-export function systemPrompt(job, { evidence = null } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this uses a no-code tool and will not read the code, so:',
@@ -164,6 +165,8 @@ export function systemPrompt(job, { evidence = null } = {}) {
   }
   // Long commands also write their output to a log file the panel's console follows live (see server/console.js).
   lines.push(...runFolderPrompt());
+  // The folder is removed after the work: results worth keeping go to the branch's results folder (see outputs.js).
+  lines.push(...outputsPrompt(outputs));
   lines.push(...UNFINISHED_RULES);
   // Any plain task may stop to ask the person something (see questionFrom()), with screenshots when it can take them.
   if (job.kind === 'task') lines.push(...questionRules({ store: evidence }));
@@ -673,11 +676,19 @@ export class Jobs extends EventEmitter {
         evidence = null;
       }
     }
-    const prompt = systemPrompt(job, { evidence });
+    // Where results of long runs worth keeping go: the branch's results folder, which outlasts the job's folder.
+    let outputs = outputsDir(this.dataDir, job.branch);
+    try {
+      fs.mkdirSync(outputs, { recursive: true });
+    } catch {
+      outputs = null;
+    }
+    const prompt = systemPrompt(job, { evidence, outputs });
     const args = [
       '-p',
       ...(attached ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
       ...(evidence ? ['--add-dir', evidence] : []),
+      ...(outputs ? ['--add-dir', outputs] : []),
       '--output-format', 'stream-json',
       '--verbose',
       '--permission-mode', 'acceptEdits',
@@ -835,6 +846,10 @@ export class Jobs extends EventEmitter {
       const stamped = await stampFingerprints({ cwd: job.worktree, from: job.startSha ?? job.baseSha }).catch(() => null);
       if (stamped?.committed) job.stampedFingerprints = stamped.stamped;
     }
+    // Results Claude's runs left in the folder that git doesn't keep (an ignored output folder, say) would go with it:
+    // move them to the branch's results folder first (see outputs.js).
+    const kept = await keepOutputs(job.worktree, outputsDir(this.dataDir, job.branch)).catch(() => null);
+    if (kept?.files) this.update(job, { keptOutputs: { files: kept.files, bytes: kept.bytes, paths: kept.paths.slice(0, 20) } });
     await this.repo.run(['worktree', 'remove', '--force', job.worktree], { allowFail: true });
     // The other projects' copies: save what Claude left there too, and note where their branches are now.
     if (job.deps?.length) {

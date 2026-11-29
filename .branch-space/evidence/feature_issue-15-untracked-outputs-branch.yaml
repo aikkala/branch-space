@@ -1,0 +1,30 @@
+done:
+  - Results a run leaves in a branch's temporary folder (files git ignores or never saved) are no longer deleted when that folder is removed, apart from throwaway caches such as node_modules or __pycache__
+  - The same holds for the copy where the chat's commands run, and for a branch's folder removed together with the branch
+  - Each branch has a lasting results folder outside the temporary copy, and Claude is told plainly that its folder is temporary and to write results worth keeping there
+  - The person can see the kept results in the branch panel and move them into the project's own folder (same places) or delete them
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Before a branch's folder is removed, files git doesn't keep are moved to the branch's results folder at the same places, leaving caches and build output behind
+    done: [1, 2]
+    files: [server/outputs.js, server/jobs.js, server/chat.js, server/repo.js, server/project.js]
+    evidence:
+      - { kind: test, what: Keeping results when Claude's work finishes, when a branch is removed, and skipping caches, test: server/outputs.test.js }
+      - { kind: command, what: All tests, command: "npm test", result: "704 tests pass" }
+  - claim: Every Claude job gets a lasting results folder it may write to, and is told its folder is temporary and to put results worth keeping there; the chat is told its branch commands run in a temporary copy whose results are kept
+    done: [3]
+    files: [server/outputs.js, server/jobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: What Claude is told, test: server/outputs.test.js }
+  - claim: The branch panel lists the kept results with their sizes and folder, and can move them into the project's folder without replacing existing files, or delete them
+    done: [4]
+    files: [web/src/KeptOutputs.jsx, web/src/keptOutputs.js, web/src/SidePanel.jsx, web/src/styles.css, server/project.js]
+    evidence:
+      - { kind: picture, what: The branch panel with kept results, file: kept-results-panel.png, result: "Shown on a test server with an isolated project; 'Move them into the project's folder' then moved all 4 files into the project at the same places" }
+      - { kind: test, what: Listing, moving without replacing, deleting, and the panel's words, test: server/outputs.test.js }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+  - claim: Code Space descriptions cover the new and changed code
+    done: []
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

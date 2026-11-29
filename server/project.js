@@ -29,6 +29,7 @@ import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
+import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -363,6 +364,8 @@ export async function openProject(repoArg, opts = {}) {
       merged,
       links: await linkedState(),
       depStatus: await depsState(branches.map((b) => b.name)).catch(() => ({})),
+      // Branches with results kept from their temporary folders (see outputs.js): the panel lists them.
+      outputs: Object.fromEntries(branches.filter((b) => hasOutputs(dataDir, b.name)).map((b) => [b.name, true])),
       ...(await appState()),
     });
   }));
@@ -688,7 +691,7 @@ export async function openProject(repoArg, opts = {}) {
     return null;
   };
   const removeLocal = async (branch) => {
-    const sha = await repo.removeBranch(branch, { ownWorktrees });
+    const sha = await repo.removeBranch(branch, { ownWorktrees, beforeRemove: (folder) => keepOutputs(folder, outputsDir(dataDir, branch)) });
     removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
     return sha;
   };
@@ -1377,6 +1380,26 @@ export async function openProject(repoArg, opts = {}) {
   // How a check is going (the page asks now and then while it runs).
   router.get('/evidence/check', wrap(async (req, res) => {
     res.json({ check: checkInView(evidenceChecks.get(String(req.query.from ?? ''), String(req.query.to ?? ''))) });
+  }));
+
+  // Results kept from a branch's temporary folders (see server/outputs.js): what they are, and where they are.
+  router.get('/outputs', wrap(async (req, res) => {
+    res.json({ outputs: keptOutputs(dataDir, String(req.query.branch ?? '')) });
+  }));
+  // Move them into the project's own folder (at the same places), never replacing a file that is there already.
+  router.post('/outputs/move', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (remote) throw new Error("This project is a downloaded copy kept by Branch Space, so the results can't be moved into it. They stay in the results folder.");
+    if (!keptOutputs(dataDir, branch)) throw new Error('There are no results kept for this branch');
+    const result = moveIntoProject(dataDir, branch, repoPath);
+    broadcast({ type: 'graph' });
+    res.json({ ...result, outputs: keptOutputs(dataDir, branch) });
+  }));
+  // Delete them.
+  router.post('/outputs/delete', wrap(async (req, res) => {
+    dropOutputs(dataDir, String(req.body.branch ?? ''));
+    broadcast({ type: 'graph' });
+    res.json({ ok: true });
   }));
 
   // A picture, GIF or other output Claude kept as evidence for a branch (Branch Space's storage, not the project).

@@ -1,0 +1,30 @@
+description: >
+  Keeps the results of runs from a branch's temporary folders. Before Claude's folder for a branch (or the copy where the chat's commands run) is removed, the files there that git doesn't keep, such as a long run's data, reports and pictures, are moved to the branch's results folder in Branch Space's own storage instead of being deleted.
+symbols:
+  outputsDir:
+    description: Where a branch's results folder is, in Branch Space's storage outside the project. It outlasts the branch's folders, and also the branch itself.
+    fingerprint: d5542e11
+  isThrowaway:
+    description: Whether a path is a throwaway cache (installed packages, caches, build output that tools rebuild by themselves) or lies inside one; those are never kept.
+    fingerprint: 71536da4
+  leftoverFiles:
+    description: The files and folders in a branch's folder that git doesn't keep (ignored or never added), apart from throwaway caches.
+    fingerprint: a4cc6d23
+  keepOutputs:
+    description: Moves those leftover files into the branch's results folder at the same places, just before the folder is removed. A file kept earlier at the same place is replaced by the newer one.
+    fingerprint: 38206ae7
+  hasOutputs:
+    description: A quick check whether a branch has results kept, for the page's state.
+    fingerprint: b47ec358
+  keptOutputs:
+    description: The results kept for a branch, for the branch panel - the folder they are in and the files with their sizes.
+    fingerprint: ef10e343
+  moveIntoProject:
+    description: Moves a branch's kept results into the project's own folder at the same places, never replacing a file that is there already.
+    fingerprint: 1f8211f8
+  dropOutputs:
+    description: Deletes the results kept for a branch.
+    fingerprint: b3d9759b
+  outputsPrompt:
+    description: What every job is told - its folder is temporary, results worth keeping go to the branch's results folder, and what it leaves behind is moved there anyway.
+    fingerprint: b318939b
