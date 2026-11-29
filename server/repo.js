@@ -590,9 +590,10 @@ export class Repo {
   /**
    * Delete `name`, even if it has work that is in no other branch. If it is checked out in one of the app's own
    * working folders (under `ownWorktrees`), that folder is removed first; anywhere else, removing is refused.
+   * `beforeRemove(folder)` is awaited before such a folder goes (to keep what is in it that git doesn't keep).
    * Returns the commit the branch pointed at, so it can be put back with restoreBranch().
    */
-  async removeBranch(name, { ownWorktrees } = {}) {
+  async removeBranch(name, { ownWorktrees, beforeRemove } = {}) {
     if (!(await this.branchExists(name))) throw new Error(`There is no branch called '${name}'`);
     const real = (p) => {
       try {
@@ -604,6 +605,7 @@ export class Repo {
     const own = ownWorktrees && real(ownWorktrees) + path.sep;
     for (const w of (await this.worktrees()).filter((w) => w.branch === name)) {
       if (own && real(w.path).startsWith(own)) {
+        if (beforeRemove) await Promise.resolve(beforeRemove(w.path)).catch(() => {});
         await this.run(['worktree', 'remove', '--force', w.path], { allowFail: true });
         await this.run(['worktree', 'prune'], { allowFail: true });
       } else {

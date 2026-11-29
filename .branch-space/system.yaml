@@ -36,7 +36,7 @@ subsystems:
       Runs Claude Code on tasks, each in its own folder and branch: the task list and autopilot, sending a task
       added to the wrong project to another open one (Claude may point such a task out, and in the chat can put a task
       straight on another open project's list when the person says it is for that project, or change a task still waiting on the list when asked), continuing
-      unfinished work, Claude's questions, the console in the branch panel showing what Claude ran during its work and what it printed (live, for long commands), what happened in the branch's chat since Claude's latest task there finished (shown in the branch panel), chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
+      unfinished work, Claude's questions, the console in the branch panel showing what Claude ran during its work and what it printed (live, for long commands), what happened in the branch's chat since Claude's latest task there finished (shown in the branch panel), the results of runs left in a branch's temporary folder, kept in a results folder that outlasts it (listed in the branch panel, from where they can be moved into the project's folder), chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
       attached to tasks and chat messages, usage limits, which Claude model and reasoning level each kind of work uses,
       and which Claude account (a personal or team plan, each signed in separately) each project uses.
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
@@ -44,7 +44,8 @@ subsystems:
       web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js,
-      server/console.js, web/src/JobConsole.jsx, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js]
+      server/console.js, web/src/JobConsole.jsx, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js,
+      server/outputs.js, web/src/KeptOutputs.jsx, web/src/keptOutputs.js]
   - id: github
     name: GitHub and PRs
     description: >

@@ -1,0 +1,4 @@
+description: >
+  Checks that results left in a branch's temporary folder are kept (issue #15): which files count as throwaway caches,
+  moving the rest to the results folder when Claude's work finishes or a branch is removed, listing them, moving them
+  into the project without replacing files, deleting them, and what Claude is told.

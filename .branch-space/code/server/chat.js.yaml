@@ -130,8 +130,8 @@ symbols:
     description: Drops a removed branch's chat and its closed chats, returning them so undoing the removal can bring them back.
     fingerprint: e57c2974
   Chats.dropChat:
-    description: Stops what goes on in a branch's chat and drops it with its folders.
-    fingerprint: dd1ad86b
+    description: Stops what goes on in a branch's chat and drops it with its folders, first keeping the results its commands left in its run folder.
+    fingerprint: 184efd18
   Chats.restore:
     description: Puts back a branch's chat and closed chats dropped when the branch was removed, when the removal is undone.
     fingerprint: 9ad3083c
@@ -153,14 +153,17 @@ symbols:
     fingerprint: 0053a99d
   runPlace:
     description: >
-      Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a copy of the branch.
-    fingerprint: 59b8ec48
+      Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a temporary copy of the branch, whose leftover results are kept in the branch's results folder.
+    fingerprint: eec37286
   Chats.runMessage:
     description: The chat message for a command Claude asked to run; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch.
     fingerprint: eab4fe30
   Chats.runFolder:
-    description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch.
-    fingerprint: 41a92305
+    description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh).
+    fingerprint: f9c09924
+  Chats.keepRunOutputs:
+    description: Before the copy where a branch's chat commands run is replaced or removed, moves the results those commands left there that git doesn't keep into the branch's results folder.
+    fingerprint: 75c99143
   Chats.folderMismatchFor:
     description: Whether the folder where a branch's chat commands run is on another branch than the chat right now.
     fingerprint: 1eec2204

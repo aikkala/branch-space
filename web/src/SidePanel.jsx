@@ -16,6 +16,7 @@ import { copyName } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
 import { JobConsole } from './JobConsole.jsx';
 import { SinceThen } from './SinceThen.jsx';
+import { KeptOutputs } from './KeptOutputs.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -244,6 +245,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             {job.authSource && job.authSource !== 'none' && ` · billed via ${job.authSource}`}
           </p>
         </section>
+      )}
+
+      {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
+        <KeptOutputs branch={branch} remote={!!state.repo?.remote} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
       )}
 
       {(state.depStatus?.[branch] ?? []).length > 0 && (

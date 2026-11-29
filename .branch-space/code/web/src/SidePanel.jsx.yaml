@@ -4,7 +4,7 @@ symbols:
   SidePanel:
     description: Shows a branch's state, what Claude did on it (the task and Claude's closing reply as formatted text, a console of what it ran and what that printed, and what happened in the branch's chat since then), its PR and the buttons for what can be done with it next. For the main line it also shows its latest release and offers to mark its newest point as one; for a branch made to fix a release, the steps left to get the fix out. On touch screens a branch that merges cleanly also gets a "Merge into main" button, since dragging its dot is fiddly with a finger.
     notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes.
-    fingerprint: "615c1104"
+    fingerprint: "85280fc1"
   RemotePanel:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; it can be downloaded and tried in the app.
     notes: >
