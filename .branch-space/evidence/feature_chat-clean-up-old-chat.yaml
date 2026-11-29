@@ -1,0 +1,47 @@
+done:
+  - The "Closed chats" heading in Earlier chats has a "Delete N closed chats older than X days" button that shows only when a closed chat qualifies, asks first in plain words, and deletes them all in one request; the server checks the same rule (age = how long ago it was closed)
+  - Settings has "Closed chats to show" (default 50, at least 5) for all projects; beyond it the oldest go, and lowering it trims the list at once, keeping the newest
+  - Settings has "Old chats are older than" in days (whole, at least 1, default 1), used by both the close and the delete buttons, in the browser and on the server, and the button labels follow it ("a day", "3 days")
+  - Chats about branches that no longer exist (current and closed) are deleted when Branch Space notices the branch went and once at startup, never the main line's or busy ones; the "gone" display is removed
+  - Tests cover the qualifying closed chats, the changeable age, trimming, and the automatic deletion; Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Settings → Chats keeps "Closed chats to show" and "Old chats are older than" for the whole app, in chat-settings.json next to models.json, with defaults, limits and an app-wide route
+    done: [2, 3]
+    files: [server/chatSettings.js, server/index.js, web/src/api.js, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Defaults, limits and saving of the chat settings, test: server/chatCleanup.test.js }
+      - { kind: picture, what: The Chats card in Settings after typing 5 and 3 (saved for all projects), file: settings-chats-changed.png }
+      - { kind: text, what: Saved file after typing in Settings on a test copy of the app, text: '{ "keepClosed": 5, "oldDays": 3 }', result: Lowering to 5 asked "Keep only the newest 5 closed chats? Older ones beyond that are deleted for good in every project." first }
+  - claim: The new "Delete N closed chats older than …" button deletes all qualifying closed chats in one request after asking, and the server deletes by the same rule
+    done: [1]
+    files: [web/src/ChatPanel.jsx, web/src/App.jsx, web/src/chatHistory.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Which closed chats qualify, deleted in one go, test: [server/chatCleanup.test.js, server/chatHistory.test.js] }
+      - { kind: picture, what: Earlier chats with both buttons (a day), file: earlier-chats-buttons.png }
+      - { kind: picture, what: After confirming, the two old closed chats are gone, file: after-delete.png }
+      - { kind: text, what: The question asked before deleting, text: "Delete 2 closed chats for good? You can't get them back." }
+  - claim: Both buttons and the server use the age from Settings, and their labels follow it
+    done: [3]
+    files: [web/src/chatHistory.js, web/src/ChatPanel.jsx, server/chat.js]
+    evidence:
+      - { kind: test, what: The changeable age for both buttons, test: [server/chatHistory.test.js, server/chatCleanup.test.js] }
+      - { kind: picture, what: With 3 days the label reads "older than 3 days" and the two-day-old chat is no longer offered for closing, file: earlier-chats-3-days.png }
+  - claim: Closed chats are capped at the chosen number (replacing the fixed 50), and lowering it trims every open project's list at once, keeping the newest
+    done: [2]
+    files: [server/chat.js, server/project.js, server/index.js]
+    evidence:
+      - { kind: test, what: Trimming to the new limit, test: server/chatCleanup.test.js }
+      - { kind: picture, what: Eight closed chats trimmed to the newest five right after the change, file: earlier-chats-3-days.png }
+  - claim: Chats of removed branches (current and closed) are deleted when the branch goes (in the app, or noticed from outside it) and once at startup; the main line's and busy chats are left alone; undoing an in-app removal brings them back; the "gone" display is removed
+    done: [4]
+    files: [server/chat.js, server/project.js, web/src/chatHistory.js, web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Automatic deletion for removed branches, and undo, test: server/chatCleanup.test.js }
+      - { kind: text, what: Test copy of the app, result: "At startup the chat and closed chat of a branch that was already gone were deleted, the main line's closed chat kept; after `git branch -D feature/a` outside the app, its chat and closed chats were deleted within a few seconds" }
+  - claim: Code Space descriptions describe the new and changed functions, and the existing tests still pass
+    done: [5]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: All descriptions match the code }
+      - { kind: command, what: Whole test suite, command: "npm test", result: 667 tests pass }

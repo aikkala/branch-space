@@ -34,6 +34,7 @@ import { rateLimits, signInOf } from './limits.js';
 import { accountEnv, accountsRouter, projectAccount } from './accounts.js';
 import { IssueReports, reportRouter } from './report.js';
 import { modelsRouter } from './models.js';
+import { chatSettingsRouter } from './chatSettings.js';
 import { gatherDetails, listPlaces } from './diagnostics.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
@@ -635,6 +636,13 @@ app.use('/api/accounts', accountsRouter({
 }));
 // Settings → Claude models: which model and reasoning level each kind of Claude's work uses, in every project.
 app.use('/api/models', modelsRouter());
+// Settings → Chats: closed chats to show and the days that make a chat old, in every project. Lowering the number
+// of closed chats trims every open project's list at once.
+app.use('/api/chat-settings', chatSettingsRouter(undefined, {
+  onChange: () => {
+    for (const p of projects.values()) p.chatSettingsChanged?.();
+  },
+}));
 app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails, places: reportPlaces, folderOf: (id) => projects.get(id)?.path ?? null })));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.

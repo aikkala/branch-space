@@ -1,7 +1,7 @@
 // Run with: npm test — the chat's earlier chats, and what a task added from the chat can do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatHistory, oldChats, OLD_CHAT_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
+import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, DAY_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
 
 const branches = [{ name: 'main' }, { name: 'feature/a' }, { name: 'feature/b' }];
 const msgs = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
@@ -18,7 +18,8 @@ test('earlier chats: other branches still going, newest first, and closed ones',
   const { open, closed } = chatHistory({ chats, archive, branches, current: 'main' });
   assert.deepEqual(open.map((c) => [c.branch, c.preview, c.replying]), [['feature/a', 'about a', true], ['feature/b', 'about b', false]]);
   assert.equal(open[0].count, 2);
-  assert.deepEqual(closed.map((c) => [c.id, c.gone]), [['x', false], ['y', true]]);
+  assert.deepEqual(closed.map((c) => c.id), ['x', 'y']);
+  assert.ok(closed.every((c) => !('gone' in c)), 'closed chats are no longer marked as gone (the server deletes those)');
   assert.deepEqual(chatHistory(), { open: [], closed: [] });
 });
 
@@ -53,14 +54,47 @@ test('a task added from the chat says which project\'s task list it went on', ()
 test('the chats "Close chats older than a day" offers to close', () => {
   const now = 1_000_000_000_000;
   const open = [
-    { branch: 'a', at: now - 2 * OLD_CHAT_MS, replying: false },
-    { branch: 'b', at: now - OLD_CHAT_MS / 2, replying: false },
-    { branch: 'c', at: now - 2 * OLD_CHAT_MS, replying: true },
-    { branch: 'd', at: now - 2 * OLD_CHAT_MS, replying: false },
+    { branch: 'a', at: now - 2 * DAY_MS, replying: false },
+    { branch: 'b', at: now - DAY_MS / 2, replying: false },
+    { branch: 'c', at: now - 2 * DAY_MS, replying: true },
+    { branch: 'd', at: now - 2 * DAY_MS, replying: false },
   ];
   const jobs = { d: { status: 'question' }, a: { status: 'done' } };
   assert.deepEqual(oldChats(open, { jobs, now }).map((c) => c.branch), ['a']);
   assert.deepEqual(oldChats([], { now }), []);
+});
+
+test('the age that makes a chat old follows Settings → Chats, for both buttons', () => {
+  const now = 1_000_000_000_000;
+  assert.equal(oldChatMs(null), DAY_MS, 'a day unless Settings says otherwise');
+  assert.equal(oldChatMs({ oldDays: 3 }), 3 * DAY_MS);
+  assert.equal(oldChatMs({ oldDays: 0 }), DAY_MS, 'nonsense falls back to a day');
+  assert.equal(olderThanText({ oldDays: 1 }), 'a day');
+  assert.equal(olderThanText({ oldDays: 3 }), '3 days');
+  const olderThan = oldChatMs({ oldDays: 3 });
+  const open = [
+    { branch: 'a', at: now - 4 * DAY_MS, replying: false },
+    { branch: 'b', at: now - 2 * DAY_MS, replying: false },
+  ];
+  assert.deepEqual(oldChats(open, { now }).map((c) => c.branch), ['a', 'b'], 'with a day, both are old');
+  assert.deepEqual(oldChats(open, { now, olderThan }).map((c) => c.branch), ['a'], 'with 3 days, only the older one');
+  const closed = [
+    { id: 'x', closedAt: now - 4 * DAY_MS },
+    { id: 'y', closedAt: now - 2 * DAY_MS },
+    { id: 'z', closedAt: now - 60_000 },
+  ];
+  assert.deepEqual(oldClosedChats(closed, { now }).map((c) => c.id), ['x', 'y']);
+  assert.deepEqual(oldClosedChats(closed, { now, olderThan }).map((c) => c.id), ['x']);
+});
+
+test('which closed chats "Delete closed chats older than a day" deletes: by when they were closed', () => {
+  const now = 1_000_000_000_000;
+  const closed = [
+    { id: 'new', closedAt: now - DAY_MS / 2, startedAt: now - 30 * DAY_MS }, // started long ago, closed recently
+    { id: 'old', closedAt: now - 2 * DAY_MS, startedAt: now - 2 * DAY_MS },
+  ];
+  assert.deepEqual(oldClosedChats(closed, { now }).map((c) => c.id), ['old']);
+  assert.deepEqual(oldClosedChats([], { now }), []);
 });
 
 test('the chat marks where talk held while Claude was still working begins, once per stretch', () => {

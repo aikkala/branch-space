@@ -11,7 +11,7 @@ const currentProject = typeof window === 'undefined' ? null : projectIdFromPath(
 export const projectPage = (id) => (id ? `/p/${encodeURIComponent(id)}/` : '/');
 
 // Requests that are about the whole app, not one project.
-const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|accounts|p\/)(\/|\?|$)/;
+const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|accounts|p\/)(\/|\?|$)/;
 
 /** Requests for this page's project go to /api/p/<id>/…; the rest are app-wide. */
 export function apiUrl(url, project = currentProject) {
@@ -136,6 +136,7 @@ export function useLiveState() {
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
         if (msg.type === 'chats') setSomeChats(msg.chats);
         if (msg.type === 'chatArchive') setChatArchive(msg.archive);
+        if (msg.type === 'chatSettings') setState((s) => (s ? { ...s, chatSettings: msg.settings } : s));
         if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'review') setState((s) => (s ? { ...s, reviews: { ...s.reviews, [msg.entry.number]: msg.entry } } : s));
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));

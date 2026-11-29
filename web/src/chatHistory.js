@@ -4,8 +4,8 @@
 /**
  * The conversations the chat's "Earlier chats" list offers, newest first:
  * - `open`: other branches' conversations that are still going (picking one switches the chat to that branch);
- * - `closed`: conversations ended with "New chat" (picking one brings it back). `gone` marks those whose branch
- *   has since been removed, which can't be continued.
+ * - `closed`: conversations ended with "New chat" (picking one brings it back). Those about removed branches are
+ *   deleted by the server (see Chats.dropGone), so they aren't marked here.
  * `chats` is the server's conversations by branch, `archive` its list of closed ones.
  */
 export function chatHistory({ chats = {}, archive = [], branches = [], current = null } = {}) {
@@ -24,20 +24,41 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
         replying: c.status === 'thinking',
       };
     });
-  const closed = (archive ?? []).map((c) => ({ ...c, gone: !names.has(c.branch) }));
+  const closed = [...(archive ?? [])];
   return { open, closed };
 }
 
-// How long a chat about another branch goes unused before the "Earlier chats" list offers to close it.
-export const OLD_CHAT_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
+// How many days unused make a chat old, unless Settings → Chats says otherwise (the server's default too).
+export const DEFAULT_OLD_DAYS = 1;
+
+/** How long unused makes a chat old, from Settings → Chats (`settings` as the server sends it, `chatSettings`). */
+export function oldChatMs(settings) {
+  const days = Number(settings?.oldDays);
+  return (Number.isInteger(days) && days >= 1 ? days : DEFAULT_OLD_DAYS) * DAY_MS;
+}
+
+/** "a day", "3 days": the age that makes a chat old, as the buttons say it. */
+export function olderThanText(settings) {
+  const days = oldChatMs(settings) / DAY_MS;
+  return days === 1 ? 'a day' : `${days} days`;
+}
 
 /**
- * The chats about other branches (`open` from chatHistory) that "Close N chats older than a day" closes: last used
- * more than a day ago, Claude isn't replying in them, and their branch's work isn't waiting on a question Claude
- * asked (`jobs` by branch). The server checks the same before closing them.
+ * The chats about other branches (`open` from chatHistory) that "Close N chats older than …" closes: last used
+ * longer ago than `olderThan` (Settings → Chats), Claude isn't replying in them, and their branch's work isn't
+ * waiting on a question Claude asked (`jobs` by branch). The server checks the same before closing them.
  */
-export function oldChats(open = [], { jobs = {}, now = Date.now() } = {}) {
-  return open.filter((c) => !c.replying && c.at < now - OLD_CHAT_MS && jobs?.[c.branch]?.status !== 'question');
+export function oldChats(open = [], { jobs = {}, now = Date.now(), olderThan = DAY_MS } = {}) {
+  return open.filter((c) => !c.replying && c.at < now - olderThan && jobs?.[c.branch]?.status !== 'question');
+}
+
+/**
+ * The closed chats (`closed` from chatHistory) that "Delete N closed chats older than …" deletes: closed longer ago
+ * than `olderThan` (Settings → Chats). The server deletes the same ones (see closedOlderThan in server/chat.js).
+ */
+export function oldClosedChats(closed = [], { now = Date.now(), olderThan = DAY_MS } = {}) {
+  return closed.filter((c) => (c.closedAt ?? 0) < now - olderThan);
 }
 
 /** The heading over a task Claude added from the chat: which project's task list it went on. */

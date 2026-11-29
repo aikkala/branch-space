@@ -709,6 +709,7 @@ button.link:hover { background: none; }
 .chat-history-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .chat-history-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 .chat-history-group { margin: 8px 0 0; }
+.chat-history-group-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .chat-history-item {
   display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 10px; font-size: 13px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--c-chat-claude);
@@ -718,7 +719,6 @@ button.link:hover { background: none; }
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left;
   padding: 7px 10px; font-size: 13px; border: 0; background: none;
 }
-.chat-history-item.gone .chat-history-open { opacity: 0.55; cursor: default; }
 .chat-history-forget { margin: 4px 4px 0 0; }
 .chat-history-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
 .chat-history-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1841,6 +1841,9 @@ button.cs-review-button { margin-top: 6px; }
 .model-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
 .model-picks { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .settings .model-row .plain-select { min-width: 190px; }
+/* Settings → Chats: a small number box with its unit. */
+.settings .setting-number { display: flex; align-items: center; gap: 6px; flex: none; }
+.settings .setting-number input { width: 80px; margin: 0; padding: 6px 8px; }
 .theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; }
 .theme-card.on { border-color: var(--c-default); box-shadow: 0 0 0 1px var(--c-default); }

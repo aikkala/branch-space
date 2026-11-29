@@ -7,6 +7,7 @@ import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, addOutput, checkCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, sameMismatch, runReport, sameCommand, startCommand, takeRuns } from './chatRuns.js';
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
+import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -17,10 +18,17 @@ const MAX_MESSAGE = 20000;
 // When a conversation can't be continued directly, at most this much of it is repeated to Claude.
 const MAX_TRANSCRIPT = 30000;
 const MAX_CONTEXT = 6000;
-// How many closed conversations are kept to look back at.
-const MAX_ARCHIVE = 50;
-// How old a chat's last message is before "Close chats older than a day" closes it.
-const DAY_MS = 24 * 60 * 60 * 1000;
+// How many closed conversations are kept to look back at, and how many days unused make a chat old, come from
+// Settings → Chats (see chatSettings.js and Chats' `settings`).
+
+/**
+ * The closed conversations (`archive`, as kept or as archiveView lists them) that "Delete N closed chats older than
+ * …" deletes: closed more than `olderThan` ago. The page lists the same ones (see oldClosedChats in chatHistory.js).
+ */
+export function closedOlderThan(archive = [], { olderThan = DAY_MS, now = Date.now() } = {}) {
+  const cutOff = now - olderThan;
+  return archive.filter((c) => (c.closedAt ?? 0) < cutOff);
+}
 
 /**
  * How Claude puts a task on Branch Space's task list from the chat: a ```task block in its reply, which the app
@@ -468,8 +476,9 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS } = {}) {
     super();
+    this.settingsOpt = settings;
     this.workStatus = workStatus;
     this.busyEverywhere = busyEverywhere;
     this.settleMs = settleMs;
@@ -535,7 +544,7 @@ export class Chats extends EventEmitter {
     }
     try {
       const archive = JSON.parse(fs.readFileSync(this.archiveFile, 'utf8'));
-      if (Array.isArray(archive)) this.archive = archive.filter((c) => c?.id && c.branch && c.messages?.length);
+      if (Array.isArray(archive)) this.archive = archive.filter((c) => c?.id && c.branch && c.messages?.length).slice(0, this.settings.keepClosed);
     } catch {
       /* none yet */
     }
@@ -545,6 +554,33 @@ export class Chats extends EventEmitter {
     const all = {};
     for (const [branch, chat] of this.chats) if (chat.messages.length || chat.sessionId) all[branch] = chat;
     fs.writeFileSync(this.file, JSON.stringify(all, null, 2));
+  }
+
+  /** Settings → Chats as they are now: `keepClosed` (closed chats kept) and `oldDays` (days unused that make a chat old). */
+  get settings() {
+    try {
+      return cleanChatSettings(this.settingsOpt());
+    } catch {
+      return { ...CHAT_SETTINGS_DEFAULTS };
+    }
+  }
+
+  /** How long unused makes a chat old, for "Close …" and "Delete … older than …" (Settings → Chats). */
+  get oldMs() {
+    return this.settings.oldDays * DAY_MS;
+  }
+
+  /**
+   * Keep only the newest closed conversations, as many as Settings → Chats says to show (after that setting was
+   * lowered). Saves and tells the page when any went; returns how many.
+   */
+  trimClosed() {
+    const keep = this.settings.keepClosed;
+    if (this.archive.length <= keep) return 0;
+    const gone = this.archive.length - keep;
+    this.archive = this.archive.slice(0, keep);
+    this.saveArchive();
+    return gone;
   }
 
   saveArchive() {
@@ -577,7 +613,7 @@ export class Chats extends EventEmitter {
     if (!chat?.messages.length) return;
     const { status, activity, ...rest } = chat;
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    this.archive = [{ ...rest, id, closedAt: Date.now() }, ...this.archive].slice(0, MAX_ARCHIVE);
+    this.archive = [{ ...rest, id, closedAt: Date.now() }, ...this.archive].slice(0, this.settings.keepClosed);
   }
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
@@ -659,12 +695,13 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * Close, as "New chat" does, every conversation whose last message is older than `olderThan` (a day): each goes
+   * Close, as "New chat" does, every conversation whose last message is older than `olderThan` (Settings → Chats'
+   * "Old chats are older than", a day unless changed there): each goes
    * among the closed ones, where it can be reopened. Left alone: the chat about `except` (the one on show), chats on
    * branches not in `branches` (when given), chats where Claude is replying or a command runs, and chats on a branch
    * whose work waits on a question Claude asked. Saves and tells the page once; returns the branches closed.
    */
-  async closeOlderThan({ olderThan = DAY_MS, now = null, except = null, branches = null } = {}) {
+  async closeOlderThan({ olderThan = this.oldMs, now = null, except = null, branches = null } = {}) {
     const cutOff = (now ?? Date.now()) - olderThan;
     const known = branches ? new Set(branches) : null;
     const closed = [];
@@ -730,15 +767,70 @@ export class Chats extends EventEmitter {
     this.saveArchive();
   }
 
+  /**
+   * "Delete N closed chats older than …": delete for good, in one go, every closed conversation closed more than
+   * `olderThan` ago (Settings → Chats' "Old chats are older than", see closedOlderThan). Saves and tells the page
+   * once; returns how many went.
+   */
+  removeClosedOlderThan({ olderThan = this.oldMs, now = null } = {}) {
+    const old = new Set(closedOlderThan(this.archive, { olderThan, now: now ?? Date.now() }).map((c) => c.id));
+    if (!old.size) return 0;
+    this.archive = this.archive.filter((c) => !old.has(c.id));
+    this.saveArchive();
+    return old.size;
+  }
+
+  /**
+   * Delete the conversations about branches that are no longer there (`branches`: the names there are now): each
+   * such branch's current chat and its closed chats. Never the main line's (`defaultBranch`), nor a chat where Claude
+   * is replying or a command runs. Called when Branch Space notices branches went, and once when the project opens.
+   * Saves and tells the page once; returns { chats: branches whose chat went, closed: how many closed chats went }.
+   */
+  dropGone(branches, { defaultBranch = null } = {}) {
+    const here = new Set(branches ?? []);
+    const gone = (branch) => branch && branch !== defaultBranch && !here.has(branch);
+    const dropped = [];
+    for (const [branch, chat] of [...this.chats]) {
+      if (!gone(branch)) continue;
+      if (this.isThinking(branch) || this.commands.has(branch) || chat.messages.some((m) => m.role === 'later' && m.status === 'running')) continue;
+      this.dropChat(branch);
+      dropped.push(branch);
+    }
+    const before = this.archive.length;
+    this.archive = this.archive.filter((c) => !gone(c.branch));
+    const closed = before - this.archive.length;
+    if (dropped.length) {
+      this.save();
+      this.emit('chats', Object.fromEntries(dropped.map((b) => [b, this.viewOf(b)])));
+    }
+    if (closed) this.saveArchive();
+    return { chats: dropped, closed };
+  }
+
   /** Stop Claude mid-reply. */
   stop(branch) {
     this.children.get(branch)?.kill('SIGTERM');
   }
 
-  /** Drop the conversation about `branch` (the branch was removed). Returns it, for undo. */
+  /**
+   * Drop the conversation about `branch` and its closed chats (the branch was removed). Returns them, for undo
+   * (see restore).
+   */
   forget(branch) {
     const chat = this.chats.get(branch);
-    if (!chat) return null;
+    const closedChats = this.archive.filter((c) => c.branch === branch);
+    if (closedChats.length) {
+      this.archive = this.archive.filter((c) => c.branch !== branch);
+      this.saveArchive();
+    }
+    if (!chat) return closedChats.length ? { branch, messages: [], closedChats, onlyClosed: true } : null;
+    this.dropChat(branch);
+    this.save();
+    return { ...chat, closedChats };
+  }
+
+  /** Stop what goes on in the chat about `branch` and drop it with its folders (for forget and dropGone). */
+  dropChat(branch) {
     this.stop(branch);
     // (Nobody is left to press Force stop, so it is ended for good after a moment.)
     this.commands.get(branch)?.end();
@@ -751,13 +843,20 @@ export class Chats extends EventEmitter {
     this.chats.delete(branch);
     this.removeFolder(this.ownRunFolder(branch)).catch(() => {});
     fs.rmSync(this.sideFolderFor(branch), { recursive: true, force: true });
-    this.save();
-    return chat;
   }
 
-  /** Put back a conversation dropped with forget(). */
-  restore(chat) {
-    if (!chat || this.chats.has(chat.branch)) return;
+  /** Put back a conversation, and its closed chats, dropped with forget(). */
+  restore(saved) {
+    if (!saved) return;
+    const { closedChats = [], onlyClosed = false, ...chat } = saved;
+    if (closedChats.length) {
+      const ids = new Set(this.archive.map((c) => c.id));
+      this.archive = [...this.archive, ...closedChats.filter((c) => !ids.has(c.id))]
+        .sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
+        .slice(0, this.settings.keepClosed);
+      this.saveArchive();
+    }
+    if (onlyClosed || this.chats.has(chat.branch)) return;
     const messages = chat.messages.map((m) => (m.role === 'later' && m.status === 'running' ? { ...m, status: 'stopped', stopping: false, note: 'the branch was removed while it ran', endedAt: Date.now() } : m));
     this.chats.set(chat.branch, { ...chat, messages, status: 'idle', sideTurn: false, activity: null });
     this.save();
