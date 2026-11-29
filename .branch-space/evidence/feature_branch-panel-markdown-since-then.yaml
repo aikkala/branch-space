@@ -1,0 +1,33 @@
+done:
+  - The task instructions and Claude's closing reply in the branch panel show as formatted text, also in "Earlier tasks" and "Earlier attempts", keeping their look and fitting the narrow panel
+  - After a task finished, a compact "Since then, in the chat" part shows a summary line, the commands run from the chat (first, with plainly whether each worked, opening to its output) and Claude's latest reply cut short with "Show more"
+  - That part shows only when there is chat activity after the task ended, only on the branch the chat belongs to (not the main line), and follows the chat live
+  - The .branch-space descriptions cover the new and changed parts
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The task instructions and Claude's reply, now and in earlier tasks and attempts, are drawn as formatted text with headings, lists and code blocks sized for the panel.
+    done: [1]
+    files: [web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Panel with formatted task and reply, file: panel-since-then-command-open.png, result: "Heading, bold, list and code block show formatted inside the existing quote and reply boxes" }
+      - { kind: picture, what: An earlier task opened, file: panel-reply-expanded-earlier-task.png, result: "Earlier task's instructions and reply are formatted too" }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+  - claim: An earlier task's folded title shows the first line as plain words instead of Markdown marks.
+    done: [1]
+    files: [web/src/markdown.js, server/markdown.test.js]
+    evidence:
+      - { kind: test, what: Plain first line tests, test: server/markdown.test.js }
+      - { kind: picture, what: '"First pass: sketch a farewell" without the stars', file: panel-reply-expanded-earlier-task.png }
+  - claim: The panel shows "Since then, in the chat" with a summary line, the commands run (with how each went, opening to the output) and Claude's latest reply cut to a few lines with Show more, only for chat after the task ended.
+    done: [2, 3]
+    files: [web/src/SinceThen.jsx, web/src/sinceThen.js, web/src/SidePanel.jsx, web/src/styles.css, server/sinceThen.test.js]
+    evidence:
+      - { kind: test, what: Which chat counts and how it is put into words, test: server/sinceThen.test.js }
+      - { kind: picture, what: The part with a failed command opened, file: panel-since-then-command-open.png, result: '"5 more messages · 2 commands run · 1 command not run yet · last at 19:35", then Failed / Worked / Waiting for your OK, then the cut-short reply' }
+      - { kind: picture, what: The reply after Show more, file: panel-reply-expanded-earlier-task.png }
+      - { kind: text, what: Live updates, text: "The part is worked out from state.chats on every render, which the live updates already refresh; it is hidden for the main line and while Claude still works. Not separately shown with a live chat (screenshots used saved chat data)." }
+  - claim: The new and changed parts are described in .branch-space and all descriptions match the code.
+    done: [4]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

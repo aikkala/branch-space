@@ -1,0 +1,15 @@
+description: >
+  The plain logic behind the branch panel's "Since then, in the chat" (see SinceThen.jsx): which chat activity came after Claude's latest task ended, and how to say it in a few words.
+symbols:
+  sinceThen:
+    description: Picks the chat messages written after the latest task ended and sums them up (how many messages, the commands, how many of them ran, Claude's latest reply, when things last happened); nothing while Claude still works or when the chat has been quiet since.
+    fingerprint: aa506c13
+  sinceThenLine:
+    description: The summary line, such as "12 more messages · 2 commands run · last at 14:32".
+    fingerprint: 90372ec6
+  clockTime:
+    description: A time of day like "14:32", with the date in front when it isn't today.
+    fingerprint: 74ce6d7f
+  commandOutcome:
+    description: How a command from the chat went, in plain words ("Worked", "Failed", "Still running…", "Waiting for your OK"), with a tone for its colour.
+    fingerprint: 1b435071

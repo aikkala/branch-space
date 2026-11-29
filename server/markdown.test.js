@@ -101,3 +101,10 @@ test('empty and missing text', () => {
   assert.deepEqual(parseMarkdown(''), []);
   assert.deepEqual(parseMarkdown(undefined), []);
 });
+
+test('a first line can be shown as plain words for a title', async () => {
+  const { firstLinePlain } = await import('../web/src/markdown.js');
+  assert.equal(firstLinePlain('First pass: **sketch** a `farewell`\n\n- more'), 'First pass: sketch a farewell');
+  assert.equal(firstLinePlain('\n## Add a [farewell](http://x)\nrest'), 'Add a farewell');
+  assert.equal(firstLinePlain(''), '');
+});

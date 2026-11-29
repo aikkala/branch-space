@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
 import { EarlierQuestions } from './Question.jsx';
 import { Markdown } from './Markdown.jsx';
+import { firstLinePlain } from './markdown.js';
 import { AttachedFiles } from './Attachments.jsx';
 import { questionPictureFiles } from './chatQuestion.js';
 import { depText, depColour } from './linked.js';
@@ -14,6 +15,7 @@ import { Window } from './Window.jsx';
 import { copyName } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
 import { JobConsole } from './JobConsole.jsx';
+import { SinceThen } from './SinceThen.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -176,7 +178,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
           )}
           {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
-          <blockquote>{job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt}</blockquote>
+          <blockquote className="md-box"><Markdown text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} /></blockquote>
           {/* The question is answered in the branch's chat, where it can be talked over first. */}
           {job.status === 'question' && (
             <div className="question-box">
@@ -206,7 +208,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
           {job.log && <JobConsole branch={branch} job={job} />}
-          {job.summary && <div className="summary">{job.summary}</div>}
+          {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
+          {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
+          {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
           {job.status !== 'running' && (
             <button
               className="wide"
@@ -306,7 +310,7 @@ function EarlierAttempts({ attempts }) {
             Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : a.status === 'stopped' ? 'stopped' : "didn't finish"}</span>
             <span className="muted"> · {duration(a)}{a.costUsd != null && ` · ≈$${a.costUsd.toFixed(2)}`}</span>
           </summary>
-          {a.summary ? <div className="summary">{a.summary}</div> : <p className="muted small">Claude didn't say anything at the end of this attempt.</p>}
+          {a.summary ? <div className="summary md-box"><Markdown text={a.summary} /></div> : <p className="muted small">Claude didn't say anything at the end of this attempt.</p>}
           {a.log && <p className="muted small">Full record of this attempt: <code>{a.log}</code></p>}
         </details>
       ))}
@@ -324,13 +328,13 @@ function EarlierTasks({ tasks }) {
       {[...tasks].reverse().map((t, i) => (
         <details key={t.id ?? i} className="attempt">
           <summary>
-            {t.kind === 'catch-up' ? 'Brought up to date' : (t.prompt ?? 'A task').split('\n')[0].slice(0, 80)}
+            {t.kind === 'catch-up' ? 'Brought up to date' : (firstLinePlain(t.prompt) || 'A task').slice(0, 80)}
             {' · '}<span className={`job-status ${t.status}`}>{EARLIER_STATUS[t.status] ?? t.status}</span>
             <span className="muted"> · {duration(t)}{t.costUsd != null && ` · ≈$${t.costUsd.toFixed(2)}`}</span>
           </summary>
-          {t.prompt && t.kind !== 'catch-up' && <blockquote>{t.prompt}</blockquote>}
+          {t.prompt && t.kind !== 'catch-up' && <blockquote className="md-box"><Markdown text={t.prompt} /></blockquote>}
           {t.status === 'skipped' && t.skipReason && <p className="skip-note">Claude skipped this: {t.skipReason}</p>}
-          {t.summary ? <div className="summary">{t.summary}</div> : <p className="muted small">Claude didn't say anything at the end of this task.</p>}
+          {t.summary ? <div className="summary md-box"><Markdown text={t.summary} /></div> : <p className="muted small">Claude didn't say anything at the end of this task.</p>}
           {t.log && <p className="muted small">Full record of this task: <code>{t.log}</code></p>}
         </details>
       ))}

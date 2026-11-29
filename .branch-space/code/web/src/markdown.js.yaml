@@ -8,3 +8,6 @@ symbols:
   parseInline:
     description: Finds bold, italic, code, crossed-out text and links within a line of text.
     fingerprint: d1c50b10
+  firstLinePlain:
+    description: The first line of a piece of Markdown as plain words, for a short title (such as an earlier task's line in the branch panel).
+    fingerprint: b610661e
