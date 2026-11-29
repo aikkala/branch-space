@@ -3,6 +3,7 @@ import { Window } from './Window.jsx';
 import { autopilotScope } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
 import { canEditTask } from './taskActions.js';
+import { noteBranch } from './autopilotNote.js';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
 function resetText(date) {
@@ -16,7 +17,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onMove, onClearFinished, onDismissPlan, onMerge, branches = [], defaultBranch, onShowBranch }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onMove, onClearFinished, onDismissPlan, onMerge, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
   const [choosing, setChoosing] = useState(false);
@@ -57,6 +58,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const paused = autopilot.on && autopilot.pausedUntil ? new Date(autopilot.pausedUntil) : null;
   // Claude's suggestions (from planning) to do several tasks as one; nothing is combined until the person agrees.
   const merges = (plan.merges ?? []).filter((m) => m.ids.every((id) => byId.get(id)?.status === 'waiting'));
+  // The branch autopilot's note names ("… together on autopilot/…"), shown as a link while that branch is there.
+  const noteLink = noteBranch(autopilot.note, branches);
 
   if (!open) {
     const bits = [];
@@ -251,7 +254,14 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           are happy with it, create one PR from that branch.
         </p>
       )}
-      {!autopilot.on && autopilot.note && <p className="small warning">{autopilot.note}</p>}
+      {!autopilot.on && autopilot.note && (
+        <p className="small warning plan-note autopilot-note">
+          <button className="plan-dismiss" onClick={onHideNote} aria-label="Hide this message" title="Hide this message">×</button>
+          {noteLink
+            ? <>{noteLink[0]}<button className="link" onClick={() => onShowBranch(noteLink[1])} title="Show this branch">{noteLink[1]}</button>{noteLink[2]}</>
+            : autopilot.note}
+        </p>
+      )}
       {autopilot.on && !paused && asking.length > 0 && (
         <p className="small question-note">
           Claude has {asking.length === 1 ? 'a question about a task' : `questions about ${asking.length} tasks`} (below).

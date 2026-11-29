@@ -53,6 +53,8 @@ const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch
 export const MAX_PARALLEL = 3;
 const ALL_DONE = 'All tasks are done.';
 const CHOSEN_DONE = 'The tasks you picked for autopilot are done.';
+/** Whether autopilot's note says its tasks are done (all of them, or the ones picked for it). */
+export const isDoneNote = (note) => !!note && (note.startsWith(ALL_DONE) || note.startsWith(CHOSEN_DONE));
 const PAUSED = 'Paused:';
 const ASKING = 'Waiting for you:';
 
@@ -414,7 +416,7 @@ export class Tasks extends EventEmitter {
       endedAt: null,
     };
     this.tasks.push(task);
-    if (!this.autopilot.on && this.autopilot.note?.startsWith(ALL_DONE)) this.autopilot.note = null; // not true any more
+    if (!this.autopilot.on && isDoneNote(this.autopilot.note)) this.autopilot.note = null; // not true any more
     this.changed();
     return task;
   }
@@ -576,6 +578,18 @@ export class Tasks extends EventEmitter {
     if (on) a.note = null;
     else if (on === false && (a.note?.startsWith(PAUSED) || a.note?.startsWith(ASKING))) a.note = null;
     this.changed();
+  }
+
+  /**
+   * The person hid autopilot's note (the × on it): clear it, so it stays gone after a reload and in other windows.
+   * Only while autopilot is off; its notes while on (paused, waiting for an answer) go away by themselves.
+   */
+  hideNote() {
+    const a = this.autopilot;
+    if (a.on || !a.note) return false;
+    a.note = null;
+    this.changed();
+    return true;
   }
 
   /** Pause autopilot until `until` (Claude's usage limit resets then). A later time wins over an earlier one. */

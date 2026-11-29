@@ -1,0 +1,7 @@
+description: >
+  Finds the branch named in autopilot's note in the task list, so that part can be shown as a link to the branch.
+symbols:
+  noteBranch:
+    description: >
+      Splits the note around the branch it names (one that is still there), or says it names none; a branch name only counts as a whole, not as part of a longer one.
+    fingerprint: f059a080

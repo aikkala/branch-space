@@ -1,0 +1,31 @@
+done:
+  - Adding a task clears autopilot's "The tasks you picked for autopilot are done." note, as it already did for "All tasks are done."
+  - The note (shown while autopilot is off) has a × button with the tooltip "Hide this message" that clears it on the server, so it stays gone after a reload and in other windows
+  - The branch named in the note can be clicked to show it, and the note keeps its yellow look
+  - Tests in server/ for the clearing; descriptions in .branch-space/ updated; the CLAUDE.md checks pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A new task clears both kinds of "done" note while autopilot is off, and leaves other notes (such as a usage-limit stop) alone.
+    done: [1]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: New-task clearing tests, test: server/autopilotNote.test.js, result: "pass; the file fails on the old code" }
+      - { kind: text, what: Other places checked, text: "The only other place that treats ALL_DONE specially is where autopilot writes the note (it already picks CHOSEN_DONE when tasks were picked). The page's toast tests for 'done', which matches both notes." }
+  - claim: A new route, POST /tasks/autopilot/hide-note, clears autopilot's note on the server (only while autopilot is off) and sends the new state to every window.
+    done: [2]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: hideNote and route tests, test: server/autopilotNote.test.js, result: "the note is gone from the server, from its saved copy read again, and from the route's answer; nothing is hidden while autopilot is on" }
+  - claim: The note in the task list has a × button ("Hide this message") in the same corner and style as the plan's ×, and the branch it names is a link that shows the branch, while keeping the yellow warning look.
+    done: [2, 3]
+    files: [web/src/TasksPanel.jsx, web/src/App.jsx, web/src/autopilotNote.js]
+    evidence:
+      - { kind: test, what: Finding the branch in the note, test: server/autopilotNote.test.js }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+      - { kind: text, what: Not seen in the running app, text: "The app was not started (the person's own instance runs on port 3001), so the button and link were checked by the build and tests only, not by screenshot." }
+  - claim: Code Space descriptions describe the new and changed code, and the whole test suite passes.
+    done: [4]
+    files: [.branch-space/code/, .branch-space/system.yaml, server/autopilotNote.test.js, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
+      - { kind: command, what: Full test suite, command: "npm test", result: "679 tests pass" }

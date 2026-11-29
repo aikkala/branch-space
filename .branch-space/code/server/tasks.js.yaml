@@ -11,9 +11,10 @@ symbols:
       - Combine tasks Claude suggests doing as one, once the person agrees
       - Start waiting tasks, a few at a time, on the right starting branch
       - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings
+      - Clear autopilot's note once it no longer holds, or when the person hides it
       - Gather finished work on autopilot's branch
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "8ae17dc1"
+    fingerprint: "1830599d"
   Tasks.edit:
     description: >
       Changes a waiting task's description, title or the branch it starts from (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped. A new title alone changes nothing else.
@@ -34,6 +35,18 @@ symbols:
     description: >
       Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets. When switched on it also takes which tasks to build: all of them (also ones added later), or only the ones the person picked.
     fingerprint: 35067a01
+  Tasks.add:
+    description: >
+      Puts a new task at the end of the list, waiting for Claude. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
+    fingerprint: 8da11726
+  Tasks.hideNote:
+    description: >
+      The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.
+    fingerprint: 9713cfe8
+  isDoneNote:
+    description: >
+      Whether autopilot's note says its tasks are done, either all of them or only the ones the person picked for it.
+    fingerprint: 8069bf04
   autopilotScope:
     description: >
       The tasks autopilot works on when the person picked only some: the picked ones and every task they build on, so a picked task never waits for one autopilot would leave alone.

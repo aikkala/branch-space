@@ -5,6 +5,8 @@ description: >
   in the list itself: clicking a waiting task picks or un-picks it, the tasks a picked one builds on are marked as
   coming along, other tasks are faded, and the start button stays pinned below the list.
   While autopilot runs, the button stops it and tasks it was not given are marked as left for the person.
+  When autopilot has stopped, its note says why (or that the tasks are done), with the branch it names shown as a link
+  and a × that hides the note for good.
   When Claude's plan suggests doing some tasks as one, it asks whether to combine them.
   Clicking a task Claude asked a question about opens its branch's chat at the question.
   Only tasks Claude hasn't started on yet have the button to change them.
