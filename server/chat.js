@@ -46,7 +46,62 @@ export function taskHowTo(branch, others = []) {
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
     'This works in every chat, about any branch, even though you cannot change files here.',
     ...(others.length ? [otherProjectHowTo(others)] : []),
+    taskEditHowTo(),
   ].join(' ');
+}
+
+/**
+ * How Claude changes a task already on this project's task list from the chat: a ```task-edit block naming the task
+ * by its number (from the list each message carries, see taskListNote), which the app takes out (see takeTaskEdits)
+ * and applies. Only tasks still waiting can be changed, and only when the person asks.
+ */
+export function taskEditHowTo() {
+  return [
+    'You can also change a task that is already on this project\'s task list, but only when the person asks you to',
+    '(for example "change that task to …", "make the dark mode task also cover the menu" or "rename task 4"). With each',
+    'message the app tells you the tasks on the list and their numbers; only tasks still waiting can be changed, not',
+    'ones Claude has started or finished. To change one, put this block in your reply, one block per task:',
+    '\n```task-edit\nTask: <its number>\nTitle: <the title, changed or as it was>\n<the whole new description, written',
+    'like a new task\'s: it replaces the old one completely, so keep what still holds; leave it out to change only the',
+    'title>\n```\n',
+    'The app takes the block out of your reply and changes the task, so also say in a sentence what you changed.',
+    'Use a task block, not a task-edit block, for new work. If the task asked for has already been started or',
+    'finished, say so and offer to add a new task instead.',
+  ].join(' ');
+}
+
+const TASK_STATUS_WORDS = {
+  building: 'Claude is building it',
+  question: 'Claude is waiting for an answer',
+  done: 'finished',
+  failed: "didn't finish",
+  skipped: 'skipped by Claude',
+  waiting: 'carrying on after a usage limit',
+};
+
+/**
+ * What Claude in the chat is told about this project's task list (`tasks`, as Tasks keeps them) with each message:
+ * the waiting tasks it may change (see taskEditHowTo) with their descriptions, and the latest others, which it may
+ * not. '' when the list is empty.
+ */
+export function taskListNote(tasks = []) {
+  const list = (tasks ?? []).filter((t) => t?.id);
+  if (!list.length) return '';
+  const editable = list.filter((t) => t.status === 'waiting' && !t.resumeFrom);
+  const fixed = list.filter((t) => !editable.includes(t));
+  const lines = ['(This project\'s task list right now.'];
+  if (editable.length) {
+    lines.push('Still waiting, so you may change these with a task-edit block when the person asks:');
+    for (const t of editable.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"\n  ${clip(String(t.prompt ?? ''), 2000).replace(/\n/g, '\n  ')}`);
+    if (editable.length > 30) lines.push(`- …and ${editable.length - 30} more waiting tasks`);
+  } else {
+    lines.push('No task is waiting, so none can be changed.');
+  }
+  if (fixed.length) {
+    lines.push('Already started or finished, so these can NOT be changed:');
+    for (const t of fixed.slice(-15)) lines.push(`- Task ${t.id}: "${t.title}" (${TASK_STATUS_WORDS[t.status] ?? t.status})`);
+  }
+  return `${lines.join('\n')})\n`;
 }
 
 /**
@@ -219,7 +274,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
  * The text sent to the side chat for one turn while Claude is still building: the latest state of the work
  * (`live`, see Jobs.liveWork), the conversation so far (`history`, when the side session is new) and the message.
  */
-export function duringBuildPrompt({ text, branch, live, history = [], attached = '' }) {
+export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [] }) {
   const parts = [`(Claude is still working on branch \`${branch}\`; this is how the work stands right now.)`];
   if (live?.task) parts.push(`The builder was asked to:\n"""\n${clip(String(live.task), MAX_CONTEXT)}\n"""`);
   if (live?.activity) parts.push(`What it is doing now: ${clip(String(live.activity), 600)}`);
@@ -235,6 +290,8 @@ export function duringBuildPrompt({ text, branch, live, history = [], attached =
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Earlier in this chat about the branch:\n\n${transcript}`);
   }
+  const listed = taskListNote(taskList);
+  if (listed) parts.push(listed.trim());
   parts.push('---');
   if (attached) parts.push(`(${attached})`);
   parts.push(text || '(See the attached files.)');
@@ -302,6 +359,33 @@ export function takeTasks(reply) {
     return '';
   });
   return { text: text.replace(/\n{3,}/g, '\n\n').trim(), tasks };
+}
+
+/**
+ * Take the task changes Claude wrote (```task-edit blocks: a "Task: <number>" line, an optional "Title: …" line,
+ * then the new description, if any) out of a reply. Returns { text: the reply without them, edits: [{ id, title,
+ * prompt }] } (title and prompt '' when left out). Must run before takeTasks, whose blocks start the same way.
+ */
+export function takeTaskEdits(reply) {
+  const edits = [];
+  const text = String(reply ?? '').replace(/```task-edit[^\n]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
+    const lines = body.split('\n');
+    const idAt = lines.findIndex((l) => /^\s*\**(task|id)\**\s*:\s*\**\s*#?\s*\d+\s*\**\s*$/i.test(l));
+    if (idAt < 0) return whole; // no task named: leave it in the reply for the person to see
+    const id = lines[idAt].match(/(\d+)/)[1];
+    lines.splice(idAt, 1);
+    const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
+    let title = '';
+    if (at >= 0) {
+      title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
+      lines.splice(at, 1);
+    }
+    const prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
+    if (!prompt && !title) return whole;
+    edits.push({ id, title, prompt });
+    return '';
+  });
+  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), edits };
 }
 
 /**
@@ -375,7 +459,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [] }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -423,6 +507,8 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
   }
+  const listed = taskListNote(taskList);
+  if (listed) parts.push(listed);
   if (ran) parts.push(`(About the commands you asked to run: ${ran})\n`);
   if (attached) parts.push(`(${attached})\n`);
   parts.push(text || '(See the attached files.)');
@@ -455,6 +541,10 @@ const emptyChat = (branch) => ({
  *   separate read-only Claude (see sendDuringBuild), never to the builder; once it has finished, the next message
  *   continues the builder's conversation and is given what was said meanwhile.
  * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
+ * - `listTasks()`: the tasks on this project's list now, as Tasks keeps them; each message tells Claude about them
+ *   (see taskListNote).
+ * - `editTask(id, { title, prompt })`: change a waiting task Claude was asked to change (see Tasks.edit); returns
+ *   the task.
  * - `otherProjects()`: the other projects open in the app, [{ id, name }]; Claude may put a task on one's list when
  *   the person says it is for that project (see otherProjectHowTo).
  * - `sendTask({ to, title, prompt, attachments })`: put a task on the list of the open project `to` ({ id, name });
@@ -476,7 +566,7 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS } = {}) {
     super();
     this.settingsOpt = settings;
     this.workStatus = workStatus;
@@ -490,6 +580,8 @@ export class Chats extends EventEmitter {
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.building = building;
     this.addTask = addTask;
+    this.listTasks = listTasks;
+    this.editTask = editTask;
     this.otherProjects = otherProjects;
     this.sendTask = sendTask;
     this.name = name;
@@ -1034,7 +1126,7 @@ export class Chats extends EventEmitter {
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList() });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1090,8 +1182,13 @@ export class Chats extends EventEmitter {
     const { text: withoutRuns, commands } = runs ? takeRuns(withoutLaters) : { text: withoutLaters, commands: [] };
     const { text: withoutProjectIssues, issues: projectIssues } = github || issueOthers.length ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
     const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
-    const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutIssues) : { text: withoutIssues, tasks: [] };
-    const taskMessages = await Promise.all(asked.map((t) => this.taskMessage(branch, t)));
+    // (Changes first: a task-edit block would otherwise be taken for a new task.)
+    const { text: withoutEdits, edits } = this.editTask ? takeTaskEdits(withoutIssues) : { text: withoutIssues, edits: [] };
+    const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutEdits) : { text: withoutEdits, tasks: [] };
+    const taskMessages = [
+      ...edits.map((e) => this.taskEditMessage(branch, e)),
+      ...(await Promise.all(asked.map((t) => this.taskMessage(branch, t)))),
+    ];
     const runMessages = commands.map((command) => this.runMessage(branch, command));
     const laterMessages = [];
     for (const later of laters) laterMessages.push(await this.laterMessage(branch, later, { newRuns: runMessages }));
@@ -1160,7 +1257,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList() });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1719,6 +1816,33 @@ export class Chats extends EventEmitter {
       return (this.otherProjects() ?? []).filter((p) => p?.id && p?.name && p.name !== this.name);
     } catch {
       return [];
+    }
+  }
+
+  /** This project's task list as Claude in the chat is told about it (none when it can't be read or edited). */
+  taskList() {
+    if (!this.editTask) return [];
+    try {
+      return this.listTasks() ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Change a task on this project's list as Claude was asked to (`id`: its number; a `title` or `prompt` left out
+   * stays as it was); the chat message that says how it went.
+   */
+  taskEditMessage(branch, { id, title = '', prompt = '' }) {
+    const before = this.taskList().find((t) => t.id === String(id));
+    const name = title || before?.title || `Task ${id}`;
+    try {
+      if (!before) throw new Error('There is no such task on the task list.');
+      // (A new description alone would otherwise give the task a new title made from it.)
+      const task = this.editTask(String(id), { ...(prompt ? { prompt } : {}), title: title || before.title });
+      return { role: 'task', edited: true, taskId: task.id, title: task.title, prompt: task.prompt, text: `Changed the task "${task.title}" on the task list`, branch, at: Date.now() };
+    } catch (err) {
+      return { role: 'task', edited: true, error: err.message, taskId: before?.id, title: name, prompt, text: `Could not change the task "${name}": ${err.message}`, branch, at: Date.now() };
     }
   }
 

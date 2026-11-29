@@ -49,6 +49,7 @@ test('when a chat was last used, in a few words', () => {
 test('a task added from the chat says which project\'s task list it went on', () => {
   assert.equal(chatTaskLabel({ role: 'task', title: 'A' }), 'Added to the task list');
   assert.equal(chatTaskLabel({ role: 'task', title: 'A', project: { id: 'bf1', name: 'bike-fit' } }), "Added to bike-fit's task list");
+  assert.equal(chatTaskLabel({ role: 'task', title: 'A', edited: true }), 'Changed on the task list');
 });
 
 test('the chats "Close chats older than a day" offers to close', () => {

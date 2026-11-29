@@ -17,8 +17,8 @@ symbols:
     description: Says that age as the buttons word it, "a day" or "3 days".
     fingerprint: cc363f85
   chatTaskLabel:
-    description: The heading over a task Claude added from the chat, saying which project's task list it went on, such as "Added to bike-fit's task list".
-    fingerprint: a661b2de
+    description: The heading over a task Claude added from the chat, saying which project's task list it went on, such as "Added to bike-fit's task list", or that Claude changed a task already there.
+    fingerprint: 9bfb1c67
   chatTaskState:
     description: Where a task added from the chat is now on the task list, so the chat offers to start it while it is still waiting and otherwise says how it is going.
     fingerprint: feb417bd

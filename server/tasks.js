@@ -475,10 +475,11 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * Change a waiting task Claude hasn't started on yet: its description (`prompt`) and/or the branch it starts from (`base`). A changed task is
-   * planned in again (autopilot replans before starting it, like a new task).
+   * Change a waiting task Claude hasn't started on yet: its description (`prompt`), its `title` and/or the branch it
+   * starts from (`base`). A new description without a title gets a title made from it. A task whose description or
+   * branch changed is planned in again (autopilot replans before starting it, like a new task).
    */
-  edit(id, { prompt, base } = {}) {
+  edit(id, { prompt, base, title } = {}) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('Only a task that is still waiting can be changed');
     // Stopped by the usage limit and waiting to carry on: Claude has already started on it.
@@ -495,6 +496,15 @@ export class Tasks extends EventEmitter {
     if (base != null && String(base) && String(base) !== task.base) {
       task.base = String(base);
       changed = true;
+    }
+    const named = String(title ?? '').trim().slice(0, 120);
+    if (named && named !== task.title) {
+      task.title = named;
+      if (!changed) {
+        // Only the title changed: nothing for the plan to look at again.
+        this.changed();
+        return task;
+      }
     }
     if (!changed) return task;
     // Claude's reason for its place in the list (and any suggestion to combine it) was about the old description.
