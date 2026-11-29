@@ -13,6 +13,7 @@ import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { copyName } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
+import { JobConsole } from './JobConsole.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -204,6 +205,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           )}
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
+          {job.log && <JobConsole branch={branch} job={job} />}
           {job.summary && <div className="summary">{job.summary}</div>}
           {job.status !== 'running' && (
             <button

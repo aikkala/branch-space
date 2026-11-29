@@ -53,6 +53,9 @@ export async function uploadAttachment(file, name = file.name) {
 /** The address to show or open an attached file at. */
 export const attachmentUrl = (a) => apiUrl(`/api/attachments/${encodeURIComponent(a.id)}`);
 
+/** The window event that carries the console's live updates (steps Claude ran, live output) to JobConsole. */
+export const CONSOLE_EVENT = 'branch-space:console';
+
 /** Repository state, kept live over a WebSocket. */
 export function useLiveState() {
   const [state, setState] = useState(null);
@@ -132,6 +135,8 @@ export function useLiveState() {
             return { ...s, jobs: { ...s.jobs, [msg.job.branch]: msg.job } };
           });
         }
+        // The branch panel's console (see JobConsole.jsx) listens for these itself: they don't go into the state.
+        if (msg.type === 'console') window.dispatchEvent(new CustomEvent(CONSOLE_EVENT, { detail: msg }));
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
         if (msg.type === 'chats') setSomeChats(msg.chats);

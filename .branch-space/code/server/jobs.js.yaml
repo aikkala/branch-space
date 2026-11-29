@@ -12,11 +12,25 @@ symbols:
       - Let Claude read the files attached to the task, and tell it where they are
       - Tell the chat how the work in progress stands while Claude still works, without disturbing it
       - Keep job records across restarts
-    fingerprint: a0b5729f
+      - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
+    fingerprint: 5ff99987
   Jobs.liveWork:
     description: >
       While Claude works on a branch, what the side chat may know about the work in progress: its folder, what it was asked, what it is doing now, its latest steps, the commits so far and the files changed since. It only reads, without taking git's locks, so the running work is never disturbed.
     fingerprint: 488420f8
+  Jobs.console:
+    description: >
+      The branch panel's console for the latest job on a branch: what Claude ran and said, with the output, and the live output of its latest long command. While the job runs it comes from memory; otherwise it is rebuilt from the job's log.
+    fingerprint: 0020026d
+  Jobs.onEvent:
+    description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, its session and its final result.
+    fingerprint: 411e7d10
+  Jobs.followRunFolder:
+    description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
+    fingerprint: fafa6085
+  Jobs.unfollowRunFolder:
+    description: Stops following those log files when Claude stops, keeping their last output so it stays readable (it is also written to the job's log).
+    fingerprint: "861e0301"
   progressFromLog:
     description: The latest steps in a job's log, as plain lines of what Claude wrote and did, for the chat while the work still goes on.
     fingerprint: f8828840
@@ -28,7 +42,7 @@ symbols:
     description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person or didn't finish.
     notes: >
       Commits anything Claude left uncommitted so no work is lost. A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
-    fingerprint: 8cd8a7ab
+    fingerprint: 3ecb803e
   Jobs.answer:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
@@ -51,8 +65,8 @@ symbols:
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
     notes: >
-      Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. A plain task may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it.
-    fingerprint: c32e1a1d
+      Every job is told to also send the output of long commands to a log file in a folder git ignores (see server/console.js), so the person can watch it. Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. A plain task may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it.
+    fingerprint: cf3ff5f9
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
     fingerprint: "17694265"

@@ -1,0 +1,15 @@
+description: >
+  The page's side of the branch panel's console: keeping it up to date from the live updates, within limits, and what each step shows.
+symbols:
+  applyConsole:
+    description: The console after one live update (new or finished steps, new live output), keeping only the last few thousand lines and a few hundred steps; nothing when the update is about another job, so it is loaded again.
+    fingerprint: c0ec8c6d
+  runningStep:
+    description: The command still running, under which the live output is shown.
+    fingerprint: e226d5d8
+  outputPreview:
+    description: The last lines of a finished step's output, shown until the person asks for all of it.
+    fingerprint: 1963b563
+  keepLast:
+    description: The last lines of a text, within a limit of lines and characters, and whether anything was cut.
+    fingerprint: 8e05bbb2
