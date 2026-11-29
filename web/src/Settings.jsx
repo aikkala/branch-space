@@ -9,7 +9,8 @@ import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
-// list), which Claude account the project uses (see Accounts.jsx), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), looking for a newer version of the app (every change or releases only) and installing it once found (the
+// list), which Claude account the project uses (see Accounts.jsx), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), how many closed chats
+// are kept and how many days make a chat old (also for the whole app), looking for a newer version of the app (every change or releases only) and installing it once found (the
 // top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
@@ -79,6 +80,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
                           onManage={() => setManagingAccounts(true)} Section={SettingsSection} />
         )}
         <ModelsSection />
+        <ChatsSection />
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
         <SettingsSection title="Report an issue">
           <div className="setting-row">
@@ -279,6 +281,78 @@ export function ModelsSection() {
         </div>
       )}
       <p className="muted setting-note">A change is used from the next time Claude starts on that kind of work; work already going on carries on as it is.</p>
+      {error && <p className="error">{error}</p>}
+    </SettingsSection>
+  );
+}
+
+/**
+ * "Chats": how many closed chats are kept and listed in the chat's "Earlier chats" (beyond it the oldest are deleted),
+ * and how many days unused make a chat old, for its "Close …" and "Delete … older than …" buttons. Kept for the whole
+ * app; a number is saved when the person leaves the box or presses Enter.
+ */
+export function ChatsSection() {
+  const [data, setData] = useState(null);
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api('/api/chat-settings').then((d) => live && setData(d)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, []);
+  const save = async (key) => {
+    if (!(key in draft)) return;
+    const value = Number(draft[key]);
+    const { min, max } = data.limits[key];
+    if (!Number.isInteger(value) || value < min || value > max) {
+      setError(`Choose a whole number from ${min} to ${max}.`);
+      return;
+    }
+    if (value === data.settings[key]) {
+      setDraft(({ [key]: _gone, ...rest }) => rest);
+      return;
+    }
+    if (key === 'keepClosed' && value < data.settings.keepClosed
+        && !window.confirm(`Keep only the newest ${value} closed chats? Older ones beyond that are deleted for good in every project.`)) {
+      setDraft(({ [key]: _gone, ...rest }) => rest);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      setData(await api('/api/chat-settings', { settings: { [key]: value } }));
+      setDraft(({ [key]: _gone, ...rest }) => rest);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const field = (key, label, hint, unit) => (
+    <label className="setting-row">
+      <span className="setting-text">
+        <strong>{label}</strong>
+        <span className="muted">{hint}</span>
+      </span>
+      <span className="setting-number">
+        <input type="number" className="plain" min={data.limits[key].min} max={data.limits[key].max} step={1}
+               value={draft[key] ?? data.settings[key]} disabled={saving} aria-label={label}
+               onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+               onBlur={() => save(key)}
+               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        {unit && <span className="muted">{unit}</span>}
+      </span>
+    </label>
+  );
+  return (
+    <SettingsSection title="Chats" scope="Saved for all projects">
+      {!data && !error && <p className="muted">Loading…</p>}
+      {data && field('keepClosed', 'Closed chats to show',
+        `How many closed chats “Earlier chats” keeps (at least ${data.limits.keepClosed.min}). When there are more, the oldest are deleted.`, null)}
+      {data && field('oldDays', 'Old chats are older than',
+        'How long a chat goes unused before the buttons in “Earlier chats” offer to close it, or to delete it once closed.',
+        Number(draft.oldDays ?? data.settings.oldDays) === 1 ? 'day' : 'days')}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );

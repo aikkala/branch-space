@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
-import { chatHistory, oldChats, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
+import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
@@ -72,7 +72,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onCloseOld, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -87,6 +87,7 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const [showHistory, setShowHistory] = useState(false); // the list of earlier chats instead of this conversation
   const [starting, setStarting] = useState(null); // the task being started from the chat
   const [closingOld, setClosingOld] = useState(false); // the chats older than a day are being closed
+  const [deletingOld, setDeletingOld] = useState(false); // the closed chats older than a day are being deleted
   const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
   // On a phone the chat fills the screen: it isn't moved or resized, and its typing box isn't focused by itself (that
@@ -223,8 +224,12 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
   const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
-  const old = oldChats(history.open, { jobs });
-  const earlierCount = history.open.length + history.closed.filter((c) => !c.gone).length;
+  // How long unused makes a chat old comes from Settings → Chats ("older than a day", "older than 3 days").
+  const olderThan = oldChatMs(chatSettings);
+  const ageText = olderThanText(chatSettings);
+  const old = oldChats(history.open, { jobs, olderThan });
+  const oldClosed = oldClosedChats(history.closed, { olderThan });
+  const earlierCount = history.open.length + history.closed.length;
 
   const startTask = async (id) => {
     setStarting(id);
@@ -246,6 +251,19 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
       setError(err.message);
     } finally {
       setClosingOld(false);
+    }
+  };
+  const deleteOldClosed = async () => {
+    const n = oldClosed.length;
+    if (!window.confirm(`Delete ${n} closed chat${n === 1 ? '' : 's'} for good? You can't get ${n === 1 ? 'it' : 'them'} back.`)) return;
+    setError(null);
+    setDeletingOld(true);
+    try {
+      await onForgetOldClosed();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingOld(false);
     }
   };
   const reopen = async (id) => {
@@ -307,9 +325,9 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
                     className="link"
                     disabled={closingOld}
                     onClick={closeOld}
-                    title="Move chats you haven't used for a day to Closed chats; you can still reopen them"
+                    title={`Move chats you haven't used for ${ageText} to Closed chats; you can still reopen them`}
                   >
-                    Close {old.length} chat{old.length === 1 ? '' : 's'} older than a day
+                    Close {old.length} chat{old.length === 1 ? '' : 's'} older than {ageText}
                   </button>
                 )}
                 <button className="link" onClick={() => setShowHistory(false)}>Back to this chat</button>
@@ -328,19 +346,32 @@ export function ChatPanel({ open, branch, chats, archive = [], jobs, tasks = [],
                 <span className="chat-history-preview">{c.preview}</span>
               </button>
             ))}
-            {history.closed.length > 0 && <p className="chat-history-group muted small">Closed chats</p>}
+            {history.closed.length > 0 && (
+              <p className="chat-history-group chat-history-group-row muted small">
+                <span>Closed chats</span>
+                {oldClosed.length > 0 && onForgetOldClosed && (
+                  <button
+                    className="link"
+                    disabled={deletingOld}
+                    onClick={deleteOldClosed}
+                    title={`Delete for good the chats you closed more than ${ageText} ago`}
+                  >
+                    Delete {oldClosed.length} closed chat{oldClosed.length === 1 ? '' : 's'} older than {ageText}
+                  </button>
+                )}
+              </p>
+            )}
             {history.closed.map((c) => (
-              <div key={c.id} className={`chat-history-item closed${c.gone ? ' gone' : ''}`}>
+              <div key={c.id} className="chat-history-item closed">
                 <button
                   className="chat-history-open"
-                  disabled={c.gone}
                   onClick={() => reopen(c.id)}
-                  title={c.gone ? `The branch ${c.branch} has been removed, so this chat can't be continued` : 'Go back to this chat and carry on where you left off'}
+                  title="Go back to this chat and carry on where you left off"
                 >
                   <span className="chat-history-meta">
                     <b>{c.branch}</b>
                     <span className="muted">
-                      {c.gone ? 'branch removed' : `closed ${whenAgo(c.closedAt)}`} · {c.count} message{c.count === 1 ? '' : 's'}
+                      closed {whenAgo(c.closedAt)} · {c.count} message{c.count === 1 ? '' : 's'}
                       {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
                     </span>
                   </span>

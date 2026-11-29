@@ -2,11 +2,20 @@ description: >
   Works out what the chat's "Earlier chats" list shows (other branches' chats and chats closed with "New chat") and what the chat says under a task Claude added, such as whether it can still be started straight away.
 symbols:
   chatHistory:
-    description: The conversations to go back to, newest first, split into other branches' chats still going and closed ones; closed chats whose branch was removed are marked so they can't be continued.
-    fingerprint: 76c6b021
+    description: The conversations to go back to, newest first, split into other branches' chats still going and closed ones. Closed chats of removed branches are deleted by the server, so none are marked as gone.
+    fingerprint: b88c865a
   oldChats:
-    description: Picks the chats about other branches that the "Close N chats older than a day" button closes, the same ones the server would. These were last used more than a day ago, with Claude not replying and the branch's work not waiting on a question.
-    fingerprint: de0a7099
+    description: Picks the chats about other branches that the "Close N chats older than …" button closes, the same ones the server would. These were last used longer ago than the age chosen in Settings → Chats (a day unless changed), with Claude not replying and the branch's work not waiting on a question.
+    fingerprint: 5f3c1937
+  oldClosedChats:
+    description: Picks the closed chats that the "Delete N closed chats older than …" button deletes, the same ones the server would. A closed chat's age is how long ago it was closed.
+    fingerprint: 3ea38e0a
+  oldChatMs:
+    description: How long unused makes a chat old, from Settings → Chats' "Old chats are older than" (a day unless changed), used by both buttons in "Earlier chats".
+    fingerprint: 1a644bc4
+  olderThanText:
+    description: Says that age as the buttons word it, "a day" or "3 days".
+    fingerprint: cc363f85
   chatTaskLabel:
     description: The heading over a task Claude added from the chat, saying which project's task list it went on, such as "Added to bike-fit's task list".
     fingerprint: a661b2de

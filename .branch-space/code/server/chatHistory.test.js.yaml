@@ -1,2 +1,2 @@
 description: >
-  Checks the chat's list of earlier chats, what it offers under a task Claude added, and how it says when a chat was last used.
+  Checks the chat's list of earlier chats (including which chats the close and delete buttons pick, by the age chosen in Settings), what it offers under a task Claude added, and how it says when a chat was last used.

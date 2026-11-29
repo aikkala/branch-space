@@ -1,0 +1,2 @@
+description: >
+  Checks clearing away old chats: which closed chats count as old and are deleted in one go, that both buttons follow the age chosen in Settings, that closed chats are trimmed to the number chosen, and that the chats of removed branches are deleted (never the main line's or busy ones) and come back when a removal is undone.

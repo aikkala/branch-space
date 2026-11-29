@@ -8,6 +8,7 @@ import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, mark
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
+import { readChatSettings } from './chatSettings.js';
 import { Tasks } from './tasks.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
@@ -94,6 +95,8 @@ export async function openProject(repoArg, opts = {}) {
   const suggestions = new Suggestions(repo, dataDir);
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
+    // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
+    settings: () => readChatSettings(),
     buildSession: (branch) => jobs.buildSession(branch),
     folderFor: (branch) => jobs.worktreeFor(branch),
     // While Claude builds the branch, the chat goes to a separate read-only Claude that sees the work in progress.
@@ -342,6 +345,7 @@ export async function openProject(repoArg, opts = {}) {
       suggestions: suggestions.list(),
       chats: chats.view(),
       chatArchive: chats.archiveView(),
+      chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
@@ -901,8 +905,9 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch), archive: chats.archiveView() });
   }));
 
-  // "Close N chats older than a day": the chats about other branches not used for a day go among the closed ones in
-  // one go (not the one on show, one Claude replies in, or one on a branch whose work waits on a question).
+  // "Close N chats older than a day": the chats about other branches not used for that long (Settings → Chats) go
+  // among the closed ones in one go (not the one on show, one Claude replies in, or one on a branch whose work waits
+  // on a question).
   router.post('/chat/close-old', wrap(async (req, res) => {
     const except = req.body.except ? String(req.body.except) : null;
     const branches = (await repo.branches()).map((b) => b.name);
@@ -913,6 +918,13 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/forget-closed', wrap(async (req, res) => {
     chats.removeClosed(String(req.body.id ?? ''));
     res.json({ archive: chats.archiveView() });
+  }));
+
+  // "Delete N closed chats older than a day": every closed chat closed longer ago than Settings → Chats says, deleted
+  // for good in one go (the page asks first).
+  router.post('/chat/forget-closed-old', wrap(async (_req, res) => {
+    const deleted = chats.removeClosedOlderThan();
+    res.json({ deleted, archive: chats.archiveView() });
   }));
 
   router.post('/chat/clear', wrap(async (req, res) => {
@@ -1973,6 +1985,15 @@ export async function openProject(repoArg, opts = {}) {
     }
   });
 
+  // Chats about branches that are no longer there are deleted (also those left from before, once at the start),
+  // never the main line's or one where Claude replies or a command runs (see Chats.dropGone).
+  const dropGoneChats = async () => {
+    const branches = await repo.branches();
+    if (!branches.length) return;
+    chats.dropGone(branches.map((b) => b.name), { defaultBranch: await repo.defaultBranch(branches) });
+  };
+  await dropGoneChats().catch((err) => log.error(`branch-space: couldn't tidy the chats of removed branches: ${err.message}`));
+
   // Pick up branch changes made outside the app (commits by Claude, terminal, git pull…), and, for a local project,
   // switching branches or commits in its own folder. Whether that folder has unsaved changes is checked less often
   // (git has to look at every file for it).
@@ -1992,7 +2013,10 @@ export async function openProject(repoArg, opts = {}) {
           if (now !== unsaved) changed = true;
           unsaved = now;
         }
-        if (changed) broadcast({ type: 'graph' });
+        if (changed) {
+          await dropGoneChats().catch(() => {});
+          broadcast({ type: 'graph' });
+        }
       } catch {
         /* repo briefly locked; try again next tick */
       }
@@ -2032,6 +2056,11 @@ export async function openProject(repoArg, opts = {}) {
     broadcast,
     links,
     receiveTask,
+    /** Settings → Chats changed (for every project): keep only as many closed chats as it says, and tell the page. */
+    chatSettingsChanged() {
+      chats.trimClosed();
+      broadcast({ type: 'chatSettings', settings: chats.settings });
+    },
     /** Call `fn` whenever the picture of this project changes (branches move, Claude starts or finishes). */
     onChange(fn) {
       changes.on('change', fn);
