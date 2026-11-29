@@ -1,0 +1,7 @@
+description: >
+  "Since then, in the chat" in the branch panel's task section: what happened in the branch's chat after Claude's latest task on it finished.
+symbols:
+  SinceThen:
+    description: A one-line summary, the commands run from the chat (each saying plainly whether it worked, failed, is still running or waits for an OK, and opening to its output in the console's style) and Claude's latest chat reply as formatted text cut to a few lines with "Show more". Shows nothing when the chat has been quiet since.
+    notes: Worked out afresh from the chat on every update, so it follows the chat live. The full conversation stays in the chat itself.
+    fingerprint: 1c0f6a84

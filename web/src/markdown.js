@@ -188,3 +188,10 @@ export function parseInline(text) {
   push({ type: 'text', text: text.slice(at) });
   return out;
 }
+
+/** The first line of Markdown `text` as plain words (no heading marks, bold, code ticks or link targets), for a title. */
+export function firstLinePlain(text) {
+  const line = String(text ?? '').split('\n').find((l) => l.trim()) ?? '';
+  const plain = (nodes) => nodes.map((n) => (n.children ? plain(n.children) : n.type === 'break' ? ' ' : n.text ?? '')).join('');
+  return plain(parseInline(line.trim().replace(/^(#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, ''))).trim();
+}
