@@ -1160,6 +1160,12 @@ export async function openProject(repoArg, opts = {}) {
 
   // Paused for Claude's usage limit: carry on now instead of waiting for the reset (autopilot also carries on by
   // itself once the reset time has passed: the 30-second tick below).
+  // The × on autopilot's note (while it is off): hide the note for good.
+  router.post('/tasks/autopilot/hide-note', wrap(async (_req, res) => {
+    tasks.hideNote();
+    res.json({ tasks: tasks.view() });
+  }));
+
   router.post('/tasks/autopilot/resume', wrap(async (_req, res) => {
     refuseWhileUpdating();
     tasks.resume();
