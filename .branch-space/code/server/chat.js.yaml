@@ -1,19 +1,38 @@
 description: >
-  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, can ask to run the project's existing scripts (each runs only once the person approves it, and Claude gets the output to explain), can set up a command that Branch Space runs by itself once some work has finished (approved once, then run without Claude, see chatLater.js), and can put tasks that come out of the conversation on the task list, including another open project's list when the person says the task is for that project, or write a problem or idea about Branch Space itself as an issue for the person to send. When the project is on GitHub, Claude can also draft an issue for the project's own code, which the person checks and posts from the "New issue" window. While Claude is still building the branch, the chat stays open: a separate, read-only Claude answers questions about the work in progress without disturbing it, and once the work has finished the chat carries on with the Claude that did it. Conversations closed with "New chat" are kept so the person can go back to them. A question Claude stopped its work to ask is a message in its branch's chat, where the person can talk it over before answering; chat messages never count as the answer.
+  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, can ask to run the project's existing scripts (each runs only once the person approves it, and Claude gets the output to explain), can set up a command that Branch Space runs by itself once some work has finished (approved once, then run without Claude, see chatLater.js), can put tasks that come out of the conversation on the task list and, when the person asks, change tasks still waiting there, including another open project's list when the person says the task is for that project, or write a problem or idea about Branch Space itself as an issue for the person to send. When the project is on GitHub, Claude can also draft an issue for the project's own code, which the person checks and posts from the "New issue" window. While Claude is still building the branch, the chat stays open: a separate, read-only Claude answers questions about the work in progress without disturbing it, and once the work has finished the chat carries on with the Claude that did it. Conversations closed with "New chat" are kept so the person can go back to them. A question Claude stopped its work to ask is a message in its branch's chat, where the person can talk it over before answering; chat messages never count as the answer.
 symbols:
   Chats.send:
     notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval, and is refused while one Claude asked for in this conversation runs (not while one carried over from a closed chat runs); the output of commands that ran goes to Claude in a turn of its own, not shown as the person's message.
-    fingerprint: e3921c50
+    fingerprint: bd97270f
   taskHowTo:
     description: >
-      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo).
+      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to change a task still waiting on the list (see taskEditHowTo).
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
-    fingerprint: f706dfd5
+    fingerprint: 9a1592bc
   otherProjectHowTo:
     description: >
       Tells Claude in the chat which other projects are open in Branch Space and that a "Project:" line in a task block puts the task on that project's list instead. Claude is told to do this only when the person says the task is for that project, never to pick one itself, and to say which project's list the task went on.
     notes: Only given when another project is open; part of taskHowTo, so it is repeated like it.
     fingerprint: dc7cfff4
+  taskEditHowTo:
+    description: >
+      Tells Claude how to change a task already on this project's task list from the chat, with a task-edit block naming the task by its number. Claude is told to do this only when the person asks, that only tasks still waiting can be changed, and to offer a new task instead for one already started or finished.
+    notes: Part of taskHowTo, so it is repeated like it.
+    fingerprint: d108b63f
+  taskListNote:
+    description: >
+      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change, and the latest started or finished ones, which it may not.
+    fingerprint: 6c3ac3b8
+  takeTaskEdits:
+    description: Takes the task-edit blocks Claude wrote out of its reply, with the number of the task to change and its new title and description where Claude gave them.
+    fingerprint: 5d43db96
+  Chats.taskEditMessage:
+    description: >
+      Changes a task on this project's list as Claude was asked to, keeping its title or description where Claude left one out; the chat message says it was changed, or why it couldn't be, for example because Claude has already started on it.
+    fingerprint: 42b419ca
+  Chats.taskList:
+    description: This project's task list as Claude in the chat is told about it; empty when the chat can't change tasks.
+    fingerprint: 8fd1341b
   takeTasks:
     description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, and the other project it is for when Claude named one next to the title.
     fingerprint: 250b44ee
@@ -21,10 +40,10 @@ symbols:
     description: >
       A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished.
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: 8843a0ce
+    fingerprint: 6954025d
   Chats.replyParts:
-    description: Takes what the app acts on out of Claude's reply in the chat (tasks to add, issues to check and send, commands set up to run later and, outside the side chat, commands to run now) and makes their chat messages.
-    fingerprint: 8589db52
+    description: Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now) and makes their chat messages.
+    fingerprint: f22840bd
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -39,8 +58,8 @@ symbols:
       The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there.
     fingerprint: 34babab3
   duringBuildPrompt:
-    description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since), and the chat so far when its conversation is new.
-    fingerprint: cce0d2b0
+    description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, and the task list), and the chat so far when its conversation is new.
+    fingerprint: e08a0028
   sideTalkNote:
     description: Tells the Claude that built the branch, in the first chat message after it finished, what the person and the side chat said while it was still working.
     fingerprint: 99e0ef8c

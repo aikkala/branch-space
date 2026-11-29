@@ -115,6 +115,13 @@ export async function openProject(repoArg, opts = {}) {
       autopilotTick();
       return task;
     },
+    // Claude in the chat is told what is on the task list, and may change a waiting task when the person asks.
+    listTasks: () => tasks.tasks,
+    editTask: (taskId, changes) => {
+      const task = tasks.edit(taskId, changes);
+      autopilotTick();
+      return task;
+    },
     // When the person says a task is for another open project, Claude may put it straight on that project's list.
     name,
     otherProjects: () => otherProjects(),

@@ -61,9 +61,10 @@ export function oldClosedChats(closed = [], { now = Date.now(), olderThan = DAY_
   return closed.filter((c) => (c.closedAt ?? 0) < now - olderThan);
 }
 
-/** The heading over a task Claude added from the chat: which project's task list it went on. */
+/** The heading over a task Claude added from the chat (which project's task list it went on), or changed there. */
 export function chatTaskLabel(message) {
   const name = message?.project?.name;
+  if (message?.edited) return 'Changed on the task list';
   return name ? `Added to ${name}'s task list` : 'Added to the task list';
 }
 

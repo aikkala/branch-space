@@ -1,0 +1,2 @@
+description: >
+  Checks that Claude in the chat is told about the task list and how to change tasks, that its task-edit blocks are read correctly, and that a waiting task gets changed while one already started stays as it was.

@@ -443,7 +443,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               ) : m.role === 'task' ? (
                 <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
                   {m.error ? (
+                    m.edited ? (
+                    <>Couldn't change the task <b>{m.title || 'Task'}</b>: {m.error}</>
+                  ) : (
                     <>Couldn't add the task <b>{m.title || 'Task'}</b>{m.project ? <> to {m.project.name}'s task list</> : null}: {m.error}</>
+                  )
                   ) : (
                     <>
                       <span className="msg-task-label">{chatTaskLabel(m)}</span>
