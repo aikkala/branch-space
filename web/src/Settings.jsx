@@ -344,7 +344,7 @@ export function ChatsSection() {
                onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
                onBlur={() => save(key)}
                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-        {unit && <span className="muted">{unit}</span>}
+        <span className="muted setting-unit">{unit}</span>
       </span>
     </label>
   );
