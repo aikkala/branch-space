@@ -1,0 +1,6 @@
+description: >
+  The Settings card "Bring along into branch copies", where the person picks files and folders from the project folder that aren't saved with the project (.env, data/, …) and chooses for each whether it is copied or shared with the real one, with a clear warning that writing into a shared item changes the real one.
+symbols:
+  BringAlongSection:
+    description: The card itself - the chosen items with a Copy or Share choice and a Remove button, a list of unsaved files and folders to add, and a box to type a place. Every change is saved for the project at once.
+    fingerprint: b43c6aaf

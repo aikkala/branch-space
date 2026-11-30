@@ -9,6 +9,7 @@ import { AllowedCommands, addOutput, checkCommand, folderHead, folderMismatch, f
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
+import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -1016,6 +1017,12 @@ export class Chats extends EventEmitter {
 
   async removeFolder(folder) {
     if (fs.existsSync(folder)) {
+      // Shared items brought along from the project folder lose only their links (see bringAlong.js).
+      try {
+        releaseBroughtAlong(folder);
+      } catch {
+        /* removing doesn't follow links either */
+      }
       await this.repo.run(['worktree', 'remove', '--force', folder], { allowFail: true });
       fs.rmSync(folder, { recursive: true, force: true });
     }
@@ -1335,6 +1342,9 @@ export class Chats extends EventEmitter {
       if (head) await this.keepRunOutputs(branch);
       await this.checkout(folder, sha);
     }
+    // The files and folders git doesn't keep that the person chose to bring along (.env, data/, …), so scripts work
+    // here as in the project folder; what is there already is never overwritten (see bringAlong.js).
+    await bringAlong({ projectPath: this.repo.path, folder, items: readBringAlong(this.dataDir) }).catch(() => null);
     return folder;
   }
 

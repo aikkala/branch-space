@@ -159,8 +159,8 @@ symbols:
     description: The chat message for a command Claude asked to run; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch.
     fingerprint: eab4fe30
   Chats.runFolder:
-    description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh).
-    fingerprint: f9c09924
+    description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh). Such a copy also gets the files and folders the person chose to bring along from the project folder (see server/bringAlong.js); the main line's folder is left as it is.
+    fingerprint: edc41772
   Chats.plannedRunFolder:
     description: Which folder the chat's commands would run in, like runFolder but without making or updating the branch's copy, so a card can say where a command will run before it does.
     fingerprint: 8c5f3268

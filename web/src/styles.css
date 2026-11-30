@@ -1904,6 +1904,15 @@ button.cs-review-button { margin-top: 6px; }
 @media (max-width: 520px) { .settings .setting-row { flex-wrap: wrap; } }
 .settings .setting-row .plain-select { width: auto; min-width: 180px; margin-top: 0; flex: none; }
 .settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
+/* Settings → Bring along into branch copies: the chosen files and folders, each copied or shared. */
+.bring-along-list { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.settings .bring-along-item .setting-row { gap: 10px; }
+.settings .bring-along-item .plain-select { min-width: 150px; }
+.bring-along-path { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; word-break: break-all; }
+.setting-text .bring-along-warn { font-size: 12.5px; line-height: 1.45; color: var(--c-warning); }
+.settings .bring-along-add { gap: 8px; flex-wrap: wrap; }
+.settings .bring-along-add .plain-select { flex: 1 1 220px; min-width: 0; }
+.settings .bring-along-add input.plain { flex: 1 1 180px; min-width: 0; }
 /* Settings → Claude models: one row per kind of work, with its model and reasoning level side by side. */
 .model-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
 .model-picks { display: flex; flex-direction: column; gap: 6px; flex: none; }

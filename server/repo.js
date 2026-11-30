@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
+import { releaseBroughtAlong } from './bringAlong.js';
 
 const SEP = '\x1f';
 const MAIN_LINE_KEY = 'branchspace.mainline';
@@ -606,6 +607,12 @@ export class Repo {
     for (const w of (await this.worktrees()).filter((w) => w.branch === name)) {
       if (own && real(w.path).startsWith(own)) {
         if (beforeRemove) await Promise.resolve(beforeRemove(w.path)).catch(() => {});
+        // Shared items brought along from the project folder lose only their links (see bringAlong.js).
+        try {
+          releaseBroughtAlong(w.path);
+        } catch {
+          /* git doesn't follow links when removing either */
+        }
         await this.run(['worktree', 'remove', '--force', w.path], { allowFail: true });
         await this.run(['worktree', 'prune'], { allowFail: true });
       } else {
