@@ -3,10 +3,10 @@ description: >
 symbols:
   RunMessage:
     description: One command card. Nothing runs until the person approves; a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers "Run anyway" or "Cancel". After Stop it shows as stopping while the command finishes up, with Force stop both in the chat and in the bigger window. A command carried over from a chat closed while it ran says it started in the earlier chat.
-    fingerprint: 0cd714a9
+    fingerprint: 8fa81f1d
   OutputBox:
     description: The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read.
     fingerprint: d583182c
   LaterMessage:
     description: The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with "Yes, run it then" and "No"; once approved it can be cancelled until it starts, and while it runs its output shows with Stop and then Force stop.
-    fingerprint: e4760f0f
+    fingerprint: e8a2301f

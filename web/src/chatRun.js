@@ -1,8 +1,13 @@
 // What a command Claude asked to run in the chat looks like there: plain words for where it is, no jargon.
 
-/** Where the chat's commands run, in plain words (the main line's chat runs them in the project's own folder). */
-export function runWhere(branch, defaultBranch) {
-  return branch && branch === defaultBranch ? 'Runs in the project folder.' : `Runs in a copy of the branch ${branch}.`;
+/**
+ * Where a command in the chat runs, in plain words, for its card. `m.where` is what the server found ('project': the
+ * person's own project folder, 'copy': the branch's own copy, see Chats.runWhereOf); before it knows, the main line's
+ * chat runs in the project folder and any other branch's in its own copy.
+ */
+export function runWhere(m, branch, defaultBranch) {
+  const where = m?.where ?? (branch && branch === defaultBranch ? 'project' : 'copy');
+  return where === 'project' ? 'Runs in your project folder.' : "Runs in this branch's own copy.";
 }
 
 /** How long something took, e.g. "8 s", "2 min 5 s". */
@@ -105,7 +110,10 @@ export function folderWarning(m, branch) {
   const on = mm.folderBranch ? `the branch ${mm.folderBranch}` : `an older point (${String(mm.sha ?? '').slice(0, 7)}) that isn't on any branch`;
   const before = m.status === 'asking' || m.status === 'approved' || m.status === 'waiting';
   if (before) {
-    return `Your project folder is on ${on}, but this chat is about ${branch}. The command runs on what the folder has, so it may not match what Claude looked at.${m.status === 'asking' && m.role !== 'later' ? ' Run anyway?' : ''}`;
+    const has = mm.folderBranch
+      ? `Your project folder currently has branch ${mm.folderBranch} open, not ${branch}.`
+      : `Your project folder currently has an older point (${String(mm.sha ?? '').slice(0, 7)}) open that isn't on any branch, not ${branch}.`;
+    return `${has} The command runs on what the folder has, so it may not match what Claude looked at.${m.status === 'asking' && m.role !== 'later' ? ' Run anyway?' : ''}`;
   }
   return `This ran in your project folder while it was on ${on}, not on ${branch}.`;
 }

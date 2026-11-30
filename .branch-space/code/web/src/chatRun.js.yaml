@@ -2,8 +2,8 @@ description: >
   The plain words on a command card in the chat, also for one set up to run by itself later: where the command runs, how long it has run and how it ended.
 symbols:
   runWhere:
-    description: Says where the chat's commands run, the project folder for the main line or a copy of another branch.
-    fingerprint: cc8dd4ac
+    description: Says on a command card where it runs, your project folder or this branch's own copy, as the server found it (else by whether the chat is about the main line).
+    fingerprint: bb07643f
   duration:
     description: How long something took, in seconds, minutes or hours.
     fingerprint: ce2580bc
@@ -20,5 +20,5 @@ symbols:
     description: The heading and the state of a command set up to run by itself later (suggested, waiting, running, finished, ended with a problem, stopped or not run, with why), with a tone for its colour.
     fingerprint: 805747ad
   folderWarning:
-    description: The warning on a command card when the project folder is on another branch than the chat, asking whether to run it anyway; once it ran, it says where it ran.
-    fingerprint: 2a60c6cf
+    description: The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to run it anyway; once it ran, it says where it ran.
+    fingerprint: 764056c0

@@ -65,7 +65,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
     <div className={`msg run ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
       <code className="msg-run-command">{m.command}</code>
-      {m.status === 'asking' && <span className="muted small">{runWhere(branch, defaultBranch)}</span>}
+      {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {m.carried && (
         <span className="muted small">
@@ -177,7 +177,7 @@ export function LaterMessage({ m, branch, defaultBranch, onRun }) {
     <div className={`msg run later ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
       <code className="msg-run-command">{m.command}</code>
-      {(m.status === 'asking' || m.status === 'waiting') && <span className="muted small">{runWhere(branch, defaultBranch)}</span>}
+      {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {folderWarning(m, branch) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{folderWarning(m, branch)}</span>
       )}

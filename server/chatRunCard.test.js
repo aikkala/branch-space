@@ -4,8 +4,11 @@ import assert from 'node:assert/strict';
 import { duration, outputLines, runCard, runWhere } from '../web/src/chatRun.js';
 
 test('a command card says in plain words where it runs and how it went', () => {
-  assert.equal(runWhere('main', 'main'), 'Runs in the project folder.');
-  assert.equal(runWhere('feature/x', 'main'), 'Runs in a copy of the branch feature/x.');
+  assert.equal(runWhere({}, 'main', 'main'), 'Runs in your project folder.');
+  assert.equal(runWhere({}, 'feature/x', 'main'), "Runs in this branch's own copy.");
+  // (What the server found wins: a branch open in the project folder runs there.)
+  assert.equal(runWhere({ where: 'project' }, 'feature/x', 'main'), 'Runs in your project folder.');
+  assert.equal(runWhere({ where: 'copy' }, 'main', 'main'), "Runs in this branch's own copy.");
   assert.equal(runCard({ status: 'asking' }).label, 'Claude wants to run:');
   assert.equal(runCard({ status: 'asking', checking: true }).state, 'Getting ready…');
   assert.equal(runCard({ status: 'running', startedAt: 0 }, 12_000).state, 'Still running… 12 s');

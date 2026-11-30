@@ -711,6 +711,8 @@ button.link:hover { background: none; }
 .msg.run.failed .msg-run-label, .msg.run.failed .msg-run-state { color: var(--c-chat-task-failed); }
 .msg-run-command { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-code); }
 .msg-run-state { display: flex; align-items: center; gap: 6px; }
+/* where the command runs: the project folder or the branch's own copy (see runWhere in chatRun.js) */
+.msg-run-where { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the project folder is on another branch than the chat (see folderWarning in chatRun.js) */
 .msg-run-warning { display: block; padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; }
 .msg-run-warning.after { opacity: 0.85; }
