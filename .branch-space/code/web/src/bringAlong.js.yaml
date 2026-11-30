@@ -1,0 +1,15 @@
+description: >
+  The pure helpers behind the Settings card "Bring along into branch copies" - tidying a typed place, adding, switching and removing items, and the note shown under each item.
+symbols:
+  defaultMode:
+    description: The usual way to bring an item along - a folder is shared, a file copied.
+    fingerprint: 04298a04
+  typedPath:
+    description: A place the person typed, tidied, or nothing when it isn't a place inside the project.
+    fingerprint: f699be30
+  addItem:
+    description: Adds an item with its usual way, unless it is chosen already; for a typed place the server picks the way from what it finds.
+    fingerprint: 2864ee40
+  itemNote:
+    description: The note under a chosen item - why it is skipped, or what copying or sharing it means.
+    fingerprint: d266f0d9

@@ -12,6 +12,7 @@ import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
 import { doneCriteria } from './reviewView.js';
 import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
+import { bringAlong, broughtPrompt, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -155,6 +156,8 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
     if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
   lines.push(...copiesPrompt(job.deps));
+  // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
+  lines.push(...broughtPrompt(job.worktree));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
   lines.push(...codeSpacePrompt(job.worktree));
   // Started from Code Space ("New task here") and/or with the map digest (see docs/code-space.md, stage 4).
@@ -380,7 +383,17 @@ export class Jobs extends EventEmitter {
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
+    await this.bringAlongInto(worktree);
     return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map, attachments, otherProjects });
+  }
+
+  /**
+   * Bring the project's chosen files and folders that git doesn't keep (.env, data/, …) into the job's folder
+   * `worktree`, never overwriting what is there (see bringAlong.js).
+   */
+  async bringAlongInto(worktree) {
+    if (!this.repo?.path) return null;
+    return bringAlong({ projectPath: this.repo.path, folder: worktree, items: readBringAlong(this.dataDir) }).catch(() => null);
   }
 
   worktreeFor(branch) {
@@ -407,6 +420,7 @@ export class Jobs extends EventEmitter {
     await repo.run(['worktree', 'add', '--force', worktree, branch]);
     await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     const deps = await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
+    await this.bringAlongInto(worktree);
     return this.launch({
       deps,
       branch,
@@ -453,6 +467,7 @@ export class Jobs extends EventEmitter {
     if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
     const attempts = [...(previous.attempts ?? []), attemptRecord({ ...previous, sessionId }, attemptNumber(previous))];
     const deps = await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir });
+    await this.bringAlongInto(worktree);
     return this.launch({
       deps,
       branch,
@@ -516,6 +531,7 @@ export class Jobs extends EventEmitter {
       await closeCopies(deps, { save: false, dropCreated: true });
       throw err;
     }
+    await this.bringAlongInto(worktree);
     return this.launch({
       branch, base, baseSha: baseSha ?? startSha, startSha, kind: 'task', prompt: prompt.trim(), worktree, deps, focus, digest, map,
       followUp: true, earlier,
@@ -589,6 +605,7 @@ export class Jobs extends EventEmitter {
     };
     job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
     job.resumeText = sessionId ? answerMessage(job, reply, talked) : null;
+    await this.bringAlongInto(worktree);
     return this.launch(job);
   }
 
@@ -829,11 +846,25 @@ export class Jobs extends EventEmitter {
     // branch isn't merged as if it were done (its leftover conflict markers also block merging, see mergeCheck).
     const { stdout: unmerged } = await git(['diff', '--name-only', '--diff-filter=U'], { cwd: job.worktree, allowFail: true });
     const unresolved = unmerged.split('\n').filter(Boolean);
+    // What was brought along from the project folder goes first (shared items lose only their links), so it is never
+    // saved into the branch below, nor kept as a result; what the run changed in a copied item is left (see bringAlong.js).
+    let released = { left: [] };
+    try {
+      released = releaseBroughtAlong(job.worktree);
+    } catch {
+      /* nothing brought along */
+    }
+    // (Only those git would see: naming an ignored one, even to leave it out, makes git add refuse.)
+    const notSaved = [];
+    for (const rel of released.left) {
+      const { code } = await git(['check-ignore', '-q', '--', rel], { cwd: job.worktree, allowFail: true });
+      if (code !== 0) notSaved.push(`:(exclude,literal)${rel}`);
+    }
     // Safety net: commit anything Claude left uncommitted so the work is not lost.
-    const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: job.worktree });
+    const { stdout: dirty } = await git(['status', '--porcelain', '--', '.', ...notSaved], { cwd: job.worktree });
     const { code: midMerge } = await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: job.worktree, allowFail: true });
     if (dirty.trim() || midMerge === 0) {
-      await git(['add', '-A'], { cwd: job.worktree });
+      await git(['add', '-A', '--', '.', ...notSaved], { cwd: job.worktree });
       await git(['commit', '--no-verify', '-m', `WIP: uncommitted changes left by Claude\n\nTask: ${job.prompt.slice(0, 500)}`], {
         cwd: job.worktree,
         allowFail: true,

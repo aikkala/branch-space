@@ -1,0 +1,32 @@
+description: >
+  Files and folders git doesn't keep (secrets and local settings such as .env, big data or model folders) that the person chose, in the project's Settings, to bring along into the copies of the project where Claude works on a branch and where a branch chat's commands run. Each is copied in or shared (a link to the real one in the project folder), and taken out again before the copy is cleaned up without ever touching the real data.
+symbols:
+  cleanItems:
+    description: Tidies the chosen list - each place once, only places inside the project, and a folder shared and a file copied when no way is chosen.
+    fingerprint: 104c2eb1
+  readBringAlong:
+    description: The project's chosen items, kept in bring-along.json in the project's own storage.
+    fingerprint: fbbb23fd
+  saveBringAlong:
+    description: Saves the project's chosen items, cleaned.
+    fingerprint: 2b624125
+  bringAlongOptions:
+    description: What the project folder holds that git doesn't keep (ignored or never added), offered in Settings as items to bring along.
+    fingerprint: 0f629a03
+  bringAlongState:
+    description: The chosen items with how they stand now - whether each is a file or folder, is missing, or is saved in git (and so skipped).
+    fingerprint: 923181c2
+  readManifest:
+    description: What was brought into a copy and how, written down in the copy's own git folder so it can be taken out again.
+    fingerprint: d56ab005
+  bringAlong:
+    description: Brings the chosen items into a branch copy, copying or linking each. Items missing in the project, saved in git, or already in the copy are skipped, so nothing is ever overwritten, and nothing is brought into the project folder itself.
+    notes: >
+      A shared folder is a link, which a pattern such as "data/" in .gitignore doesn't match; so it doesn't show up as new in the copy, an anchored line is added to the repository's own exclude list, which changes nothing for the project folder (where the folder is ignored already).
+    fingerprint: 684cd877
+  releaseBroughtAlong:
+    description: Before a copy is cleaned up or removed, takes out what was brought along - a shared item only loses its link (the real one is never touched), a copied file still as it was is deleted. What the run changed or added inside a copied item is left, as one of its results.
+    fingerprint: 6c4342e0
+  broughtPrompt:
+    description: What a job is told about the items brought into its folder - which are copies and which are the person's real files - and that they must never be committed.
+    fingerprint: c302bfd0

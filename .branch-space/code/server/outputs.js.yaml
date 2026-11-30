@@ -11,8 +11,8 @@ symbols:
     description: The files and folders in a branch's folder that git doesn't keep (ignored or never added), apart from throwaway caches.
     fingerprint: a4cc6d23
   keepOutputs:
-    description: Moves those leftover files into the branch's results folder at the same places, just before the folder is removed. A file kept earlier at the same place is replaced by the newer one.
-    fingerprint: 38206ae7
+    description: Moves those leftover files into the branch's results folder at the same places, just before the folder is removed. A file kept earlier at the same place is replaced by the newer one. Items brought along from the project folder are taken out first, so only what the run created or changed in them is kept.
+    fingerprint: 364c85ae
   hasOutputs:
     description: A quick check whether a branch has results kept, for the page's state.
     fingerprint: b47ec358

@@ -13,6 +13,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { branchSlug } from './evidence.js';
 import { RUN_FOLDER } from './console.js';
+import { releaseBroughtAlong } from './bringAlong.js';
 
 /** A branch's results folder in Branch Space's storage (outside the project). */
 export const outputsDir = (dataDir, branch) => path.join(dataDir, 'outputs', branchSlug(branch));
@@ -80,11 +81,18 @@ function move(from, to, kept) {
 
 /**
  * Before git folder `folder` is removed: move what git doesn't keep there (see leftoverFiles) into `dest`, at the
- * same relative paths (a file kept there earlier at the same path is replaced by the newer one).
+ * same relative paths (a file kept there earlier at the same path is replaced by the newer one). Items brought along
+ * from the project folder (see bringAlong.js) are taken out first: they are not results, only what the run created
+ * or changed in them is.
  * Returns { files, bytes, paths: the top-level entries moved }; nothing to keep gives files 0.
  */
 export async function keepOutputs(folder, dest) {
   const kept = { files: 0, bytes: 0, paths: [] };
+  try {
+    releaseBroughtAlong(folder);
+  } catch {
+    /* (a link left behind is moved as a link: what it points to is never touched) */
+  }
   for (const rel of await leftoverFiles(folder)) {
     const from = path.join(folder, rel);
     if (!fs.existsSync(from)) continue;
