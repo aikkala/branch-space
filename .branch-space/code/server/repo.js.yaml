@@ -7,10 +7,10 @@ symbols:
       - List branches, remote branches and commits for the branch picture
       - Check, preview, make and undo merges
       - Remove, put back, move and roll back branches
-      - Report and move what the project's own folder has open ("you are here")
+      - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: 26ac6780
+    fingerprint: "25005238"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.

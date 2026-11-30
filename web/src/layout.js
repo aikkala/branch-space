@@ -61,7 +61,7 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * another branch's label.
  * `recent` (optional): draw only about this many of the newest commits; older ones are folded away. The newest
  * commit of every branch here and the commits in `keep` (e.g. the one the project folder has open) always stay.
- * `pinned` (optional): [{ sha, width, rows }], commits with the "you are here" pin drawn just above them, its text
+ * `pinned` (optional): [{ sha, width, rows }], commits with the "Your project folder" pin drawn just above them, its text
  * (`rows` lines, the widest `width` px) ending just left of the pin. Release flags keep clear of both.
  * `pullRequests` (optional, `[{ branch, base }]`, see openPrList): the dashed line of an open PR runs on along its
  * branch's lane until it turns into the branch it goes into, so that stretch of the lane is kept for it.
@@ -258,7 +258,7 @@ export function layout({ commits, branches, remoteBranches = [], releases = [], 
       return { ...m, labelY };
     });
 
-  // Release flags sit above their commit, on the first row that is clear of branch names, the "you are here" pin
+  // Release flags sit above their commit, on the first row that is clear of branch names, the "Your project folder" pin
   // and other flags.
   for (const pin of pinned) {
     const n = nodes.get(pin.sha);

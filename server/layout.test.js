@@ -133,16 +133,16 @@ test('names of remote markers on neighbouring commits are moved apart', () => {
 
 import { youAreHereText, nearestCommit } from '../web/src/youAreHere.js';
 
-test('the "you are here" pin says where the project folder is, in plain words', () => {
+test('the "Your project folder" pin says where the project folder is, in plain words', () => {
   let t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 0, behind: null, at: null });
-  assert.equal(t.label, 'You are here · main');
+  assert.equal(t.label, 'Your project folder · main');
   assert.deepEqual(t.notes, []);
 
   t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 2, behind: { count: 3, of: 'origin/main', shared: true }, at: null }, { sharedLabel: 'GitHub' });
   assert.deepEqual(t.notes.map((n) => n.text), ['3 changes behind GitHub', 'unsaved changes in 2 files']);
 
   t = youAreHereText({ sha: 'a', branch: null, unsaved: 1, behind: { count: 1, of: 'main', shared: false }, at: null });
-  assert.equal(t.label, 'You are here · a specific save point, not on a branch');
+  assert.equal(t.label, 'Your project folder · a specific save point');
   assert.deepEqual(t.notes.map((n) => n.text), ['1 change behind main', 'unsaved changes in 1 file']);
 
   t = youAreHereText({ sha: 'a', branch: null, unsaved: 0, behind: null, at: 'feature' });
@@ -150,7 +150,7 @@ test('the "you are here" pin says where the project folder is, in plain words', 
   assert.doesNotMatch(t.title + t.label, /HEAD|detached|checkout|upstream/i);
 });
 
-test('the dragged "you are here" pin drops onto the nearest commit dot, or nowhere when none is close', () => {
+test('the dragged "Your project folder" pin drops onto the nearest commit dot, or nowhere when none is close', () => {
   const nodes = new Map([
     ['a', { x: 0, y: 0, commit: { sha: 'a' } }],
     ['b', { x: 40, y: 0, commit: { sha: 'b' } }],
@@ -313,7 +313,7 @@ test('releases are flags above their commit, one per commit, oldest name first, 
   if (p.node.x + p.width > q.node.x && p.node.y === q.node.y) assert.notEqual(p.labelY, q.labelY);
   assert.deepEqual(layout({ commits, branches: [{ name: 'main', sha: 'd' }], defaultBranch: 'main' }).releaseMarks, []);
 
-  // The "you are here" pin sits just above its commit: a flag there goes above the pin.
+  // The "Your project folder" pin sits just above its commit: a flag there goes above the pin.
   const pinned = layout({ commits, branches: [{ name: 'main', sha: 'd' }], releases: [{ name: 'v2', sha: 'd' }], pinned: [{ sha: 'd', width: 120, rows: 1 }], defaultBranch: 'main' });
   const flag = pinned.releaseMarks[0];
   assert.ok(flag.labelY <= -44 || flag.dx > 7, 'flag clear of the pin');

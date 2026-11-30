@@ -55,7 +55,7 @@ const STATUS_COLOR = {
 // One leaf on a vine (the Jungle theme), growing from the line at 0,0 towards +x and up; flipped to grow down.
 const LEAF = 'M0,0 C2,-6 7,-10 13,-11 C11,-6 7,-2 0,0 Z';
 
-/** The room the "you are here" pin's text takes, so the layout keeps release flags clear of it. */
+/** The room the "Your project folder" pin's text takes, so the layout keeps release flags clear of it. */
 function herePinSpace(state) {
   const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
   const texts = [t.label, ...t.notes.map((n) => n.text)];
@@ -102,7 +102,7 @@ export default function App() {
   const [conflict, setConflict] = useState(null); // { source, target, files }
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
-  const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving "you are here"
+  const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
   const [toasts, setToasts] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
@@ -393,7 +393,7 @@ export default function App() {
     window.addEventListener('pointercancel', up);
   };
 
-  // ---- drag the "you are here" pin onto another commit to open it in the project folder ---------------------
+  // ---- drag the "Your project folder" pin onto another commit to open it in the project folder ---------------------
   const startPinDrag = (e, hereNode) => {
     e.stopPropagation();
     e.preventDefault();
@@ -1459,7 +1459,7 @@ export default function App() {
               </g>
             ))}
 
-            {/* "you are here": the commit the project's own folder has open */}
+            {/* The "Your project folder" pin: the commit the project's own folder has open */}
             {hereNode && (() => {
               const t = youAreHereText(state.checkout, { sharedLabel: state.repo.github ? 'GitHub' : 'the shared copy', folder: state.repo.path });
               const dragging = pinDrag?.moved;
@@ -1467,7 +1467,7 @@ export default function App() {
               const at = dragging ? (pinDrag.target ?? pinDrag.pointer) : hereNode;
               const label = dragging
                 ? pinDrag.target && pinDrag.target.commit.sha !== hereNode.commit.sha
-                  ? `Open “${pinDrag.target.commit.subject.slice(0, 48)}” here`
+                  ? `Open “${pinDrag.target.commit.subject.slice(0, 48)}” in your project folder`
                   : 'Drop on a commit to open it in your project folder'
                 : t.label;
               const notes = dragging ? [] : t.notes;
@@ -1480,7 +1480,8 @@ export default function App() {
                      onClick={(e) => e.stopPropagation()}>
                     <circle className="ring" r={9} />
                     <path className="pin" d="M0,-8 L-5,-19 A6,6 0 1,1 5,-19 Z" />
-                    <circle className="pin-dot" cy={-22} r={2} />
+                    {/* a small folder in the pin's head: the pin is about the project folder */}
+                    <path className="pin-folder" d="M-3.5,-24.6 h2.6 l1,1.1 h3.4 v4.6 h-7 Z" />
                     <text className="name" x={-12} y={-22 - 13 * notes.length} textAnchor="end">{label}</text>
                     {notes.map((n, i) => (
                       <text key={i} className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={-22 - 13 * (notes.length - 1 - i)} textAnchor="end">{n.text}</text>

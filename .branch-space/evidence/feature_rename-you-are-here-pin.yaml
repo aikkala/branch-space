@@ -1,0 +1,25 @@
+done:
+  - The pin reads "Your project folder · <branch>", or "Your project folder · a specific save point" when the folder is not on a branch
+  - The pin's tooltip and the hints shown while dragging it read well with the new name
+  - No text the person or Claude sees says "You are here" any more (UI, Claude's instructions, README); comments and descriptions follow
+  - Tests that checked the old text check the new text
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The pin's label now says "Your project folder · <branch>" or "Your project folder · a specific save point", and a small folder is drawn in the pin's head.
+    done: [1, 4]
+    files: [web/src/youAreHere.js, web/src/App.jsx, web/src/styles.css, server/layout.test.js]
+    evidence:
+      - { kind: test, what: Pin wording test, test: server/layout.test.js }
+      - { kind: picture, what: The pin on the main line, file: pin-on-branch.png, result: 'Shows "Your project folder · main" with the folder icon in the pin' }
+      - { kind: picture, what: The pin on a save point off any branch, file: pin-save-point.png, result: 'Shows "Your project folder · a specific save point" and "same point as feature/menu"' }
+  - claim: While dragging, the hint over a commit says "Open “…” in your project folder" instead of "…here"; the tooltip ("Your project folder (path) is on the branch …") was already in line and is unchanged.
+    done: [2]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: command, what: New drag hint is in the page code, command: "grep -n 'in your project folder`' web/src/App.jsx", expect: in your project folder }
+  - claim: Claude's instructions, the README, code comments and Code Space descriptions call it the "Your project folder" pin; nothing says "you are here" any more.
+    done: [3]
+    files: [server/chatRuns.js, server/project.js, server/repo.js, server/repo.test.js, web/src/layout.js, README.md, .branch-space/code/]
+    evidence:
+      - { kind: command, what: No "you are here" left, command: "! grep -rni 'you are here' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=evidence ." }
+      - { kind: command, what: Full test suite, command: npm test, result: 705 tests pass }
