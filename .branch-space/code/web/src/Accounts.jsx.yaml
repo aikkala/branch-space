@@ -15,4 +15,4 @@ symbols:
     fingerprint: 797fdff8
   AccountSection:
     description: The "Claude account" part of a project's Settings, with a way to add or remove accounts.
-    fingerprint: "504ed60c"
+    fingerprint: "f6ee7320"

@@ -21,7 +21,7 @@ symbols:
   ChatsSection:
     description: >
       Settings' "Chats" part, kept for all projects: "Closed chats to show" (how many closed chats are kept; lowering it deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats.
-    fingerprint: cbb810db
+    fingerprint: 59e6593f
   UpdateSection:
     description: >
       Settings' "App updates" part: says whether a newer version (or release) of the app has been found, with a "Check for updates" button that turns into "Update now" (or "Restart now") once one is found, and for the installed copy the choice to update to every change or to releases only.

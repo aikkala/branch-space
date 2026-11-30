@@ -1,0 +1,36 @@
+done:
+  - The colour key in the branch picture no longer shows half-covered behind the open task list
+  - The Settings window's parts are laid out the same way (text on the left, choices on the right, lined up, same sizes)
+  - Nothing else breaks (tests pass, the page builds)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: While the task list is open in its corner, the colour key moves to its right (or beside it and the chat), and is hidden on windows too narrow for both.
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before - key peeking out from behind the task list, file: before-tasks.png }
+      - { kind: picture, what: After - key beside the open task list, file: after-tasks.png }
+      - { kind: picture, what: After - narrow window, key hidden while the list is open, file: after-narrow-tasks.png }
+      - { kind: picture, what: After - chat and task list open, key beside both, file: after-chat-tasks.png }
+  - claim: The key's caption reads "Compared with main:" without a stray space before the colon.
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Caption in the key, file: after-tasks.png }
+  - claim: In Settings, the Claude account text is no longer squeezed into a thin column; its picker sits on the right like the others, with "Add or remove accounts…" under it.
+    done: [2]
+    files: [web/src/Accounts.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Settings before, file: before-settings-full.png }
+      - { kind: picture, what: Settings after, file: after-settings-full.png }
+  - claim: In Settings, all pickers have one width, every setting's name has one size, the Bring along boxes are no longer cut off, and the Chats number boxes line up.
+    done: [2]
+    files: [web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Settings after, file: after-settings-full.png }
+  - claim: All existing tests pass and the page builds.
+    done: [3]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Server and page logic tests, command: "npm test", expect: "fail 0", result: "717 passed, 0 failed" }
+      - { kind: command, what: Page builds, command: "npx vite build", expect: "built in" }

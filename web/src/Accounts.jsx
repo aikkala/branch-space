@@ -296,9 +296,13 @@ export function AccountSection({ path, current, onChanged, onManage, Section }) 
         <p className="muted">
           The Claude account Claude uses in this project. {ACCOUNT_NOTE} A change applies to Claude’s next piece of work; work already going carries on as it is.
         </p>
-        <AccountPicker path={path} value={value} accounts={accounts} onManage={onManage}
-                       onChanged={(id) => { setValue(id); onChanged?.(); }} />
-        {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
+        {/* The choice on the right like the other settings, the link to manage accounts under it (the section's
+            heading already names it, so the picker's own small label is left out here). */}
+        <span className="setting-controls">
+          <AccountPicker path={path} value={value} accounts={accounts} onManage={onManage} className="no-label"
+                         onChanged={(id) => { setValue(id); onChanged?.(); }} />
+          {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
+        </span>
       </div>
     </Section>
   );
