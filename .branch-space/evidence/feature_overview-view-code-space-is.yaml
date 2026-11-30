@@ -1,0 +1,25 @@
+done:
+  - In Code Space's Overview, the boxes are no longer hidden behind the hint text at the bottom of the screen
+  - This holds on wide screens (overview beside its explaining box) and narrow ones (overview below it)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The overview (and the connections view, which had the same layout) now ends above the hint at the bottom of the screen instead of running underneath it
+    done: [1, 2]
+    files: [web/src/codespaceOverview.js, web/src/CodeSpace.jsx, server/codespaceOverview.test.js, .branch-space/code/web/src/codespaceOverview.js.yaml]
+    evidence:
+      - { kind: test, what: The overview's area ends above the hint on wide and narrow screens, test: server/codespaceOverview.test.js, result: passes; all 705 tests pass }
+      - kind: table
+        what: Measured in the running app (headless Chrome), bottom of the overview vs top of the hint, in pixels
+        table:
+          - [screen, overview ends, hint starts]
+          - [1600 x 900, 816, 840]
+          - [1000 x 760, 676, 700]
+        result: the overview ends 24px above the hint on both sizes
+      - { kind: picture, what: Overview on a wide screen after the fix, file: overview-wide-after.png }
+      - { kind: picture, what: Overview on a narrower screen after the fix, file: overview-narrow-after.png }
+  - claim: The hint at the bottom stays on one line where it fits instead of wrapping at half the screen's width, so it fits in the room kept for it
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The hint on a single line below the overview, file: overview-wide-after.png }
+      - { kind: command, what: The page still builds, command: "npx vite build", result: built }

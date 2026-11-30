@@ -1,7 +1,7 @@
 // Run with: npm test — checks Code Space's overview of the project's parts (web/src/codespaceOverview.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewGraph, overviewRows, overviewLayout, lineWidth, edgeText, partText, OVERVIEW_BOX } from '../web/src/codespaceOverview.js';
+import { overviewGraph, overviewRows, overviewLayout, lineWidth, edgeText, partText, overviewArea, OVERVIEW_BOX, HINT_ROOM } from '../web/src/codespaceOverview.js';
 
 const part = (id, name = id) => ({ id, kind: 'subsystem', name, description: null, uses: [], usedBy: [] });
 const file = (id, parent, uses = [], extra = {}) => ({ id, kind: 'file', name: id, path: id, parent, uses, usedBy: [], ...extra });
@@ -117,4 +117,17 @@ test('thickness and plain words', () => {
   const g = overviewGraph(project());
   const pt = partText(g.parts.find((p) => p.id === 'server'), g.edges, (id) => g.parts.find((p) => p.id === id).node.name, { comparing: true });
   assert.match(pt, /^Server: 2 files\nNo changes here\nUses Git \(2 links\), Claude \(1 link\)\nUsed by Web page \(3 links\)/);
+});
+
+test('the overview ends above the hint at the bottom of the screen, on wide and narrow screens', () => {
+  for (const width of [1600, 900]) {
+    const screen = { left: 0, top: 64, width, height: 800 }; // the room below the top bar
+    const a = overviewArea(screen);
+    const bottom = a.top + a.height;
+    assert.ok(bottom <= screen.top + screen.height - HINT_ROOM, `width ${width}: ends at ${bottom}`);
+    assert.ok(HINT_ROOM >= 24 + 36, 'room for the hint: 24px up from the bottom and a line of text');
+  }
+  const wide = overviewArea({ left: 0, top: 64, width: 1600, height: 800 });
+  assert.equal(wide.left, 400); // beside the box that explains it
+  assert.equal(overviewArea({ left: 0, top: 64, width: 1600, height: 50 }).height, 100); // never smaller than this
 });

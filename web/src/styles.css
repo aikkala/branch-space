@@ -1412,7 +1412,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-info p { margin: 2px 0; }
 .cs-summary { font-size: 14px; color: var(--text); }
 .cs-stale-text { color: var(--c-cs-stale); }
-.cs-hint { pointer-events: none; }
+/* One line where it fits (instead of wrapping at half the screen), so it stays within the room kept for it. */
+.cs-hint { pointer-events: none; width: max-content; max-width: calc(100% - 32px); text-align: center; }
 
 .cs-graph text { pointer-events: none; user-select: none; }
 .cs-c0 { --cs: var(--c-cs-0); } .cs-c1 { --cs: var(--c-cs-1); } .cs-c2 { --cs: var(--c-cs-2); } .cs-c3 { --cs: var(--c-cs-3); }
