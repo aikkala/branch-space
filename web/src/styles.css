@@ -320,7 +320,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .remote-mark .ring { fill: none; stroke: var(--c-remote); stroke-width: 1.8; stroke-dasharray: 3 3; }
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-/* "You are here": the point the project's own folder has open. */
+/* The "Your project folder" pin: the point the project's own folder has open. */
 /* Releases: a small flag above a commit, with the release's name on it. */
 .release-mark { cursor: pointer; }
 .release-mark .pole { stroke: var(--c-release); stroke-width: 1.4; opacity: 0.8; }
@@ -336,7 +336,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .release-mark:hover .flag { filter: brightness(1.1); }
 .here-pin .ring { fill: none; stroke: var(--c-here); stroke-width: 1.6; opacity: 0.8; }
 .here-pin .pin { fill: var(--c-here); stroke: var(--bg); stroke-width: 1.2; }
-.here-pin .pin-dot { fill: var(--bg); }
+.here-pin .pin-folder { fill: var(--bg); }
 .here-pin text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .here-pin .name { fill: var(--c-here-text); font-size: 11.5px; font-weight: 600; }
 .here-pin .note { fill: var(--muted); font-size: 10.5px; }
@@ -711,6 +711,8 @@ button.link:hover { background: none; }
 .msg.run.failed .msg-run-label, .msg.run.failed .msg-run-state { color: var(--c-chat-task-failed); }
 .msg-run-command { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-code); }
 .msg-run-state { display: flex; align-items: center; gap: 6px; }
+/* where the command runs: the project folder or the branch's own copy (see runWhere in chatRun.js) */
+.msg-run-where { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the project folder is on another branch than the chat (see folderWarning in chatRun.js) */
 .msg-run-warning { display: block; padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; }
 .msg-run-warning.after { opacity: 0.85; }
@@ -1412,7 +1414,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-info p { margin: 2px 0; }
 .cs-summary { font-size: 14px; color: var(--text); }
 .cs-stale-text { color: var(--c-cs-stale); }
-.cs-hint { pointer-events: none; }
+/* One line where it fits (instead of wrapping at half the screen), so it stays within the room kept for it. */
+.cs-hint { pointer-events: none; width: max-content; max-width: calc(100% - 32px); text-align: center; }
 
 .cs-graph text { pointer-events: none; user-select: none; }
 .cs-c0 { --cs: var(--c-cs-0); } .cs-c1 { --cs: var(--c-cs-1); } .cs-c2 { --cs: var(--c-cs-2); } .cs-c3 { --cs: var(--c-cs-3); }
@@ -1901,6 +1904,15 @@ button.cs-review-button { margin-top: 6px; }
 @media (max-width: 520px) { .settings .setting-row { flex-wrap: wrap; } }
 .settings .setting-row .plain-select { width: auto; min-width: 180px; margin-top: 0; flex: none; }
 .settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
+/* Settings → Bring along into branch copies: the chosen files and folders, each copied or shared. */
+.bring-along-list { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.settings .bring-along-item .setting-row { gap: 10px; }
+.settings .bring-along-item .plain-select { min-width: 150px; }
+.bring-along-path { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; word-break: break-all; }
+.setting-text .bring-along-warn { font-size: 12.5px; line-height: 1.45; color: var(--c-warning); }
+.settings .bring-along-add { gap: 8px; flex-wrap: wrap; }
+.settings .bring-along-add .plain-select { flex: 1 1 220px; min-width: 0; }
+.settings .bring-along-add input.plain { flex: 1 1 180px; min-width: 0; }
 /* Settings → Claude models: one row per kind of work, with its model and reasoning level side by side. */
 .model-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
 .model-picks { display: flex; flex-direction: column; gap: 6px; flex: none; }

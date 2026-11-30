@@ -23,6 +23,7 @@ import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
+import { bringAlongOptions, bringAlongState, readBringAlong, saveBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
@@ -300,7 +301,7 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/state', wrap(async (_req, res) => {
     const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
     const defaultBranch = await repo.defaultBranch(branches);
-    // The "you are here" pin: what the project's own folder has open. A remote project's clone is ours, not the
+    // The "Your project folder" pin: what the project's own folder has open. A remote project's clone is ours, not the
     // user's, so it gets no pin.
     const checkout = remote ? null : await repo.checkout(defaultBranch).catch(() => null);
     const commits = await repo.commits(400, checkout ? [checkout.sha] : []);
@@ -376,6 +377,20 @@ export async function openProject(repoArg, opts = {}) {
     await repo.setMainLine(branch);
     broadcast({ type: 'graph' });
     res.json({ ok: true, defaultBranch: await repo.defaultBranch() });
+  }));
+
+  // Settings → "Bring along into branch copies" (see server/bringAlong.js): files and folders git doesn't keep that
+  // are copied or shared into the copies where Claude works and the chat's commands run.
+  const bringAlongReply = async (items = readBringAlong(dataDir)) => ({
+    items: await bringAlongState(repoPath, items),
+    options: await bringAlongOptions(repoPath),
+  });
+  router.get('/bring-along', wrap(async (_req, res) => {
+    res.json(await bringAlongReply());
+  }));
+  router.post('/bring-along', wrap(async (req, res) => {
+    if (!Array.isArray(req.body?.items)) return res.status(400).json({ error: 'Send the list of items to bring along' });
+    res.json(await bringAlongReply(saveBringAlong(dataDir, req.body.items, repoPath)));
   }));
 
   // Releases (see server/releases.js): named points such as v1.4, kept as git tags with release notes.
@@ -1253,7 +1268,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, sha: before });
   }));
 
-  // ---- moving the "you are here" pin: open another commit in the project's own folder --------------------------
+  // ---- moving the "Your project folder" pin: open another commit in the project's own folder --------------------------
   // Body: { sha } (from dragging the pin onto a commit) or { branch } (Undo, back onto the branch it was on).
   router.post('/move-here', wrap(async (req, res) => {
     if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no pin to move");

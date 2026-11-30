@@ -1,0 +1,52 @@
+done:
+  - In the project's Settings, the person picks files and folders from the project folder that aren't saved in git, in plain language
+  - Each item is copied (default for files) or shared/linked (default for folders), can be switched, and the page says clearly that writing into a shared item changes the real one
+  - Items are brought into every new branch copy for Claude's work and for a branch chat's command folder; nothing already there is overwritten; missing items and items saved in git are skipped
+  - Cleaning up or removing a copy only removes a shared item's link and never deletes the real data
+  - Brought-along items are not kept as "results left behind" (issue #15); only what the run created or changed counts
+  - The main chat's commands keep running in the real project folder, untouched
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Chosen items are copied or linked into a branch copy, skipping missing items, items saved in git and anything already there
+    done: [2, 3]
+    files: [server/bringAlong.js]
+    evidence:
+      - { kind: test, what: Copy vs share, not overwriting, skipping, test: server/bringAlong.test.js, result: "10 of 10 pass" }
+      - { kind: command, what: The bring-along tests, command: "node --test server/bringAlong.test.js", expect: "fail 0" }
+  - claim: Cleaning up a copy in any way (release, git's own remove, removing the branch, deleting the folder) never touches the real shared data
+    done: [4]
+    files: [server/bringAlong.js, server/repo.js, server/chat.js]
+    evidence:
+      - { kind: test, what: "Test 'cleaning up a copy never touches the real shared data'", test: server/bringAlong.test.js }
+  - claim: The results kept from a copy (issue #15) leave brought-along items out; unchanged copies are deleted, shared links removed, and only new or changed files are kept
+    done: [5]
+    files: [server/outputs.js, server/bringAlong.js]
+    evidence:
+      - { kind: test, what: "Test 'results kept from a copy (issue #15) leave brought-along items out'", test: server/bringAlong.test.js }
+  - claim: Claude's work gets the items (and is told which are shared and not to commit them); when it ends none is saved into the branch or kept as a result
+    done: [3, 5]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: "Test with a stand-in Claude run through a real job", test: server/bringAlong.test.js }
+  - claim: A branch chat's command folder gets the items; the main chat's commands still run in the project folder, which is left unchanged
+    done: [3, 6]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: "Test 'a branch chat's commands run in a copy with the items'", test: server/bringAlong.test.js }
+  - claim: Settings has a "Bring along into branch copies" card to add, switch (Copy / Share the real one) and remove items, with a warning on shared items, saved per project
+    done: [1, 2]
+    files: [web/src/BringAlong.jsx, web/src/bringAlong.js, web/src/Settings.jsx, web/src/styles.css, server/project.js]
+    evidence:
+      - { kind: picture, what: The new Settings card on a test server, file: bring-along-settings.png, result: "Shows .env copied, data/ shared with the warning in amber, and a missing item explained" }
+      - { kind: test, what: The page's helpers, test: server/bringAlong.test.js }
+      - { kind: text, what: Saving through the page's route, text: "POST /bring-along with a typed folder 'models' saved it as shared, and '../evil' was refused" }
+  - claim: Code Space descriptions describe the new module, card and changed behaviour
+    done: []
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+  - claim: The whole test suite still passes
+    done: [3, 4, 5]
+    files: [server/bringAlong.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "717 tests, 0 failed" }

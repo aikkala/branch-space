@@ -167,6 +167,23 @@ function orderRows(rows, edges) {
 
 export const OVERVIEW_BOX = { w: 230, h: 108, gapX: 44, gapY: 76, pad: 28 };
 
+// The room kept free at the bottom of the screen for the hint there ("Each box is a part of the project…"), so the
+// overview's lowest boxes are never hidden behind it. The hint sits 24px up and is one or two lines tall.
+export const HINT_ROOM = 84;
+const OVERVIEW_TOP = 150; // on narrow screens, the overview starts below the box that explains it…
+const OVERVIEW_LEFT = 400; // …on wide ones, beside it
+
+/**
+ * Where the overview goes on screen, given the room below the top bar (`a`: { left, top, width, height }): beside
+ * the box that explains it on wide screens, below it on narrow ones, and always above the hint at the bottom.
+ */
+export function overviewArea(a) {
+  const room = (top) => Math.max(a.height - top - HINT_ROOM, 100);
+  return a.width > 1100
+    ? { ...a, left: OVERVIEW_LEFT, width: a.width - OVERVIEW_LEFT, top: a.top + 8, height: room(8) }
+    : { ...a, top: a.top + OVERVIEW_TOP, height: room(OVERVIEW_TOP) };
+}
+
 /**
  * Where each box and arrow goes: rows centred under each other. Arrows leave the bottom of the part that uses and
  * arrive at the top of the part used (spread along the edge, so they don't all meet in one point); against the flow

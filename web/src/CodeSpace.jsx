@@ -13,6 +13,7 @@ import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
 import { LINE_FILTERS, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter } from './lineFilter.js';
 import { CodeFocus } from './CodeFocus.jsx';
 import { CodeOverview } from './CodeOverview.jsx';
+import { overviewArea, HINT_ROOM } from './codespaceOverview.js';
 import { workflowSteps, filesToLoad, routeSegments, markWorkflowChanges } from './workflowTour.js';
 import { WorkflowPicker, WorkflowTour } from './WorkflowTour.jsx';
 import { reviewWalk, walkCaption } from './guidedWalk.js';
@@ -73,13 +74,8 @@ const PR_OPTION = ' PR'; // the branch picker's entry for the PR being looked at
 
 const colourOf = (groupId) => hash32(String(groupId)) % PALETTE;
 const FOCUS_TOP = 118; // the focus view starts below the box that says what it shows
-const focusArea = (a, top = FOCUS_TOP) => ({ ...a, top: a.top + top, height: Math.max(a.height - top, 100) });
-const OVERVIEW_TOP = 150; // on narrow screens, the overview starts below the box that explains it…
-const OVERVIEW_LEFT = 400; // …on wide ones, beside it
-/** Where the overview goes: beside the box that explains it, or below it when there isn't room. */
-const overviewArea = (a) => (a.width > 1100
-  ? { ...a, left: OVERVIEW_LEFT, width: a.width - OVERVIEW_LEFT, top: a.top + 8, height: Math.max(a.height - 8, 100) }
-  : focusArea(a, OVERVIEW_TOP));
+// …and ends above the hint at the bottom of the screen (overviewArea in codespaceOverview.js does the same).
+const focusArea = (a) => ({ ...a, top: a.top + FOCUS_TOP, height: Math.max(a.height - FOCUS_TOP - HINT_ROOM, 100) });
 const clip = (s, n) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s);
 const smooth = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;

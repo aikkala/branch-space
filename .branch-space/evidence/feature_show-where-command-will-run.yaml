@@ -1,0 +1,26 @@
+done:
+  - The approve prompt for a command in the main chat says "Runs in your project folder."
+  - The approve prompt for a command in a branch chat says "Runs in this branch's own copy." (or "your project folder" when that branch is open in the project folder, since it then really runs there)
+  - When the project folder has another branch open than the chat's, the same prompt warns "Your project folder currently has branch X open, not main."
+  - The "when done" (run later) approve prompt shows the same where-line and warning
+  - The where-line is one short line, styled with the existing CSS variables
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server records on each command card where it will run (project folder or the branch's own copy), finding it without making a copy, also for commands set up to run later.
+    done: [1, 2, 4]
+    files: [server/chat.js, .branch-space/code/server/chat.js.yaml]
+    evidence:
+      - { kind: test, what: Main chat, branch chat and branch open in the project folder, test: server/chatFolderBranch.test.js, result: all 7 tests pass }
+  - claim: The command cards (run now and run later) show "Runs in your project folder." or "Runs in this branch's own copy." on one muted line, with the folder warning reworded to "Your project folder currently has branch X open, not main."
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/chatRun.js, web/src/ChatRun.jsx, web/src/styles.css, .branch-space/code/web/src/chatRun.js.yaml]
+    evidence:
+      - { kind: test, what: Card wording, test: [server/chatRunCard.test.js, server/chatFolderBranch.test.js], result: pass }
+      - { kind: command, what: Whole test suite, command: npm test, result: 707 of 707 pass }
+      - { kind: command, what: Page builds, command: npx vite build, result: built without errors }
+      - { kind: text, what: Not shown in a screenshot, text: "The app was not started for a screenshot; the wording and the data behind it are checked by tests only." }
+  - claim: This evidence file.
+    done: []
+    files: [.branch-space/evidence/feature_show-where-command-will-run.yaml]
+    evidence:
+      - { kind: file, what: This file }

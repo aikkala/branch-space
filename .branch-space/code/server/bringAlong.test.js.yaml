@@ -1,0 +1,2 @@
+description: >
+  Checks the files and folders brought along into branch copies: copying versus sharing, never overwriting what is in the copy, skipping missing items and items saved in git, cleaning a copy up in every way without touching the real shared data, leaving brought-along items out of the results kept from a copy (issue #15), Claude's work and a branch chat's command folder getting the items, and the Settings page's helpers.
