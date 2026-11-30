@@ -598,7 +598,7 @@ test('a folder with no files of its own (bare) has nothing to pin', async () => 
   }
 });
 
-test('moving the "you are here" pin opens another commit in the project folder, onto a branch when one is there', async () => {
+test('moving the "Your project folder" pin opens another commit in the project folder, onto a branch when one is there', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
   const busy = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-busy-'));
   try {

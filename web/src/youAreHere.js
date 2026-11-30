@@ -1,4 +1,4 @@
-// Words for the "you are here" pin: what the project's own folder has open (see Repo.checkout() on the server).
+// Words for the "Your project folder" pin: what the project's own folder has open (see Repo.checkout() on the server).
 
 const files = (n) => (n === 1 ? '1 file' : `${n} files`);
 const changes = (n) => (n === 1 ? '1 change' : `${n} changes`);
@@ -10,7 +10,7 @@ const changes = (n) => (n === 1 ? '1 change' : `${n} changes`);
  */
 export function youAreHereText(checkout, { sharedLabel = 'the shared copy', folder } = {}) {
   const { branch, unsaved, behind, at } = checkout;
-  const label = branch ? `You are here · ${branch}` : 'You are here · a specific save point, not on a branch';
+  const label = branch ? `Your project folder · ${branch}` : 'Your project folder · a specific save point';
   const notes = [];
   const title = [];
   const where = folder ? `Your project folder (${folder})` : 'Your project folder';

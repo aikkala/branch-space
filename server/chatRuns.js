@@ -274,7 +274,7 @@ export function folderNote(here, branch, sha = null) {
     'there may differ from what you see. Before you run a command, tell the person this in plain words; the app also',
     'warns them. When a command fails or something is missing there, say that the folder\'s branch is the likely',
     'cause, and do not suggest pulling, merging or switching branches as a fix unless the person asks for that',
-    '(they can move the folder to the branch themselves with the "you are here" pin).',
+    '(they can move the folder to the branch themselves with the "Your project folder" pin).',
   ].join(' ');
 }
 

@@ -300,7 +300,7 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/state', wrap(async (_req, res) => {
     const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
     const defaultBranch = await repo.defaultBranch(branches);
-    // The "you are here" pin: what the project's own folder has open. A remote project's clone is ours, not the
+    // The "Your project folder" pin: what the project's own folder has open. A remote project's clone is ours, not the
     // user's, so it gets no pin.
     const checkout = remote ? null : await repo.checkout(defaultBranch).catch(() => null);
     const commits = await repo.commits(400, checkout ? [checkout.sha] : []);
@@ -1253,7 +1253,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, sha: before });
   }));
 
-  // ---- moving the "you are here" pin: open another commit in the project's own folder --------------------------
+  // ---- moving the "Your project folder" pin: open another commit in the project's own folder --------------------------
   // Body: { sha } (from dragging the pin onto a commit) or { branch } (Undo, back onto the branch it was on).
   router.post('/move-here', wrap(async (req, res) => {
     if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no pin to move");

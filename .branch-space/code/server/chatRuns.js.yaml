@@ -33,7 +33,7 @@ symbols:
     fingerprint: 2c58e826
   folderNote:
     description: Tells Claude which branch the folder its commands run in is on right now. When that isn't the chat's branch, it warns that the commands run on other code than Claude reads, to say so to the person and not to suggest pulling or merging as a fix.
-    fingerprint: 2027f2ef
+    fingerprint: 644c2b4c
   runReport:
     description: What Claude is told about the commands it asked to run, with how each ended, the end of its output, and the branch the folder was on when that wasn't the chat's.
     fingerprint: f076388b

@@ -139,7 +139,7 @@ export class Repo {
   }
 
   /**
-   * What the project's own folder (not the app's job folders) has open, for the "you are here" pin, or null when there
+   * What the project's own folder (not the app's job folders) has open, for the "Your project folder" pin, or null when there
    * is no folder with files (a bare repository) or nothing to show yet (no commits). Returns:
    * - `sha`: the commit the folder is at; `branch`: the branch it is on, or null when it is on a bare commit;
    * - `unsaved`: how many files have changes not yet committed (including new files);
@@ -193,7 +193,7 @@ export class Repo {
   }
 
   /**
-   * Open another commit in the project's own folder (dragging the "you are here" pin). When a branch here points at
+   * Open another commit in the project's own folder (dragging the "Your project folder" pin). When a branch here points at
    * exactly that commit, the folder goes onto that branch (the default branch first), so new work carries on there;
    * otherwise it opens the commit by itself, on no branch. With `branch`, that branch is opened; with `detach`, the
    * commit is opened on no branch even when a branch points at it (both used by Undo, to go back exactly).

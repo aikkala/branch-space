@@ -320,7 +320,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .remote-mark .ring { fill: none; stroke: var(--c-remote); stroke-width: 1.8; stroke-dasharray: 3 3; }
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-/* "You are here": the point the project's own folder has open. */
+/* The "Your project folder" pin: the point the project's own folder has open. */
 /* Releases: a small flag above a commit, with the release's name on it. */
 .release-mark { cursor: pointer; }
 .release-mark .pole { stroke: var(--c-release); stroke-width: 1.4; opacity: 0.8; }
@@ -336,7 +336,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .release-mark:hover .flag { filter: brightness(1.1); }
 .here-pin .ring { fill: none; stroke: var(--c-here); stroke-width: 1.6; opacity: 0.8; }
 .here-pin .pin { fill: var(--c-here); stroke: var(--bg); stroke-width: 1.2; }
-.here-pin .pin-dot { fill: var(--bg); }
+.here-pin .pin-folder { fill: var(--bg); }
 .here-pin text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .here-pin .name { fill: var(--c-here-text); font-size: 11.5px; font-weight: 600; }
 .here-pin .note { fill: var(--muted); font-size: 10.5px; }
