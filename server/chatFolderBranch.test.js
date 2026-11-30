@@ -10,7 +10,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats, runPlace } from './chat.js';
 import { folderHead, folderMismatch, folderNote, runReport, sameMismatch } from './chatRuns.js';
-import { folderWarning } from '../web/src/chatRun.js';
+import { folderWarning, runWhere } from '../web/src/chatRun.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -89,8 +89,8 @@ test('Claude is told which branch the project folder is on, and warned when it i
 
 test('the command card warns in plain words, and asks to run anyway', () => {
   const m = { status: 'asking', mismatch: { folderBranch: 'old-branch', sha: 'c0ffee12' } };
-  assert.equal(folderWarning(m, 'main'), 'Your project folder is on the branch old-branch, but this chat is about main. The command runs on what the folder has, so it may not match what Claude looked at. Run anyway?');
-  assert.match(folderWarning({ ...m, mismatch: { folderBranch: null, sha: 'c0ffee12' } }, 'main'), /an older point \(c0ffee1\) that isn't on any branch/);
+  assert.equal(folderWarning(m, 'main'), 'Your project folder currently has branch old-branch open, not main. The command runs on what the folder has, so it may not match what Claude looked at. Run anyway?');
+  assert.match(folderWarning({ ...m, mismatch: { folderBranch: null, sha: 'c0ffee12' } }, 'main'), /currently has an older point \(c0ffee1\) open that isn't on any branch, not main/);
   assert.equal(folderWarning({ ...m, status: 'done' }, 'main'), 'This ran in your project folder while it was on the branch old-branch, not on main.');
   assert.doesNotMatch(folderWarning({ ...m, role: 'later' }, 'main'), /Run anyway/);
   assert.equal(folderWarning({ status: 'asking' }, 'main'), '');
@@ -112,6 +112,8 @@ test('in the main chat with the folder on an old branch: Claude knows, the card 
     let run = lastRun(view);
     assert.equal(run.status, 'asking');
     assert.equal(run.mismatch.folderBranch, 'old-branch');
+    assert.equal(run.where, 'project', 'the main chat runs in the project folder');
+    assert.equal(runWhere(run, 'main', 'main'), 'Runs in your project folder.');
 
     // Run anyway, and remember it: it runs in the folder as it is, and Claude hears where it ran.
     await chats.approveRun('main', run.id, { always: true });
@@ -161,6 +163,55 @@ test('when the folder moves to another branch after the card was shown, approvin
     await chats.approveRun('main', lastRun(view).id); // (now the person saw the warning: run anyway)
     view = await until(chats, 'main', (v) => v.status === 'idle' && v.messages.at(-1).text === 'reply 2');
     assert.match(lastRun(view).output, /No such file/, 'the old branch has no such script');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the card says where a command runs: a branch\'s own copy, or the project folder when that branch is open there', async () => {
+  const { dir, repoDir, fake } = await setup();
+  try {
+    fs.rmSync(path.join(repoDir, 'search.sh'));
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+    await git(['branch', 'feature/x'], { cwd: repoDir });
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash search.sh\n```');
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    await chats.send('run it', 'feature/x', { defaultBranch: 'main' });
+    let view = await until(chats, 'feature/x', (v) => v.status === 'idle' && lastRun(v) && !lastRun(v).checking);
+    assert.equal(lastRun(view).where, 'copy');
+    assert.equal(lastRun(view).mismatch, null);
+    assert.equal(runWhere(lastRun(view), 'feature/x', 'main'), "Runs in this branch's own copy.");
+    await chats.skipRun('feature/x', lastRun(view).id);
+
+    // The project folder now has feature/x open: its chat's commands run there, and the card says so.
+    await git(['checkout', '-q', 'feature/x'], { cwd: repoDir });
+    fs.writeFileSync(path.join(dir, 'reply-2.txt'), '```run\nbash search.sh\n```');
+    await chats.send('and here?', 'feature/x');
+    view = await until(chats, 'feature/x', (v) => v.status === 'idle' && v.messages.filter((m) => m.role === 'run').length === 2 && !lastRun(v).checking);
+    assert.equal(lastRun(view).where, 'project');
+    assert.equal(runWhere(lastRun(view), 'feature/x', 'main'), 'Runs in your project folder.');
+    await chats.skipRun('feature/x', lastRun(view).id);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a command for later says where it will run, and warns when the project folder is on another branch', async () => {
+  const { dir, repoDir, fake } = await setup();
+  try {
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    chats.get('main').defaultBranch = 'main';
+    const main = await chats.laterMessage('main', { command: 'bash search.sh', wait: 'everything' });
+    assert.equal(main.where, 'project');
+    assert.equal(main.mismatch.folderBranch, 'old-branch');
+    assert.equal(runWhere(main, 'main', 'main'), 'Runs in your project folder.');
+    assert.match(folderWarning(main, 'main'), /^Your project folder currently has branch old-branch open, not main\./);
+    await git(['branch', 'feature/y', 'main'], { cwd: repoDir });
+    chats.get('feature/y').defaultBranch = 'main';
+    const other = await chats.laterMessage('feature/y', { command: 'bash search.sh', wait: 'everything' });
+    assert.equal(other.where, 'copy');
+    assert.equal(other.mismatch, undefined);
+    assert.ok(!fs.existsSync(chats.ownRunFolder('feature/y')), 'saying where it will run makes no copy yet');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

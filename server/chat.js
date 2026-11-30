@@ -1339,6 +1339,34 @@ export class Chats extends EventEmitter {
   }
 
   /**
+   * Which folder the chat's commands would run in, like runFolder but without making or updating the branch's copy
+   * (for saying where a command will run before it does).
+   */
+  async plannedRunFolder(branch) {
+    const defaultBranch = this.get(branch).defaultBranch ?? null;
+    if (this.runFolderOpt) return this.runFolderOpt(branch, defaultBranch);
+    if (defaultBranch && branch === defaultBranch) return this.repo.path;
+    const open = (await this.repo.worktrees().catch(() => [])).find((w) => w.branch === branch && fs.existsSync(w.path));
+    return open ? open.path : this.ownRunFolder(branch);
+  }
+
+  /**
+   * Where a command in the chat runs, for its card: 'project' in the person's own project folder (always for the main
+   * line, and for another branch while that folder has it open), else 'copy' (the branch's own copy).
+   */
+  runWhereOf(folder) {
+    if (!folder) return null;
+    const real = (p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return path.resolve(p);
+      }
+    };
+    return real(folder) === real(this.repo.path) ? 'project' : 'copy';
+  }
+
+  /**
    * Move what the chat's commands left in the branch's own run folder that git doesn't keep (a script's results,
    * say) into the branch's results folder, before that copy is replaced or removed (see outputs.js).
    */
@@ -1429,7 +1457,7 @@ export class Chats extends EventEmitter {
       for (const m of pending.filter((p) => p.checking)) {
         const check = checkCommand(m.command, folder);
         const auto = check.simple && this.allowed.has(m.command) && !mismatch;
-        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, ...(auto ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, where: this.runWhereOf(folder), ...(auto ? { status: 'approved', auto: true } : {}) }, { quiet: true });
       }
       this.emit('chat', branch, this.viewOf(branch));
       this.save();
@@ -1456,7 +1484,7 @@ export class Chats extends EventEmitter {
     }
     const mismatch = folder ? await this.folderMismatchFor(branch, folder) : null;
     if (!sameMismatch(mismatch, m.mismatch)) {
-      this.patchRun(branch, id, { mismatch });
+      this.patchRun(branch, id, { mismatch, ...(folder ? { where: this.runWhereOf(folder) } : {}) });
       this.save();
       if (mismatch) throw new Error('The project folder has just been moved to another branch. Read the warning on the card and choose again.');
     }
@@ -1518,7 +1546,7 @@ export class Chats extends EventEmitter {
     }
     const mismatch = await this.folderMismatchFor(branch, folder);
     if (!this.chats.has(branch) || this.commands.has(branch)) return;
-    this.patchRun(branch, m.id, { status: 'running', startedAt: Date.now(), folder, mismatch, output: '', truncated: false });
+    this.patchRun(branch, m.id, { status: 'running', startedAt: Date.now(), folder, where: this.runWhereOf(folder), mismatch, output: '', truncated: false });
     const flush = () => {
       clearTimeout(this.outputTimers.get(branch));
       this.outputTimers.delete(branch);
@@ -1613,10 +1641,11 @@ export class Chats extends EventEmitter {
   async laterMessage(branch, { command, wait, onlyIfOk = false }, { newRuns = [] } = {}) {
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const base = { role: 'later', id, command, wait, onlyIfOk: wait !== 'everything' && !!onlyIfOk, status: 'asking', output: '', branch, at: Date.now() };
-    // (The main line's commands run in the project's own folder, which may be on another branch: the card says so.)
-    const defaultBranch = this.get(branch).defaultBranch ?? null;
-    if (defaultBranch && branch === defaultBranch) {
-      const mismatch = await this.folderMismatchFor(branch, await this.runFolder(branch).catch(() => null));
+    // (The card says where it will run. The project's own folder may be on another branch than the chat: it says so too.)
+    const planned = await this.plannedRunFolder(branch).catch(() => null);
+    base.where = this.runWhereOf(planned);
+    if (planned && fs.existsSync(planned)) {
+      const mismatch = await this.folderMismatchFor(branch, planned);
       if (mismatch) base.mismatch = mismatch;
     }
     const cannot = (error) => ({ ...base, status: 'failed', exitCode: null, error });
@@ -1765,7 +1794,7 @@ export class Chats extends EventEmitter {
       return;
     }
     if (!this.chats.has(branch)) return;
-    this.patchLater(branch, id, { folder, mismatch: await this.folderMismatchFor(branch, folder) });
+    this.patchLater(branch, id, { folder, where: this.runWhereOf(folder), mismatch: await this.folderMismatchFor(branch, folder) });
     const timer = `later:${id}`;
     const flush = () => {
       this.outputTimers.delete(timer);
