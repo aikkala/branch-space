@@ -30,6 +30,7 @@ import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
+import { CloudBuilds, CLOUD_CHECK_SECONDS } from './cloud.js';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
@@ -88,6 +89,7 @@ export async function openProject(repoArg, opts = {}) {
     linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
     downloadSeconds = Number(process.env.GITHUB_DOWNLOAD_SECONDS ?? 300),
     checkEvidenceAfterJobs = true,
+    cloudCheckSeconds = CLOUD_CHECK_SECONDS,
     notify = () => {},
     limitHit = () => {},
     limits = () => null,
@@ -177,6 +179,16 @@ export async function openProject(repoArg, opts = {}) {
     });
   }
   tasks.reconcile(jobs.list());
+  // Trial: a task built in Claude's cloud instead of here; its branch is watched for on GitHub (see cloud.js).
+  const cloud = new CloudBuilds({
+    repo,
+    tasks,
+    project: { id, name },
+    github: () => githubOverview.githubRepo(),
+    notify: (event) => notify(event),
+    onBranch: () => broadcast({ type: 'graph' }),
+    log,
+  }).watch(cloudCheckSeconds);
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
   // Where a linked project keeps its own Branch Space settings (its bring-along list, see bringAlong.js).
@@ -1266,6 +1278,17 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ task, tasks: tasks.view() });
   }));
 
+  // Trial: build one waiting task in Claude's cloud instead of here (see cloud.js), or stop waiting for it.
+  router.post('/tasks/cloud/start', wrap(async (req, res) => {
+    const task = await cloud.start(String(req.body.id));
+    res.json({ task, tasks: tasks.view() });
+  }));
+
+  router.post('/tasks/cloud/stop', wrap(async (req, res) => {
+    cloud.stopWaiting(String(req.body.id));
+    res.json({ tasks: tasks.view() });
+  }));
+
   router.post('/tasks/plan', wrap(async (_req, res) => {
     refuseWhileUpdating();
     await tasks.startPlan(await planContext());
@@ -2329,6 +2352,7 @@ export async function openProject(repoArg, opts = {}) {
       closed = true;
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
+      cloud.close();
       broadcast({ type: 'closed' });
       for (const ws of clients) ws.close();
       clients.clear();

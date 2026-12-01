@@ -43,7 +43,9 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * (Claude looked and didn't build it: too vague, can't be done, or already there; `note` says why; its empty
  * branch is removed, see server/project.js), 'question' (Claude stopped part-way to ask the person something:
  * `question` says what; the work so far stays on its branch, and Claude carries on there once it is answered, see
- * answered(). Meanwhile it takes no place among the tasks Claude works on, so autopilot goes on with others).
+ * answered(). Meanwhile it takes no place among the tasks Claude works on, so autopilot goes on with others),
+ * 'cloud' (trial: being built in Claude's cloud instead of here, see server/cloud.js; `cloud` holds that session's
+ * details; autopilot leaves it alone and it takes no place among the tasks built here).
  * continuing: true while Claude picks up the unfinished work on its branch ("Continue this task"; status is
  * 'building', the page lists it with the unfinished tasks); attempt: which attempt at the task this is (2, 3…)
  * once it has been continued; continuedFrom: (older records) the other branch of the attempt it continues.
@@ -63,7 +65,7 @@ const PAUSED = 'Paused:';
 const ASKING = 'Waiting for you:';
 
 /** Still in progress: waiting, being built, or waiting for the person's answer to Claude's question. */
-const inProgress = (t) => t.status === 'waiting' || t.status === 'building' || t.status === 'question';
+const inProgress = (t) => t.status === 'waiting' || t.status === 'building' || t.status === 'question' || t.status === 'cloud';
 export const GATHER_PREFIX = 'autopilot';
 
 /** A name for a new gathering branch: autopilot/<date>, with -2, -3… if that is taken. */
@@ -536,6 +538,7 @@ export class Tasks extends EventEmitter {
   remove(id) {
     const task = this.get(id);
     if (task.status === 'building') throw new Error('Claude is working on this task. Wait for it to finish first.');
+    if (task.status === 'cloud') throw new Error('Claude is building this task in the cloud. Stop waiting for it first.');
     this.dropMergeProposal(task);
     this.tasks = this.tasks.filter((t) => t !== task);
     for (const t of this.tasks) if (t.dependsOn === task.id) t.dependsOn = null;
@@ -550,7 +553,7 @@ export class Tasks extends EventEmitter {
    */
   parcel(id) {
     const task = this.get(id);
-    if (task.status === 'building') throw new Error('Claude is working on this task. Wait for it to finish first.');
+    if (task.status === 'building' || task.status === 'cloud') throw new Error('Claude is working on this task. Wait for it to finish first.');
     if (!canSendTask(task)) throw new Error('Claude has already started on this task, so it can\'t be sent to another project. Put a new task there instead.');
     return { title: task.title, prompt: task.prompt, attachments: task.attachments ?? [] };
   }
@@ -644,7 +647,7 @@ export class Tasks extends EventEmitter {
     if (task.status !== 'failed' && task.status !== 'skipped') throw new Error('Only a task that didn\'t finish or was skipped can be tried again');
     prompt = String(prompt ?? '').trim();
     if (prompt && prompt !== task.prompt) Object.assign(task, { prompt, title: titleFor(prompt) });
-    Object.assign(task, { status: 'waiting', skipReason: null, belongsIn: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
+    Object.assign(task, { status: 'waiting', skipReason: null, belongsIn: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null, cloud: null });
     this.changed();
     return task;
   }
@@ -698,7 +701,7 @@ export class Tasks extends EventEmitter {
    */
   setModel(id, choice) {
     const task = this.get(id);
-    if (task.status === 'building') throw new Error('Claude is working on this task. The model can be changed once it stops.');
+    if (task.status === 'building' || task.status === 'cloud') throw new Error('Claude is working on this task. The model can be changed once it stops.');
     if (task.status === 'done') throw new Error('This task is done already');
     const model = choice == null ? null : cleanTaskModel(choice);
     if (model) task.model = model;
