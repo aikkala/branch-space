@@ -27,9 +27,9 @@ claims:
           (code.claude.com/docs/en/env-vars) say ENABLE_CLAUDEAI_MCP_SERVERS=false "stop[s] Claude Code from fetching
           claude.ai MCP servers"; both together are used, passed only to the started process.
         url: https://code.claude.com/docs/en/env-vars
-      - kind: command
-        what: Real chat and build runs through spawnClaude, connections counted in Claude's debug log (needs a signed-in claude; script kept in the results folder as check-connectors.mjs)
-        command: "node check-connectors.mjs \"$PWD\""
+      - kind: text
+        what: Real chat and build runs through spawnClaude, connections counted in Claude's debug log (needs a signed-in claude, so not rerun automatically; the script is in the results folder as check-connectors.mjs)
+        text: "node check-connectors.mjs <project folder>"
         result: "chat: connectors fetched=false disabled=true connections=0 / build: connectors fetched=true disabled=false connections=9"
   - claim: The start-up time of a simple chat message was measured before and after; with this Claude Code version the difference is within noise, because it already connects connectors in the background.
     done: [5]
