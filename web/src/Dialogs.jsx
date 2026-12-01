@@ -828,7 +828,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     return (
       <Modal onCancel={onCancel}>
         <h2>Claude has a question</h2>
-        <p className="muted small">About the task “{task.title}”{hasBranch && <>, on <b>{task.branch}</b></>}:</p>
+        <p className="muted small">About the task “{task.title}”{task.id != null && <> <span className="task-id">#{task.id}</span></>}{hasBranch && <>, on <b>{task.branch}</b></>}:</p>
         <div className="question-box">
           <p className="question-text">{task.question || 'Claude stopped to ask you something.'}</p>
           <p className="muted small">
@@ -860,7 +860,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     return (
       <Modal onCancel={onCancel}>
         <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && prompt.trim()) save(); }}>
-          <h2>Change this task</h2>
+          <h2>Change this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
           <label>
             What should be done?
             <textarea
@@ -892,7 +892,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
 
   return (
     <Modal onCancel={onCancel}>
-      <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}</h2>
+      <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
       {skipped && (
         <>
           <p className="skip-note">{task.note || 'Claude looked at the project and decided not to build it.'}</p>
