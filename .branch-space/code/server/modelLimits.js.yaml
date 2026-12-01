@@ -1,0 +1,24 @@
+description: >
+  Tells Claude's usage limits for one model only (for example a weekly limit for Fable) apart from the general ones (5-hour, weekly), in plain code the page uses too. The server uses it to keep Claude's model suggestions off a used-up model; the page uses it to say only that model is used up.
+symbols:
+  modelLabel:
+    description: A model's plain name; an unknown future model's name is made readable instead of shown with underscores.
+    fingerprint: 7ec924b2
+  splitWindow:
+    description: Reads a limit's name as Claude reports it into its period (5-hour, weekly) and the model it is for, if any. Words that don't name a model (such as "oauth apps") are kept apart.
+    fingerprint: 51a03cfb
+  windowModel:
+    description: The model a limit is for, or nothing for a general limit.
+    fingerprint: ccbe4ef7
+  windowFull:
+    description: Whether a limit is used up now; one whose reset time has passed counts as available again.
+    fingerprint: d00ee259
+  fullModels:
+    description: The models whose own limit is used up right now by Claude's last report, with when each starts over and when Claude said so.
+    fingerprint: 67c39144
+  generalFull:
+    description: Whether a general limit (one that holds for every model) is used up right now.
+    fingerprint: 06a7043e
+  nextModel:
+    description: The next best model to a used-up one among the models Claude may use and that aren't used up themselves; the next one down first, else the nearest one up.
+    fingerprint: c08d2aae

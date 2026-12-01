@@ -2,8 +2,8 @@ description: >
   The "Model" choice in the New task and New branch windows and in a task's details: one folded line until opened, then a model and a reasoning level, each starting at what Settings has for building branches.
 symbols:
   ModelPick:
-    description: The folded "Model - as in Settings - change" line that opens into the model and reasoning level choices for one piece of work only; models Claude may not suggest are marked "Claude won't pick this".
-    fingerprint: 4feb3a9b
+    description: The folded "Model - as in Settings - change" line that opens into the model and reasoning level choices for one piece of work only; models Claude may not suggest are marked "Claude won't pick this", and a model whose own usage limit is used up is marked "used up until 18:00" (still pickable).
+    fingerprint: 1ff9e377
   claudeWontPick:
     description: Whether a model is unticked under Settings' "Models Claude may use", so the picker marks it "Claude won't pick this" (the person may still pick it).
     fingerprint: 0dd1bca8
@@ -11,5 +11,14 @@ symbols:
     description: The models and reasoning levels to choose from, with the Settings choices, loaded once and shared by every part of the page that shows them.
     fingerprint: a68580b4
   ContinueWithModel:
-    description: The "Continue with another model…" button next to "Continue this task" in the branch panel and a task's details. It opens the model and reasoning level choices and carries on at once with the picked one; when Claude's stop message named the model whose limit ran out, it says so in plain words and starts on another model.
-    fingerprint: 332b5b1f
+    description: The "Continue with another model…" button next to "Continue this task" in the branch panel and a task's details. It opens the model and reasoning level choices and carries on at once with the picked one; when Claude's stop message named the model whose limit ran out, or the latest usage report says the task's model is used up, it says so in plain words and starts on another model that isn't used up.
+    fingerprint: 404eeeb0
+  shareLimits:
+    description: The page hands the newest usage limits of its project's Claude account to the model pickers.
+    fingerprint: d4bb4cfd
+  useUsedUpModels:
+    description: The models whose own usage limit is used up right now, for the pickers; a model shows as available again once its reset time passes.
+    fingerprint: 13d6216b
+  usedUpNote:
+    description: What a model's option says after its name when its own usage limit is used up.
+    fingerprint: 046596ec

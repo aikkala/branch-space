@@ -6,7 +6,7 @@ import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
 import { askClaude } from './prText.js';
-import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion } from './models.js';
+import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion, suggestableModels, replaceUsedUp } from './models.js';
 
 /**
  * The task list: things the person wants built, each as its own new branch made from an existing branch.
@@ -188,7 +188,12 @@ export function modelRules(pm, buildDefault = null) {
     '  low or medium reasoning; a tricky change across many files, or one that needs careful design, deserves the most',
     '  capable of the models below with high reasoning. Faster models use less of the usage limit.',
     `  Use "" to keep the usual choice (${usual}).`,
-    `  Only these models may be used: ${MODELS.filter((m) => pm.allowed.includes(m.id)).map((m) => `"${m.id}" (${m.name})`).join(', ')}.`,
+    ...(suggestableModels(pm).length
+      ? [`  Only these models may be used: ${MODELS.filter((m) => suggestableModels(pm).includes(m.id)).map((m) => `"${m.id}" (${m.name})`).join(', ')}.`]
+      : ['  No model may be named right now: use "" for the model (a reasoning level may still be given).']),
+    ...(pm.full?.length
+      ? [`  Not now: ${MODELS.filter((m) => pm.full.includes(m.id)).map((m) => `"${m.id}"`).join(', ')} (its own usage limit is used up until it starts over; pick the next best model instead).`]
+      : []),
     `  Reasoning levels: ${EFFORTS.filter((e) => e.id).map((e) => `"${e.id}"`).join(', ')}.`,
   ];
 }
@@ -411,7 +416,8 @@ export const SUGGEST_MODEL = { model: 'haiku', effort: 'low' };
 export class Tasks extends EventEmitter {
   /**
    * `planModels()` (optional) gives Settings' "Let Claude choose a model for each task" and "Models Claude may use"
-   * (see cleanPlanModels in models.js); without it Claude may suggest any model. `askModel(prompt)` (optional)
+   * (see cleanPlanModels in models.js), with the models whose own usage limit is used up now (`full`, see
+   * withUsedUp); without it Claude may suggest any model. `askModel(prompt)` (optional)
    * answers one task's "let Claude suggest" (see suggestModel) instead of a quick Claude run.
    */
   constructor(repo, dataDir, { bin, planModels = null, askModel = null } = {}) {
@@ -917,12 +923,19 @@ export class Tasks extends EventEmitter {
    * Start Claude on a waiting task. `startJob({ branch, base, prompt, deps })` makes the branch and starts Claude
    * (see Jobs.start); `taken` lists branch names already in use. A task stopped by the usage limit carries on on
    * its own branch with `continueJob({ branch, reason: 'limit' })` (see Jobs.continueOn), which returns null when
-   * that work can't be continued; then it starts a new branch from that work instead.
+   * that work can't be continued; then it starts a new branch from that work instead. A model Claude suggested
+   * whose own usage limit is used up now is swapped for the next best one first (see replaceUsedUp in models.js).
    */
   async start(id, { startJob, continueJob = null, taken, defaultBranch = null }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
     this.dropMergeProposal(task); // built on its own after all
+    // A model Claude suggested whose own usage limit is used up now: the next best one instead (never the person's).
+    const swap = replaceUsedUp(task.model, this.planModels());
+    if (swap) {
+      if (swap.model || swap.effort) task.model = swap;
+      else delete task.model;
+    }
     task.status = 'building'; // claimed, so autopilot doesn't start it a second time meanwhile
     if (task.resumeFrom && continueJob) {
       let job;

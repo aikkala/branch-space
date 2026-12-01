@@ -18,8 +18,8 @@ symbols:
     description: Whether a moment falls in the chosen time window, also one that crosses midnight; any time when the window is off.
     fingerprint: 56f97c07
   leftoverChance:
-    description: Whether allowance is about to go unused by Claude's last usage report and the settings, giving the allowance that starts over soonest, or why not in plain words. Never while a limit is used up, nor when the other allowance is itself nearly used up.
-    fingerprint: 9e9455df
+    description: Whether allowance is about to go unused by Claude's last usage report and the settings, giving the allowance that starts over soonest, or why not in plain words. Never while a limit is used up (saying which model's, when it is only one model's own), nor when the other allowance is itself nearly used up.
+    fingerprint: f143b1ab
   chanceMark:
     description: The mark that remembers which allowance (and which reset) autopilot was started for.
     fingerprint: ce70132b

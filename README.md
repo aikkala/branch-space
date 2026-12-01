@@ -88,6 +88,16 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   red once one is used up, and then says when Claude can work again. Click it to see when each one starts over.
   It is updated every time Claude works (in any open project) and remembered when the app restarts; the limits are
   for your whole Claude account, so work done elsewhere counts too. Not shown when Claude uses an API key.
+  Some plans also have **limits for one model only** (for example a weekly limit for Fable). These are listed by
+  name (*This week, Fable model*). When only such a limit is used up, the button stays yellow and says so, for
+  example *Fable's limit is used up until 18:00 · other models can still work*, instead of *Claude limit reached*.
+  The model pickers (a task's model, the New task window, Settings → Claude models and **Continue with another
+  model…**) mark that model as *used up until 18:00* but still let you pick it. Claude doesn't suggest it for tasks
+  (when planning or for one task) until it starts over, and a task Claude had suggested it for starts on the next
+  best model it may use; a model you picked yourself is never changed (autopilot waits for its limit to reset, as
+  usual). Branch Space only knows what Claude reported after its last run with that model, so older figures say
+  *as of 2 h ago*, and a limit whose reset time has passed counts as available again. For the always-current
+  picture, type `/usage` in Claude Code.
 - **Review this work** (side panel, **◇ Review this work**): goes through what a branch changed, from the big
   picture down to the code, in five steps: (1) **What was asked**: the task Claude was given and what counts as done
   (points under a "Done when" or "Acceptance criteria" heading, or a checklist), and whether Claude said it isn't

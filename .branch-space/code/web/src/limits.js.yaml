@@ -1,6 +1,25 @@
 description: >
-  Turns Claude's usage limits into plain words for the top bar: how full each allowance is and when it starts over.
+  Turns Claude's usage limits into plain words for the top bar and the model pickers: how full each allowance is and when it starts over. A limit for one model only is named after it ("This week, Fable model"), and when only such a limit is used up the page says other models can still work instead of "Claude limit reached".
 symbols:
   limitsView:
+    description: The limits to show, general ones first and then each model's own. Only a used-up general limit blocks; a used-up model's own limit is a warning, listing that model.
     notes: An allowance whose reset time has passed counts as empty again, since Claude hasn't reported anything newer.
-    fingerprint: cffaa1b7
+    fingerprint: 14f27d68
+  windowNames:
+    description: The plain names of one limit (short for the button, long for its row), for every model and period; an unknown model or period gets readable words, never raw underscores.
+    fingerprint: 3d5fb61a
+  buttonText:
+    description: The top-bar button's text - "Claude limit reached" only when a general limit is used up; "Fable's limit is used up until 18:00 · other models can still work" when only a model's own one is.
+    fingerprint: "0252e658"
+  windowText:
+    description: One line about a limit - how much is used and when it starts over; a model's own limit also says how old Claude's figure is ("as of 2 h ago").
+    fingerprint: 59d215c4
+  modelOutText:
+    description: '"Fable''s limit is used up until 18:00" for a model whose own limit is used up.'
+    fingerprint: 10f46200
+  asOf:
+    description: '"(as of 2 h ago)" for a figure Claude reported more than a few minutes ago, since Branch Space only knows what Claude said after its last run.'
+    fingerprint: 4351645e
+  usedUpModels:
+    description: For the model pickers - the models whose own limit is used up now, each with the words to show next to it ("used up until 18:00 (as of 2 h ago)").
+    fingerprint: f15540fa

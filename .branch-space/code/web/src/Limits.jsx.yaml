@@ -1,1 +1,2 @@
-description: The top bar's Claude usage button, showing the limits of the Claude account this project uses.
+description: >
+  The top bar's Claude usage button, showing the limits of the Claude account this project uses, including limits for one model only. Its menu says when a model's own limit is used up that other models can still work, how old the figures are, and points to Claude Code's /usage for the always-current picture.
