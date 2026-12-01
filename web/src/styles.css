@@ -2277,6 +2277,7 @@ button.cs-review-button { margin-top: 6px; }
 .plan-models { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .plan-models-allowed { border: 0; padding: 0; margin: 0; min-width: 0; }
 .plan-models-allowed.off { opacity: 0.5; }
-.plan-models-ticks { display: flex; flex-direction: column; gap: 6px; flex: none; width: 190px; }
+.plan-models-ticks { display: flex; flex-direction: column; gap: 8px; flex: none; width: 190px; }
+.modal .plan-models-ticks input[type=checkbox] { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
 .modal .plan-models-ticks label { margin: 0; display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-size: 13px; white-space: nowrap; cursor: pointer; }
 .modal .plan-models-ticks label:has(input:disabled) { cursor: default; }
