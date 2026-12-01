@@ -49,7 +49,7 @@ symbols:
   Tasks.setModel:
     description: >
       The person picked the model and reasoning level for a task (in its details); from then on planning leaves it alone, and it is used the next time Claude works on the task. Clearing it goes back to Settings, so planning may suggest one again. Not while Claude is building the task, nor once it is done.
-    fingerprint: c24adcad
+    fingerprint: 29ea489c
   Tasks.add:
     description: >
       Puts a new task at the end of the list, waiting for Claude, with the model the person picked for it if any (otherwise Settings, until planning suggests one). While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
@@ -81,4 +81,4 @@ symbols:
   Tasks.parcel:
     description: >
       What sending a task to another project takes along (its title, description and attached files), refusing tasks Claude is working on or has already started.
-    fingerprint: be2e9246
+    fingerprint: f30933e4

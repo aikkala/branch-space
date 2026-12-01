@@ -255,6 +255,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   carry on**, or press **Let Claude decide**. Claude carries on on the same branch, in the same conversation, from
   where it stopped, and is told what you talked about in the chat. Earlier questions and their answers stay readable
   in the chat (and the side panel). Work started with **New branch** can ask too. Conflict fixes never stop to ask.
+- **Build in Claude cloud** (trial, projects on GitHub only): a waiting task's window can send it to Claude's cloud
+  (Claude Code on the web) instead of building it on this computer, so Branch Space can run on a small always-on
+  machine. The task shows as *Building in the cloud*; Branch Space checks GitHub every minute for its branch, brings it
+  in when it is there (ready for review, with a notification), and offers to try again or build it here if nothing
+  comes back. Files that aren't in git are not in the cloud: the task has to say how to get them. See
+  `docs/cloud-builds.md`.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in
