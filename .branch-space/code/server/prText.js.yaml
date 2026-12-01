@@ -1,3 +1,7 @@
 description: >
-  Has Claude write a PR's title and description from what the branch actually changes, ready for the person to
-  edit before it is sent.
+  Has Claude write a PR's title and description from what the branch actually changes, ready for the person to edit before it is sent.
+symbols:
+  askClaude:
+    description: >
+      Asks Claude a question without tools and gives back its reply; used for PR texts and for a task's quick model suggestion, each with its own kind of work or model.
+    fingerprint: 61d2dfba

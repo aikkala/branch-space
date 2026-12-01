@@ -234,7 +234,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   ticked. This only limits Claude's own choices: you can still pick any model for a task, and the task's model
   picker marks the unticked ones *Claude won't pick this*; the Settings models for each kind of work are not
   affected either. Every task in the list shows its model, and clicking a task shows where the choice came from
-  with **change** to pick another (or **let Claude suggest** to go back to Settings). The task's model is used again
+  with **change** to pick another, or **let Claude suggest**: Claude suggests a model and reasoning level for that one
+  task straight away, with the same rules, choices and kind of short reason as planning. It is a quick question to a
+  small, fast model (Haiku) that only reads the task's description, so it uses hardly any allowance; the task shows
+  *Suggesting…* meanwhile, and if it doesn't work out the task keeps the Settings model with a short message saying
+  so. With **Let Claude choose a model for each task** off, the link is **use Settings** instead and just goes back to
+  the Settings model. The task's model is used again
   when it is continued, when Claude carries on after your answer to its question, and when it is put back in the
   list; **Continue with another model…** on a task that stopped part-way picks a new one and carries on with it in
   one step. Claude sorting out clashes always uses the Settings choice. Tasks added from a chat or from a GitHub issue

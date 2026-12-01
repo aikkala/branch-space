@@ -2276,6 +2276,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .task-model { color: var(--muted); white-space: nowrap; }
 .task-model.own-person, .task-model.own-plan { color: var(--text); }
 .task-model.own-plan { font-style: italic; }
+/* "Suggesting…" while Claude is asked for a task's model (let Claude suggest). */
+.task-model.own-asking { font-style: italic; }
+.task-model-note { margin: -2px 0 8px; }
 
 /* Settings → Claude models: "Let Claude choose a model for each task" and "Models Claude may use". */
 .plan-models { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }

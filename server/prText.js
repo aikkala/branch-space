@@ -116,14 +116,15 @@ export function withSignature(body) {
 
 /**
  * Ask Claude (`claude -p`, no tools) to answer `prompt` and resolve with its final reply text. `project`: the folder
- * of the project it is for (its Claude account is used, see spawnClaude).
+ * of the project it is for (its Claude account is used, see spawnClaude). `use` picks the Settings model for that
+ * kind of work, unless `model` ({ model, effort }) names one; `tooLong` is the message when it takes too long.
  * Rejects when Claude can't be started, fails, or takes longer than `timeoutMs`.
  */
-export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = spawnClaude, project = null } = {}) {
+export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = spawnClaude, project = null, use = 'write', model = null, tooLong = 'Claude took too long to write the PR text' } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(['-p', '--output-format', 'json', '--disallowedTools', BLOCKED_TOOLS], { cwd, input: prompt, bin, use: 'write', project });
+      child = spawn(['-p', '--output-format', 'json', '--disallowedTools', BLOCKED_TOOLS], { cwd, input: prompt, bin, use, project, ...(model ? { model } : {}) });
     } catch (err) {
       reject(new Error(`Could not start Claude: ${err.message}`));
       return;
@@ -140,7 +141,7 @@ export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = sp
     };
     const timer = setTimeout(() => {
       child.kill('SIGTERM');
-      finish(new Error('Claude took too long to write the PR text'));
+      finish(new Error(tooLong));
     }, timeoutMs);
     child.stdout.on('data', (chunk) => {
       stdout += chunk;

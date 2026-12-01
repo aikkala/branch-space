@@ -1873,6 +1873,7 @@ export default function App() {
             onCancel={() => setOpenTask(null)}
             onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
+            onSuggestModel={() => taskApi('/api/tasks/model/suggest', { id: task.id }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
               ? async (model) => {
