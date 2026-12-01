@@ -74,14 +74,38 @@ export async function fetchPr(repo, number, { base, branch } = {}) {
  * first parent of the merge that brought it in), when that can be found.
  */
 export async function baseBeforeMerge(repo, base, head) {
-  const contained = (await repo.run(['merge-base', '--is-ancestor', head, base], { allowFail: true })).code === 0;
-  if (!contained) return base;
-  const { stdout } = await repo.run(['rev-list', '--ancestry-path', '--merges', '--reverse', `${head}..${base}`], { allowFail: true });
-  const merge = stdout.split('\n').find(Boolean);
-  if (!merge) return base;
-  // Only a merge whose second parent is (or leads to) the PR's work counts.
-  const parents = (await repo.run(['rev-list', '--parents', '-n1', merge])).stdout.trim().split(' ');
-  return parents[1] ?? base;
+  return (await mergeInto(repo, base, head)).before ?? base;
+}
+
+/**
+ * How `head` (a branch or commit) went into `mainline`: { merged: false } when it hasn't; else
+ * { merged: true, merge, before }, `merge` being the merge on the main line's own path that brought it in (the
+ * latest one, when it went in more than once: the one that brought in its newest work) and `before` that merge's
+ * first parent, the main line just before it went in. Both are null when no such merge can be found (it was moved
+ * straight onto the main line, or was made there and has nothing of its own).
+ */
+export async function mergeInto(repo, mainline, head) {
+  const contained = (await repo.run(['merge-base', '--is-ancestor', head, mainline], { allowFail: true })).code === 0;
+  if (!contained) return { merged: false };
+  const headSha = (await repo.run(['rev-parse', '--verify', `${head}^{commit}`])).stdout.trim();
+  const [line, after] = await Promise.all([
+    // The main line's own path (first parents), newest first, down to where it reaches `head`'s history.
+    repo.run(['rev-list', '--first-parent', '--parents', `${head}..${mainline}`], { allowFail: true }),
+    // Every commit that has `head` in its history.
+    repo.run(['rev-list', '--ancestry-path', `${head}..${mainline}`], { allowFail: true }),
+  ]);
+  const holdsHead = new Set(after.stdout.split('\n').filter(Boolean));
+  // The commits on the main line's path that hold `head` come first; the oldest of them brought it in.
+  let inner = null;
+  for (const l of line.stdout.split('\n').filter(Boolean)) {
+    const [sha, ...parents] = l.split(' ');
+    if (!holdsHead.has(sha)) break;
+    inner = { sha, parents };
+  }
+  // No such commit (the branch points at the main line's newest commit) or its first parent is `head` itself (the
+  // branch's work sits on the main line's own path): there is no merge that shows what it brought in.
+  if (!inner || inner.parents.length < 2 || inner.parents[0] === headSha) return { merged: true, merge: null, before: null };
+  return { merged: true, merge: inner.sha, before: inner.parents[0] };
 }
 
 /** The request sent to Claude for an architecture review of a PR. */

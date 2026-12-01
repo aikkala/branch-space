@@ -1,0 +1,32 @@
+done:
+  - The review view of a branch already merged into the main line shows what that branch brought in, compared with the main line just before the merge, labelled "<main> just before it went in"
+  - This works for autopilot branches (which bundle several tasks) and for task branches
+  - When a branch went in more than once, the latest merge is used
+  - When no merge can be found, the review button in the branch's side panel is greyed out with a short reason instead of opening an empty view
+  - Branches that haven't been merged are compared as before
+  - There is a test for merged branches, and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch Space finds the merge on the main line's own path that brought a branch in (the latest one) and uses its first parent as the point to compare with; accepted PRs use the same rule.
+    done: [1, 2, 3]
+    files: [server/review.js]
+    evidence:
+      - { kind: test, what: Finding the merge for an autopilot branch, a task merged through it, a branch merged twice, one moved straight in and one not merged, test: server/mergedReview.test.js }
+  - claim: A merged branch's review view, side-panel list of changes and Code Space comparison show only what it brought in, labelled "main just before it went in"; unmerged branches still compare with the main line.
+    done: [1, 2, 3, 5]
+    files: [server/project.js]
+    evidence:
+      - { kind: test, what: Review view, details and Code Space routes on a demo project, test: server/mergedReview.test.js, result: "the merged autopilot branch shows src/one.js and src/two.js only; the open branch is compared with main" }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "771 tests, all pass" }
+  - claim: When the branch is in the main line but no merge shows what it brought, the side panel's review button is greyed out with a plain-language reason, and the review view says the same if opened anyway.
+    done: [4]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: The details route gives the reason and the review view refuses, test: server/mergedReview.test.js }
+      - { kind: command, what: The page still builds, command: "npx vite build" }
+      - { kind: text, what: No screenshot, text: "The greyed-out button wasn't seen in a running app: starting a separate copy of the app from here was unsafe (it opened the real project), so it was stopped and only the server side is tested." }
+  - claim: The test and Code Space descriptions cover the change.
+    done: [6]
+    files: [server/mergedReview.test.js, .branch-space/code/*, .branch-space/evidence/*]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }

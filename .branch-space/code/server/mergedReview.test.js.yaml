@@ -1,0 +1,4 @@
+description: >
+  Checks that a branch already merged into the main line (an autopilot branch bundling tasks, a task merged through it,
+  a branch merged twice) is reviewed against the main line just before it went in, that one moved straight onto the
+  main line gets its review button greyed out with a reason, and that unmerged branches are compared as before.

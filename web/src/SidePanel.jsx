@@ -270,12 +270,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         </section>
       )}
 
-      {!isDefault && (
-        <button className="wide review-button" onClick={() => onReviewBranch(branch)}
-                title="Go through this branch's work step by step: what was asked, which parts of the project it changes, where to look closely, and the changed lines">
-          ◇ Review this work
-        </button>
-      )}
+      {!isDefault && <ReviewButton branch={branch} details={details} onReviewBranch={onReviewBranch} />}
 
       {details && (
         <section>
@@ -478,6 +473,23 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
   );
 }
 
+/**
+ * "Review this work". Greyed out, with the reason under it, when the branch is already in the main line but no merge
+ * shows what it brought in (`details.unreviewable`, from GET /api/details), so the view would be empty.
+ */
+function ReviewButton({ branch, details, onReviewBranch }) {
+  const why = details?.branch === branch ? details.unreviewable : null;
+  return (
+    <>
+      <button className="wide review-button" onClick={() => onReviewBranch(branch)} disabled={!!why}
+              title={why || "Go through this branch's work step by step: what was asked, which parts of the project it changes, where to look closely, and the changed lines"}>
+        ◇ Review this work
+      </button>
+      {why && <p className="muted small review-unavailable">{why}</p>}
+    </>
+  );
+}
+
 function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash }) {
   const [fixing, setFixing] = useState(false);
   const vs = state.remoteVsDefault?.[remote.name];
@@ -500,7 +512,7 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onR
         </button>
       )}
       {remote.name !== `origin/${state.defaultBranch}` && (
-        <button className="wide" onClick={() => onReviewBranch(remote.name)} title="Go through this branch's work step by step: what changed, where to look closely, and the changed lines">◇ Review this work</button>
+        <ReviewButton branch={remote.name} details={details} onReviewBranch={onReviewBranch} />
       )}
       {remote.name !== `origin/${state.defaultBranch}` && <TryButton branch={remote.name} state={state} remote onTry={onTry} />}
 
