@@ -2218,19 +2218,36 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .tb-more-menu { gap: 8px; }
 }
 
-@media (max-width: 640px) {
-  /* The top bar: the project and "More ▾" on the first line, PRs & issues and the chat under them (the 'phone'
-     layout from TopBarFit.jsx); everything else is in "More". */
-  .topbar { padding: calc(6px + env(safe-area-inset-top)) 10px 6px; }
-  .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  /* The top bar (the 'phone' layout from TopBarFit.jsx), in rows that line up with the screen's edges:
+       1. the project on the left, "More ▾" on the right;
+       2. PRs & issues and the chat, sharing the width evenly;
+       3. only when there is one, a button that needs attention (sending the main line, an update, a failed check).
+     Everything else is in "More", one full-width button per line. */
+  .topbar { padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
+  .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
   .branch-topbar.phone > .topbar-start { grid-row: 1; grid-column: 1; }
-  .branch-topbar.phone > .topbar-actions { grid-row: 1; grid-column: 2; flex-wrap: wrap; }
-  .branch-topbar.phone > .topbar-middle { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; }
-  .branch-topbar.phone .tb-group { flex-wrap: wrap; }
+  .branch-topbar.phone > .topbar-actions { display: contents; }
+  .branch-topbar.phone > .topbar-actions > .tb-group { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; flex-wrap: wrap; justify-content: flex-start; border-left: 0; padding-left: 0; }
+  .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 4; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 2; justify-self: end; flex-wrap: nowrap; }
+  .branch-topbar.phone > .topbar-middle { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; display: flex; flex-wrap: nowrap; gap: 8px; }
+  .branch-topbar.phone > .topbar-middle > button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .branch-topbar.phone .topbar-start, .branch-topbar.phone .title { min-width: 0; }
-  .branch-topbar.phone .title { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; overflow: hidden; }
+  .branch-topbar.phone .title { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; } /* not clipped: the project menu opens from it */
+  .branch-topbar.phone .title .logo { margin-right: 0; }
   .branch-topbar.phone .title-name { display: none; }
-  .tb-more-menu { max-width: calc(100vw - 20px); max-height: calc(100dvh - 90px); overflow-y: auto; }
+  .branch-topbar.phone .project-switcher { margin-left: 0; min-width: 0; }
+  .branch-topbar.phone .project-button { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .branch-topbar.phone .project-button > * { margin-left: 6px; }
+  .branch-topbar.phone .tb-group button.fit, .branch-topbar.phone .tb-more-button, .branch-topbar.phone .project-button { padding: 6px 14px; font-size: 14px; }
+  .tb-more-menu { min-width: 220px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 120px - env(safe-area-inset-top)); overflow-y: auto; align-items: stretch; }
+  .tb-more-menu > .tb-item:not(:empty) { display: flex; flex-direction: column; align-items: stretch; white-space: normal; }
+  .tb-more-menu > .tb-item:not(:empty) > * { width: 100%; }
+  .tb-more-menu > .tb-item button.fit { width: 100%; justify-content: flex-start; text-align: left; }
+  .project-menu { min-width: 0; width: max-content; max-width: calc(100vw - 24px); max-height: calc(100dvh - 120px - env(safe-area-inset-top)); overflow-y: auto; }
+  /* What clicking a line from another project offers: a sheet along the bottom rather than at the finger. */
+  .dep-menu { left: 12px !important; right: 12px; top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)); transform: none; min-width: 0; max-width: none; max-height: 70dvh; overflow-y: auto; }
 
   /* Sheets rising from the bottom: a branch's or commit's panel, the task list and dialogs. Above the chat, so
      something opened from the chat ("Show its branch", the new-task form) comes on top of it. */
@@ -2239,17 +2256,40 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
     border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -12px 40px var(--c-chat-shadow);
     padding-left: 16px; padding-right: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
-  .panel.win { height: 78dvh; max-height: calc(100dvh - 40px); }
-  .tasks.win { max-height: 85dvh; }
+  .panel.win { height: 78dvh; max-height: calc(100dvh - 40px - env(safe-area-inset-top)); }
+  .tasks.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
+  /* Code Space's panel leaves more of the picture in sight above it. */
+  .cs-panel.win { height: 60dvh; }
   .tasks-dock.beside-chat, .legend-key.beside-chat { left: 16px; }
-  .tasks-dock { bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .backdrop { padding: 0; place-items: end stretch; }
+  /* Every dialog and window, whatever its own size on a wider screen: as wide as the screen and never taller than
+     it (below the notch), scrolling inside itself, so its bar with "–" and "×" is always in sight. Windows moved or
+     resized on a computer are not placed by that here (see Window.jsx). */
+  .backdrop { padding: calc(8px + env(safe-area-inset-top)) 0 0; place-items: end stretch; grid-template-columns: minmax(0, 1fr); }
+  .backdrop > .win { min-width: 0; }
   .modal.win {
-    width: 100%; max-width: none; max-height: 92dvh; border-radius: 16px 16px 0 0; border-bottom: 0;
-    padding-left: 16px; padding-right: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    width: 100%; max-width: none; height: auto; max-height: calc(100dvh - 8px - env(safe-area-inset-top)); border-radius: 16px 16px 0 0; border-bottom: 0;
+    padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
-  .win.full { inset: 0; border-radius: 0; }
+  /* The big windows (a review, PRs & issues, a file's changes, a command's output) take the whole height. */
+  .modal.win.rv-panel, .modal.win.gh-panel, .modal.win.diff-panel, .modal.win.run-output-window { height: calc(100dvh - 8px - env(safe-area-inset-top)); }
+  .win-body { overflow-wrap: anywhere; }
+  .win-body pre, .win-body code, .win-body table { overflow-wrap: normal; }
+  .win-body pre, .win-body table { max-width: 100%; overflow-x: auto; }
+  .win.full { inset: 0; border-radius: 0; padding-top: calc(48px + env(safe-area-inset-top)); }
+  .win.full > .win-bar { top: env(safe-area-inset-top); }
   .actions { flex-wrap: wrap; }
+  .modal .actions > button { flex: 1 1 auto; }
+
+  /* The bottom of the screen, from the bottom up: the task list's buttons, then the tabs of windows made small in
+     a row of their own (sliding sideways when there are many), then messages. Nothing covers anything else. */
+  .tasks-dock, .tasks-dock.beside-chat { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); flex-wrap: nowrap; }
+  .tasks-dock > * { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .win-dock {
+    left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); transform: none; max-width: none;
+    bottom: calc(66px + env(safe-area-inset-bottom)); flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none;
+    z-index: 15; /* under the chat, the sheets and dialogs, which cover this end of the screen while they are open */
+  }
+  .win-tab { flex: none; }
 
   /* The chat fills the screen; its "×" closes it. */
   .chat, .chat.full, .chat.phone {
@@ -2261,10 +2301,75 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .chat-actions-left { flex-wrap: wrap; }
   .chat-actions button[type="submit"] { margin-left: auto; }
 
-  .toasts { width: calc(100vw - 24px); bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .toasts { width: calc(100vw - 24px); bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body:has(.win-dock > .win-tab) .toasts { bottom: calc(130px + env(safe-area-inset-bottom)); }
   .toast { max-width: none; }
   .win-tab-text { max-width: 40vw; }
-  .hint { display: none; }
+  .hint, .legend { display: none; }
+
+  /* Code Space: its bar in rows (back, title and view; whose code; search), then its boxes under it, all in one
+     column down the left, with the picture behind; the key to its marks is left out. Its panel is a sheet. */
+  .codespace { display: flex; flex-direction: column; }
+  .cs-topbar {
+    position: relative; inset: auto; flex-wrap: wrap; gap: 8px; z-index: 5;
+    background: linear-gradient(to bottom, var(--c-topbar-fade) 70%, transparent);
+  }
+  .cs-title { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .cs-heading { flex: 1 1 auto; }
+  .cs-title .cs-branch { order: 5; flex: 1 1 0; min-width: 0; max-width: none; }
+  .cs-title .cs-compare { order: 6; }
+  .cs-search { flex: 1 1 120px; min-width: 0; max-width: none; }
+  .cs-lines { flex: 0 1 130px; min-width: 0; }
+  .cs-legend { display: none; }
+  .cs-lines, .cs-branch, .cs-search input { min-height: 40px; }
+  .cs-change-key { position: relative; left: auto; bottom: auto; margin: 0 12px 8px; align-self: flex-start; max-width: calc(100% - 24px); }
+  .cs-side { position: relative; left: auto; top: auto; margin: 0 12px; max-width: calc(100% - 24px); max-height: 45dvh; overflow-y: auto; }
+  .cs-side > * { pointer-events: auto; }
+  .cs-walk { min-width: 0; max-width: none; width: auto; left: 12px; right: 12px; transform: none; bottom: calc(66px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  .cs-walk-caption { flex: 1 1 100%; }
+  .cs-results { max-height: 50dvh; }
+  .cs-source { max-height: none; }
+
+  /* The start screen: the cards in one column, the full width. */
+  .launcher { padding: calc(24px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  .launcher-head h1 { font-size: 24px; }
+  .launcher-cards { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .card { padding: 16px; min-width: 0; }
+  .recent-row { flex-direction: column; gap: 6px; }
+  .recent-row .account-picker { flex-direction: row; align-items: center; gap: 8px; }
+  .recent-row .account-picker .plain-select { flex: 1; max-width: none; }
+  .recent > li + li { margin-top: 6px; }
+  .browser-path { flex-wrap: wrap; }
+  .browser-path input { flex: 1 1 100%; }
+
+  /* Settings: the tabs share the width; a setting's choice goes under its words when both don't fit side by side. */
+  .settings-tabs { scrollbar-width: none; }
+  .settings-tabs button { flex: 1 0 auto; padding: 8px 10px; }
+  .settings-section { padding: 12px; }
+  .settings-section > header { flex-wrap: wrap; gap: 4px 12px; }
+  .settings .setting-row { flex-wrap: wrap; gap: 8px 12px; }
+  .settings .setting-row .setting-text, .settings .setting-row > p { flex: 1 1 200px; min-width: 0; }
+  .settings .setting-row .plain-select, .settings .setting-controls { flex: 1 1 100%; width: 100%; }
+  .settings .setting-controls > button.link { align-self: flex-start; }
+  .settings .bring-along-item .plain-select { min-width: 0; }
+  .plan-models-ticks { width: 100%; }
+  .modal .plan-models-ticks label { white-space: normal; }
+  .model-picks { flex: 1 1 100%; }
+}
+
+/* A phone turned sideways: the top bar's project, PRs & issues, chat and "More" share one row, leaving the short
+   screen to the picture. */
+@media (pointer: coarse) and (max-height: 500px) and (min-width: 641px) {
+  .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; }
+  .branch-topbar.phone > .topbar-middle { grid-row: 1; grid-column: 2; }
+  .branch-topbar.phone > .topbar-middle > button { flex: 0 1 auto; }
+  .branch-topbar.phone > .topbar-actions > .tb-group { grid-row: 2; }
+  .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 3; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 3; }
+  .chat-intro { display: none; }
+  .cs-side { max-height: 30dvh; }
+  .cs-walk { flex-wrap: nowrap; }
+  .cs-walk-caption { flex: 1 1 auto; }
 }
 
 /* "New issue": an issue for the project's own GitHub page (NewIssue.jsx). */

@@ -4,7 +4,10 @@
 
 /** Page widths up to this count as a phone: windows become full-screen or bottom sheets (see styles.css). */
 export const PHONE_WIDTH = 640;
-export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH}px)`;
+/** A touch screen at most this tall counts as a phone too: a phone turned sideways (wider than PHONE_WIDTH). */
+export const PHONE_LANDSCAPE_HEIGHT = 500;
+/** When the page counts as a phone; the same as the phone @media rule in styles.css. */
+export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH}px), (pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px)`;
 
 /** How far the branch picture can be zoomed out and in (the same limits as the mouse wheel). */
 export const ZOOM = { min: 0.15, max: 3 };
@@ -31,8 +34,11 @@ export function pinchView(start, a0, b0, a1, b1, limits = ZOOM) {
   return { k, x: m1.x - gx * k, y: m1.y - gy * k };
 }
 
-/** The top-bar buttons that go into "More" on a phone, besides the ones folded to fit: Settings, too. */
-export const PHONE_EXTRA_FOLD = ['settings'];
+/**
+ * The top-bar buttons that go into "More" on a phone, besides the ones folded to fit: Code Space (on a wider screen
+ * it is the tall button that slides in at the right edge, which a finger never finds) and Settings.
+ */
+export const PHONE_EXTRA_FOLD = ['codespace', 'settings'];
 
 /**
  * On a phone the top bar keeps just the project, PRs & issues, the chat and "More": every button that may fold goes
@@ -41,4 +47,16 @@ export const PHONE_EXTRA_FOLD = ['settings'];
  */
 export function phoneFolded(foldable, order) {
   return [...order, ...PHONE_EXTRA_FOLD].filter((key, i, all) => all.indexOf(key) === i && foldable?.[key]);
+}
+
+/** How much of the screen's height Code Space's panel takes on a phone, as a sheet (.cs-panel.win in styles.css). */
+export const PHONE_CODE_SHEET = 0.6;
+
+/**
+ * The part of Code Space's picture in sight on a phone, where the picture flies to and fits into: under its bar (which
+ * takes several rows there; `top` is where it ends) and, while its panel is open (`withPanel`), above that sheet.
+ */
+export function phoneCodeArea({ width, height }, top, withPanel) {
+  const bottom = withPanel ? height * (1 - PHONE_CODE_SHEET) : height;
+  return { left: 0, top, width: Math.max(width, 100), height: Math.max(bottom - top, 100) };
 }

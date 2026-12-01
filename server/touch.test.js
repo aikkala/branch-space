@@ -1,7 +1,8 @@
 // Run with: npm test — two-finger zoom on the branch picture and the phone's compact top bar (web/src/touch.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pinchView, phoneFolded, ZOOM, PHONE_QUERY, PHONE_WIDTH } from '../web/src/touch.js';
+import fs from 'node:fs';
+import { pinchView, phoneFolded, phoneCodeArea, ZOOM, PHONE_QUERY, PHONE_WIDTH, PHONE_CODE_SHEET } from '../web/src/touch.js';
 import { FOLD_ORDER } from '../web/src/topbarFit.js';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
@@ -49,6 +50,12 @@ test('on a phone every button that may fold goes into More, Settings too', () =>
   assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), [...FOLD_ORDER, 'settings']);
 });
 
+test('on a phone Code Space is in More (its edge button is out of a finger\'s reach)', () => {
+  const foldable = { suggest: true, codespace: true, settings: true };
+  assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), ['suggest', 'codespace', 'settings']);
+  assert.ok(!phoneFolded({ codespace: false }, FOLD_ORDER).includes('codespace'));
+});
+
 test('on a phone a button that needs attention stays in the bar', () => {
   const foldable = { suggest: true, latest: true, github: false, clear: true, myversion: true, usage: false, trying: true, settings: true };
   const folded = phoneFolded(foldable, FOLD_ORDER);
@@ -63,5 +70,25 @@ test('Settings folds only when the page says it may (only on a phone)', () => {
 
 test('the phone width is the width at which the top bar already stacks', () => {
   assert.equal(PHONE_WIDTH, 640);
-  assert.equal(PHONE_QUERY, '(max-width: 640px)');
+  assert.ok(PHONE_QUERY.startsWith('(max-width: 640px), '));
+});
+
+test('a phone turned sideways (a short touch screen) counts as a phone, a short window with a mouse does not', () => {
+  assert.equal(PHONE_QUERY, '(max-width: 640px), (pointer: coarse) and (max-height: 500px)');
+});
+
+test('styles.css uses the same rule for phones as the page does', () => {
+  const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.ok(css.includes(`@media ${PHONE_QUERY} {`));
+  assert.ok(!css.includes('@media (max-width: 640px) {'), 'every phone rule uses the full phone query');
+});
+
+test('on a phone Code Space fits its picture under its bar, and above its panel while that is open', () => {
+  const size = { width: 390, height: 844 };
+  assert.deepEqual(phoneCodeArea(size, 170, false), { left: 0, top: 170, width: 390, height: 674 });
+  const withPanel = phoneCodeArea(size, 170, true);
+  assert.equal(withPanel.top, 170);
+  assert.ok(Math.abs(withPanel.top + withPanel.height - 844 * (1 - PHONE_CODE_SHEET)) < 0.01);
+  // never smaller than something to fly to, even in landscape with the panel open
+  assert.equal(phoneCodeArea({ width: 844, height: 390 }, 200, true).height, 100);
 });

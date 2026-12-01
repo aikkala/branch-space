@@ -16,7 +16,7 @@ symbols:
     description: Brings back a folded window by name, for buttons that open a window that may be folded away (New task, Settings, GitHub).
     fingerprint: 407cfb79
   usePhone:
-    description: Whether the page is phone-sized right now (up to 640px wide), kept up to date as the phone turns or the window resizes.
+    description: Whether the page is phone-sized right now (up to 640px wide, or a touch screen at most 500px tall, a phone turned sideways), kept up to date as the phone turns or the window resizes.
     fingerprint: 8a5e324c
   WinIcon:
     description: The pictures on the window buttons (fold away, put back, full screen), shared by every window and the chat so they all look the same.

@@ -3,9 +3,10 @@ import { api } from './api.js';
 import { Starfield } from './Starfield.jsx';
 import { Hunks } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
-import { Window } from './Window.jsx';
+import { Window, usePhone } from './Window.jsx';
+import { phoneCodeArea, pinchView } from './touch.js';
 import {
-  codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, hash32, SYMBOL_STEP,
+  codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, MIN_K, MAX_K, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
 import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
@@ -311,10 +312,17 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     return () => ro.disconnect();
   }, []);
 
+  // On a phone the bar takes several rows and the panel is a sheet along the bottom (see phoneCodeArea).
+  const phone = usePhone();
+  const headerRef = useRef(null);
   const areaFor = useCallback((withPanel) => {
+    if (phone) {
+      const header = headerRef.current;
+      return phoneCodeArea(size, header ? header.offsetTop + header.offsetHeight : TOPBAR, withPanel);
+    }
     const panel = withPanel && size.width > 800 ? PANEL_W : 0;
     return { left: 0, top: TOPBAR, width: Math.max(size.width - panel, 100), height: Math.max(size.height - TOPBAR, 100) };
-  }, [size]);
+  }, [size, phone]);
 
   const fitAll = useCallback(() => {
     if (!layout || !size.width) return;
@@ -417,6 +425,45 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     });
   };
 
+  // Two fingers (touch screens) zoom the picture around the point between them, as on the branch picture; while
+  // they do, the first finger's drag doesn't move it and lifting it doesn't count as a tap.
+  const fingers = useRef({ at: new Map(), pinch: null, pinched: false });
+  const onTouchDown = (e) => {
+    if (e.pointerType !== 'touch' || !viewRef.current) return;
+    const f = fingers.current;
+    const r = stageRef.current.getBoundingClientRect();
+    const at = (ev) => ({ x: ev.clientX - r.left, y: ev.clientY - r.top });
+    f.at.set(e.pointerId, at(e));
+    if (f.at.size === 2) {
+      e.stopPropagation();
+      stopFlight();
+      const [a, b] = [...f.at.values()];
+      f.pinch = { view: viewRef.current, a, b };
+      f.pinched = true;
+    }
+    if (f.at.size !== 1) return;
+    const move = (ev) => {
+      if (!f.at.has(ev.pointerId)) return;
+      f.at.set(ev.pointerId, at(ev));
+      if (!f.pinch || f.at.size < 2) return;
+      const [a1, b1] = [...f.at.values()];
+      setView(pinchView(f.pinch.view, f.pinch.a, f.pinch.b, a1, b1, { min: MIN_K, max: MAX_K }));
+    };
+    const up = (ev) => {
+      if (!f.at.delete(ev.pointerId)) return;
+      if (f.at.size < 2) f.pinch = null;
+      if (f.at.size) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      // after the pan's own pointerup (registered before this one) has seen that it was a pinch
+      setTimeout(() => { f.pinched = false; });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
   // Dragging anywhere that isn't a file or a class/function moves around; a click without moving selects the part
   // of the project under the pointer (or closes the panel on empty space).
   const onPointerDown = (e) => {
@@ -425,15 +472,18 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     const start = { cx: e.clientX, cy: e.clientY, ...viewRef.current };
     const groupId = e.target.closest('[data-group]')?.dataset.group ?? null;
     let moved = false;
+    const id = e.pointerId;
     const move = (ev) => {
+      if (ev.pointerId !== id || fingers.current.pinched) return;
       if (!moved && Math.hypot(ev.clientX - start.cx, ev.clientY - start.cy) < 4) return;
       moved = true;
       setView((v) => ({ ...v, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy }));
     };
-    const up = () => {
+    const up = (ev) => {
+      if (ev.pointerId !== id) return;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      if (moved) return;
+      if (moved || fingers.current.pinched) return;
       if (groupId) focus(groupId);
       else setSelected(null);
     };
@@ -854,7 +904,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                      onCentre={showConnections} onOpen={openInSpace} />
         )}
         {!focusView && <Starfield view={view ?? { x: 0, y: 0 }} />}
-        {!focusView && !overview && <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown}
+        {!focusView && !overview && <svg className="graph cs-graph" onWheel={onWheel} onPointerDown={onPointerDown} onPointerDownCapture={onTouchDown}
              onDoubleClick={(e) => {
                const id = e.target.closest('[data-pick]')?.dataset.pick ?? e.target.closest('[data-group]')?.dataset.group;
                if (id) focus(id);
@@ -1034,7 +1084,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         )}
       </div>
 
-      <header className="topbar cs-topbar">
+      <header className="topbar cs-topbar" ref={headerRef}>
         <div className="cs-title">
           <button className="fit cs-back" onClick={onBack} title={pr || /review/i.test(backLabel) ? 'Back to the review' : 'Back to the branches'}>{backLabel}</button>
           <span className="cs-heading">Code Space</span>
@@ -1060,7 +1110,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           {loading && <span className="spinner" title={pr && !prRefs ? 'Downloading the PR' : 'Loading'} />}
         </div>
         <div className="cs-search">
-          <input ref={searchRef} value={query} placeholder="Search names and descriptions  ( / )"
+          <input ref={searchRef} value={query} placeholder={phone ? 'Search' : 'Search names and descriptions  ( / )'}
                  onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); }}
                  onFocus={(e) => { e.target.select(); setSearchOpen(true); }}
                  onBlur={() => setTimeout(() => setSearchOpen(false), 150)}

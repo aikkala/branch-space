@@ -1089,6 +1089,7 @@ export default function App() {
     github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
     myversion: !(state?.myVersion?.running && state.myVersion.clash),
     usage: limitsView(state?.limits)?.level !== 'blocked',
+    codespace: phone, // only on a phone, where the edge button can't be reached (see phoneFolded in touch.js)
     settings: phone, // only on a phone (see phoneFolded in touch.js)
   }, { phone });
 
@@ -1199,6 +1200,12 @@ export default function App() {
     myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />,
     suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
     usage: <UsageLimits limits={state.limits} account={state.account} />,
+    // On a phone, Code Space opens from "More": the button sliding in at the right edge needs a mouse near it.
+    codespace: phone && (
+      <button className="fit codespace-button" onClick={() => openCodeSpace(edgeBranch)} title={`See the code of "${edgeBranch}" in Code Space`}>
+        <span aria-hidden="true">✦</span> Code Space
+      </button>
+    ),
     settings: (
       <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
         <span aria-hidden="true">⚙</span> Settings
@@ -2054,7 +2061,7 @@ function prLinkTitle(p, checkedAt) {
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
 /** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
-const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'settings'];
+const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
 
 /**
  * The key to the line colours: a small box floating in the bottom-left corner of the picture, apart from the top bar.
