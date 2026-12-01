@@ -1,6 +1,12 @@
 description: >
-  The Settings card "Bring along into branch copies", where the person picks files and folders from the project folder that aren't saved with the project (.env, data/, …) and chooses for each whether it is copied or shared with the real one, with a clear warning that writing into a shared item changes the real one.
+  The Settings cards "Bring along into branch copies" and "Bring along into copies of the projects this one uses", where the person picks files and folders from the project folder that aren't saved with the project (.env, data/, …) and chooses for each whether it is copied or shared with the real one, with a clear warning that writing into a shared item changes the real one.
 symbols:
   BringAlongSection:
-    description: The card itself - the chosen items with a Copy or Share choice and a Remove button, a list of unsaved files and folders to add, and a box to type a place. Every change is saved for the project at once.
-    fingerprint: b43c6aaf
+    description: The card for this project's own copies - the chosen items with a Copy or Share choice and a Remove button, a list of unsaved files and folders to add, and a box to type a place. Every change is saved for the project at once.
+    fingerprint: 311bbb49
+  LinkedBringAlongSection:
+    description: The card for the copies of the projects this one uses, one list per project. A project's own list from its own Settings is shown and used when it has one; otherwise it is picked here. Shown only when this project uses other projects.
+    fingerprint: 3a41313d
+  BringAlongEditor:
+    description: The chosen items with a Copy or Share choice and a Remove button, and ways to add more, shared by both cards; can also just show a list.
+    fingerprint: 828697d7

@@ -11,5 +11,8 @@ symbols:
     description: Adds an item with its usual way, unless it is chosen already; for a typed place the server picks the way from what it finds.
     fingerprint: 2864ee40
   itemNote:
-    description: The note under a chosen item - why it is skipped, or what copying or sharing it means.
-    fingerprint: d266f0d9
+    description: The note under a chosen item - why it is skipped, or what copying or sharing it means, naming the folder it comes from.
+    fingerprint: e58f6070
+  linkedSource:
+    description: The line under a project this one uses in Settings, saying whether its own list is used or one is picked here.
+    fingerprint: 542a62a1

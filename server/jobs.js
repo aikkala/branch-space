@@ -12,7 +12,7 @@ import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
 import { doneCriteria } from './reviewView.js';
 import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
-import { bringAlong, broughtPrompt, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
+import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -191,6 +191,10 @@ export class Jobs extends EventEmitter {
     this.consoles = new Map();
     // A reason Claude can't work in a branch's folder right now (set by the project: a chat about it is replying).
     this.folderBusy = () => null;
+    // The data folder of the project in a folder, where its own Branch Space settings are (set by the project), or null.
+    this.ownDataDirFor = () => null;
+    // What to bring into the copy of another project this one uses (see deps.js and linkedBringAlong()).
+    this.linkedItems = (depPath) => linkedBringAlong({ ownDataDir: this.ownDataDirFor(depPath), dataDir: this.dataDir, depPath }).items;
     fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
@@ -371,7 +375,7 @@ export class Jobs extends EventEmitter {
     const baseSha = await repo.resolve(base);
     const worktree = this.worktreeFor(branch);
     // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
-    const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir }) : [];
+    const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
     try {
       await repo.run(['branch', branch, baseSha]);
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
@@ -419,7 +423,7 @@ export class Jobs extends EventEmitter {
     const worktree = this.worktreeFor(branch);
     await repo.run(['worktree', 'add', '--force', worktree, branch]);
     await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
-    const deps = await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
+    const deps = await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
     await this.bringAlongInto(worktree);
     return this.launch({
       deps,
@@ -466,7 +470,7 @@ export class Jobs extends EventEmitter {
     let sessionId = previous.sessionId ?? null;
     if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
     const attempts = [...(previous.attempts ?? []), attemptRecord({ ...previous, sessionId }, attemptNumber(previous))];
-    const deps = await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir });
+    const deps = await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
     await this.bringAlongInto(worktree);
     return this.launch({
       deps,
@@ -523,8 +527,8 @@ export class Jobs extends EventEmitter {
     const earlier = previous ? [...(previous.earlier ?? []), earlierTask(previous)] : [];
     const worktree = this.worktreeFor(branch);
     const deps = Array.isArray(choices)
-      ? (choices.length ? await openCopies({ choices, branch, dataDir: this.dataDir }) : [])
-      : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
+      ? (choices.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [])
+      : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
     try {
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
@@ -601,7 +605,7 @@ export class Jobs extends EventEmitter {
       questions,
       log: previous.log,
       resumeSession: sessionId,
-      deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir }),
+      deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }),
     };
     job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
     job.resumeText = sessionId ? answerMessage(job, reply, talked) : null;

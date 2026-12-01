@@ -61,8 +61,9 @@ subsystems:
   - id: linked
     name: Linked projects
     description: >
-      Projects this one uses (for example a library in a sibling folder): which of their branches a task works
-      with, and warnings before merging work that depends on unmerged changes there.
+      Projects this one uses (for example a library in a sibling folder): whether a task uses each at all and which
+      of their branches it works with, the files and folders git doesn't keep (.env, data, installed packages) brought
+      into each task's copy of them, and warnings before merging work that depends on unmerged changes there.
     files: [server/links.js, server/deps.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx]
   - id: codespace
     name: Code Space

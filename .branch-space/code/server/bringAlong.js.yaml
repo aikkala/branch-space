@@ -27,6 +27,15 @@ symbols:
   releaseBroughtAlong:
     description: Before a copy is cleaned up or removed, takes out what was brought along - a shared item only loses its link (the real one is never touched), a copied file still as it was is deleted. What the run changed or added inside a copied item is left, as one of its results.
     fingerprint: 6c4342e0
+  readLinkedBringAlong:
+    description: The lists set in this project for each project it uses, kept in bring-along-linked.json in the project's own storage.
+    fingerprint: 9e12c5fc
+  saveLinkedBringAlong:
+    description: Saves, cleaned, the list set in this project for one project it uses; an empty list forgets it.
+    fingerprint: 167cec75
+  linkedBringAlong:
+    description: What to bring into a copy of a project this one uses - that project's own list from its own Branch Space settings when it has one, otherwise the one set for it here.
+    fingerprint: 8813f498
   broughtPrompt:
-    description: What a job is told about the items brought into its folder - which are copies and which are the person's real files - and that they must never be committed.
-    fingerprint: c302bfd0
+    description: What a job is told about the items brought into its folder, or into its copy of another project this one uses - which are copies and which are the person's real files - and that they must never be committed.
+    fingerprint: 2fc38735

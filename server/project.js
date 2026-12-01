@@ -23,7 +23,7 @@ import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
-import { bringAlongOptions, bringAlongState, readBringAlong, saveBringAlong } from './bringAlong.js';
+import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
@@ -154,6 +154,9 @@ export async function openProject(repoArg, opts = {}) {
   tasks.reconcile(jobs.list());
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
+  // Where a linked project keeps its own Branch Space settings (its bring-along list, see bringAlong.js).
+  const ownDataDirFor = (p) => openProjectAt(p)?.dataDir ?? path.join(HOME_STATE, projectId(path.resolve(p)));
+  jobs.ownDataDirFor = ownDataDirFor;
   const timers = [];
   const clients = new Set();
   let closed = false;
@@ -391,6 +394,35 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/bring-along', wrap(async (req, res) => {
     if (!Array.isArray(req.body?.items)) return res.status(400).json({ error: 'Send the list of items to bring along' });
     res.json(await bringAlongReply(saveBringAlong(dataDir, req.body.items, repoPath)));
+  }));
+
+  // Settings → "Bring along into copies of the projects this one uses": the same, for the copies of linked projects
+  // a task works with (see deps.js). A project's own list (from its own Settings) is used when it has one; otherwise
+  // the one set for it here, which can be changed only then.
+  const linkedBringAlongReply = async (p) => {
+    const { items, from } = linkedBringAlong({ ownDataDir: ownDataDirFor(p), dataDir, depPath: p });
+    const exists = fs.existsSync(p);
+    return {
+      path: p,
+      name: path.basename(p),
+      from,
+      missing: !exists,
+      items: exists ? await bringAlongState(p, items) : items,
+      options: exists && from === 'here' ? await bringAlongOptions(p) : [],
+    };
+  };
+  router.get('/links/bring-along', wrap(async (_req, res) => {
+    res.json({ projects: await Promise.all(links.list().map(linkedBringAlongReply)) });
+  }));
+  router.post('/links/bring-along', wrap(async (req, res) => {
+    const p = path.resolve(String(req.body?.path ?? ''));
+    if (!req.body?.path || !links.has(p)) return res.status(400).json({ error: 'This project doesn’t use that project' });
+    if (!Array.isArray(req.body?.items)) return res.status(400).json({ error: 'Send the list of items to bring along' });
+    if (linkedBringAlong({ ownDataDir: ownDataDirFor(p), dataDir, depPath: p }).from === 'own') {
+      return res.status(409).json({ error: `${path.basename(p)} has its own list in its own Settings: change it there` });
+    }
+    saveLinkedBringAlong(dataDir, p, req.body.items);
+    res.json(await linkedBringAlongReply(p));
   }));
 
   // Releases (see server/releases.js): named points such as v1.4, kept as git tags with release notes.

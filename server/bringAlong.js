@@ -81,6 +81,52 @@ export function saveBringAlong(dataDir, items, projectPath = null) {
   return clean;
 }
 
+// ---- the projects this one uses (see deps.js) -------------------------------------------------------------------
+// A task using another project B gets its own copy of B, which, like this project's copy, only holds what git keeps.
+// What to bring into B's copy comes from B's own Branch Space settings when B has a list there (B's own
+// bring-along.json); otherwise from the list the person set for B in this project's Settings, kept here in
+// bring-along-linked.json as { "<B's folder>": [items] }.
+
+export const LINKED_FILE = 'bring-along-linked.json';
+
+/** The lists set in this project (data folder `dataDir`) for the projects it uses: { folder: items }. */
+export function readLinkedBringAlong(dataDir) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dataDir, LINKED_FILE), 'utf8'));
+    const out = {};
+    for (const [folder, items] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+      const clean = cleanItems(items);
+      if (clean.length) out[path.resolve(folder)] = clean;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Save the list set in this project for the project in `depPath` (an empty list forgets it); returns it cleaned. */
+export function saveLinkedBringAlong(dataDir, depPath, items) {
+  const folder = path.resolve(depPath);
+  const all = readLinkedBringAlong(dataDir);
+  const clean = cleanItems(items, folder);
+  if (clean.length) all[folder] = clean;
+  else delete all[folder];
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, LINKED_FILE), JSON.stringify(all, null, 2));
+  return clean;
+}
+
+/**
+ * What to bring into a copy of the project in `depPath`: { items, from }. `from` is 'own' when that project has its
+ * own list in its Branch Space settings (`ownDataDir`, its data folder), else 'here' (the list set for it in this
+ * project, data folder `dataDir`; may be empty).
+ */
+export function linkedBringAlong({ ownDataDir = null, dataDir, depPath }) {
+  const own = ownDataDir ? readBringAlong(ownDataDir) : [];
+  if (own.length) return { items: own, from: 'own' };
+  return { items: readLinkedBringAlong(dataDir)[path.resolve(depPath)] ?? [], from: 'here' };
+}
+
 /** Whether git keeps anything at `rel` in the git folder `cwd` (a file saved in git, or a folder holding some). */
 async function savedInGit(cwd, rel) {
   const { code, stdout } = await git(['ls-files', '-z', '--', `:(literal)${rel}`], { cwd, allowFail: true });
@@ -351,20 +397,27 @@ export function releaseBroughtAlong(folder) {
   return result;
 }
 
-/** What a job is told about the items brought into its folder `folder` (none: nothing). */
-export function broughtPrompt(folder) {
+/**
+ * What a job is told about the items brought into the folder `folder` (none: nothing). `name`: for the copy of
+ * another project this one uses (see deps.js), that project's name.
+ */
+export function broughtPrompt(folder, { name = null } = {}) {
   const items = readManifest(folder);
   if (!items.length) return [];
   const shared = items.filter((i) => i.mode === 'share').map((i) => `\`${i.path}\``);
   const copied = items.filter((i) => i.mode !== 'share').map((i) => `\`${i.path}\``);
-  const lines = [
-    '',
-    "These files and folders, which git does not keep, were brought into this folder from the project's own folder,",
-    'so scripts that need them work here. Never commit them into the branch.',
-  ];
-  if (copied.length) lines.push(`- Copied (changing them here changes only this copy): ${copied.join(', ')}.`);
+  const own = name ? `${name}'s own folder` : 'the project folder';
+  const lines = name
+    ? [`  These files and folders, which git does not keep, were brought into this copy of ${name} from ${own}, so its scripts work there. Never commit them:`]
+    : [
+      '',
+      "These files and folders, which git does not keep, were brought into this folder from the project's own folder,",
+      'so scripts that need them work here. Never commit them into the branch.',
+    ];
+  const dash = name ? '  - ' : '- ';
+  if (copied.length) lines.push(`${dash}Copied (changing them here changes only this copy): ${copied.join(', ')}.`);
   if (shared.length) {
-    lines.push(`- Shared (links to the real ones in the project folder: writing into them changes the person's own files): ${shared.join(', ')}.`);
+    lines.push(`${dash}Shared (links to the real ones in ${own}: writing into them changes the person's own files): ${shared.join(', ')}.`);
   }
   return lines;
 }

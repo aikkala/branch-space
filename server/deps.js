@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
+import { bringAlong, broughtPrompt, releaseBroughtAlong } from './bringAlong.js';
 
 /**
  * Projects a task works against ("this project uses project B", see links.js), one copy per task.
@@ -22,6 +23,11 @@ import { Repo } from './repo.js';
  * picture can say when B has moved on since (see depStatus()).
  *
  * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn, ownUnsaved }].
+ *
+ * Like this project's own copy, each copy only holds what git keeps. Files and folders kept out of git on purpose
+ * (.env, data folders, installed packages) are brought into it as chosen for that project (`bringAlongFor(path)`: its
+ * own Branch Space list, else the one set for it in this project, see linkedBringAlong() in bringAlong.js), never
+ * overwriting what is there, and taken out again before the copy is saved and removed, as for the main copy.
  *
  * The copies are made from B's saved history only, so edits in B's own folder that aren't saved (committed) yet are
  * not in them. When the task works from the branch that is open in B's own folder and that folder has such edits,
@@ -129,7 +135,18 @@ async function openCopy(repo, branch, copy) {
  * projects). `choices`: see choicesFor(). Returns the job's `deps`. If one can't be made, the ones made so far are
  * removed again and the error is thrown.
  */
-export async function openCopies({ choices, branch, dataDir }) {
+/** Bring the chosen items for the project in `dep.path` into its copy (see bringAlong.js); never fails the job. */
+async function bringInto(dep, bringAlongFor) {
+  if (!bringAlongFor || !dep.copy) return;
+  try {
+    const items = await bringAlongFor(dep.path);
+    if (items?.length) await bringAlong({ projectPath: dep.path, folder: dep.copy, items });
+  } catch {
+    /* the copy works without them */
+  }
+}
+
+export async function openCopies({ choices, branch, dataDir, bringAlongFor = null }) {
   const made = [];
   const folder = copiesFolder(dataDir, branch);
   try {
@@ -155,6 +172,7 @@ export async function openCopies({ choices, branch, dataDir }) {
       const { detached } = await openCopy(repo, depBranch, copy);
       const startSha = await repo.resolve(`refs/heads/${depBranch}`);
       Object.assign(dep, { detached, startSha, seenSha: startSha, hadOwn: await hasOwnWork(repo, depBranch) });
+      await bringInto(dep, bringAlongFor);
     }
     return made;
   } catch (err) {
@@ -167,7 +185,7 @@ export async function openCopies({ choices, branch, dataDir }) {
  * Carrying on with a job (continue, answer, catch up): open the copies again, on the branches the job used.
  * Projects whose folder or branch has gone since are left out.
  */
-export async function reopenCopies({ deps, branch, dataDir }) {
+export async function reopenCopies({ deps, branch, dataDir, bringAlongFor = null }) {
   const out = [];
   const folder = copiesFolder(dataDir, branch);
   for (const d of deps ?? []) {
@@ -179,7 +197,9 @@ export async function reopenCopies({ deps, branch, dataDir }) {
     let detached = !!d.detached;
     const ownUnsaved = open ? d.ownUnsaved ?? 0 : unsavedFor({ branch: d.branch }, await ownFolder(d.path));
     if (!open) ({ detached } = await openCopy(repo, d.branch, copy));
-    out.push({ ...d, copy, detached, ownUnsaved });
+    const dep = { ...d, copy, detached, ownUnsaved };
+    await bringInto(dep, bringAlongFor);
+    out.push(dep);
   }
   return out;
 }
@@ -204,12 +224,25 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
     const dep = { ...d, unsavedIn: undefined };
     const here = d.copy && fs.existsSync(d.copy);
     let keep = false;
+    // What was brought along goes first (shared items lose only their links), so it is never saved into the branch;
+    // what Claude changed in a copied item is left, and not saved either (see bringAlong.js).
+    let released = { left: [] };
+    try {
+      if (here) released = releaseBroughtAlong(d.copy);
+    } catch {
+      /* nothing brought along */
+    }
     try {
       if (here && save) {
         const run = (args, opts = {}) => git(args, { cwd: d.copy, allowFail: true, ...opts });
+        // (Only those git would see: naming an ignored one, even to leave it out, makes git add refuse.)
+        const notSaved = [];
+        for (const rel of released.left) {
+          if ((await run(['check-ignore', '-q', '--', rel])).code !== 0) notSaved.push(`:(exclude,literal)${rel}`);
+        }
         const { stdout: head } = await run(['symbolic-ref', '-q', '--short', 'HEAD']);
         let onBranch = head.trim() || null;
-        const { stdout: dirty } = await run(['status', '--porcelain']);
+        const { stdout: dirty } = await run(['status', '--porcelain', '--', '.', ...notSaved]);
         const { stdout: sha } = await run(['rev-parse', 'HEAD']);
         // Claude changed it without being on a branch: put that on a new branch so it isn't lost.
         if (!onBranch && (dirty.trim() || (sha.trim() && sha.trim() !== d.startSha))) {
@@ -218,7 +251,7 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
           onBranch = name;
         }
         if (dirty.trim()) {
-          await run(['add', '-A']);
+          await run(['add', '-A', '--', '.', ...notSaved]);
           const { code } = await run(['commit', '--no-verify', '-m', message]);
           // Couldn't be saved (e.g. git doesn't know who is committing): keep the copy, so nothing is lost.
           if (code !== 0) keep = true;
@@ -260,6 +293,8 @@ export function copiesPrompt(deps) {
     } else {
       lines.push(`- ${d.name}: \`${d.copy}\`, on its branch \`${d.branch}\`. If this task needs changes to ${d.name}, commit them there, on that branch.`);
     }
+    // Files and folders git doesn't keep, brought in from that project's own folder.
+    lines.push(...broughtPrompt(d.copy, { name: d.name }));
   }
   lines.push(
     'Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.',
