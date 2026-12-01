@@ -8,6 +8,7 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
+import { cloudBlockedReason } from './cloudBuild.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
@@ -696,6 +697,13 @@ export default function App() {
     setSelected(res.task.branch);
     toast(`Claude started on ${res.task.branch}`, 'ok');
     refresh();
+  };
+
+  // Trial: build a waiting task in Claude's cloud instead of here (see cloudBuild.js); its branch arrives later.
+  const cloudTask = async (id) => {
+    const res = await taskApi('/api/tasks/cloud/start', { id }, { rethrow: true });
+    setOpenTask(null);
+    toast(`Sent to Claude's cloud. Its work will show up as ${res.task.branch} once it is finished.`, 'ok');
   };
 
   // `details`: show the task's own window, even for a question (which is otherwise answered in the branch's chat).
@@ -1836,7 +1844,7 @@ export default function App() {
       )}
       {openTask && (() => {
         const task = state.tasks?.tasks.find((t) => t.id === openTask);
-        if (!task || !['waiting', 'failed', 'skipped', 'question'].includes(task.status)) return null;
+        if (!task || !['waiting', 'failed', 'skipped', 'question', 'cloud'].includes(task.status)) return null;
         return (
           <TaskDialog
             key={task.id}
@@ -1857,6 +1865,13 @@ export default function App() {
             onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
+            cloudBlocked={cloudBlockedReason(state.repo)}
+            onCloud={() => cloudTask(task.id)}
+            onStopCloud={() => taskApi('/api/tasks/cloud/stop', { id: task.id }, { rethrow: true })}
+            onBuildHere={async () => {
+              await taskApi('/api/tasks/retry', { id: task.id }, { rethrow: true });
+              await startTask(task.id, { rethrow: true });
+            }}
             onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
               ? async () => {
                   await continueTask(task.branch, { rethrow: true });
