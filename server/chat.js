@@ -23,6 +23,11 @@ const MAX_CONTEXT = 6000;
 // How many closed conversations are kept to look back at, and how many days unused make a chat old, come from
 // Settings → Chats (see chatSettings.js and Chats' `settings`).
 
+// What the chat shows while Claude gets going (from the person's point of view; see send).
+const STARTING = 'Starting Claude…';
+const READING_MESSAGE = 'Claude is reading your message…';
+const READING_OUTPUT = 'Claude is reading the output…';
+
 /**
  * The closed conversations (`archive`, as kept or as archiveView lists them) that "Delete N closed chats older than
  * …" deletes: closed more than `olderThan` ago. The page lists the same ones (see oldClosedChats in chatHistory.js).
@@ -1073,16 +1078,6 @@ export class Chats extends EventEmitter {
     const others = this.addTask && this.sendTask ? issueOthers : [];
     // Whether Claude's work on the branch is still going on (paused on a question), so a command can wait for its end.
     const working = await this.isWorking(branch);
-    this.update(branch, {
-      status: 'thinking',
-      sideTurn: false,
-      activity: followUp ? 'Claude is reading the output…' : 'Starting Claude…',
-      error: null,
-      messages: [
-        ...chat.messages.map((m) => (m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status) ? { ...m, reported: true } : m)),
-        ...(followUp ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}) }]),
-      ],
-    });
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
     // turn of a chat that has any, so it can look at earlier ones again.
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
@@ -1104,6 +1099,18 @@ export class Chats extends EventEmitter {
     }
     // If that can't be continued, start afresh with the conversation (and what was built) repeated.
     plan.push({ folder: chat.folder ?? build?.folder ?? this.folderFor(branch), history: earlier });
+
+    // The label shows at once, chosen from the same facts as the plan: a chat that goes on says so, only a new one "starts".
+    this.update(branch, {
+      status: 'thinking',
+      sideTurn: false,
+      activity: followUp ? READING_OUTPUT : plan[0].resume || earlier.length ? READING_MESSAGE : STARTING,
+      error: null,
+      messages: [
+        ...chat.messages.map((m) => (m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status) ? { ...m, reported: true } : m)),
+        ...(followUp ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}) }]),
+      ],
+    });
 
     // What was said in the side chat while Claude was still building, which a continued session hasn't seen yet.
     const sideTalk = earlier.filter((m) => m.duringBuild && !m.handedOver && (m.role === 'user' || m.role === 'claude')).map((m) => ({
@@ -1170,7 +1177,7 @@ export class Chats extends EventEmitter {
             // The earlier session can't be found any more: don't try it again.
             if (step.fork) this.get(branch).buildUnavailable = true;
             else Object.assign(this.get(branch), { sessionId: null, fromBuild: false });
-            this.update(branch, { activity: 'Starting a fresh conversation…' });
+            this.update(branch, { activity: followUp ? READING_OUTPUT : READING_MESSAGE });
             return attempt(i + 1);
           }
           return this.fail(branch, outcome.error);
@@ -1240,7 +1247,7 @@ export class Chats extends EventEmitter {
     this.update(branch, {
       status: 'thinking',
       sideTurn: true,
-      activity: 'Starting Claude…',
+      activity: chat.sideSessionId || earlier.length ? READING_MESSAGE : STARTING,
       error: null,
       messages: [...chat.messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}) }],
     });
@@ -1294,7 +1301,7 @@ export class Chats extends EventEmitter {
           if (outcome.stopped) return this.fail(branch, 'Stopped.');
           if (step.resume && i + 1 < plan.length) {
             this.get(branch).sideSessionId = null;
-            this.update(branch, { activity: 'Starting a fresh conversation…' });
+            this.update(branch, { activity: READING_MESSAGE });
             return attempt(i + 1);
           }
           return this.fail(branch, outcome.error);
