@@ -1,0 +1,2 @@
+description: >
+  Checks the "Let Claude choose a model for each task" and "Models Claude may use" settings: planning never suggests an unticked model, keeps models the person picked, changes no model when switched off, and plans again for a task left on a model that was unticked.

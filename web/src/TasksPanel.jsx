@@ -194,9 +194,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           disabled={thinking || waiting.length < 2}
           title={waiting.length < 2
             ? 'Add at least two tasks first'
-            : 'Claude looks at the project and the tasks and puts them in a sensible order: what needs what first, what would clash, and what to do first in case Claude reaches its usage limit'}
+            : 'Claude sorts the waiting tasks and suggests a model for each: what needs what first, what would clash, what to do first in case Claude reaches its usage limit, and which Claude model and reasoning level suits each task'}
         >
-          {thinking ? 'Planning…' : '✦ Plan the order'}
+          {thinking ? 'Planning…' : '✦ Plan tasks'}
         </button>
         {autopilot.on ? (
           <button className="autopilot-toggle on" onClick={stopAutopilot} title="Stop autopilot (tasks Claude is working on now carry on to the end)">
@@ -204,7 +204,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           </button>
         ) : (
           <button className={`autopilot-toggle${choosing ? ' choosing' : ''}`} onClick={() => setChoosing((c) => !c)} aria-expanded={choosing}
-                  title="Claude first plans the order of the tasks (and plans again when you add more), then builds them by itself, from the top of the list down. You choose which tasks first.">
+                  title="Claude first plans the tasks: their order, and a model for each (and plans again when you add more), then builds them by itself, from the top of the list down. You choose which tasks first.">
             ▶ Autopilot…
           </button>
         )}
@@ -256,8 +256,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       {autopilot.on && (
         <p className="small muted autopilot-line">
           {scope
-            ? <>Building only the {autopilot.only.length === 1 ? 'task' : `${autopilot.only.length} tasks`} you picked{scope.size > autopilot.only.length ? ' (and the tasks they build on)' : ''}; the others wait for you. Claude plans the order first, then builds them by itself,{' '}</>
-            : <>Claude plans the order first (and again when you add tasks), then builds the waiting tasks by itself,{' '}</>}
+            ? <>Building only the {autopilot.only.length === 1 ? 'task' : `${autopilot.only.length} tasks`} you picked{scope.size > autopilot.only.length ? ' (and the tasks they build on)' : ''}; the others wait for you. Claude plans the tasks first, then builds them by itself,{' '}</>
+            : <>Claude plans the tasks first (and again when you add tasks), then builds the waiting tasks by itself,{' '}</>}
           <select value={autopilot.maxParallel ?? 1} onChange={(e) => onAutopilot({ maxParallel: Number(e.target.value) })}>
             <option value={1}>one at a time</option>
             <option value={2}>two at a time</option>
@@ -302,7 +302,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       {plan.status === 'failed' && (
         <p className="error small plan-note">
           {dismiss}
-          Couldn't plan the order: {plan.error}
+          Couldn't plan the tasks: {plan.error}
           {autopilot.on && ' Autopilot carries on with the list in its current order.'}
         </p>
       )}

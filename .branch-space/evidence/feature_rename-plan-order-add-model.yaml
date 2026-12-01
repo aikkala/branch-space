@@ -1,0 +1,38 @@
+done:
+  - The task list's planning button reads "✦ Plan tasks" with a hover text saying Claude sorts the waiting tasks and suggests a model for each; "Planning…" is unchanged, and README and other page text match
+  - Settings → Claude → Claude models has "Let Claude choose a model for each task" (on by default); off, planning (button and autopilot) still orders tasks with reasons but suggests or changes no model, and earlier suggestions are not wiped
+  - Next to it, "Models Claude may use" has a tick box per model (all ticked by default, at least one always ticked, greyed out while the switch is off); Claude's suggestions only use ticked models
+  - Models the person picked for a task are always kept, even if unticked; the per-task picker marks unticked models "Claude won't pick this"; Settings' own model choices are unaffected
+  - A task left on a model Claude suggested that is now unticked gets a new allowed suggestion the next time planning runs
+  - README describes both settings; server tests cover the allowed-models rule; Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Planning only ever suggests ticked models, never changes a model the person picked (even an unticked one), and suggests no model at all when the switch is off, while still ordering the tasks with reasons.
+    done: [2, 3, 4]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: Allowed-models rule and switch-off behaviour, test: server/planModels.test.js, result: "6 tests pass" }
+      - { kind: test, what: Earlier per-task model tests still pass, test: server/taskModel.test.js }
+  - claim: A task still on a model Claude suggested that is now unticked goes back to Settings when planning starts and gets a new allowed suggestion; autopilot plans again for it by itself.
+    done: [5]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: Ruled-out suggestion is replanned and dropped, test: server/planModels.test.js }
+  - claim: The two settings are saved for the whole app next to the other model choices, refuse unknown models and an empty list, and are read and changed through the Settings route.
+    done: [2, 3]
+    files: [server/models.js, server/models.test.js]
+    evidence:
+      - { kind: test, what: Saving, refusing and the Settings route, test: [server/planModels.test.js, server/models.test.js] }
+  - claim: Settings shows the switch and the tick boxes under Claude models (greyed out while off, last tick locked), the task model picker marks unticked models "Claude won't pick this", and the button reads "✦ Plan tasks" with the new hover text.
+    done: [1, 3, 4]
+    files: [web/src/Settings.jsx, web/src/ModelPick.jsx, web/src/TasksPanel.jsx, web/src/Dialogs.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build", result: "built without errors" }
+      - { kind: command, what: Old button text is gone from the page and README, command: "! grep -rn 'Plan the order' web/src README.md", result: "no matches" }
+      - { kind: text, what: Not seen in a running app, text: "No screenshots: starting a second Branch Space server from a job copy would open the person's real project, so the Settings and task list changes were checked by building the page only." }
+  - claim: The README and the Code Space descriptions describe the renamed button and both settings.
+    done: [1, 6]
+    files: [README.md, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
+      - { kind: command, what: README mentions both settings, command: "grep -c 'Models Claude may use\\|Let Claude choose a model for each task' README.md" }

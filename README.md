@@ -197,12 +197,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   When a task starts from any branch other than
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main
   line yet. Click a waiting task to **Build it now** or **Remove task**; the ↑ ↓ arrows change the order
-  by hand. **✦ Plan the order** lets Claude look at the project (reading only) and re-arrange the waiting tasks:
-  what needs what first, what would clash if built side by side, and the most valuable, quick tasks first in case
-  Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one is built
-  on that task's branch once it is done. Pressing **▶ Autopilot…** asks which tasks it should build: all the
+  by hand. **✦ Plan tasks** lets Claude look at the project (reading only), re-arrange the waiting tasks and suggest
+  a model for each: what needs what first, what would clash if built side by side, and the most valuable, quick tasks
+  first in case Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one
+  is built on that task's branch once it is done. Pressing **▶ Autopilot…** asks which tasks it should build: all the
   waiting tasks (and any added later), or only the ones you tick (a ticked task that builds on another one brings
-  that one along); the others stay waiting, marked *not for autopilot*. **■ Stop autopilot** stops it. Autopilot first has Claude plan the order (and plans again
+  that one along); the others stay waiting, marked *not for autopilot*. **■ Stop autopilot** stops it. Autopilot first has Claude plan the tasks (and plans again
   whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
   waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
   finish, or when Claude hits its usage limit (it then waits for the limit to reset and carries on with the
@@ -220,9 +220,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Each task's own Claude model**: the **New task** and **New branch** forms have a small **Model: as in Settings ·
   change** line. **change** lets you pick the model and reasoning level for that work only (the same choices as
   **Settings → Claude models**); left alone, it uses what Settings has for *Building branches*. When Claude plans
-  the order (with **✦ Plan the order** or autopilot), it also suggests a model and reasoning level for each waiting
+  the tasks (with **✦ Plan tasks** or autopilot), it also suggests a model and reasoning level for each waiting
   task you haven't chosen one for, with a short reason (say, *small text fix: a faster model is enough*); it never
-  changes one you picked. Every task in the list shows its model, and clicking a task shows where the choice came from
+  changes one you picked. Two settings under **Settings → Claude → Claude models** shape this.
+  **Let Claude choose a model for each task** (on unless you switch it off): off, planning still puts the tasks in
+  order with its reasons but suggests or changes no task's model, so tasks you picked none for use the model for
+  *Building branches* (suggestions Claude made earlier are kept). **Models Claude may use** (every model ticked
+  unless you untick some; greyed out while the switch is off): Claude only suggests the ticked models, for example
+  untick Fable if it uses up your allowance too fast. A task Claude had put on a model you then untick gets a new,
+  allowed suggestion the next time planning runs (autopilot plans again for it by itself). At least one model stays
+  ticked. This only limits Claude's own choices: you can still pick any model for a task, and the task's model
+  picker marks the unticked ones *Claude won't pick this*; the Settings models for each kind of work are not
+  affected either. Every task in the list shows its model, and clicking a task shows where the choice came from
   with **change** to pick another (or **let Claude suggest** to go back to Settings). The task's model is used again
   when it is continued, when Claude carries on after your answer to its question, and when it is put back in the
   list; **Continue with another model…** on a task that stopped part-way picks a new one and carries on with it in
