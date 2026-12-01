@@ -1,0 +1,10 @@
+done:
+  - Task list shows a faint "#id" next to every task's title
+  - Branch panel and task dialogs show the same "#id"
+  - No search box exists in the task list, so nothing to search
+claims:
+  - claim: Each task shows its number faintly in the list, the branch panel and the task dialogs
+    done: [1, 2, 3]
+    files: [web/src/TasksPanel.jsx, web/src/SidePanel.jsx, web/src/Dialogs.jsx, web/src/styles.css, README.md, .branch-space/code/web/src/TasksPanel.jsx.yaml]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build" }

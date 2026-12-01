@@ -12,5 +12,6 @@ description: >
   When Claude's plan suggests doing some tasks as one, it asks whether to combine them.
   Clicking a task Claude asked a question about opens its branch's chat at the question.
   Only tasks Claude hasn't started on yet have the button to change them.
+  Every task shows its permanent number (a faint "#166", never reused) next to its title.
   Every task shows the model it is built with: the person's choice, Claude's suggestion from planning (with its reason
   on hover), or the Settings choice.
