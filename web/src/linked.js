@@ -23,7 +23,8 @@ export function unsavedNotice(name, count) {
 
 /**
  * The words for one branch of B used by a branch here: { label, note, warn, notice, title }. `notice` (or null):
- * B's own folder had unsaved edits Claude didn't see when the work started. `label` is "bike-fit:
+ * B's own folder had unsaved edits Claude didn't see when the work started, and/or Claude's commands used B's own
+ * folder rather than its copy. `label` is "bike-fit:
  * fix-saddle-search"; `note` (or null) says it is out of step: moved on, merged, removed. `branch`: the branch here.
  */
 export function depText(dep, { branch = 'this branch', project = 'this project' } = {}) {
@@ -71,9 +72,16 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
     title.push(`Claude left changes to ${name} that couldn't be saved on a branch; they are still in ${dep.unsavedIn}.`);
   }
   // B's own folder had edits that weren't saved when the work started: the copy Claude got didn't have them.
-  const notice = dep.ownUnsaved > 0
-    ? `${name} had changes that weren't saved yet (${files(dep.ownUnsaved)}) when Claude started, so Claude didn't see them.`
-    : null;
+  const notices = [];
+  if (dep.ownUnsaved > 0) notices.push(`${name} had changes that weren't saved yet (${files(dep.ownUnsaved)}) when Claude started, so Claude didn't see them.`);
+  // Claude's commands named B's own folder, not its copy (e.g. through a package installed from there).
+  if (dep.touchedOwn > 0) {
+    notices.push(
+      `Claude ran ${dep.touchedOwn === 1 ? 'a command' : `${dep.touchedOwn} commands`} in or on ${name}'s own folder rather than its copy. ` +
+        `Have a look at ${name} to check nothing there changed that you didn't expect.`,
+    );
+  }
+  const notice = notices.length ? notices.join(' ') : null;
   if (notice) title.push(notice);
   if (dep.unmerged && dep.state !== 'gone' && dep.state !== 'missing') {
     title.push(`${dep.branch} has work that isn't in ${name}'s ${dep.defaultBranch ?? 'main line'} yet: bring both in together, so ${project} and ${name} stay in step.`);

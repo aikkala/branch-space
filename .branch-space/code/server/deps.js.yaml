@@ -17,3 +17,11 @@ symbols:
     description: >
       How many of those unsaved files a task's choice would miss: only when the task works from the branch open in that folder, so the person can be warned. A warning only; it never stops a task.
     fingerprint: b1f2d60f
+  withLinks:
+    description: >
+      Before a job starts, looks in its folder and the project's own folder for what points at each other project's real folder (see server/depLinks.js) and notes it on that project's copy, for Claude's instructions.
+    fingerprint: 0473638e
+  copiesPrompt:
+    description: >
+      The lines in Claude's instructions about the other projects' copies: where each is, how to change it, and, for each way this project loads one from its real folder, exactly how to use the copy instead; a general hint when none was found.
+    fingerprint: 7e23ea70

@@ -15,5 +15,5 @@ symbols:
     fingerprint: 3d6fa01d
   depText:
     description: |
-      The words on a branch's card for one other project its work used: which branch, whether it is out of step, and whether that project's own folder had unsaved changes Claude didn't see when the work started.
-    fingerprint: 23ba0011
+      The words on a branch's card for one other project its work used: which branch, whether it is out of step, whether that project's own folder had unsaved changes Claude didn't see when the work started, and whether Claude's commands used that folder instead of its copy.
+    fingerprint: de1f31ab

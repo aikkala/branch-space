@@ -63,8 +63,10 @@ subsystems:
     description: >
       Projects this one uses (for example a library in a sibling folder): whether a task uses each at all and which
       of their branches it works with, the files and folders git doesn't keep (.env, data, installed packages) brought
-      into each task's copy of them, and warnings before merging work that depends on unmerged changes there.
-    files: [server/links.js, server/deps.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx]
+      into each task's copy of them, exact instructions for Claude when this project loads one of them from its own
+      folder (npm link, "file:" dependencies, editable Python installs, Cargo path or go.mod replace lines) so it uses
+      the copy instead, and warnings before merging work that depends on unmerged changes there.
+    files: [server/links.js, server/deps.js, server/depLinks.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx]
   - id: codespace
     name: Code Space
     description: >
