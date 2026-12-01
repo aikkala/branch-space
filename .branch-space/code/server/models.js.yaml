@@ -1,5 +1,5 @@
 description: >
-  Which Claude model, and which reasoning level, Branch Space uses for each kind of Claude's work (building branches, chatting, planning and ideas, reviewing, writing PR texts), as chosen in Settings for the whole app.
+  Which Claude model, and which reasoning level, Branch Space uses for each kind of Claude's work (building branches, chatting, planning and ideas, reviewing, writing PR texts), as chosen in Settings for the whole app, and the checks for one task's own choice, which is used instead where it names one.
 symbols:
   cleanModelChoices:
     description: Keeps only known kinds of work, models and levels, so every kind of work has a choice (empty for the default).
@@ -12,8 +12,15 @@ symbols:
     description: Changes the choice for some kinds of work and remembers it, refusing models or levels it does not know.
     fingerprint: 409d2e24
   modelArgs:
-    description: What to tell Claude Code about the model and reasoning level for one kind of work; without a chosen model, the CLAUDE_MODEL setting still applies.
-    fingerprint: e831868c
+    description: What to tell Claude Code about the model and reasoning level for one kind of work, or for one task with its own choice; without a chosen model, the CLAUDE_MODEL setting still applies.
+    fingerprint: f00b6306
+  effectiveModel:
+    description: The model and reasoning level a run really uses - a task's own choice where it names one, otherwise what Settings has for that kind of work.
+    fingerprint: a8827ef0
+  cleanTaskModel:
+    description: >
+      Checks one task's own model and reasoning level, chosen by the person or suggested by Claude when planning (with its short reason), and notes which. The person's choice of "as in Settings" is kept so planning leaves it alone; Claude's suggestion to keep the usual choice is no choice at all.
+    fingerprint: 019918d1
   modelsRouter:
     description: The app-wide routes Settings reads and changes the choices through.
     fingerprint: a94d47b4

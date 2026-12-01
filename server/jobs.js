@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
-import { spawnClaude, eachLine, describeTool } from './claude.js';
+import { spawnClaude, eachLine, describeTool, chosenModel } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused, withLinks, namesOwnFolder } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
@@ -373,7 +373,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map, attachments, otherProjects }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map, attachments, otherProjects, model }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -394,7 +394,7 @@ export class Jobs extends EventEmitter {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
     await this.bringAlongInto(worktree);
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map, attachments, otherProjects });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map, attachments, otherProjects, model });
   }
 
   /**
@@ -455,7 +455,7 @@ export class Jobs extends EventEmitter {
    * unfinished attempt's log and summary are kept in the new job's `attempts`, so the branch's history shows them.
    * `reason`: 'limit' when it stopped at Claude's usage limit.
    */
-  async continueOn({ branch, reason } = {}) {
+  async continueOn({ branch, reason, model } = {}) {
     const repo = this.repo;
     const previous = this.jobs.get(branch);
     if (this.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'`);
@@ -491,6 +491,8 @@ export class Jobs extends EventEmitter {
       map: previous.map,
       attachments: previous.attachments,
       prompt: continuePrompt(previous, { reason }),
+      // The task's own model, as chosen now (it may have been changed in the task's details), or as last time.
+      model: model !== undefined ? model : previous.model,
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom, // an older record may have continued another branch
       followUp: previous.followUp,
@@ -509,7 +511,7 @@ export class Jobs extends EventEmitter {
    * the branch's first task started (or, for a branch Claude never worked on, from where it left `mainBranch`).
    * `deps`: choices for the other projects this one uses; without them, the last job's copies are used again.
    */
-  async workOn({ branch, prompt, mainBranch, deps: choices, focus, digest, map } = {}) {
+  async workOn({ branch, prompt, mainBranch, deps: choices, focus, digest, map, model } = {}) {
     const repo = this.repo;
     if (!prompt?.trim()) throw new Error('Describe what Claude should do on this branch');
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -544,7 +546,7 @@ export class Jobs extends EventEmitter {
     await this.bringAlongInto(worktree);
     return this.launch({
       branch, base, baseSha: baseSha ?? startSha, startSha, kind: 'task', prompt: prompt.trim(), worktree, deps, focus, digest, map,
-      followUp: true, earlier,
+      followUp: true, earlier, model,
     });
   }
 
@@ -556,7 +558,7 @@ export class Jobs extends EventEmitter {
    * `talk`: what the person and Claude said about the question in the branch's chat before answering
    * ([{ role, text }]); Claude gets it with the answer, so it knows what was discussed.
    */
-  async answer({ branch, answer, decide = false, talk = [] } = {}) {
+  async answer({ branch, answer, decide = false, talk = [], model } = {}) {
     const repo = this.repo;
     const previous = this.jobs.get(branch);
     if (this.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'`);
@@ -602,6 +604,7 @@ export class Jobs extends EventEmitter {
       digest: previous.digest,
       map: previous.map,
       attachments: previous.attachments,
+      model: model !== undefined ? model : previous.model,
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom,
       followUp: previous.followUp,
@@ -619,7 +622,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments, otherProjects }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments, otherProjects, model }) {
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -653,6 +656,13 @@ export class Jobs extends EventEmitter {
       endedAt: null,
       activity: 'Starting Claude…',
       summary: null,
+      // The task's own model and reasoning level ({ model, effort, by, why }, see cleanTaskModel in models.js); none:
+      // what Settings has for "Building branches". Kept so continuing or answering a question uses it again.
+      model: model ?? undefined,
+      // What the run was started with ({ model, effort }, '' left to Claude Code) and the model Claude Code reported
+      // using (its full name, e.g. claude-opus-…): shown next to the cost in the branch panel.
+      ranWith: undefined,
+      modelUsed: undefined,
       costUsd: null,
       usage: null, // the tokens Claude used: { input, cacheWrite, cacheRead, output, turns } (see usageOf)
       // Code Space (stage 4): the component the task was started from ("New task here"), the map digest given to
@@ -725,7 +735,10 @@ export class Jobs extends EventEmitter {
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job), use: 'build', project: this.repo?.path ?? null });
+    // Conflict fixes (and other work not from a task) use the Settings choice; a task its own, when it has one.
+    const own = job.kind === 'task' ? job.model ?? null : null;
+    job.ranWith = chosenModel('build', own);
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job), use: 'build', project: this.repo?.path ?? null, model: own });
     this.children.set(job.branch, child);
     const log = fs.createWriteStream(job.log, { flags: 'a' });
     const tail = this.followRunFolder(job);
@@ -851,7 +864,7 @@ export class Jobs extends EventEmitter {
       }
     } else if (ev.type === 'system' && ev.subtype === 'init') {
       // The session id lets a chat about the branch continue this conversation later.
-      this.update(job, { authSource: ev.apiKeySource ?? null, sessionId: ev.session_id ?? job.sessionId ?? null });
+      this.update(job, { authSource: ev.apiKeySource ?? null, sessionId: ev.session_id ?? job.sessionId ?? null, modelUsed: ev.model ?? job.modelUsed ?? undefined });
     } else if (ev.type === 'result') {
       this.update(job, {
         summary: ev.result ?? null,

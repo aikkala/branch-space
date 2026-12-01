@@ -84,6 +84,8 @@ export function attemptRecord(job, n) {
     startedAt: job.startedAt ?? null,
     endedAt: job.endedAt ?? null,
     costUsd: job.costUsd ?? null,
+    ranWith: job.ranWith ?? null,
+    modelUsed: job.modelUsed ?? null,
     unfinishedReason: job.unfinishedReason ?? null,
   };
 }
@@ -106,6 +108,8 @@ export function earlierTask(job) {
     startedAt: job.startedAt ?? null,
     endedAt: job.endedAt ?? null,
     costUsd: job.costUsd ?? null,
+    ranWith: job.ranWith ?? null,
+    modelUsed: job.modelUsed ?? null,
   };
 }
 

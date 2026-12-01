@@ -1,0 +1,82 @@
+// Plain words for a task's own Claude model and reasoning level (see cleanTaskModel in server/models.js), and for the
+// model a branch was built with. `options` is what /api/models gives: { models, efforts, choices } (may be null while
+// it loads).
+
+const SHORT = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
+const EFFORT = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'maximum' };
+
+/** A model's short name ('Sonnet'), or null for '' (left to Claude Code). */
+export function shortModel(id) {
+  if (!id) return null;
+  return SHORT[id] ?? id;
+}
+
+/** A reasoning level in words ('extra high'), or null for ''. */
+export function effortWords(id, options = null) {
+  if (!id) return null;
+  const known = options?.efforts?.find((e) => e.id === id)?.name;
+  return (known ?? EFFORT[id] ?? id).toLowerCase();
+}
+
+/** What Settings has for "Building branches": { model, effort } ('' where it leaves it to Claude Code). */
+export function settingsBuild(options) {
+  return options?.choices?.build ?? { model: '', effort: '' };
+}
+
+/**
+ * What a task (or new branch) really runs with: its own choice where it names one, otherwise Settings.
+ * { model, effort } ('' where neither chose).
+ */
+export function effective(choice, options) {
+  const s = settingsBuild(options);
+  return { model: choice?.model || s.model || '', effort: choice?.effort || s.effort || '' };
+}
+
+/** "Sonnet · low reasoning", "Default model", "Opus" … for a { model, effort }. */
+export function describeModel({ model, effort } = {}, options = null) {
+  const m = shortModel(model) ?? 'Default model';
+  const e = effortWords(effort, options);
+  return e ? `${m} · ${e} reasoning` : m;
+}
+
+/** Does the task have a choice of its own (the person's or Claude's suggestion) that differs from plain Settings? */
+export function hasOwnModel(task) {
+  return !!task?.model && (task.model.by === 'person' || !!task.model.model || !!task.model.effort);
+}
+
+/**
+ * The tag on a task in the list: { text, title, own } — the model it is built with and where that choice comes from.
+ */
+export function taskModelTag(task, options) {
+  const run = effective(task?.model, options);
+  const text = describeModel(run, options);
+  const by = task?.model?.by;
+  if (by === 'person' && (task.model.model || task.model.effort)) return { text, title: 'You chose this model for the task', own: 'person' };
+  if (by === 'plan') return { text, title: `Claude suggested this when planning${task.model.why ? `: ${task.model.why}` : ''}`, own: 'plan' };
+  return { text, title: 'As in Settings → Claude models → Building branches', own: null };
+}
+
+/**
+ * The model Claude Code said it used, in words: 'claude-opus-5-5' → 'Opus 5.5', 'claude-sonnet-4-5-20250929' →
+ * 'Sonnet 4.5'. Anything else is shown as it is.
+ */
+export function modelName(full) {
+  if (!full) return null;
+  const clean = String(full).replace(/\[.*\]$/, '');
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(clean);
+  if (!m) return clean;
+  const name = m[1][0].toUpperCase() + m[1].slice(1);
+  return `${name} ${m[2]}${m[3] ? `.${m[3]}` : ''}`;
+}
+
+/**
+ * "built with Opus 5.5 · high reasoning" for a branch's side panel, from the job's record (the model Claude Code
+ * reported, else what it was started with). Null when nothing is known (work from before this was kept).
+ */
+export function builtWith(job, options = null) {
+  if (!job) return null;
+  const model = modelName(job.modelUsed) ?? shortModel(job.ranWith?.model);
+  const effort = effortWords(job.ranWith?.effort, options);
+  if (!model && !effort) return job.ranWith ? 'built with the default model' : null;
+  return `built with ${model ?? 'the default model'}${effort ? ` · ${effort} reasoning` : ''}`;
+}

@@ -644,8 +644,8 @@ export default function App() {
     }
   };
 
-  const createBranch = async ({ from, name, prompt, deps }) => {
-    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps, fixes: newBranch?.fixes });
+  const createBranch = async ({ from, name, prompt, deps, model }) => {
+    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps, fixes: newBranch?.fixes, model });
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude started on ${job.branch}`, 'ok');
@@ -653,8 +653,8 @@ export default function App() {
   };
 
   // "Continue work on this branch": the new-branch window, but Claude adds the work to the branch itself.
-  const keepWorking = async ({ branch, prompt, deps }) => {
-    const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps });
+  const keepWorking = async ({ branch, prompt, deps, model }) => {
+    const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps, model });
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude is working on ${job.branch} again`, 'ok');
@@ -680,8 +680,8 @@ export default function App() {
     }
   };
 
-  const addTask = async ({ prompt, base, buildNow, deps, focus, useMap, attachments }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments }, { rethrow: true });
+  const addTask = async ({ prompt, base, buildNow, deps, focus, useMap, attachments, model }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments, model }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
     if (buildNow) await startTask(res.task.id);
@@ -1855,6 +1855,7 @@ export default function App() {
             }}
             onCancel={() => setOpenTask(null)}
             onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
+            onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
               ? async () => {

@@ -2250,3 +2250,14 @@ button.cs-review-button { margin-top: 6px; }
 .kept-outputs .kept-folder { word-break: break-all; }
 .kept-outputs button.wide { margin-top: 6px; }
 .kept-outputs .kept-sure { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+/* A task's or new branch's own Claude model: one folded line ("Model: as in Settings · change") until opened, then
+   the model and reasoning level side by side. In the task list, a small tag on each task. */
+.model-pick-line { margin: 4px 0 10px; }
+.model-pick { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
+.model-pick .model-picks { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.modal .model-pick .model-picks .plain-select { flex: 1 1 180px; width: auto; margin-top: 0; }
+.task-model-pick { margin: 6px 0 10px; }
+.task-model-line { margin: 6px 0; }
+.task-model { color: var(--muted); white-space: nowrap; }
+.task-model.own-person, .task-model.own-plan { color: var(--text); }
+.task-model.own-plan { font-style: italic; }

@@ -28,6 +28,7 @@ import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
+import { cleanTaskModel, readModelChoices } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
@@ -647,7 +648,9 @@ export async function openProject(repoArg, opts = {}) {
       throw new Error(`There is no release called ${fixes}`);
     }
     const task = fixes ? `${prompt.trim()}\n\n${fixPromptNote(fixes, await currentDefault())}` : prompt.trim();
-    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, ...(await mapFor(from)) });
+    // The model and reasoning level picked under "Model" (none: what Settings has for "Building branches").
+    const model = cleanTaskModel(req.body.model) ?? undefined;
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, model, ...(await mapFor(from)) });
     if (fixes) await markFixBranch(repo, job.branch, fixes);
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
@@ -666,7 +669,7 @@ export async function openProject(repoArg, opts = {}) {
     // (No choices sent: the copies Claude had last time; "doesn't use" for every project: none.)
     const chosen = cleanChoices(req.body.deps, links.list());
     const deps = chosen ? await choicesFor(chosen, links.list()) : undefined;
-    const job = await jobs.workOn({ branch, prompt, mainBranch, deps, ...(await mapFor(branch)) });
+    const job = await jobs.workOn({ branch, prompt, mainBranch, deps, model: cleanTaskModel(req.body.model) ?? undefined, ...(await mapFor(branch)) });
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     broadcast({ type: 'graph' });
     res.json({ job });
@@ -677,7 +680,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/branches/continue', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    const job = await jobs.continueOn({ branch });
+    const job = await jobs.continueOn({ branch, ...taskModelFor(branch) });
     // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
     tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt });
     broadcast({ type: 'graph' });
@@ -712,7 +715,8 @@ export async function openProject(repoArg, opts = {}) {
     const sha = await removeLocal(branch);
     let job;
     try {
-      job = await jobs.start({ branch, base: from, prompt, deps, purpose: previous.purpose, ...(await mapFor(from)) });
+      const own = taskModelFor(branch);
+      job = await jobs.start({ branch, base: from, prompt, deps, purpose: previous.purpose, model: 'model' in own ? own.model : previous.model, ...(await mapFor(from)) });
     } catch (err) {
       // Couldn't start: put the old work back as it was.
       const saved = removed.get(branch);
@@ -738,7 +742,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/branches/answer', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide, talk: chats.questionTalk(branch) });
+    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide, talk: chats.questionTalk(branch), ...taskModelFor(branch) });
     const given = job.questions?.at(-1);
     chats.questionAnswered(branch, { answer: given?.decided ? '' : given?.answer, decided: !!given?.decided });
     tasks.answered(branch);
@@ -1016,22 +1020,28 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- the task list ------------------------------------------------------------------------------------------
   const takenNames = async () => (await repo.branches()).map((b) => b.name);
-  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments }) => {
+  // The model of the task on the list built on `branch`, as it is now (it may have been changed in the task's
+  // details): { model } for Jobs.continueOn/answer, or {} when no task is built there (the job keeps its own).
+  const taskModelFor = (branch) => {
+    const task = tasks.view().tasks.find((t) => t.branch === branch && t.status !== 'waiting');
+    return task ? { model: task.model ?? null } : {};
+  };
+  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments, model }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
     // The other projects' branches picked for the task (only for projects still linked), the rest on their main line.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
     // The person's other open projects: Claude may say the task is meant for one of them (see elsewhereRules).
     const others = [...new Set(otherProjects().map((p) => p.name).filter((n) => n && n !== name))];
-    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, ...(await mapFor(base, { focus, useMap })) });
+    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, model, ...(await mapFor(base, { focus, useMap })) });
     broadcast({ type: 'graph' });
     return job;
   };
   // A task stopped by Claude's usage limit carries on on its own branch (null when that work can't be continued).
-  const continueTaskJob = async ({ branch, reason }) => {
+  const continueTaskJob = async ({ branch, reason, model }) => {
     refuseWhileUpdating();
     if (!canContinue(jobs.list()[branch]) || !(await repo.branchExists(branch))) return null;
-    const job = await jobs.continueOn({ branch, reason });
+    const job = await jobs.continueOn({ branch, reason, model });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -1057,6 +1067,8 @@ export async function openProject(repoArg, opts = {}) {
       defaultBranch: await repo.defaultBranch(branches),
       branches: branches.map((b) => b.name),
       running: Object.values(jobs.list()).filter((j) => j.status === 'running').map((j) => `${j.branch}: ${j.prompt.replace(/\s+/g, ' ').slice(0, 200)}`),
+      // What "Building branches" uses in Settings, so Claude knows what keeping the usual choice means.
+      buildDefault: readModelChoices().build,
     };
   };
   const autopilotTick = () =>
@@ -1138,6 +1150,7 @@ export async function openProject(repoArg, opts = {}) {
     const task = tasks.add({
       prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()),
       focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false, attachments: cleanAttachments(dataDir, req.body.attachments),
+      model: req.body.model,
     });
     // Made from one of Claude's ideas: take it off that branch's list.
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
@@ -1168,6 +1181,12 @@ export async function openProject(repoArg, opts = {}) {
     if (base && !(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
     tasks.edit(String(req.body.id), { prompt: req.body.prompt, base });
     autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
+  // The person picked the model and reasoning level for a task in its details (model: null goes back to Settings).
+  router.post('/tasks/model', wrap(async (req, res) => {
+    tasks.setModel(String(req.body.id), req.body.model ?? null);
     res.json({ tasks: tasks.view() });
   }));
 
