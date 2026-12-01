@@ -9,7 +9,8 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { readChatSettings } from './chatSettings.js';
-import { Tasks } from './tasks.js';
+import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
+import { autopilotWhat, jobOutcome, outcomeOf } from './notify.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
 import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
@@ -65,6 +66,8 @@ export function projectId(repoPath) {
  * - `projectById(id)`: the open project with that id, or null (to send a task to it, see receiveTask).
  * - `log`: console-like.
  * - `checkEvidenceAfterJobs`: when Claude finishes work on a branch, Branch Space checks its evidence by itself (on by default).
+ * - `notify(event)`: tell the person something happened here (Settings → Notifications, see notify.js's Notifier.notify).
+ * - `limitHit(resetsAt)`: Claude stopped here because its usage limit is used up (resetsAt: when it resets, or null).
  */
 export async function openProject(repoArg, opts = {}) {
   const {
@@ -81,6 +84,8 @@ export async function openProject(repoArg, opts = {}) {
     linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
     downloadSeconds = Number(process.env.GITHUB_DOWNLOAD_SECONDS ?? 300),
     checkEvidenceAfterJobs = true,
+    notify = () => {},
+    limitHit = () => {},
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -151,6 +156,19 @@ export async function openProject(repoArg, opts = {}) {
   const reviews = new Reviews(repo, dataDir, { codeSpace });
   const evidenceChecks = new EvidenceChecks(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
+  // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
+  const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
+  for (const job of jobs.interruptedAtStart ?? []) {
+    if (job.kind !== 'task') continue;
+    notify({
+      kind: 'unfinished',
+      key: `job:${id}:${job.id}:interrupted`,
+      project: { id, name },
+      title: taskTitle(job.branch),
+      what: outcomeOf(job).what,
+      open: { branch: job.branch, place: 'branch' },
+    });
+  }
   tasks.reconcile(jobs.list());
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
@@ -1995,8 +2013,10 @@ export async function openProject(repoArg, opts = {}) {
   const lastJobStatus = new Map();
   jobs.on('job', (job) => {
     questionToChat(job);
-    if (lastJobStatus.get(job.branch) !== job.status) {
+    const before = lastJobStatus.get(job.branch);
+    if (before !== job.status) {
       lastJobStatus.set(job.branch, job.status);
+      tellJobEnded(before, job);
       changes.emit('change');
       // A command set up in the chat may wait for this work to finish.
       chats.checkLater().catch((err) => log.error(`branch-space: couldn't check the commands waiting to run: ${err.message}`));
@@ -2026,6 +2046,38 @@ export async function openProject(repoArg, opts = {}) {
       lastPush = now;
       broadcast({ type: 'job', job });
     }
+  });
+
+  /**
+   * Claude's work on a task ended (`before`: its status until now): tell the person (Settings → Notifications), once.
+   * Claude stopped by its usage limit counts as the limit being used up, for any work.
+   */
+  function tellJobEnded(before, job) {
+    if (before !== 'running' || job.status === 'running') return;
+    if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary));
+    const outcome = jobOutcome(before, job);
+    if (!outcome) return;
+    const task = tasks.tasks.find((t) => t.branch === job.branch);
+    notify({
+      kind: outcome.kind,
+      key: `job:${id}:${job.id}:${job.status}:${job.askedAt ?? ''}`,
+      project: { id, name },
+      title: task?.title ?? taskTitle(job.branch),
+      what: outcome.what,
+      // A question is answered in the branch's chat; a skipped task's branch is removed, so the list says why.
+      open: { branch: job.branch, place: outcome.kind === 'question' ? 'chat' : job.status === 'skipped' ? 'tasks' : 'branch' },
+    });
+  }
+
+  // Autopilot stopped by itself (done, stuck, out of usage, or something went wrong): tell the person, once.
+  tasks.on('autopilotStopped', ({ reason }) => {
+    notify({
+      kind: 'autopilot',
+      key: `autopilot:${id}:${Date.now()}:${reason}`,
+      project: { id, name },
+      what: autopilotWhat(reason),
+      open: { place: 'tasks' },
+    });
   });
 
   // The console's steps and live output go out as they come (live output at most about once a second).

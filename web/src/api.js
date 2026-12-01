@@ -11,7 +11,7 @@ const currentProject = typeof window === 'undefined' ? null : projectIdFromPath(
 export const projectPage = (id) => (id ? `/p/${encodeURIComponent(id)}/` : '/');
 
 // Requests that are about the whole app, not one project.
-const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|accounts|p\/)(\/|\?|$)/;
+const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|accounts|p\/)(\/|\?|$)/;
 
 /** Requests for this page's project go to /api/p/<id>/…; the rest are app-wide. */
 export function apiUrl(url, project = currentProject) {

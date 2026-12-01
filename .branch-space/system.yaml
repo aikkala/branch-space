@@ -38,14 +38,17 @@ subsystems:
       straight on another open project's list when the person says it is for that project, or change a task still waiting on the list when asked), continuing
       unfinished work, Claude's questions, the console in the branch panel showing what Claude ran during its work and what it printed (live, for long commands), what happened in the branch's chat since Claude's latest task there finished (shown in the branch panel), the results of runs left in a branch's temporary folder, kept in a results folder that outlasts it (listed in the branch panel, from where they can be moved into the project's folder), files and folders kept out of git on purpose (.env, data folders) brought along into those folders, copied or shared with the real ones as chosen in Settings, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
       attached to tasks and chat messages, usage limits, which Claude model and reasoning level each kind of work uses,
-      and which Claude account (a personal or team plan, each signed in separately) each project uses.
+      which Claude account (a personal or team plan, each signed in separately) each project uses, and notifications
+      (in the browser, or as phone alerts through a push service such as ntfy.sh) when Claude has a question, a task
+      finished or didn't, autopilot stopped, or the usage limit was used up or reset, for every open project.
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
       server/chat.js, server/chatRuns.js, server/chatLater.js, server/suggest.js, server/limits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx,
       web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js,
       server/console.js, web/src/JobConsole.jsx, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js,
-      server/outputs.js, web/src/KeptOutputs.jsx, web/src/keptOutputs.js, server/bringAlong.js, web/src/BringAlong.jsx, web/src/bringAlong.js]
+      server/outputs.js, web/src/KeptOutputs.jsx, web/src/keptOutputs.js, server/bringAlong.js, web/src/BringAlong.jsx, web/src/bringAlong.js,
+      server/notify.js, web/src/Notifications.jsx, web/src/notifications.js]
   - id: github
     name: GitHub and PRs
     description: >

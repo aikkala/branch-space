@@ -1,0 +1,42 @@
+description: >
+  Notifications, kept for the whole app (Settings → Notifications): which events the person is told about, and sending each event once, to every open page (for the browser's own notifications) and as a phone alert to a push service such as an ntfy.sh topic. A phone alert is one short line: project, task title and what happened.
+symbols:
+  cleanNotifySettings:
+    description: The settings with anything missing filled in, by default questions, autopilot and the usage limit ticked and no phone alerts.
+    fingerprint: f00a32ea
+  readNotifySettings:
+    description: The notification settings saved for the whole app, or the defaults.
+    fingerprint: 17da4d1b
+  saveNotifySettings:
+    description: Changes which events are ticked and the phone alerts, refusing a phone address that isn't a web address, or switching phone alerts on with no address.
+    fingerprint: "6096e969"
+  cleanPhoneUrl:
+    description: A web address (http or https) phone alerts can go to, or nothing when the text isn't one.
+    fingerprint: a6853739
+  alertLine:
+    description: The one short line a notification says, "project – task title – what happened", kept on one line and short.
+    fingerprint: 6ee4126c
+  jobOutcome:
+    description: What Claude's work on a task ending means for notifications (a question, finished, or didn't finish), only when it changed from running, so each ending is told once; stopping Claude by hand is not told.
+    fingerprint: abab688d
+  outcomeOf:
+    description: The words for how a task's work ended, also for work interrupted when the app stopped.
+    fingerprint: 944828fe
+  autopilotWhat:
+    description: What autopilot stopping says, by why it stopped (all done, the picked tasks done, stuck behind an unfinished task, the usage limit, or something went wrong).
+    fingerprint: 2903318b
+  sendPhoneAlert:
+    description: Sends one line as plain text to the phone alert address and says in plain words when the service can't be reached or refuses it.
+    fingerprint: bf126a78
+  Notifier:
+    description: Sends each event once, when its kind is ticked, to the open pages and as a phone alert, remembering the last phone alert error for Settings; also sends the test alert.
+    fingerprint: cebb1132
+  LimitWatch:
+    description: Follows Claude's usage limit for each Claude account, telling once that it is used up (with when it resets, if known) and once that Claude can work again, at the reset time or when a Claude run is let through again.
+    fingerprint: 885f95c0
+  whenText:
+    description: A time said briefly, only the hour and minute when it is today.
+    fingerprint: 25b34626
+  notifyRouter:
+    description: The app-wide routes Settings uses to read and change the notification settings and to send a test phone alert, and the live stream of notifications every open page listens to.
+    fingerprint: ac50eb45

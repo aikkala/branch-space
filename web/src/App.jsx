@@ -23,7 +23,8 @@ import { prBranchHere } from './reviewClash.js';
 import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
-import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, branchToShow } from './linked.js';
+import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
+import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu } from './Linked.jsx';
@@ -206,16 +207,23 @@ export default function App() {
     if (!userMoved.current) fit();
   }, [fit]);
 
-  // Opened from another project's line ("look at this branch", see DepLineMenu): pick the branch in the address.
-  const askedBranch = useRef(typeof window === 'undefined' ? null : branchToShow(window.location.search));
+  // Opened from another project's line ("look at this branch", see DepLineMenu), or from a notification (see
+  // Notifications.jsx): open what the address asks for, a branch, its chat or the task list.
+  const askedPlace = useRef(typeof window === 'undefined' ? null : placeFromSearch(window.location.search));
+  const openPlaceRef = useRef(null);
   useEffect(() => {
-    const wanted = askedBranch.current;
+    const wanted = askedPlace.current;
     if (!wanted || !state) return;
-    askedBranch.current = null;
-    if (state.branches?.some((b) => b.name === wanted)) setSelected(wanted);
-    else toast(`There is no branch called ${wanted} here any more.`);
+    askedPlace.current = null;
+    openPlaceRef.current?.(wanted);
     window.history.replaceState(null, '', window.location.pathname);
-  }, [state, setSelected, toast]);
+  }, [state]);
+  // Clicking a notification about this project, while it is on screen.
+  useEffect(() => {
+    const open = (e) => openPlaceRef.current?.(e.detail);
+    window.addEventListener(OPEN_PLACE_EVENT, open);
+    return () => window.removeEventListener(OPEN_PLACE_EVENT, open);
+  }, []);
 
   // How tall the picture is: other people's PR lines come up from below its bottom edge.
   const [stageH, setStageH] = useState(800);
@@ -964,6 +972,17 @@ export default function App() {
     setChatBranch(branch);
     setChatOpen(true);
     setChatPing((n) => n + 1); // unfold it, and show the question Claude waits on there, if any
+  };
+
+  // A place asked for by the address or a notification: { branch, place: 'chat' | 'branch' | 'tasks' }.
+  openPlaceRef.current = ({ branch, place }) => {
+    if (place === 'tasks') return showTasks(true);
+    if (!branch || !state?.branches?.some((b) => b.name === branch)) {
+      if (branch) toast(`There is no branch called ${branch} here any more.`);
+      return showTasks(true);
+    }
+    if (place === 'chat') openChat(branch);
+    else setSelected(branch);
   };
   // The chat stays on its branch: selecting a branch in the picture doesn't switch it. Only the chat's own branch
   // choice or a branch's "Chat with Claude about this work" does.
