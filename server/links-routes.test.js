@@ -101,6 +101,26 @@ test('linking a project from the menu: it is saved, listed and shown in the stat
     r = await call('/links/unuse', { branch: '', path: lib });
     assert.equal(r.status, 400);
 
+    // Settings → bring along into lib's copies: set here while lib has no list of its own…
+    const libData = path.join(dir, 'lib-data');
+    libOpen.dataDir = libData;
+    fs.writeFileSync(path.join(lib, '.env'), 'X=1');
+    r = await call('/links/bring-along');
+    assert.deepEqual(r.data.projects.map((p) => [p.name, p.from, p.items.length]), [['lib', 'here', 0]]);
+    assert.ok(r.data.projects[0].options.some((o) => o.path === '.env'), "lib's files git doesn't keep are offered");
+    r = await call('/links/bring-along', { path: lib, items: ['.env'] });
+    assert.equal(r.status, 200, r.data.error);
+    assert.deepEqual(r.data.items.map((i) => [i.path, i.mode, i.exists]), [['.env', 'copy', true]]);
+    r = await call('/links/bring-along', { path: app, items: ['.env'] });
+    assert.equal(r.status, 400, 'only for projects this one uses');
+    // …and lib's own list (from its own Settings) is shown instead once it has one, and can't be changed from here.
+    fs.mkdirSync(libData, { recursive: true });
+    fs.writeFileSync(path.join(libData, 'bring-along.json'), JSON.stringify({ items: [{ path: 'build', mode: 'share' }] }));
+    r = await call('/links/bring-along');
+    assert.deepEqual(r.data.projects.map((p) => [p.from, p.items.map((i) => i.path)]), [['own', ['build']]]);
+    r = await call('/links/bring-along', { path: lib, items: [] });
+    assert.equal(r.status, 409);
+
     // Unlinking.
     r = await call('/links', { paths: [] });
     assert.deepEqual(r.data.links, []);

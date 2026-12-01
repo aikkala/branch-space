@@ -20,4 +20,4 @@ symbols:
       - When Claude finishes work on a branch, check its evidence by itself in the background (never for PRs from other people)
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 892a45c5
+    fingerprint: 2a08258f

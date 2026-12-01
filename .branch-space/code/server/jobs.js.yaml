@@ -47,7 +47,7 @@ symbols:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
     notes: The question, its pictures, the chat about it and the answer are kept with the job, so they can be read again later.
-    fingerprint: "6dab45b0"
+    fingerprint: "0325d021"
   Jobs.dropDep:
     description: >
       Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.
@@ -58,12 +58,12 @@ symbols:
       "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there.
     notes: >
       Refuses the main line, a branch Claude is busy with or waiting on, and one open in another folder. The last job's record moves to the new job's earlier tasks, and "changes since" keeps counting from where the branch's work began.
-    fingerprint: 58e75e6b
+    fingerprint: db40c6d6
   followUpLines:
     description: What Claude is told when it works on a new request on a branch that already has work, including the earlier tasks there.
     fingerprint: 8c50bda9
   Jobs.bringAlongInto:
-    description: Brings the project's chosen files and folders that git doesn't keep (.env, data/, …) into a job's folder before Claude starts there, never replacing what is there (see server/bringAlong.js).
+    description: Brings the project's chosen files and folders that git doesn't keep (.env, data/, …) into a job's folder before Claude starts there, never replacing what is there (see server/bringAlong.js). The copies of other projects this one uses get their own lists the same way (see server/deps.js).
     fingerprint: c2d5672d
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.

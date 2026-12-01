@@ -362,3 +362,137 @@ test("a job started while the other project's own folder had unsaved edits remem
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- files and folders git doesn't keep, brought into the other project's copy (see bringAlong.js) -----------------
+
+/** A linked project `lib` whose .gitignore keeps out .env and data/, both present in its own folder. */
+async function libWithLocalFiles(dir) {
+  const lib = await makeRepo(dir, 'lib');
+  await commit(lib, '.gitignore', '.env\ndata/\nnode_modules/\n');
+  fs.writeFileSync(path.join(lib, '.env'), 'TOKEN=lib\n');
+  fs.mkdirSync(path.join(lib, 'data'));
+  fs.writeFileSync(path.join(lib, 'data', 'big.bin'), 'BIG');
+  return lib;
+}
+
+test("the other project's copy gets its chosen files and folders git doesn't keep, and they are taken out again", async () => {
+  const dir = tmp();
+  try {
+    const lib = await libWithLocalFiles(dir);
+    const items = [{ path: '.env', mode: 'copy' }, { path: 'data', mode: 'share' }];
+    const asked = [];
+    const bringAlongFor = (p) => {
+      asked.push(p);
+      return items;
+    };
+    const deps = await openCopies({ choices: [{ path: lib, create: true, from: 'main' }], branch: 'feature/bike', dataDir: path.join(dir, 'data'), bringAlongFor });
+    assert.deepEqual(asked, [lib]);
+    const copy = deps[0].copy;
+    assert.equal(fs.readFileSync(path.join(copy, '.env'), 'utf8'), 'TOKEN=lib\n');
+    assert.ok(fs.lstatSync(path.join(copy, 'data')).isSymbolicLink(), 'a shared folder is a link to the real one');
+    // Something already there is never replaced: reopening brings nothing over it.
+    fs.writeFileSync(path.join(copy, '.env'), 'TOKEN=changed-in-copy\n');
+    const again = await reopenCopies({ deps, branch: 'feature/bike', dataDir: path.join(dir, 'data'), bringAlongFor });
+    assert.equal(fs.readFileSync(path.join(again[0].copy, '.env'), 'utf8'), 'TOKEN=changed-in-copy\n');
+
+    // Claude is told what was brought into that copy.
+    const prompt = copiesPrompt(again).join('\n');
+    assert.match(prompt, /brought into this copy of lib from lib's own folder/);
+    assert.match(prompt, /Copied .*`\.env`/);
+    assert.match(prompt, /Shared .*`data`/);
+
+    // Claude's work there; afterwards nothing brought along is saved into lib's branch, and the real data stays.
+    fs.writeFileSync(path.join(copy, 'work.txt'), 'made');
+    fs.writeFileSync(path.join(copy, 'data', 'new.csv'), 'written through the shared link');
+    const closed = await closeCopies(again, { branch: 'feature/bike' });
+    assert.ok(!fs.existsSync(copy), 'the copy is removed');
+    const files = (await git(['ls-tree', '-r', '--name-only', closed[0].branch], { cwd: lib })).stdout.split('\n').filter(Boolean);
+    assert.ok(files.includes('work.txt'), "Claude's work is saved");
+    for (const f of files) assert.ok(!/^(\.env|data)/.test(f), `${f} must not be saved into lib's branch`);
+    assert.equal(fs.readFileSync(path.join(lib, '.env'), 'utf8'), 'TOKEN=lib\n');
+    assert.equal(fs.readFileSync(path.join(lib, 'data', 'big.bin'), 'utf8'), 'BIG', 'the real shared data is never deleted');
+    assert.ok(fs.existsSync(path.join(lib, 'data', 'new.csv')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a copied file that git doesn't ignore is still never saved into the other project's branch", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    fs.writeFileSync(path.join(lib, 'local.cfg'), 'never added');
+    const deps = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'feature/x', dataDir: path.join(dir, 'data'), bringAlongFor: () => ['local.cfg'] });
+    const copy = deps[0].copy;
+    assert.ok(deps[0].detached, "main is open in lib's own folder");
+    fs.writeFileSync(path.join(copy, 'local.cfg'), 'changed by Claude');
+    const closed = await closeCopies(deps, { branch: 'feature/x' });
+    // Nothing else changed, so no branch is made for it at all.
+    assert.equal(closed[0].branch, 'main');
+    assert.equal((await git(['branch', '--list', 'feature/x'], { cwd: lib })).stdout.trim(), '');
+    assert.equal(fs.readFileSync(path.join(lib, 'local.cfg'), 'utf8'), 'never added');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Claude's job: the other project's own Branch Space list is used, else the one set for it in this project", async () => {
+  const dir = tmp();
+  const before = process.env.CLAUDE_BIN;
+  const fake = path.join(dir, 'fake-claude.sh');
+  // Notes what the copy of lib (first on PYTHONPATH) holds, and what Claude was told.
+  fs.writeFileSync(
+    fake,
+    `#!/bin/sh
+cat > /dev/null
+lib="\${PYTHONPATH%%:*}"
+{ echo "env: $(cat "$lib/.env" 2>/dev/null)"; echo "data: $(cat "$lib/data/big.bin" 2>/dev/null)"; echo "args: $*"; } >> "${dir}/runs.log"
+echo '{"type":"result","result":"All done"}'
+`,
+    { mode: 0o755 },
+  );
+  process.env.CLAUDE_BIN = fake;
+  try {
+    const { saveBringAlong, saveLinkedBringAlong } = await import('./bringAlong.js');
+    const app = await makeRepo(dir, 'app');
+    const lib = await libWithLocalFiles(dir);
+    const appData = path.join(dir, 'app-data');
+    const libData = path.join(dir, 'lib-data');
+    const jobs = new Jobs(new Repo(app), appData);
+    jobs.ownDataDirFor = (p) => (path.resolve(p) === lib ? libData : null);
+    const run = async (branch) => {
+      const done = new Promise((resolve) => {
+        const on = (j) => {
+          if (j.branch === branch && j.status !== 'running') {
+            jobs.off('job', on);
+            resolve(j);
+          }
+        };
+        jobs.on('job', on);
+      });
+      await jobs.start({ branch, base: 'main', prompt: 'Fit the bike', deps: [{ path: lib, branch: 'main' }] });
+      return done;
+    };
+
+    // Set here for lib (lib has no list of its own): only .env.
+    saveLinkedBringAlong(appData, lib, ['.env']);
+    let job = await run('feature/one');
+    assert.equal(job.status, 'done', job.summary);
+    let log = fs.readFileSync(path.join(dir, 'runs.log'), 'utf8');
+    assert.match(log, /env: TOKEN=lib\ndata: \n/);
+    assert.match(log, /brought into this copy of lib/);
+
+    // lib's own Settings list wins once it has one.
+    fs.rmSync(path.join(dir, 'runs.log'));
+    saveBringAlong(libData, ['data'], lib);
+    job = await run('feature/two');
+    assert.equal(job.status, 'done', job.summary);
+    log = fs.readFileSync(path.join(dir, 'runs.log'), 'utf8');
+    assert.match(log, /env: \ndata: BIG\n/);
+    assert.equal(fs.readFileSync(path.join(lib, 'data', 'big.bin'), 'utf8'), 'BIG');
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_BIN;
+    else process.env.CLAUDE_BIN = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -3,7 +3,7 @@ description: >
 symbols:
   SettingsDialog:
     description: The Settings window, laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the Main line choice, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the "Bring along into branch copies" section, the Claude models section, the Chats section, the App updates section when the app can update itself (it can start the update too), and the "Report an issue" button, whose window takes Settings' place until closed.
-    fingerprint: "d9d9039c"
+    fingerprint: "6c566b23"
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb
