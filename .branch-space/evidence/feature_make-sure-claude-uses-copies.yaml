@@ -1,0 +1,41 @@
+done:
+  - Before a job starts, Branch Space looks in the job's folder and the project's own folder for what points at a linked project's real folder (Node and Python first, easy to add more)
+  - For each link found, Claude's instructions get a specific line saying what points there and how to use the copy without changing the shared installation
+  - When nothing is found, Claude still gets the general hint
+  - (Optional) After the job, the branch's card says when Claude's commands used the linked project's own folder instead of its copy
+  - Nothing ever changes the person's installed setup or the linked project's own folder; tests in server/deps.test.js
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: npm links, "file:"/"link:" dependencies, editable Python installs (.pth, editable finders, direct_url.json), Cargo path dependencies and go.mod replace lines pointing at the linked project's real folder are found, and only read
+    done: [1, 5]
+    files: [server/depLinks.js, server/deps.js]
+    evidence:
+      - { kind: test, what: Node links found, nothing changed on disk, test: server/deps.test.js }
+      - { kind: test, what: Python editable installs found, test: server/deps.test.js }
+      - { kind: test, what: Cargo and Go links found, test: server/deps.test.js }
+  - claim: Claude is told, for each link, exactly how to load its copy (relink in its own node_modules, a private node_modules of links when it is shared, PYTHONPATH check, a private go.mod via -modfile, a temporary Cargo.toml path)
+    done: [2, 5]
+    files: [server/depLinks.js, server/deps.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: The shared node_modules command really makes Node load the copy and leaves the shared folder unchanged, test: server/deps.test.js }
+      - { kind: test, what: With PYTHONPATH from the copies, Python loads the copy over an editable install, test: server/deps.test.js }
+  - claim: With no link found, the old general hint is kept
+    done: [3]
+    files: [server/deps.js]
+    evidence:
+      - { kind: test, what: General hint when nothing points at the real folder, test: server/deps.test.js }
+  - claim: Commands Claude runs that name the linked project's own folder are counted, and the branch's card shows a plain-language note
+    done: [4]
+    files: [server/jobs.js, server/deps.js, web/src/linked.js]
+    evidence:
+      - { kind: test, what: Commands counted and card note worded, test: server/deps.test.js }
+  - claim: Code Space descriptions updated for the new module and changed functions
+    done: []
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
+  - claim: The whole test suite and the page build still pass
+    done: [5]
+    files: [server/deps.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "733 tests, 733 pass" }

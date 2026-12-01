@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask } from './continue.js';
-import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
+import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused, withLinks, namesOwnFolder } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
@@ -155,7 +155,7 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
     }
     if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
-  lines.push(...copiesPrompt(job.deps));
+  lines.push(...copiesPrompt(job.deps, { work: job.worktree }));
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
@@ -659,8 +659,9 @@ export class Jobs extends EventEmitter {
       // Files and pictures the person attached to the task: [{ id, name, size, type }] (see attachments.js).
       attachments: attachments?.length ? attachments : undefined,
       worktree,
-      // The other projects this one uses, each in its own copy for this job (see deps.js).
-      deps: deps?.length ? deps : undefined,
+      // The other projects this one uses, each in its own copy for this job (see deps.js), with what in this
+      // project points at their own folders instead (npm link, editable installs, …), for Claude's instructions.
+      deps: deps?.length ? withLinks(deps, { work: worktree, own: this.repo?.path ?? null }) : undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
@@ -807,6 +808,18 @@ export class Jobs extends EventEmitter {
     return env;
   }
 
+  /**
+   * A command Claude ran that names the own folder of a project this one uses, not its copy: counted on that dep
+   * (`touchedOwn`), so the branch's card can say so (see depText() in web/src/linked.js).
+   */
+  noteOwnFolder(job, part) {
+    if (!job.deps?.length || part.name !== 'Bash') return;
+    const command = String(part.input?.command ?? '');
+    for (const d of job.deps) {
+      if (namesOwnFolder(command, d)) d.touchedOwn = (d.touchedOwn ?? 0) + 1;
+    }
+  }
+
   onEvent(job, line) {
     let ev;
     try {
@@ -826,6 +839,7 @@ export class Jobs extends EventEmitter {
         if (part.type === 'text' && part.text.trim()) {
           this.update(job, { activity: part.text.trim().slice(0, 400) });
         } else if (part.type === 'tool_use') {
+          this.noteOwnFolder(job, part);
           this.update(job, { activity: describeTool(part) });
         }
       }

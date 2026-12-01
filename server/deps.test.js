@@ -7,7 +7,9 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
-import { cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor } from './deps.js';
+import { cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
+import { execFileSync } from 'node:child_process';
+import { depText } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.com'];
 
@@ -493,6 +495,219 @@ echo '{"type":"result","result":"All done"}'
   } finally {
     if (before === undefined) delete process.env.CLAUDE_BIN;
     else process.env.CLAUDE_BIN = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- How this project points at another project's own folder (see depLinks.js) ---------------------------------
+
+/** A folder layout: { 'a/b.txt': 'text', 'a/link': { link: '/target' } }. */
+function lay(root, files) {
+  for (const [rel, v] of Object.entries(files)) {
+    const abs = path.join(root, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    if (v && typeof v === 'object') fs.symlinkSync(v.link, abs);
+    else fs.writeFileSync(abs, v);
+  }
+}
+
+/** Every file and link under `root`, with contents / targets, to show nothing changed. */
+function snapshot(root) {
+  const out = {};
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, e.name);
+      const rel = path.relative(root, abs);
+      if (e.isSymbolicLink()) out[rel] = `-> ${fs.readlinkSync(abs)}`;
+      else if (e.isDirectory()) walk(abs);
+      else out[rel] = fs.readFileSync(abs, 'utf8');
+    }
+  };
+  walk(root);
+  return out;
+}
+
+/** A project `app` that uses `bike-fit`, its own folder, and the task's copy of it. */
+function linkedSetup(dir) {
+  const own = path.join(dir, 'app');
+  const lib = path.join(dir, 'bike-fit');
+  const copy = path.join(dir, 'data', 'deps', 'feature_x', 'bike-fit');
+  lay(lib, { 'package.json': '{"name":"bike-fit","main":"index.js"}', 'index.js': 'module.exports = "real";', 'src/bike_fit/__init__.py': 'WHERE = "real"' });
+  lay(copy, { 'package.json': '{"name":"bike-fit","main":"index.js"}', 'index.js': 'module.exports = "copy";', 'src/bike_fit/__init__.py': 'WHERE = "copy"' });
+  const deps = [{ path: lib, name: 'bike-fit', branch: 'main', copy, detached: false }];
+  return { own, lib, copy, deps };
+}
+
+test('npm link and "file:" dependencies to the real folder are found, and Claude is told to point at the copy', () => {
+  const dir = tmp();
+  try {
+    const { own, lib, copy, deps } = linkedSetup(dir);
+    const work = path.join(dir, 'work');
+    lay(own, { 'package.json': JSON.stringify({ dependencies: { 'bike-fit': 'file:../bike-fit', other: '^1.0.0' } }) });
+    lay(work, {
+      'package.json': JSON.stringify({ dependencies: { 'bike-fit': 'file:../bike-fit' }, devDependencies: { '@cy/saddle': 'link:../bike-fit/' } }),
+      'node_modules/bike-fit': { link: lib },
+      'node_modules/other/index.js': '',
+      'node_modules/@cy/wheel': { link: path.join(dir, 'elsewhere') },
+      'node_modules/@cy/copylink': { link: copy }, // already the copy: nothing to say
+    });
+    const before = { own: snapshot(own), lib: snapshot(lib), work: snapshot(work) };
+    const links = findLinks({ folders: [work, own], deps, base: [own] });
+    assert.deepEqual(
+      links.map((l) => [l.kind, l.name, path.relative(dir, l.folder)]).sort(),
+      [
+        ['node-file', '@cy/saddle', 'work'], // ../bike-fit/ read from the project's own folder (the job's folder is elsewhere)
+        ['node-file', 'bike-fit', 'work'],
+        ['node-link', 'bike-fit', 'work'],
+      ],
+    );
+    const [dep] = withLinks(deps, { work, own });
+    const text = copiesPrompt([dep], { work }).join('\n');
+    // The link in the job's folder: what it is, and the exact command (its node_modules is its own).
+    assert.match(text, /In this folder, `node_modules\/bike-fit` is a link \(npm link\) to bike-fit's own folder/);
+    assert.ok(text.includes(`rm -rf node_modules/bike-fit && ln -s ${copy} node_modules/bike-fit`), text);
+    assert.match(text, /mkdir -p node_modules\/@cy && rm -rf node_modules\/@cy\/saddle/);
+    // The "file:" line for a package that is a link already isn't repeated.
+    assert.equal(text.match(/In this folder, package.json installs `bike-fit`/), null);
+    // The same package found again in the project's own folder isn't repeated; one only there is named as there.
+    assert.equal(text.match(/In the project's own folder/), null);
+    const ownOnly = copiesPrompt(withLinks(deps, { work: path.join(dir, 'none'), own }), { work: path.join(dir, 'none') }).join('\n');
+    assert.match(ownOnly, /In the project's own folder .* package.json installs `bike-fit` from `file:..\/bike-fit`.*never `npm link` or install/);
+    assert.doesNotMatch(text, /for example `pip install -e`/); // the general hint is replaced
+    assert.deepEqual({ own: snapshot(own), lib: snapshot(lib), work: snapshot(work) }, before); // nothing changed
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("with node_modules shared with the project's own folder, Claude's command loads the copy and changes nothing shared", () => {
+  const dir = tmp();
+  try {
+    const { own, lib, copy, deps } = linkedSetup(dir);
+    const work = path.join(dir, 'work');
+    lay(own, { 'node_modules/bike-fit': { link: lib }, 'node_modules/other/index.js': 'module.exports = "other";', 'node_modules/.bin/tool': '' });
+    lay(work, { 'node_modules': { link: path.join(own, 'node_modules') } }); // brought along as shared
+    const [dep] = withLinks(deps, { work, own });
+    assert.equal(dep.links.find((l) => l.folder === work)?.shared, true);
+    const text = copiesPrompt([dep], { work }).join('\n');
+    assert.match(text, /node_modules is shared with the project's own folder: change nothing inside it/);
+    const command = text.split('\n').find((l) => l.includes('shared with')).match(/`(rm node_modules && [^`]+)`/)[1];
+    const before = snapshot(own);
+    const load = (m) => execFileSync(process.execPath, ['-e', `console.log(require(${JSON.stringify(m)}))`], { cwd: work, encoding: 'utf8' }).trim();
+    assert.equal(load('bike-fit'), 'real');
+    execFileSync('sh', ['-c', command], { cwd: work });
+    assert.equal(load('bike-fit'), 'copy'); // what Claude runs now loads the copy…
+    assert.equal(load('other'), 'other'); // …and the other packages still load
+    assert.deepEqual(snapshot(own), before); // the shared installation is untouched
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('editable Python installs of the real folder are found, and Claude is told the copy comes first', () => {
+  const dir = tmp();
+  try {
+    const { own, lib, copy, deps } = linkedSetup(dir);
+    const site = path.join(own, '.venv', 'lib', 'python3.12', 'site-packages');
+    lay(own, {
+      '.venv/pyvenv.cfg': 'home = /usr/bin',
+      '.venv/lib/python3.12/site-packages/__editable__.bike_fit-0.1.pth': `${path.join(lib, 'src')}\n`,
+      '.venv/lib/python3.12/site-packages/bike_fit-0.1.dist-info/direct_url.json': JSON.stringify({ url: `file://${lib}`, dir_info: { editable: true } }),
+      '.venv/lib/python3.12/site-packages/__editable___saddle_0_2_finder.py': `MAPPING = {'saddle': '${path.join(lib, 'src', 'saddle')}'}`,
+      '.venv/lib/python3.12/site-packages/other.pth': '/somewhere/else\nimport os\n',
+    });
+    const [dep] = withLinks(deps, { work: null, own });
+    assert.deepEqual(dep.links.map((l) => [l.kind, l.name, path.relative(site, l.where)]).sort(), [
+      ['python-editable', 'bike_fit', '__editable__.bike_fit-0.1.pth'],
+      ['python-editable', 'bike_fit', path.join('bike_fit-0.1.dist-info', 'direct_url.json')],
+      ['python-editable', 'saddle', '__editable___saddle_0_2_finder.py'],
+    ].filter((x, i, a) => a.findIndex((y) => y[0] === x[0] && y[1] === x[1]) === i));
+    const text = copiesPrompt([dep], { work: path.join(dir, 'work') }).join('\n');
+    assert.match(text, /`bike_fit` is installed editable \(`pip install -e`\) from bike-fit's own folder/);
+    assert.ok(text.includes(`print(bike_fit.__file__)"\` (it should be under \`${copy}\`)`), text);
+    assert.match(text, /Don't run `pip install` for bike-fit/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Cargo path dependencies and go.mod replace lines to the real folder get their own instructions', () => {
+  const dir = tmp();
+  try {
+    const { own, copy, deps } = linkedSetup(dir);
+    const work = path.join(dir, 'work');
+    lay(work, {
+      'Cargo.toml': '[dependencies]\nserde = "1"\nbike-fit = { path = "../bike-fit", version = "0.1" }\n',
+      'go.mod': 'module example.com/app\n\nrequire example.com/bikefit v0.1.0\n\nreplace example.com/bikefit => ../bike-fit\n',
+    });
+    const [dep] = withLinks(deps, { work, own });
+    assert.deepEqual(dep.links.map((l) => [l.kind, l.name]), [['cargo-path', 'bike-fit'], ['go-replace', 'example.com/bikefit']]);
+    const text = copiesPrompt([dep], { work }).join('\n');
+    assert.match(text, /Cargo.toml takes `bike-fit` from `path = "..\/bike-fit"`.*git checkout -- Cargo.toml Cargo.lock/);
+    assert.ok(text.includes(`-replace=example.com/bikefit=${copy}`), text);
+    assert.match(text, /go test -modfile=.*go.copy.mod \.\/\.\.\./);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('with nothing pointing at the real folder, Claude gets the general hint', () => {
+  const dir = tmp();
+  try {
+    const { own, deps } = linkedSetup(dir);
+    lay(own, { 'package.json': '{"dependencies":{"left-pad":"^1"}}', 'node_modules/left-pad/index.js': '' });
+    const [dep] = withLinks(deps, { work: path.join(dir, 'missing'), own });
+    assert.deepEqual(dep.links, []);
+    const text = copiesPrompt([dep]).join('\n');
+    assert.match(text, /If one of them is installed as a package .*PYTHONPATH already points at the copies/);
+    assert.deepEqual(withLinks([], { own }), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("commands that name the real folder are noticed, and the branch's card says so", () => {
+  const dep = { path: '/work/bike-fit', name: 'bike-fit', branch: 'main', state: 'ok' };
+  assert.equal(namesOwnFolder('cd /work/bike-fit && npm test', dep), true);
+  assert.equal(namesOwnFolder('python "/work/bike-fit/src/x.py"', dep), true);
+  assert.equal(namesOwnFolder('ls /work/bike-fitter', dep), false);
+  assert.equal(namesOwnFolder('cd /data/deps/feature_x/bike-fit && npm test', dep), false);
+  assert.equal(depText(dep).notice, null);
+  const t = depText({ ...dep, touchedOwn: 2 }, { branch: 'feature/x' });
+  assert.match(t.notice, /Claude ran 2 commands in or on bike-fit's own folder rather than its copy/);
+  assert.match(t.title, /check nothing there changed/);
+});
+
+test("a job counts Claude's commands that use a linked project's own folder", () => {
+  const jobs = Object.create(Jobs.prototype);
+  const job = { deps: [{ path: '/work/bike-fit', name: 'bike-fit' }] };
+  jobs.noteOwnFolder(job, { type: 'tool_use', name: 'Bash', input: { command: 'cd /work/bike-fit && git status' } });
+  jobs.noteOwnFolder(job, { type: 'tool_use', name: 'Bash', input: { command: 'npm test' } });
+  jobs.noteOwnFolder(job, { type: 'tool_use', name: 'Read', input: { file_path: '/work/bike-fit/x' } });
+  assert.equal(job.deps[0].touchedOwn, 1);
+});
+
+test('with an editable install of the real folder, Python run with the copies first loads the copy', (t) => {
+  try {
+    execFileSync('python3', ['--version']);
+  } catch {
+    t.skip('no python3 here');
+    return;
+  }
+  const dir = tmp();
+  try {
+    const { own, lib, deps } = linkedSetup(dir);
+    const site = path.join(own, 'site');
+    lay(own, { 'site/__editable__.bike_fit-0.1.pth': `${path.join(lib, 'src')}\n` });
+    const run = (env) =>
+      execFileSync('python3', ['-c', `import site; site.addsitedir(${JSON.stringify(site)}); import bike_fit; print(bike_fit.WHERE)`], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, ...env },
+      }).trim();
+    assert.equal(run({}), 'real');
+    assert.equal(run(copiesEnv(deps, {})), 'copy');
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

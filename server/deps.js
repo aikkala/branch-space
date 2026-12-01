@@ -3,6 +3,9 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { bringAlong, broughtPrompt, releaseBroughtAlong } from './bringAlong.js';
+import { findLinks, linkLines, namesOwnFolder } from './depLinks.js';
+
+export { findLinks, linkLines, namesOwnFolder };
 
 /**
  * Projects a task works against ("this project uses project B", see links.js), one copy per task.
@@ -22,7 +25,9 @@ import { bringAlong, broughtPrompt, releaseBroughtAlong } from './bringAlong.js'
  * saved, the copy is removed, and the job remembers which branch of B it used and where that branch was, so the
  * picture can say when B has moved on since (see depStatus()).
  *
- * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn, ownUnsaved }].
+ * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn, ownUnsaved, links,
+ * touchedOwn }]. `links`: what in this project points at B's own folder (see withLinks()); `touchedOwn`: how many of
+ * Claude's commands named B's own folder instead of the copy.
  *
  * Like this project's own copy, each copy only holds what git keeps. Files and folders kept out of git on purpose
  * (.env, data folders, installed packages) are brought into it as chosen for that project (`bringAlongFor(path)`: its
@@ -279,11 +284,30 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
 }
 
 /**
- * The words added to Claude's instructions: where each copy is and what to do there.
+ * What in the job's folder (`work`) or the project's own folder (`own`) points at the real folder of each project
+ * the job uses (npm link, "file:" dependencies, editable Python installs, …; see depLinks.js): each dep gets
+ * `links`, for copiesPrompt(). Never changes anything.
  */
-export function copiesPrompt(deps) {
+export function withLinks(deps, { work = null, own = null } = {}) {
+  if (!deps?.length) return deps;
+  let links = [];
+  try {
+    links = findLinks({ folders: [work, own], deps, base: [own] });
+  } catch {
+    /* Claude still gets the general hint */
+  }
+  return deps.map((d) => ({ ...d, links: links.filter((l) => l.dep === d.path).map(({ dep, ...l }) => l) }));
+}
+
+/**
+ * The words added to Claude's instructions: where each copy is and what to do there. `work`: the job's own folder;
+ * for each link found to another project's real folder (see withLinks()), Claude is told exactly how to use the copy
+ * instead; when none was found, it gets a general hint.
+ */
+export function copiesPrompt(deps, { work = null } = {}) {
   if (!deps?.length) return [];
   const lines = ['', 'This project uses other projects. Each has its own copy for this task, which you may read, run and import:'];
+  const linked = [];
   for (const d of deps) {
     if (d.detached) {
       lines.push(
@@ -295,13 +319,22 @@ export function copiesPrompt(deps) {
     }
     // Files and folders git doesn't keep, brought in from that project's own folder.
     lines.push(...broughtPrompt(d.copy, { name: d.name }));
+    linked.push(...linkLines(d, { work }));
   }
-  lines.push(
-    'Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.',
-    'If one of them is installed as a package for this project (for example `pip install -e`, a path dependency or `npm link`), ' +
-      'make sure what you run loads the copy above: PYTHONPATH already points at the copies; for anything else, point to the copy ' +
-      'for your own commands only (an environment variable or command-line option), without changing the shared installation.',
-  );
+  lines.push('Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.');
+  if (linked.length) {
+    lines.push(
+      'Some of them are installed as packages for this project in a way that loads their own folder, not your copy. ' +
+        'For each, make what you run load the copy, without changing the shared installation or that project\'s own folder:',
+      ...linked,
+    );
+  } else {
+    lines.push(
+      'If one of them is installed as a package for this project (for example `pip install -e`, a path dependency or `npm link`), ' +
+        'make sure what you run loads the copy above: PYTHONPATH already points at the copies; for anything else, point to the copy ' +
+        'for your own commands only (an environment variable or command-line option), without changing the shared installation.',
+    );
+  }
   return lines;
 }
 
@@ -330,10 +363,11 @@ export function copiesEnv(deps, env = process.env) {
  * is in that project's main line now), 'gone' (the branch was removed), 'missing' (the project's folder is gone),
  * 'in-use' (Claude is working with it right now). `unmerged`: the branch has work that isn't in that project's
  * main line yet (so merging this branch alone may leave the two out of step). `ownUnsaved`: how many files in that
- * project's own folder had unsaved edits Claude didn't see when the job started (see ownFolder()).
+ * project's own folder had unsaved edits Claude didn't see when the job started (see ownFolder()). `touchedOwn`: how
+ * many of Claude's commands named that project's own folder rather than its copy (see namesOwnFolder()).
  */
 export async function depStatus(dep, { running = false } = {}) {
-  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0 };
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0 };
   const repo = new Repo(dep.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();
