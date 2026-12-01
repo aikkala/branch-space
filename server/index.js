@@ -488,7 +488,9 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         otherProjects: () => summaries().filter((p) => p.id !== id).map((p) => ({ id: p.id, name: p.name })),
         projectById: (other) => projects.get(other) ?? null,
         notify: (event) => notifier.notify(event),
-        limitHit: (resetsAt) => limitWatch.hit(projectAccount(projectPath(target, { cloneDir })).id, resetsAt),
+        limitHit: (resetsAt, model) => limitWatch.hit(projectAccount(projectPath(target, { cloneDir })).id, resetsAt, model),
+        // The limits of the account this project uses: planning skips a model whose own limit is used up.
+        limits: () => accountState({ path: projectPath(target, { cloneDir }) }).limits,
       });
       projects.set(project.id, project);
       // "Try this branch" (and "Try this PR"): see tryHere.

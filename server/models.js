@@ -6,6 +6,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
+import { fullModels, modelLabel, nextModel } from './modelLimits.js';
 
 /** The kinds of work that can each have their own model, in the order Settings shows them. */
 export const MODEL_USES = [
@@ -91,11 +92,28 @@ export const TASK_MODEL_IDS = MODELS.filter((m) => m.id).map((m) => m.id);
 /**
  * Settings → Claude models → "Let Claude choose a model for each task" (`suggest`, on by default) and "Models Claude
  * may use" (`allowed`, every model by default, never none). Unknown models are dropped; an empty list means all.
+ * `full` (only there when some are): models whose own usage limit is used up right now (see withUsedUp), which Claude
+ * doesn't suggest until it starts over. Never saved.
  */
 export function cleanPlanModels(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const allowed = Array.isArray(r.allowed) ? TASK_MODEL_IDS.filter((id) => r.allowed.includes(id)) : [];
-  return { suggest: r.suggest !== false, allowed: allowed.length ? allowed : [...TASK_MODEL_IDS] };
+  const full = Array.isArray(r.full) ? TASK_MODEL_IDS.filter((id) => r.full.includes(id)) : [];
+  return { suggest: r.suggest !== false, allowed: allowed.length ? allowed : [...TASK_MODEL_IDS], ...(full.length ? { full } : {}) };
+}
+
+/**
+ * Settings' planModels (see cleanPlanModels) with the models whose own usage limit is used up right now, by Claude's
+ * last report `limits` (see limits.js and fullModels in modelLimits.js), so planning and "let Claude suggest" skip them.
+ */
+export function withUsedUp(planModels, limits, now = Date.now()) {
+  return cleanPlanModels({ ...cleanPlanModels(planModels), full: Object.keys(fullModels(limits, now)) });
+}
+
+/** The models Claude may suggest right now: ticked in Settings and not used up (see cleanPlanModels). */
+export function suggestableModels(planModels = null) {
+  const p = cleanPlanModels(planModels);
+  return p.allowed.filter((id) => !p.full?.includes(id));
 }
 
 /** Whether Claude may still suggest models, and which ones (kept in models.json with the other choices). */
@@ -118,27 +136,47 @@ export function savePlanModels(stateDir = STATE_DIR, changes = {}) {
     if (!allowed.length) throw new Error('Leave at least one model Claude may use');
     current.allowed = allowed;
   }
+  delete current.full;
   writeFile(stateDir, { ...readFile(stateDir), planModels: current });
   return current;
 }
 
 /**
  * Whether Claude may suggest `model` for a task under `planModels` (see cleanPlanModels): '' (keep the usual
- * Settings choice) always may; a model only while suggesting is on and it is ticked.
+ * Settings choice) always may; a model only while suggesting is on, it is ticked and its own limit isn't used up.
  */
 export function mayPlanModel(model, planModels = null) {
   if (!model) return true;
   const p = cleanPlanModels(planModels);
-  return p.suggest && p.allowed.includes(model);
+  return p.suggest && suggestableModels(p).includes(model);
 }
 
 /**
- * Whether a task's model is Claude's own earlier suggestion of a model that is no longer allowed, so planning should
- * suggest another one. A model the person picked is never ruled out. Only while Claude may suggest models at all.
+ * Whether a task's model is Claude's own earlier suggestion of a model that is no longer allowed (or whose own usage
+ * limit is used up now), so planning should suggest another one. A model the person picked is never ruled out. Only
+ * while Claude may suggest models at all.
  */
 export function ruledOutSuggestion(taskModel, planModels = null) {
   const p = cleanPlanModels(planModels);
-  return !!(p.suggest && taskModel?.by === 'plan' && taskModel.model && !p.allowed.includes(taskModel.model));
+  return !!(p.suggest && taskModel?.by === 'plan' && taskModel.model && !suggestableModels(p).includes(taskModel.model));
+}
+
+/**
+ * When Claude suggested a model for a task earlier and that model's own usage limit is used up now (`planModels.full`),
+ * the next best model Claude may use instead, keeping the reasoning level: { model, effort, by: 'plan', why }. Null
+ * when nothing needs changing: no suggestion of Claude's, the model is fine, or the person picked it (never changed).
+ */
+export function replaceUsedUp(taskModel, planModels = null) {
+  const p = cleanPlanModels(planModels);
+  if (!p.suggest || taskModel?.by !== 'plan' || !taskModel.model || !p.full?.includes(taskModel.model)) return null;
+  const next = nextModel(taskModel.model, p.allowed, p.full);
+  const label = modelLabel(taskModel.model);
+  return {
+    model: next,
+    effort: taskModel.effort ?? '',
+    by: 'plan',
+    why: next ? `${label}'s usage limit is used up, so the next best model` : `${label}'s usage limit is used up, so the usual model`,
+  };
 }
 
 /**

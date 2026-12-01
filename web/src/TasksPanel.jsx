@@ -130,6 +130,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
+            {t.id != null && <span className="task-id" title="This task's number: it never changes and is never reused">#{t.id}</span>}
             {look === 'picked' && <span className="pick-tick" aria-hidden="true">✓</span>}
             {look === 'along' && <span className="pick-along-tag">comes along</span>}
           </span>

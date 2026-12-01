@@ -33,6 +33,7 @@ import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { UsageLimits } from './Limits.jsx';
+import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
 import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
@@ -105,6 +106,22 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
   const [toasts, setToasts] = useState([]);
+  // Notices at the bottom fade out of the way while the pointer is close to them.
+  const [toastsNear, setToastsNear] = useState(false);
+  const toastsRef = useRef(null);
+  const hasToasts = toasts.length > 0;
+  useEffect(() => {
+    if (!hasToasts) { setToastsNear(false); return undefined; }
+    const onMove = (e) => {
+      const el = toastsRef.current;
+      if (!el || !el.firstElementChild) return;
+      const r = el.getBoundingClientRect();
+      const m = 60;
+      setToastsNear(e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m);
+    };
+    window.addEventListener('mousemove', onMove);
+    return () => window.removeEventListener('mousemove', onMove);
+  }, [hasToasts]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [chatPing, setChatPing] = useState(0); // counts the times the chat was asked to show itself (see ChatPanel's `ping`)
@@ -206,6 +223,9 @@ export default function App() {
   useEffect(() => {
     if (!userMoved.current) fit();
   }, [fit]);
+
+  // The model pickers mark a model whose own usage limit is used up (see useUsedUpModels in ModelPick.jsx).
+  useEffect(() => shareLimits(state?.limits ?? null), [state?.limits]);
 
   // Opened from another project's line ("look at this branch", see DepLineMenu), or from a notification (see
   // Notifications.jsx): open what the address asks for, a branch, its chat or the task list.
@@ -1857,6 +1877,7 @@ export default function App() {
             onCancel={() => setOpenTask(null)}
             onEdit={({ prompt, base }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base }, { rethrow: true })}
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
+            onSuggestModel={() => taskApi('/api/tasks/model/suggest', { id: task.id }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
               ? async (model) => {
@@ -1981,7 +2002,7 @@ export default function App() {
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
 
-      <div className="toasts">
+      <div className={`toasts${toastsNear ? ' near' : ''}`} ref={toastsRef}>
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>
             {t.text}

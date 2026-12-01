@@ -594,6 +594,9 @@ button.wide { width: 100%; margin-top: 4px; }
 
 .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
 .toast { background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px; font-size: 14px; max-width: 420px; animation: slidein 0.2s; }
+.toast { transition: opacity 0.15s; }
+.toasts.near .toast { opacity: 0.15; pointer-events: none; }
+.toasts.near .toast:has(.toast-action) { opacity: 0.4; pointer-events: auto; }
 .toast.ok { border-color: rgba(74, 222, 128, 0.5); }
 .toast.error { border-color: rgba(248, 113, 113, 0.6); }
 .toast.warn { border-color: rgba(251, 191, 36, 0.6); }
@@ -958,6 +961,7 @@ h3.question-head { color: var(--c-question); }
 .task-main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
 .task-main:hover { background: var(--c-button-hover); }
 .task-title { font-size: 13.5px; font-weight: 600; display: flex; gap: 8px; word-break: break-word; }
+.task-id { flex: none; color: var(--muted); opacity: 0.6; font-weight: 400; font-size: 11px; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .task-num { flex: none; color: var(--muted); font-weight: 500; min-width: 14px; }
 .task-meta { font-size: 12px; color: var(--muted); word-break: break-all; }
 .task-status { display: inline-flex; align-items: center; gap: 5px; }
@@ -2082,7 +2086,10 @@ button.cs-review-button { margin-top: 6px; }
 
 /* Pictures and files attached to a new task or a chat message (Attachments.jsx). */
 .attach-button { white-space: nowrap; }
-.task-attach { display: flex; align-items: center; gap: 10px; margin: -4px 0 10px; }
+/* The file picker itself stays out of sight: the Attach button opens it (dialog input styles must not show it). */
+input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !important; }
+.task-attach { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 8px 0 4px; }
+.task-attach .attach-button { flex: none; }
 .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .attachments .error { flex-basis: 100%; margin: 0; }
 .attachment {
@@ -2269,11 +2276,15 @@ button.cs-review-button { margin-top: 6px; }
 .task-model { color: var(--muted); white-space: nowrap; }
 .task-model.own-person, .task-model.own-plan { color: var(--text); }
 .task-model.own-plan { font-style: italic; }
+/* "Suggesting…" while Claude is asked for a task's model (let Claude suggest). */
+.task-model.own-asking { font-style: italic; }
+.task-model-note { margin: -2px 0 8px; }
 
 /* Settings → Claude models: "Let Claude choose a model for each task" and "Models Claude may use". */
 .plan-models { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .plan-models-allowed { border: 0; padding: 0; margin: 0; min-width: 0; }
 .plan-models-allowed.off { opacity: 0.5; }
-.plan-models-ticks { display: flex; flex-direction: column; gap: 6px; flex: none; width: 190px; }
+.plan-models-ticks { display: flex; flex-direction: column; gap: 8px; flex: none; width: 190px; }
+.modal .plan-models-ticks input[type=checkbox] { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
 .modal .plan-models-ticks label { margin: 0; display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-size: 13px; white-space: nowrap; cursor: pointer; }
 .modal .plan-models-ticks label:has(input:disabled) { cursor: default; }

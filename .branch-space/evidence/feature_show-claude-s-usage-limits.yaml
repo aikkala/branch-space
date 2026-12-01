@@ -1,0 +1,56 @@
+done:
+  - Every model's own usage limit has a plain label (Fable, Opus, Sonnet, Haiku, e.g. "This week, Fable model"); an unknown future model gets a readable name, never raw underscores
+  - When only a model's own limit is used up (the 5-hour and weekly limits are not), the top bar says e.g. "Fable's limit is used up until 18:00 · other models can still work" in the warning look, not "Claude limit reached"
+  - The model pickers (a task's model, New task, Settings → Claude models, Continue with another model…) mark a used-up model, e.g. "used up until 18:00", without hiding it
+  - Claude's model suggestions (planning and "let Claude suggest" for one task) skip a used-up model and pick the next best one Claude may use; models the person picked are never changed
+  - Figures say how old they are ("as of 2 h ago"), and a limit whose reset time has passed counts as available again
+  - The README's Claude usage section mentions per-model limits and Claude Code's /usage command
+  - Tests cover per-model full vs general full, and the labels; Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch Space tells a limit for one model apart from the general limits, names every model in plain words, and treats a limit whose reset time has passed as available again.
+    done: [1, 5]
+    files: [server/modelLimits.js, .branch-space/code/server/modelLimits.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Labels for every model, unknown models and other windows without underscores, test: server/modelLimits.test.js }
+  - claim: The top bar only says "Claude limit reached" when a general limit is used up; when only one model's own limit is, it says that model's limit is used up until a time and that other models can still work, in the yellow warning look.
+    done: [2]
+    files: [web/src/limits.js, web/src/Limits.jsx, .branch-space/code/web/src/limits.js.yaml, .branch-space/code/web/src/Limits.jsx.yaml]
+    evidence:
+      - { kind: test, what: Per-model full vs general full, several models, nearly full, test: server/modelLimits.test.js }
+      - { kind: test, what: The earlier top-bar wording still holds, test: server/limits.test.js }
+      - { kind: picture, what: "Preview of the button, menu and New task model picker with only Fable used up (a stand-alone preview page with a made-up report, not the full app)", file: usage-model.png, result: "Yellow button 'Fable's limit is used up until 09:40 PM · other models can still work'; Fable row at 100% '(as of 2 h ago)'" }
+      - { kind: picture, what: The same with the 5-hour limit also used up, file: usage-general.png, result: "Red 'Claude limit reached · back in 2 h'" }
+  - claim: Each limit remembers when Claude last reported it, so a model's limit seen only on an older run shows "as of 2 h ago" in the menu and the pickers.
+    done: [5]
+    files: [server/limits.js]
+    evidence:
+      - { kind: test, what: "Freshness: a later run with another model keeps Fable's older time", test: server/modelLimits.test.js }
+  - claim: The model pickers (a task's model and the New task form, Settings → Claude models and its "Models Claude may use", Continue with another model…) mark a used-up model as "used up until …" but still let it be picked; Continue with another model starts on one that isn't used up.
+    done: [3]
+    files: [web/src/ModelPick.jsx, web/src/Settings.jsx, web/src/App.jsx, web/src/taskModel.js, .branch-space/code/web/src/ModelPick.jsx.yaml, .branch-space/code/web/src/Settings.jsx.yaml, .branch-space/code/web/src/taskModel.js.yaml]
+    evidence:
+      - { kind: test, what: Continue with another model skips other used-up models, test: server/modelLimits.test.js }
+      - { kind: picture, what: New task model picker with Fable marked used up, file: usage-model.png }
+      - { kind: command, what: The page still builds, command: "npx vite build", expect: "built in" }
+  - claim: Planning and "let Claude suggest" are told not to name a used-up model and drop it if Claude does; a task Claude suggested a now-used-up model for starts on the next best model it may use, while a model the person picked is never changed.
+    done: [4]
+    files: [server/models.js, server/tasks.js, server/project.js, server/index.js, .branch-space/code/server/models.js.yaml, .branch-space/code/server/tasks.js.yaml]
+    evidence:
+      - { kind: test, what: "Suggestion rules, prompts, one-task suggestion, starting a task, 'Models Claude may use' respected", test: server/modelLimits.test.js }
+      - { kind: test, what: Existing planning and suggestion tests still pass, test: [server/planModels.test.js, server/suggestTaskModel.test.js] }
+  - claim: Notifications and the leftover-allowance check say when only one model's own limit is used up, instead of the general "Claude's usage limit is used up".
+    done: [2]
+    files: [server/notify.js, server/leftover.js, .branch-space/code/server/notify.js.yaml, .branch-space/code/server/leftover.js.yaml]
+    evidence:
+      - { kind: test, what: Model-only notification said once; leftover reason names the model, test: server/modelLimits.test.js }
+  - claim: The README explains per-model limits and points to Claude Code's /usage command for the always-current picture.
+    done: [6]
+    files: [README.md]
+    evidence:
+      - { kind: command, what: README mentions /usage and per-model limits, command: "grep -c 'limits for one model only\\|/usage' README.md", expect: "2" }
+  - claim: The whole test suite passes with the new tests, and the Code Space descriptions are up to date for everything changed.
+    done: [7]
+    files: [server/modelLimits.test.js, .branch-space/evidence/feature_show-claude-s-usage-limits.yaml]
+    evidence:
+      - { kind: command, what: All tests, command: "npm test", expect: "fail 0", result: "805 tests, 805 pass" }

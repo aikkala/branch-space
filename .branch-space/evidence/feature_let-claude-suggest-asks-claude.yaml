@@ -1,0 +1,47 @@
+done:
+  - Clicking "let Claude suggest" on a task asks Claude right away for that task's model and reasoning level, with a short reason
+  - It uses the same rules and allowed models as planning's model suggestion
+  - It is a quick, cheap, read-only run on a small, fast model
+  - The task shows "Suggesting…" while Claude answers
+  - If it fails, the task keeps the Settings model and shows a short plain-language message
+  - With "Let Claude choose a model for each task" off, the link only goes back to the Settings model
+  - README and Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Clicking "let Claude suggest" asks Claude straight away for the task's model, and puts its suggestion and reason on the task.
+    done: [1]
+    files: [server/tasks.js, server/project.js, web/src/App.jsx, web/src/Dialogs.jsx]
+    evidence:
+      - { kind: test, what: Suggestion lands on the task with its reason, test: server/suggestTaskModel.test.js, result: 9 tests pass }
+  - claim: Planning and the one-task suggestion share the same rules text and the same "Models Claude may use" filter.
+    done: [2]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: Rules lines appear in both requests; unticked models dropped, test: server/suggestTaskModel.test.js }
+  - claim: The question goes to Haiku with low reasoning, without any tools, on the project's Claude account, and gives up after 90 seconds.
+    done: [3]
+    files: [server/prText.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: Quick run uses the small model and no tools, test: server/suggestTaskModel.test.js }
+      - { kind: test, what: PR text asking still works as before, test: server/prText.test.js }
+  - claim: While Claude answers, the task's model shows "Suggesting…" in the list and in the task window; a failure keeps the Settings model with a short message (the technical reason on hover).
+    done: [4, 5]
+    files: [web/src/taskModel.js, web/src/Dialogs.jsx, web/src/styles.css, server/tasks.js]
+    evidence:
+      - { kind: test, what: Suggesting tag and failure message, test: server/suggestTaskModel.test.js }
+      - { kind: command, what: The page builds, command: "npx vite build", result: built without errors }
+  - claim: With Claude choosing models switched off in Settings, the link reads "use Settings" and only goes back to the Settings model; the server asks no question then.
+    done: [6]
+    files: [web/src/Dialogs.jsx, server/tasks.js]
+    evidence:
+      - { kind: test, what: No question asked when switched off, test: server/suggestTaskModel.test.js }
+  - claim: README and Code Space descriptions describe the new behaviour.
+    done: [7]
+    files: [README.md, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description of changed code left out of date, command: "node bin/branch-space.js map status", result: "only AttachButton and SidePanel listed, which were already out of date before this work" }
+  - claim: The whole test suite still passes.
+    done: [1, 2, 3, 4, 5, 6]
+    files: [server/suggestTaskModel.test.js]
+    evidence:
+      - { kind: command, what: All tests, command: "npm test", result: 790 tests pass }

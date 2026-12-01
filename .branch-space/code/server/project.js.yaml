@@ -22,4 +22,4 @@ symbols:
       - Tell the person, once each, when Claude asks a question on a task, a task finishes or doesn't (also when the app stopped while it ran), autopilot stops by itself, or Claude stops at its usage limit (see notify.js)
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 0a20aaea
+    fingerprint: 619351cc

@@ -88,6 +88,16 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   red once one is used up, and then says when Claude can work again. Click it to see when each one starts over.
   It is updated every time Claude works (in any open project) and remembered when the app restarts; the limits are
   for your whole Claude account, so work done elsewhere counts too. Not shown when Claude uses an API key.
+  Some plans also have **limits for one model only** (for example a weekly limit for Fable). These are listed by
+  name (*This week, Fable model*). When only such a limit is used up, the button stays yellow and says so, for
+  example *Fable's limit is used up until 18:00 · other models can still work*, instead of *Claude limit reached*.
+  The model pickers (a task's model, the New task window, Settings → Claude models and **Continue with another
+  model…**) mark that model as *used up until 18:00* but still let you pick it. Claude doesn't suggest it for tasks
+  (when planning or for one task) until it starts over, and a task Claude had suggested it for starts on the next
+  best model it may use; a model you picked yourself is never changed (autopilot waits for its limit to reset, as
+  usual). Branch Space only knows what Claude reported after its last run with that model, so older figures say
+  *as of 2 h ago*, and a limit whose reset time has passed counts as available again. For the always-current
+  picture, type `/usage` in Claude Code.
 - **Review this work** (side panel, **◇ Review this work**): goes through what a branch changed, from the big
   picture down to the code, in five steps: (1) **What was asked**: the task Claude was given and what counts as done
   (points under a "Done when" or "Acceptance criteria" heading, or a checklist), and whether Claude said it isn't
@@ -192,7 +202,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch name, so you can adjust it before starting. **×** removes an idea you don't want. Ideas are kept per
   branch until you use them or ask again.
 - **Tasks** (bottom-left corner): a list of things you'd like built, each of which becomes its own new branch. It
-  stays small (just a button) until you click it. **＋ New task** asks what should be done and which branch to start
+  stays small (just a button) until you click it. Every task shows its number as a small faint "#166" next to its title
+  (also in the task's details and above the task in its branch's panel), the same number you can use when talking about
+  it in a chat ("change task 166"); numbers are never reused, so gaps are normal. **＋ New task** asks what should be done and which branch to start
   from (it starts from the main line, whatever is selected in the picture, but you can pick another branch there).
   When a task starts from any branch other than
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main
@@ -232,7 +244,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   ticked. This only limits Claude's own choices: you can still pick any model for a task, and the task's model
   picker marks the unticked ones *Claude won't pick this*; the Settings models for each kind of work are not
   affected either. Every task in the list shows its model, and clicking a task shows where the choice came from
-  with **change** to pick another (or **let Claude suggest** to go back to Settings). The task's model is used again
+  with **change** to pick another, or **let Claude suggest**: Claude suggests a model and reasoning level for that one
+  task straight away, with the same rules, choices and kind of short reason as planning. It is a quick question to a
+  small, fast model (Haiku) that only reads the task's description, so it uses hardly any allowance; the task shows
+  *Suggesting…* meanwhile, and if it doesn't work out the task keeps the Settings model with a short message saying
+  so. With **Let Claude choose a model for each task** off, the link is **use Settings** instead and just goes back to
+  the Settings model. The task's model is used again
   when it is continued, when Claude carries on after your answer to its question, and when it is put back in the
   list; **Continue with another model…** on a task that stopped part-way picks a new one and carries on with it in
   one step. Claude sorting out clashes always uses the Settings choice. Tasks added from a chat or from a GitHub issue

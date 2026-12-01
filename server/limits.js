@@ -9,7 +9,8 @@ import { EventEmitter } from 'node:events';
  * (claude.js) passes them here, saying which Claude account the run used (see accounts.js). The limits belong to the
  * account, so there is one store per account, shared by every project that uses it (see AccountLimits).
  *
- * The store only knows what the last Claude run said: nothing is asked of Anthropic directly.
+ * The store only knows what the last Claude run said: nothing is asked of Anthropic directly. Each window also keeps
+ * when it was last reported (seenAt), since a limit for one model (see modelLimits.js) is only reported by runs with it.
  *
  * A settings folder can be signed in to a different Claude subscription later (or a run can inherit another folder
  * from the app's own environment), so each saved report also says which sign-in it came from (signInOf), and limits
@@ -111,10 +112,14 @@ export class RateLimits extends EventEmitter {
     }
     const parsed = parseRateLimitEvent(ev);
     if (!parsed) return false;
-    // A window this event doesn't mention keeps what it said before, unless it has reset since.
+    // A window this event doesn't mention keeps what it said before (and when it said it: a limit for one model is
+    // only reported again after a run with that model), unless it has reset since.
     const windows = sameSignIn(this.current, who) ? { ...this.current?.windows } : {};
-    for (const [k, w] of Object.entries(windows)) if (w.resetsAt && w.resetsAt <= now) delete windows[k];
-    Object.assign(windows, parsed.windows);
+    for (const [k, w] of Object.entries(windows)) {
+      if (w.resetsAt && w.resetsAt <= now) delete windows[k];
+      else if (w.seenAt == null) windows[k] = { ...w, seenAt: this.current?.seenAt ?? null };
+    }
+    for (const [k, w] of Object.entries(parsed.windows)) windows[k] = { ...w, seenAt: now };
     this.current = { ...parsed, windows, seenAt: now, ...(who ? { who } : {}) };
     this.save();
     this.emit('change', this.current);

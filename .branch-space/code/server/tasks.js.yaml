@@ -10,6 +10,7 @@ symbols:
       - Have Claude plan the order and which tasks build on others, and suggest a model and reasoning level for each task the person chose none for, with a short reason, never changing the person's own choice
       - Keep Claude's model suggestions to the models ticked in Settings, suggest none when that is switched off, and plan again for a task left on a model that was unticked since
       - Keep each task's own model and pass it on whenever Claude builds or carries on with it
+      - Ask Claude straight away for one task's model when the person clicks "let Claude suggest", in a quick, cheap run
       - Combine tasks Claude suggests doing as one, once the person agrees
       - Start waiting tasks, a few at a time, on the right starting branch
       - Switch autopilot on by itself to use leftover Claude allowance, remembering why so the page can say so
@@ -18,7 +19,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "d9603fed"
+    fingerprint: "83195f1b"
   Tasks.edit:
     description: >
       Changes a waiting task's description, title or the branch it starts from (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped. A new title alone changes nothing else.
@@ -46,11 +47,11 @@ symbols:
   planPrompt:
     description: >
       The request Claude gets when it plans the tasks; it asks for a model and reasoning level for each task only when Settings lets Claude choose them, and names only the models it may use.
-    fingerprint: c520f2e8
+    fingerprint: 1221d44e
   Tasks.applyPlan:
     description: >
       Puts the plan into the list - the order, the reasons, which tasks build on others and Claude's model suggestions - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay).
-    fingerprint: add0b184
+    fingerprint: c4a10f02
   Tasks.needsPlan:
     description: >
       Whether autopilot should have Claude plan before starting more tasks - when tasks arrived since the last plan, or a task is still on a model Claude suggested that is now unticked in Settings.
@@ -70,7 +71,7 @@ symbols:
   Tasks.setModel:
     description: >
       The person picked the model and reasoning level for a task (in its details); from then on planning leaves it alone, and it is used the next time Claude works on the task. Clearing it goes back to Settings, so planning may suggest one again. Not while Claude is building the task, nor once it is done.
-    fingerprint: c24adcad
+    fingerprint: 452c0080
   Tasks.add:
     description: >
       Puts a new task at the end of the list, waiting for Claude, with the model the person picked for it if any (otherwise Settings, until planning suggests one). While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
@@ -103,3 +104,23 @@ symbols:
     description: >
       What sending a task to another project takes along (its title, description and attached files), refusing tasks Claude is working on or has already started.
     fingerprint: be2e9246
+  modelRules:
+    description: >
+      The rules Claude follows when it suggests a model and reasoning level for a task (what suits which kind of change, and the models and levels it may name, leaving out models whose own usage limit is used up), shared by planning and by one task's "let Claude suggest".
+    fingerprint: 4ed503bd
+  modelSuggestPrompt:
+    description: >
+      The request for "let Claude suggest" on one task: planning's model rules applied to that task alone, judged from its description, asking for a model, a reasoning level and a short reason.
+    fingerprint: f2f4f091
+  parseModelSuggestion:
+    description: >
+      Reads Claude's answer to that request into the task's model with its reason (or none, when Claude says the Settings model is right), dropping a model Claude may not use as planning does.
+    fingerprint: 7aff469e
+  Tasks.suggestModel:
+    description: >
+      "let Claude suggest" on a task: forgets the person's choice and asks Claude straight away for a model, marking the task as suggesting meanwhile. If Claude fails the task keeps the Settings model with a short message; an answer that comes after the person picked a model or the task started is not used. With Claude choosing models switched off in Settings it only goes back to Settings.
+    fingerprint: d8defb75
+  Tasks.askForModel:
+    description: >
+      The quick Claude run behind "let Claude suggest", and putting its answer (or the reason it has none) on the task.
+    fingerprint: 0af22b47

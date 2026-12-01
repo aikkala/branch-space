@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { STATE_DIR } from './projects.js';
+import { modelLabel, windowModel } from './modelLimits.js';
 
 /** The events the person can tick, in the order Settings lists them. `on`: ticked until the person chooses. */
 export const NOTIFY_EVENTS = [
@@ -242,11 +243,16 @@ export class LimitWatch {
     this.setTimer = setTimer;
     this.clearTimer = clearTimer;
     this.limited = new Map(); // accountId -> { since, n, resetsAt, timer }
+    this.modelLimited = new Map(); // "accountId:model" -> { since, n, resetsAt }
     this.count = 0;
   }
 
-  /** Claude's usage limit for `accountId` is used up; `resetsAt`: when it resets, if known. */
-  hit(accountId = 'default', resetsAt = null) {
+  /**
+   * Claude's usage limit for `accountId` is used up; `resetsAt`: when it resets, if known. `model`: when only that
+   * model's own limit is used up (other models can still work), see modelHit.
+   */
+  hit(accountId = 'default', resetsAt = null, model = null) {
+    if (model) return this.modelHit(accountId, model, resetsAt);
     const id = accountId || 'default';
     const known = this.limited.get(id);
     if (known) {
@@ -269,6 +275,35 @@ export class LimitWatch {
     return true;
   }
 
+  /**
+   * Only `model`'s own usage limit is used up for `accountId` (e.g. a weekly limit for Opus): said once until it
+   * resets (or, when that isn't known, for an hour), saying other models can still work. Claude being able to work
+   * again isn't said for it: other models never stopped.
+   */
+  modelHit(accountId = 'default', model, resetsAt = null) {
+    const id = accountId || 'default';
+    const key = `${id}:${model}`;
+    const now = this.now();
+    const known = this.modelLimited.get(key);
+    if (known && now < (known.resetsAt ?? known.since + 60 * 60 * 1000)) {
+      if (resetsAt && (!known.resetsAt || resetsAt > known.resetsAt)) known.resetsAt = resetsAt;
+      return false;
+    }
+    const entry = { since: now, n: ++this.count, resetsAt: resetsAt ?? null };
+    this.modelLimited.set(key, entry);
+    const { name, projects } = this.describe(id);
+    const who = name ? ` (account “${name}”)` : '';
+    const label = modelLabel(model);
+    const until = resetsAt ? ` until ${whenText(resetsAt, now)}` : '';
+    this.notifier.notify({
+      kind: 'limit',
+      key: `limit:${id}:${model}:${entry.since}:${entry.n}`,
+      project: projects?.length === 1 ? projects[0] : null,
+      what: `${label}'s usage limit is used up${until}${who}. Other models can still work; work set to ${label} waits until then.`,
+    });
+    return true;
+  }
+
   /** Claude can work again with `accountId` (its limit reset, or a Claude run was let through). */
   cleared(accountId = 'default') {
     const id = accountId || 'default';
@@ -287,10 +322,14 @@ export class LimitWatch {
     return true;
   }
 
-  /** The newest usage report for `accountId` (see limits.js): rejected means used up, allowed means Claude can work. */
+  /**
+   * The newest usage report for `accountId` (see limits.js): rejected means used up, allowed means Claude can work.
+   * Rejected by a limit for one model only (see modelLimits.js) is said as that model's limit.
+   */
   report(accountId, limits) {
     if (!limits) return;
-    if (limits.status === 'rejected') this.hit(accountId, limits.resetsAt && limits.resetsAt > this.now() ? limits.resetsAt : null);
+    const model = limits.type ? windowModel(limits.type) : null;
+    if (limits.status === 'rejected') this.hit(accountId, limits.resetsAt && limits.resetsAt > this.now() ? limits.resetsAt : null, model);
     else if (limits.status === 'allowed' || limits.status === 'allowed_warning') this.cleared(accountId);
   }
 

@@ -2,8 +2,8 @@ description: >
   Plain words on the page for a task's own Claude model and reasoning level, and for the model that built a branch.
 symbols:
   taskModelTag:
-    description: The small tag on each task in the list - the model it is built with, and whether the person chose it, Claude suggested it when planning, or it comes from Settings.
-    fingerprint: 245d2fa9
+    description: The small tag on each task in the list - the model it is built with, and whether the person chose it, Claude suggested it (when planning or when asked for that one task), or it comes from Settings; "Suggesting…" while Claude is being asked.
+    fingerprint: 831a4109
   builtWith:
     description: The branch panel's "built with …" note, from the model Claude Code said it used and the reasoning level it was started with.
     fingerprint: 4295d42b
@@ -17,5 +17,5 @@ symbols:
     description: The plain-words note for "Continue with another model…" when one model's usage limit is used up, such as "The Fable limit is used up; other models may still work."
     fingerprint: 7960fcbd
   continueChoice:
-    description: The model "Continue with another model…" starts on - the task's current choice, unless that would run on the model whose limit ran out, then the next model down.
-    fingerprint: 0688d4c4
+    description: The model "Continue with another model…" starts on - the task's current choice, unless that would run on the model whose limit ran out, then the next model down, skipping models whose own limit is used up too while another is left.
+    fingerprint: ad4faaab
