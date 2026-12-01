@@ -1,7 +1,19 @@
 description: >
-  Words and line shapes for showing, in the branch picture, which branch of another project each branch here
-  worked with (its name written beside the line, close to the branch), what clicking such a line offers, and
-  warnings when merging branches that used different ones.
-depColour: >
-  Picks each linked project's own colour for its lines and name, following its place in this project's list of
-  linked projects so it stays the same everywhere; projects take turns when there are more than colours.
+  Words and line shapes for showing, in the branch picture, which branch of another project each branch here worked with (its name written beside the line, close to the branch), what clicking such a line offers, and warnings when merging branches that used different ones.
+symbols:
+  depColour:
+    description: |
+      Picks each linked project's own colour for its lines and name, following its place in this project's list of linked projects so it stays the same everywhere; projects take turns when there are more than colours.
+    fingerprint: f1b333fb
+  unsavedForChoice:
+    description: |
+      For the new-task form: how many unsaved files in another project's own folder Claude won't see with the branch picked, counted only when the task works from the branch open in that folder.
+    fingerprint: 2fa49265
+  unsavedNotice:
+    description: |
+      The plain-language notice shown in the new-task form when another project's own folder has changes that aren't saved yet.
+    fingerprint: 3d6fa01d
+  depText:
+    description: |
+      The words on a branch's card for one other project its work used: which branch, whether it is out of step, and whether that project's own folder had unsaved changes Claude didn't see when the work started.
+    fingerprint: 23ba0011

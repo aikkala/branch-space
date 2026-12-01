@@ -409,6 +409,8 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .side-deps .dep-row { margin: 4px 0; }
 .side-deps .dep-row .dep-name { color: var(--dep-text, var(--c-link-text)); }
 .side-deps .dep-row .dep-warn { color: var(--c-link-warn); }
+.dep-unsaved { color: var(--c-link-warn); }
+p.dep-unsaved { margin: 4px 0 0; }
 .modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
 .here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }

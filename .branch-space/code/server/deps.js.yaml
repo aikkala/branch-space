@@ -2,8 +2,17 @@ description: >
   Gives each Claude job its own copy of every project this one uses (except ones the task said it doesn't use), on the branch the task chose, and tidies those copies up afterwards so the other projects' own folders are never switched.
 symbols:
   openCopies:
-    notes: A branch already open elsewhere gets a detached copy; Claude is told to make a branch there before changing it.
-    fingerprint: ed9193cd
+    notes: >
+      A branch already open elsewhere gets a detached copy; Claude is told to make a branch there before changing it. Each copy remembers whether the project's own folder had unsaved edits Claude won't see, for the branch's card.
+    fingerprint: f14312d8
   closeCopies:
     notes: Anything Claude left uncommitted is saved first, so no work is lost when the copy is removed.
     fingerprint: 8d380279
+  ownFolder:
+    description: >
+      Says which branch another project's own folder has open and how many files there have changes that aren't saved yet (ignoring files git ignores), since Claude's copy is made from saved history only.
+    fingerprint: 83c485d4
+  unsavedFor:
+    description: >
+      How many of those unsaved files a task's choice would miss: only when the task works from the branch open in that folder, so the person can be warned. A warning only; it never stops a task.
+    fingerprint: b1f2d60f

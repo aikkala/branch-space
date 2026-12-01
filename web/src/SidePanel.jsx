@@ -261,6 +261,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                 <span className="dep-name" style={{ '--dep-text': `var(--c-dep-${depColour(dep.path, state.links, Object.values(state.depStatus).flat().map((d) => d.path))}-text)` }}>{t.label}</span>
                 {t.note && <span className={t.warn ? 'dep-warn' : 'muted'}> · {t.note}</span>}
                 <span className="muted small"><br />{t.title.split('\n').slice(0, 1).join('')}</span>
+                {t.notice && <span className="dep-unsaved small"><br />{t.notice}</span>}
               </p>
             );
           })}

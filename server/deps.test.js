@@ -7,7 +7,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
-import { cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
+import { cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor } from './deps.js';
 
 const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.com'];
 
@@ -294,6 +294,70 @@ test("changes that can't be saved stay in the copy instead of being removed", as
     }
     assert.equal(dep.unsavedIn, opened[0].copy);
     assert.ok(fs.existsSync(path.join(opened[0].copy, 'x.txt')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("unsaved edits in the other project's own folder: counted, ignoring files git ignores", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    await git(['branch', 'other'], { cwd: lib });
+    assert.deepEqual(await ownFolder(lib), { open: 'main', unsaved: 0 });
+    await commit(lib, '.gitignore', 'build/\n');
+    fs.mkdirSync(path.join(lib, 'build'));
+    fs.writeFileSync(path.join(lib, 'build', 'out.txt'), 'made by a build');
+    assert.deepEqual(await ownFolder(lib), { open: 'main', unsaved: 0 }, 'ignored files are not unsaved changes');
+    fs.writeFileSync(path.join(lib, 'README.md'), 'changed by hand');
+    fs.writeFileSync(path.join(lib, 'new.txt'), 'a new file');
+    const own = await ownFolder(lib);
+    assert.deepEqual(own, { open: 'main', unsaved: 2 });
+
+    // Only a task working from the branch open there is warned (a new branch counts as working from its start).
+    assert.equal(unsavedFor({ path: lib, branch: 'main' }, own), 2);
+    assert.equal(unsavedFor({ path: lib, create: true, from: 'main' }, own), 2);
+    assert.equal(unsavedFor({ path: lib, branch: 'other' }, own), 0);
+    assert.equal(unsavedFor({ path: lib, create: true, from: 'other' }, own), 0);
+    assert.equal(unsavedFor({ path: lib, skip: true }, own), 0);
+
+    // On a bare commit, or not a project at all: nothing to warn about.
+    await git(['switch', '-q', '--detach', 'other'], { cwd: lib });
+    assert.equal((await ownFolder(lib)).open, null);
+    assert.deepEqual(await ownFolder(path.join(dir, 'nowhere')), { open: null, unsaved: 0 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a job started while the other project's own folder had unsaved edits remembers it, and still starts", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    await git(['branch', 'fix'], { cwd: lib });
+    const dataDir = path.join(dir, 'data');
+    fs.writeFileSync(path.join(lib, 'README.md'), 'edited by hand, not saved');
+
+    const onMain = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'feature/a', dataDir });
+    assert.equal(onMain[0].ownUnsaved, 1);
+    // The copy is made from the saved history only: it doesn't have the edit (which is why the person is told).
+    assert.equal(fs.readFileSync(path.join(onMain[0].copy, 'README.md'), 'utf8'), 'hello');
+    const onFix = await openCopies({ choices: [{ path: lib, branch: 'fix' }], branch: 'feature/b', dataDir });
+    assert.equal(onFix[0].ownUnsaved, 0, 'another branch of lib: its folder\'s edits are unrelated');
+
+    // The branch's card shows it later on, also after Claude is done.
+    assert.equal((await depStatus(onMain[0], { running: true })).ownUnsaved, 1);
+    const closed = await closeCopies(onMain, { branch: 'feature/a' });
+    assert.equal((await depStatus(closed[0])).ownUnsaved, 1);
+    assert.equal((await depStatus((await closeCopies(onFix, { branch: 'feature/b' }))[0])).ownUnsaved, 0);
+
+    // Carrying on later looks again: the edits were saved in the meantime, so no warning this time.
+    await git([...ID, 'commit', '-q', '-am', 'saved'], { cwd: lib });
+    const again = await reopenCopies({ deps: closed, branch: 'feature/a', dataDir });
+    assert.equal(again[0].ownUnsaved, 0);
+    await closeCopies(again, { save: false });
+    // The folder itself is never touched.
+    assert.equal(await head(lib), 'main');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

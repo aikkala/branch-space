@@ -4,8 +4,26 @@
 
 const changes = (n) => (n === 1 ? '1 new change' : `${n} new changes`);
 
+const files = (n) => (n === 1 ? '1 file' : `${n} files`);
+
 /**
- * The words for one branch of B used by a branch here: { label, note, warn, title }. `label` is "bike-fit:
+ * How many unsaved files in B's own folder a task's choice of B (from the new-task form: { branch }, { create, from }
+ * or { skip }) won't see: only when the task works from the branch open in that folder. `project`: B as the server
+ * lists it for the form ({ open, unsaved }). 0 when there is nothing to say.
+ */
+export function unsavedForChoice(project, choice) {
+  if (!project?.open || !project.unsaved || !choice || choice.skip) return 0;
+  return (choice.create ? choice.from : choice.branch) === project.open ? project.unsaved : 0;
+}
+
+/** The notice in the new-task form when B's own folder has `count` files with changes that aren't saved yet. */
+export function unsavedNotice(name, count) {
+  return `${name} has changes that aren't saved yet (${files(count)}). Claude won't see them: save them in ${name} first if this task needs them.`;
+}
+
+/**
+ * The words for one branch of B used by a branch here: { label, note, warn, notice, title }. `notice` (or null):
+ * B's own folder had unsaved edits Claude didn't see when the work started. `label` is "bike-fit:
  * fix-saddle-search"; `note` (or null) says it is out of step: moved on, merged, removed. `branch`: the branch here.
  */
 export function depText(dep, { branch = 'this branch', project = 'this project' } = {}) {
@@ -52,10 +70,15 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
     warn = true;
     title.push(`Claude left changes to ${name} that couldn't be saved on a branch; they are still in ${dep.unsavedIn}.`);
   }
+  // B's own folder had edits that weren't saved when the work started: the copy Claude got didn't have them.
+  const notice = dep.ownUnsaved > 0
+    ? `${name} had changes that weren't saved yet (${files(dep.ownUnsaved)}) when Claude started, so Claude didn't see them.`
+    : null;
+  if (notice) title.push(notice);
   if (dep.unmerged && dep.state !== 'gone' && dep.state !== 'missing') {
     title.push(`${dep.branch} has work that isn't in ${name}'s ${dep.defaultBranch ?? 'main line'} yet: bring both in together, so ${project} and ${name} stay in step.`);
   }
-  return { label, note, warn, title: title.join('\n') };
+  return { label, note, warn, notice, title: title.join('\n') };
 }
 
 /**

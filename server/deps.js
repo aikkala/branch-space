@@ -21,7 +21,11 @@ import { Repo } from './repo.js';
  * saved, the copy is removed, and the job remembers which branch of B it used and where that branch was, so the
  * picture can say when B has moved on since (see depStatus()).
  *
- * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn }].
+ * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn, ownUnsaved }].
+ *
+ * The copies are made from B's saved history only, so edits in B's own folder that aren't saved (committed) yet are
+ * not in them. When the task works from the branch that is open in B's own folder and that folder has such edits,
+ * the person is told so (`ownUnsaved`: how many files; see ownFolder() and unsavedFor()). It is a warning only.
  */
 
 /** Turn what the browser sent into a clean list of choices, only for linked projects (`linked`: their folders). */
@@ -63,6 +67,29 @@ export async function choicesFor(choices, linked) {
     if (main) out.push({ path: p, branch: main });
   }
   return out;
+}
+
+/**
+ * What B's own folder has open: { open, unsaved }. `open`: the branch it is on (null when on a bare commit or not a
+ * project); `unsaved`: how many files there have changes that aren't saved yet (changed or new, not ones git ignores).
+ */
+export async function ownFolder(folder) {
+  const repo = new Repo(path.resolve(folder));
+  if (!(await isProject(repo))) return { open: null, unsaved: 0 };
+  const { stdout } = await repo.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true });
+  const open = stdout.trim() || null;
+  return { open, unsaved: open ? await repo.unsavedCount() : 0 };
+}
+
+/**
+ * How many unsaved files in B's own folder Claude won't see for a task's `choice` of B (see cleanChoices()): only
+ * when the task works from the branch open in that folder (a new branch counts as working from the one it is made
+ * from). `own`: see ownFolder(). 0 when there is nothing to warn about.
+ */
+export function unsavedFor(choice, own) {
+  if (!choice || choice.skip || !own?.open) return 0;
+  const used = choice.create ? choice.from : choice.branch;
+  return used === own.open ? own.unsaved || 0 : 0;
 }
 
 async function isProject(repo) {
@@ -110,6 +137,8 @@ export async function openCopies({ choices, branch, dataDir }) {
       const repo = new Repo(c.path);
       const name = path.basename(c.path);
       if (!(await isProject(repo))) throw new Error(`${name} (${c.path}) can't be found any more`);
+      // (Before anything is made: the folder's own unsaved edits, which the copy won't have.)
+      const ownUnsaved = unsavedFor(c, await ownFolder(c.path));
       let depBranch = c.branch;
       let created = false;
       if (c.create) {
@@ -121,7 +150,7 @@ export async function openCopies({ choices, branch, dataDir }) {
         throw new Error(`${name} has no branch called '${depBranch}' any more`);
       }
       const copy = path.join(folder, made.some((d) => d.name === name) ? `${name}-${made.length + 1}` : name);
-      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy };
+      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy, ownUnsaved };
       made.push(dep); // (so a new branch is removed again if the copy fails)
       const { detached } = await openCopy(repo, depBranch, copy);
       const startSha = await repo.resolve(`refs/heads/${depBranch}`);
@@ -148,8 +177,9 @@ export async function reopenCopies({ deps, branch, dataDir }) {
     // A copy left behind (the app stopped while Claude worked) still has anything not yet committed: keep using it.
     const open = (await repo.worktrees()).find((w) => path.resolve(w.path) === path.resolve(copy));
     let detached = !!d.detached;
+    const ownUnsaved = open ? d.ownUnsaved ?? 0 : unsavedFor({ branch: d.branch }, await ownFolder(d.path));
     if (!open) ({ detached } = await openCopy(repo, d.branch, copy));
-    out.push({ ...d, copy, detached });
+    out.push({ ...d, copy, detached, ownUnsaved });
   }
   return out;
 }
@@ -264,10 +294,11 @@ export function copiesEnv(deps, env = process.env) {
  * state: 'ok', 'moved' (`newCommits` new since the task started, or since Claude last finished), 'merged' (its work
  * is in that project's main line now), 'gone' (the branch was removed), 'missing' (the project's folder is gone),
  * 'in-use' (Claude is working with it right now). `unmerged`: the branch has work that isn't in that project's
- * main line yet (so merging this branch alone may leave the two out of step).
+ * main line yet (so merging this branch alone may leave the two out of step). `ownUnsaved`: how many files in that
+ * project's own folder had unsaved edits Claude didn't see when the job started (see ownFolder()).
  */
 export async function depStatus(dep, { running = false } = {}) {
-  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null };
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0 };
   const repo = new Repo(dep.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();

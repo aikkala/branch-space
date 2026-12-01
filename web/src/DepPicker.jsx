@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import { unsavedForChoice, unsavedNotice } from './linked.js';
 
 // "Which branch of <other project> should this task work against?", in the new-task and new-branch forms, for each
 // project this one uses (see server/deps.js). Each task gets its own copy of it, so the choice never switches the
@@ -73,6 +74,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
         if (p.missing || !c) {
           return <p key={p.path} className="muted small">{p.name} can't be found any more ({p.path}), so Claude won't use it.</p>;
         }
+        const unsaved = c.used ? unsavedForChoice(p, c.pick === NEW ? { create: true, from: c.from } : { branch: c.pick }) : 0;
         const setUsed = (used) => {
           rememberUsed(p.path, used);
           set(p.path, { used });
@@ -108,6 +110,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
                 : ''}
               Claude gets its own copy of {p.name} for this task, so your {p.name} folder stays as it is.
             </p>
+            {unsaved > 0 && <p className="dep-unsaved small">{unsavedNotice(p.name, unsaved)}</p>}
             </>)}
           </div>
         );
