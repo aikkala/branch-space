@@ -1900,6 +1900,9 @@ button.cs-review-button { margin-top: 6px; }
 
 /* ---- Settings ------------------------------------------------------------- */
 .settings > h2 { margin-bottom: 14px; }
+.settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.settings-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 14px; color: var(--muted); white-space: nowrap; }
+.settings-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
 .settings-section {
   background: var(--c-settings-card); border: 1px solid var(--border); border-radius: 12px;
   padding: 14px 16px; margin-top: 12px;

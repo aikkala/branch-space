@@ -1,0 +1,10 @@
+done:
+  - Settings are grouped into tabs instead of one long list
+  - Every existing setting is still reachable
+claims:
+  - claim: Settings window now has Look, Project (only with a project), Claude and App tabs holding the existing cards.
+    done: [1, 2]
+    files: [web/src/Settings.jsx, web/src/styles.css, .branch-space/code/web/src/Settings.jsx.yaml]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: built }
+      - { kind: text, what: Not viewed in a browser; only built and the existing tests run }
