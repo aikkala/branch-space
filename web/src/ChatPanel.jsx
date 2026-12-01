@@ -12,6 +12,7 @@ import { chatTitle } from './chatBranch.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
+import ThinkingWords from './ThinkingWords.jsx';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -487,7 +488,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {thinking && (
               <div className="msg claude pending">
-                <p className="activity"><span className="spinner" />{chat.activity || 'Claude is thinking…'}</p>
+                <p className="activity"><span className="spinner" />{chat.activity || <ThinkingWords />}</p>
                 <button className="msg-build" onClick={() => onStop(current)}>Stop</button>
               </div>
             )}
