@@ -9,7 +9,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats } from './chat.js';
+import { Chats, THINKING } from './chat.js';
 import { Jobs, progressFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -226,24 +226,26 @@ test('once the build has finished, the chat continues the builder\'s conversatio
   }
 });
 
-test('the label while Claude gets going says "starting" only for a brand-new conversation', async () => {
+test('while Claude gets going the chat is marked as thinking (the page shows its thinking words), new or not', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-label-'));
   try {
     const { repo, dataDir, jobs, job } = await building(dir);
     const chats = new Chats(repo, dataDir, { bin: fakeClaude(dir), buildSession: (b) => jobs.buildSession(b), building: (b) => jobs.liveWork(b) });
     // The first side chat message of an empty chat: a new conversation.
     const first = await chats.send('How is it going?', 'feature/dark', { defaultBranch: 'main' });
-    assert.equal(first.activity, 'Starting Claude…');
+    assert.equal(first.status, 'thinking');
+    assert.equal(first.activity, THINKING);
     await settle(chats, 'feature/dark');
     // The next one continues the side conversation.
     const second = await chats.send('And now?', 'feature/dark', { defaultBranch: 'main' });
-    assert.equal(second.activity, 'Claude is reading your message…');
+    assert.equal(second.activity, THINKING);
     await settle(chats, 'feature/dark');
     // After the build, the chat continues (earlier messages exist).
     job.status = 'done';
     jobs.jobs.delete('feature/dark');
     const third = await chats.send('Thanks', 'feature/dark', { defaultBranch: 'main' });
-    assert.equal(third.activity, 'Claude is reading your message…');
+    assert.equal(third.activity, THINKING);
+    for (const view of [first, second, third]) assert.doesNotMatch(String(view.activity), /Starting Claude|reading your message/);
     await settle(chats, 'feature/dark');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

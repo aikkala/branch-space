@@ -1,0 +1,6 @@
+description: >
+  The changing "thinking" word in the chat while Claude thinks (see thinkingWords.js); the word changes in the page itself, without updates from the server.
+symbols:
+  ThinkingWords:
+    description: Shows one thinking word and swaps it for a different one every 3 to 4 seconds, each fading in gently.
+    fingerprint: 1dde59ba

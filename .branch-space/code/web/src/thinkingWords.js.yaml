@@ -1,0 +1,10 @@
+description: >
+  The friendly "thinking" words the chat shows while Claude thinks, and how the next one is picked: at random, never the same one twice in a row, each staying 3 to 4 seconds.
+notes: The words are easy to read, and none could be taken for an error.
+symbols:
+  nextThinkingWord:
+    description: Picks the next thinking word at random, never the one shown just before.
+    fingerprint: 584d1bce
+  thinkingWordDelay:
+    description: How long one thinking word stays before the next one, between 3 and 4 seconds.
+    fingerprint: 9d1e7f52
