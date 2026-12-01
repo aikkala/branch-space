@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, turnPrompt, chatSystemPrompt, takeTasks, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
+import { Chats, THINKING, turnPrompt, chatSystemPrompt, takeTasks, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
 import { sessionFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -569,6 +569,40 @@ test('"Close chats older than a day" closes only the other branches\' chats not 
     // With nothing to close, nothing changes and the page isn't told.
     assert.deepEqual(await chats.closeOlderThan({ now, except: 'shown', branches }), []);
     assert.equal(heard.archive, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('"Looking at …" shows while a tool is in use; when its step finishes, the chat is back to thinking', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-steps-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const fake = path.join(dir, 'fake-claude.sh');
+    fs.writeFileSync(
+      fake,
+      `#!/bin/sh
+cat > /dev/null
+echo '{"type":"system","subtype":"init","session_id":"s1"}'
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"README.md"}}]}}'
+echo '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"hello"}]}}'
+echo '{"type":"result","result":"done","session_id":"s1"}'
+`,
+      { mode: 0o755 },
+    );
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    const seen = [];
+    chats.on('chat', (b, view) => {
+      if (view.status === 'thinking') seen.push(view.activity);
+    });
+    const started = await chats.send('Look around', 'main', { defaultBranch: 'main' });
+    assert.equal(started.activity, THINKING, 'no "Starting Claude…" or "reading your message" line');
+    const view = await settle(chats, 'main');
+    assert.equal(view.error, null);
+    const looking = seen.findIndex((a) => /^Looking at /.test(a ?? ''));
+    assert.ok(looking >= 0, `the tool step was shown: ${JSON.stringify(seen)}`);
+    assert.equal(seen.at(-1), THINKING, 'after the step finished, the chat thinks again');
+    assert.ok(seen.slice(looking + 1).includes(THINKING));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

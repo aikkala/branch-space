@@ -1,0 +1,33 @@
+done:
+  - While Claude thinks in the chat (no tool in use), the status line shows a random friendly word from our own list of 15–25, changing every 3–4 seconds and never the same word twice in a row
+  - This replaces "Starting Claude…" and "Claude is reading your message…" (in the normal chat and the side chat during a build)
+  - '"Claude is reading the output…" stays after a command run from the chat'
+  - '"Looking at …" shows while a tool is in use; when the step finishes the line goes back to the changing words'
+  - The words change in the web page, not by server updates; a gentle fade, with no inline colours
+  - Tests that checked the old lines are updated, and Code Space descriptions follow the change
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server marks the chat as thinking (no fixed line) when a message is sent, in the side chat during a build, and when falling back to a fresh conversation; replies to a command's output keep "Claude is reading the output…"
+    done: [2, 3]
+    files: [server/chat.js, server/chatDuringBuild.test.js]
+    evidence:
+      - { kind: test, what: New, continued and after-build chats all start as thinking, test: server/chatDuringBuild.test.js, result: passes }
+      - { kind: command, what: The old fixed lines are gone from the server, command: "! grep -nE 'Starting Claude…|reading your message' server/chat.js", result: no matches }
+  - claim: When a tool step's result comes back, the chat goes from "Looking at …" back to thinking
+    done: [4]
+    files: [server/chat.js, server/chat.test.js]
+    evidence:
+      - { kind: test, what: A run with a Read step shows "Looking at …" then thinking again, test: server/chat.test.js, result: passes }
+  - claim: The chat view shows a random thinking word from a list of 22, swapped for a different one every 3 to 4 seconds in the page itself, each fading in (turned off for people who ask for less motion)
+    done: [1, 5]
+    files: [web/src/thinkingWords.js, web/src/ThinkingWords.jsx, web/src/ChatPanel.jsx, web/src/styles.css, server/thinkingWords.test.js]
+    evidence:
+      - { kind: test, what: Word list size, never the same word twice, every word turns up, 3–4 second delay, test: server/thinkingWords.test.js, result: passes }
+      - { kind: command, what: Whole test suite, command: npm test, result: 835 tests pass }
+      - { kind: command, what: The page builds, command: npx vite build, result: built without errors }
+      - { kind: text, what: Not seen in a browser, text: "The app was not started from this temporary copy (starting it here would open the real project), so the rotation and fade were not watched on screen; they are checked by the tests and the build only." }
+  - claim: Code Space descriptions cover the new files and the changed chat behaviour
+    done: [6]
+    files: [.branch-space/code/server/chat.js.yaml, .branch-space/code/web/src/ChatPanel.jsx.yaml, .branch-space/code/web/src/thinkingWords.js.yaml, .branch-space/code/web/src/ThinkingWords.jsx.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_playful-thinking-words-chat-while.yaml]
+    evidence:
+      - { kind: command, what: No description of the changed files is out of date, command: "node bin/branch-space.js map status | grep -E 'chat.js|ChatPanel|hinkingWords' ; test $? -eq 1", result: none listed }
