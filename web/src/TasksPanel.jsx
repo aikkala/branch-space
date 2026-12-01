@@ -6,6 +6,7 @@ import { autopilotScope } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
 import { canEditTask } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
+import { cloudProgress } from './cloudBuild.js';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
 function resetText(date) {
@@ -13,7 +14,7 @@ function resetText(date) {
   return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
 
-const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude' };
+const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', cloud: 'Building in the cloud' };
 
 /**
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
@@ -42,7 +43,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   };
   // While autopilot builds only picked tasks: those and the tasks they build on (as on the server).
   const scope = autopilot.on && Array.isArray(autopilot.only) ? autopilotScope(all, autopilot.only) : null;
-  const building = all.filter((t) => t.status === 'building' && !t.continuing);
+  // Tasks sent to Claude's cloud (trial, see cloudBuild.js) are in progress too, built there instead of here.
+  const building = all.filter((t) => (t.status === 'building' && !t.continuing) || t.status === 'cloud');
   // Unfinished work Claude is picking up again ("Continue this task") stays with the unfinished tasks until it is done.
   const continuing = all.filter((t) => t.status === 'building' && t.continuing);
   const failed = all.filter((t) => t.status === 'failed' || (t.status === 'building' && t.continuing));
@@ -129,7 +131,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       <li key={t.id} className={`task ${t.status}${look ? ` pick-${look}` : ''}`}>
         <button className="task-main" aria-pressed={look ? look === 'picked' : undefined} aria-disabled={look === 'off' || undefined}
                 onClick={() => (look ? look !== 'off' && setPicked((p) => togglePicked(p, t.id)) : onClickTask(t))}
-                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
+                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.status === 'cloud' ? 'See how the work in the cloud is going, or stop waiting for it' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
@@ -139,7 +141,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           </span>
           <span className="task-meta">
             <span className={`task-status ${t.status}`}>
-              {t.status === 'building' && <span className="spinner" />}
+              {(t.status === 'building' || t.status === 'cloud') && <span className="spinner" />}
               {t.continuing ? 'Claude continuing' : STATUS_TEXT[t.status]}
             </span>
             {t.status === 'suggested'
@@ -151,6 +153,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   ? <> · carries on from {t.resumeFrom}</>
                   : <> · from {t.base}</>
               : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
+            {t.status === 'cloud' && <> · <span className="task-cloud">{cloudProgress(t)}</span></>}
             {t.status === 'waiting' && scope && !scope.has(t.id) && <> · <span className="task-left">not for autopilot</span></>}
             {modelTag(t)}
             {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (

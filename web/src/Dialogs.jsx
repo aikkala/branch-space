@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
 import { canEditTask, canSendTask, suggestedTarget } from './taskActions.js';
+import { cloudFailed, cloudProgress } from './cloudBuild.js';
 import { Window, useWindow } from './Window.jsx';
 
 const EXAMPLES = [
@@ -773,7 +774,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onSuggestModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onSuggestModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat, cloudBlocked = null, onCloud = null, onStopCloud = null, onBuildHere = null }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -823,6 +824,49 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const sendable = !!onSend && canSendTask(task) && sendTargets.length > 0;
   const suggested = sendable ? suggestedTarget(task, sendTargets) : null;
   const send = (to) => run('send', () => onSend(to))();
+  // Trial: "Build in Claude cloud" (see cloudBuild.js). Greyed out with the reason when the project isn't on GitHub;
+  // clicking it then says why (a tooltip alone doesn't show on a phone).
+  const lastTryInCloud = cloudFailed(task);
+  const cloudButton = onCloud && (
+    <button className={cloudBlocked ? 'is-disabled' : ''} aria-disabled={!!cloudBlocked || undefined} disabled={!!busy}
+            onClick={cloudBlocked ? () => setError(cloudBlocked) : run('cloud', onCloud)}
+            title={cloudBlocked ?? "Trial: Claude builds this task in its cloud (Claude Code on the web) from the project on GitHub, instead of on this computer. Its branch appears here once it is finished."}>
+      {busy === 'cloud' ? 'Sending to the cloud…' : lastTryInCloud ? '☁ Try in the cloud again' : '☁ Build in Claude cloud'}
+    </button>
+  );
+
+  if (task.status === 'cloud') {
+    const c = task.cloud ?? {};
+    return (
+      <Modal onCancel={onCancel}>
+        <h2>Building in Claude's cloud</h2>
+        <p className="muted">
+          Claude is building this task in its cloud, from the project on GitHub. When it is finished, its work comes back
+          as <b>{c.branch ?? task.branch}</b> and shows up here like any other task's work, ready for you to review.
+          Branch Space checks GitHub for it every minute.
+        </p>
+        <p className="activity small"><span className="spinner" />{cloudProgress(task)}</p>
+        <blockquote className="task-prompt">{task.prompt}</blockquote>
+        {c.url && (
+          <p className="small">
+            <a href={c.url} target="_blank" rel="noreferrer">Open the cloud session</a>
+            <span className="muted"> to see what Claude is doing, or to answer it if it asks something.</span>
+          </p>
+        )}
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          {onStopCloud && (
+            <button onClick={run('stop', async () => { await onStopCloud(); setBusy(null); })} disabled={!!busy || c.starting}
+                    title="Stop waiting for the cloud. You can then try again, or build the task here.">
+              {busy === 'stop' ? 'Stopping…' : 'Stop waiting'}
+            </button>
+          )}
+          <span className="spacer" />
+          <button onClick={onCancel}>Close</button>
+        </div>
+      </Modal>
+    );
+  }
 
   if (task.status === 'question') {
     return (
@@ -943,7 +987,13 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         </>
       )}
       {!skipped && <p className="muted">
-        {failed
+        {failed && lastTryInCloud
+          ? <>
+              {task.note || "Claude's cloud didn't finish this task."}{' '}
+              {task.cloud?.url && <><a href={task.cloud.url} target="_blank" rel="noreferrer">Open the cloud session</a> to see what happened. </>}
+              You can try again in the cloud, or build it here on this computer instead.
+            </>
+          : failed
           ? <>
               {task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}
               {onContinue && <>“Continue this task” lets Claude carry on there from where it stopped. </>}
@@ -994,7 +1044,16 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
         )}
         {failed && hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
-        {failed || skipped ? (
+        {lastTryInCloud ? (
+          <>
+            {cloudButton}
+            {onBuildHere && (
+              <button className="primary" onClick={run('here', onBuildHere)} disabled={!!busy} title="Build it on this computer instead, on a new branch">
+                {busy === 'here' ? 'Starting…' : 'Build it here instead'}
+              </button>
+            )}
+          </>
+        ) : failed || skipped ? (
           <>
             <button className={failed && onContinue ? '' : 'primary'} onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())} title={failed ? 'Start the task over, fresh, on a new branch' : undefined}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
             {failed && onContinue && (
@@ -1004,7 +1063,10 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             )}
           </>
         ) : (
-          <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
+          <>
+            {!resuming && cloudButton}
+            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
+          </>
         )}
       </div>
     </Modal>

@@ -1,0 +1,46 @@
+description: >
+  Trial: building one waiting task in Claude's cloud (Claude Code on the web) instead of on this computer, so Branch Space can run on a small always-on machine. It starts the cloud session, then watches GitHub for the branch the session was told to push and brings it in as the task's finished work.
+notes: Claude Code has no official way to ask a cloud session whether it has finished, so the branch appearing on GitHub is the sign (see docs/cloud-builds.md). Everything for the trial is here so it is easy to remove; the task list only knows the extra 'cloud' status.
+symbols:
+  CloudBuilds:
+    description: Sends a project's waiting tasks to Claude's cloud and follows them until their work is back, keeping each one's state on the task itself so it survives a restart.
+    responsibilities:
+      - Refuse projects not on GitHub, and tasks whose starting branch isn't on GitHub with all of this computer's work
+      - Pick the branch name Branch Space would give the task, also free on GitHub
+      - Check GitHub every minute and bring a settled branch in as a branch here, marking the task done and telling the person
+      - Mark the task as not finished when nothing comes back in time or the person stops waiting, and tell the person
+    fingerprint: c3e16cfd
+  CloudBuilds.start:
+    description: >
+      "Build in Claude cloud" for a waiting task (or one whose last try in the cloud didn't finish): checks it can go, starts the cloud session and marks the task as building in the cloud. When the session can't start, the task is waiting again and the reason is passed on.
+    fingerprint: 5ad369e7
+  CloudBuilds.check:
+    description: Looks on GitHub for the branches of every task in the cloud, one check at a time.
+    fingerprint: fc522486
+  CloudBuilds.checkBase:
+    description: Makes sure the branch the task starts from is on GitHub with all of this computer's work, since the cloud only sees GitHub's copy.
+    fingerprint: 077218b6
+  CloudBuilds.bringIn:
+    description: The cloud's finished branch is downloaded as a branch here; the task is done, ready for review, and the person is told.
+    fingerprint: 97644a85
+  CloudBuilds.stopWaiting:
+    description: The person stopped waiting for the cloud; the task did not finish and can go to the cloud again or be built here.
+    fingerprint: b472aaed
+  cloudPrompt:
+    description: What the cloud session is asked to do - the task, which branch to start from, and to push its finished work, once, under exactly the branch name Branch Space chose (no merging, no pull request).
+    fingerprint: a439bc0a
+  cloudStep:
+    description: Decides from what GitHub has for the branch whether to keep waiting, call the work finished (there and unchanged for a while), or give up (nothing pushed in time).
+    fingerprint: 561ff43a
+  parseCloudStart:
+    description: Reads the cloud session's address and id from what the claude command printed when it started it.
+    fingerprint: e1f70e8e
+  launchCloud:
+    description: Runs the claude command's cloud option in the project's folder with the project's Claude account and no input, and returns which session it made, without waiting for a command that stays open afterwards.
+    fingerprint: ff5ef3e4
+  cloudUnavailable:
+    description: Why a project can't use Claude's cloud, in plain words, or nothing when it can (it must be on GitHub).
+    fingerprint: b9f2e973
+  startFailure:
+    description: Turns what a failed start printed into a short plain reason.
+    fingerprint: 990d4144

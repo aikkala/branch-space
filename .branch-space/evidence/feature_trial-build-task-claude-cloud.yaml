@@ -1,0 +1,43 @@
+done:
+  - A short note in docs/ says whether and how a cloud session can be started from a script, how to follow it and know it has finished, and that data not in git must be fetched as the task describes
+  - A waiting task offers "Build in Claude cloud", only for projects on GitHub; otherwise it is greyed out with a plain reason
+  - Starting it sends the task's description to a cloud session that works from GitHub and is told to push its result under the branch name Branch Space would give the task
+  - While it runs the task shows as building in the cloud; GitHub is checked regularly; when the branch is there it is fetched into the picture, the task is done (ready for review) and the person is notified
+  - A failed start or nothing pushed gives a clear message, and the task can go to the cloud again or be built here
+  - The code is kept separate (its own server file), autopilot does not use the cloud, and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The docs note records what was found out - claude --cloud starts a cloud session officially, there is no official way to ask whether it finished so Branch Space watches GitHub for the branch, and data not in git must be fetched as the task describes
+    done: [1]
+    files: [docs/cloud-builds.md, README.md]
+    evidence:
+      - { kind: file, what: The findings note, file: docs/cloud-builds.md }
+      - { kind: text, what: What claude --help says (Claude Code 2.1.331), text: "--cloud [description|session_id|url]  Create a cloud session with the given description, or attach to an existing one by session ID or claude.ai/code URL" }
+  - claim: Branch Space starts a cloud session for a waiting task with the task's description and exact instructions to start from its branch and push its finished work under the branch name it would normally get, refusing projects not on GitHub and starting branches that aren't on GitHub with all of this computer's work
+    done: [3, 2]
+    files: [server/cloud.js, server/project.js]
+    evidence:
+      - { kind: test, what: Starting a task in the cloud (with GitHub played by a repository on disk and a stand-in claude command), test: server/cloud.test.js, result: 16 tests pass }
+  - claim: A task in the cloud shows as "Building in the cloud", is checked on GitHub every minute, and once its branch is there and settled it is downloaded as a branch here, the task is marked done and a notification says it is ready for review; this also works after a restart
+    done: [4]
+    files: [server/cloud.js, server/project.js, web/src/TasksPanel.jsx, web/src/cloudBuild.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: "Tests 'once the cloud's branch is on GitHub and settled…' and 'still followed after a restart'", test: server/cloud.test.js }
+  - claim: A failed start leaves the task waiting with the reason shown; nothing pushed within 4 hours, or stopping waiting, marks the task as not finished (with a notification for the timeout), and its window offers "Try in the cloud again" or "Build it here instead"
+    done: [5]
+    files: [server/cloud.js, web/src/Dialogs.jsx, web/src/App.jsx, server/tasks.js]
+    evidence:
+      - { kind: test, what: "Tests for a failed start, giving up, stopping waiting and trying again", test: server/cloud.test.js }
+  - claim: The task window has a "Build in Claude cloud" button, greyed out with the reason when the project isn't on GitHub, a view of a task in the cloud with a link to the session and Stop waiting, and the page still builds
+    done: [2, 4, 5]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/cloudBuild.js, web/src/styles.css, web/src/GithubPanel.jsx]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+      - { kind: text, what: No screenshot, text: "The app was not started from this temporary copy (that would open the real project and its autopilot), so there is no picture of the new buttons." }
+  - claim: The task list only learns the extra 'cloud' status (autopilot never starts, removes or edits such a task); everything else is in server/cloud.js and web/src/cloudBuild.js, and the Code Space descriptions cover the new files
+    done: [6]
+    files: [server/tasks.js, server/cloud.js, web/src/cloudBuild.js, .branch-space/]
+    evidence:
+      - { kind: test, what: "Test 'sending a task to the cloud… autopilot leaves it alone'", test: server/cloud.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: 787 tests pass }
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
