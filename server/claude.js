@@ -22,18 +22,38 @@ export function setAccountLookup(lookup) {
 }
 
 /**
+ * Kinds of work (see MODEL_USES in models.js) whose runs start without any MCP servers or claude.ai connectors
+ * (Gmail, Drive, Slack…): chats, planning and ideas, reviews and PR texts only use the tools Branch Space allows
+ * them, so connecting to those would only slow every start. Building ('build') keeps them: a task may rely on one.
+ */
+export const NO_MCP_USES = new Set(['chat', 'plan', 'review', 'write']);
+
+/**
+ * The extra options and environment that keep a run of kind `use` free of MCP servers: `--strict-mcp-config` (with
+ * no --mcp-config) skips the person's configured servers, and ENABLE_CLAUDEAI_MCP_SERVERS=false stops Claude Code
+ * fetching their claude.ai connectors (which --strict-mcp-config alone still fetches). Their own settings stay as
+ * they are. { args: [], env: {} } for kinds that keep them.
+ */
+export function mcpOptions(use) {
+  if (!NO_MCP_USES.has(use)) return { args: [], env: {} };
+  return { args: ['--strict-mcp-config'], env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } };
+}
+
+/**
  * Start the Claude Code CLI with `args` in `cwd`, feeding `input` on stdin.
  * Uses the CLI's claude.ai login (subscription), never API credits, unless BRANCH_SPACE_USE_API_KEY=1.
  * `use` says what kind of work this is (see MODEL_USES in models.js): it picks the model and reasoning level chosen
  * for it in Settings. `project` is the folder of the project the run is for: it picks the Claude account chosen for
  * that project (its settings folder, see accounts.js), looked up now, so a change only affects runs started after it.
  * Without a project (or with "Default") the normal login is used. `model`: one task's own { model, effort } (see
- * cleanTaskModel in models.js), used instead of the Settings choice wherever it names one.
+ * cleanTaskModel in models.js), used instead of the Settings choice wherever it names one. Runs of the kinds in
+ * NO_MCP_USES start without MCP servers or claude.ai connectors (see mcpOptions).
  */
 export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null, project = null, model = null }) {
-  const fullArgs = [...args, ...modelArgs(use, modelChoices(), process.env.CLAUDE_MODEL, model)];
+  const mcp = mcpOptions(use);
+  const fullArgs = [...args, ...mcp.args, ...modelArgs(use, modelChoices(), process.env.CLAUDE_MODEL, model)];
   const account = accountOf(project) ?? { id: 'default', dir: null };
-  const env = { ...process.env, ...extraEnv, ...accountEnv(account) };
+  const env = { ...process.env, ...extraEnv, ...accountEnv(account), ...mcp.env };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;

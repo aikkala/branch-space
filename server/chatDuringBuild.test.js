@@ -27,7 +27,7 @@ input=$(cat)
 n=$(( $(cat "${dir}/count" 2>/dev/null || echo 0) + 1 ))
 echo $n > "${dir}/count"
 sid=$(cat "${dir}/session" 2>/dev/null || echo s1)
-{ echo "=== run $n"; echo "cwd: $(pwd)"; echo "args: $*"; echo "stdin: $input"; } >> "${dir}/runs.log"
+{ echo "=== run $n"; echo "cwd: $(pwd)"; echo "args: $*"; echo "connectors: \${ENABLE_CLAUDEAI_MCP_SERVERS:-on}"; echo "stdin: $input"; } >> "${dir}/runs.log"
 echo '{"type":"system","subtype":"init","session_id":"'$sid'"}'
 if [ -e "${dir}/reply" ]; then r=$(cat "${dir}/reply"); else r='"reply '$n'"'; fi
 printf '%s\\n' '{"type":"result","result":'"$r"',"session_id":"'$sid'"}'
@@ -129,6 +129,9 @@ test('while Claude builds a branch, its chat goes to a separate read-only Claude
     assert.match(first, new RegExp(`--add-dir ${worktree.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.match(first, /--disallowedTools \S*Bash\S*Edit\S*Write/);
     assert.match(first, /--allowedTools Read,Glob,Grep/);
+    // Like every chat, it starts without MCP servers or claude.ai connectors.
+    assert.match(first, /--strict-mcp-config\n/);
+    assert.match(first, /connectors: false/);
     // It is told the work isn't finished, that it can't change anything nor reach the builder, and how far it got.
     assert.match(first, /NOT finished yet/);
     assert.match(first, /You can NOT change anything/);
