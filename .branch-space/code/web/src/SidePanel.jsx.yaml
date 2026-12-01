@@ -4,7 +4,7 @@ symbols:
   SidePanel:
     description: Shows a branch's state, what Claude did on it (the task and Claude's closing reply as formatted text, a console of what it ran and what that printed, and what happened in the branch's chat since then, and which model built it next to the cost), its PR and the buttons for what can be done with it next. For the main line it also shows its latest release and offers to mark its newest point as one; for a branch made to fix a release, the steps left to get the fix out. On touch screens a branch that merges cleanly also gets a "Merge into main" button, since dragging its dot is fiddly with a finger.
     notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes.
-    fingerprint: "3c8b886c"
+    fingerprint: "3975bcd1"
   ReviewButton:
     description: The "Review this work" button. It is greyed out, with a short reason under it, when the branch is already in the main line but no merge shows what it brought in, so the review would be empty.
     fingerprint: 2c30bc63
@@ -23,3 +23,6 @@ symbols:
     description: >
       "Start over from" a picked branch (the main line to begin with): throws away a stopped or unfinished task's work and gives Claude the same task again from there.
     fingerprint: aa871bf9
+  ContinueTask:
+    description: The "Continue this task" button for unfinished work on the branch, with "Continue with another model…" under it to carry on with a different model and reasoning level.
+    fingerprint: 489a1824

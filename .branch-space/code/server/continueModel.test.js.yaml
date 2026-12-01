@@ -1,0 +1,2 @@
+description: >
+  Checks "Continue with another model…": which model's limit Claude's stop message names, what the picker starts on and says, and that the work carries on on the same branch and conversation with the picked model, which the task keeps for later continues.

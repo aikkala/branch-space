@@ -80,3 +80,28 @@ export function builtWith(job, options = null) {
   if (!model && !effort) return job.ranWith ? 'built with the default model' : null;
   return `built with ${model ?? 'the default model'}${effort ? ` · ${effort} reasoning` : ''}`;
 }
+
+/** Plain words for "Continue with another model…" when the stop message named the model whose limit ran out. */
+export function limitHint(limited) {
+  const name = shortModel(limited);
+  return name ? `The ${name} limit is used up; other models may still work.` : null;
+}
+
+// Models in order from the most capable down, for picking another one when a model's limit ran out.
+const ORDER = ['fable', 'opus', 'sonnet', 'haiku'];
+
+/**
+ * What "Continue with another model…" starts on: the task's current choice (`current`: { model, effort } or null),
+ * unless the model it would really run with is `limited` (its usage limit ran out); then the next model down
+ * (Haiku: Sonnet), keeping the reasoning level. { model, effort } ('' for "as in Settings").
+ */
+export function continueChoice(current, limited, options = null) {
+  const choice = { model: current?.model ?? '', effort: current?.effort ?? '' };
+  if (!limited) return choice;
+  const runs = effective(choice, options).model;
+  if (runs && runs !== limited) return choice;
+  const i = ORDER.indexOf(limited);
+  const known = new Set((options?.models ?? ORDER.map((id) => ({ id }))).map((m) => m.id));
+  const next = [...ORDER.slice(i + 1), ...ORDER.slice(0, Math.max(i, 0)).reverse()].find((m) => m !== limited && known.has(m));
+  return { model: next ?? '', effort: choice.effort };
+}

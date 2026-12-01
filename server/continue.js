@@ -117,3 +117,22 @@ export function earlierTask(job) {
 export function attemptNumber(job) {
   return job?.attempt ?? (job?.attempts?.length ?? 0) + 1;
 }
+
+const MODEL_FAMILIES = ['fable', 'opus', 'sonnet', 'haiku'];
+
+/**
+ * Which Claude model's usage limit Claude's stop message says ran out ("You've reached your Opus limit",
+ * "Fable 5 weekly limit reached · resets 3pm", "usage limit for Sonnet reached"), as the model's id in
+ * Settings ('fable', 'opus', 'sonnet', 'haiku'), or null when the message doesn't name one (or isn't about a limit).
+ * "Continue with another model…" says so and doesn't offer that model first.
+ */
+export function limitedModel(text) {
+  const s = String(text ?? '');
+  const name = MODEL_FAMILIES.join('|');
+  // "<model> [4.5] [weekly|5-hour|usage] limit", within one sentence.
+  const before = new RegExp(`\\b(${name})\\b[\\w .-]{0,30}?\\blimit`, 'i').exec(s);
+  // "limit for/on [Claude] <model>".
+  const after = new RegExp(`\\blimit\\s+(?:for|on|of)\\s+(?:claude\\s+)?(${name})\\b`, 'i').exec(s);
+  const hit = [before, after].filter(Boolean).sort((a, b) => a.index - b.index)[0];
+  return hit ? hit[1].toLowerCase() : null;
+}

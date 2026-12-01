@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { describeModel, effortWords, settingsBuild, shortModel } from './taskModel.js';
+import { continueChoice, describeModel, effective, effortWords, limitHint, settingsBuild, shortModel } from './taskModel.js';
 
 // The Claude models and reasoning levels to choose from, with what Settings has for each kind of work
 // (/api/models). Loaded once per page and shared; `refresh` loads them again (Settings may have changed).
@@ -78,6 +78,58 @@ export function ModelPick({ value, onChange, disabled = false, open: startOpen =
       <span className="muted small">
         {note ?? 'A smaller model is quicker and uses less of your Claude usage limit; a higher reasoning level thinks longer.'}
       </span>
+    </div>
+  );
+}
+
+/**
+ * "Continue with another model…" next to "Continue this task" (branch panel and task details): opens the model and
+ * reasoning-level picker, saying which model's usage limit ran out when Claude's stop message named one (`limited`,
+ * see limitedModel in server/continue.js) and not starting on it. `current`: the task's own choice ({ model, effort }
+ * or null). `onContinue({ model, effort })` starts Claude on the same branch with that choice.
+ */
+export function ContinueWithModel({ current, limited, onContinue, disabled = false }) {
+  const options = useModelOptions();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState(undefined); // undefined: not changed yet, so the suggested starting choice
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const value = picked === undefined ? continueChoice(current, limited, options) : picked ?? { model: '', effort: '' };
+  const hint = limitHint(limited);
+  const sameAsLimited = !!limited && effective(value, options).model === limited;
+  if (!open) {
+    return (
+      <button type="button" className="wide" disabled={disabled} onClick={() => setOpen(true)}
+              title="Pick another Claude model or reasoning level, then carry on with it right away">
+        Continue with another model…
+      </button>
+    );
+  }
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onContinue({ model: value.model ?? '', effort: value.effort ?? '' });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="continue-model">
+      {hint && <p className="warning small">{hint}</p>}
+      <ModelPick value={value} onChange={setPicked} open disabled={busy || disabled}
+                 note="Claude carries on right away on this branch with this model, and the task keeps it for later." />
+      {sameAsLimited && <p className="muted small">This is the model whose limit is used up.</p>}
+      {error && <div className="error">{error}</div>}
+      <div className="actions">
+        <span className="spacer" />
+        <button type="button" onClick={() => { setOpen(false); setPicked(undefined); setError(null); }} disabled={busy}>Cancel</button>
+        <button type="button" className="primary" onClick={start} disabled={busy || disabled || !options}>
+          {busy ? 'Starting…' : `↻ Continue with ${describeModel(effective(value, options), options)}`}
+        </button>
+      </div>
     </div>
   );
 }

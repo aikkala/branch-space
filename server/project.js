@@ -695,12 +695,15 @@ export async function openProject(repoArg, opts = {}) {
 
   // "Continue this task": Claude's job on `branch` failed or was interrupted; Claude carries on on the same branch,
   // resuming its saved conversation when it can (see Jobs.continueOn). The earlier attempt stays in the job's history.
+  // "Continue with another model…" sends `model` ({ model, effort }): Claude carries on with it, and it becomes the
+  // task's own model (as if picked in the task's details), so later continues and answers use it too.
   router.post('/branches/continue', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
+    const picked = req.body.model ? cleanTaskModel(req.body.model) : null;
     refuseWhileUpdating();
-    const job = await jobs.continueOn({ branch, ...taskModelFor(branch) });
+    const job = await jobs.continueOn({ branch, ...(picked ? { model: picked } : taskModelFor(branch)) });
     // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
-    tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt });
+    tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt, model: picked });
     broadcast({ type: 'graph' });
     res.json({ job });
   }));

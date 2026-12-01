@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool, chosenModel } from './claude.js';
-import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask } from './continue.js';
+import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused, withLinks, namesOwnFolder } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
@@ -977,13 +977,17 @@ export class Jobs extends EventEmitter {
     const leftNote = unresolved.length
       ? `Claude stopped before sorting out every conflict. Still unresolved: ${unresolved.join(', ')}.`
       : null;
+    const summary = leftNote
+      ? [leftNote, job.summary].filter(Boolean).join('\n\n')
+      : job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`);
+    // A usage limit that applies to one model only: "Continue with another model…" says which one ran out.
+    const limited = ok ? null : limitedModel(summary);
     this.update(job, {
       status: ok ? 'done' : 'failed',
       endedAt: Date.now(),
       activity: ok ? (nothingCommitted ? 'Finished without committing anything' : 'Finished') : 'Failed',
-      summary: leftNote
-        ? [leftNote, job.summary].filter(Boolean).join('\n\n')
-        : job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`),
+      summary,
+      ...(limited ? { limitedModel: limited } : {}),
     });
     this.save();
   }
