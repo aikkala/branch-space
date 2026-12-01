@@ -20,7 +20,7 @@ export const NOTIFY_EVENTS = [
   { id: 'question', name: 'Claude has a question', hint: 'Claude stopped to ask you something about a task.', on: true },
   { id: 'done', name: 'A task finished', hint: 'Claude finished building a task.', on: false },
   { id: 'unfinished', name: "A task didn't finish", hint: 'Claude failed, was interrupted, said the work is not done, or skipped the task.', on: false },
-  { id: 'autopilot', name: 'Autopilot stopped', hint: 'The list is done, the tasks left wait on one that didn\'t finish, or something went wrong.', on: true },
+  { id: 'autopilot', name: 'Autopilot stopped or started by itself', hint: 'The list is done, the tasks left wait on one that didn\'t finish, or something went wrong; or autopilot started by itself to use leftover Claude allowance.', on: true },
   { id: 'limit', name: 'Usage limit', hint: "Claude's usage limit is used up, and again when Claude can work again.", on: true },
 ];
 

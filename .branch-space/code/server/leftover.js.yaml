@@ -1,0 +1,34 @@
+description: >
+  "Use leftover Claude allowance" (Settings, for the whole app, off until switched on): when part of Claude's 5-hour or weekly allowance would go unused before it starts over, autopilot starts by itself in the projects the person ticked. It only uses the usage Branch Space already knows (as in the top bar), and does nothing when Claude uses an API key.
+notes: The settings, and which allowance it last started autopilot for in each project, are kept in leftover-allowance.json in the app's state folder, so they survive restarts and stopping autopilot by hand isn't undone.
+symbols:
+  cleanLeftoverSettings:
+    description: The settings with anything missing or wrong filled in; off, with no project ticked and no time window, until the person chooses.
+    fingerprint: ac83c8e5
+  readLeftoverSettings:
+    description: The settings saved for the whole app, or the defaults.
+    fingerprint: 6af53e7c
+  saveLeftoverSettings:
+    description: Changes the settings (switching it on or off, how close the reset must be, how much must be unused, ticking a project, the time window), refusing a time that isn't a time of day.
+    fingerprint: 4a474b3c
+  cleanClock:
+    description: A time of day written as hours and minutes, or nothing when the text isn't one.
+    fingerprint: 04c3fc8c
+  inHours:
+    description: Whether a moment falls in the chosen time window, also one that crosses midnight; any time when the window is off.
+    fingerprint: 56f97c07
+  leftoverChance:
+    description: Whether allowance is about to go unused by Claude's last usage report and the settings, giving the allowance that starts over soonest, or why not in plain words. Never while a limit is used up, nor when the other allowance is itself nearly used up.
+    fingerprint: 9e9455df
+  chanceMark:
+    description: The mark that remembers which allowance (and which reset) autopilot was started for.
+    fingerprint: ce70132b
+  startedText:
+    description: The sentence saying autopilot started by itself, how much of which allowance was unused and when it starts over.
+    fingerprint: c33f88f1
+  LeftoverPilot:
+    description: Checks every minute, within the time window, each ticked project and starts autopilot there when allowance is about to go unused, once per allowance and reset, remembering the latest starts for Settings.
+    fingerprint: 746265c2
+  leftoverRouter:
+    description: The app-wide routes Settings uses to read and change these settings, listing the open and recent projects to tick and saying when Claude uses an API key.
+    fingerprint: 0b51fce4
