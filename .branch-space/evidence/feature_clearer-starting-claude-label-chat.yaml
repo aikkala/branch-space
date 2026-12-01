@@ -1,0 +1,13 @@
+done:
+  - A continuing chat (own conversation, forked build conversation, side chat) shows "Claude is reading your message…"
+  - Only a brand-new conversation shows "Starting Claude…"
+  - The fallback to a fresh conversation shows "Claude is reading your message…"
+  - Follow-ups after a command keep "Claude is reading the output…"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The label is chosen up front from the same facts that decide whether to continue, and the fallback no longer says "fresh conversation"
+    done: [1, 2, 3, 4]
+    files: [server/chat.js, server/chatDuringBuild.test.js]
+    evidence:
+      - { kind: test, what: Label test for new, side-continued and post-build chats, test: server/chatDuringBuild.test.js }
+      - { kind: text, what: Full suite, result: "769 tests pass; fallback and follow-up labels checked by reading the code only" }

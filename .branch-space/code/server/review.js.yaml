@@ -1,3 +1,14 @@
 description: >
-  Claude's read-only reviews of PRs: it looks at how a PR fits into the project's structure and what looks risky,
-  without changing or posting anything. Claude is told what the PR changes from the review view's summary (see reviewView.js).
+  Claude's read-only reviews of PRs: it looks at how a PR fits into the project's structure and what looks risky, without changing or posting anything. Claude is told what the PR changes from the review view's summary (see reviewView.js). Also works out what a piece of work that is already merged should be compared with: the main line just before it went in.
+symbols:
+  fetchPr:
+    description: Downloads a PR's code (and the branch it goes into) from GitHub, and says which two points the review view compares.
+    fingerprint: df4ff886
+  baseBeforeMerge:
+    description: What a PR is compared with. Its base branch, or once the PR has been accepted, that branch just before the PR went in.
+    fingerprint: 00f3b658
+  mergeInto:
+    description: >
+      Finds the merge on the main line's own path that brought a branch in (the latest one, if it went in more than once) and the main line just before that merge. Says when the branch isn't in the main line yet, or is in it with no merge that shows what it brought (moved straight onto it).
+    notes: Used for branches' review views, side panels and Code Space (branchBase in project.js) and, through baseBeforeMerge, for accepted PRs.
+    fingerprint: 65ae30f1

@@ -225,3 +225,27 @@ test('once the build has finished, the chat continues the builder\'s conversatio
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the label while Claude gets going says "starting" only for a brand-new conversation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-label-'));
+  try {
+    const { repo, dataDir, jobs, job } = await building(dir);
+    const chats = new Chats(repo, dataDir, { bin: fakeClaude(dir), buildSession: (b) => jobs.buildSession(b), building: (b) => jobs.liveWork(b) });
+    // The first side chat message of an empty chat: a new conversation.
+    const first = await chats.send('How is it going?', 'feature/dark', { defaultBranch: 'main' });
+    assert.equal(first.activity, 'Starting Claude…');
+    await settle(chats, 'feature/dark');
+    // The next one continues the side conversation.
+    const second = await chats.send('And now?', 'feature/dark', { defaultBranch: 'main' });
+    assert.equal(second.activity, 'Claude is reading your message…');
+    await settle(chats, 'feature/dark');
+    // After the build, the chat continues (earlier messages exist).
+    job.status = 'done';
+    jobs.jobs.delete('feature/dark');
+    const third = await chats.send('Thanks', 'feature/dark', { defaultBranch: 'main' });
+    assert.equal(third.activity, 'Claude is reading your message…');
+    await settle(chats, 'feature/dark');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
