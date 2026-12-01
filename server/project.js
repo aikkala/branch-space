@@ -18,7 +18,7 @@ import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
 import { fileDiff } from './codemap.js';
 import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
 import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
-import { Reviews, fetchPr } from './review.js';
+import { Reviews, fetchPr, mergeInto } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
 import { writePrText } from './prText.js';
 import { compareWithRemote, sendBranch } from './publish.js';
@@ -502,15 +502,36 @@ export async function openProject(repoArg, opts = {}) {
     res.json(jobs.console(String(req.query.branch ?? '')) ?? { jobId: null, running: false, steps: [], dropped: 0, live: null });
   }));
 
+  /**
+   * What a branch's work is compared with (its side panel's list of changes, its review view and Code Space's
+   * comparison): where Claude's task on it started; with no task, the main line, or, once the branch has been merged
+   * into the main line, the main line just before it went in (see mergeInto in server/review.js).
+   * { base, label, unreviewable }: `unreviewable` says why the review view would show nothing (the branch is in the
+   * main line but no merge shows what it brought in), else null.
+   */
+  async function branchBase(branch, head, defaultBranch) {
+    const job = jobs.jobs.get(branch);
+    if (job?.baseSha) return { base: job.baseSha, label: job.base ?? 'where it started', unreviewable: null };
+    const merged = await mergeInto(repo, defaultBranch, head).catch(() => ({ merged: false }));
+    if (merged.before) return { base: merged.before, label: `${defaultBranch} just before it went in`, unreviewable: null };
+    return {
+      base: defaultBranch,
+      label: defaultBranch,
+      unreviewable: merged.merged
+        ? `Everything here is already in ${defaultBranch}, and there's no merge that shows what this branch brought in (it went in without one, or has no work of its own), so there's nothing separate to review.`
+        : null,
+    };
+  }
+
   router.get('/details', wrap(async (req, res) => {
     const branch = String(req.query.branch);
     const branches = await repo.branches();
     const defaultBranch = await repo.defaultBranch(branches);
     const job = jobs.jobs.get(branch);
-    // Default branch: just its recent history. Claude's branches: what changed since Claude started.
-    const base = branch === defaultBranch ? null : job?.baseSha ?? defaultBranch;
-    const details = await repo.details(branch, base);
-    res.json({ branch, comparedTo: base ? (job?.baseSha ? job.base : defaultBranch) : null, ...details, job: job ?? null });
+    // Default branch: just its recent history. Other branches: what changed since they started (see branchBase).
+    const compared = branch === defaultBranch ? null : await branchBase(branch, branch, defaultBranch);
+    const details = await repo.details(branch, compared?.base ?? null);
+    res.json({ branch, comparedTo: compared?.label ?? null, unreviewable: compared?.unreviewable ?? null, ...details, job: job ?? null });
   }));
 
   // The review view of a branch (see server/reviewView.js): what was asked, what changed in the design, where to
@@ -524,9 +545,10 @@ export async function openProject(repoArg, opts = {}) {
     if (!local && !remoteBranch) throw new Error(`There is no branch called '${branch}'`);
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line: pick another branch to see what it changes`);
     const job = jobs.jobs.get(branch) ?? null;
-    const base = job?.baseSha ?? defaultBranch;
     const head = remoteBranch ? remoteBranch.sha : `refs/heads/${branch}`;
-    const baseLabel = job?.baseSha ? job.base ?? 'where it started' : defaultBranch;
+    // A merged branch is compared with the main line just before it went in, so the view shows what it brought in.
+    const { base, label: baseLabel, unreviewable } = await branchBase(branch, head, defaultBranch);
+    if (unreviewable) throw new Error(unreviewable);
     const commits = job ? [] : (await repo.details(head, base).catch(() => ({ commits: [] }))).commits;
     const view = await reviewView(codeSpace, { ref: head, base, baseLabel, asked: askedForBranch({ job, commits }) });
     res.json({ branch, comparedTo: baseLabel, ...view, evidence: await evidenceOf(view, local ? branch : null) });
@@ -560,11 +582,7 @@ export async function openProject(repoArg, opts = {}) {
     const only = req.query.only ? String(req.query.only).split(',').map((s) => s.trim()).filter(Boolean) : null;
     let base = req.query.base ? String(req.query.base) : null;
     let baseLabel = base;
-    if (!base && req.query.compare) {
-      const job = jobs.jobs.get(ref);
-      base = job?.baseSha ?? defaultBranch;
-      baseLabel = job?.baseSha ? job.base ?? 'where it started' : defaultBranch;
-    }
+    if (!base && req.query.compare) ({ base, label: baseLabel } = await branchBase(ref, ref, defaultBranch));
     if (req.query.baseLabel) baseLabel = String(req.query.baseLabel).slice(0, 200);
     res.json(await codeSpace.model(ref, { only, base, baseLabel }));
   }));
