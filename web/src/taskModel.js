@@ -2,7 +2,8 @@
 // model a branch was built with. `options` is what /api/models gives: { models, efforts, choices } (may be null while
 // it loads).
 
-const SHORT = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
+import { MODEL_LABELS as SHORT } from '../../server/modelLimits.js';
+
 const EFFORT = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'maximum' };
 
 /** A model's short name ('Sonnet'), or null for '' (left to Claude Code). */
@@ -96,15 +97,17 @@ const ORDER = ['fable', 'opus', 'sonnet', 'haiku'];
 /**
  * What "Continue with another model…" starts on: the task's current choice (`current`: { model, effort } or null),
  * unless the model it would really run with is `limited` (its usage limit ran out); then the next model down
- * (Haiku: Sonnet), keeping the reasoning level. { model, effort } ('' for "as in Settings").
+ * (Haiku: Sonnet), keeping the reasoning level, and skipping models in `usedUp` (ids whose own limit is used up too,
+ * see usedUpModels in limits.js) while another is left. { model, effort } ('' for "as in Settings").
  */
-export function continueChoice(current, limited, options = null) {
+export function continueChoice(current, limited, options = null, usedUp = []) {
   const choice = { model: current?.model ?? '', effort: current?.effort ?? '' };
   if (!limited) return choice;
   const runs = effective(choice, options).model;
   if (runs && runs !== limited) return choice;
   const i = ORDER.indexOf(limited);
   const known = new Set((options?.models ?? ORDER.map((id) => ({ id }))).map((m) => m.id));
-  const next = [...ORDER.slice(i + 1), ...ORDER.slice(0, Math.max(i, 0)).reverse()].find((m) => m !== limited && known.has(m));
+  const others = [...ORDER.slice(i + 1), ...ORDER.slice(0, Math.max(i, 0)).reverse()].filter((m) => m !== limited && known.has(m));
+  const next = others.find((m) => !usedUp.includes(m)) ?? others[0];
   return { model: next ?? '', effort: choice.effort };
 }

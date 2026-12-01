@@ -12,7 +12,7 @@ import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
 import { autopilotWhat, jobOutcome, outcomeOf } from './notify.js';
 import { startedText } from './leftover.js';
-import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
+import { canContinue, canRestart, limitedModel, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
 import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
 import { fileDiff } from './codemap.js';
@@ -28,7 +28,7 @@ import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
-import { cleanTaskModel, readModelChoices, readPlanModels } from './models.js';
+import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
@@ -69,7 +69,9 @@ export function projectId(repoPath) {
  * - `log`: console-like.
  * - `checkEvidenceAfterJobs`: when Claude finishes work on a branch, Branch Space checks its evidence by itself (on by default).
  * - `notify(event)`: tell the person something happened here (Settings → Notifications, see notify.js's Notifier.notify).
- * - `limitHit(resetsAt)`: Claude stopped here because its usage limit is used up (resetsAt: when it resets, or null).
+ * - `limitHit(resetsAt, model)`: Claude stopped here because its usage limit is used up (resetsAt: when it resets, or
+ *   null; model: the model whose own limit it was, when Claude's message names one, see limitedModel in continue.js).
+ * - `limits()`: the usage limits Claude last reported for the account this project uses (see limits.js), or null.
  */
 export async function openProject(repoArg, opts = {}) {
   const {
@@ -88,6 +90,7 @@ export async function openProject(repoArg, opts = {}) {
     checkEvidenceAfterJobs = true,
     notify = () => {},
     limitHit = () => {},
+    limits = () => null,
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -158,7 +161,8 @@ export async function openProject(repoArg, opts = {}) {
   const reviews = new Reviews(repo, dataDir, { codeSpace });
   const evidenceChecks = new EvidenceChecks(repo, dataDir);
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
-  const tasks = new Tasks(repo, dataDir, { planModels: () => readPlanModels() });
+  // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
+  const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
   // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
   const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
   for (const job of jobs.interruptedAtStart ?? []) {
@@ -2104,7 +2108,7 @@ export async function openProject(repoArg, opts = {}) {
    */
   function tellJobEnded(before, job) {
     if (before !== 'running' || job.status === 'running') return;
-    if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary));
+    if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary), limitedModel(job.summary));
     const outcome = jobOutcome(before, job);
     if (!outcome) return;
     const task = tasks.tasks.find((t) => t.branch === job.branch);

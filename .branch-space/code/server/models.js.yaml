@@ -23,21 +23,30 @@ symbols:
     fingerprint: 019918d1
   cleanPlanModels:
     description: >
-      Settings' "Let Claude choose a model for each task" (on by default) and "Models Claude may use" (every model by default, never none), with anything unknown dropped.
-    fingerprint: 6b502468
+      Settings' "Let Claude choose a model for each task" (on by default) and "Models Claude may use" (every model by default, never none), with anything unknown dropped. May also carry the models whose own usage limit is used up right now, which is never saved.
+    fingerprint: 4eba55be
   readPlanModels:
     description: Whether Claude suggests a model for each task when planning, and which models it may pick, as saved in Settings.
     notes: Kept in models.json with the other model choices.
     fingerprint: 45c66b40
   savePlanModels:
     description: Changes those two settings, refusing unknown models and an empty list, since at least one model must stay allowed.
-    fingerprint: ec9f82d7
+    fingerprint: "014071e9"
   mayPlanModel:
-    description: The allowed-models rule - Claude may suggest a model for a task only while suggesting is on and the model is ticked; keeping the usual Settings choice is always fine.
-    fingerprint: 3fff85c1
+    description: The allowed-models rule - Claude may suggest a model for a task only while suggesting is on, the model is ticked and its own usage limit isn't used up; keeping the usual Settings choice is always fine.
+    fingerprint: 34321fde
   ruledOutSuggestion:
-    description: Whether a task is still on a model Claude suggested earlier that is now unticked, so planning should suggest another; a model the person picked never is.
-    fingerprint: 931de1ed
+    description: Whether a task is still on a model Claude suggested earlier that is now unticked or whose own usage limit is used up, so planning should suggest another; a model the person picked never is.
+    fingerprint: 0cef4af3
   modelsRouter:
     description: The app-wide routes Settings reads and changes the choices through, including what Claude may suggest for tasks.
     fingerprint: fe8cae1f
+  withUsedUp:
+    description: Settings' model suggestion choices together with the models whose own usage limit is used up right now, from Claude's last report for the project's account.
+    fingerprint: 34bb5d8b
+  suggestableModels:
+    description: The models Claude may suggest right now - ticked in Settings and not used up.
+    fingerprint: ad42b2c3
+  replaceUsedUp:
+    description: When a model Claude suggested for a task has its own usage limit used up, the next best model Claude may use instead, keeping the reasoning level. A model the person picked is never changed.
+    fingerprint: dd61aae1

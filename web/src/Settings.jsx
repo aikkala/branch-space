@@ -9,6 +9,7 @@ import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
+import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
@@ -262,6 +263,7 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
  * texts), which model it uses and how hard it thinks (its reasoning level). Kept for the whole app.
  */
 export function ModelsSection() {
+  const usedUp = useUsedUpModels();
   const [data, setData] = useState(null);
   const [saving, setSaving] = useState(null);
   const [error, setError] = useState(null);
@@ -312,7 +314,7 @@ export function ModelsSection() {
                 <span className="model-picks">
                   <select className="plain-select" value={c.model} disabled={saving === u.id} aria-label={`Model for ${u.name}`}
                           onChange={(e) => choose(u.id, { model: e.target.value })}>
-                    {data.models.map((m) => <option key={m.id} value={m.id}>{m.id ? m.name : 'Default model'}</option>)}
+                    {data.models.map((m) => <option key={m.id} value={m.id}>{m.id ? m.name : 'Default model'}{usedUpNote(m.id, usedUp)}</option>)}
                   </select>
                   <select className="plain-select" value={c.effort} disabled={saving === u.id} aria-label={`Reasoning level for ${u.name}`}
                           onChange={(e) => choose(u.id, { effort: e.target.value })}>
@@ -325,7 +327,13 @@ export function ModelsSection() {
         </div>
       )}
       <p className="muted setting-note">A change is used from the next time Claude starts on that kind of work; work already going on carries on as it is.</p>
-      {data?.planModels && <PlanModels data={data} saving={saving === 'planModels'} onSave={savePlanModels} />}
+      {Object.keys(usedUp).length > 0 && (
+        <p className="muted setting-note">
+          A model marked “used up” has reached its own usage limit, as Claude last reported it; other models can still
+          work. Work set to it stops until the limit starts over.
+        </p>
+      )}
+      {data?.planModels && <PlanModels data={data} saving={saving === 'planModels'} onSave={savePlanModels} usedUp={usedUp} />}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );
@@ -335,8 +343,9 @@ export function ModelsSection() {
  * Below the Claude models: "Let Claude choose a model for each task" (planning suggests a model and reasoning level
  * for each waiting task) and "Models Claude may use" for those suggestions, greyed out while the switch is off. The
  * last ticked model cannot be unticked. Neither changes a model the person picked for a task, nor Settings' own choices.
+ * A model whose own usage limit is used up (`usedUp`, see useUsedUpModels) is marked: Claude skips it until it starts over.
  */
-function PlanModels({ data, saving, onSave }) {
+function PlanModels({ data, saving, onSave, usedUp = {} }) {
   const { suggest, allowed } = data.planModels;
   const models = data.models.filter((m) => m.id);
   const toggle = (id) => {
@@ -364,6 +373,7 @@ function PlanModels({ data, saving, onSave }) {
             return (
               <label key={m.id} title={last ? 'At least one model must stay ticked' : undefined}>
                 <input type="checkbox" checked={on} disabled={last} onChange={() => toggle(m.id)} /> {m.name}
+                {usedUp[m.id] && <span className="muted small" title="Claude won't suggest it until its limit starts over"> ({usedUp[m.id].text})</span>}
               </label>
             );
           })}

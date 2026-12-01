@@ -15,6 +15,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
+import { fullModels, generalFull, modelLabel, windowModel } from './modelLimits.js';
 
 const FILE = 'leftover-allowance.json';
 const HOUR = 3600 * 1000;
@@ -156,6 +157,11 @@ export function leftoverChance(limits, { withinHours, minUnused }, now = Date.no
     return !(w.resetsAt && w.resetsAt <= now) && (w.status === 'rejected' || (used != null && used >= 1));
   });
   if (held || (limits.status === 'rejected' && !(limits.resetsAt && limits.resetsAt <= now))) {
+    // Only a model's own limit (see modelLimits.js): still held back, since queued work may be set to that model.
+    const out = Object.keys(fullModels(limits, now));
+    if (out.length && !generalFull(limits, now) && !(limits.status === 'rejected' && !windowModel(limits.type ?? ''))) {
+      return { reason: `${out.map(modelLabel).join(' and ')}'s own usage limit is used up right now, so autopilot doesn't start by itself.` };
+    }
     return { reason: "Claude's usage limit is used up right now." };
   }
   const share = minUnused / 100;

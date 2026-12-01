@@ -33,6 +33,7 @@ import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { UsageLimits } from './Limits.jsx';
+import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
 import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
@@ -222,6 +223,9 @@ export default function App() {
   useEffect(() => {
     if (!userMoved.current) fit();
   }, [fit]);
+
+  // The model pickers mark a model whose own usage limit is used up (see useUsedUpModels in ModelPick.jsx).
+  useEffect(() => shareLimits(state?.limits ?? null), [state?.limits]);
 
   // Opened from another project's line ("look at this branch", see DepLineMenu), or from a notification (see
   // Notifications.jsx): open what the address asks for, a branch, its chat or the task list.
