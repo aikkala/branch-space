@@ -281,6 +281,17 @@ export function ModelsSection() {
       setSaving(null);
     }
   };
+  const savePlanModels = async (change) => {
+    setSaving('planModels');
+    setError(null);
+    try {
+      setData(await api('/api/models', { planModels: change }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(null);
+    }
+  };
   return (
     <SettingsSection title="Claude models" scope="Saved for all projects">
       <p className="muted">
@@ -314,8 +325,51 @@ export function ModelsSection() {
         </div>
       )}
       <p className="muted setting-note">A change is used from the next time Claude starts on that kind of work; work already going on carries on as it is.</p>
+      {data?.planModels && <PlanModels data={data} saving={saving === 'planModels'} onSave={savePlanModels} />}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
+  );
+}
+
+/**
+ * Below the Claude models: "Let Claude choose a model for each task" (planning suggests a model and reasoning level
+ * for each waiting task) and "Models Claude may use" for those suggestions, greyed out while the switch is off. The
+ * last ticked model cannot be unticked. Neither changes a model the person picked for a task, nor Settings' own choices.
+ */
+function PlanModels({ data, saving, onSave }) {
+  const { suggest, allowed } = data.planModels;
+  const models = data.models.filter((m) => m.id);
+  const toggle = (id) => {
+    const next = allowed.includes(id) ? allowed.filter((m) => m !== id) : [...allowed, id];
+    if (next.length) onSave({ allowed: next });
+  };
+  return (
+    <div className="plan-models">
+      <SettingSwitch checked={suggest} disabled={saving} onChange={(on) => onSave({ suggest: on })}
+                     title="Let Claude choose a model for each task"
+                     hint="When Claude plans the tasks (✦ Plan tasks, or autopilot), it also suggests a model and reasoning level for each waiting task. Off: tasks use the model for building branches above. A model you pick for a task yourself is always kept." />
+      <fieldset className={`setting-row plan-models-allowed${suggest ? '' : ' off'}`} disabled={!suggest || saving}>
+        <span className="setting-text">
+          <strong>Models Claude may use</strong>
+          <span className="muted">
+            {suggest
+              ? 'Claude only suggests the ticked models. Untick the ones that use up your allowance too fast. You can still pick any model for a task yourself.'
+              : 'Has no effect while Claude doesn\'t choose models for tasks.'}
+          </span>
+        </span>
+        <span className="plan-models-ticks">
+          {models.map((m) => {
+            const on = allowed.includes(m.id);
+            const last = on && allowed.length === 1;
+            return (
+              <label key={m.id} title={last ? 'At least one model must stay ticked' : undefined}>
+                <input type="checkbox" checked={on} disabled={last} onChange={() => toggle(m.id)} /> {m.name}
+              </label>
+            );
+          })}
+        </span>
+      </fieldset>
+    </div>
   );
 }
 

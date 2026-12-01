@@ -76,6 +76,14 @@ test('the Settings routes list the choices and change them', async () => {
     assert.equal(readModelChoices(dir).write.model, 'sonnet');
     const bad = await post({ choices: { write: { model: 'nope' } } });
     assert.equal(bad.status, 400);
+    // "Let Claude choose a model for each task" and "Models Claude may use".
+    assert.deepEqual(got.planModels, { suggest: true, allowed: ['fable', 'opus', 'sonnet', 'haiku'] });
+    const limited = await (await post({ planModels: { allowed: ['sonnet', 'haiku'] } })).json();
+    assert.deepEqual(limited.planModels, { suggest: true, allowed: ['sonnet', 'haiku'] });
+    assert.equal(limited.choices.write.model, 'sonnet', 'the other choices are untouched');
+    assert.equal((await post({ planModels: { allowed: [] } })).status, 400, 'at least one must stay ticked');
+    const off = await (await post({ planModels: { suggest: false } })).json();
+    assert.deepEqual(off.planModels, { suggest: false, allowed: ['sonnet', 'haiku'] });
   } finally {
     server.close();
   }

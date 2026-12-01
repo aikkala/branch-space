@@ -5,7 +5,7 @@ import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
-import { MODELS, EFFORTS, cleanTaskModel } from './models.js';
+import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion } from './models.js';
 
 /**
  * The task list: things the person wants built, each as its own new branch made from an existing branch.
@@ -168,11 +168,15 @@ export function resumePrompt(prompt, branch) {
   ].join('\n');
 }
 
-/** The request sent to Claude when planning. */
-export function planPrompt({ tasks, defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null }) {
+/**
+ * The request sent to Claude when planning. `planModels` (see cleanPlanModels in models.js): whether Claude suggests
+ * a model for each task at all, and which models it may pick from.
+ */
+export function planPrompt({ tasks, defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null }) {
   const list = (items, empty) => (items.length ? items.map((x) => `- ${x}`).join('\n') : empty);
+  const pm = cleanPlanModels(planModels);
   // Tasks the person chose a model for: Claude leaves those as they are.
-  const chosen = (t) => t.model?.by === 'person';
+  const chosen = (t) => pm.suggest && t.model?.by === 'person';
   const named = (all, id) => all.find((x) => x.id === id)?.name ?? id;
   const usual = buildDefault && (buildDefault.model || buildDefault.effort)
     ? `${buildDefault.model ? named(MODELS, buildDefault.model) : 'Claude Code\'s default model'}, ${buildDefault.effort ? `${named(EFFORTS, buildDefault.effort).toLowerCase()} reasoning` : 'default reasoning'}`
@@ -194,12 +198,15 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     '  only a small addition to another) may be better done as one task. You may suggest combining them under "merge":',
     '  only tasks that start from the same branch, and only when it clearly makes sense; most plans need none. The',
     '  person decides whether to combine them; still give every task its own place in "order".',
-    '- Suggest which Claude model and reasoning level should build each task (not for tasks marked "model chosen by',
-    '  the person"). A small, clear change (a text fix, a colour, one small function) does well on a faster model with',
-    '  low or medium reasoning; a tricky change across many files, or one that needs careful design, deserves the most',
-    '  capable model with high reasoning. Faster models use less of the usage limit. Use "" to keep the usual choice',
-    `  (${usual}). Models: ${MODELS.filter((m) => m.id).map((m) => `"${m.id}" (${m.name})`).join(', ')}.`,
-    `  Reasoning levels: ${EFFORTS.filter((e) => e.id).map((e) => `"${e.id}"`).join(', ')}.`,
+    ...(pm.suggest ? [
+      '- Suggest which Claude model and reasoning level should build each task (not for tasks marked "model chosen by',
+      '  the person"). A small, clear change (a text fix, a colour, one small function) does well on a faster model with',
+      '  low or medium reasoning; a tricky change across many files, or one that needs careful design, deserves the most',
+      '  capable of the models below with high reasoning. Faster models use less of the usage limit.',
+      `  Use "" to keep the usual choice (${usual}).`,
+      `  Only these models may be used: ${MODELS.filter((m) => pm.allowed.includes(m.id)).map((m) => `"${m.id}" (${m.name})`).join(', ')}.`,
+      `  Reasoning levels: ${EFFORTS.filter((e) => e.id).map((e) => `"${e.id}"`).join(', ')}.`,
+    ] : []),
     '',
     'Tasks (id: title, then the full description; "starts from" is the branch it is made from):',
     tasks
@@ -216,8 +223,10 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     'Reply with ONLY a JSON object, no other text, in this shape (every task id exactly once, first task first):',
     '{"summary": "two or three sentences on the overall order",',
     ' "order": [{"id": "task id", "why": "one short sentence on why it is here", "after": "id of the task it must wait',
-    '   for and build on, or null", "model": "a model id, or empty", "effort": "a reasoning level, or empty",',
-    '   "modelWhy": "a few words on why that model, e.g. small text fix: a faster model is enough"}],',
+    ...(pm.suggest ? [
+      '   for and build on, or null", "model": "a model id, or empty", "effort": "a reasoning level, or empty",',
+      '   "modelWhy": "a few words on why that model, e.g. small text fix: a faster model is enough"}],',
+    ] : ['   for and build on, or null"}],']),
     ' "merge": [{"ids": ["ids of the tasks to do as one"], "title": "short title of the combined task",',
     '   "prompt": "the full description of the combined task, keeping everything each task asked for",',
     '   "why": "one short sentence on why they belong together"}]}',
@@ -247,11 +256,13 @@ export function extractObject(text) {
 }
 
 /**
- * Turn Claude's plan into { summary, order: [{ id, why, after }] } covering exactly the ids in `ids`, in a usable
- * order: unknown ids are dropped, missing ones are added at the end (in their old order), and "after" may only
- * point at a task that comes earlier.
+ * Turn Claude's plan into { summary, order: [{ id, why, after, model? }] } covering exactly the ids in `ids`, in a
+ * usable order: unknown ids are dropped, missing ones are added at the end (in their old order), and "after" may only
+ * point at a task that comes earlier. A suggested model is kept only when `planModels` (see cleanPlanModels) lets
+ * Claude pick it; with suggesting off, no model suggestion is kept at all.
  */
-export function parsePlan(text, ids) {
+export function parsePlan(text, ids, planModels = null) {
+  const pm = cleanPlanModels(planModels);
   const raw = extractObject(String(text ?? ''));
   if (!raw || !Array.isArray(raw.order)) throw new Error('Claude did not reply with an order for the tasks');
   const known = new Set(ids.map(String));
@@ -263,7 +274,10 @@ export function parsePlan(text, ids) {
     seen.add(id);
     const after = item?.after == null ? null : String(item.after);
     // Claude's suggested model and reasoning level (unknown ones are ignored, see cleanTaskModel).
-    const model = typeof item === 'object' && item ? cleanTaskModel({ model: item.model, effort: item.effort, why: item.modelWhy }, { by: 'plan', strict: false }) : null;
+    // A model Claude may not use (unticked in Settings) is dropped, keeping only the reasoning level.
+    const model = pm.suggest && typeof item === 'object' && item
+      ? cleanTaskModel({ model: mayPlanModel(item.model, pm) ? item.model : '', effort: item.effort, why: item.modelWhy }, { by: 'plan', strict: false })
+      : null;
     order.push({ id, why: String(item?.why ?? '').trim(), after: after && seen.has(after) && after !== id ? after : null, ...(model ? { model } : {}) });
   }
   if (!order.length) throw new Error('Claude\'s plan did not mention any of the tasks');
@@ -341,11 +355,16 @@ export function canSendTask(task) {
 }
 
 export class Tasks extends EventEmitter {
-  constructor(repo, dataDir, { bin } = {}) {
+  /**
+   * `planModels()` (optional) gives Settings' "Let Claude choose a model for each task" and "Models Claude may use"
+   * (see cleanPlanModels in models.js); without it Claude may suggest any model.
+   */
+  constructor(repo, dataDir, { bin, planModels = null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
     this.bin = bin;
+    this.planModels = () => cleanPlanModels(planModels ? planModels() : null);
     this.file = path.join(dataDir, 'tasks.json');
     this.tasks = [];
     // plannedIds: the waiting tasks the last plan looked at, so autopilot knows when new ones need planning in.
@@ -1020,7 +1039,9 @@ export class Tasks extends EventEmitter {
     const scope = this.scope();
     const waiting = this.tasks.filter((t) => t.status === 'waiting' && (!scope || scope.has(t.id)));
     const planned = new Set(this.plan.plannedIds ?? []);
-    return waiting.length >= 2 && waiting.some((t) => !planned.has(t.id));
+    // A task still on a model Claude suggested earlier but may no longer use gets a new suggestion.
+    const pm = this.planModels();
+    return waiting.length >= 2 && waiting.some((t) => !planned.has(t.id) || ruledOutSuggestion(t.model, pm));
   }
 
   /**
@@ -1136,6 +1157,10 @@ export class Tasks extends EventEmitter {
     if (waiting.length < 2) throw new Error('Add at least two waiting tasks for Claude to put in order');
     // A new plan looks at the list afresh: earlier suggestions to combine tasks no longer stand.
     this.clearMerges();
+    // Settings' model choices for planning, read once for this plan. A model Claude suggested earlier that it may no
+    // longer use goes back to Settings now, so it is never kept even if this plan fails.
+    const planModels = this.planModels();
+    for (const t of waiting) if (ruledOutSuggestion(t.model, planModels)) delete t.model;
 
     const sha = await this.repo.resolve(context.defaultBranch);
     const worktree = path.join(this.dataDir, 'worktrees', `plan-${Date.now()}`);
@@ -1143,7 +1168,7 @@ export class Tasks extends EventEmitter {
     Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: waiting.map((t) => t.id) });
     this.changed();
 
-    const prompt = planPrompt({ ...context, tasks: waiting, maxParallel: this.autopilot.maxParallel });
+    const prompt = planPrompt({ ...context, planModels, tasks: waiting, maxParallel: this.autopilot.maxParallel });
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', READ_TOOLS, '--disallowedTools', BLOCKED_TOOLS];
     let child;
     try {
@@ -1199,7 +1224,7 @@ export class Tasks extends EventEmitter {
         if (result == null || isError || code !== 0) {
           throw new Error((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`);
         }
-        this.applyPlan(parsePlan(result, waiting.map((t) => t.id)));
+        this.applyPlan(parsePlan(result, waiting.map((t) => t.id), planModels), { planModels });
         Object.assign(this.plan, { status: 'done', error: null });
       } catch (err) {
         Object.assign(this.plan, { status: 'failed', error: err.message });
@@ -1211,8 +1236,12 @@ export class Tasks extends EventEmitter {
     return this.plan;
   }
 
-  /** Re-arrange the queue as planned. Tasks added or started while Claude was thinking are left as they are. */
-  applyPlan({ summary, order, merges = [] }) {
+  /**
+   * Re-arrange the queue as planned. Tasks added or started while Claude was thinking are left as they are. With
+   * suggesting models switched off in Settings (`planModels`, see cleanPlanModels), no task's model is changed.
+   */
+  applyPlan({ summary, order, merges = [] }, options = {}) {
+    const pm = cleanPlanModels(options.planModels ?? this.planModels());
     const still = new Set(this.tasks.filter((t) => t.status === 'waiting').map((t) => t.id));
     for (const step of order) {
       const task = this.tasks.find((t) => t.id === step.id);
@@ -1220,8 +1249,10 @@ export class Tasks extends EventEmitter {
       task.why = step.why || null;
       task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
       // Claude's suggested model, never over the person's own choice; a new plan replaces an older suggestion.
-      if (task.model?.by !== 'person') {
-        if (step.model) task.model = step.model;
+      if (pm.suggest && task.model?.by !== 'person') {
+        // A model Claude may not use is dropped (keeping a suggested reasoning level), whatever reached here.
+        const model = step.model && !mayPlanModel(step.model.model, pm) ? { ...step.model, model: '' } : step.model;
+        if (model && (model.model || model.effort)) task.model = model;
         else delete task.model;
       }
     }

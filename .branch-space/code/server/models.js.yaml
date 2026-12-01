@@ -1,5 +1,5 @@
 description: >
-  Which Claude model, and which reasoning level, Branch Space uses for each kind of Claude's work (building branches, chatting, planning and ideas, reviewing, writing PR texts), as chosen in Settings for the whole app, and the checks for one task's own choice, which is used instead where it names one.
+  Which Claude model, and which reasoning level, Branch Space uses for each kind of Claude's work (building branches, chatting, planning and ideas, reviewing, writing PR texts), as chosen in Settings for the whole app, which models Claude may suggest for a task when planning, and the checks for one task's own choice, which is used instead where it names one.
 symbols:
   cleanModelChoices:
     description: Keeps only known kinds of work, models and levels, so every kind of work has a choice (empty for the default).
@@ -7,10 +7,10 @@ symbols:
   readModelChoices:
     description: The choices saved in Settings.
     notes: Kept in models.json in Branch Space's own folder (~/.branch-space), so they apply in every project.
-    fingerprint: b3dc5fc5
+    fingerprint: af4b227b
   saveModelChoices:
     description: Changes the choice for some kinds of work and remembers it, refusing models or levels it does not know.
-    fingerprint: 409d2e24
+    fingerprint: 38e7f206
   modelArgs:
     description: What to tell Claude Code about the model and reasoning level for one kind of work, or for one task with its own choice; without a chosen model, the CLAUDE_MODEL setting still applies.
     fingerprint: f00b6306
@@ -21,6 +21,23 @@ symbols:
     description: >
       Checks one task's own model and reasoning level, chosen by the person or suggested by Claude when planning (with its short reason), and notes which. The person's choice of "as in Settings" is kept so planning leaves it alone; Claude's suggestion to keep the usual choice is no choice at all.
     fingerprint: 019918d1
+  cleanPlanModels:
+    description: >
+      Settings' "Let Claude choose a model for each task" (on by default) and "Models Claude may use" (every model by default, never none), with anything unknown dropped.
+    fingerprint: 6b502468
+  readPlanModels:
+    description: Whether Claude suggests a model for each task when planning, and which models it may pick, as saved in Settings.
+    notes: Kept in models.json with the other model choices.
+    fingerprint: 45c66b40
+  savePlanModels:
+    description: Changes those two settings, refusing unknown models and an empty list, since at least one model must stay allowed.
+    fingerprint: ec9f82d7
+  mayPlanModel:
+    description: The allowed-models rule - Claude may suggest a model for a task only while suggesting is on and the model is ticked; keeping the usual Settings choice is always fine.
+    fingerprint: 3fff85c1
+  ruledOutSuggestion:
+    description: Whether a task is still on a model Claude suggested earlier that is now unticked, so planning should suggest another; a model the person picked never is.
+    fingerprint: 931de1ed
   modelsRouter:
-    description: The app-wide routes Settings reads and changes the choices through.
-    fingerprint: a94d47b4
+    description: The app-wide routes Settings reads and changes the choices through, including what Claude may suggest for tasks.
+    fingerprint: fe8cae1f

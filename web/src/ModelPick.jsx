@@ -33,6 +33,15 @@ export function useModelOptions() {
 }
 
 /**
+ * Whether `model` is unticked under Settings → "Models Claude may use", so planning never suggests it (the person
+ * may still pick it). Only said while Claude chooses models for tasks at all.
+ */
+export function claudeWontPick(model, options) {
+  const p = options?.planModels;
+  return !!(model && p?.suggest && Array.isArray(p.allowed) && !p.allowed.includes(model));
+}
+
+/**
  * The "Model" choice of the New task and New branch windows, and of a task's details: folded away as one line
  * ("Model: as in Settings (Opus · high reasoning) · change") until opened, then a model and a reasoning level, each
  * starting at "As in Settings". `value`: { model, effort } or null (Settings); `onChange(value)` gets null when
@@ -67,7 +76,9 @@ export function ModelPick({ value, onChange, disabled = false, open: startOpen =
         <select className="plain-select" value={model} disabled={disabled || !options} aria-label="Model"
                 onChange={(e) => set({ model: e.target.value })}>
           <option value="">As in Settings ({shortModel(s.model) ?? 'default model'})</option>
-          {(options?.models ?? []).filter((m) => m.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {(options?.models ?? []).filter((m) => m.id).map((m) => (
+            <option key={m.id} value={m.id}>{m.name}{claudeWontPick(m.id, options) ? ' · Claude won\'t pick this' : ''}</option>
+          ))}
         </select>
         <select className="plain-select" value={effort} disabled={disabled || !options} aria-label="Reasoning level"
                 onChange={(e) => set({ effort: e.target.value })}>

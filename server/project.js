@@ -28,7 +28,7 @@ import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
-import { cleanTaskModel, readModelChoices } from './models.js';
+import { cleanTaskModel, readModelChoices, readPlanModels } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
@@ -157,7 +157,8 @@ export async function openProject(repoArg, opts = {}) {
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
   const evidenceChecks = new EvidenceChecks(repo, dataDir);
-  const tasks = new Tasks(repo, dataDir);
+  // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
+  const tasks = new Tasks(repo, dataDir, { planModels: () => readPlanModels() });
   // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
   const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
   for (const job of jobs.interruptedAtStart ?? []) {

@@ -16,8 +16,12 @@ symbols:
     fingerprint: c02160ca
   ModelsSection:
     description: >
-      Settings' "Claude models" part: for each kind of Claude's work (building branches, chatting, planning, reviewing, writing PR texts), a choice of model and of reasoning level, kept for all projects.
-    fingerprint: f7ac17fe
+      Settings' "Claude models" part: for each kind of Claude's work (building branches, chatting, planning, reviewing, writing PR texts), a choice of model and of reasoning level, kept for all projects. Below them, whether Claude chooses a model for each task when planning and which models it may choose.
+    fingerprint: 2964268a
+  PlanModels:
+    description: >
+      The "Let Claude choose a model for each task" switch and the "Models Claude may use" tick boxes, greyed out while the switch is off; the last ticked model cannot be unticked.
+    fingerprint: 7e6bb349
   ChatsSection:
     description: >
       Settings' "Chats" part, kept for all projects: "Closed chats to show" (how many closed chats are kept; lowering it deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats.

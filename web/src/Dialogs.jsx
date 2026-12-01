@@ -727,7 +727,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           </label>
         )}
         <ModelPick value={model} onChange={setModel} disabled={busy}
-                   note="Left as in Settings, Claude may suggest a model for it when it plans the order of the tasks. A smaller model is quicker and uses less of your usage limit." />
+                   note="Left as in Settings, Claude may suggest a model for it when it plans the tasks (✦ Plan tasks, or autopilot). A smaller model is quicker and uses less of your usage limit." />
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>

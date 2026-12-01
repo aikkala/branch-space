@@ -52,13 +52,24 @@ export function cleanModelChoices(raw) {
   return out;
 }
 
+/** Everything saved in models.json (an empty object when nothing is). */
+function readFile(stateDir) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(stateDir, FILE), 'utf8'));
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeFile(stateDir, data) {
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(path.join(stateDir, FILE), JSON.stringify(data, null, 2));
+}
+
 /** The saved choices, every kind of work present ('' where nothing was chosen). */
 export function readModelChoices(stateDir = STATE_DIR) {
-  try {
-    return cleanModelChoices(JSON.parse(fs.readFileSync(path.join(stateDir, FILE), 'utf8')));
-  } catch {
-    return cleanModelChoices(null);
-  }
+  return cleanModelChoices(readFile(stateDir));
 }
 
 /** Change the choices for some kinds of work (`changes` like { write: { model: 'haiku' } }); returns them all. */
@@ -70,9 +81,64 @@ export function saveModelChoices(stateDir = STATE_DIR, changes = {}) {
     if ('effort' in c && !EFFORT_IDS.has(c.effort ?? '')) throw new Error(`Unknown reasoning level: ${c.effort}`);
     current[id] = { ...current[id], ...('model' in c ? { model: c.model ?? '' } : {}), ...('effort' in c ? { effort: c.effort ?? '' } : {}) };
   }
-  fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(path.join(stateDir, FILE), JSON.stringify(current, null, 2));
+  writeFile(stateDir, { ...readFile(stateDir), ...current });
   return current;
+}
+
+/** The models Claude may suggest for a task when planning (every model with an id, in the order Settings shows). */
+export const TASK_MODEL_IDS = MODELS.filter((m) => m.id).map((m) => m.id);
+
+/**
+ * Settings → Claude models → "Let Claude choose a model for each task" (`suggest`, on by default) and "Models Claude
+ * may use" (`allowed`, every model by default, never none). Unknown models are dropped; an empty list means all.
+ */
+export function cleanPlanModels(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const allowed = Array.isArray(r.allowed) ? TASK_MODEL_IDS.filter((id) => r.allowed.includes(id)) : [];
+  return { suggest: r.suggest !== false, allowed: allowed.length ? allowed : [...TASK_MODEL_IDS] };
+}
+
+/** Whether Claude may still suggest models, and which ones (kept in models.json with the other choices). */
+export function readPlanModels(stateDir = STATE_DIR) {
+  return cleanPlanModels(readFile(stateDir).planModels);
+}
+
+/**
+ * Change "Let Claude choose a model for each task" and/or "Models Claude may use" (`changes`: { suggest, allowed }).
+ * Refuses unknown models and an empty list (at least one model must stay allowed). Returns them both.
+ */
+export function savePlanModels(stateDir = STATE_DIR, changes = {}) {
+  const current = readPlanModels(stateDir);
+  const c = changes && typeof changes === 'object' ? changes : {};
+  if ('suggest' in c) current.suggest = !!c.suggest;
+  if ('allowed' in c) {
+    if (!Array.isArray(c.allowed)) throw new Error('Give the models Claude may use as a list');
+    for (const id of c.allowed) if (!TASK_MODEL_IDS.includes(id)) throw new Error(`Unknown model: ${id}`);
+    const allowed = TASK_MODEL_IDS.filter((id) => c.allowed.includes(id));
+    if (!allowed.length) throw new Error('Leave at least one model Claude may use');
+    current.allowed = allowed;
+  }
+  writeFile(stateDir, { ...readFile(stateDir), planModels: current });
+  return current;
+}
+
+/**
+ * Whether Claude may suggest `model` for a task under `planModels` (see cleanPlanModels): '' (keep the usual
+ * Settings choice) always may; a model only while suggesting is on and it is ticked.
+ */
+export function mayPlanModel(model, planModels = null) {
+  if (!model) return true;
+  const p = cleanPlanModels(planModels);
+  return p.suggest && p.allowed.includes(model);
+}
+
+/**
+ * Whether a task's model is Claude's own earlier suggestion of a model that is no longer allowed, so planning should
+ * suggest another one. A model the person picked is never ruled out. Only while Claude may suggest models at all.
+ */
+export function ruledOutSuggestion(taskModel, planModels = null) {
+  const p = cleanPlanModels(planModels);
+  return !!(p.suggest && taskModel?.by === 'plan' && taskModel.model && !p.allowed.includes(taskModel.model));
 }
 
 /**
@@ -119,16 +185,18 @@ export function cleanTaskModel(raw, { by = 'person', strict = true } = {}) {
 
 /**
  * The app-wide routes for Settings → Claude models: GET gives the kinds of work, the models and levels to choose
- * from and what is chosen; POST { choices: { <kind>: { model, effort } } } changes some of them.
+ * from, what is chosen, and planModels (see cleanPlanModels); POST { choices: { <kind>: { model, effort } } } changes
+ * some of them, and POST { planModels: { suggest, allowed } } what Claude may suggest for tasks.
  */
 export function modelsRouter(stateDir = STATE_DIR) {
   const router = express.Router();
   router.use(express.json());
-  const state = (choices = readModelChoices(stateDir)) => ({ uses: MODEL_USES, models: MODELS, efforts: EFFORTS, choices });
+  const state = (choices = readModelChoices(stateDir), planModels = readPlanModels(stateDir)) => ({ uses: MODEL_USES, models: MODELS, efforts: EFFORTS, choices, planModels });
   router.get('/', (_req, res) => res.json(state()));
   router.post('/', (req, res) => {
     try {
-      res.json(state(saveModelChoices(stateDir, req.body?.choices)));
+      const planModels = req.body?.planModels ? savePlanModels(stateDir, req.body.planModels) : undefined;
+      res.json(state(req.body?.choices ? saveModelChoices(stateDir, req.body.choices) : undefined, planModels));
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
