@@ -21,7 +21,7 @@ symbols:
     fingerprint: d108b63f
   taskListNote:
     description: >
-      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change, and the latest started or finished ones, which it may not.
+      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not.
     fingerprint: 6c3ac3b8
   takeTaskEdits:
     description: Takes the task-edit blocks Claude wrote out of its reply, with the number of the task to change and its new title and description where Claude gave them.

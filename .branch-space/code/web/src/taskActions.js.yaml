@@ -3,8 +3,8 @@ description: >
 symbols:
   canEditTask:
     description: >
-      Whether a task can still be changed: only while Claude hasn't started on it, so not once it ran, nor while it waits to carry on after a usage limit.
-    fingerprint: 8825006f
+      Whether a task can still be changed: only while Claude hasn't started on it, so not once it ran, nor while it waits to carry on after a usage limit. A task Claude suggested can be changed before the person accepts it.
+    fingerprint: dbd2b7e6
   canContinueTask:
     description: >
       Whether an unfinished task (for example one stopped by a usage limit) can be continued on its own branch from where Claude stopped: its branch is still there and Claude's job on it can be continued.

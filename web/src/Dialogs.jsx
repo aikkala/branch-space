@@ -773,7 +773,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onRemove, onRetry, onEdit, onModel = null, onSuggestModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onSuggestModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -851,6 +851,34 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           <span className="spacer" />
           {hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
           <button onClick={onCancel}>Close</button>
+        </div>
+      </Modal>
+    );
+  }
+
+  // Claude noticed this while working on another task: the person adds it to the list (or changes it first), or not.
+  if (task.status === 'suggested' && !editing) {
+    return (
+      <Modal onCancel={onCancel}>
+        <h2>Claude suggests this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+        <p className="muted small">
+          Claude noticed this{task.suggestedBy?.branch ? <> while working on <b>{task.suggestedBy.branch}</b></> : ' while working on another task'}.
+          It is not built, not even by autopilot, until you add it to the list.
+        </p>
+        <blockquote className="task-prompt">{task.prompt}</blockquote>
+        <p className="muted small">It would start from <b>{task.base}</b>{task.base === defaultBranch ? ' (the main line)' : ''}.</p>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy} title="Take Claude's suggestion off the list">
+            {busy === 'remove' ? 'Removing…' : 'No thanks'}
+          </button>
+          <span className="spacer" />
+          <button onClick={() => setEditing(true)} disabled={!!busy}>Change it</button>
+          {onAccept && (
+            <button className="primary" onClick={run('accept', onAccept)} disabled={!!busy} autoFocus title="Put it with the waiting tasks, so it can be built (also by autopilot)">
+              {busy === 'accept' ? 'Adding…' : 'Add to the list'}
+            </button>
+          )}
         </div>
       </Modal>
     );

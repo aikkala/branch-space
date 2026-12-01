@@ -13,13 +13,13 @@ function resetText(date) {
   return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
 
-const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question' };
+const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude' };
 
 /**
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onMove, onClearFinished, onDismissPlan, onMerge, branches = [], defaultBranch, onShowBranch }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
   const modelOptions = useModelOptions();
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
@@ -51,6 +51,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const skipped = all.filter((t) => t.status === 'skipped');
   // Claude stopped these part-way to ask something; they carry on once answered.
   const asking = all.filter((t) => t.status === 'question');
+  // Claude noticed these while working on other tasks; nobody builds them (not autopilot either) until the person accepts.
+  const suggested = all.filter((t) => t.status === 'suggested');
   const thinking = plan.status === 'thinking';
   const byId = new Map(all.map((t) => [t.id, t]));
   const side = chatOpen ? ' beside-chat' : '';
@@ -70,6 +72,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   if (!open) {
     const bits = [];
     if (asking.length) bits.push(`${asking.length} ${asking.length === 1 ? 'question' : 'questions'} for you`);
+    if (suggested.length) bits.push(`${suggested.length} suggested by Claude`);
     if (merges.length) bits.push(`${merges.length === 1 ? 'a suggestion' : `${merges.length} suggestions`} to combine tasks`);
     if (building.length) bits.push(`${building.length} in progress`);
     if (continuing.length) bits.push(`${continuing.length} being continued`);
@@ -126,7 +129,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       <li key={t.id} className={`task ${t.status}${look ? ` pick-${look}` : ''}`}>
         <button className="task-main" aria-pressed={look ? look === 'picked' : undefined} aria-disabled={look === 'off' || undefined}
                 onClick={() => (look ? look !== 'off' && setPicked((p) => togglePicked(p, t.id)) : onClickTask(t))}
-                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.branch ? 'Show its branch' : undefined}>
+                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
@@ -139,7 +142,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               {t.status === 'building' && <span className="spinner" />}
               {t.continuing ? 'Claude continuing' : STATUS_TEXT[t.status]}
             </span>
-            {t.status === 'waiting'
+            {t.status === 'suggested'
+              ? t.suggestedBy?.branch ? <> · noticed while working on {t.suggestedBy.branch}</> : null
+              : t.status === 'waiting'
               ? dep
                 ? <> · builds on <i>{dep.title}</i></>
                 : t.resumeFrom
@@ -165,6 +170,12 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
           {t.note && <span className="task-note">{t.note}</span>}
         </button>
+        {!look && t.status === 'suggested' && (
+          <span className="task-suggest-actions">
+            <button className="primary" onClick={() => onAcceptSuggestion(t.id)} title="Put it with the waiting tasks, so it can be built (also by autopilot)">Add</button>
+            <button onClick={() => onDeclineSuggestion(t.id)} title="Take Claude's suggestion off the list">No thanks</button>
+          </span>
+        )}
         {!look && t.status === 'question' && (
           <button className="task-edit" onClick={() => onClickTask(t, { details: true })} aria-label="More" title="More about this task, or remove it">⋯</button>
         )}
@@ -353,6 +364,15 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           <>
             <h3 className="question-head">Claude has a question</h3>
             <ul>{asking.map((t) => row(t))}</ul>
+          </>
+        )}
+        {suggested.length > 0 && (
+          <>
+            <h3 className="suggested-head" title="Claude noticed these while working on other tasks. They are not built, not even by autopilot, until you add them to the list.">
+              Suggested by Claude
+            </h3>
+            <p className="small muted suggested-hint">Not built until you add them, not even by autopilot.</p>
+            <ul>{suggested.map((t) => row(t))}</ul>
           </>
         )}
         {building.length > 0 && (
