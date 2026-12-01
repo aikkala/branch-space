@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
+import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
@@ -232,6 +233,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     `The current folder holds the project as it is on branch \`${branch}\`${branch === defaultBranch ? ' (the main line)' : ''}.`,
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
+    PROJECT_FILE_CHAT_RULE,
     taskHowTo(branch, others),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
@@ -268,6 +270,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     'plainly that they can wait for the work to finish and then ask for changes in this chat, or stop the work.',
     'Never say the work is done or that something definitely works: say what you see so far, and that it may still change.',
     'When the work finishes, this conversation is shown to the builder as background for the next chat message.',
+    PROJECT_FILE_CHAT_RULE,
     taskHowTo(branch, others),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),

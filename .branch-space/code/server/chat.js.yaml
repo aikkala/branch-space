@@ -55,8 +55,8 @@ symbols:
     fingerprint: 95716f5d
   duringBuildSystemPrompt:
     description: >
-      The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there.
-    fingerprint: 34babab3
+      The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there. Like the main chat prompt, it also says the project's CLAUDE.md rules the code but Branch Space's way wins on branches and pull requests.
+    fingerprint: 9eab7604
   duringBuildPrompt:
     description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, and the task list), and the chat so far when its conversation is new.
     fingerprint: e08a0028

@@ -1,0 +1,17 @@
+done:
+  - Build jobs are told to follow the project's CLAUDE.md for code matters and run its checks
+  - Build jobs are told Branch Space wins on branches, commits, pushing, PRs and where to work, and to mention differences in the summary
+  - Both chat prompts carry a matching line
+  - Claude is started as before, so CLAUDE.md still loads
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Every kind of build job and both chat prompts now include the CLAUDE.md rule
+    done: [1, 2, 3]
+    files: [server/projectRules.js, server/jobs.js, server/chat.js, .branch-space/]
+    evidence:
+      - { kind: test, what: Prompt tests, test: server/projectRules.test.js }
+  - claim: Nothing about how Claude is started changed
+    done: [4]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: command, what: Only prompt lines were added, command: "git diff main --stat -- server/claude.js", expect: "" }

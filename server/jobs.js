@@ -1,3 +1,4 @@
+import { PROJECT_FILE_RULES } from './projectRules.js';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -174,6 +175,7 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
     '- Commit all of your work to this branch with clear commit messages (git add + git commit).',
     '- Never push, never switch branches, never modify other branches.',
     '- Finish with a short plain-language summary: what changed, how you checked it, anything left open.',
+    ...PROJECT_FILE_RULES,
   ];
   if (job.kind === 'catch-up') {
     lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`.`;
