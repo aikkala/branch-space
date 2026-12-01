@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useModelOptions } from './ModelPick.jsx';
+import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
 import { autopilotScope } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
@@ -19,6 +21,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  */
 export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onMove, onClearFinished, onDismissPlan, onMerge, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
+  const modelOptions = useModelOptions();
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
   const [choosing, setChoosing] = useState(false);
   const [pickMode, setPickMode] = useState('all');
@@ -60,6 +63,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const merges = (plan.merges ?? []).filter((m) => m.ids.every((id) => byId.get(id)?.status === 'waiting'));
   // The branch autopilot's note names ("… together on autopilot/…"), shown as a link while that branch is there.
   const noteLink = noteBranch(autopilot.note, branches);
+  // Started by itself (Settings → Use leftover Claude allowance): says why, with Stop right there.
+  const leftover = autopilot.on ? autopilot.leftover : null;
+  const stopAutopilot = () => onAutopilot({ on: false });
 
   if (!open) {
     const bits = [];
@@ -74,8 +80,14 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {building.length + continuing.length > 0 && <span className="spinner" />}
           <b>Tasks</b>
           {bits.length > 0 ? ` · ${bits.join(', ')}` : ' · none yet'}
-          {autopilot.on && <span className="autopilot-tag">{paused ? 'Autopilot paused' : 'Autopilot'}</span>}
+          {autopilot.on && <span className="autopilot-tag">{paused ? 'Autopilot paused' : leftover ? 'Autopilot · using leftover allowance' : 'Autopilot'}</span>}
         </button>
+        {leftover && (
+          <button className="tasks-stop-autopilot" onClick={stopAutopilot}
+                  title={`${leftover.text ?? 'Autopilot started by itself to use Claude allowance that would otherwise go unused.'} Click to stop autopilot (tasks Claude is working on now carry on to the end).`}>
+            ■ Stop autopilot
+          </button>
+        )}
         <button className="tasks-new" onClick={onNew} title="Put a new task on the list">＋ New task</button>
       </div>
     );
@@ -95,6 +107,13 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const dismiss = (
     <button className="plan-dismiss" onClick={onDismissPlan} aria-label="Hide this" title="Hide this (the order of the tasks stays)">×</button>
   );
+
+  // The model each task is built with (its own, Claude's suggestion, or Settings), shown in every row.
+  const modelTag = (t) => {
+    if (t.status === 'done' && !t.model) return null; // built earlier with whatever Settings had then
+    const tag = taskModelTag(t, modelOptions);
+    return <> · <span className={`task-model${tag.own ? ` own-${tag.own}` : ''}`} title={tag.title}>{tag.text}</span></>;
+  };
 
   const row = (t, i) => {
     const dep = t.dependsOn && byId.get(t.dependsOn);
@@ -127,6 +146,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   : <> · from {t.base}</>
               : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
             {t.status === 'waiting' && scope && !scope.has(t.id) && <> · <span className="task-left">not for autopilot</span></>}
+            {modelTag(t)}
             {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
               <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
             )}
@@ -179,7 +199,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {thinking ? 'Planning…' : '✦ Plan the order'}
         </button>
         {autopilot.on ? (
-          <button className="autopilot-toggle on" onClick={() => onAutopilot({ on: false })} title="Stop autopilot (tasks Claude is working on now carry on to the end)">
+          <button className="autopilot-toggle on" onClick={stopAutopilot} title="Stop autopilot (tasks Claude is working on now carry on to the end)">
             ■ Stop autopilot
           </button>
         ) : (
@@ -225,6 +245,14 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         </div>
       )}
 
+      {leftover && (
+        <p className="small autopilot-leftover" role="status">
+          <b>{leftover.text ?? 'Autopilot started by itself to use Claude allowance that would otherwise go unused.'}</b>{' '}
+          You chose this in Settings (“Use leftover Claude allowance”). Claude works on the waiting tasks without anyone
+          watching; it never merges into the main line or sends anything to GitHub.{' '}
+          <button className="link" onClick={stopAutopilot} title="Stop autopilot (tasks Claude is working on now carry on to the end)">Stop autopilot</button>
+        </p>
+      )}
       {autopilot.on && (
         <p className="small muted autopilot-line">
           {scope

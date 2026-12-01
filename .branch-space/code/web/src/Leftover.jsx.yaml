@@ -1,0 +1,6 @@
+description: >
+  Settings' "Use leftover Claude allowance" part: explains what it does and warns that Claude will work without anyone watching, with the switch, how close the reset must be and how much must be unused, the projects it may run in (all unticked at first), an optional time window, and a note when it isn't available because Claude uses an API key.
+symbols:
+  LeftoverSection:
+    description: The Settings card for using leftover Claude allowance, for all projects, also listing when it last started autopilot.
+    fingerprint: 306976b9

@@ -1,0 +1,2 @@
+description: >
+  Checks that each task's own model is kept, used when Claude builds, continues or answers, suggested by planning only where the person chose none, and that clash fixes use Settings.

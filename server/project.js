@@ -9,7 +9,9 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { readChatSettings } from './chatSettings.js';
-import { Tasks } from './tasks.js';
+import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
+import { autopilotWhat, jobOutcome, outcomeOf } from './notify.js';
+import { startedText } from './leftover.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
 import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
@@ -26,6 +28,7 @@ import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
+import { cleanTaskModel, readModelChoices } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
@@ -65,6 +68,8 @@ export function projectId(repoPath) {
  * - `projectById(id)`: the open project with that id, or null (to send a task to it, see receiveTask).
  * - `log`: console-like.
  * - `checkEvidenceAfterJobs`: when Claude finishes work on a branch, Branch Space checks its evidence by itself (on by default).
+ * - `notify(event)`: tell the person something happened here (Settings → Notifications, see notify.js's Notifier.notify).
+ * - `limitHit(resetsAt)`: Claude stopped here because its usage limit is used up (resetsAt: when it resets, or null).
  */
 export async function openProject(repoArg, opts = {}) {
   const {
@@ -81,6 +86,8 @@ export async function openProject(repoArg, opts = {}) {
     linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
     downloadSeconds = Number(process.env.GITHUB_DOWNLOAD_SECONDS ?? 300),
     checkEvidenceAfterJobs = true,
+    notify = () => {},
+    limitHit = () => {},
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -151,6 +158,19 @@ export async function openProject(repoArg, opts = {}) {
   const reviews = new Reviews(repo, dataDir, { codeSpace });
   const evidenceChecks = new EvidenceChecks(repo, dataDir);
   const tasks = new Tasks(repo, dataDir);
+  // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
+  const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
+  for (const job of jobs.interruptedAtStart ?? []) {
+    if (job.kind !== 'task') continue;
+    notify({
+      kind: 'unfinished',
+      key: `job:${id}:${job.id}:interrupted`,
+      project: { id, name },
+      title: taskTitle(job.branch),
+      what: outcomeOf(job).what,
+      open: { branch: job.branch, place: 'branch' },
+    });
+  }
   tasks.reconcile(jobs.list());
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
@@ -628,7 +648,9 @@ export async function openProject(repoArg, opts = {}) {
       throw new Error(`There is no release called ${fixes}`);
     }
     const task = fixes ? `${prompt.trim()}\n\n${fixPromptNote(fixes, await currentDefault())}` : prompt.trim();
-    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, ...(await mapFor(from)) });
+    // The model and reasoning level picked under "Model" (none: what Settings has for "Building branches").
+    const model = cleanTaskModel(req.body.model) ?? undefined;
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, model, ...(await mapFor(from)) });
     if (fixes) await markFixBranch(repo, job.branch, fixes);
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
@@ -647,7 +669,7 @@ export async function openProject(repoArg, opts = {}) {
     // (No choices sent: the copies Claude had last time; "doesn't use" for every project: none.)
     const chosen = cleanChoices(req.body.deps, links.list());
     const deps = chosen ? await choicesFor(chosen, links.list()) : undefined;
-    const job = await jobs.workOn({ branch, prompt, mainBranch, deps, ...(await mapFor(branch)) });
+    const job = await jobs.workOn({ branch, prompt, mainBranch, deps, model: cleanTaskModel(req.body.model) ?? undefined, ...(await mapFor(branch)) });
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     broadcast({ type: 'graph' });
     res.json({ job });
@@ -658,7 +680,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/branches/continue', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    const job = await jobs.continueOn({ branch });
+    const job = await jobs.continueOn({ branch, ...taskModelFor(branch) });
     // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
     tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt });
     broadcast({ type: 'graph' });
@@ -693,7 +715,8 @@ export async function openProject(repoArg, opts = {}) {
     const sha = await removeLocal(branch);
     let job;
     try {
-      job = await jobs.start({ branch, base: from, prompt, deps, purpose: previous.purpose, ...(await mapFor(from)) });
+      const own = taskModelFor(branch);
+      job = await jobs.start({ branch, base: from, prompt, deps, purpose: previous.purpose, model: 'model' in own ? own.model : previous.model, ...(await mapFor(from)) });
     } catch (err) {
       // Couldn't start: put the old work back as it was.
       const saved = removed.get(branch);
@@ -719,7 +742,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/branches/answer', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide, talk: chats.questionTalk(branch) });
+    const job = await jobs.answer({ branch, answer: req.body.answer, decide: !!req.body.decide, talk: chats.questionTalk(branch), ...taskModelFor(branch) });
     const given = job.questions?.at(-1);
     chats.questionAnswered(branch, { answer: given?.decided ? '' : given?.answer, decided: !!given?.decided });
     tasks.answered(branch);
@@ -997,22 +1020,28 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- the task list ------------------------------------------------------------------------------------------
   const takenNames = async () => (await repo.branches()).map((b) => b.name);
-  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments }) => {
+  // The model of the task on the list built on `branch`, as it is now (it may have been changed in the task's
+  // details): { model } for Jobs.continueOn/answer, or {} when no task is built there (the job keeps its own).
+  const taskModelFor = (branch) => {
+    const task = tasks.view().tasks.find((t) => t.branch === branch && t.status !== 'waiting');
+    return task ? { model: task.model ?? null } : {};
+  };
+  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments, model }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
     // The other projects' branches picked for the task (only for projects still linked), the rest on their main line.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
     // The person's other open projects: Claude may say the task is meant for one of them (see elsewhereRules).
     const others = [...new Set(otherProjects().map((p) => p.name).filter((n) => n && n !== name))];
-    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, ...(await mapFor(base, { focus, useMap })) });
+    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, model, ...(await mapFor(base, { focus, useMap })) });
     broadcast({ type: 'graph' });
     return job;
   };
   // A task stopped by Claude's usage limit carries on on its own branch (null when that work can't be continued).
-  const continueTaskJob = async ({ branch, reason }) => {
+  const continueTaskJob = async ({ branch, reason, model }) => {
     refuseWhileUpdating();
     if (!canContinue(jobs.list()[branch]) || !(await repo.branchExists(branch))) return null;
-    const job = await jobs.continueOn({ branch, reason });
+    const job = await jobs.continueOn({ branch, reason, model });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -1038,6 +1067,8 @@ export async function openProject(repoArg, opts = {}) {
       defaultBranch: await repo.defaultBranch(branches),
       branches: branches.map((b) => b.name),
       running: Object.values(jobs.list()).filter((j) => j.status === 'running').map((j) => `${j.branch}: ${j.prompt.replace(/\s+/g, ' ').slice(0, 200)}`),
+      // What "Building branches" uses in Settings, so Claude knows what keeping the usual choice means.
+      buildDefault: readModelChoices().build,
     };
   };
   const autopilotTick = () =>
@@ -1119,6 +1150,7 @@ export async function openProject(repoArg, opts = {}) {
     const task = tasks.add({
       prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()),
       focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false, attachments: cleanAttachments(dataDir, req.body.attachments),
+      model: req.body.model,
     });
     // Made from one of Claude's ideas: take it off that branch's list.
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
@@ -1149,6 +1181,12 @@ export async function openProject(repoArg, opts = {}) {
     if (base && !(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
     tasks.edit(String(req.body.id), { prompt: req.body.prompt, base });
     autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
+  // The person picked the model and reasoning level for a task in its details (model: null goes back to Settings).
+  router.post('/tasks/model', wrap(async (req, res) => {
+    tasks.setModel(String(req.body.id), req.body.model ?? null);
     res.json({ tasks: tasks.view() });
   }));
 
@@ -1995,8 +2033,10 @@ export async function openProject(repoArg, opts = {}) {
   const lastJobStatus = new Map();
   jobs.on('job', (job) => {
     questionToChat(job);
-    if (lastJobStatus.get(job.branch) !== job.status) {
+    const before = lastJobStatus.get(job.branch);
+    if (before !== job.status) {
       lastJobStatus.set(job.branch, job.status);
+      tellJobEnded(before, job);
       changes.emit('change');
       // A command set up in the chat may wait for this work to finish.
       chats.checkLater().catch((err) => log.error(`branch-space: couldn't check the commands waiting to run: ${err.message}`));
@@ -2026,6 +2066,38 @@ export async function openProject(repoArg, opts = {}) {
       lastPush = now;
       broadcast({ type: 'job', job });
     }
+  });
+
+  /**
+   * Claude's work on a task ended (`before`: its status until now): tell the person (Settings → Notifications), once.
+   * Claude stopped by its usage limit counts as the limit being used up, for any work.
+   */
+  function tellJobEnded(before, job) {
+    if (before !== 'running' || job.status === 'running') return;
+    if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary));
+    const outcome = jobOutcome(before, job);
+    if (!outcome) return;
+    const task = tasks.tasks.find((t) => t.branch === job.branch);
+    notify({
+      kind: outcome.kind,
+      key: `job:${id}:${job.id}:${job.status}:${job.askedAt ?? ''}`,
+      project: { id, name },
+      title: task?.title ?? taskTitle(job.branch),
+      what: outcome.what,
+      // A question is answered in the branch's chat; a skipped task's branch is removed, so the list says why.
+      open: { branch: job.branch, place: outcome.kind === 'question' ? 'chat' : job.status === 'skipped' ? 'tasks' : 'branch' },
+    });
+  }
+
+  // Autopilot stopped by itself (done, stuck, out of usage, or something went wrong): tell the person, once.
+  tasks.on('autopilotStopped', ({ reason }) => {
+    notify({
+      kind: 'autopilot',
+      key: `autopilot:${id}:${Date.now()}:${reason}`,
+      project: { id, name },
+      what: autopilotWhat(reason),
+      open: { place: 'tasks' },
+    });
   });
 
   // The console's steps and live output go out as they come (live output at most about once a second).
@@ -2149,6 +2221,40 @@ export async function openProject(repoArg, opts = {}) {
     broadcast,
     links,
     receiveTask,
+    /**
+     * "Use leftover Claude allowance" (see leftover.js): switch autopilot on by itself, with this project's usual
+     * autopilot choices, because `chance` (an allowance about to start over with part of it unused) would otherwise go
+     * to waste. Resolves with 'started', 'on' (it runs already), 'nothing' (no task it could start) or 'busy'.
+     */
+    async startForLeftover(chance) {
+      if (closed) return 'gone';
+      if (tasks.autopilot.on) return 'on';
+      if (!tasks.hasWorkForAutopilot()) return 'nothing';
+      try {
+        refuseWhileUpdating();
+      } catch {
+        return 'busy';
+      }
+      const text = startedText(chance);
+      if (!tasks.startForLeftover({ key: chance.key, name: chance.name, unused: chance.unused, resetsAt: chance.resetsAt, text })) return 'nothing';
+      try {
+        await tasks.ensureGatherBranch({ defaultBranch: await currentDefault(), fresh: true });
+      } catch (err) {
+        tasks.setAutopilot({ on: false });
+        log.error(`branch-space: autopilot for leftover allowance couldn't make its branch: ${err.message}`);
+        return 'error';
+      }
+      broadcast({ type: 'graph' });
+      autopilotTick();
+      notify({
+        kind: 'autopilot',
+        key: `autopilot-leftover:${id}:${chance.key}:${chance.resetsAt}`,
+        project: { id, name },
+        what: `${text} Claude works on the task list without anyone watching; Stop autopilot in the task list to stop it.`,
+        open: { place: 'tasks' },
+      });
+      return 'started';
+    },
     /** Settings → Chats changed (for every project): keep only as many closed chats as it says, and tell the page. */
     chatSettingsChanged() {
       chats.trimClosed();

@@ -36,6 +36,8 @@ import { IssueReports, reportRouter } from './report.js';
 import { modelsRouter } from './models.js';
 import { chatSettingsRouter } from './chatSettings.js';
 import { gatherDetails, listPlaces } from './diagnostics.js';
+import { LimitWatch, Notifier, notifyRouter } from './notify.js';
+import { LeftoverPilot, leftoverRouter } from './leftover.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -444,6 +446,21 @@ async function customisationState(project) {
   return { isCustomisation, suggestion: list.findLast((r) => !r.branch) ?? null, suggestions: list };
 }
 
+// ---- notifications (Settings → Notifications, see notify.js) ------------------------------------------------------
+// Events in every open project go to every open page (browser notifications) and, when set up, as phone alerts.
+const notifier = new Notifier();
+// Claude's usage limit belongs to a Claude account: "used up" and "can work again" are said once per account.
+const limitWatch = new LimitWatch(notifier, {
+  describe: (accountId) => {
+    const using = [...projects.values()].filter((p) => projectAccount(p.path).id === accountId);
+    const account = using.length ? projectAccount(using[0].path) : null;
+    return {
+      name: accountId !== 'default' ? account?.name ?? null : null,
+      projects: using.map((p) => ({ id: p.id, name: p.name })),
+    };
+  },
+});
+
 // ---- opening and closing projects ---------------------------------------------------------------------------
 const summaries = () => [...projects.values()].map((p) => p.summary());
 
@@ -470,6 +487,8 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         // A task added to the wrong project by mistake can be sent to another open one.
         otherProjects: () => summaries().filter((p) => p.id !== id).map((p) => ({ id: p.id, name: p.name })),
         projectById: (other) => projects.get(other) ?? null,
+        notify: (event) => notifier.notify(event),
+        limitHit: (resetsAt) => limitWatch.hit(projectAccount(projectPath(target, { cloneDir })).id, resetsAt),
       });
       projects.set(project.id, project);
       // "Try this branch" (and "Try this PR"): see tryHere.
@@ -508,8 +527,9 @@ function close(project) {
 // Claude's usage limits belong to a Claude account (see accounts.js): show each account's newest on the pages of the
 // projects that use it.
 rateLimits.useDir(STATE_DIR);
-rateLimits.on('change', (accountId) => {
+rateLimits.on('change', (accountId, limits) => {
   for (const p of projects.values()) if (projectAccount(p.path).id === accountId) p.broadcast({ type: 'limits', limits: accountState(p).limits });
+  limitWatch.report(accountId, limits);
 });
 
 /**
@@ -641,6 +661,38 @@ app.use('/api/models', modelsRouter());
 app.use('/api/chat-settings', chatSettingsRouter(undefined, {
   onChange: () => {
     for (const p of projects.values()) p.chatSettingsChanged?.();
+  },
+}));
+// Settings → Notifications: which events to tell the person about, phone alerts, and the live stream for the pages.
+app.use('/api/notifications', notifyRouter(notifier));
+// Settings → Use leftover Claude allowance: autopilot starts by itself in the ticked projects when part of Claude's
+// allowance would otherwise go unused before it starts over (see leftover.js). A ticked project that isn't open is
+// opened first (from where it was opened before).
+const leftover = new LeftoverPilot({
+  limitsFor: (folder) => {
+    const account = projectAccount(folder);
+    return rateLimits.get(account.id, signInOf({ ...process.env, ...accountEnv(account) }));
+  },
+  start: async (folder, chance) => {
+    let project = [...projects.values()].find((p) => p.path === folder);
+    if (!project) {
+      if (!fs.existsSync(folder)) return 'gone';
+      project = await open(folder);
+    }
+    return project.startForLeftover(chance);
+  },
+}).watch();
+app.use('/api/leftover', leftoverRouter(leftover, {
+  projects: () => {
+    const list = summaries().map((p) => ({ path: p.path, name: p.name, open: true }));
+    const seen = new Set(list.map((p) => p.path));
+    for (const r of readRecent()) {
+      if (!seen.has(r.path)) {
+        seen.add(r.path);
+        list.push({ path: r.path, name: path.basename(r.path), open: false });
+      }
+    }
+    return list;
   },
 }));
 app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails, places: reportPlaces, folderOf: (id) => projects.get(id)?.path ?? null })));

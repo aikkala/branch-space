@@ -5,6 +5,7 @@ import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
+import { MODELS, EFFORTS, cleanTaskModel } from './models.js';
 
 /**
  * The task list: things the person wants built, each as its own new branch made from an existing branch.
@@ -168,8 +169,14 @@ export function resumePrompt(prompt, branch) {
 }
 
 /** The request sent to Claude when planning. */
-export function planPrompt({ tasks, defaultBranch, branches = [], running = [], maxParallel = 1 }) {
+export function planPrompt({ tasks, defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null }) {
   const list = (items, empty) => (items.length ? items.map((x) => `- ${x}`).join('\n') : empty);
+  // Tasks the person chose a model for: Claude leaves those as they are.
+  const chosen = (t) => t.model?.by === 'person';
+  const named = (all, id) => all.find((x) => x.id === id)?.name ?? id;
+  const usual = buildDefault && (buildDefault.model || buildDefault.effort)
+    ? `${buildDefault.model ? named(MODELS, buildDefault.model) : 'Claude Code\'s default model'}, ${buildDefault.effort ? `${named(EFFORTS, buildDefault.effort).toLowerCase()} reasoning` : 'default reasoning'}`
+    : 'Claude Code\'s own defaults';
   return [
     `The current folder holds the project as it is on branch \`${defaultBranch}\` (the main line).`,
     'Below is a list of tasks someone wants built. Each task becomes its own new branch, built by a separate Claude',
@@ -187,10 +194,16 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     '  only a small addition to another) may be better done as one task. You may suggest combining them under "merge":',
     '  only tasks that start from the same branch, and only when it clearly makes sense; most plans need none. The',
     '  person decides whether to combine them; still give every task its own place in "order".',
+    '- Suggest which Claude model and reasoning level should build each task (not for tasks marked "model chosen by',
+    '  the person"). A small, clear change (a text fix, a colour, one small function) does well on a faster model with',
+    '  low or medium reasoning; a tricky change across many files, or one that needs careful design, deserves the most',
+    '  capable model with high reasoning. Faster models use less of the usage limit. Use "" to keep the usual choice',
+    `  (${usual}). Models: ${MODELS.filter((m) => m.id).map((m) => `"${m.id}" (${m.name})`).join(', ')}.`,
+    `  Reasoning levels: ${EFFORTS.filter((e) => e.id).map((e) => `"${e.id}"`).join(', ')}.`,
     '',
     'Tasks (id: title, then the full description; "starts from" is the branch it is made from):',
     tasks
-      .map((t) => `\n[${t.id}] ${t.title}\nstarts from: ${t.base}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
+      .map((t) => `\n[${t.id}] ${t.title}\nstarts from: ${t.base}${chosen(t) ? '\n(model chosen by the person)' : ''}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
       .join('\n'),
     '',
     'Branches that already exist:',
@@ -203,7 +216,8 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     'Reply with ONLY a JSON object, no other text, in this shape (every task id exactly once, first task first):',
     '{"summary": "two or three sentences on the overall order",',
     ' "order": [{"id": "task id", "why": "one short sentence on why it is here", "after": "id of the task it must wait',
-    '   for and build on, or null"}],',
+    '   for and build on, or null", "model": "a model id, or empty", "effort": "a reasoning level, or empty",',
+    '   "modelWhy": "a few words on why that model, e.g. small text fix: a faster model is enough"}],',
     ' "merge": [{"ids": ["ids of the tasks to do as one"], "title": "short title of the combined task",',
     '   "prompt": "the full description of the combined task, keeping everything each task asked for",',
     '   "why": "one short sentence on why they belong together"}]}',
@@ -248,7 +262,9 @@ export function parsePlan(text, ids) {
     if (!known.has(id) || seen.has(id)) continue;
     seen.add(id);
     const after = item?.after == null ? null : String(item.after);
-    order.push({ id, why: String(item?.why ?? '').trim(), after: after && seen.has(after) && after !== id ? after : null });
+    // Claude's suggested model and reasoning level (unknown ones are ignored, see cleanTaskModel).
+    const model = typeof item === 'object' && item ? cleanTaskModel({ model: item.model, effort: item.effort, why: item.modelWhy }, { by: 'plan', strict: false }) : null;
+    order.push({ id, why: String(item?.why ?? '').trim(), after: after && seen.has(after) && after !== id ? after : null, ...(model ? { model } : {}) });
   }
   if (!order.length) throw new Error('Claude\'s plan did not mention any of the tasks');
   for (const id of ids.map(String)) if (!seen.has(id)) order.push({ id, why: '', after: null });
@@ -341,7 +357,9 @@ export class Tasks extends EventEmitter {
     // resumeAfterLimit: whether autopilot waits for the limit to reset and then carries on by itself (else it stops).
     // only: the ids of the tasks the person picked for autopilot when switching it on (null: every task, including
     // ones added later).
-    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null, only: null };
+    // leftover: set while autopilot runs because it was started by itself to use Claude allowance that would otherwise
+    // go unused before it starts over ({ key, name, unused, resetsAt, at, text }, see leftover.js); null otherwise.
+    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null, only: null, leftover: null };
     this.nextId = 1;
     this.ticking = null;
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
@@ -382,7 +400,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null, sentFrom = null }) {
+  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null, sentFrom = null, model = null }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -406,6 +424,9 @@ export class Tasks extends EventEmitter {
       attachments: Array.isArray(attachments) && attachments.length ? attachments : undefined,
       // Sent here from another project's task list (it was added there by mistake): that project's name.
       sentFrom: sentFrom ? String(sentFrom) : undefined,
+      // The model and reasoning level Claude builds it with: { model, effort, by: 'person' | 'plan', why } (see
+      // cleanTaskModel); none: what Settings has for "Building branches", until planning suggests one.
+      model: cleanTaskModel(model) ?? undefined,
       dependsOn: null,
       why: null,
       status: 'waiting',
@@ -518,6 +539,23 @@ export class Tasks extends EventEmitter {
   }
 
   /**
+   * The person chose the model and reasoning level for task `id` (`choice`: { model, effort }, '' for what Settings
+   * has); planning leaves it alone from now on. Not while Claude is building it, nor once it is done: the next time
+   * Claude works on it (building, carrying on, answering a question, or put back in the list) uses it.
+   * `choice` null forgets it, so the task uses Settings again and planning may suggest one.
+   */
+  setModel(id, choice) {
+    const task = this.get(id);
+    if (task.status === 'building') throw new Error('Claude is working on this task. The model can be changed once it stops.');
+    if (task.status === 'done') throw new Error('This task is done already');
+    const model = choice == null ? null : cleanTaskModel(choice);
+    if (model) task.model = model;
+    else delete task.model;
+    this.changed();
+    return task;
+  }
+
+  /**
    * Put the waiting tasks in the order of `ids` (others keep their place in front). Ids not mentioned keep their
    * relative order after the ones that are.
    */
@@ -571,6 +609,7 @@ export class Tasks extends EventEmitter {
       a.only = null;
     }
     if (on !== undefined) a.on = !!on;
+    if (on !== undefined) a.leftover = null; // switched on or off by hand
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
     if (gather !== undefined) a.gather = !!gather;
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
@@ -588,6 +627,24 @@ export class Tasks extends EventEmitter {
     const a = this.autopilot;
     if (a.on || !a.note) return false;
     a.note = null;
+    this.changed();
+    return true;
+  }
+
+  /** Whether autopilot, switched on now for every task, would have a task it can start (see startable). */
+  hasWorkForAutopilot() {
+    return startable(this.tasks, 1, null).length > 0;
+  }
+
+  /**
+   * Switch autopilot on by itself, for every task and with its usual choices, because Claude allowance would otherwise
+   * go unused before it starts over (`leftover`: what to say why, see leftover.js). Returns false, changing nothing,
+   * when autopilot is on already or has no task it could start.
+   */
+  startForLeftover(leftover) {
+    if (this.autopilot.on || !this.hasWorkForAutopilot()) return false;
+    this.setAutopilot({ on: true });
+    this.autopilot.leftover = { ...leftover, at: leftover?.at ?? Date.now() };
     this.changed();
     return true;
   }
@@ -610,9 +667,11 @@ export class Tasks extends EventEmitter {
     Object.assign(a, {
       on: false,
       pausedUntil: null,
+      leftover: null,
       note: `Stopped: Claude has reached its usage limit.${at} Start autopilot again to carry on, starting with the task it was working on.`,
     });
     this.changed();
+    this.emit('autopilotStopped', { reason: 'limit' });
   }
 
   /** Carry on after a pause for the usage limit (when the limit has reset, or the person asks to). */
@@ -734,7 +793,7 @@ export class Tasks extends EventEmitter {
     if (task.resumeFrom && continueJob) {
       let job;
       try {
-        job = await continueJob({ branch: task.resumeFrom, reason: 'limit' });
+        job = await continueJob({ branch: task.resumeFrom, reason: 'limit', model: task.model ?? null });
       } catch (err) {
         task.status = 'waiting';
         this.changed();
@@ -768,7 +827,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(taken));
     try {
-      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}) });
+      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();
@@ -1005,8 +1064,9 @@ export class Tasks extends EventEmitter {
           try {
             await this.ensureGatherBranch({ defaultBranch: await defaultBranch() });
           } catch (err) {
-            Object.assign(this.autopilot, { on: false, note: `Stopped: ${err.message}.` });
+            Object.assign(this.autopilot, { on: false, leftover: null, note: `Stopped: ${err.message}.` });
             this.changed();
+            this.emit('autopilotStopped', { reason: 'error' });
             return;
           }
         }
@@ -1046,12 +1106,15 @@ export class Tasks extends EventEmitter {
           const done = scope ? CHOSEN_DONE : ALL_DONE;
           this.autopilot.on = false;
           this.autopilot.only = null;
+          this.autopilot.leftover = null;
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
             : this.autopilot.gather && this.autopilot.gatherBranch
               ? `${done} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
               : `${done}${skippedNote}`;
           this.changed();
+          // Told once (Settings → Notifications), why it stopped: done, or stuck behind a task that didn't finish.
+          this.emit('autopilotStopped', { reason: waiting.length ? 'stuck' : scope ? 'chosen-done' : 'done' });
         }
       } while (this.tickAgain);
     })().finally(() => {
@@ -1153,6 +1216,11 @@ export class Tasks extends EventEmitter {
       if (!task || !still.has(task.id)) continue;
       task.why = step.why || null;
       task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
+      // Claude's suggested model, never over the person's own choice; a new plan replaces an older suggestion.
+      if (task.model?.by !== 'person') {
+        if (step.model) task.model = step.model;
+        else delete task.model;
+      }
     }
     this.plan.summary = summary || null;
     this.reorder(order.map((s) => s.id).filter((id) => still.has(id)));
@@ -1212,6 +1280,8 @@ export class Tasks extends EventEmitter {
       attachments: files.length ? files : undefined,
       mergedFrom: members.flatMap((t) => t.mergedFrom ?? [t.title]),
       dependsOn: otherDep,
+      // A model the person chose for one of them goes along (the first one's); Claude's suggestion was for one part.
+      model: members.find((t) => t.model?.by === 'person')?.model ?? undefined,
     });
     delete keep.mergeProposal;
     // Picked for autopilot: the combined task is picked when any of the tasks it combines was.

@@ -1,0 +1,2 @@
+description: >
+  Checks "Use leftover Claude allowance": off by default, settings saved so they survive restarts, the time window across midnight, when allowance counts as about to go unused (and when not), starting only in ticked projects and only once per allowance, nothing with an API key, autopilot switched on with its usual choices, and the Settings routes.

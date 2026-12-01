@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { ModelPick, useModelOptions } from './ModelPick.jsx';
+import { taskModelTag } from './taskModel.js';
 import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
@@ -70,6 +72,8 @@ export function Modal({ children, onCancel, className = '', backdropClassName = 
  */
 export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', usesOthers = false, onCancel, onSubmit, onKeepWorking = null, fixes = null }) {
   const [deps, setDeps] = useState(null);
+  // The model and reasoning level for this work only (null: Settings → "Building branches").
+  const [model, setModel] = useState(null);
   const [start, setStart] = useState({ from: initialFrom, label: initialLabel, older });
   const { from, label } = start;
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -89,8 +93,8 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
     setBusy(true);
     setError(null);
     try {
-      if (here) await onKeepWorking({ branch: from, prompt, deps });
-      else await onSubmit({ from, name: effectiveName, prompt, deps });
+      if (here) await onKeepWorking({ branch: from, prompt, deps, model });
+      else await onSubmit({ from, name: effectiveName, prompt, deps, model });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -144,6 +148,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
           </label>
         )}
         {usesOthers && <DepPicker onChange={setDeps} branch={(here ? from : effectiveName.trim()) || null} disabled={busy} />}
+        <ModelPick value={model} onChange={setModel} disabled={busy} />
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
@@ -628,6 +633,8 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   const [base, setBase] = useState(taskStartBranch({ picked: initialBase, branches, defaultBranch }));
   const startNote = taskStartNote(base, defaultBranch);
   const [focus, setFocus] = useState(initialFocus);
+  // The model and reasoning level for this task only (null: Settings, until planning suggests one).
+  const [model, setModel] = useState(null);
   const [hasMap, setHasMap] = useState(false);
   const [useMap, setUseMap] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -649,7 +656,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready });
+      await onSubmit({ prompt, base, buildNow, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -719,6 +726,8 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
             </span>
           </label>
         )}
+        <ModelPick value={model} onChange={setModel} disabled={busy}
+                   note="Left as in Settings, Claude may suggest a model for it when it plans the order of the tasks. A smaller model is quicker and uses less of your usage limit." />
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
@@ -764,7 +773,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onRemove, onRetry, onEdit, onContinue = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onRemove, onRetry, onEdit, onModel = null, onContinue = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -944,6 +953,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       )}
       {!failed && !skipped && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
       {task.sentFrom && <p className="muted small">Sent here from <b>{task.sentFrom}</b>.</p>}
+      {onModel && <TaskModel task={task} onModel={(choice) => run('model', async () => { await onModel(choice); setBusy(null); })()} busy={!!busy} />}
       {sendable && !suggested && <SendElsewhere targets={sendTargets} busy={busy} onSend={send} />}
       {error && <div className="error">{error}</div>}
       <div className="actions">
@@ -968,6 +978,36 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * A task's model in its details: what Claude builds it with and why (the person's choice, Claude's suggestion from
+ * planning, or Settings), with "change" to pick another (`onModel({ model, effort })`, kept as the person's choice)
+ * and, for the person's own choice, a way back to Settings (`onModel(null)`, so planning may suggest one again).
+ */
+function TaskModel({ task, onModel, busy }) {
+  const options = useModelOptions();
+  const [open, setOpen] = useState(false);
+  const tag = taskModelTag(task, options);
+  const mine = task.model?.by === 'person';
+  if (open) {
+    return (
+      <div className="task-model-pick">
+        <ModelPick open value={task.model} disabled={busy} onChange={(v) => onModel(v ?? { model: '', effort: '' })}
+                   note="Used the next time Claude works on this task. Claude's suggestions when planning won't change it." />
+        <button type="button" className="link small" onClick={() => setOpen(false)}>done</button>
+      </div>
+    );
+  }
+  return (
+    <p className="muted small task-model-line">
+      Model: <b>{tag.text}</b>
+      {tag.own === 'plan' ? <> · suggested by Claude{task.model.why ? `: ${task.model.why}` : ''}</> : tag.own === 'person' ? ' · your choice' : mine ? ' · your choice (as in Settings)' : ' · as in Settings'}
+      {' '}
+      <button type="button" className="link" onClick={() => setOpen(true)} disabled={busy} title="Pick the Claude model and reasoning level for this task">change</button>
+      {mine && <>{' · '}<button type="button" className="link" onClick={() => onModel(null)} disabled={busy} title="Use Settings again; Claude may suggest a model when it plans">let Claude suggest</button></>}
+    </p>
   );
 }
 

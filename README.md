@@ -212,6 +212,31 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   work together on one new branch** to keep each task on its own branch instead. A task that didn't finish can be put back
   in the list to try again on a fresh branch. Autopilot carries on after the app restarts, and holds off while the
   app waits to update.
+  **Each task's own Claude model**: the **New task** and **New branch** forms have a small **Model: as in Settings ·
+  change** line. **change** lets you pick the model and reasoning level for that work only (the same choices as
+  **Settings → Claude models**); left alone, it uses what Settings has for *Building branches*. When Claude plans
+  the order (with **✦ Plan the order** or autopilot), it also suggests a model and reasoning level for each waiting
+  task you haven't chosen one for, with a short reason (say, *small text fix: a faster model is enough*); it never
+  changes one you picked. Every task in the list shows its model, and clicking a task shows where the choice came from
+  with **change** to pick another (or **let Claude suggest** to go back to Settings). The task's model is used again
+  when it is continued, when Claude carries on after your answer to its question, and when it is put back in the
+  list; Claude sorting out clashes always uses the Settings choice. Tasks added from a chat or from a GitHub issue
+  start on the Settings choice until planning suggests otherwise. A branch's panel says which model built it, next
+  to the cost.
+  **Use leftover Claude allowance** (Settings, off until you switch it on): your Claude plan's 5-hour and weekly
+  allowances start over at set times, and what is unused by then is lost. With this on, Branch Space watches them (as
+  in the top bar's Claude usage button) and, when one starts over soon (within 30 minutes to 4 hours, you choose) with
+  a good share of it still unused (10–70%, you choose), starts autopilot by itself on the waiting tasks of the projects
+  you tick (none are ticked at first; a ticked project that isn't open is opened). It doesn't start when autopilot
+  already runs, when there is no task it could start, when Claude's usage limit is reached, or when the other
+  allowance is itself nearly used up. You can also limit it to certain hours, such as only between 22:00 and 07:00.
+  Autopilot then follows that project's usual choices (all waiting tasks, how many at once, the one new branch,
+  planning first) and never merges into the main line or sends anything to GitHub; Claude works without anyone
+  watching. The task list (and the small Tasks button) says autopilot started because unused allowance was about to
+  start over, with **■ Stop autopilot** right there; once stopped, it doesn't start again until that allowance has
+  started over. Branch Space only knows what Claude reported the last time it worked, so use elsewhere since then
+  isn't counted. Not available when Claude uses an API key (there is no allowance to follow then). The settings are
+  kept for the whole app and survive restarts.
   **Claude may skip a task** instead of building it, when the description is too vague to know what is wanted, it
   can't be done as described (or at all), or the project already has it or something very close. It then changes
   nothing: the task moves to **Skipped by Claude** with Claude's reason, and its empty branch is removed. Click it to
@@ -272,6 +297,19 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   request: a task's files go to the Claude that builds it, and a task Claude adds from a chat takes the chat's files
   along. Files are kept in Branch Space's own folder for the project, not in the project, so they are never
   committed unless you ask Claude to add one (up to 10 files of 20 MB each).
+- **Notifications** (Settings → **Notifications**), so you don't have to keep the tab in view. Tick what to be told
+  about: Claude has a question, a task finished, a task didn't finish (failed, interrupted or skipped), autopilot
+  stopped (the list is done, the tasks left wait on one that didn't finish, or something went wrong) or started by
+  itself to use leftover Claude allowance, and Claude's
+  usage limit is used up (and again when Claude can work again). Questions, autopilot and the usage limit are ticked
+  at first. They cover every open project, and each event is told once.
+  - **Browser notifications**: switch them on and allow them when the browser asks. They come while any Branch
+    Space tab is open, even in the background; clicking one brings the tab forward and opens the right place (the
+    branch's chat for a question, the branch for a finished task, the task list for autopilot).
+  - **Phone alerts**: sent by Branch Space itself, so they come even with no tab open. Enter an
+    [ntfy.sh](https://ntfy.sh) topic address (subscribe to it in the ntfy app) or another push service that takes a
+    plain-text message, and press **Send a test**. Each alert is one short line (project, task title, what happened),
+    never code or file contents.
 
 ## Install and start
 

@@ -61,7 +61,7 @@ test('continuing happens on the same branch: the prompts say so, and a usage lim
 test('an earlier attempt is kept as its own record, numbered', () => {
   const job = { id: 'j1', branch: 'b', status: 'failed', prompt: 'P', summary: 'S', log: '/logs/b-1.jsonl', sessionId: 's1', startedAt: 1, endedAt: 2, costUsd: 0.5 };
   assert.equal(attemptNumber(job), 1);
-  assert.deepEqual(attemptRecord(job, 1), { n: 1, id: 'j1', status: 'failed', prompt: 'P', summary: 'S', log: '/logs/b-1.jsonl', sessionId: 's1', resumed: null, startSha: null, startedAt: 1, endedAt: 2, costUsd: 0.5, unfinishedReason: null });
+  assert.deepEqual(attemptRecord(job, 1), { n: 1, id: 'j1', status: 'failed', prompt: 'P', summary: 'S', log: '/logs/b-1.jsonl', sessionId: 's1', resumed: null, startSha: null, startedAt: 1, endedAt: 2, costUsd: 0.5, ranWith: null, modelUsed: null, unfinishedReason: null });
   assert.equal(attemptNumber({ attempts: [{}, {}] }), 3);
   assert.equal(attemptNumber({ attempt: 4, attempts: [{}] }), 4);
 });

@@ -1,0 +1,54 @@
+done:
+  - The New task and New branch forms have a folded "Model" line that opens into a model and a reasoning level choice (the same options as Settings), starting at the Settings choice for "Building branches"
+  - A task's chosen model is saved with it and used when Claude builds it, continues it, answers its question or after it is put back in the list; clash fixes keep using Settings
+  - Planning (Plan the order, and autopilot's planning) suggests a model and reasoning level with a short reason for waiting tasks without the person's choice, and never overrides the person's choice
+  - Each task in the list shows its model, and the task's details let the person change it
+  - Tasks added from a chat or an issue use the Settings choice until planning suggests otherwise
+  - A branch's side panel says which model built it, next to the cost
+  - README and Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A task or new branch can carry its own model and reasoning level, which Claude Code is started with instead of the Settings choice; continuing and answering a question use it again, and clash fixes use Settings
+    done: [2]
+    files: [server/models.js, server/claude.js, server/jobs.js, server/continue.js, server/project.js]
+    evidence:
+      - { kind: test, what: Runs with a stand-in Claude and checks the model it is started with, test: server/taskModel.test.js }
+      - { kind: test, what: Earlier attempts keep the model they were built with, test: server/continue.test.js }
+  - claim: The task list keeps each task's model, passes it on when the task starts or carries on after the usage limit, and lets the person change it or go back to Settings
+    done: [2, 4, 5]
+    files: [server/tasks.js, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Task list keeps, changes and passes on the model, test: server/taskModel.test.js }
+      - { kind: test, what: Existing task-list tests, updated for the model passed on when carrying on, test: server/tasks.test.js }
+  - claim: Planning asks Claude for a model and reasoning level for tasks without the person's choice, with a short reason, and only applies it where the person chose none
+    done: [3]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: Planning prompt, reading Claude's suggestions, never overriding the person, test: server/taskModel.test.js }
+      - kind: text
+        what: Planning end to end in a demo copy of the app with a stand-in Claude
+        result: "After Plan the order, the typo task got Haiku · low reasoning (\"small text fix: a faster model is enough\"), the dark-mode task Sonnet · medium, and the task with the person's Fable · extra high choice kept it although the stand-in suggested Haiku."
+  - claim: The New task and New branch forms have a folded Model line with model and reasoning level choices starting at the Settings choice
+    done: [1]
+    files: [web/src/ModelPick.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: New task form with the Model line folded, file: new-task-model-folded.png }
+      - { kind: picture, what: New task form with the Model choices open, file: new-task-model-open.png }
+  - claim: Every task in the list shows its model, and its details show where the choice came from with a way to change it
+    done: [4]
+    files: [web/src/TasksPanel.jsx, web/src/Dialogs.jsx, web/src/taskModel.js]
+    evidence:
+      - { kind: test, what: The list tag's words and hover text, test: server/taskModelPage.test.js }
+      - { kind: picture, what: Task list with each task's model, file: task-list-models.png }
+      - { kind: picture, what: A task's details with Claude's suggested model and reason, file: task-details-model.png }
+  - claim: The branch panel shows which model built the branch next to the cost
+    done: [6]
+    files: [web/src/SidePanel.jsx, web/src/taskModel.js]
+    evidence:
+      - { kind: test, what: The "built with" words, test: server/taskModelPage.test.js }
+      - { kind: picture, what: Branch panel saying "built with Haiku 5.5 · low reasoning", file: branch-panel-built-with.png }
+  - claim: README and Code Space descriptions describe the per-task model
+    done: [7]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Code Space descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

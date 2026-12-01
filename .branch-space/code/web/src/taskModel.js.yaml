@@ -1,0 +1,15 @@
+description: >
+  Plain words on the page for a task's own Claude model and reasoning level, and for the model that built a branch.
+symbols:
+  taskModelTag:
+    description: The small tag on each task in the list - the model it is built with, and whether the person chose it, Claude suggested it when planning, or it comes from Settings.
+    fingerprint: 245d2fa9
+  builtWith:
+    description: The branch panel's "built with …" note, from the model Claude Code said it used and the reasoning level it was started with.
+    fingerprint: 4295d42b
+  modelName:
+    description: Turns the full model name Claude Code reports into a short readable one, such as Opus 5.5.
+    fingerprint: edb5567f
+  describeModel:
+    description: A model and reasoning level in words, such as "Sonnet · low reasoning".
+    fingerprint: e3d91b2d

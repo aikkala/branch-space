@@ -1,0 +1,27 @@
+description: >
+  The pure parts of browser notifications: whether they are on in this browser, making sure only one tab shows each notification, what it says, and the page address that opens the right place when it is clicked.
+symbols:
+  loadBrowserOn:
+    description: Whether browser notifications are switched on in this browser.
+    fingerprint: be2f25cb
+  saveBrowserOn:
+    description: Remembers in this browser whether browser notifications are on.
+    fingerprint: 573a171a
+  claimNotification:
+    description: Lets one tab of the browser show a notification; another tab asking for the same one is told it was shown already.
+    fingerprint: b32b4997
+  claimDelay:
+    description: How long a tab waits before showing a notification, so the tab showing that project gets it first and clicking opens the place right there.
+    fingerprint: 7ed955c1
+  notificationOptions:
+    description: The title and text of a browser notification, with a tag so the same event never shows twice.
+    fingerprint: a5500f2d
+  placeUrl:
+    description: The address of a project's page that opens a branch, its chat or the task list when it loads.
+    fingerprint: 9e8f715a
+  placeFromSearch:
+    description: What a page's address asks it to open (a branch, its chat or the task list), also for the older "look at this branch" links.
+    fingerprint: 7ec9b071
+  clickAction:
+    description: What clicking a notification does from the tab that showed it, open the place there, load the project's page, open it in another tab, or only bring the tab forward.
+    fingerprint: 409b4b36

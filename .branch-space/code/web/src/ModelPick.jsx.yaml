@@ -1,0 +1,9 @@
+description: >
+  The "Model" choice in the New task and New branch windows and in a task's details: one folded line until opened, then a model and a reasoning level, each starting at what Settings has for building branches.
+symbols:
+  ModelPick:
+    description: The folded "Model - as in Settings - change" line that opens into the model and reasoning level choices for one piece of work only.
+    fingerprint: 647cb63a
+  useModelOptions:
+    description: The models and reasoning levels to choose from, with the Settings choices, loaded once and shared by every part of the page that shows them.
+    fingerprint: a68580b4

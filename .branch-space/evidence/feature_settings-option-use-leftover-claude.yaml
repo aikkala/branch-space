@@ -1,0 +1,48 @@
+done:
+  - Settings has a "Use leftover Claude allowance" option, off by default, explained in plain words with a warning that Claude works without anyone watching
+  - When an allowance (5-hour or weekly) starts over soon with enough of it unused (both configurable), and autopilot isn't running, autopilot starts by itself on the waiting tasks
+  - It follows the normal autopilot rules and choices and never merges into the main line or sends anything to GitHub
+  - The person ticks which projects it may run in (open or recent projects, all unticked at first), and can limit it to a time window
+  - Not available (and said so in Settings) when Claude uses an API key
+  - When it starts autopilot, the task list and Tasks button say why, with Stop autopilot right there
+  - Its settings survive app restarts
+  - The README explains it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The new setting is saved for the whole app (off, no projects ticked, no time window at first) and kept in a file, so it survives restarts
+    done: [1, 4, 7]
+    files: [server/leftover.js, server/index.js]
+    evidence:
+      - { kind: test, what: Defaults and saving, test: server/leftover.test.js }
+      - { kind: command, what: Leftover tests pass, command: "node --test server/leftover.test.js", expect: "fail 0" }
+  - claim: Autopilot starts by itself only in ticked projects, only within the chosen hours, only when an allowance starts over soon with enough of it unused (not while a limit is used up or the other allowance is nearly used up), and only once per allowance so stopping it by hand sticks
+    done: [2, 4]
+    files: [server/leftover.js, server/index.js, server/leftover.test.js]
+    evidence:
+      - { kind: test, what: When it starts and when not, test: server/leftover.test.js }
+      - kind: text
+        what: Tried in a throwaway copy of the app (fake Claude, 5-hour allowance 22% used and starting over in 50 minutes)
+        result: Switching the setting on with the project ticked started autopilot at once, made autopilot/2026-12-01 and started the waiting task; after Stop autopilot, it did not start again for the same allowance.
+  - claim: Starting it uses the project's normal autopilot (all waiting tasks, its own choices for how many at once and the one new branch, planning first, never merging into the main line or GitHub), and does nothing when autopilot already runs or there is nothing to start
+    done: [3]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: Tasks.startForLeftover keeps the usual choices, test: server/leftover.test.js }
+  - claim: Settings has the new section with the explanation, the warning, the choices, the projects to tick, the time window, and a note when Claude uses an API key (then it can't be switched on and the server never starts anything)
+    done: [1, 4, 5]
+    files: [web/src/Leftover.jsx, web/src/Settings.jsx, web/src/api.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The Settings section, file: settings-leftover.png }
+      - { kind: picture, what: The Settings section when Claude uses an API key, file: settings-api-key.png }
+      - { kind: test, what: API key mode and the page's requests going to the app, test: server/leftover.test.js }
+  - claim: When it started autopilot, the task list says why (unused allowance about to start over) with Stop autopilot, the small Tasks button shows "Autopilot · using leftover allowance" with a Stop autopilot button beside it, and a notification is sent when autopilot notifications are ticked
+    done: [6]
+    files: [web/src/TasksPanel.jsx, web/src/styles.css, server/notify.js, server/project.js]
+    evidence:
+      - { kind: picture, what: The Tasks button with Stop autopilot, file: tasks-pill.png }
+      - { kind: picture, what: The open task list with the message, file: tasks-open.png }
+  - claim: The README, the Code Space descriptions and the system map describe the new option
+    done: [8]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

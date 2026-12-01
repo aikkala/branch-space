@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { builtWith } from './taskModel.js';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
@@ -242,6 +243,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           <p className="muted small">
             from {job.base} · {duration(job)}
             {job.costUsd != null && ` · ≈$${job.costUsd.toFixed(2)} at API prices`}
+            {builtWith(job) && ` · ${builtWith(job)}`}
             {job.authSource && job.authSource !== 'none' && ` · billed via ${job.authSource}`}
           </p>
         </section>
