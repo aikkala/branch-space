@@ -1374,8 +1374,11 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .usage-mini > span, .usage-bar > span { display: block; height: 100%; background: var(--c-usage-ok); border-radius: inherit; }
 .usage-mini.warning > span, .usage-row.warning .usage-bar > span { background: var(--c-usage-warning); }
 .usage-mini.blocked > span, .usage-row.blocked .usage-bar > span { background: var(--c-usage-blocked); }
+/* The menu opens inside the top bar's .tb-item, which keeps its buttons on one line (white-space: nowrap): the menu's
+   own text must wrap again, and the menu never grows wider than the screen. */
 .usage-menu {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 320px;
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 320px; max-width: calc(100vw - 24px);
+  white-space: normal; overflow-wrap: anywhere; text-align: left;
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); font-size: 13px;
 }

@@ -1,0 +1,12 @@
+done:
+  - The text in the Claude usage limits menu (top bar) wraps onto several lines inside the menu instead of running off the side of the window
+  - The menu never gets wider than the screen
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The usage limits menu's text wraps inside the menu, which is kept narrower than the screen
+    done: [1, 2]
+    files: [web/src/styles.css, server/usageMenuCss.test.js]
+    evidence:
+      - { kind: test, what: The menu's style wraps text and is capped to the screen width, test: server/usageMenuCss.test.js }
+      - { kind: picture, what: Before - the footnote runs off past the menu's edge, file: usage-menu-old.png, result: "One unwrapped line ran out of the menu (made with the old styles.css in headless Chrome)" }
+      - { kind: picture, what: After - the same menu with the text wrapped inside it, file: usage-menu-new.png, result: "All text stays within the 320px menu" }
