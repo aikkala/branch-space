@@ -1,0 +1,36 @@
+done:
+  - '"Continue with another model…" sits next to "Continue this task" in the branch panel and in the task''s details on the task list, and opens the same model and reasoning-level picker'
+  - Picking a model carries on at once on the same branch, resuming Claude's saved conversation, with that model
+  - The picked model is saved as the task's own model, so later continues and answers use it
+  - When Claude's stop message names the model whose limit ran out, the picker says so in plain words and doesn't start on that model; otherwise no hint
+  - Plain "Continue this task" and autopilot's waiting for the limit are unchanged
+  - README and Code Space descriptions updated, server-side tests added
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude's stop message is read for which model's usage limit ran out, and that is kept on the stopped job for the page
+    done: [4]
+    files: [server/continue.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Model named in limit messages (and none when not named), test: server/continueModel.test.js, result: passes; fails on the old code }
+  - claim: Continuing with a picked model runs Claude on the same branch with that model, resuming its conversation, and keeps it as the task's own model for later plain continues
+    done: [2, 3, 5]
+    files: [server/project.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: End-to-end continue route with a stand-in Claude stopped at the Fable limit, test: server/continueModel.test.js, result: "first run --model fable, the continue run --resume s1 --model opus --effort medium, the later plain continue also opus; task model saved as the person's choice; unknown model refused" }
+  - claim: The page has "Continue with another model…" in the branch panel and task details, with the picker, the limit hint and a preselection that avoids the used-up model
+    done: [1, 4, 5]
+    files: [web/src/ModelPick.jsx, web/src/SidePanel.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/taskModel.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Hint text and starting choice, test: server/continueModel.test.js }
+      - { kind: command, what: The page builds, command: npx vite build, result: built }
+      - { kind: text, what: Not seen in a running app, text: "No screenshots: starting the server from a job folder would open the real project, so the buttons were checked by build and by the tests of their logic only." }
+  - claim: README and Code Space descriptions describe the new button
+    done: [6]
+    files: [README.md, .branch-space/code/]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: node bin/branch-space.js map status, expect: All descriptions match the code }
+  - claim: The new tests
+    done: [6]
+    files: [server/continueModel.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: 775 passed, 0 failed }

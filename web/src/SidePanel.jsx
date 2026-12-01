@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { builtWith } from './taskModel.js';
+import { ContinueWithModel } from './ModelPick.jsx';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
@@ -223,7 +224,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             </button>
           )}
           {canContinue(job) && (
-            <ContinueTask job={job} branches={state.branches} onContinue={() => onContinue(branch)} onSelectBranch={onSelectBranch} />
+            <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
+                          current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
           )}
           {canRestart(job) && (
             <RestartTask key={job.id} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
@@ -405,7 +407,7 @@ function RestartTask({ job, branch, branches, defaultBranch, onRestart }) {
 }
 
 /** "Continue this task": Claude carries on with this unfinished work on the same branch, from where it stopped. */
-function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
+function ContinueTask({ job, branches, onContinue, onSelectBranch, current }) {
   const [busy, setBusy] = useState(false);
   const continuedOn = job.continuedOn && (!branches || branches.some((b) => b.name === job.continuedOn)) ? job.continuedOn : null;
   const start = async () => {
@@ -427,6 +429,7 @@ function ContinueTask({ job, branches, onContinue, onSelectBranch }) {
       <button className={continuedOn ? 'wide' : 'primary wide'} disabled={busy} onClick={start}>
         {busy ? 'Starting…' : continuedOn ? '↻ Continue this task again' : '↻ Continue this task'}
       </button>
+      <ContinueWithModel key={job.id} current={current} limited={job.limitedModel ?? null} disabled={busy} onContinue={(model) => onContinue(model)} />
       <p className="muted small">
         Claude carries on right here, on this branch: it picks up its earlier conversation if it can, otherwise it gets the
         same task and finishes what's already done. To start over from scratch instead, open the task on the task list and

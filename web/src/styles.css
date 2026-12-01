@@ -473,6 +473,11 @@ p.dep-unsaved { margin: 4px 0 0; }
 .unfinished-note { color: var(--c-unfinished); font-size: 13px; margin: 6px 0; }
 .continue-task { margin: 10px 0 4px; }
 .continue-task p { margin: 6px 0; }
+.continue-task > button + button { margin-top: 6px; }
+/* "Continue with another model…": the picker, opened in place of its button. */
+.continue-model { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.continue-model .model-pick { margin-bottom: 6px; }
+.continue-model .actions { margin-top: 6px; }
 .restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
 .restart-row button { flex: 0 0 auto; }
 .restart-row select { flex: 1 1 auto; min-width: 0; }

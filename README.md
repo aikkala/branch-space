@@ -29,7 +29,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel lets Claude carry on
   on the same branch: it first picks up its own earlier conversation, so it remembers what it was doing; if that
   can't be done (for example the conversation was lost), it gets the original task again and finishes what is
-  already there. Each earlier attempt (its last message and where its full record is kept) stays listed under
+  already there. **Continue with another model…** next to it (in the side panel and in the task's details on the task
+  list) opens the model and reasoning-level picker and carries on right away with what you pick, on the same branch
+  and in the same conversation; the task keeps that model for later continues and answers. Handy when Claude stopped
+  at a usage limit that applies to one model only: when its message names the model (say, *The Fable limit is used
+  up; other models may still work*), the picker says so and starts on another model. Autopilot still just waits for
+  the limit to reset. Each earlier attempt (its last message and where its full record is kept) stays listed under
   **Earlier attempts** in the side panel. **Start over from** throws the unfinished work away and gives Claude the
   same task again from the branch you pick (the main line to begin with), for when a task was started from the wrong
   branch. You can also open the task on the task list and choose **Put back in the list**.
@@ -220,7 +225,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   changes one you picked. Every task in the list shows its model, and clicking a task shows where the choice came from
   with **change** to pick another (or **let Claude suggest** to go back to Settings). The task's model is used again
   when it is continued, when Claude carries on after your answer to its question, and when it is put back in the
-  list; Claude sorting out clashes always uses the Settings choice. Tasks added from a chat or from a GitHub issue
+  list; **Continue with another model…** on a task that stopped part-way picks a new one and carries on with it in
+  one step. Claude sorting out clashes always uses the Settings choice. Tasks added from a chat or from a GitHub issue
   start on the Settings choice until planning suggests otherwise. A branch's panel says which model built it, next
   to the cost.
   **Use leftover Claude allowance** (Settings, off until you switch it on): your Claude plan's 5-hour and weekly

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ModelPick, useModelOptions } from './ModelPick.jsx';
+import { ContinueWithModel, ModelPick, useModelOptions } from './ModelPick.jsx';
 import { taskModelTag } from './taskModel.js';
 import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
@@ -773,7 +773,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onRemove, onRetry, onEdit, onModel = null, onContinue = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = (what, fn) => async () => {
@@ -955,6 +955,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       {task.sentFrom && <p className="muted small">Sent here from <b>{task.sentFrom}</b>.</p>}
       {onModel && <TaskModel task={task} onModel={(choice) => run('model', async () => { await onModel(choice); setBusy(null); })()} busy={!!busy} />}
       {sendable && !suggested && <SendElsewhere targets={sendTargets} busy={busy} onSend={send} />}
+      {failed && onContinue && <ContinueWithModel current={task.model ?? null} limited={limitedModel} disabled={!!busy} onContinue={(model) => onContinue(model)} />}
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}>{busy === 'remove' ? 'Removing…' : 'Remove task'}</button>
@@ -968,7 +969,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           <>
             <button className={failed && onContinue ? '' : 'primary'} onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())} title={failed ? 'Start the task over, fresh, on a new branch' : undefined}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
             {failed && onContinue && (
-              <button className="primary" onClick={run('continue', onContinue)} disabled={!!busy} autoFocus title="Claude carries on with the work on its branch, from where it stopped">
+              <button className="primary" onClick={run('continue', () => onContinue())} disabled={!!busy} autoFocus title="Claude carries on with the work on its branch, from where it stopped">
                 {busy === 'continue' ? 'Starting…' : '↻ Continue this task'}
               </button>
             )}

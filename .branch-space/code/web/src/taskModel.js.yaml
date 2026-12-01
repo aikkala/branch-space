@@ -13,3 +13,9 @@ symbols:
   describeModel:
     description: A model and reasoning level in words, such as "Sonnet · low reasoning".
     fingerprint: e3d91b2d
+  limitHint:
+    description: The plain-words note for "Continue with another model…" when one model's usage limit is used up, such as "The Fable limit is used up; other models may still work."
+    fingerprint: 7960fcbd
+  continueChoice:
+    description: The model "Continue with another model…" starts on - the task's current choice, unless that would run on the model whose limit ran out, then the next model down.
+    fingerprint: 0688d4c4

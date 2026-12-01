@@ -7,3 +7,6 @@ symbols:
   useModelOptions:
     description: The models and reasoning levels to choose from, with the Settings choices, loaded once and shared by every part of the page that shows them.
     fingerprint: a68580b4
+  ContinueWithModel:
+    description: The "Continue with another model…" button next to "Continue this task" in the branch panel and a task's details. It opens the model and reasoning level choices and carries on at once with the picked one; when Claude's stop message named the model whose limit ran out, it says so in plain words and starts on another model.
+    fingerprint: 332b5b1f

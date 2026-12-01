@@ -868,9 +868,11 @@ export class Tasks extends EventEmitter {
    * versions used a new one). The task built on `from` follows the work: it shows as being continued (still under "didn't finish" until
    * Claude is done) and becomes done, or didn't-finish again, when that job ends. Work that wasn't started from the
    * list (e.g. a branch made with "New branch") gets a task too, so it shows on the list as well.
-   * `title`/`prompt`/`base` describe the task for that case. Returns the task.
+   * `title`/`prompt`/`base` describe the task for that case. `model`: the model and reasoning level picked with
+   * "Continue with another model…" (see cleanTaskModel), kept as the task's own choice, as if picked in its details,
+   * so later continues and answers use it too. Returns the task.
    */
-  continued({ from, branch = from, prompt, base, attempt }) {
+  continued({ from, branch = from, prompt, base, attempt, model }) {
     let task = this.tasks.find((t) => t.branch === from && t.status !== 'waiting');
     if (!task) {
       prompt = String(prompt ?? '').trim() || 'Task';
@@ -901,6 +903,7 @@ export class Tasks extends EventEmitter {
       gathered: null,
       gatherTried: false,
     });
+    if (model) task.model = cleanTaskModel(model);
     this.changed();
     return task;
   }

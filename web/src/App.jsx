@@ -817,10 +817,11 @@ export default function App() {
 
   // An open PR clashes with newer changes on GitHub: Claude fixes it on the PR's own branch.
   // "Continue this task": Claude's job on `branch` stopped part-way; it carries on on the same branch.
-  const continueTask = async (branch, { rethrow = false } = {}) => {
+  // `model` ("Continue with another model…"): { model, effort } to carry on with, kept as the task's own choice.
+  const continueTask = async (branch, { rethrow = false, model = null } = {}) => {
     try {
-      const { job } = await api('/api/branches/continue', { branch });
-      toast(`Claude is continuing the task on ${job.branch}`, 'ok');
+      const { job } = await api('/api/branches/continue', model ? { branch, model } : { branch });
+      toast(model ? `Claude is continuing the task on ${job.branch} with the model you picked` : `Claude is continuing the task on ${job.branch}`, 'ok');
       refresh();
       setSelected(job.branch);
       // (Older versions went on on a new branch: then offer to tidy the old one away.)
@@ -1858,11 +1859,12 @@ export default function App() {
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
-              ? async () => {
-                  await continueTask(task.branch, { rethrow: true });
+              ? async (model) => {
+                  await continueTask(task.branch, { rethrow: true, model: model ?? null });
                   setOpenTask(null);
                 }
               : null}
+            limitedModel={state.jobs?.[task.branch]?.limitedModel ?? null}
             onRemove={async () => {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
               setOpenTask(null);
