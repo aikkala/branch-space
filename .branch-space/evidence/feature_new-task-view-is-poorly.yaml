@@ -1,0 +1,10 @@
+done:
+  - The New task dialog and chat show only one attach control (no extra "Choose files")
+  - The attach row in the New task dialog fits neatly
+claims:
+  - claim: The hidden file picker can no longer be forced visible by the dialog's input styling, so only the Attach button shows; the attach row wraps neatly.
+    done: [1, 2]
+    files: [web/src/Attachments.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page still builds, command: "npx vite build", result: builds }
+      - { kind: text, what: Not checked in a browser here; cause was `.modal input {display:block}` overriding the hidden attribute }

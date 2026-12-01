@@ -86,6 +86,9 @@ export function AttachButton({ onFiles, disabled = false, className = '' }) {
         type="file"
         multiple
         hidden
+        style={{ display: 'none' }}
+        tabIndex={-1}
+        aria-hidden="true"
         onChange={(e) => {
           onFiles(e.target.files);
           e.target.value = '';
