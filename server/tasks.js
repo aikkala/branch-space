@@ -341,7 +341,9 @@ export class Tasks extends EventEmitter {
     // resumeAfterLimit: whether autopilot waits for the limit to reset and then carries on by itself (else it stops).
     // only: the ids of the tasks the person picked for autopilot when switching it on (null: every task, including
     // ones added later).
-    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null, only: null };
+    // leftover: set while autopilot runs because it was started by itself to use Claude allowance that would otherwise
+    // go unused before it starts over ({ key, name, unused, resetsAt, at, text }, see leftover.js); null otherwise.
+    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null, only: null, leftover: null };
     this.nextId = 1;
     this.ticking = null;
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
@@ -571,6 +573,7 @@ export class Tasks extends EventEmitter {
       a.only = null;
     }
     if (on !== undefined) a.on = !!on;
+    if (on !== undefined) a.leftover = null; // switched on or off by hand
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
     if (gather !== undefined) a.gather = !!gather;
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
@@ -588,6 +591,24 @@ export class Tasks extends EventEmitter {
     const a = this.autopilot;
     if (a.on || !a.note) return false;
     a.note = null;
+    this.changed();
+    return true;
+  }
+
+  /** Whether autopilot, switched on now for every task, would have a task it can start (see startable). */
+  hasWorkForAutopilot() {
+    return startable(this.tasks, 1, null).length > 0;
+  }
+
+  /**
+   * Switch autopilot on by itself, for every task and with its usual choices, because Claude allowance would otherwise
+   * go unused before it starts over (`leftover`: what to say why, see leftover.js). Returns false, changing nothing,
+   * when autopilot is on already or has no task it could start.
+   */
+  startForLeftover(leftover) {
+    if (this.autopilot.on || !this.hasWorkForAutopilot()) return false;
+    this.setAutopilot({ on: true });
+    this.autopilot.leftover = { ...leftover, at: leftover?.at ?? Date.now() };
     this.changed();
     return true;
   }
@@ -610,6 +631,7 @@ export class Tasks extends EventEmitter {
     Object.assign(a, {
       on: false,
       pausedUntil: null,
+      leftover: null,
       note: `Stopped: Claude has reached its usage limit.${at} Start autopilot again to carry on, starting with the task it was working on.`,
     });
     this.changed();
@@ -1006,7 +1028,7 @@ export class Tasks extends EventEmitter {
           try {
             await this.ensureGatherBranch({ defaultBranch: await defaultBranch() });
           } catch (err) {
-            Object.assign(this.autopilot, { on: false, note: `Stopped: ${err.message}.` });
+            Object.assign(this.autopilot, { on: false, leftover: null, note: `Stopped: ${err.message}.` });
             this.changed();
             this.emit('autopilotStopped', { reason: 'error' });
             return;
@@ -1048,6 +1070,7 @@ export class Tasks extends EventEmitter {
           const done = scope ? CHOSEN_DONE : ALL_DONE;
           this.autopilot.on = false;
           this.autopilot.only = null;
+          this.autopilot.leftover = null;
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
             : this.autopilot.gather && this.autopilot.gatherBranch

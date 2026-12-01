@@ -11,6 +11,7 @@ import { Chats } from './chat.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
 import { autopilotWhat, jobOutcome, outcomeOf } from './notify.js';
+import { startedText } from './leftover.js';
 import { canContinue, canRestart, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
 import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
@@ -2201,6 +2202,40 @@ export async function openProject(repoArg, opts = {}) {
     broadcast,
     links,
     receiveTask,
+    /**
+     * "Use leftover Claude allowance" (see leftover.js): switch autopilot on by itself, with this project's usual
+     * autopilot choices, because `chance` (an allowance about to start over with part of it unused) would otherwise go
+     * to waste. Resolves with 'started', 'on' (it runs already), 'nothing' (no task it could start) or 'busy'.
+     */
+    async startForLeftover(chance) {
+      if (closed) return 'gone';
+      if (tasks.autopilot.on) return 'on';
+      if (!tasks.hasWorkForAutopilot()) return 'nothing';
+      try {
+        refuseWhileUpdating();
+      } catch {
+        return 'busy';
+      }
+      const text = startedText(chance);
+      if (!tasks.startForLeftover({ key: chance.key, name: chance.name, unused: chance.unused, resetsAt: chance.resetsAt, text })) return 'nothing';
+      try {
+        await tasks.ensureGatherBranch({ defaultBranch: await currentDefault(), fresh: true });
+      } catch (err) {
+        tasks.setAutopilot({ on: false });
+        log.error(`branch-space: autopilot for leftover allowance couldn't make its branch: ${err.message}`);
+        return 'error';
+      }
+      broadcast({ type: 'graph' });
+      autopilotTick();
+      notify({
+        kind: 'autopilot',
+        key: `autopilot-leftover:${id}:${chance.key}:${chance.resetsAt}`,
+        project: { id, name },
+        what: `${text} Claude works on the task list without anyone watching; Stop autopilot in the task list to stop it.`,
+        open: { place: 'tasks' },
+      });
+      return 'started';
+    },
     /** Settings → Chats changed (for every project): keep only as many closed chats as it says, and tell the page. */
     chatSettingsChanged() {
       chats.trimClosed();

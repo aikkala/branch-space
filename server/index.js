@@ -37,6 +37,7 @@ import { modelsRouter } from './models.js';
 import { chatSettingsRouter } from './chatSettings.js';
 import { gatherDetails, listPlaces } from './diagnostics.js';
 import { LimitWatch, Notifier, notifyRouter } from './notify.js';
+import { LeftoverPilot, leftoverRouter } from './leftover.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -664,6 +665,36 @@ app.use('/api/chat-settings', chatSettingsRouter(undefined, {
 }));
 // Settings → Notifications: which events to tell the person about, phone alerts, and the live stream for the pages.
 app.use('/api/notifications', notifyRouter(notifier));
+// Settings → Use leftover Claude allowance: autopilot starts by itself in the ticked projects when part of Claude's
+// allowance would otherwise go unused before it starts over (see leftover.js). A ticked project that isn't open is
+// opened first (from where it was opened before).
+const leftover = new LeftoverPilot({
+  limitsFor: (folder) => {
+    const account = projectAccount(folder);
+    return rateLimits.get(account.id, signInOf({ ...process.env, ...accountEnv(account) }));
+  },
+  start: async (folder, chance) => {
+    let project = [...projects.values()].find((p) => p.path === folder);
+    if (!project) {
+      if (!fs.existsSync(folder)) return 'gone';
+      project = await open(folder);
+    }
+    return project.startForLeftover(chance);
+  },
+}).watch();
+app.use('/api/leftover', leftoverRouter(leftover, {
+  projects: () => {
+    const list = summaries().map((p) => ({ path: p.path, name: p.name, open: true }));
+    const seen = new Set(list.map((p) => p.path));
+    for (const r of readRecent()) {
+      if (!seen.has(r.path)) {
+        seen.add(r.path);
+        list.push({ path: r.path, name: path.basename(r.path), open: false });
+      }
+    }
+    return list;
+  },
+}));
 app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersion, gather: gatherReportDetails, places: reportPlaces, folderOf: (id) => projects.get(id)?.path ?? null })));
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.

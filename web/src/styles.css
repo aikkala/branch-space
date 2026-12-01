@@ -876,6 +876,20 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks-pill.autopilot { border-color: var(--c-autopilot); }
 .tasks-pill.asking { border-color: var(--c-question); }
 .tasks-pill .spinner { margin-top: 0; }
+.tasks-stop-autopilot { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; border-color: var(--c-autopilot); color: var(--c-autopilot); }
+.autopilot-leftover { margin: 10px 0 0; padding: 8px 10px; line-height: 1.5; border: 1px solid var(--c-autopilot); border-radius: 8px; }
+.autopilot-leftover b { color: var(--c-autopilot); }
+.leftover-options { border: 0; padding: 0; margin: 0; min-width: 0; }
+.leftover-options:disabled { opacity: 0.55; }
+.leftover-projects { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 4px; }
+.modal .leftover-projects label.check { margin: 0; align-items: center; }
+.modal .leftover-projects label.check input { margin: 0; }
+.settings .leftover-when { line-height: 2.4; }
+.settings .leftover-when .plain-select { display: inline-block; width: auto; margin: 0 4px; }
+.leftover-hours { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
+.modal .leftover-hours label.check { margin: 0; align-items: center; }
+.modal .leftover-hours label.check input { margin: 0; }
+.modal .leftover-hours input[type="time"] { display: inline-block; width: auto; margin: 0; padding: 6px 10px; }
 .autopilot-tag { margin-left: 6px; font-size: 11px; color: var(--c-autopilot); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .tasks {
   position: absolute; left: 16px; bottom: 16px; width: 380px; max-height: calc(100% - 88px); z-index: 8;

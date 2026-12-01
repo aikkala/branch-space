@@ -4,6 +4,8 @@ description: >
   The Autopilot button first asks which tasks to build: all of them, or only the ones the person picks. Picking happens
   in the list itself: clicking a waiting task picks or un-picks it, the tasks a picked one builds on are marked as
   coming along, other tasks are faded, and the start button stays pinned below the list.
+  When autopilot started by itself to use leftover Claude allowance, the list and the small Tasks button say so, with
+  a Stop autopilot button right there.
   While autopilot runs, the button stops it and tasks it was not given are marked as left for the person.
   When autopilot has stopped, its note says why (or that the tasks are done), with the branch it names shown as a link
   and a × that hides the note for good.
