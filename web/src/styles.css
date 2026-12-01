@@ -1940,6 +1940,15 @@ button.cs-review-button { margin-top: 6px; }
 .settings .bring-along-add { gap: 8px; flex-wrap: wrap; }
 .settings .bring-along-add .plain-select { flex: 1 1 100%; width: auto; }
 .settings .bring-along-add input.plain { flex: 1 1 0; min-width: 0; margin: 0; }
+/* Settings → Notifications: browser notifications, phone alerts (an address and "Send a test"), and the events. */
+.settings .notify-phone { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.settings .notify-phone-url { gap: 8px; margin-top: 8px; }
+.settings .notify-phone-url input.plain { flex: 1 1 0; min-width: 0; margin: 0; }
+.settings .notify-events-heading { margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.notify-events { display: flex; flex-direction: column; gap: 8px; }
+.modal label.check.notify-event { margin: 0; gap: 8px; font-size: 13.5px; }
+.notify-event > span { flex: 1; min-width: 0; }
+.notify-event .muted { font-size: 12.5px; }
 /* Settings → Claude models: one row per kind of work, with its model and reasoning level one above the other. */
 .model-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
 .model-picks { display: flex; flex-direction: column; gap: 6px; flex: none; }

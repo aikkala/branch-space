@@ -272,6 +272,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   request: a task's files go to the Claude that builds it, and a task Claude adds from a chat takes the chat's files
   along. Files are kept in Branch Space's own folder for the project, not in the project, so they are never
   committed unless you ask Claude to add one (up to 10 files of 20 MB each).
+- **Notifications** (Settings → **Notifications**), so you don't have to keep the tab in view. Tick what to be told
+  about: Claude has a question, a task finished, a task didn't finish (failed, interrupted or skipped), autopilot
+  stopped (the list is done, the tasks left wait on one that didn't finish, or something went wrong), and Claude's
+  usage limit is used up (and again when Claude can work again). Questions, autopilot and the usage limit are ticked
+  at first. They cover every open project, and each event is told once.
+  - **Browser notifications**: switch them on and allow them when the browser asks. They come while any Branch
+    Space tab is open, even in the background; clicking one brings the tab forward and opens the right place (the
+    branch's chat for a question, the branch for a finished task, the task list for autopilot).
+  - **Phone alerts**: sent by Branch Space itself, so they come even with no tab open. Enter an
+    [ntfy.sh](https://ntfy.sh) topic address (subscribe to it in the ntfy app) or another push service that takes a
+    plain-text message, and press **Send a test**. Each alert is one short line (project, task title, what happened),
+    never code or file contents.
 
 ## Install and start
 

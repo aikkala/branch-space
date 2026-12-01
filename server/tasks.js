@@ -613,6 +613,7 @@ export class Tasks extends EventEmitter {
       note: `Stopped: Claude has reached its usage limit.${at} Start autopilot again to carry on, starting with the task it was working on.`,
     });
     this.changed();
+    this.emit('autopilotStopped', { reason: 'limit' });
   }
 
   /** Carry on after a pause for the usage limit (when the limit has reset, or the person asks to). */
@@ -1007,6 +1008,7 @@ export class Tasks extends EventEmitter {
           } catch (err) {
             Object.assign(this.autopilot, { on: false, note: `Stopped: ${err.message}.` });
             this.changed();
+            this.emit('autopilotStopped', { reason: 'error' });
             return;
           }
         }
@@ -1052,6 +1054,8 @@ export class Tasks extends EventEmitter {
               ? `${done} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
               : `${done}${skippedNote}`;
           this.changed();
+          // Told once (Settings → Notifications), why it stopped: done, or stuck behind a task that didn't finish.
+          this.emit('autopilotStopped', { reason: waiting.length ? 'stuck' : scope ? 'chosen-done' : 'done' });
         }
       } while (this.tickAgain);
     })().finally(() => {

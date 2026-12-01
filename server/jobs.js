@@ -201,14 +201,20 @@ export class Jobs extends EventEmitter {
   }
 
   load() {
+    // Work that was going on when the app stopped: interrupted (said once, see notify.js), and saved as such.
+    this.interruptedAtStart = [];
     try {
       for (const job of JSON.parse(fs.readFileSync(this.file, 'utf8'))) {
-        if (job.status === 'running') job.status = 'interrupted';
+        if (job.status === 'running') {
+          job.status = 'interrupted';
+          this.interruptedAtStart.push(job);
+        }
         this.jobs.set(job.branch, job);
       }
     } catch {
       /* first run */
     }
+    if (this.interruptedAtStart.length) this.save();
   }
 
   save() {

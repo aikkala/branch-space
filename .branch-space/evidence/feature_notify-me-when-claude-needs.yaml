@@ -1,0 +1,46 @@
+done:
+  - Branch Space notices, once each, in every open project, when Claude asks a question, a task finishes or doesn't finish (failed, interrupted, skipped), autopilot stops (done, stuck, out of usage, error), and Claude's usage limit is used up and later resets
+  - Browser notifications can be switched on in a new Settings → Notifications section (asking the browser's permission); they come while any Branch Space tab is open, and clicking one focuses the tab and opens the right place (the branch's chat for a question)
+  - Phone alerts are sent by the server to an ntfy.sh topic (or similar push service) the person enters, with a "Send a test" button and a note that only a short plain line is sent
+  - The person ticks which events notify; by default questions, autopilot stopped and the usage limit
+  - The README feature list describes notifications
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server notices each event once and sends it, when ticked, to every open page and as a phone alert of one short line (project, task title, what happened)
+    done: [1, 3, 4]
+    files: [server/notify.js, server/project.js, server/tasks.js, server/jobs.js, server/index.js, server/notify.test.js]
+    evidence:
+      - { kind: test, what: Notification tests (events, once only, defaults, phone alerts, usage limit, autopilot, interrupted work, routes and stream), test: server/notify.test.js }
+      - kind: text
+        what: A live run on a throwaway test server with a stand-in Claude and a stand-in phone service
+        text: |
+          Started a task whose Claude stopped to ask a question, then turned on autopilot for a second task that finished.
+          Phone service received:
+            Branch Space: this is a test alert. Phone alerts work.
+            repo: “Add a big button to the start page” – Claude has a question for you
+            repo: “Write a short welcome text” – Claude finished this task
+          The page stream got the question with open: { branch: feature/add-big-button-start-page, place: chat }.
+          Autopilot correctly stayed on (waiting for the answer) and so sent no "stopped" alert.
+        result: Each event arrived once, with only the short line.
+  - claim: Settings has a Notifications section with the browser switch (asking permission), phone alerts with an address, "Send a test" and a note on what is sent, and the events to tick
+    done: [2, 3, 4]
+    files: [web/src/Notifications.jsx, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Settings → Notifications in the running app, file: settings-notifications.png }
+  - claim: Every Branch Space page shows the browser notifications of all open projects, once across tabs, and clicking one opens the right place (also on another project's page)
+    done: [2]
+    files: [web/src/main.jsx, web/src/notifications.js, web/src/App.jsx, web/src/api.js]
+    evidence:
+      - { kind: test, what: One tab claims each notification; click goes here, to another tab or the project's page; addresses open the chat, branch or task list, test: server/notify.test.js }
+      - kind: picture
+        what: A notification's address for a question opens the branch's chat with Claude's question
+        file: notification-opens-chat.png
+        result: The page opened at …?branch=feature/add-big-button-start-page&open=chat showed the chat with "Should the button be blue or green?"
+      - kind: text
+        what: Not checked in a real browser
+        text: Headless Chrome doesn't display notifications, so the pop-up itself and clicking it were not seen; the click goes through the same code that was checked with the address above.
+  - claim: The README and the Code Space descriptions describe notifications
+    done: [5]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }

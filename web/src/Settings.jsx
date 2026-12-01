@@ -6,13 +6,14 @@ import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { AccountSection, AccountsDialog } from './Accounts.jsx';
 import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
+import { NotificationsSection } from './Notifications.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
 // list), which Claude account the project uses (see Accounts.jsx), which files and folders not saved in git are
 // brought along into branch copies and into the copies of the projects this one uses (see BringAlong.jsx), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), how many closed chats
-// are kept and how many days make a chat old (also for the whole app), looking for a newer version of the app (every change or releases only) and installing it once found (the
+// are kept and how many days make a chat old (also for the whole app), notifications (browser and phone alerts, for the whole app; see Notifications.jsx), looking for a newer version of the app (every change or releases only) and installing it once found (the
 // top bar shows "Update app" then too), and reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
@@ -83,6 +84,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
         )}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
+        <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
         <ModelsSection />
         <ChatsSection />
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}

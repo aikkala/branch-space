@@ -4,9 +4,9 @@ notes: >
   Keep the BRANCH_SPACE_* markers in this file: update.js looks for them to tell what an older or newer version of the server can do.
 symbols:
   open:
-    description: Opens a project (or returns it when it is open already) and wires it to the app-wide state such as updates, the customised version and usage limits.
+    description: Opens a project (or returns it when it is open already) and wires it to the app-wide state such as updates, the customised version, usage limits and notifications.
     notes: Opening the same project twice at the same time gives both callers the same project.
-    fingerprint: "07704536"
+    fingerprint: "cad0619b"
   close:
     description: Closes an open project, refusing while Claude still works in it or when it is the app's own project the app runs from.
     fingerprint: 09b7f1ea

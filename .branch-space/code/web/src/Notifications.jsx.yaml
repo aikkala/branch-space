@@ -1,0 +1,12 @@
+description: >
+  Notifications on the page: every Branch Space page listens for the notifications of all open projects and shows them with the browser's own notifications when switched on, and Settings' "Notifications" section sets them up.
+symbols:
+  useBrowserNotifications:
+    description: Listens to the server's notifications on any Branch Space page and shows each once with the browser's notification when they are on in this browser; clicking one brings the tab forward and opens the right place, here or on the project's page.
+    fingerprint: d948e979
+  openFrom:
+    description: Opens the place a clicked notification points to, on this page or on its project's page.
+    fingerprint: c4d0fed4
+  NotificationsSection:
+    description: Settings' "Notifications" part, for all projects; the browser notifications switch (asking the browser's permission), phone alerts to an ntfy.sh topic with "Send a test" and a note on what is sent, and the events to tick.
+    fingerprint: ca37bb1f
