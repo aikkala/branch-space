@@ -1,0 +1,49 @@
+done:
+  - Claude runs for the chat, including the side chat while a branch is still being built, start with no MCP servers and no claude.ai connectors
+  - The same goes for planning and ideas, PR reviews (and other read-only helper runs), chosen in one shared place by the kind of work
+  - Building jobs keep the person's MCP servers and connectors, and the person's own Claude settings and files are not changed
+  - The option used is the official one, and it is confirmed that connectors really stop loading
+  - The start-up time before and after is measured and written in the commit message
+  - A test checks the chat's start-up options; Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: spawnClaude adds --strict-mcp-config and ENABLE_CLAUDEAI_MCP_SERVERS=false to chat, planning, review and PR-text runs, and nothing to building runs.
+    done: [1, 2, 3]
+    files: [server/claude.js]
+    evidence:
+      - { kind: test, what: Options per kind of work, and the person's own setting left alone for building, test: server/claude.test.js }
+      - { kind: test, what: A chat message starts Claude with no MCP servers or connectors, test: server/chat.test.js }
+      - { kind: test, what: The side chat during a build does the same, test: server/chatDuringBuild.test.js }
+      - { kind: test, what: Review runs get the option before the model options, test: server/models.test.js }
+  - claim: With the real claude command (2.1.331), a chat run started by Branch Space fetches and connects no connectors, while a build run still connects them.
+    done: [3, 4]
+    files: []
+    evidence:
+      - kind: text
+        what: claude --help and the docs
+        text: >
+          --strict-mcp-config ("Only use MCP servers from --mcp-config, ignoring all other MCP configurations") skips
+          the configured servers, but the debug log shows it still fetches the claude.ai connector list. The docs
+          (code.claude.com/docs/en/env-vars) say ENABLE_CLAUDEAI_MCP_SERVERS=false "stop[s] Claude Code from fetching
+          claude.ai MCP servers"; both together are used, passed only to the started process.
+        url: https://code.claude.com/docs/en/env-vars
+      - kind: text
+        what: Real chat and build runs through spawnClaude, connections counted in Claude's debug log (needs a signed-in claude, so not rerun automatically; the script is in the results folder as check-connectors.mjs)
+        text: "node check-connectors.mjs <project folder>"
+        result: "chat: connectors fetched=false disabled=true connections=0 / build: connectors fetched=true disabled=false connections=9"
+  - claim: The start-up time of a simple chat message was measured before and after; with this Claude Code version the difference is within noise, because it already connects connectors in the background.
+    done: [5]
+    files: []
+    evidence:
+      - kind: table
+        what: Median over 10 alternating runs each (time-start.mjs, in the results folder), "Reply with just the word hi"
+        table: |
+          | | first output (start-up event) | first reply text |
+          | before | 0.23 s | 1.34 s |
+          | after  | 0.23 s | 1.28 s |
+        result: An earlier 5-run round gave 1.51 s before and 1.46 s after for the first reply.
+  - claim: Code Space describes mcpOptions and the changed spawnClaude.
+    done: [6]
+    files: [.branch-space/code/server/claude.js.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

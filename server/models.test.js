@@ -51,7 +51,7 @@ test('spawnClaude adds the model and effort chosen for its kind of work', async 
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     await new Promise((r) => child.on('close', r));
-    assert.equal(out.trim(), '-p --model sonnet --effort medium');
+    assert.equal(out.trim(), '-p --strict-mcp-config --model sonnet --effort medium');
   } finally {
     if (saved !== undefined) process.env.CLAUDE_MODEL = saved;
     setModelChoices(() => cleanModelChoices(null));

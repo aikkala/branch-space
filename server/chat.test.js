@@ -39,7 +39,7 @@ function fakeClaude(dir) {
 input=$(cat)
 n=$(( $(cat "${dir}/count" 2>/dev/null || echo 0) + 1 ))
 echo $n > "${dir}/count"
-{ echo "=== run $n"; echo "cwd: $(pwd)"; echo "args: $*"; echo "files: $(ls | tr '\\n' ' ')"; echo "stdin: $input"; } >> "${dir}/runs.log"
+{ echo "=== run $n"; echo "cwd: $(pwd)"; echo "args: $*"; echo "connectors: \${ENABLE_CLAUDEAI_MCP_SERVERS:-on}"; echo "files: $(ls | tr '\\n' ' ')"; echo "stdin: $input"; } >> "${dir}/runs.log"
 if [ -e "${dir}/fail" ]; then echo "No conversation found" >&2; exit 1; fi
 case "$*" in *"--resume gone"*) echo "No conversation found with session ID: gone" >&2; exit 1;; esac
 echo '{"type":"system","subtype":"init","session_id":"s1"}'
@@ -110,6 +110,10 @@ test('each branch has its own chat; a built branch continues the session that bu
     assert.match(first, /--resume build-1 --fork-session/);
     assert.match(first, /--disallowedTools \S*Edit/);
     assert.match(first, /--allowedTools Read,Glob,Grep/);
+    // The chat starts without MCP servers or claude.ai connectors: it never uses them, and they slow its start.
+    assert.match(first, /--strict-mcp-config\n/);
+    assert.doesNotMatch(first, /--mcp-config/);
+    assert.match(first, /connectors: false/);
     assert.match(first, /files: .*extra.txt/);
     assert.match(first, /Your work above is finished/);
     assert.match(first.split('stdin:')[1], /```task/, 'the build session is told how to add tasks');
