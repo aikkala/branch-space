@@ -1,0 +1,31 @@
+done:
+  - When making a task, each linked project the task uses shows a plain notice if its own folder has changes that aren't saved yet (changed or new files, not ones git ignores)
+  - The notice only shows when the task works from the branch open in that project's folder (a new branch made from it counts); not for other branches, nor for projects the task doesn't use
+  - A branch's panel says later that the other project had unsaved changes Claude didn't see when the work started
+  - It is only a warning; starting the task is never blocked
+  - Tests for the check in server/*.test.js
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server can tell which branch another project's own folder has open and how many files there aren't saved yet, ignoring files git ignores, and which task choices that matters for
+    done: [1, 2, 5]
+    files: [server/deps.js, .branch-space/code/server/deps.js.yaml]
+    evidence:
+      - { kind: test, what: Counting unsaved files and when they matter, test: server/deps.test.js, result: passes }
+  - claim: The new-task form gets that information with each linked project's branches and shows the notice next to that project's choice
+    done: [1, 2]
+    files: [server/project.js, web/src/DepPicker.jsx, web/src/linked.js, web/src/styles.css, .branch-space/code/server/project.js.yaml, .branch-space/code/web/src/DepPicker.jsx.yaml, .branch-space/code/web/src/linked.js.yaml]
+    evidence:
+      - { kind: test, what: The form's list reports the open branch and unsaved count, test: server/links-routes.test.js, result: passes }
+      - { kind: test, what: The form's notice words and when they show, test: server/links.test.js, result: passes }
+      - { kind: text, what: Notice wording, text: "lib has changes that aren't saved yet (2 files). Claude won't see them: save them in lib first if this task needs them." }
+  - claim: A job remembers whether the other project's folder had unsaved changes when it started (looked at again when the work is carried on), and the branch panel shows it
+    done: [3, 4]
+    files: [server/deps.js, web/src/SidePanel.jsx, web/src/linked.js, .branch-space/code/web/src/SidePanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: Job started with unsaved edits still starts and records it, test: server/deps.test.js, result: passes }
+      - { kind: text, what: Panel wording, text: "lib had changes that weren't saved yet (2 files) when Claude started, so Claude didn't see them." }
+  - claim: Nothing else broke
+    done: [5]
+    files: [server/deps.test.js, server/links.test.js, server/links-routes.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "720 tests pass" }

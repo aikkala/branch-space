@@ -24,7 +24,7 @@ import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.j
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, readBringAlong, saveBringAlong } from './bringAlong.js';
-import { cleanChoices, choicesFor, depStatus } from './deps.js';
+import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
@@ -1894,7 +1894,9 @@ export async function openProject(repoArg, opts = {}) {
           const branches = await other.branches();
           const defaultBranch = await other.defaultBranch(branches);
           const names = branches.map((b) => b.name).sort((a, b) => (a === defaultBranch ? -1 : b === defaultBranch ? 1 : a.localeCompare(b)));
-          return { path: p, name, defaultBranch, branches: names };
+          // Which branch its own folder has open and how many files there aren't saved yet (Claude won't see those).
+          const { open, unsaved } = await ownFolder(p);
+          return { path: p, name, defaultBranch, branches: names, open, unsaved };
         } catch {
           return { path: p, name, missing: true, defaultBranch: null, branches: [] };
         }

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { depText, depMergeWarnings, depLines, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow } from '../web/src/linked.js';
+import { depText, depMergeWarnings, depLines, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -241,4 +241,23 @@ test('every colour a linked project can get is defined in the page styles', asyn
     assert.match(css, new RegExp(`--c-dep-${i}-text:`));
   }
   assert.match(css, /\.link-line \.fade-in \{ stop-color: var\(--dep-line/);
+});
+
+test("the new-task form and the branch's card say when the other project's own folder had unsaved edits", () => {
+  const lib = { name: 'lib', open: 'main', unsaved: 3 };
+  assert.equal(unsavedForChoice(lib, { branch: 'main' }), 3);
+  assert.equal(unsavedForChoice(lib, { create: true, from: 'main' }), 3);
+  assert.equal(unsavedForChoice(lib, { branch: 'fix' }), 0);
+  assert.equal(unsavedForChoice(lib, { skip: true }), 0);
+  assert.equal(unsavedForChoice({ ...lib, unsaved: 0 }, { branch: 'main' }), 0);
+  assert.equal(unsavedForChoice({ ...lib, open: null }, { branch: 'main' }), 0);
+  assert.equal(
+    unsavedNotice('lib', 1),
+    "lib has changes that aren't saved yet (1 file). Claude won't see them: save them in lib first if this task needs them.",
+  );
+  const t = depText({ name: 'lib', branch: 'main', state: 'ok', ownUnsaved: 2 }, { branch: 'feature/a' });
+  assert.equal(t.notice, "lib had changes that weren't saved yet (2 files) when Claude started, so Claude didn't see them.");
+  assert.match(t.title, /weren't saved yet/);
+  assert.equal(depText({ name: 'lib', branch: 'main', state: 'ok' }).notice, null);
+  for (const words of [unsavedNotice('lib', 2), t.notice]) assert.doesNotMatch(words, /commit|stash|worktree|HEAD/i);
 });
