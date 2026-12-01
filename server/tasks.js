@@ -5,6 +5,7 @@ import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
+import { askClaude } from './prText.js';
 import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion } from './models.js';
 
 /**
@@ -172,15 +173,31 @@ export function resumePrompt(prompt, branch) {
  * The request sent to Claude when planning. `planModels` (see cleanPlanModels in models.js): whether Claude suggests
  * a model for each task at all, and which models it may pick from.
  */
+/**
+ * The rules Claude follows when it suggests a model and reasoning level for a task, the same for planning and for
+ * one task's "let Claude suggest": what suits which kind of change, what "" means (`buildDefault`: Settings'
+ * "Building branches"), and the models (`pm`, see cleanPlanModels) and reasoning levels it may name. Lines of text.
+ */
+export function modelRules(pm, buildDefault = null) {
+  const named = (all, id) => all.find((x) => x.id === id)?.name ?? id;
+  const usual = buildDefault && (buildDefault.model || buildDefault.effort)
+    ? `${buildDefault.model ? named(MODELS, buildDefault.model) : 'Claude Code\'s default model'}, ${buildDefault.effort ? `${named(EFFORTS, buildDefault.effort).toLowerCase()} reasoning` : 'default reasoning'}`
+    : 'Claude Code\'s own defaults';
+  return [
+    '  A small, clear change (a text fix, a colour, one small function) does well on a faster model with',
+    '  low or medium reasoning; a tricky change across many files, or one that needs careful design, deserves the most',
+    '  capable of the models below with high reasoning. Faster models use less of the usage limit.',
+    `  Use "" to keep the usual choice (${usual}).`,
+    `  Only these models may be used: ${MODELS.filter((m) => pm.allowed.includes(m.id)).map((m) => `"${m.id}" (${m.name})`).join(', ')}.`,
+    `  Reasoning levels: ${EFFORTS.filter((e) => e.id).map((e) => `"${e.id}"`).join(', ')}.`,
+  ];
+}
+
 export function planPrompt({ tasks, defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null }) {
   const list = (items, empty) => (items.length ? items.map((x) => `- ${x}`).join('\n') : empty);
   const pm = cleanPlanModels(planModels);
   // Tasks the person chose a model for: Claude leaves those as they are.
   const chosen = (t) => pm.suggest && t.model?.by === 'person';
-  const named = (all, id) => all.find((x) => x.id === id)?.name ?? id;
-  const usual = buildDefault && (buildDefault.model || buildDefault.effort)
-    ? `${buildDefault.model ? named(MODELS, buildDefault.model) : 'Claude Code\'s default model'}, ${buildDefault.effort ? `${named(EFFORTS, buildDefault.effort).toLowerCase()} reasoning` : 'default reasoning'}`
-    : 'Claude Code\'s own defaults';
   return [
     `The current folder holds the project as it is on branch \`${defaultBranch}\` (the main line).`,
     'Below is a list of tasks someone wants built. Each task becomes its own new branch, built by a separate Claude',
@@ -200,12 +217,8 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     '  person decides whether to combine them; still give every task its own place in "order".',
     ...(pm.suggest ? [
       '- Suggest which Claude model and reasoning level should build each task (not for tasks marked "model chosen by',
-      '  the person"). A small, clear change (a text fix, a colour, one small function) does well on a faster model with',
-      '  low or medium reasoning; a tricky change across many files, or one that needs careful design, deserves the most',
-      '  capable of the models below with high reasoning. Faster models use less of the usage limit.',
-      `  Use "" to keep the usual choice (${usual}).`,
-      `  Only these models may be used: ${MODELS.filter((m) => pm.allowed.includes(m.id)).map((m) => `"${m.id}" (${m.name})`).join(', ')}.`,
-      `  Reasoning levels: ${EFFORTS.filter((e) => e.id).map((e) => `"${e.id}"`).join(', ')}.`,
+      '  the person").',
+      ...modelRules(pm, buildDefault),
     ] : []),
     '',
     'Tasks (id: title, then the full description; "starts from" is the branch it is made from):',
@@ -286,6 +299,41 @@ export function parsePlan(text, ids, planModels = null) {
 }
 
 /**
+ * The request for "let Claude suggest" on one task: the same rules as planning (modelRules), for `task` alone, judged
+ * from its description only (a quick run without tools). `planModels`: see cleanPlanModels.
+ */
+export function modelSuggestPrompt({ task, buildDefault = null, planModels = null }) {
+  const pm = cleanPlanModels(planModels);
+  return [
+    'Someone wants the task below built by a separate Claude session, on its own new branch. Suggest which Claude model',
+    'and reasoning level should build it. Judge from the description alone; do not look at any files.',
+    ...modelRules(pm, buildDefault),
+    '',
+    `Task: ${task.title}`,
+    `${String(task.prompt ?? '').slice(0, 3000)}${task.attachments?.length ? `\n(with attached files: ${task.attachments.map((a) => a.name).join(', ')})` : ''}`,
+    '',
+    'The person reads no code: write "modelWhy" in plain language without jargon.',
+    'Reply with ONLY a JSON object, no other text, in this shape:',
+    '{"model": "a model id, or empty", "effort": "a reasoning level, or empty",',
+    ' "modelWhy": "a few words on why that model, e.g. small text fix: a faster model is enough"}',
+  ].join('\n');
+}
+
+/**
+ * Turn Claude's reply to modelSuggestPrompt into { model, why }: `model` is the task's model ({ model, effort,
+ * by: 'plan', why }), or null when Claude keeps the Settings choice; `why` is Claude's reason either way. A model
+ * Claude may not use is dropped (keeping the reasoning level), as in parsePlan. Throws when the reply holds no
+ * suggestion at all.
+ */
+export function parseModelSuggestion(text, planModels = null) {
+  const pm = cleanPlanModels(planModels);
+  const raw = extractObject(String(text ?? ''));
+  if (!raw || !('model' in raw || 'effort' in raw)) throw new Error('Claude did not reply with a model');
+  const model = cleanTaskModel({ model: mayPlanModel(raw.model, pm) ? raw.model : '', effort: raw.effort, why: raw.modelWhy }, { by: 'plan', strict: false });
+  return { model, why: String(raw.modelWhy ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) };
+}
+
+/**
  * Claude's suggestions to do several tasks as one: [{ ids, title, prompt, why }]. Each needs at least two known
  * tasks and a description; a task is in one suggestion at most.
  */
@@ -354,17 +402,29 @@ export function canSendTask(task) {
   return (task?.status === 'waiting' && !task.resumeFrom) || task?.status === 'skipped';
 }
 
+/**
+ * The model "let Claude suggest" runs on for one task: small and fast, with little reasoning, so asking uses hardly
+ * any of the usage limit (planning, which looks through the code, uses Settings' "Planning and ideas").
+ */
+export const SUGGEST_MODEL = { model: 'haiku', effort: 'low' };
+
 export class Tasks extends EventEmitter {
   /**
    * `planModels()` (optional) gives Settings' "Let Claude choose a model for each task" and "Models Claude may use"
-   * (see cleanPlanModels in models.js); without it Claude may suggest any model.
+   * (see cleanPlanModels in models.js); without it Claude may suggest any model. `askModel(prompt)` (optional)
+   * answers one task's "let Claude suggest" (see suggestModel) instead of a quick Claude run.
    */
-  constructor(repo, dataDir, { bin, planModels = null } = {}) {
+  constructor(repo, dataDir, { bin, planModels = null, askModel = null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
     this.bin = bin;
     this.planModels = () => cleanPlanModels(planModels ? planModels() : null);
+    // Answers "let Claude suggest" for one task (see suggestModel); replaceable in tests.
+    this.askModel = askModel ?? ((prompt) => askClaude(prompt, {
+      cwd: this.repo?.path, bin: this.bin, use: 'plan', project: this.repo?.path ?? null, model: SUGGEST_MODEL,
+      timeoutMs: 90_000, tooLong: 'Claude took too long to suggest a model',
+    }));
     this.file = path.join(dataDir, 'tasks.json');
     this.tasks = [];
     // plannedIds: the waiting tasks the last plan looked at, so autopilot knows when new ones need planning in.
@@ -388,6 +448,8 @@ export class Tasks extends EventEmitter {
       Object.assign(this.plan, saved.plan ?? {});
       Object.assign(this.autopilot, saved.autopilot ?? {});
       this.nextId = saved.nextId ?? this.tasks.length + 1;
+      // A model suggestion that was still being asked for when the app stopped is not coming any more.
+      for (const t of this.tasks) if (t.modelAsk?.status === 'thinking') delete t.modelAsk;
       if (this.plan.status === 'thinking') Object.assign(this.plan, { status: 'failed', error: 'Interrupted when the app restarted', activity: null, plannedIds: [] });
       if (!this.tasks.some(inProgress)) this.clearPlanNote();
     } catch {
@@ -570,8 +632,61 @@ export class Tasks extends EventEmitter {
     const model = choice == null ? null : cleanTaskModel(choice);
     if (model) task.model = model;
     else delete task.model;
+    delete task.modelAsk;
     this.changed();
     return task;
+  }
+
+  /**
+   * "let Claude suggest" on task `id`: forget the person's choice and ask Claude straight away for a model and
+   * reasoning level, with the same rules and choices as planning (modelRules), in a quick, cheap run without tools on
+   * a small model (SUGGEST_MODEL). The task shows how it goes in `modelAsk`: { status: 'thinking' } while Claude
+   * answers; { status: 'failed', error, detail } when it couldn't (the task keeps Settings); { status: 'kept', why }
+   * when Claude thinks Settings' model is right. With "Let Claude choose a model for each task" off in Settings it only
+   * goes back to Settings. `buildDefault`: Settings' "Building branches". Throws at once when the task's model can't
+   * be changed; otherwise returns a promise that resolves (never rejects) once Claude has answered.
+   */
+  suggestModel(id, { buildDefault = null } = {}) {
+    const task = this.get(id);
+    if (task.status === 'building') throw new Error('Claude is working on this task. The model can be changed once it stops.');
+    if (task.status === 'done') throw new Error('This task is done already');
+    if (task.modelAsk?.status === 'thinking') return Promise.resolve(task);
+    delete task.model;
+    delete task.modelAsk;
+    const pm = this.planModels();
+    if (!pm.suggest) {
+      this.changed();
+      return Promise.resolve(task);
+    }
+    const asking = { status: 'thinking', at: Date.now() };
+    task.modelAsk = asking;
+    this.changed();
+    return this.askForModel(task, asking, { buildDefault, pm });
+  }
+
+  /** The Claude run behind suggestModel, and putting its answer on the task. */
+  async askForModel(task, asking, { buildDefault, pm }) {
+    let outcome;
+    try {
+      const reply = await this.askModel(modelSuggestPrompt({ task, buildDefault, planModels: pm }));
+      const { model, why } = parseModelSuggestion(reply, pm);
+      outcome = model ? { model } : { ask: { status: 'kept', ...(why ? { why } : {}) } };
+    } catch (err) {
+      const detail = String(err?.message ?? err).replace(/\s+/g, ' ').trim().slice(0, 300);
+      outcome = { ask: { status: 'failed', error: 'Claude could not suggest a model just now, so the task keeps the Settings model.', ...(detail ? { detail } : {}) } };
+    }
+    // Meanwhile the task may have been removed, started or finished, or the person picked a model (which forgets
+    // this question): then Claude's answer no longer applies.
+    const now = this.tasks.find((t) => t.id === task.id);
+    if (!now || now.modelAsk !== asking) return now ?? null;
+    delete now.modelAsk;
+    if (now.status !== 'building' && now.status !== 'done') {
+      // `asked`: suggested on its own, not while planning.
+      if (outcome.model && !now.model) now.model = { ...outcome.model, asked: true };
+      if (outcome.ask) now.modelAsk = outcome.ask;
+    }
+    this.changed();
+    return now;
   }
 
   /**
@@ -1254,6 +1369,8 @@ export class Tasks extends EventEmitter {
         const model = step.model && !mayPlanModel(step.model.model, pm) ? { ...step.model, model: '' } : step.model;
         if (model && (model.model || model.effort)) task.model = model;
         else delete task.model;
+        // An earlier "let Claude suggest" note is replaced by this plan's suggestion (one still being asked stays).
+        if (task.modelAsk && task.modelAsk.status !== 'thinking') delete task.modelAsk;
       }
     }
     this.plan.summary = summary || null;

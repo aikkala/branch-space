@@ -45,14 +45,17 @@ export function hasOwnModel(task) {
 }
 
 /**
- * The tag on a task in the list: { text, title, own } — the model it is built with and where that choice comes from.
+ * The tag on a task in the list: { text, title, own } — the model it is built with and where that choice comes from
+ * ('person', 'plan', null for Settings), or "Suggesting…" (own: 'asking') while Claude is asked for one.
  */
 export function taskModelTag(task, options) {
+  // "let Claude suggest" is asking Claude right now (see Tasks.suggestModel in server/tasks.js).
+  if (task?.modelAsk?.status === 'thinking') return { text: 'Suggesting…', title: 'Claude is suggesting a model and reasoning level for this task', own: 'asking' };
   const run = effective(task?.model, options);
   const text = describeModel(run, options);
   const by = task?.model?.by;
   if (by === 'person' && (task.model.model || task.model.effort)) return { text, title: 'You chose this model for the task', own: 'person' };
-  if (by === 'plan') return { text, title: `Claude suggested this when planning${task.model.why ? `: ${task.model.why}` : ''}`, own: 'plan' };
+  if (by === 'plan') return { text, title: `Claude suggested this${task.model.asked ? '' : ' when planning'}${task.model.why ? `: ${task.model.why}` : ''}`, own: 'plan' };
   return { text, title: 'As in Settings → Claude models → Building branches', own: null };
 }
 
