@@ -77,6 +77,17 @@ test('linking a project from the menu: it is saved, listed and shown in the stat
     assert.equal(state.links[0].checkout.subject, 'Lib start');
     assert.deepEqual(state.links[0].working.map((w) => w.branch), ['feature/y']);
 
+    // The new-task form's list of lib's branches says which one lib's own folder has open and how many files there
+    // aren't saved yet (new or changed; files git ignores don't count), so the form can warn Claude won't see them.
+    r = await call('/links/branches');
+    assert.deepEqual(r.data.projects.map((p) => [p.name, p.open, p.unsaved]), [['lib', 'main', 0]]);
+    fs.writeFileSync(path.join(lib, '.gitignore'), 'build/\n');
+    fs.mkdirSync(path.join(lib, 'build'));
+    fs.writeFileSync(path.join(lib, 'build', 'out.txt'), 'made');
+    fs.writeFileSync(path.join(lib, 'a.txt'), 'changed by hand');
+    r = await call('/links/branches');
+    assert.deepEqual(r.data.projects.map((p) => [p.name, p.open, p.unsaved]), [['lib', 'main', 2]]);
+
     // Only project folders can be linked, and not the project itself.
     r = await call('/links', { paths: [path.join(dir, 'nothing-here')] });
     assert.equal(r.status, 400);
@@ -89,6 +100,26 @@ test('linking a project from the menu: it is saved, listed and shown in the stat
     assert.equal(r.data.dropped, false);
     r = await call('/links/unuse', { branch: '', path: lib });
     assert.equal(r.status, 400);
+
+    // Settings → bring along into lib's copies: set here while lib has no list of its own…
+    const libData = path.join(dir, 'lib-data');
+    libOpen.dataDir = libData;
+    fs.writeFileSync(path.join(lib, '.env'), 'X=1');
+    r = await call('/links/bring-along');
+    assert.deepEqual(r.data.projects.map((p) => [p.name, p.from, p.items.length]), [['lib', 'here', 0]]);
+    assert.ok(r.data.projects[0].options.some((o) => o.path === '.env'), "lib's files git doesn't keep are offered");
+    r = await call('/links/bring-along', { path: lib, items: ['.env'] });
+    assert.equal(r.status, 200, r.data.error);
+    assert.deepEqual(r.data.items.map((i) => [i.path, i.mode, i.exists]), [['.env', 'copy', true]]);
+    r = await call('/links/bring-along', { path: app, items: ['.env'] });
+    assert.equal(r.status, 400, 'only for projects this one uses');
+    // …and lib's own list (from its own Settings) is shown instead once it has one, and can't be changed from here.
+    fs.mkdirSync(libData, { recursive: true });
+    fs.writeFileSync(path.join(libData, 'bring-along.json'), JSON.stringify({ items: [{ path: 'build', mode: 'share' }] }));
+    r = await call('/links/bring-along');
+    assert.deepEqual(r.data.projects.map((p) => [p.from, p.items.map((i) => i.path)]), [['own', ['build']]]);
+    r = await call('/links/bring-along', { path: lib, items: [] });
+    assert.equal(r.status, 409);
 
     // Unlinking.
     r = await call('/links', { paths: [] });

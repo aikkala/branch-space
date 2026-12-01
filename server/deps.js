@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
+import { bringAlong, broughtPrompt, releaseBroughtAlong } from './bringAlong.js';
+import { findLinks, linkLines, namesOwnFolder } from './depLinks.js';
+
+export { findLinks, linkLines, namesOwnFolder };
 
 /**
  * Projects a task works against ("this project uses project B", see links.js), one copy per task.
@@ -21,7 +25,18 @@ import { Repo } from './repo.js';
  * saved, the copy is removed, and the job remembers which branch of B it used and where that branch was, so the
  * picture can say when B has moved on since (see depStatus()).
  *
- * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn }].
+ * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn, ownUnsaved, links,
+ * touchedOwn }]. `links`: what in this project points at B's own folder (see withLinks()); `touchedOwn`: how many of
+ * Claude's commands named B's own folder instead of the copy.
+ *
+ * Like this project's own copy, each copy only holds what git keeps. Files and folders kept out of git on purpose
+ * (.env, data folders, installed packages) are brought into it as chosen for that project (`bringAlongFor(path)`: its
+ * own Branch Space list, else the one set for it in this project, see linkedBringAlong() in bringAlong.js), never
+ * overwriting what is there, and taken out again before the copy is saved and removed, as for the main copy.
+ *
+ * The copies are made from B's saved history only, so edits in B's own folder that aren't saved (committed) yet are
+ * not in them. When the task works from the branch that is open in B's own folder and that folder has such edits,
+ * the person is told so (`ownUnsaved`: how many files; see ownFolder() and unsavedFor()). It is a warning only.
  */
 
 /** Turn what the browser sent into a clean list of choices, only for linked projects (`linked`: their folders). */
@@ -65,6 +80,29 @@ export async function choicesFor(choices, linked) {
   return out;
 }
 
+/**
+ * What B's own folder has open: { open, unsaved }. `open`: the branch it is on (null when on a bare commit or not a
+ * project); `unsaved`: how many files there have changes that aren't saved yet (changed or new, not ones git ignores).
+ */
+export async function ownFolder(folder) {
+  const repo = new Repo(path.resolve(folder));
+  if (!(await isProject(repo))) return { open: null, unsaved: 0 };
+  const { stdout } = await repo.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true });
+  const open = stdout.trim() || null;
+  return { open, unsaved: open ? await repo.unsavedCount() : 0 };
+}
+
+/**
+ * How many unsaved files in B's own folder Claude won't see for a task's `choice` of B (see cleanChoices()): only
+ * when the task works from the branch open in that folder (a new branch counts as working from the one it is made
+ * from). `own`: see ownFolder(). 0 when there is nothing to warn about.
+ */
+export function unsavedFor(choice, own) {
+  if (!choice || choice.skip || !own?.open) return 0;
+  const used = choice.create ? choice.from : choice.branch;
+  return used === own.open ? own.unsaved || 0 : 0;
+}
+
 async function isProject(repo) {
   if (!fs.existsSync(repo.path)) return false;
   const { code } = await repo.run(['rev-parse', '--git-dir'], { allowFail: true });
@@ -102,7 +140,18 @@ async function openCopy(repo, branch, copy) {
  * projects). `choices`: see choicesFor(). Returns the job's `deps`. If one can't be made, the ones made so far are
  * removed again and the error is thrown.
  */
-export async function openCopies({ choices, branch, dataDir }) {
+/** Bring the chosen items for the project in `dep.path` into its copy (see bringAlong.js); never fails the job. */
+async function bringInto(dep, bringAlongFor) {
+  if (!bringAlongFor || !dep.copy) return;
+  try {
+    const items = await bringAlongFor(dep.path);
+    if (items?.length) await bringAlong({ projectPath: dep.path, folder: dep.copy, items });
+  } catch {
+    /* the copy works without them */
+  }
+}
+
+export async function openCopies({ choices, branch, dataDir, bringAlongFor = null }) {
   const made = [];
   const folder = copiesFolder(dataDir, branch);
   try {
@@ -110,6 +159,8 @@ export async function openCopies({ choices, branch, dataDir }) {
       const repo = new Repo(c.path);
       const name = path.basename(c.path);
       if (!(await isProject(repo))) throw new Error(`${name} (${c.path}) can't be found any more`);
+      // (Before anything is made: the folder's own unsaved edits, which the copy won't have.)
+      const ownUnsaved = unsavedFor(c, await ownFolder(c.path));
       let depBranch = c.branch;
       let created = false;
       if (c.create) {
@@ -121,11 +172,12 @@ export async function openCopies({ choices, branch, dataDir }) {
         throw new Error(`${name} has no branch called '${depBranch}' any more`);
       }
       const copy = path.join(folder, made.some((d) => d.name === name) ? `${name}-${made.length + 1}` : name);
-      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy };
+      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy, ownUnsaved };
       made.push(dep); // (so a new branch is removed again if the copy fails)
       const { detached } = await openCopy(repo, depBranch, copy);
       const startSha = await repo.resolve(`refs/heads/${depBranch}`);
       Object.assign(dep, { detached, startSha, seenSha: startSha, hadOwn: await hasOwnWork(repo, depBranch) });
+      await bringInto(dep, bringAlongFor);
     }
     return made;
   } catch (err) {
@@ -138,7 +190,7 @@ export async function openCopies({ choices, branch, dataDir }) {
  * Carrying on with a job (continue, answer, catch up): open the copies again, on the branches the job used.
  * Projects whose folder or branch has gone since are left out.
  */
-export async function reopenCopies({ deps, branch, dataDir }) {
+export async function reopenCopies({ deps, branch, dataDir, bringAlongFor = null }) {
   const out = [];
   const folder = copiesFolder(dataDir, branch);
   for (const d of deps ?? []) {
@@ -148,8 +200,11 @@ export async function reopenCopies({ deps, branch, dataDir }) {
     // A copy left behind (the app stopped while Claude worked) still has anything not yet committed: keep using it.
     const open = (await repo.worktrees()).find((w) => path.resolve(w.path) === path.resolve(copy));
     let detached = !!d.detached;
+    const ownUnsaved = open ? d.ownUnsaved ?? 0 : unsavedFor({ branch: d.branch }, await ownFolder(d.path));
     if (!open) ({ detached } = await openCopy(repo, d.branch, copy));
-    out.push({ ...d, copy, detached });
+    const dep = { ...d, copy, detached, ownUnsaved };
+    await bringInto(dep, bringAlongFor);
+    out.push(dep);
   }
   return out;
 }
@@ -174,12 +229,25 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
     const dep = { ...d, unsavedIn: undefined };
     const here = d.copy && fs.existsSync(d.copy);
     let keep = false;
+    // What was brought along goes first (shared items lose only their links), so it is never saved into the branch;
+    // what Claude changed in a copied item is left, and not saved either (see bringAlong.js).
+    let released = { left: [] };
+    try {
+      if (here) released = releaseBroughtAlong(d.copy);
+    } catch {
+      /* nothing brought along */
+    }
     try {
       if (here && save) {
         const run = (args, opts = {}) => git(args, { cwd: d.copy, allowFail: true, ...opts });
+        // (Only those git would see: naming an ignored one, even to leave it out, makes git add refuse.)
+        const notSaved = [];
+        for (const rel of released.left) {
+          if ((await run(['check-ignore', '-q', '--', rel])).code !== 0) notSaved.push(`:(exclude,literal)${rel}`);
+        }
         const { stdout: head } = await run(['symbolic-ref', '-q', '--short', 'HEAD']);
         let onBranch = head.trim() || null;
-        const { stdout: dirty } = await run(['status', '--porcelain']);
+        const { stdout: dirty } = await run(['status', '--porcelain', '--', '.', ...notSaved]);
         const { stdout: sha } = await run(['rev-parse', 'HEAD']);
         // Claude changed it without being on a branch: put that on a new branch so it isn't lost.
         if (!onBranch && (dirty.trim() || (sha.trim() && sha.trim() !== d.startSha))) {
@@ -188,7 +256,7 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
           onBranch = name;
         }
         if (dirty.trim()) {
-          await run(['add', '-A']);
+          await run(['add', '-A', '--', '.', ...notSaved]);
           const { code } = await run(['commit', '--no-verify', '-m', message]);
           // Couldn't be saved (e.g. git doesn't know who is committing): keep the copy, so nothing is lost.
           if (code !== 0) keep = true;
@@ -216,11 +284,30 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
 }
 
 /**
- * The words added to Claude's instructions: where each copy is and what to do there.
+ * What in the job's folder (`work`) or the project's own folder (`own`) points at the real folder of each project
+ * the job uses (npm link, "file:" dependencies, editable Python installs, …; see depLinks.js): each dep gets
+ * `links`, for copiesPrompt(). Never changes anything.
  */
-export function copiesPrompt(deps) {
+export function withLinks(deps, { work = null, own = null } = {}) {
+  if (!deps?.length) return deps;
+  let links = [];
+  try {
+    links = findLinks({ folders: [work, own], deps, base: [own] });
+  } catch {
+    /* Claude still gets the general hint */
+  }
+  return deps.map((d) => ({ ...d, links: links.filter((l) => l.dep === d.path).map(({ dep, ...l }) => l) }));
+}
+
+/**
+ * The words added to Claude's instructions: where each copy is and what to do there. `work`: the job's own folder;
+ * for each link found to another project's real folder (see withLinks()), Claude is told exactly how to use the copy
+ * instead; when none was found, it gets a general hint.
+ */
+export function copiesPrompt(deps, { work = null } = {}) {
   if (!deps?.length) return [];
   const lines = ['', 'This project uses other projects. Each has its own copy for this task, which you may read, run and import:'];
+  const linked = [];
   for (const d of deps) {
     if (d.detached) {
       lines.push(
@@ -230,13 +317,24 @@ export function copiesPrompt(deps) {
     } else {
       lines.push(`- ${d.name}: \`${d.copy}\`, on its branch \`${d.branch}\`. If this task needs changes to ${d.name}, commit them there, on that branch.`);
     }
+    // Files and folders git doesn't keep, brought in from that project's own folder.
+    lines.push(...broughtPrompt(d.copy, { name: d.name }));
+    linked.push(...linkLines(d, { work }));
   }
-  lines.push(
-    'Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.',
-    'If one of them is installed as a package for this project (for example `pip install -e`, a path dependency or `npm link`), ' +
-      'make sure what you run loads the copy above: PYTHONPATH already points at the copies; for anything else, point to the copy ' +
-      'for your own commands only (an environment variable or command-line option), without changing the shared installation.',
-  );
+  lines.push('Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.');
+  if (linked.length) {
+    lines.push(
+      'Some of them are installed as packages for this project in a way that loads their own folder, not your copy. ' +
+        'For each, make what you run load the copy, without changing the shared installation or that project\'s own folder:',
+      ...linked,
+    );
+  } else {
+    lines.push(
+      'If one of them is installed as a package for this project (for example `pip install -e`, a path dependency or `npm link`), ' +
+        'make sure what you run loads the copy above: PYTHONPATH already points at the copies; for anything else, point to the copy ' +
+        'for your own commands only (an environment variable or command-line option), without changing the shared installation.',
+    );
+  }
   return lines;
 }
 
@@ -264,10 +362,12 @@ export function copiesEnv(deps, env = process.env) {
  * state: 'ok', 'moved' (`newCommits` new since the task started, or since Claude last finished), 'merged' (its work
  * is in that project's main line now), 'gone' (the branch was removed), 'missing' (the project's folder is gone),
  * 'in-use' (Claude is working with it right now). `unmerged`: the branch has work that isn't in that project's
- * main line yet (so merging this branch alone may leave the two out of step).
+ * main line yet (so merging this branch alone may leave the two out of step). `ownUnsaved`: how many files in that
+ * project's own folder had unsaved edits Claude didn't see when the job started (see ownFolder()). `touchedOwn`: how
+ * many of Claude's commands named that project's own folder rather than its copy (see namesOwnFolder()).
  */
 export async function depStatus(dep, { running = false } = {}) {
-  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null };
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0 };
   const repo = new Repo(dep.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();

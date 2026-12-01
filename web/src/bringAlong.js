@@ -30,12 +30,24 @@ export const removeItem = (items, path) => items.filter((i) => i.path !== path);
 /** The choices not picked yet, for the "Add…" list. */
 export const unpicked = (options, items) => options.filter((o) => !items.some((i) => i.path === o.path));
 
-/** What is said under a chosen item: why it is skipped, or what sharing means. */
-export function itemNote(item) {
-  if (!item.exists) return { warn: true, text: 'It isn’t in your project folder right now, so nothing is brought along.' };
+/**
+ * What is said under a chosen item: why it is skipped, or what sharing means. `where`: the folder the items come from
+ * (for a project this one uses, e.g. "the lib folder").
+ */
+export function itemNote(item, where = 'your project folder') {
+  if (!item.exists) return { warn: true, text: `It isn’t in ${where} right now, so nothing is brought along.` };
   if (item.saved) return { warn: true, text: 'It is saved with the project already, so every copy has it: nothing is brought along.' };
   if (item.mode === 'share') {
-    return { warn: true, text: 'Shared: anything written into it in a copy changes the real one in your project folder.' };
+    return { warn: true, text: `Shared: anything written into it in a copy changes the real one in ${where}.` };
   }
-  return { warn: false, text: 'Copied: each copy gets its own, so changes there don’t reach your project folder.' };
+  return { warn: false, text: `Copied: each copy gets its own, so changes there don’t reach ${where}.` };
+}
+
+/** The line under a linked project in Settings: where its list comes from. */
+export function linkedSource(project) {
+  if (project.missing) return `${project.name} can’t be found any more (${project.path}).`;
+  if (project.from === 'own') {
+    return `${project.name} has its own list in its own Settings, so that one is used. Open ${project.name} in Branch Space to change it.`;
+  }
+  return `${project.name} has no list of its own in Branch Space, so pick here what to bring into its copies.`;
 }

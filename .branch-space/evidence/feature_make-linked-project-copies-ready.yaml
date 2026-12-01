@@ -1,0 +1,54 @@
+done:
+  - Each linked project has its own bring-along list, taken from that project's own Branch Space settings when it has one, otherwise set for it in this project's Settings
+  - That list is brought into the task's copy of the linked project when the copy is opened or reopened, never overwriting what is there
+  - Before the copy is saved and removed, what was brought along is taken out the same way as for the main copy (shared items only lose their link) and is never saved into the linked project's branch
+  - Claude's instructions say what was brought into each linked project's copy
+  - In the new-task form, "doesn't use this project" is a clearly visible choice
+  - Tests cover the above
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Files and folders chosen for a linked project are copied or shared into the task's copy of it when it is opened or reopened, and something already there is never replaced.
+    done: [2, 6]
+    files: [server/deps.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Copy gets .env copied and data shared; reopening doesn't overwrite, test: server/deps.test.js, result: passes }
+  - claim: When the copy is cleared away, what was brought along is taken out first and never saved into the linked project's branch, while the real shared data stays untouched.
+    done: [3, 6]
+    files: [server/deps.js]
+    evidence:
+      - { kind: test, what: "Nothing brought along ends up on lib's branch; real data kept; even a file git doesn't ignore", test: server/deps.test.js, result: passes }
+  - claim: A linked project's own Branch Space list is used when it has one; otherwise the list set for it in this project's Settings is used.
+    done: [1, 6]
+    files: [server/bringAlong.js, server/jobs.js, server/project.js]
+    evidence:
+      - { kind: test, what: Precedence and saving of the lists, test: server/bringAlong.test.js, result: passes }
+      - { kind: test, what: "A real (fake-Claude) job sees .env from the list set here, then data from lib's own list", test: server/deps.test.js, result: passes }
+      - { kind: test, what: Settings routes list, save, refuse unlinked projects and refuse editing a project's own list, test: server/links-routes.test.js, result: passes }
+  - claim: Claude's instructions name what was brought into each linked project's copy, which items are copies and which are links to that project's own files.
+    done: [4, 6]
+    files: [server/bringAlong.js, server/deps.js]
+    evidence:
+      - { kind: test, what: Prompt text for a linked copy, test: [server/deps.test.js, server/bringAlong.test.js], result: passes }
+  - claim: Settings has a new card "Bring along into copies of the projects this one uses", one list per linked project, read-only when that project has its own list.
+    done: [1]
+    files: [web/src/BringAlong.jsx, web/src/bringAlong.js, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The new Settings card for linked project lib, file: settings-linked-bring-along.png, result: "Shows lib with .env copied and data/ shared, notes naming the lib folder" }
+      - { kind: test, what: Notes name the linked project's folder and where its list comes from, test: server/bringAlong.test.js, result: passes }
+  - claim: The new-task form shows two plain buttons per linked project, "Uses lib" and "Doesn't use lib", plus "It uses none of them" when there are several.
+    done: [5]
+    files: [web/src/DepPicker.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: New task form with the Uses / Doesn't use choice, file: new-task-form.png }
+      - { kind: picture, what: Same form with lib left out, file: new-task-form-left-out.png }
+  - claim: Code Space descriptions describe the new pieces.
+    done: [1, 2, 3, 4, 5]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: node bin/branch-space.js map status, expect: All descriptions match the code }
+  - claim: The whole test suite and the page build still pass.
+    done: [6]
+    files: [server/*.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: 725 passed, 0 failed }
+      - { kind: command, what: Page build, command: npx vite build, result: built }

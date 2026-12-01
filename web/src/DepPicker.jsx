@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import { unsavedForChoice, unsavedNotice } from './linked.js';
 
-// "Which branch of <other project> should this task work against?", in the new-task and new-branch forms, for each
-// project this one uses (see server/deps.js). Each task gets its own copy of it, so the choice never switches the
+// "Does this task use <other project>, and which branch of it?", in the new-task and new-branch forms, for each
+// project this one uses (see server/deps.js). "Doesn't use it" is one of two plain buttons, so leaving out projects a
+// task doesn't need is easy. Each task gets its own copy of the projects it uses, so the choice never switches the
 // other project's own folder.
 
 const NEW = '\u0000new'; // the "a new branch…" option (can't clash with a branch name)
@@ -66,23 +68,42 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
   if (!projects.length) return null;
 
   const set = (p, patch) => setChoices((all) => ({ ...all, [p]: { ...all[p], ...patch } }));
+  const usable = projects.filter((p) => !p.missing && choices[p.path]);
+  const leaveAllOut = () => {
+    for (const p of usable) rememberUsed(p.path, false);
+    setChoices((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { ...v, used: false }])));
+  };
   return (
     <div className="dep-picker">
+      <div className="dep-picker-head">
+        <span>Other projects this task may work with</span>
+        {usable.length > 1 && usable.some((p) => choices[p.path].used) && (
+          <button type="button" className="small" disabled={disabled} onClick={leaveAllOut}>It uses none of them</button>
+        )}
+      </div>
+      <p className="muted small">Leave out any project this task doesn’t need: Claude then gets no copy of it, so it starts sooner.</p>
       {projects.map((p) => {
         const c = choices[p.path];
         if (p.missing || !c) {
           return <p key={p.path} className="muted small">{p.name} can't be found any more ({p.path}), so Claude won't use it.</p>;
         }
+        const unsaved = c.used ? unsavedForChoice(p, c.pick === NEW ? { create: true, from: c.from } : { branch: c.pick }) : 0;
         const setUsed = (used) => {
           rememberUsed(p.path, used);
           set(p.path, { used });
         };
         return (
           <div key={p.path} className={`dep-choice ${c.used ? '' : 'unused'}`}>
-            <label className="check dep-used">
-              <input type="checkbox" checked={c.used} disabled={disabled} onChange={(e) => setUsed(e.target.checked)} />
-              <span>This task uses <b>{p.name}</b></span>
-            </label>
+            <div className="dep-use" role="radiogroup" aria-label={`Does this task use ${p.name}?`}>
+              <button type="button" role="radio" aria-checked={c.used} className={c.used ? 'on' : ''} disabled={disabled}
+                      onClick={() => setUsed(true)}>
+                Uses <b>{p.name}</b>
+              </button>
+              <button type="button" role="radio" aria-checked={!c.used} className={c.used ? '' : 'on'} disabled={disabled}
+                      onClick={() => setUsed(false)}>
+                Doesn't use {p.name}
+              </button>
+            </div>
             {!c.used && (
               <p className="muted small">Claude won't get a copy of {p.name}, and the branch won't be shown as working with it.</p>
             )}
@@ -108,6 +129,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
                 : ''}
               Claude gets its own copy of {p.name} for this task, so your {p.name} folder stays as it is.
             </p>
+            {unsaved > 0 && <p className="dep-unsaved small">{unsavedNotice(p.name, unsaved)}</p>}
             </>)}
           </div>
         );

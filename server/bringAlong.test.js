@@ -12,10 +12,10 @@ import { Jobs } from './jobs.js';
 import { Chats } from './chat.js';
 import { keepOutputs, leftoverFiles } from './outputs.js';
 import {
-  bringAlong, bringAlongOptions, bringAlongState, broughtPrompt, cleanItems, readBringAlong, readManifest, releaseBroughtAlong,
-  saveBringAlong,
+  bringAlong, bringAlongOptions, bringAlongState, broughtPrompt, cleanItems, linkedBringAlong, readBringAlong, readLinkedBringAlong,
+  readManifest, releaseBroughtAlong, saveBringAlong, saveLinkedBringAlong,
 } from './bringAlong.js';
-import { addItem, defaultMode, itemNote, removeItem, setMode, typedPath, unpicked } from '../web/src/bringAlong.js';
+import { addItem, defaultMode, itemNote, linkedSource, removeItem, setMode, typedPath, unpicked } from '../web/src/bringAlong.js';
 
 const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.com'];
 
@@ -334,4 +334,42 @@ test('the settings page helpers: typed places, adding, switching and notes', () 
   assert.equal(itemNote({ exists: true, saved: false, mode: 'copy' }).warn, false);
   assert.match(itemNote({ exists: false }).text, /isn’t in your project folder/);
   assert.match(itemNote({ exists: true, saved: true }).text, /saved with the project already/);
+});
+
+test("a linked project's list: its own Branch Space one when it has one, else the one set for it in this project", async () => {
+  const { tmp, dir, wt } = await project();
+  try {
+    const here = path.join(tmp, 'here-data');
+    const own = path.join(tmp, 'own-data');
+    assert.deepEqual(linkedBringAlong({ ownDataDir: own, dataDir: here, depPath: dir }), { items: [], from: 'here' });
+    // Set here: per linked project, with the usual way for each (a folder shared, a file copied).
+    assert.deepEqual(saveLinkedBringAlong(here, dir, ['.env', 'data', '../outside']), [{ path: '.env', mode: 'copy' }, { path: 'data', mode: 'share' }]);
+    saveLinkedBringAlong(here, path.join(tmp, 'other'), ['.env']);
+    assert.deepEqual(Object.keys(readLinkedBringAlong(here)).sort(), [dir, path.join(tmp, 'other')].sort());
+    assert.deepEqual(linkedBringAlong({ ownDataDir: own, dataDir: here, depPath: dir }).items.map((i) => i.path), ['.env', 'data']);
+    // The linked project's own list wins.
+    saveBringAlong(own, ['config/local'], dir);
+    assert.deepEqual(linkedBringAlong({ ownDataDir: own, dataDir: here, depPath: dir }), { items: [{ path: 'config/local', mode: 'share' }], from: 'own' });
+    // An empty list forgets it.
+    saveLinkedBringAlong(here, dir, []);
+    assert.equal(readLinkedBringAlong(here)[dir], undefined);
+
+    // What Claude is told about another project's copy names that project's own folder.
+    await bringAlong({ projectPath: dir, folder: wt, items: ['.env', 'data'] });
+    const told = broughtPrompt(wt, { name: 'lib' }).join('\n');
+    assert.match(told, /brought into this copy of lib from lib's own folder/);
+    assert.match(told, /Shared \(links to the real ones in lib's own folder/);
+    releaseBroughtAlong(wt);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("the settings page for linked projects: notes name that project's folder and say where its list comes from", () => {
+  assert.match(itemNote({ exists: true, mode: 'share' }, 'the lib folder').text, /changes the real one in the lib folder/);
+  assert.match(itemNote({ exists: false }, 'the lib folder').text, /isn’t in the lib folder/);
+  assert.match(itemNote({ exists: true, mode: 'copy' }).text, /your project folder/);
+  assert.match(linkedSource({ name: 'lib', from: 'own' }), /own list in its own Settings.*Open lib in Branch Space to change it/);
+  assert.match(linkedSource({ name: 'lib', from: 'here' }), /pick here what to bring into its copies/);
+  assert.match(linkedSource({ name: 'lib', path: '/x/lib', missing: true }), /can’t be found/);
 });

@@ -404,11 +404,19 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .modal .dep-choice { border-left: 2px solid var(--c-link-line); padding-left: 10px; margin-top: 10px; }
 .modal .dep-choice .dep-from { margin-top: 6px; }
 .modal .dep-choice.unused { border-left-color: var(--border); }
-.modal .dep-choice .dep-used { margin: 0 0 2px; }
+.modal .dep-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.modal .dep-picker > p.small { margin: 2px 0 0; }
+.modal .dep-use { display: inline-flex; gap: 0; margin: 0 0 4px; }
+.modal .dep-use button { border-radius: 0; margin: 0; }
+.modal .dep-use button:first-child { border-radius: 6px 0 0 6px; }
+.modal .dep-use button:last-child { border-radius: 0 6px 6px 0; border-left-width: 0; }
+.modal .dep-use button.on { border-color: var(--c-default); box-shadow: inset 0 0 0 1px var(--c-default); background: rgba(255, 255, 255, 0.1); }
 .modal .dep-choice p { margin: 4px 0 0; }
 .side-deps .dep-row { margin: 4px 0; }
 .side-deps .dep-row .dep-name { color: var(--dep-text, var(--c-link-text)); }
 .side-deps .dep-row .dep-warn { color: var(--c-link-warn); }
+.dep-unsaved { color: var(--c-link-warn); }
+p.dep-unsaved { margin: 4px 0 0; }
 .modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
 .here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }
@@ -1926,6 +1934,8 @@ button.cs-review-button { margin-top: 6px; }
 .bring-along-path { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; word-break: break-all; }
 .setting-text .bring-along-warn { font-size: 12.5px; line-height: 1.45; color: var(--c-warning); }
 .bring-along-list > li.muted { font-size: 13px; }
+.bring-along-linked { border-left: 2px solid var(--c-link-line); padding-left: 10px; margin-top: 12px; }
+.bring-along-linked h4 { margin: 0 0 2px; font-size: 14px; }
 /* Adding one: the list of found files on a line of its own, typing a place and "Add" under it, so neither is cut off. */
 .settings .bring-along-add { gap: 8px; flex-wrap: wrap; }
 .settings .bring-along-add .plain-select { flex: 1 1 100%; width: auto; }

@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask } from './continue.js';
-import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused } from './deps.js';
+import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused, withLinks, namesOwnFolder } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
 import { doneCriteria } from './reviewView.js';
 import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
-import { bringAlong, broughtPrompt, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
+import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -155,7 +155,7 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
     }
     if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
-  lines.push(...copiesPrompt(job.deps));
+  lines.push(...copiesPrompt(job.deps, { work: job.worktree }));
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
@@ -191,6 +191,10 @@ export class Jobs extends EventEmitter {
     this.consoles = new Map();
     // A reason Claude can't work in a branch's folder right now (set by the project: a chat about it is replying).
     this.folderBusy = () => null;
+    // The data folder of the project in a folder, where its own Branch Space settings are (set by the project), or null.
+    this.ownDataDirFor = () => null;
+    // What to bring into the copy of another project this one uses (see deps.js and linkedBringAlong()).
+    this.linkedItems = (depPath) => linkedBringAlong({ ownDataDir: this.ownDataDirFor(depPath), dataDir: this.dataDir, depPath }).items;
     fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
@@ -371,7 +375,7 @@ export class Jobs extends EventEmitter {
     const baseSha = await repo.resolve(base);
     const worktree = this.worktreeFor(branch);
     // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
-    const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir }) : [];
+    const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
     try {
       await repo.run(['branch', branch, baseSha]);
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
@@ -419,7 +423,7 @@ export class Jobs extends EventEmitter {
     const worktree = this.worktreeFor(branch);
     await repo.run(['worktree', 'add', '--force', worktree, branch]);
     await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
-    const deps = await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
+    const deps = await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
     await this.bringAlongInto(worktree);
     return this.launch({
       deps,
@@ -466,7 +470,7 @@ export class Jobs extends EventEmitter {
     let sessionId = previous.sessionId ?? null;
     if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
     const attempts = [...(previous.attempts ?? []), attemptRecord({ ...previous, sessionId }, attemptNumber(previous))];
-    const deps = await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir });
+    const deps = await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
     await this.bringAlongInto(worktree);
     return this.launch({
       deps,
@@ -523,8 +527,8 @@ export class Jobs extends EventEmitter {
     const earlier = previous ? [...(previous.earlier ?? []), earlierTask(previous)] : [];
     const worktree = this.worktreeFor(branch);
     const deps = Array.isArray(choices)
-      ? (choices.length ? await openCopies({ choices, branch, dataDir: this.dataDir }) : [])
-      : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir });
+      ? (choices.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [])
+      : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
     try {
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
@@ -601,7 +605,7 @@ export class Jobs extends EventEmitter {
       questions,
       log: previous.log,
       resumeSession: sessionId,
-      deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir }),
+      deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }),
     };
     job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
     job.resumeText = sessionId ? answerMessage(job, reply, talked) : null;
@@ -655,8 +659,9 @@ export class Jobs extends EventEmitter {
       // Files and pictures the person attached to the task: [{ id, name, size, type }] (see attachments.js).
       attachments: attachments?.length ? attachments : undefined,
       worktree,
-      // The other projects this one uses, each in its own copy for this job (see deps.js).
-      deps: deps?.length ? deps : undefined,
+      // The other projects this one uses, each in its own copy for this job (see deps.js), with what in this
+      // project points at their own folders instead (npm link, editable installs, …), for Claude's instructions.
+      deps: deps?.length ? withLinks(deps, { work: worktree, own: this.repo?.path ?? null }) : undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
@@ -803,6 +808,18 @@ export class Jobs extends EventEmitter {
     return env;
   }
 
+  /**
+   * A command Claude ran that names the own folder of a project this one uses, not its copy: counted on that dep
+   * (`touchedOwn`), so the branch's card can say so (see depText() in web/src/linked.js).
+   */
+  noteOwnFolder(job, part) {
+    if (!job.deps?.length || part.name !== 'Bash') return;
+    const command = String(part.input?.command ?? '');
+    for (const d of job.deps) {
+      if (namesOwnFolder(command, d)) d.touchedOwn = (d.touchedOwn ?? 0) + 1;
+    }
+  }
+
   onEvent(job, line) {
     let ev;
     try {
@@ -822,6 +839,7 @@ export class Jobs extends EventEmitter {
         if (part.type === 'text' && part.text.trim()) {
           this.update(job, { activity: part.text.trim().slice(0, 400) });
         } else if (part.type === 'tool_use') {
+          this.noteOwnFolder(job, part);
           this.update(job, { activity: describeTool(part) });
         }
       }
