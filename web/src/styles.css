@@ -2086,7 +2086,10 @@ button.cs-review-button { margin-top: 6px; }
 
 /* Pictures and files attached to a new task or a chat message (Attachments.jsx). */
 .attach-button { white-space: nowrap; }
-.task-attach { display: flex; align-items: center; gap: 10px; margin: -4px 0 10px; }
+/* The file picker itself stays out of sight: the Attach button opens it (dialog input styles must not show it). */
+input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !important; }
+.task-attach { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 8px 0 4px; }
+.task-attach .attach-button { flex: none; }
 .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .attachments .error { flex-basis: 100%; margin: 0; }
 .attachment {
