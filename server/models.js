@@ -79,10 +79,42 @@ export function saveModelChoices(stateDir = STATE_DIR, changes = {}) {
  * The extra Claude Code arguments for a kind of work: `--model` and `--effort` when chosen. Without a chosen model,
  * the CLAUDE_MODEL environment variable still applies (as before there was a choice).
  */
-export function modelArgs(use, choices = readModelChoices(), envModel = process.env.CLAUDE_MODEL) {
-  const c = (use && choices?.[use]) || {};
+export function modelArgs(use, choices = readModelChoices(), envModel = process.env.CLAUDE_MODEL, override = null) {
+  const c = effectiveModel(use, choices, override);
   const model = c.model || envModel || '';
   return [...(model ? ['--model', model] : []), ...(c.effort ? ['--effort', c.effort] : [])];
+}
+
+/**
+ * The model and reasoning level a run really uses: `override` (one task's own choice, see cleanTaskModel) where it
+ * names one, otherwise what Settings has for the kind of work `use`. { model, effort }, '' where neither chose.
+ */
+export function effectiveModel(use, choices = readModelChoices(), override = null) {
+  const c = (use && choices?.[use]) || {};
+  return { model: override?.model || c.model || '', effort: override?.effort || c.effort || '' };
+}
+
+/**
+ * One task's own model and reasoning level (New task / New branch, or the task's details), or Claude's suggestion
+ * from planning: { model, effort, by: 'person' | 'plan', why? }. Unknown models or levels are refused (throws);
+ * nothing given (or both left to Settings by planning) gives null, so the task uses what Settings says.
+ * A person's choice of "same as Settings" for both is kept (by: 'person'), so planning leaves it alone.
+ */
+export function cleanTaskModel(raw, { by = 'person', strict = true } = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  let model = typeof raw.model === 'string' ? raw.model : '';
+  let effort = typeof raw.effort === 'string' ? raw.effort : '';
+  if (!MODEL_IDS.has(model)) {
+    if (strict) throw new Error(`Unknown model: ${model}`);
+    model = '';
+  }
+  if (!EFFORT_IDS.has(effort)) {
+    if (strict) throw new Error(`Unknown reasoning level: ${effort}`);
+    effort = '';
+  }
+  if (by !== 'person' && !model && !effort) return null;
+  const why = by === 'plan' ? String(raw.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  return { model, effort, by: by === 'plan' ? 'plan' : 'person', ...(why ? { why } : {}) };
 }
 
 /**

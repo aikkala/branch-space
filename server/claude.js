@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { rateLimits, signInOf } from './limits.js';
-import { modelArgs, readModelChoices } from './models.js';
+import { effectiveModel, modelArgs, readModelChoices } from './models.js';
 import { accountEnv, projectAccount } from './accounts.js';
 
 let limits = rateLimits;
@@ -27,10 +27,11 @@ export function setAccountLookup(lookup) {
  * `use` says what kind of work this is (see MODEL_USES in models.js): it picks the model and reasoning level chosen
  * for it in Settings. `project` is the folder of the project the run is for: it picks the Claude account chosen for
  * that project (its settings folder, see accounts.js), looked up now, so a change only affects runs started after it.
- * Without a project (or with "Default") the normal login is used.
+ * Without a project (or with "Default") the normal login is used. `model`: one task's own { model, effort } (see
+ * cleanTaskModel in models.js), used instead of the Settings choice wherever it names one.
  */
-export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null, project = null }) {
-  const fullArgs = [...args, ...modelArgs(use, modelChoices())];
+export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null, project = null, model = null }) {
+  const fullArgs = [...args, ...modelArgs(use, modelChoices(), process.env.CLAUDE_MODEL, model)];
   const account = accountOf(project) ?? { id: 'default', dir: null };
   const env = { ...process.env, ...extraEnv, ...accountEnv(account) };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
@@ -45,6 +46,15 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
   const who = signInOf(env);
   if (child.stdout) eachLine(child.stdout, (line) => limits.record(line, account.id, Date.now(), who));
   return child;
+}
+
+/**
+ * The model and reasoning level a run of kind `use` with a task's own choice `model` gets ({ model, effort }, '' where
+ * neither the task nor Settings chose), as spawnClaude will pass them; the CLAUDE_MODEL setting fills in the model.
+ */
+export function chosenModel(use, model = null) {
+  const c = effectiveModel(use, modelChoices(), model);
+  return { model: c.model || process.env.CLAUDE_MODEL || '', effort: c.effort };
 }
 
 /** Call `onLine` for every complete line written to `stream`. */

@@ -212,6 +212,17 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   work together on one new branch** to keep each task on its own branch instead. A task that didn't finish can be put back
   in the list to try again on a fresh branch. Autopilot carries on after the app restarts, and holds off while the
   app waits to update.
+  **Each task's own Claude model**: the **New task** and **New branch** forms have a small **Model: as in Settings ·
+  change** line. **change** lets you pick the model and reasoning level for that work only (the same choices as
+  **Settings → Claude models**); left alone, it uses what Settings has for *Building branches*. When Claude plans
+  the order (with **✦ Plan the order** or autopilot), it also suggests a model and reasoning level for each waiting
+  task you haven't chosen one for, with a short reason (say, *small text fix: a faster model is enough*); it never
+  changes one you picked. Every task in the list shows its model, and clicking a task shows where the choice came from
+  with **change** to pick another (or **let Claude suggest** to go back to Settings). The task's model is used again
+  when it is continued, when Claude carries on after your answer to its question, and when it is put back in the
+  list; Claude sorting out clashes always uses the Settings choice. Tasks added from a chat or from a GitHub issue
+  start on the Settings choice until planning suggests otherwise. A branch's panel says which model built it, next
+  to the cost.
   **Use leftover Claude allowance** (Settings, off until you switch it on): your Claude plan's 5-hour and weekly
   allowances start over at set times, and what is unused by then is lost. With this on, Branch Space watches them (as
   in the top bar's Claude usage button) and, when one starts over soon (within 30 minutes to 4 hours, you choose) with

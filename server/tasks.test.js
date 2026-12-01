@@ -411,7 +411,7 @@ test('after a usage limit, autopilot carries on with the task on the same branch
     list.autopilot.pausedUntil = Date.now() - 1;
     await list.tick(opts);
     assert.equal(started.length, 1, 'no new branch');
-    assert.deepEqual(continued, [{ branch, reason: 'limit' }]);
+    assert.deepEqual(continued, [{ branch, reason: 'limit', model: null }]);
     assert.deepEqual([one.status, one.branch, one.resumeFrom, one.attempt, one.gatherInto], ['building', branch, null, 2, 'autopilot/x']);
 
     // Its record of Claude's work is gone: a new branch carries on from the work instead.

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useModelOptions } from './ModelPick.jsx';
+import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
 import { autopilotScope } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
@@ -19,6 +21,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  */
 export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onMove, onClearFinished, onDismissPlan, onMerge, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
+  const modelOptions = useModelOptions();
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
   const [choosing, setChoosing] = useState(false);
   const [pickMode, setPickMode] = useState('all');
@@ -105,6 +108,13 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     <button className="plan-dismiss" onClick={onDismissPlan} aria-label="Hide this" title="Hide this (the order of the tasks stays)">×</button>
   );
 
+  // The model each task is built with (its own, Claude's suggestion, or Settings), shown in every row.
+  const modelTag = (t) => {
+    if (t.status === 'done' && !t.model) return null; // built earlier with whatever Settings had then
+    const tag = taskModelTag(t, modelOptions);
+    return <> · <span className={`task-model${tag.own ? ` own-${tag.own}` : ''}`} title={tag.title}>{tag.text}</span></>;
+  };
+
   const row = (t, i) => {
     const dep = t.dependsOn && byId.get(t.dependsOn);
     const look = looks?.get(t.id);
@@ -136,6 +146,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   : <> · from {t.base}</>
               : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
             {t.status === 'waiting' && scope && !scope.has(t.id) && <> · <span className="task-left">not for autopilot</span></>}
+            {modelTag(t)}
             {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
               <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
             )}
