@@ -83,6 +83,7 @@ const TASK_STATUS_WORDS = {
   done: 'finished',
   failed: "didn't finish",
   skipped: 'skipped by Claude',
+  suggested: 'suggested by Claude, waiting for the person to accept it',
   waiting: 'carrying on after a usage limit',
 };
 

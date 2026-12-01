@@ -1836,6 +1836,8 @@ export default function App() {
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
         onDismissPlan={() => taskApi('/api/tasks/plan/dismiss', {})}
         onMerge={(key, accept) => taskApi('/api/tasks/plan/merge', { key, accept })}
+        onAcceptSuggestion={(id) => taskApi('/api/tasks/accept', { id })}
+        onDeclineSuggestion={(id) => taskApi('/api/tasks/remove', { id })}
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
@@ -1857,7 +1859,7 @@ export default function App() {
       )}
       {openTask && (() => {
         const task = state.tasks?.tasks.find((t) => t.id === openTask);
-        if (!task || !['waiting', 'failed', 'skipped', 'question'].includes(task.status)) return null;
+        if (!task || !['waiting', 'failed', 'skipped', 'question', 'suggested'].includes(task.status)) return null;
         return (
           <TaskDialog
             key={task.id}
@@ -1879,6 +1881,10 @@ export default function App() {
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onSuggestModel={() => taskApi('/api/tasks/model/suggest', { id: task.id }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
+            onAccept={async () => {
+              await taskApi('/api/tasks/accept', { id: task.id }, { rethrow: true });
+              setOpenTask(null);
+            }}
             onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
               ? async (model) => {
                   await continueTask(task.branch, { rethrow: true, model: model ?? null });

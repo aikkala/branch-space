@@ -1,0 +1,36 @@
+done:
+  - While working on a task, Claude is told it may suggest other improvements and fixes it notices, even ones unrelated to its task, without building them
+  - Claude's suggestions end up on the task list by themselves when its work ends
+  - Suggested tasks look different in the task list (their own section and colour)
+  - Suggested tasks are not built, not even by autopilot, until the person accepts them; the person can also change them first or say no thanks
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Every plain task is told it may suggest up to three other tasks it noticed, on SUGGESTED-TASK lines in its final message, and those lines are read back into a title and description
+    done: [1]
+    files: [server/jobs.js, server/jobs.test.js]
+    evidence:
+      - { kind: test, what: Reading suggestions and the instructions Claude gets, test: server/suggestedTasks.test.js }
+      - { kind: test, what: A run of a stand-in Claude that suggests a task keeps the suggestion with its finished job, test: server/jobs.test.js }
+  - claim: When Claude's work ends, its suggestions are put on the task list as suggested tasks starting from the main line, each job's only once
+    done: [2]
+    files: [server/tasks.js, server/project.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Adding suggestions, no repeats even after a restart, test: server/suggestedTasks.test.js }
+      - { kind: text, what: Wiring into the live app, text: "server/project.js adds a finished job's suggestions to the list; this part is not covered by an automated test and was not tried in the running app (a demo server must not be started from a job folder)." }
+  - claim: Suggested tasks wait for the person - autopilot and "build" leave them alone until the person adds them; they can be changed or removed first
+    done: [4]
+    files: [server/tasks.js, server/project.js, web/src/taskActions.js]
+    evidence:
+      - { kind: test, what: Autopilot builds only the person's own task; accepting makes the suggestion buildable, test: server/suggestedTasks.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "812 tests pass" }
+  - claim: The task list shows Claude's suggestions in their own "Suggested by Claude" section, in a teal colour with a dashed edge, with Add and No thanks buttons; clicking one opens a window to add it, change it or say no thanks
+    done: [3, 4]
+    files: [web/src/TasksPanel.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build", result: built without errors }
+      - { kind: text, what: No screenshot, text: "The page was not opened here, so there is no picture of the new section." }
+  - claim: Code Space descriptions explain the new parts
+    done: [1, 2, 3, 4]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions are up to date for what changed, command: "node bin/branch-space.js map status" }

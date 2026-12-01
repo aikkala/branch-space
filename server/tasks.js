@@ -37,7 +37,9 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * (`issue`: { number, url } when it was made from a GitHub issue, else null; `alsoIssues`: the issues of tasks
  * combined into this one; `mergedFrom`: the titles of the tasks combined into it; `mergeProposal`: the key of the
  * plan's suggestion to combine it with others, while the person hasn't answered yet)
- * status: 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
+ * status: 'suggested' (Claude noticed it while working on another task, see addSuggestions: `suggestedBy` says on
+ * which branch; nobody builds it, autopilot and planning leave it alone, until the person accepts it, then 'waiting'),
+ * 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
  * (Claude looked and didn't build it: too vague, can't be done, or already there; `note` says why; its empty
  * branch is removed, see server/project.js), 'question' (Claude stopped part-way to ask the person something:
  * `question` says what; the work so far stays on its branch, and Claude carries on there once it is answered, see
@@ -454,6 +456,8 @@ export class Tasks extends EventEmitter {
       Object.assign(this.plan, saved.plan ?? {});
       Object.assign(this.autopilot, saved.autopilot ?? {});
       this.nextId = saved.nextId ?? this.tasks.length + 1;
+      // The jobs whose suggested tasks were put on the list already (see addSuggestions).
+      this.suggestedKeys = Array.isArray(saved.suggestedKeys) ? saved.suggestedKeys : [];
       // A model suggestion that was still being asked for when the app stopped is not coming any more.
       for (const t of this.tasks) if (t.modelAsk?.status === 'thinking') delete t.modelAsk;
       if (this.plan.status === 'thinking') Object.assign(this.plan, { status: 'failed', error: 'Interrupted when the app restarted', activity: null, plannedIds: [] });
@@ -464,7 +468,7 @@ export class Tasks extends EventEmitter {
   }
 
   save() {
-    fs.writeFileSync(this.file, JSON.stringify({ tasks: this.tasks, plan: this.plan, autopilot: this.autopilot, nextId: this.nextId }, null, 2));
+    fs.writeFileSync(this.file, JSON.stringify({ tasks: this.tasks, plan: this.plan, autopilot: this.autopilot, nextId: this.nextId, suggestedKeys: this.suggestedKeys ?? [] }, null, 2));
   }
 
   /** What the page shows. */
@@ -551,6 +555,67 @@ export class Tasks extends EventEmitter {
     return { title: task.title, prompt: task.prompt, attachments: task.attachments ?? [] };
   }
 
+  /**
+   * Tasks Claude suggested while working on another one (`suggestions`: [{ title, prompt }], see suggestedTasks in
+   * jobs.js), put on the list as suggestions starting from `base`: they wait for the person to accept them
+   * (acceptSuggestion) or remove them, and are never built or planned before that. `key` (the job's id) makes this
+   * safe to call again for the same job; a suggestion with the title of a task already on the list is left out.
+   * `from`: the branch Claude was working on. Returns the tasks added.
+   */
+  addSuggestions({ key, from, base, suggestions = [] }) {
+    if (!base || !Array.isArray(suggestions) || !suggestions.length) return [];
+    this.suggestedKeys ??= [];
+    if (key != null && this.suggestedKeys.includes(String(key))) return [];
+    const same = (x) => String(x ?? '').trim().toLowerCase();
+    const added = [];
+    for (const s of suggestions) {
+      const prompt = String(s?.prompt ?? '').trim();
+      if (!prompt) continue;
+      const title = String(s.title ?? '').trim().slice(0, 120) || titleFor(prompt);
+      if (this.tasks.some((t) => same(t.title) === same(title))) continue;
+      const task = {
+        id: String(this.nextId++),
+        title,
+        prompt,
+        base: String(base),
+        issue: null,
+        deps: null,
+        focus: null,
+        suggestedBy: { branch: from ? String(from) : null, at: Date.now() },
+        dependsOn: null,
+        why: null,
+        status: 'suggested',
+        branch: null,
+        note: null,
+        createdAt: Date.now(),
+        startedAt: null,
+        endedAt: null,
+      };
+      this.tasks.push(task);
+      added.push(task);
+    }
+    if (key != null) this.suggestedKeys = [...this.suggestedKeys, String(key)].slice(-500);
+    if (added.length) this.changed();
+    else if (key != null) this.save();
+    return added;
+  }
+
+  /**
+   * The person accepted a task Claude suggested: it joins the waiting tasks (at the end of the queue), so it can be
+   * built, planned and picked up by autopilot like any other.
+   */
+  acceptSuggestion(id) {
+    const task = this.get(id);
+    if (task.status !== 'suggested') throw new Error('This task is not a suggestion any more');
+    task.status = 'waiting';
+    task.acceptedAt = Date.now();
+    // At the end of the waiting tasks, after any older suggestions still left in the list.
+    this.tasks = [...this.tasks.filter((t) => t !== task), task];
+    if (!this.autopilot.on && isDoneNote(this.autopilot.note)) this.autopilot.note = null; // not true any more
+    this.changed();
+    return task;
+  }
+
   /** Drop every finished task from the list (their branches stay). */
   clearFinished() {
     const before = this.tasks.length;
@@ -591,7 +656,7 @@ export class Tasks extends EventEmitter {
    */
   edit(id, { prompt, base, title } = {}) {
     const task = this.get(id);
-    if (task.status !== 'waiting') throw new Error('Only a task that is still waiting can be changed');
+    if (task.status !== 'waiting' && task.status !== 'suggested') throw new Error('Only a task that is still waiting can be changed');
     // Stopped by the usage limit and waiting to carry on: Claude has already started on it.
     if (task.resumeFrom) throw new Error('Claude has already started on this task, so it can\'t be changed');
     let changed = false;

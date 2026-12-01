@@ -1196,6 +1196,13 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ sent: { to: { id: target.id, name: target.name }, task }, tasks: tasks.view() });
   }));
 
+  // The person accepted a task Claude suggested while working on another: it joins the waiting tasks.
+  router.post('/tasks/accept', wrap(async (req, res) => {
+    tasks.acceptSuggestion(String(req.body.id));
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
   router.post('/tasks/remove', wrap(async (req, res) => {
     tasks.remove(String(req.body.id));
     res.json({ tasks: tasks.view() });
@@ -2080,6 +2087,12 @@ export async function openProject(repoArg, opts = {}) {
       }
     }
     if (job.status !== 'running') {
+      // Other tasks Claude suggested while it worked: on the list as suggestions, waiting for the person to accept them.
+      if (job.suggestions?.length) {
+        currentDefault()
+          .then((base) => tasks.addSuggestions({ key: job.id ?? job.branch, from: job.branch, base, suggestions: job.suggestions }))
+          .catch((err) => log.error(`branch-space: couldn't add Claude's suggested tasks: ${err.message}`));
+      }
       const task = tasks.jobEnded(job);
       // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
       // Work started with "New branch" keeps its branch, so its side panel can say why.

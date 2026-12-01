@@ -3,10 +3,11 @@
 /**
  * Can the person still change what this task asks for? Only while Claude hasn't started on it: a waiting task that
  * isn't carrying on from earlier work (one stopped by the usage limit waits again with `resumeFrom` set, and that work
- * would no longer match a changed description). Keep in step with Tasks.edit in server/tasks.js.
+ * would no longer match a changed description), or one Claude suggested. Keep in step with Tasks.edit in server/tasks.js.
  */
 export function canEditTask(task) {
-  return task?.status === 'waiting' && !task.resumeFrom;
+  // A task Claude suggested can be changed before the person accepts it, too.
+  return task?.status === 'suggested' || (task?.status === 'waiting' && !task.resumeFrom);
 }
 
 /**

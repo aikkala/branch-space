@@ -30,7 +30,7 @@ async function makeRepo(dir) {
 /**
  * A stand-in for the claude CLI. Each run appends (cwd, args, stdin) to runs.log and leaves a file work-N.txt.
  * It reports the session id in the file `session` (default s1). If the file `limit` exists it stops at the usage
- * limit; if the file `skip` exists it changes nothing and skips the task (with `elsewhere`: as meant for the project "website"); if the file `ask` exists it does its work
+ * limit; if the file `suggest` exists it does its work and suggests another task; if the file `skip` exists it changes nothing and skips the task (with `elsewhere`: as meant for the project "website"); if the file `ask` exists it does its work
  * and then stops to ask a question; if the file `slow` exists it commits its work, leaves another file uncommitted and
  * keeps working for a long time (until it is stopped); asked to resume session "gone", it fails without doing anything (the conversation can't be found).
  */
@@ -75,6 +75,10 @@ fi
 if [ -e "${dir}/unfinished" ]; then
   git add -A >/dev/null 2>&1; git -c user.name=T -c user.email=t@example.com commit -q -m "most of it" >/dev/null 2>&1
   printf '%s\\n' '{"type":"result","result":"I made the page.\\n\\n**UNFINISHED:** The save button still crashes and I could not find why."}'
+  exit 0
+fi
+if [ -e "${dir}/suggest" ]; then
+  printf '%s\\n' '{"type":"result","result":"Added the page.\\n\\nSUGGESTED-TASK: Fix the login typo | The login page says Pasword."}'
   exit 0
 fi
 if [ -e "${dir}/limit" ]; then
@@ -292,6 +296,21 @@ test('an interrupted job\'s folder, with its uncommitted work, is used as it is'
     await jobs.continueOn({ branch: 'feature/x' });
     assert.equal((await done).status, 'done');
     assert.ok((await filesOn(repoDir, 'feature/x')).includes('unsaved.txt'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('Claude may suggest other tasks it noticed: they are kept with the finished job', async () => {
+  const { dir, jobs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'suggest'), '');
+    const done = ended(jobs, 'feature/page');
+    await jobs.start({ branch: 'feature/page', base: 'main', prompt: 'Add a page' });
+    const job = await done;
+    assert.equal(job.status, 'done');
+    assert.deepEqual(job.suggestions, [{ title: 'Fix the login typo', prompt: 'Fix the login typo\n\nThe login page says Pasword.' }]);
+    assert.match(runs(dir)[0], /SUGGESTED-TASK: <short title>/, 'Claude is told it may suggest tasks');
   } finally {
     cleanup();
   }

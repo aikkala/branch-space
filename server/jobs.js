@@ -22,6 +22,54 @@ const BIN_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 export const SKIP_MARK = 'SKIPPED:';
 export const UNFINISHED_MARK = 'UNFINISHED:';
 export const ELSEWHERE_MARK = 'OTHER-PROJECT:';
+export const SUGGEST_MARK = 'SUGGESTED-TASK:';
+/** At most this many task suggestions are taken from one job's final message. */
+export const MAX_SUGGESTIONS = 3;
+
+/**
+ * While working on a task Claude may notice other things worth doing (a bug elsewhere, a fix, an improvement), even
+ * ones not linked to its task. It names them in its final message (see suggestedTasks()); they go on the task list
+ * as Claude's suggestions, which wait for the person to accept them before anyone builds them (see Tasks.addSuggestions).
+ */
+export const SUGGESTION_RULES = [
+  '',
+  'While working you may notice other things worth doing in this project that are not part of this task: a bug, a fix,',
+  'an improvement, even in parts the task does not touch. Do not build them here. Instead, suggest each one as a task',
+  `on a line of its own in your final message: \`${SUGGEST_MARK} <short title> | <what to do and why, in one to three`,
+  'plain-language sentences>`. Suggest at most three, only ones you think are really worth it, and none at all when',
+  'nothing stood out. They wait on the person\'s task list until the person accepts them. Put these lines before your',
+  'summary\'s last line (a SKIPPED, UNFINISHED or QUESTION line, if you write one, must still be the last).',
+];
+
+/**
+ * The tasks Claude suggested in its final message, from its `SUGGESTED-TASK:` lines (markdown allowed, as for
+ * skipReason): [{ title, prompt }], at most MAX_SUGGESTIONS, without repeats. `title | description`; with no `|`,
+ * the whole line is the description and its start the title.
+ */
+export function suggestedTasks(summary) {
+  if (!summary) return [];
+  const mark = new RegExp(`^[\\s>*_\`#-]*${SUGGEST_MARK.replace(':', '')}[*_\`]*\\s*:[*_\`]*\\s*(.*)$`);
+  const out = [];
+  const seen = new Set();
+  for (const line of String(summary).split('\n')) {
+    const m = line.match(mark);
+    if (!m) continue;
+    const text = m[1].replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const cut = text.indexOf(' | ');
+    let title = cut > 0 ? text.slice(0, cut).trim() : '';
+    let prompt = cut > 0 ? text.slice(cut + 3).trim() : text;
+    if (!prompt) prompt = title;
+    if (!title) title = prompt.length > 80 ? `${prompt.slice(0, 79).trimEnd()}…` : prompt;
+    title = title.replace(/^[*_`"“]+|[*_`"”]+$/g, '').replace(/[.:]+$/, '').slice(0, 120);
+    const key = title.toLowerCase();
+    if (!title || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ title, prompt: cut > 0 && prompt !== title ? `${title}\n\n${prompt}` : prompt });
+    if (out.length >= MAX_SUGGESTIONS) break;
+  }
+  return out;
+}
 
 // A plain task may be turned down instead of built (see skipReason()).
 /**
@@ -173,6 +221,8 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
   lines.push(...UNFINISHED_RULES);
   // Any plain task may stop to ask the person something (see questionFrom()), with screenshots when it can take them.
   if (job.kind === 'task') lines.push(...questionRules({ store: evidence }));
+  // Plain tasks may suggest other tasks they noticed along the way (see suggestedTasks()).
+  if (job.kind === 'task') lines.push(...SUGGESTION_RULES);
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
 }
@@ -940,6 +990,9 @@ export class Jobs extends EventEmitter {
       return;
     }
     const ok = code === 0 && !job.claudeError && unresolved.length === 0;
+    // Other tasks Claude suggested along the way: they go on the task list, waiting for the person (see project.js).
+    const suggestions = ok && job.kind === 'task' ? suggestedTasks(job.summary) : [];
+    if (suggestions.length) job.suggestions = suggestions;
     const nothingCommitted = headSha === (job.startSha ?? job.baseSha);
     // Work that was committed anyway counts as done: nothing is thrown away.
     // Claude stopped to ask something: the work so far stays on the branch, and it carries on once answered.
@@ -1039,7 +1092,8 @@ function markedReason(summary, word) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const m = lines[i].match(mark);
     if (!m) continue;
-    const reason = [m[1], ...lines.slice(i + 1)].join(' ').replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
+    const after = lines.slice(i + 1).filter((l) => !l.includes(SUGGEST_MARK));
+    const reason = [m[1], ...after].join(' ').replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
     return reason || 'Claude didn\'t say why.';
   }
   return null;
