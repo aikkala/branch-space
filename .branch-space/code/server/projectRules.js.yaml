@@ -1,0 +1,4 @@
+PROJECT_FILE_RULES:
+  description: The lines build jobs are told about the project's own CLAUDE.md, which rules the code and the checks to run, while Branch Space's instructions win on branches, commits, merging, pushing, pull requests and where to work.
+PROJECT_FILE_CHAT_RULE:
+  description: The same split in one sentence for the chat prompts.
