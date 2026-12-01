@@ -44,6 +44,15 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
+  // The settings are grouped into tabs; "Project" only shows when a project is open.
+  const hasProject = !!(project?.mainLine || (autopilot && onAutopilot) || project?.repo?.path);
+  const tabs = [
+    { id: 'look', label: 'Look' },
+    ...(hasProject ? [{ id: 'project', label: 'Project' }] : []),
+    { id: 'claude', label: 'Claude' },
+    { id: 'app', label: 'App' },
+  ];
+  const [tab, setTab] = useState('look');
   // "Report an issue" (and the Claude accounts window) take the window's place (one window at a time); closing it
   // comes back to Settings.
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
@@ -52,6 +61,14 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
     <Modal onCancel={onClose} name="settings">
       <div className="settings">
         <h2>Settings</h2>
+        <div className="settings-tabs" role="tablist" aria-label="Settings groups">
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''}
+                    onClick={() => setTab(t.id)}>{t.label}</button>
+          ))}
+        </div>
+        <div role="tabpanel">
+        {tab === 'look' && (<>
         <SettingsSection title="Theme" scope="Saved in this browser">
           <p className="muted">How the picture looks, in every project.</p>
           <div className="theme-list" role="radiogroup" aria-label="Theme">
@@ -70,6 +87,8 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
                          title="Show changes suggested from other people's copies"
                          hint="Faint lines rise from the bottom of the picture, one for each open PR on GitHub that comes from someone's own copy of the project." />
         </SettingsSection>
+        </>)}
+        {tab === 'project' && (<>
         {project?.mainLine && <MainLineSection project={project} onChanged={onChanged} />}
         {autopilot && onAutopilot && (
           <SettingsSection title="Autopilot" scope="Saved for this project">
@@ -85,10 +104,14 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
         )}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
-        <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
-        <LeftoverSection Section={SettingsSection} Switch={SettingSwitch} />
+        </>)}
+        {tab === 'claude' && (<>
         <ModelsSection />
+        <LeftoverSection Section={SettingsSection} Switch={SettingSwitch} />
         <ChatsSection />
+        </>)}
+        {tab === 'app' && (<>
+        <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
         <SettingsSection title="Report an issue">
           <div className="setting-row">
@@ -96,6 +119,8 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
             <button onClick={() => setReporting(true)}>Report an issue…</button>
           </div>
         </SettingsSection>
+        </>)}
+        </div>
       </div>
       <div className="actions">
         <button className="primary" onClick={onClose}>Done</button>
