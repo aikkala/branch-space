@@ -1,0 +1,9 @@
+done:
+  - Bottom-of-screen notices turn mostly transparent when the pointer is near them
+  - Notices with a button stay clickable
+claims:
+  - claim: Notices fade out (and let clicks through) while the cursor is within about 60px; they return when it moves away
+    done: [1, 2]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: build succeeded; not tried by hand in a browser }
