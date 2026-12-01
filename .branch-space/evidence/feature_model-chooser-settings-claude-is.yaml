@@ -1,0 +1,8 @@
+done:
+  - The "Models Claude may use" checkboxes in Settings are evenly sized and aligned
+claims:
+  - claim: Checkboxes no longer inherit the full-width text-box styling, so they line up in one neat column
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page still builds, command: "npx vite build", result: builds }
