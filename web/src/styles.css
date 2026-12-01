@@ -1041,7 +1041,7 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
 .gh-actions .gh-confirm button { font-size: 12px; padding: 3px 10px; }
 .gh-actions .gh-done { color: var(--c-rv-ok); }
 .gh-task-status { font-size: 12px; text-decoration: none; color: var(--c-task-waiting); }
-.gh-task-status.building { color: var(--c-busy); }
+.gh-task-status.building, .gh-task-status.cloud { color: var(--c-busy); }
 .gh-task-status.done { color: var(--c-gh-task-done); }
 .gh-task-status.failed { color: var(--c-gh-task-failed); }
 .issue-source { margin: 4px 0 0; font-size: 13px; }
