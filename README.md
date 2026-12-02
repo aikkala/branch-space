@@ -390,6 +390,19 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - Claude keeps working in every open project, whichever one you are looking at.
 - If the app restarts, a tab that still shows a project opens it again by itself.
 
+### On a phone's home screen
+
+When you reach Branch Space from a phone (for example over a private network to your computer), use **Add to Home
+Screen** (Safari's share menu on iPhone, Chrome's ⋮ menu on Android). It gets Branch Space's icon and name, and
+tapping it opens the app full-screen, without the browser's address bar. It opens the page you added it from: a
+project's page opens that project, the start screen opens the start screen, so you can add one icon per project.
+Android's Chrome only opens it full-screen when the address is `https://` (or the phone itself); over plain `http://`
+it adds a shortcut that opens in the browser. iPhone opens it full-screen either way. There is no offline mode:
+Branch Space works only while it can reach your computer.
+
+The icon is drawn by `scripts/make-icons.mjs` (run it again after changing the drawing; it uses the computer's
+Chrome to make the PNG sizes).
+
 ### Customise Branch Space
 
 Anyone using Branch Space can change Branch Space itself and take part in making it. Press **Customise Branch

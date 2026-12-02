@@ -1,0 +1,10 @@
+description: >
+  What a phone needs for "Add to Home Screen": Branch Space's name, icons and dark colours, and that it opens full-screen. Each page gets its own, so the icon opens the project page (or the start screen) it was added from.
+symbols:
+  appManifest:
+    description: The app's details for one project's page, or for the start screen when there is no project.
+    notes: The whole app stays in reach of the full-screen app, so moving between projects and the start screen doesn't open the browser; each project added is its own app on the home screen.
+    fingerprint: 4cc4750c
+  manifestHandler:
+    description: Answers the page's request for its app details, naming the project when the app knows it.
+    fingerprint: 471c95df

@@ -1,0 +1,12 @@
+description: >
+  Gets the page ready for "Add to Home Screen" on a phone: links it to its own app details, so the icon opens this very page, and gives the phone's status bar the colour of the chosen theme.
+symbols:
+  manifestUrl:
+    description: Where the app details for a project's page, or the start screen, are asked for.
+    fingerprint: f7da0614
+  linkManifest:
+    description: Links the page to its app details, once.
+    fingerprint: "0e233669"
+  followThemeColour:
+    description: Colours the phone's bars with the theme's background now and whenever the theme is changed.
+    fingerprint: 33404eaa

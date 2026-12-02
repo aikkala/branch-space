@@ -9,6 +9,9 @@ export const PHONE_LANDSCAPE_HEIGHT = 500;
 /** When the page counts as a phone; the same as the phone @media rule in styles.css. */
 export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH}px), (pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px)`;
 
+/** A phone turned sideways: a touch screen wider than PHONE_WIDTH but at most PHONE_LANDSCAPE_HEIGHT tall. */
+export const SIDEWAYS_QUERY = `(pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px) and (min-width: ${PHONE_WIDTH + 1}px)`;
+
 /** How far the branch picture can be zoomed out and in (the same limits as the mouse wheel). */
 export const ZOOM = { min: 0.15, max: 3 };
 
