@@ -285,6 +285,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         onDoubleClick={(e) => { if (!phone && !e.target.closest('button, select')) toggleFull(); }}
         title={full ? 'Double-click to make the chat smaller again' : 'Drag to move the chat; double-click to fill the window'}
       >
+        <span className="win-grip chat-grip" aria-hidden="true" />
         <h2>{chatTitle(branch, defaultBranch)}</h2>
         <div className="chat-head-buttons">
           <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">

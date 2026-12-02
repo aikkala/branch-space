@@ -1,0 +1,26 @@
+done:
+  - The chat shows the same small drag bar along its top as the other windows
+  - The branch panel's drag bar can actually be seen (it was there but almost invisible)
+  - The other windows (dialogs, Settings, task list) keep their drag bar
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat now has the small drag bar centred along its top, like every other window (hidden on a phone, where the chat fills the screen and can't be moved)
+    done: [1]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css, server/windowGrip.test.js, .branch-space/code/web/src/ChatPanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: The chat's top bar holds the drag bar, test: server/windowGrip.test.js }
+      - { kind: picture, what: The chat's top before (no bar), file: before-chat-top.png }
+      - { kind: picture, what: The chat's top after (bar shown), file: after-chat-top.png }
+      - { kind: picture, what: Whole page with chat and branch panel open after the change, file: after-whole-page.png }
+  - claim: The drag bar on every window is drawn in the muted text colour, half see-through, instead of the faint border colour, so it shows on the translucent branch panel too
+    done: [2, 3]
+    files: [web/src/styles.css, server/windowGrip.test.js]
+    evidence:
+      - { kind: test, what: The drag bar no longer uses the border colour, test: server/windowGrip.test.js }
+      - { kind: picture, what: Branch panel top before (bar barely visible), file: before-branch-panel-top.png }
+      - { kind: picture, what: Branch panel top after, file: after-branch-panel-top.png }
+      - { kind: picture, what: Settings window and task list after, both with the bar, file: after-settings-and-tasks.png }
+      - kind: command
+        what: Full test suite
+        command: npm test
+        result: 856 of 857 pass; the one failure ("linking up a big project stays quick" in server/calls.test.js) is a speed limit this Raspberry Pi misses (23 s against 8 s) and touches nothing changed here
