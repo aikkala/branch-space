@@ -1,0 +1,13 @@
+done:
+  - On a sideways phone, Code Space's colour key and summary boxes are hidden until a small button is pressed
+  - The button opens them over the picture and closes them again
+  - Other screens (wide, upright phone) look as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A sideways phone is detected and Code Space folds its key and summary behind a "Key & summary" button
+    done: [1, 2, 3]
+    files: [web/src/touch.js, web/src/Window.jsx, web/src/CodeSpace.jsx, web/src/styles.css, .branch-space/code/web/src/CodeSpace.jsx.yaml]
+    evidence:
+      - { kind: test, what: Sideways query matches the CSS rule, test: server/touch.test.js }
+      - { kind: command, what: Page builds, command: npx vite build }
+      - { kind: text, what: Not checked in a real sideways phone or screenshot; the folding is CSS plus a button, only active under the sideways media query }

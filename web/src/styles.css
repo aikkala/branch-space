@@ -2367,7 +2367,14 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 3; }
   .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 3; }
   .chat-intro { display: none; }
+  /* Code Space: the key and the summary boxes fold into the "Key & summary" button in its bar, and open over the
+     picture (under the bar) when it is pressed, so the code gets the room. */
+  .cs-boxes-button.on { background: var(--c-menu-hover); }
   .cs-side { max-height: 30dvh; }
+  .cs-side.folded:not(.open), .cs-change-key.folded:not(.open) { display: none; }
+  .cs-side.folded.open, .cs-change-key.folded.open { position: absolute; z-index: 6; left: 12px; margin: 0; max-width: min(420px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow-y: auto; }
+  .cs-change-key.folded.open { bottom: 8px; padding: 6px 10px; }
+  .cs-side.folded.open { top: 52px; max-height: calc(100dvh - 120px); }
   .cs-walk { flex-wrap: nowrap; }
   .cs-walk-caption { flex: 1 1 auto; }
 }

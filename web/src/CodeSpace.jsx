@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { Starfield } from './Starfield.jsx';
 import { Hunks } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
-import { Window, usePhone } from './Window.jsx';
+import { Window, usePhone, useSidewaysPhone } from './Window.jsx';
 import { phoneCodeArea, pinchView } from './touch.js';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, MIN_K, MAX_K, hash32, SYMBOL_STEP,
@@ -314,6 +314,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
   // On a phone the bar takes several rows and the panel is a sheet along the bottom (see phoneCodeArea).
   const phone = usePhone();
+  // Turned sideways the screen is short: the key and the summary fold into one small button.
+  const sideways = useSidewaysPhone();
+  const [boxesOpen, setBoxesOpen] = useState(false);
   const headerRef = useRef(null);
   const areaFor = useCallback((withPanel) => {
     if (phone) {
@@ -1144,6 +1147,10 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             {LINE_FILTERS.map((f) => <option key={f.id} value={f.id} title={f.title}>{f.label}</option>)}
           </select>
         )}
+        {sideways && (
+          <button className={`fit cs-boxes-button${boxesOpen ? ' on' : ''}`} aria-pressed={boxesOpen} onClick={() => setBoxesOpen((o) => !o)}
+                  title="Show or hide the key to the colours and the summary of the project">ⓘ Key &amp; summary</button>
+        )}
         <div className="legend cs-legend">
           <span><span className="cs-kind-icon file">●</span> file</span>
           <span><span className="cs-kind-icon class">◆</span> class</span>
@@ -1160,14 +1167,14 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
       {comparing && !focusView && !overview && (
         <>
-          <ChangeKey />
+          <ChangeKey folded={sideways} open={boxesOpen} />
           {walk.stops.length > 0 && (
             <WalkBar stops={walk.stops} at={walkAt} onStep={walkStep} onStart={() => goToStop(0)} onEnd={endWalk} />
           )}
         </>
       )}
 
-      <div className="cs-side">
+      <div className={`cs-side${sideways ? ' folded' : ''}${boxesOpen ? ' open' : ''}`}>
       {overview && model && <OverviewBox comparing={comparing} calls={index.symbolLinks && !model.omitted?.symbols}
                                          hasSystem={!!model.system?.subsystems?.length} onBack={() => setOverview(false)} />}
       {!overview && focusView && model && (
@@ -1345,9 +1352,9 @@ function LookBadge({ x, y, small = false }) {
 }
 
 /** The small key in the corner when comparing: what each colour and mark means (and nothing else is coloured). */
-function ChangeKey() {
+function ChangeKey({ folded, open }) {
   return (
-    <div className="cs-change-key" aria-label="What the colours mean">
+    <div className={`cs-change-key${folded ? ' folded' : ''}${open ? ' open' : ''}`} aria-label="What the colours mean">
       <span><i className="cs-key-change new" /> new</span>
       <span><i className="cs-key-change changed" /> changed</span>
       <span><i className="cs-key-change removed" /> taken out</span>
