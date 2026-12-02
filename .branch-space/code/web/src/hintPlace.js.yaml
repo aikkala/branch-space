@@ -1,0 +1,6 @@
+description: >
+  Works out where the branch picture's bottom-middle hint goes so it never covers the colour key or the task list's buttons. Pure arithmetic on boxes measured by PictureHint in App.jsx.
+symbols:
+  placeHint:
+    description: Leaves the hint where it is when nothing overlaps it, otherwise says how far to move it up to clear everything beside it, or to hide it when that would take it past the lower half of the picture.
+    fingerprint: 0f9009cd
