@@ -2218,7 +2218,21 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .tb-more-menu { gap: 8px; }
 }
 
+/* Opened from its icon on a phone's or tablet's home screen, the app fills the whole screen without the browser's
+   bars, reaching under the notch, the status bar and the home bar (index.html), which env(safe-area-inset-*)
+   measure; they are 0 everywhere else, so nothing moves on a computer. On a wider screen (a tablet) the page keeps
+   inside them as a whole, and so do the things placed on the screen itself rather than on the page; the phone
+   layout below lets its bars reach the edges and pads them instead. */
+#root { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.backdrop { padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+.win.full, .chat.full { inset: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+.win-dock { bottom: calc(14px + env(safe-area-inset-bottom)); }
+.toasts { bottom: calc(20px + env(safe-area-inset-bottom)); }
+.modal.win { max-height: calc(100vh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  /* Under the notch and the home bar: the bars, sheets and buttons below pad themselves (see above). */
+  #root { padding: 0; }
   /* The top bar (the 'phone' layout from TopBarFit.jsx), in rows that line up with the screen's edges:
        1. the project on the left, "More ▾" on the right;
        2. PRs & issues and the chat, sharing the width evenly;
@@ -2247,14 +2261,14 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .tb-more-menu > .tb-item button.fit { width: 100%; justify-content: flex-start; text-align: left; }
   .project-menu { min-width: 0; width: max-content; max-width: calc(100vw - 24px); max-height: calc(100dvh - 120px - env(safe-area-inset-top)); overflow-y: auto; }
   /* What clicking a line from another project offers: a sheet along the bottom rather than at the finger. */
-  .dep-menu { left: 12px !important; right: 12px; top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)); transform: none; min-width: 0; max-width: none; max-height: 70dvh; overflow-y: auto; }
+  .dep-menu { left: calc(12px + env(safe-area-inset-left)) !important; right: calc(12px + env(safe-area-inset-right)); top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)); transform: none; min-width: 0; max-width: none; max-height: 70dvh; overflow-y: auto; }
 
   /* Sheets rising from the bottom: a branch's or commit's panel, the task list and dialogs. Above the chat, so
      something opened from the chat ("Show its branch", the new-task form) comes on top of it. */
   .panel.win, .tasks.win, .tasks.win.beside-chat {
     position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 17;
     border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -12px 40px var(--c-chat-shadow);
-    padding-left: 16px; padding-right: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   .panel.win { height: 78dvh; max-height: calc(100dvh - 40px - env(safe-area-inset-top)); }
   .tasks.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
@@ -2276,7 +2290,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .win-body pre, .win-body code, .win-body table { overflow-wrap: normal; }
   .win-body pre, .win-body table { max-width: 100%; overflow-x: auto; }
   .win.full { inset: 0; border-radius: 0; padding-top: calc(48px + env(safe-area-inset-top)); }
-  .win.full > .win-bar { top: env(safe-area-inset-top); }
+  .win.full > .win-bar { top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
   .actions { flex-wrap: wrap; }
   .modal .actions > button { flex: 1 1 auto; }
 
@@ -2294,7 +2308,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   /* The chat fills the screen; its "×" closes it. */
   .chat, .chat.full, .chat.phone {
     position: fixed; inset: 0; width: auto; height: auto; z-index: 16; border: 0; border-radius: 0;
-    padding: calc(8px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+    padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   .chat.closed { transform: translateY(30px); }
   .chat-actions { flex-wrap: wrap; gap: 6px; }
@@ -2322,10 +2336,10 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .cs-lines { flex: 0 1 130px; min-width: 0; }
   .cs-legend { display: none; }
   .cs-lines, .cs-branch, .cs-search input { min-height: 40px; }
-  .cs-change-key { position: relative; left: auto; bottom: auto; margin: 0 12px 8px; align-self: flex-start; max-width: calc(100% - 24px); }
-  .cs-side { position: relative; left: auto; top: auto; margin: 0 12px; max-width: calc(100% - 24px); max-height: 45dvh; overflow-y: auto; }
+  .cs-change-key { position: relative; left: auto; bottom: auto; margin: 0 12px 8px calc(12px + env(safe-area-inset-left)); align-self: flex-start; max-width: calc(100% - 24px - env(safe-area-inset-left)); }
+  .cs-side { position: relative; left: auto; top: auto; margin: 0 12px 0 calc(12px + env(safe-area-inset-left)); max-width: calc(100% - 24px - env(safe-area-inset-left)); max-height: 45dvh; overflow-y: auto; }
   .cs-side > * { pointer-events: auto; }
-  .cs-walk { min-width: 0; max-width: none; width: auto; left: 12px; right: 12px; transform: none; bottom: calc(66px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  .cs-walk { min-width: 0; max-width: none; width: auto; left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); transform: none; bottom: calc(66px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
   .cs-walk-caption { flex: 1 1 100%; }
   .cs-results { max-height: 50dvh; }
   .cs-source { max-height: none; }
@@ -2372,7 +2386,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .cs-boxes-button.on { background: var(--c-menu-hover); }
   .cs-side { max-height: 30dvh; }
   .cs-side.folded:not(.open), .cs-change-key.folded:not(.open) { display: none; }
-  .cs-side.folded.open, .cs-change-key.folded.open { position: absolute; z-index: 6; left: 12px; margin: 0; max-width: min(420px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow-y: auto; }
+  .cs-side.folded.open, .cs-change-key.folded.open { position: absolute; z-index: 6; left: calc(12px + env(safe-area-inset-left)); margin: 0; max-width: min(420px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow-y: auto; }
   .cs-change-key.folded.open { bottom: 8px; padding: 6px 10px; }
   .cs-side.folded.open { top: 52px; max-height: calc(100dvh - 120px); }
   .cs-walk { flex-wrap: nowrap; }

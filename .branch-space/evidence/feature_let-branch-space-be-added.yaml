@@ -1,0 +1,42 @@
+done:
+  - Branch Space has an app icon in the style of its logo (flowing branch lines), in the sizes phones need (180px apple-touch-icon, 192 and 512px for Android, also maskable), also used as the browser tab icon
+  - A web app manifest (name "Branch Space", standalone, dark theme and background colours) plus the iPhone meta tags and a theme-color
+  - The home-screen icon opens the page it was added from (a project page opens that project, the start screen the start screen), served correctly from both the Vite dev page and the built app, also under /p/<id>/
+  - Full-screen, the top bar and bottom buttons stay clear of the notch and home bar
+  - No service worker and no new dependencies
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The app has an icon of branch lines flowing off the main line on the dark space background, made in every size phones and browsers ask for, and shown in the browser tab
+    done: [1, 5]
+    files: [scripts/make-icons.mjs, web/public/icons/*, web/index.html, .branch-space/code/scripts/make-icons.mjs.yaml]
+    evidence:
+      - { kind: test, what: The icons the manifest names exist in the sizes they claim, including 180px and maskable 192/512px, test: server/homeScreen.test.js }
+      - { kind: command, what: The 180px iPhone icon is there, command: "node -e \"const b=require('fs').readFileSync('web/public/icons/apple-touch-icon.png');console.log(b.readUInt32BE(16)+'x'+b.readUInt32BE(20))\"", expect: "180x180" }
+      - { kind: text, what: How the PNGs were made, text: "scripts/make-icons.mjs draws the SVG and has the computer's own headless Chrome render each PNG size through its DevTools connection; no packages added (package.json unchanged)." }
+  - claim: Each page gets its own app details (manifest), standalone, named Branch Space with the dark colours, whose start address is that page (a project's /p/<id>/ or the start screen /) and whose scope is the whole app; iPhone's tags and a theme-color that follows the chosen theme are on the page
+    done: [2, 3, 5]
+    files: [server/homeScreen.js, server/index.js, web/src/homeScreen.js, web/src/main.jsx, web/index.html, server/homeScreen.test.js, .branch-space/code/server/homeScreen.js.yaml, .branch-space/code/web/src/homeScreen.js.yaml, .branch-space/code/web/src/main.jsx.yaml, .branch-space/system.yaml, README.md]
+    evidence:
+      - { kind: test, what: Manifest per page, the server route, the page's manifest link, theme colour and iPhone tags, test: server/homeScreen.test.js }
+      - kind: text
+        what: Real server and Vite dev page, checked with curl (a throwaway server on port 3917 with a dummy project, and Vite on 5199 passing /api to it)
+        result: >
+          Built app: / and /p/demo-a099109d/ give the page with the tags; /icons/apple-touch-icon.png, icon-512.png and
+          icon-maskable-512.png are image/png, icon.svg image/svg+xml; /api/manifest and /api/manifest?project=demo-a099109d
+          are application/manifest+json with start_url / and /p/demo-a099109d/. The Vite dev page gave the same answers
+          for the page, the icons and both manifests.
+      - kind: text
+        what: Chrome's own installability check (headless Chrome as a phone, DevTools Page.getAppManifest and Page.getInstallabilityErrors)
+        result: >
+          Project page on the built app and on the Vite dev page, and the start screen: manifestErrors [] and
+          installabilityErrors []; the project page's manifest has start_url /p/demo-a099109d/ and display standalone,
+          the start screen's start_url /.
+  - claim: Opened full-screen, the page keeps clear of the notch, status bar and home bar on phones (upright and sideways) and tablets, including sheets, the chat, full-screen windows and Code Space's side boxes
+    done: [4]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: Safe-area padding for the wider layout and the phone layout, test: server/homeScreen.test.js }
+      - { kind: picture, what: Project page on a phone with a simulated 59px notch and 34px home bar, file: phone-project-fullscreen.png, result: "Top bar starts at 67px (8 + 59); the task buttons end 46px above the bottom (12 + 34)" }
+      - { kind: picture, what: A sideways phone with the notch on either side, file: phone-sideways-fullscreen.png }
+      - { kind: picture, what: A tablet (wider layout) with a 24px status bar and 20px home bar, file: tablet-project-fullscreen.png, result: "The page is padded 24px at the top and 20px at the bottom; the top bar starts at 24px" }
+      - { kind: text, what: Start screen on a phone with the simulated notch, result: "Its top padding is 83px (24 + 59). Screenshot not kept because it showed the signed-in account." }
