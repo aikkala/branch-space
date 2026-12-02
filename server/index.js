@@ -38,6 +38,7 @@ import { chatSettingsRouter } from './chatSettings.js';
 import { gatherDetails, listPlaces } from './diagnostics.js';
 import { LimitWatch, Notifier, notifyRouter } from './notify.js';
 import { LeftoverPilot, leftoverRouter } from './leftover.js';
+import { manifestHandler } from './homeScreen.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -786,6 +787,14 @@ app.get('/api/update/my-version', wrap(async (_req, res) => {
 app.post('/api/update/cancel', wrap(async (_req, res) => {
   if (!updater) throw new Error('This copy of the app cannot update itself');
   res.json({ update: { ...(await updateState(null)), ...updater.cancel() } });
+}));
+
+// "Add to Home Screen": the app's name, icon and colours for the page asking (web/src/homeScreen.js links it), so
+// the icon opens that project's page, or the start screen. Under /api/ so the Vite dev page passes it on too.
+app.get('/api/manifest', manifestHandler((id) => {
+  if (projects.has(id)) return projects.get(id).name;
+  const found = findRecent(id);
+  return found ? path.basename(found) : null;
 }));
 
 app.all('/api/*', (_req, res) => res.status(404).json({ error: 'Unknown request' }));

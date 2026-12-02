@@ -1,0 +1,4 @@
+description: >
+  Draws Branch Space's app icon (branch lines flowing off the main line on the dark space background) and makes it
+  in every size browsers and phones ask for (rounded, a full square for iPhone, and one with room to be cut round on
+  Android), using the computer's own Chrome. Run it again after changing the drawing.
