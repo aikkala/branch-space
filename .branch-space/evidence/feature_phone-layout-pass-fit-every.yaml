@@ -1,0 +1,105 @@
+done:
+  - On a phone every window, panel, dialog, sheet and chat fits inside the screen (safe areas included), scrolls inside itself and always shows its close (and minimise) button; windows moved or resized on a computer don't keep that place on a phone
+  - The tabs of minimised windows, the task list's buttons (New task) and messages never cover each other on a phone
+  - The phone top bar is tidy (aligned, evenly spaced, no odd wrapping) and everything not shown is in "More"
+  - Code Space can be opened on a phone and its screen is readable, scrollable and closable there
+  - The start screen shows its cards in one full-width column and Settings fits a narrow screen (tabs, rows with the control under the words), with nothing sticking out sideways
+  - The whole page never scrolls sideways at phone width (portrait 360 and 390 wide, and landscape), and the desktop layout is exactly as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Every window on a phone is a sheet as wide as the screen and never taller than it below the notch, scrolling inside itself, so its bar with "–" and "×" stays in sight; the big ones (a review, PRs & issues, a file's changes, a command's output) take the full height, and the project menu, "More" and the menu of a linked project's line fit the screen too.
+    done: [1, 6]
+    files: [web/src/styles.css]
+    evidence:
+      - kind: text
+        what: Scripted check of every view in Chrome with a touch screen at 390×844, 360×740 and 844×390 (main page, More, branch panel, review, Code Space, task list, new task, chat, minimised windows, every Settings tab, PRs & issues, start screen)
+        result: 72 views measured; in none does the page scroll sideways, no open window sticks out of the screen and every close button is on screen. Before, Settings → Project was 406px wide on a 390px screen with its "×" off the edge.
+        file: phone-checks.log
+      - { kind: picture, what: Before - Settings sticking out on the right, file: before-settings.png }
+      - { kind: picture, what: Settings → Project at 390px, file: phone-390-settings-Project.png }
+      - { kind: picture, what: Settings → Claude models at 390px, choices under their words, file: phone-390-settings-Claude-2.png }
+      - { kind: picture, what: Settings → App at 360px, file: phone-360-settings-App.png }
+      - { kind: picture, what: The review view, full height, file: phone-390-review.png }
+      - { kind: picture, what: PRs & issues, full height, file: phone-390-github.png }
+      - { kind: picture, what: A file's changes, file: phone-390-diff.png }
+      - { kind: picture, what: The branch panel as a sheet, file: phone-390-panel.png }
+      - { kind: picture, what: The task list, file: phone-390-tasks.png }
+      - { kind: picture, what: The new-task form with its buttons sharing the rows, file: phone-390-newtask.png }
+      - { kind: picture, what: The chat, file: phone-390-chat.png }
+      - { kind: picture, what: The project menu (it was clipped out of sight on a phone before), file: phone-390-project-menu.png }
+  - claim: Windows (the branch panel, the task list, the chat) moved or resized on a computer open fitted on a phone, and the computer keeps its own place for them.
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - kind: text
+        what: Desktop places saved far off a phone's screen (panel at x 900 and 700×900, task list at x 1200, chat at x 1000), then opened at 390×844
+        result: All three open fitted on the screen with no position of their own; the saved desktop place is still there afterwards.
+        file: phone-checks.log
+      - { kind: picture, what: The branch panel with a far-away desktop place saved, file: phone-moved-panel.png }
+  - claim: On a phone the tabs of minimised windows have their own row just above the task list's buttons (sliding sideways when there are many), messages appear above both, and the tabs go under the chat and sheets while those are open.
+    done: [2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before - tabs piled over "New task", file: before-dock.png }
+      - { kind: picture, what: Three minimised windows in a row above Tasks and New task, file: phone-390-dock.png }
+      - { kind: picture, what: Messages above the tabs and buttons, file: phone-390-toast-tabs.png }
+      - kind: text
+        what: Measured boxes at 390×844 and 844×390
+        result: Tabs 732-778, Tasks and New task 788-832, two messages ending at 722 (776 without tabs); no box overlaps another in either orientation.
+        file: phone-checks.log
+  - claim: The phone top bar has the project on the left and "More" on the right, PRs & issues and the chat sharing the next row evenly (one row with everything in landscape), a button needing attention on a row of its own, and every "More" item as a full-width button.
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before, file: before-main.png }
+      - { kind: picture, what: The top bar at 390px, file: phone-390-main.png }
+      - { kind: picture, what: More with Check GitHub now, Code Space and Settings, file: phone-390-more.png }
+      - { kind: picture, what: At 360px, file: phone-360-main.png }
+      - { kind: picture, what: Landscape, file: landscape-main.png }
+  - claim: Code Space opens from "More" on a phone; there its bar takes tidy rows, its boxes stack under it, its panel is a sheet, two fingers zoom it, and the picture fits the part of the screen left in sight.
+    done: [4]
+    files: [web/src/App.jsx, web/src/CodeSpace.jsx, web/src/touch.js, web/src/styles.css, server/touch.test.js]
+    evidence:
+      - { kind: test, what: Code Space is in More on a phone; its picture fits under its bar and above its panel, test: server/touch.test.js }
+      - { kind: command, what: Phone tests, command: "node --test server/touch.test.js", expect: "fail 0" }
+      - { kind: picture, what: Before - Code Space's bar and boxes on top of each other, file: before-codespace.png }
+      - { kind: picture, what: Code Space at 390px, file: phone-390-codespace.png }
+      - { kind: picture, what: Code Space at 360px, file: phone-360-codespace.png }
+      - { kind: picture, what: Code Space in landscape, file: landscape-codespace.png }
+  - claim: The start screen's cards are in one full-width column on a phone, each project's Claude account under it, and the download box no longer opens the keyboard by itself there.
+    done: [5]
+    files: [web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The start screen at 390px, file: phone-390-launcher.png }
+  - claim: A phone turned sideways (a touch screen at most 500px tall) gets the phone layout too; before, it got the desktop one and the chat's Send button fell off the bottom.
+    done: [1, 6]
+    files: [web/src/touch.js, web/src/styles.css, server/touch.test.js]
+    evidence:
+      - { kind: test, what: The phone rule (also in styles.css) covers a short touch screen, test: server/touch.test.js }
+      - { kind: picture, what: The chat in landscape, file: landscape-chat.png }
+      - { kind: picture, what: The branch panel in landscape, file: landscape-panel.png }
+      - { kind: picture, what: Minimised windows in landscape, file: landscape-dock.png }
+  - claim: The desktop layout is unchanged.
+    done: [6]
+    files: [web/src/styles.css, web/src/CodeSpace.jsx]
+    evidence:
+      - kind: table
+        what: Desktop 1440×900 (mouse) compared with an untouched build of main, both with a throwaway demo project
+        table: |
+          view        | pixels that differ | element boxes that differ
+          main page   | 0.000%             | 0
+          branch panel| 0.010%             | 0
+          chat        | 0.000%             | 0
+          task list   | 0.000%             | 0
+          Settings    | 0.000%             | 0
+          Code Space  | 0.000%             | 0
+          start screen| 0.045%             | 0 (only the demo folder's name differs)
+        file: desktop-compare.txt
+      - { kind: picture, what: Desktop after, file: desktop-new-main.png }
+      - { kind: picture, what: Desktop before, file: desktop-before-main.png }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0" }
+  - claim: Code Space descriptions cover the changed phone parts.
+    done: []
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Phone descriptions confirmed, command: "node bin/branch-space.js map status", result: "Only web/src/Attachments.jsx#AttachButton and web/src/SidePanel.jsx#SidePanel are listed, both already out of date on main and not touched here" }

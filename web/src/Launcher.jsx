@@ -3,6 +3,7 @@ import { api, projectPage } from './api.js';
 import { CustomiseCard } from './Customise.jsx';
 import { MyVersionNotice } from './MyVersion.jsx';
 import { AccountPicker, AccountsDialog } from './Accounts.jsx';
+import { usePhone } from './Window.jsx';
 
 // The start screen: open a project folder on this computer, or download one from a remote repository. Projects
 // already open are listed first; opening another one keeps them open. Each project shows the Claude account it uses
@@ -224,6 +225,7 @@ function FolderBrowser({ start, onOpen, onClose }) {
 }
 
 function CloneCard({ defaultParent, initialClone, onOpened }) {
+  const phone = usePhone();
   const [url, setUrl] = useState('');
   const [parent, setParent] = useState(defaultParent);
   const [name, setName] = useState('');
@@ -280,7 +282,7 @@ function CloneCard({ defaultParent, initialClone, onOpened }) {
             placeholder="https://github.com/owner/project  or  owner/project"
             spellCheck={false}
             disabled={busy}
-            autoFocus
+            autoFocus={!phone} // on a phone, focusing it opens the keyboard over the start screen
           />
         </label>
         <label>
