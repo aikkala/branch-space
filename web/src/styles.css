@@ -291,8 +291,12 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .stars > circle { fill: var(--c-star); }
 .graph { cursor: grab; touch-action: none; }
 .graph:active { cursor: grabbing; }
+/* The "Click a commit dot…" hint, bottom middle. On one line while the window has room (an absolute box with left: 50%
+   would otherwise wrap at half the window). Raised above the colour key and the task list's buttons when it would meet
+   them (--hint-lift, set by PictureHint in App.jsx), or hidden when that would take it too far up. */
 .hint {
-  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: calc(24px + var(--hint-lift, 0px)); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 32px); text-align: center;
   color: var(--muted); font-size: 13px; background: var(--panel); border: 1px solid var(--border);
   padding: 8px 14px; border-radius: 999px;
 }

@@ -1,0 +1,34 @@
+done:
+  - On a tablet-sized window (about 820px wide) the "Click a commit dot…" hint no longer overlaps the colour key or the "New task" button
+  - Where moving it up would take it too far up the picture, the hint is hidden instead
+  - On wide windows, where nothing is in the way, the hint stays where it was
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The hint measures itself against the colour key, the task buttons and the open task list, and moves up above them when they overlap
+    done: [1, 3]
+    files: [web/src/hintPlace.js, web/src/App.jsx, web/src/styles.css, server/hintPlace.test.js]
+    evidence:
+      - { kind: test, what: Placement on an 820px tablet and on a wide window, test: server/hintPlace.test.js }
+      - { kind: picture, what: 820px tablet (touch) - hint sits above the key and buttons, file: tablet-820.png, result: "hint bottom 1033px, key top 1041px; no overlap" }
+      - { kind: picture, what: 1400px window - hint stays at the bottom, file: wide-1400.png, result: "hint stays 24px from the bottom, clear of the key" }
+  - claim: The hint is hidden when clearing them would push it past the lower half of the picture
+    done: [2]
+    files: [web/src/hintPlace.js]
+    evidence:
+      - { kind: test, what: Tall task list hides the hint, test: server/hintPlace.test.js }
+  - claim: The hint stays on one line while the window has room, instead of wrapping at half the window width
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: CSS rule check, test: server/hintPlace.test.js }
+  - claim: Code Space descriptions cover the new hint placement code
+    done: [1]
+    files: [.branch-space/code/web/src/App.jsx.yaml, .branch-space/code/web/src/hintPlace.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: command, what: Descriptions are current, command: "node bin/branch-space.js map status", result: "No warnings for App.jsx or hintPlace.js" }
+  - claim: All checks pass
+    done: [1, 2, 3]
+    files: [.branch-space/evidence/feature_hint-overlaps-colour-key-tablet.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "855 tests passed, including the new hint tests" }
+      - { kind: command, what: Page builds, command: "npx vite build", expect: "built in" }

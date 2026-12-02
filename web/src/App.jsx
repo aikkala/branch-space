@@ -24,6 +24,7 @@ import { prBranchHere } from './reviewClash.js';
 import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
+import { placeHint } from './hintPlace.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
@@ -1606,7 +1607,7 @@ export default function App() {
           </g>
         </svg>
         {named.filter((l) => !l.remote).length === 1 && (
-          <div className="hint">Click a commit dot or a branch to look at it. New branches start from the side panel.</div>
+          <PictureHint>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
         )}
       </div>
       {/* The key to the line colours, floating in the bottom-left corner above the task list's button (and beside the
@@ -2062,6 +2063,49 @@ const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>
 
 /** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
 const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
+
+/** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
+const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';
+
+/**
+ * The "Click a commit dot…" hint at the bottom middle of the picture. Where the window is narrow enough that it would
+ * meet the colour key or the task list's buttons (a tablet, about 820px wide), it moves up above them, or hides when
+ * that would take it too far up (see hintPlace.js). Measured after every render, on resizing and after the boxes
+ * slide (their `left` is animated).
+ */
+function PictureHint({ children }) {
+  const ref = useRef(null);
+  const [place, setPlace] = useState({ lift: 0 });
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    // A raised hint is measured where it would sit unraised; a hidden one keeps its box (visibility), so it can come back.
+    const lift = Number(el.dataset.lift) || 0;
+    const r = el.getBoundingClientRect();
+    const hint = { left: r.left, right: r.right, top: r.top + lift, bottom: r.bottom + lift };
+    const app = el.closest('.app') ?? document;
+    const obstacles = [...app.querySelectorAll(HINT_OBSTACLES)].map((o) => o.getBoundingClientRect());
+    const stage = el.offsetParent?.getBoundingClientRect() ?? null;
+    const next = placeHint(hint, obstacles, stage);
+    setPlace((p) => (p.lift === next.lift && p.hidden === next.hidden ? p : next));
+  }, []);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const app = ref.current?.closest('.app') ?? document;
+    if (ro) for (const o of app.querySelectorAll(HINT_OBSTACLES)) ro.observe(o);
+    window.addEventListener('resize', measure);
+    document.addEventListener('transitionend', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); document.removeEventListener('transitionend', measure); };
+  }, [measure]);
+  const style = place.hidden ? { visibility: 'hidden' } : place.lift ? { '--hint-lift': `${place.lift}px` } : undefined;
+  return (
+    <div ref={ref} className="hint" style={style} data-lift={place.hidden ? 0 : place.lift || 0} data-hidden={place.hidden ? '1' : undefined}
+         aria-hidden={place.hidden ? true : undefined}>
+      {children}
+    </div>
+  );
+}
 
 /**
  * The key to the line colours: a small box floating in the bottom-left corner of the picture, apart from the top bar.
