@@ -2442,3 +2442,26 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .modal .plan-models-ticks input[type=checkbox] { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
 .modal .plan-models-ticks label { margin: 0; display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-size: 13px; white-space: nowrap; cursor: pointer; }
 .modal .plan-models-ticks label:has(input:disabled) { cursor: default; }
+
+/* The app log window (Settings → App → App log, AppLog.jsx): newest at the bottom, problems in colour. */
+.app-log { display: flex; flex-direction: column; min-height: 0; }
+.app-log > p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
+.app-log-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.modal label.app-log-filter { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text); cursor: pointer; }
+.app-log-buttons { display: inline-flex; gap: 8px; }
+.app-log-list {
+  max-height: min(55vh, 520px); overflow: auto; background: var(--c-console-bg); border: 1px solid var(--c-console-border);
+  border-radius: 8px; padding: 6px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
+  line-height: 1.45; color: var(--c-console-text);
+}
+.app-log-list > p { margin: 4px 0; }
+.app-log-entry { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; padding: 2px 4px; border-radius: 4px; align-items: baseline; }
+.app-log-entry.error { background: var(--c-danger-bg); color: var(--c-danger); }
+.app-log-entry.warn { background: var(--c-warning-bg); color: var(--c-warning); }
+.app-log-when { color: var(--muted); white-space: nowrap; }
+.app-log-source { color: var(--muted); white-space: nowrap; }
+.app-log-text { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .app-log-entry { grid-template-columns: auto 1fr; }
+  .app-log-text { grid-column: 1 / -1; }
+}

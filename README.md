@@ -496,6 +496,12 @@ the new version can't be installed, the app goes back to the version it had and 
 this button existed need one update by hand: `branch-space --update`, then restart it.) `branch-space --update`
 also works from the terminal at any time.
 
+**Settings → App → App log** shows what the app did lately and anything that went wrong: starting, updating (what git
+and npm printed), errors behind a failed request, and crashes, also from before the last restart. While the app
+restarts, its page can't be reached (a proxy in front of it may answer "502 Bad Gateway"); the page then says so in
+plain words, and the log shows afterwards what happened. It is kept in `~/.branch-space/logs/app.log` (with the
+older part in `app.log.1`), written by the server, the `branch-space` command and `scripts/self-host.sh`.
+
 ## Developing Branch Space
 
 ```bash

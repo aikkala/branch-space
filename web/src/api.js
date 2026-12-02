@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { failedRequestMessage } from './appLog.js';
 
 /** The project this page shows (pages for a project are at /p/<id>/), or null on the start screen. */
 export const projectIdFromPath = (pathname = window.location.pathname) => {
@@ -11,7 +12,7 @@ const currentProject = typeof window === 'undefined' ? null : projectIdFromPath(
 export const projectPage = (id) => (id ? `/p/${encodeURIComponent(id)}/` : '/');
 
 // Requests that are about the whole app, not one project.
-const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|p\/)(\/|\?|$)/;
+const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|log|p\/)(\/|\?|$)/;
 
 /** Requests for this page's project go to /api/p/<id>/…; the rest are app-wide. */
 export function apiUrl(url, project = currentProject) {
@@ -20,14 +21,20 @@ export function apiUrl(url, project = currentProject) {
 }
 
 export async function api(url, body) {
-  const res = await fetch(apiUrl(url), body === undefined ? undefined : {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(apiUrl(url), body === undefined ? undefined : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // No answer at all (the app isn't running, or is restarting).
+    throw new Error(failedRequestMessage(0, 'no answer'));
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.error || `${res.status} ${res.statusText}`);
+    const err = new Error(failedRequestMessage(res.status, res.statusText, data));
     err.notOpen = !!data.notOpen;
     throw err;
   }

@@ -15,6 +15,10 @@
 #
 # Running the script by hand starts from `main` again (or from $BRANCH if set) and picks up what you have merged
 # (running Claude jobs are marked interrupted).
+#
+# Everything it prints (its messages, the build's output and the server's) is also kept in the app log,
+# ~/.branch-space/logs/app.log, which the page shows in Settings → App → App log (see server/appLog.js). So when the
+# page can't be reached during an update, what happened can still be read there afterwards.
 set -euo pipefail
 
 # Everything is inside a function so bash has read the whole script before running it: merges can change this
@@ -25,6 +29,11 @@ main() {
   RUNNER="${RUNNER:-$HOME/.branch-space/runner-$(basename "$REPO")}"
   BRANCH_FILE="$RUNNER.branch"
   branch="${BRANCH:-main}"
+  LOG="${BRANCH_SPACE_LOG_FILE:-${BRANCH_SPACE_HOME:-$HOME/.branch-space}/logs/app.log}"
+  mkdir -p "$(dirname "$LOG")"
+  # Print as before (on 3 and 4), and keep it in the app log.
+  exec 3>&1 4>&2
+  exec > >(stamp command info 3) 2> >(stamp command error 4)
 
   if [ ! -e "$RUNNER/.git" ]; then
     mkdir -p "$(dirname "$RUNNER")"
@@ -65,9 +74,13 @@ main() {
     code=0
     # BRANCH_SPACE_TRIES_REFS: this script can run from a downloaded branch or PR (a full ref in $BRANCH_FILE).
     (cd "$RUNNER" && BRANCH_SPACE_UPDATE_BRANCH="$branch" BRANCH_SPACE_BRANCH_FILE="$BRANCH_FILE" \
-      BRANCH_SPACE_TRIES_REFS=1 BRANCH_SPACE_UPDATE_NOTE="$note" node server/index.js "$REPO") || code=$?
+      BRANCH_SPACE_TRIES_REFS=1 BRANCH_SPACE_UPDATE_NOTE="$note" BRANCH_SPACE_LOG_BY_PARENT=1 \
+      node server/index.js "$REPO" > >(stamp server info 3) 2> >(stamp server error 4)) || code=$?
     note=""
-    [ "$code" -eq "$RESTART" ] || exit "$code"
+    if [ "$code" -ne "$RESTART" ]; then
+      [ "$code" -eq 0 ] || echo "Branch Space stopped (exit code $code)." >&2
+      exit "$code"
+    fi
     echo "Restarting Branch Space from the latest $(label "$(head -n1 "$BRANCH_FILE" 2>/dev/null || echo "$branch")")…"
   done
 }
@@ -88,6 +101,18 @@ label() {
     refs/heads/*) echo "${1#refs/heads/}" ;;
     *) echo "$1" ;;
   esac
+}
+
+# Copy each line read to file descriptor $3 and add it to the app log as an entry from $1 at level $2 (the format
+# server/appLog.js reads). The log becomes app.log.1 once it grows past about a megabyte.
+stamp() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    printf '%s\n' "$line" >&"$3"
+    [ -n "${line//[[:space:]]/}" ] || continue
+    if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1048576 ]; then mv -f "$LOG" "$LOG.1"; fi
+    printf '%s [%s] %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$1" "$2" "$line" >> "$LOG"
+  done
 }
 
 build() {

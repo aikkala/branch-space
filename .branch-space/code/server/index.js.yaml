@@ -1,5 +1,5 @@
 description: >
-  The Branch Space server. It keeps several projects open at once, serves the page, sends each browser tab the live updates of its project, and handles updating the app itself and switching which version it runs.
+  The Branch Space server. It keeps several projects open at once, serves the page, sends each browser tab the live updates of its project, and handles updating the app itself and switching which version it runs. It also keeps what it prints in the app log and gives the page the log's latest entries.
 notes: >
   Keep the BRANCH_SPACE_* markers in this file: update.js looks for them to tell what an older or newer version of the server can do.
 symbols:

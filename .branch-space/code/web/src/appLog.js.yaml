@@ -1,0 +1,18 @@
+description: >
+  The page's side of the app log: how its entries are named, timed and copied, and the plain message for a request Branch Space itself didn't answer (such as a 502 while the app restarts).
+symbols:
+  sourceLabel:
+    description: What each place that writes to the log is called in the window.
+    fingerprint: d19440c7
+  whenText:
+    description: When an entry was written, in the person's own time.
+    fingerprint: "91481555"
+  logAsText:
+    description: The entries as plain text, for copying into a chat or an issue.
+    fingerprint: 100d3483
+  problemCount:
+    description: How many entries are warnings or errors.
+    fingerprint: 56a60869
+  failedRequestMessage:
+    description: The message for a failed request, saying in plain words that Branch Space didn't answer and pointing to the app log when no answer of its own came back.
+    fingerprint: ab59c6ce
