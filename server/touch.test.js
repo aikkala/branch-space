@@ -92,3 +92,8 @@ test('on a phone Code Space fits its picture under its bar, and above its panel 
   // never smaller than something to fly to, even in landscape with the panel open
   assert.equal(phoneCodeArea({ width: 844, height: 390 }, 200, true).height, 100);
 });
+
+test('a phone turned sideways is a short, wide touch screen, matching the CSS', async () => {
+  const { SIDEWAYS_QUERY } = await import('../web/src/touch.js');
+  assert.equal(SIDEWAYS_QUERY, '(pointer: coarse) and (max-height: 500px) and (min-width: 641px)');
+});

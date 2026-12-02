@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clampBox, loadBox, moveBox, resizeBox, saveBox } from './chatPlacement.js';
-import { PHONE_QUERY } from './touch.js';
+import { PHONE_QUERY, SIDEWAYS_QUERY } from './touch.js';
 
 // Movable, resizable windows that can be made small. Every window (the dialogs, the side panel, the task list, the
 // panel in Code Space) is drawn in a `Window`: a thin bar along its top (and its title) moves it, its edges and
@@ -22,6 +22,20 @@ export function showWindow(name) {
 }
 
 const phoneNow = () => typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_QUERY).matches;
+
+/** Whether a phone is turned sideways right now (see SIDEWAYS_QUERY in touch.js). */
+export function useSidewaysPhone() {
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(SIDEWAYS_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(SIDEWAYS_QUERY);
+    if (!mq) return undefined;
+    const update = () => setOn(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+  return on;
+}
 
 /** Whether the page is phone-sized right now (see PHONE_WIDTH in touch.js), kept up to date as it turns or resizes. */
 export function usePhone() {
