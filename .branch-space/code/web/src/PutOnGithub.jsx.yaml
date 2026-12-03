@@ -1,0 +1,8 @@
+description: Putting a project on GitHub after it was made, from the project menu, for a project kept on this computer only (made without GitHub, or whose GitHub step didn't work).
+symbols:
+  PutOnGithubDialog:
+    description: The "Put it on GitHub" window from the project menu. Suggests a name, offers private or public, says how to sign in to GitHub when needed, and shows where the project went.
+    fingerprint: cbdb9e4f
+  GithubVisibility:
+    description: The private-or-public choice for a project on GitHub, warning that public means anyone can see everything. Shared with the start screen.
+    fingerprint: dffcdf1a

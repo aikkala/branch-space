@@ -11,11 +11,11 @@ subsystems:
     name: App and projects
     description: >
       Starts Branch Space, keeps several projects open at once, and shows the start screen where a project is
-      opened, downloaded or started new (optionally also put on GitHub), or a plain folder is made a project. Also how the page talks to the server, and the app's icon and details for adding it to a
+      opened, downloaded or started new (optionally also put on GitHub, or later from the project menu), or a plain folder is made a project. Also how the page talks to the server, and the app's icon and details for adding it to a
       phone's home screen, from where it opens full-screen on the page it was added from. Also the app log: what the app
       did lately and what went wrong (starting, updating, crashes), kept across restarts and shown in Settings → App.
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/Launcher.jsx,
-      web/src/Projects.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/newProject.js, server/homeScreen.js,
+      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/newProject.js, server/homeScreen.js,
       server/appLog.js, web/src/appLog.js, web/src/AppLog.jsx]
   - id: picture
     name: Branch picture

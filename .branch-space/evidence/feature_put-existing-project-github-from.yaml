@@ -1,0 +1,28 @@
+done:
+  - An open project that is only on this computer (no shared copy) has a "Put it on GitHub…" item in its project menu
+  - It reuses the start screen's GitHub step (name, private or public, sign-in hint) and sends the project's main line there
+  - Failures (name taken, bad name, not signed in) are said plainly and leave the project as it was
+  - Once on GitHub, the item goes away and the page shows GitHub's buttons
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server can put an open project that has no shared copy on GitHub with the start screen's step, sending its main line even when the folder has another branch open, and refuses projects already connected.
+    done: [2, 3, 4]
+    files: [server/project.js, server/newProject.js]
+    evidence:
+      - { kind: test, what: Put on GitHub end to end with a pretend GitHub, test: server/putOnGithub.test.js, result: "4 tests pass" }
+      - { kind: test, what: The start screen's GitHub step still works, test: server/newProject.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "872 tests, all pass" }
+  - claim: The project menu shows "Put it on GitHub…" only for a project kept on this computer, opening a window with a suggested name and the private-or-public choice shared with the start screen.
+    done: [1, 2]
+    files: [web/src/PutOnGithub.jsx, web/src/Projects.jsx, web/src/App.jsx, web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The project menu with the new item, file: project-menu.png, result: "Shown between 'Projects this one uses…' and 'Customise Branch Space…'" }
+      - { kind: picture, what: The window, private chosen, file: put-on-github-window.png }
+      - { kind: picture, what: The window with public chosen and its warning, file: put-on-github-public.png }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+      - { kind: text, what: Not tried against the real GitHub, text: "Screenshots are from a test copy of the app on another port with a pretend gh; the button that makes the real GitHub copy was not pressed there." }
+  - claim: The README and Code Space descriptions explain the new menu item and the shared pieces.
+    done: [1]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions for changed code confirmed, command: "node bin/branch-space.js map status" }

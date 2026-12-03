@@ -1,5 +1,5 @@
 description: >
-  "Start a new project" and "Make this folder a project" on the start screen: sets up git with main as the main line, saves a first version (with a short README in an empty folder), and optionally puts the project on GitHub.
+  "Start a new project" and "Make this folder a project" on the start screen: sets up git with main as the main line, saves a first version (with a short README in an empty folder, or a sensible .gitignore leaving out node_modules and secrets in a folder that has none), and optionally puts the project on GitHub.
 symbols:
   checkFolderName:
     description: The rule for a project's folder name (no slashes, not hidden), shared with downloads.
@@ -11,15 +11,22 @@ symbols:
     description: Tells whether git has a name and email to write next to saved versions, so a missing one is reported plainly before anything is made.
     fingerprint: 258f840a
   makeProjectQuestion:
-    description: What the person is asked before a plain folder is made a project (how many files are saved, and any that often hold passwords). Refuses the home folder and the top of the disk.
-    fingerprint: 695071ca
+    description: What the person is asked before a plain folder is made a project (how many files are saved, that clutter is left out, and any files that often hold passwords). Refuses the home folder and the top of the disk.
+    fingerprint: 97c90238
   makeProject:
     description: Makes a new folder, or an existing one that isn't a project, into a project with a first saved version on main.
     notes: If anything fails, what it added is taken away again, so no half-made project is left behind.
     fingerprint: f0521648
   putOnGithub:
-    description: Makes the project's GitHub copy (private or public) with the GitHub command-line tool, connects it and sends main there.
-    fingerprint: 1d62b2cd
+    description: Makes the project's GitHub copy (private or public) with the GitHub command-line tool, connects it and sends main there. Used by the start screen and by "Put it on GitHub…" in an open project's menu, where it sends the main line even when the folder has another branch open.
+    notes: If the copy is made but sending the branch fails, it still counts as done and says to send the branch again later.
+    fingerprint: 6ffe1bc5
+  githubNameFor:
+    description: The name suggested for a project's GitHub copy, its folder name with spaces and other odd characters turned into dashes.
+    fingerprint: d92d9668
+  checkGithubName:
+    description: Checks the name chosen for a GitHub copy (letters, numbers, dots, dashes and underscores only) and says plainly what is wrong otherwise.
+    fingerprint: f7c12cac
   githubFailure:
     description: Says plainly why putting a project on GitHub didn't work, naming a clash with a project of the same name on the person's account.
     fingerprint: 4267e60b

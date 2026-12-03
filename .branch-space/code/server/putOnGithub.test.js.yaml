@@ -1,0 +1,3 @@
+description: >
+  Checks "Put it on GitHub…" from an open project's menu end to end, with a pretend GitHub (never the real one): the
+  suggested name, names GitHub would refuse, a name already taken, sending the main line, and the sign-in hint.

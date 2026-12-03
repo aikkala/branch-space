@@ -837,6 +837,16 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .card label.tick { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
 .card label.tick input { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
 .card label.tick .muted { font-size: 13px; }
+/* The project menu's "Put it on GitHub…" window: the same name field and private/public choice as the start screen. */
+.put-on-github label { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.put-on-github .new-project input:not([type]) {
+  display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 14px; color: var(--text);
+  background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; box-sizing: border-box;
+}
+.put-on-github label.tick { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
+.put-on-github label.tick input { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
+.put-on-github label.tick .muted { font-size: 13px; }
+.put-on-github .github-visibility { margin: 6px 0 0; }
 .github-option { margin-top: 14px; }
 .github-visibility { margin-left: 24px; }
 .github-visibility label.tick { margin-top: 6px; }
