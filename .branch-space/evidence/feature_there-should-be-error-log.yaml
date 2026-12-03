@@ -1,0 +1,48 @@
+done:
+  - Branch Space keeps a log of what it did and what went wrong, saved so it survives restarts (including updates)
+  - What happens while the app updates (the download and install steps, and a crash when it starts again) ends up in that log
+  - The log can be read in the app (Settings → App → App log), with problems standing out and a way to copy it
+  - When the page gets no real answer (such as a 502 while the app restarts), it says so in plain words and points to the log
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server, the branch-space command and the self-host script all write what they print to ~/.branch-space/logs/app.log, kept under about a megabyte
+    done: [1, 2]
+    files: [server/appLog.js, server/index.js, bin/branch-space.js, scripts/self-host.sh]
+    evidence:
+      - { kind: test, what: Writing, rotating and reading the log; console capture; child output line by line; raw git/npm output, test: server/appLog.test.js }
+      - kind: command
+        what: The log module reads back what it wrote
+        command: node -e "process.env.BRANCH_SPACE_LOG_FILE=require('os').tmpdir()+'/bs-ev-'+process.pid+'.log'; import('./server/appLog.js').then(m=>{m.appendLog({source:'command',level:'error',text:'could not be installed'}); console.log(JSON.stringify(m.readLog({problems:true})))})"
+        expect: could not be installed
+      - kind: text
+        what: A server that crashed while starting (port taken), run with a separate home folder
+        result: The log file held "[server] error - Branch Space stopped because of an error - Error listen EADDRINUSE …" with its stack trace
+      - kind: text
+        what: The bash part of scripts/self-host.sh (its stamp function) tried on its own
+        result: Lines from the script and from a node child (stdout as info, stderr as error) were printed as before and written to the log; a stack trace read back as one entry
+  - claim: The page can fetch the latest log entries (all, or only problems) from /api/log
+    done: [3]
+    files: [server/index.js, web/src/api.js]
+    evidence:
+      - kind: text
+        what: Running instance on a spare port with a separate home folder, after pressing update when already up to date
+        result: GET /api/log?problems=1 answered with the entry "POST /api/update failed - Error The app is already up to date" and its stack trace, and the log file path
+  - claim: Settings → App has an "App log" card that opens a window listing the entries, newest at the bottom, errors in red and warnings in amber, with Only problems, Refresh and Copy
+    done: [3]
+    files: [web/src/AppLog.jsx, web/src/appLog.js, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Labels, times, copy text and problem count, test: server/appLog.test.js }
+      - { kind: command, what: The page builds, command: npx vite build, expect: built in }
+      - kind: text
+        what: No screenshot
+        result: No browser is installed on this computer, so the window was not seen running; it was checked by the build and the tests of its logic only
+  - claim: A failed request with no answer of Branch Space's own (502, 503, no answer at all) shows a plain message saying the app may be restarting and pointing to the app log, instead of a bare "502 Bad Gateway"
+    done: [4]
+    files: [web/src/api.js, web/src/appLog.js]
+    evidence:
+      - { kind: test, what: Message for 502, no answer, and Branch Space's own errors, test: server/appLog.test.js }
+  - claim: The README and the Code Space descriptions explain the app log
+    done: [1, 3]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions in step with the code, command: node bin/branch-space.js map status, result: Only two older entries (AttachButton, SidePanel) are listed as possibly out of date }

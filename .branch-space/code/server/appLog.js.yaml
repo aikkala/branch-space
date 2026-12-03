@@ -1,0 +1,25 @@
+description: >
+  The app log: what Branch Space itself printed (its messages, warnings and errors), kept in ~/.branch-space/logs/app.log so it outlasts restarts and can be read in Settings → App → App log. Written by the server, by the branch-space command (also while the app updates or when the server stops while starting) and by scripts/self-host.sh.
+notes: Each entry is one line starting with its time, where it came from and its level; lines without that start belong to the entry before. The file moves to app.log.1 past about a megabyte.
+symbols:
+  logFile:
+    description: Where the app log is kept, in Branch Space's own folder.
+    fingerprint: f56a374f
+  appendLog:
+    description: Adds one entry to the log, never stopping the app when the log can't be written.
+    fingerprint: 4090430d
+  openLogFd:
+    description: Opens the log for commands whose output should go straight into it, such as git and npm while the app updates.
+    fingerprint: 5402691b
+  captureConsole:
+    description: Makes what the program prints also go to the log, and notes an error that stops it.
+    fingerprint: ac4272f5
+  lineWriter:
+    description: Turns output arriving in pieces (a child process's) into one log entry per line, still printing it as before.
+    fingerprint: 3603d342
+  parseLog:
+    description: Reads the log's text back into entries, keeping a stack trace or a command's output with the entry it belongs to.
+    fingerprint: 6861849f
+  readLog:
+    description: The latest entries of the log, from the older file too, optionally only warnings and errors.
+    fingerprint: 00a4cac5

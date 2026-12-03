@@ -4,6 +4,7 @@ import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
+import { AppLogDialog } from './AppLog.jsx';
 import { AccountSection, AccountsDialog } from './Accounts.jsx';
 import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
@@ -16,7 +17,8 @@ import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
 // list), which Claude account the project uses (see Accounts.jsx), which files and folders not saved in git are
 // brought along into branch copies and into the copies of the projects this one uses (see BringAlong.jsx), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), how many closed chats
 // are kept and how many days make a chat old (also for the whole app), notifications (browser and phone alerts, for the whole app; see Notifications.jsx), using leftover Claude allowance (autopilot starting by itself in ticked projects before an allowance starts over unused, for the whole app; see Leftover.jsx), looking for a newer version of the app (every change or releases only) and installing it once found (the
-// top bar shows "Update app" then too), and reporting a problem or idea.
+// top bar shows "Update app" then too), the app log (what the app did lately and what went wrong, see AppLog.jsx), and
+// reporting a problem or idea.
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -45,6 +47,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   const showForkPrs = useShowForkPrs();
   const [reporting, setReporting] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
+  const [showingLog, setShowingLog] = useState(false);
   // The settings are grouped into tabs; "Project" only shows when a project is open.
   const hasProject = !!(project?.mainLine || (autopilot && onAutopilot) || project?.repo?.path);
   const tabs = [
@@ -58,6 +61,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
   // comes back to Settings.
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
   if (managingAccounts) return <AccountsDialog onClose={() => setManagingAccounts(false)} />;
+  if (showingLog) return <AppLogDialog onClose={() => setShowingLog(false)} />;
   return (
     <Modal onCancel={onClose} name="settings">
       <div className="settings">
@@ -114,6 +118,12 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
         {tab === 'app' && (<>
         <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
         {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
+        <SettingsSection title="App log">
+          <div className="setting-row">
+            <p className="muted">What the app did lately (starting, updating) and anything that went wrong, also from before it last restarted.</p>
+            <button onClick={() => setShowingLog(true)}>Show the app log…</button>
+          </div>
+        </SettingsSection>
         <SettingsSection title="Report an issue">
           <div className="setting-row">
             <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or with Claude.</p>

@@ -9,9 +9,10 @@ symbols:
     fingerprint: 1be6a3ae
   runServer:
     description: Starts the server once as a child process and resolves with how it exited.
-    notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart.
-    fingerprint: e04a35d8
+    notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting.
+    fingerprint: 46933a90
   serve:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
+    responsibilities: What git and npm print while updating or switching goes to the app log, where the page shows it once the app runs again.
     notes: If a customised version stops by itself right after being switched to, it goes back to the official version; a tried branch goes back to what ran before.
-    fingerprint: 62ccf4eb
+    fingerprint: 16a6956e

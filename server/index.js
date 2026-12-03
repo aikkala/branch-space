@@ -39,11 +39,16 @@ import { gatherDetails, listPlaces } from './diagnostics.js';
 import { LimitWatch, Notifier, notifyRouter } from './notify.js';
 import { LeftoverPilot, leftoverRouter } from './leftover.js';
 import { manifestHandler } from './homeScreen.js';
+import { captureConsole, logFile, readLog } from './appLog.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
 //
 //   node server/index.js [folder | git-url]      (or REPO=… ; PORT=… picks the port, 3001 by default)
+
+// Keep what the server prints in the app log (Settings → App → App log), unless the `branch-space` command or
+// scripts/self-host.sh, which started it, write it there already (so a crash while starting is kept too).
+if (process.env.BRANCH_SPACE_LOG_BY_PARENT !== '1') captureConsole({ source: 'server' });
 
 const repoArg = process.env.REPO || process.argv[2] || '';
 const PORT = Number(process.env.PORT || 3001);
@@ -569,7 +574,7 @@ app.use(express.json());
 function wrap(fn) {
   return (req, res) =>
     fn(req, res).catch((err) => {
-      console.error(err);
+      console.error(`${req.method} ${req.originalUrl} failed:`, err);
       res.status(400).json({ error: err.message });
     });
 }
@@ -788,6 +793,13 @@ app.post('/api/update/cancel', wrap(async (_req, res) => {
   if (!updater) throw new Error('This copy of the app cannot update itself');
   res.json({ update: { ...(await updateState(null)), ...updater.cancel() } });
 }));
+
+// Settings → App → App log: what the app printed lately (its messages, warnings and errors), newest last, also
+// from before the last restart (for example why an update didn't work). `problems=1`: only warnings and errors.
+app.get('/api/log', (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 5000);
+  res.json({ entries: readLog({ limit, problems: req.query.problems === '1' }), file: logFile() });
+});
 
 // "Add to Home Screen": the app's name, icon and colours for the page asking (web/src/homeScreen.js links it), so
 // the icon opens that project's page, or the start screen. Under /api/ so the Vite dev page passes it on too.

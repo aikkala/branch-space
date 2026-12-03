@@ -28,6 +28,7 @@ import {
 } from '../server/myversion.js';
 import { checkCopy, readUpdateChoice, updateInstalledCopy } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
+import { appendLog, captureConsole, lineWriter, logFile, openLogFd } from '../server/appLog.js';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(appDir, 'dist');
@@ -122,11 +123,24 @@ function selfUpdate() {
  * Get the latest version and install it. Running a customised version: bring in the official changes, keeping the
  * customisation. Trying a branch: nothing (the person goes back first).
  */
-function updateApp() {
+function updateApp({ stdio = 'inherit' } = {}) {
   if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false };
   // "Releases only" in Settings: move to the newest release instead of the newest change.
   const { releasesOnly } = readUpdateChoice();
-  return runsMyVersion(appDir) ? updateMyVersion(appDir, { releasesOnly }) : updateInstalledCopy(appDir, { releasesOnly });
+  return runsMyVersion(appDir) ? updateMyVersion(appDir, { releasesOnly, stdio }) : updateInstalledCopy(appDir, { releasesOnly, stdio });
+}
+
+/**
+ * Run `step` (downloading and installing a version of the app) with what its commands print (git, npm) going to the
+ * app log, where the page shows it once the app runs again (Settings → App → App log). `step` gets the stdio to use.
+ */
+function intoLog(step) {
+  const fd = openLogFd();
+  try {
+    return step(fd === null ? 'inherit' : ['inherit', fd, fd]);
+  } finally {
+    if (fd !== null) fs.closeSync(fd);
+  }
 }
 
 /** `branch-space --official`: go back to the official version, for when a customised version broke the app. */
@@ -230,8 +244,10 @@ const reopenFile = path.join(os.tmpdir(), `branch-space-reopen-${process.pid}.js
 function runServer(target, port, { also = [], note = null } = {}) {
   return new Promise((resolve) => {
     // BRANCH_SPACE_SWITCHES_VERSIONS: this command knows how to switch to the customised version and back (myversion.js).
+    // BRANCH_SPACE_LOG_BY_PARENT: this command writes what the server prints to the app log (see server/appLog.js).
     const env = {
       ...process.env,
+      BRANCH_SPACE_LOG_BY_PARENT: '1',
       PORT: String(port),
       BRANCH_SPACE_SUPERVISED: '1',
       BRANCH_SPACE_REOPEN_FILE: reopenFile,
@@ -240,10 +256,20 @@ function runServer(target, port, { also = [], note = null } = {}) {
     if (also.length) env.BRANCH_SPACE_ALSO_OPEN = JSON.stringify(also);
     if (note) env.BRANCH_SPACE_UPDATE_NOTE = note;
     child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), ...(target ? [target] : [])], {
-      stdio: 'inherit',
+      stdio: ['inherit', 'pipe', 'pipe'],
       env,
     });
+    // Printed as before, and kept in the app log (also when the server stops while starting).
+    const out = lineWriter({ source: 'server', level: 'info', echo: (c) => process.stdout.write(c) });
+    const err = lineWriter({ source: 'server', level: 'error', echo: (c) => process.stderr.write(c) });
+    child.stdout.on('data', out);
+    child.stderr.on('data', err);
     child.on('exit', (code, signal) => {
+      out.end();
+      err.end();
+      if (code && code !== RESTART_EXIT_CODE && !stopping) {
+        appendLog({ source: 'command', level: 'error', text: `Branch Space stopped (exit code ${code}).` });
+      }
       child = null;
       resolve(signal ? 128 + 2 : code ?? 0);
     });
@@ -273,7 +299,7 @@ async function serve(target, port) {
       console.error(trying
         ? 'branch-space: the branch you are trying stopped right after it started; going back to the version from before…'
         : 'branch-space: your customised version stopped right after it started; going back to the official version…');
-      const back = trying ? stopTrying(appDir) : useOfficialVersion(appDir);
+      const back = intoLog((stdio) => (trying ? stopTrying(appDir, { stdio }) : useOfficialVersion(appDir, { stdio })));
       if (!back.switched) {
         console.error(`branch-space: ${back.note || 'could not go back to the official version.'} Run: branch-space --official`);
         return code;
@@ -293,17 +319,17 @@ async function serve(target, port) {
     const { download, action } = reopen;
     let changed, note, broken;
     if (action) {
-      ({ changed, note, broken } = applyRestart(appDir, { action, customisation: reopen.customisation, tryBranch: reopen.tryBranch }));
+      ({ changed, note, broken } = intoLog((stdio) => applyRestart(appDir, { action, customisation: reopen.customisation, tryBranch: reopen.tryBranch, stdio })));
     } else if (!download) {
       // The newest version is installed already (with branch-space --update): just restart.
       ({ changed, note, broken } = { changed: true, note: null, broken: false });
     } else {
-      const r = updateApp();
+      const r = intoLog((stdio) => updateApp({ stdio }));
       ({ note, broken } = r);
       changed = r.updated;
     }
     if (broken) {
-      console.error(`branch-space: Branch Space could not be installed again. Run ${path.join(appDir, 'scripts', 'install.sh')} to see why.`);
+      console.error(`branch-space: Branch Space could not be installed again. What went wrong is in ${logFile()}; or run ${path.join(appDir, 'scripts', 'install.sh')} to see why.`);
       if (action === 'mine' || action === 'try') console.error('branch-space: to go back to the official version, run: branch-space --official');
       return 1;
     }
@@ -359,6 +385,8 @@ try {
   }
 
   if (target && !isRemoteUrl(target)) rememberProject(target);
+  // From here on, what this command prints (starting, updating, restarting) is kept in the app log too.
+  captureConsole({ source: 'command' });
   console.log(`Branch Space ${pkg.version}: ${url}`);
   const exit = serve(target, port);
   waitUntilUp(port, !!target).then(({ up, id }) => {
