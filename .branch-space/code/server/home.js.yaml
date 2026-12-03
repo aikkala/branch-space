@@ -1,0 +1,18 @@
+description: >
+  Branch Space's own folder ("home"), normally ~/.branch-space: where it keeps recent projects, settings, each project's records and Claude's working copies. `branch-space --home <folder>` (or BRANCH_SPACE_HOME) chooses another, so a test copy never touches the real one's data.
+symbols:
+  defaultHome:
+    description: The usual home folder, ~/.branch-space.
+    fingerprint: a4bf1377
+  homeFrom:
+    description: The home folder in use, from BRANCH_SPACE_HOME when it is set, else the usual one.
+    fingerprint: fc9272ea
+  homeOption:
+    description: Finds the folder given with `--home` among the command's arguments, or says it is missing.
+    fingerprint: 8ac2f116
+  applyHomeOption:
+    description: Puts the `--home` folder into BRANCH_SPACE_HOME, so everything that reads it, and the server the command starts, use it.
+    fingerprint: 93a861ac
+  sameHome:
+    description: Whether a Branch Space already running on a port uses the same home folder, so a project may be opened there. One too old to say uses the usual folder.
+    fingerprint: 7d07bf12

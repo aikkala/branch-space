@@ -1,7 +1,6 @@
 import express from 'express';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
 import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, releaseDraft, removeRelease } from './releases.js';
@@ -27,7 +26,7 @@ import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor
 import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
-import { recentProjects, inspectFolder } from './projects.js';
+import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
 import { CloudBuilds, CLOUD_CHECK_SECONDS } from './cloud.js';
@@ -42,7 +41,8 @@ import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, out
  * /api/p/<id>/… and /ws/<id>.
  */
 
-const HOME_STATE = path.join(os.homedir(), '.branch-space');
+// Branch Space's own folder (~/.branch-space, or the one chosen with --home): each project's records go in it.
+const HOME_STATE = STATE_DIR;
 
 /** Where the project in `repoArg` (a folder or a remote URL) lives on this computer. */
 export function projectPath(repoArg, { cloneDir } = {}) {
@@ -59,7 +59,8 @@ export function projectId(repoPath) {
  * Open the project in `repoArg`.
  *
  * Options:
- * - `dataDir`, `cloneDir`: where to keep its records and (for a remote URL) its clone; defaults under ~/.branch-space.
+ * - `dataDir`, `cloneDir`: where to keep its records and (for a remote URL) its clone; defaults under Branch Space's own folder
+ *   (~/.branch-space, or the one chosen with --home).
  * - `refuseWhileUpdating()`: throws if the app is waiting to restart, so no new Claude work is started.
  * - `onBusyChange()`: called when Claude finishes something here (the app may be waiting for that to restart).
  * - `appState()`: resolves with what the app adds to the state (app updates, the list of open projects).

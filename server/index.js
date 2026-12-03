@@ -580,7 +580,8 @@ function wrap(fn) {
 }
 
 // Lets the `branch-space` command (and the pages) tell that Branch Space runs on this port, and what is open.
-app.get('/api/hello', (_req, res) => res.json({ app: 'branch-space', mode: 'host', projects: summaries() }));
+// home: the folder this Branch Space keeps its things in; `branch-space` only opens projects in one with the same home.
+app.get('/api/hello', (_req, res) => res.json({ app: 'branch-space', mode: 'host', home: STATE_DIR, projects: summaries() }));
 
 app.get('/api/projects', (_req, res) => res.json({ projects: summaries() }));
 

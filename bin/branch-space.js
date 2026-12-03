@@ -6,15 +6,18 @@
 //
 // It runs the Branch Space server (server/index.js) as a child process. One server keeps several projects open at
 // once, each in its own browser tab. If Branch Space is already running, the project is opened there (next to the
-// ones already open) instead of starting a second copy.
+// ones already open) instead of starting a second copy, unless that one keeps its things in another folder (--home).
 
+// First: --home must be in place before the modules below read where Branch Space keeps its things.
+import './useHome.js';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectFolder, rememberProject } from '../server/projects.js';
+import { inspectFolder, rememberProject, STATE_DIR } from '../server/projects.js';
+import { defaultHome, homeOption, sameHome } from '../server/home.js';
 import { isRemoteUrl } from '../server/remote.js';
 import {
   TRYING_UPDATE_NOTE,
@@ -49,6 +52,10 @@ is opened there, next to the others.
 Options:
   --port <n>     Port to use (default 3001, or the next free one)
   --no-open      Don't open the browser
+  --home <folder>
+                 Keep everything Branch Space saves (recent projects, settings, each project's tasks and records,
+                 Claude's working copies) in <folder> instead of ~/.branch-space. A Branch Space started this way
+                 runs apart from one that is already running with another folder: good for trying it out safely
   --update       Get the latest version of Branch Space and install it
   --official     Go back to the official version of Branch Space (after "Use my version" or "Try this branch")
   -h, --help     Show this help
@@ -83,12 +90,21 @@ for (let i = 0; i < argv.length; i++) {
     backToOfficial();
   } else if (a === '--no-open') {
     openBrowser = false;
+  } else if (a === '--home') {
+    i++; // the folder: already in BRANCH_SPACE_HOME (see useHome.js)
+  } else if (a.startsWith('--home=')) {
+    /* already in BRANCH_SPACE_HOME */
   } else if (a.startsWith('-')) {
     console.error(`Unknown option ${a}\n\n${HELP}`);
     process.exit(2);
   } else {
     project = a;
   }
+}
+const homeError = homeOption(argv).error;
+if (homeError) {
+  console.error(homeError);
+  process.exit(2);
 }
 if (!Number.isInteger(preferredPort) || preferredPort <= 0) {
   console.error('--port needs a port number');
@@ -164,9 +180,11 @@ function backToOfficial() {
 const urlFor = (port) => `http://127.0.0.1:${port}`;
 const pageFor = (port, id) => (id ? `${urlFor(port)}/p/${encodeURIComponent(id)}/` : `${urlFor(port)}/`);
 
+// Generous: a process's first request alone can take over a second on a slow computer (a Raspberry Pi), and a port
+// whose Branch Space isn't recognised in time is passed over, starting a second Branch Space next to it.
 async function hello(port) {
   try {
-    const res = await fetch(`${urlFor(port)}/api/hello`, { signal: AbortSignal.timeout(800) });
+    const res = await fetch(`${urlFor(port)}/api/hello`, { signal: AbortSignal.timeout(4000) });
     const data = await res.json();
     return data?.app === 'branch-space' ? data : null;
   } catch {
@@ -182,12 +200,18 @@ function portIsFree(port) {
   });
 }
 
-/** The first port from `preferred` on that is free, or one where Branch Space is already running. */
+/**
+ * The first port from `preferred` on that is free, or one where Branch Space is already running with the same home
+ * folder. One running with another home (a test copy started with --home, or the real one when this is the test copy)
+ * is passed over: its projects and saved things are kept apart from these. `others`: the ports passed over that way.
+ */
 async function findPort(preferred) {
+  const others = [];
   for (let port = preferred; port < preferred + 20; port++) {
     const running = await hello(port);
-    if (running) return { port, running };
-    if (await portIsFree(port)) return { port, running: null };
+    if (running && sameHome(running, STATE_DIR)) return { port, running, others };
+    if (running) others.push(port);
+    else if (await portIsFree(port)) return { port, running: null, others };
   }
   throw new Error(`No free port between ${preferred} and ${preferred + 19}. Choose one with --port.`);
 }
@@ -360,8 +384,12 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 // ---- main -------------------------------------------------------------------------------------------------------
 try {
   const target = project ? await resolveProject(project) : null;
-  const { port, running } = await findPort(preferredPort);
+  const { port, running, others } = await findPort(preferredPort);
   const url = urlFor(port);
+  if (STATE_DIR !== defaultHome()) console.log(`Branch Space keeps everything it saves in ${STATE_DIR}.`);
+  for (const other of others) {
+    console.log(`Another Branch Space, which keeps its things elsewhere, runs at ${urlFor(other)}; this one stays apart from it.`);
+  }
 
   if (running && running.mode !== 'host') {
     // An older Branch Space that shows one project at a time.

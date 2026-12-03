@@ -1,5 +1,5 @@
 description: >
-  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy.
+  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy. With `--home <folder>` everything it saves goes in that folder, and it stays apart from a Branch Space already running with another one.
 symbols:
   selfUpdate:
     description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use (not while a branch is being tried)."
@@ -16,3 +16,10 @@ symbols:
     responsibilities: What git and npm print while updating or switching goes to the app log, where the page shows it once the app runs again.
     notes: If a customised version stops by itself right after being switched to, it goes back to the official version; a tried branch goes back to what ran before.
     fingerprint: 16a6956e
+  findPort:
+    description: Picks the port to use, from the one asked for on. A port where Branch Space already runs with the same home folder is joined (the project opens there); one running with another home folder is passed over, so a test copy and the real one never mix.
+    fingerprint: 87f1bbed
+  hello:
+    description: Asks a port whether Branch Space runs there, and with which home folder.
+    notes: Waits a few seconds, since a first request can take over a second on a slow computer and a Branch Space not recognised in time is passed over.
+    fingerprint: 6e65b240
