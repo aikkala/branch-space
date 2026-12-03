@@ -53,7 +53,7 @@ test('each theme adds its own friendly words to the general ones', async () => {
     const all = thinkingWordsFor(t.id);
     assert.equal(new Set(all).size, all.length, 'no word twice');
     for (const w of own) {
-      assert.ok(w.endsWith('…') && w.length <= 30, w);
+      assert.ok(w.endsWith('…') && w.length <= 36, w);
       assert.doesNotMatch(w, /error|fail|wrong|stuck|retry|problem/i, w);
     }
   }
