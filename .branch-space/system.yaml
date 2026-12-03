@@ -44,10 +44,7 @@ subsystems:
       attached to tasks and chat messages, usage limits (including limits for one model only, which leave the other models working), starting autopilot by itself in ticked projects when Claude allowance would otherwise go unused before it starts over (Settings, off by default), which Claude model and reasoning level each kind of work uses (and each task's own, picked by the person or suggested by Claude when planning or, for one task, straight away when asked),
       which Claude account (a personal or team plan, each signed in separately) each project uses, and notifications
       (in the browser, or as phone alerts through a push service such as ntfy.sh) when Claude has a question, a task
-      finished or didn't, autopilot stopped, or the usage limit was used up or reset, for every open project. Also a
-      trial of building a single waiting task in Claude's cloud (Claude Code on the web) instead of on this computer,
-      for projects on GitHub: Branch Space watches GitHub for the branch the cloud session was told to push and brings
-      it in when it is there (see docs/cloud-builds.md).
+      finished or didn't, autopilot stopped, or the usage limit was used up or reset, for every open project.
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
       server/chat.js, server/chatRuns.js, server/chatLater.js, server/suggest.js, server/limits.js, server/modelLimits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/ThinkingWords.jsx, web/src/thinkingWords.js,
       web/src/Attachments.jsx, web/src/attachments.js,
@@ -56,7 +53,7 @@ subsystems:
       server/console.js, web/src/JobConsole.jsx, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js,
       server/outputs.js, web/src/KeptOutputs.jsx, web/src/keptOutputs.js, server/bringAlong.js, web/src/BringAlong.jsx, web/src/bringAlong.js,
       server/notify.js, web/src/Notifications.jsx, web/src/notifications.js, server/leftover.js, web/src/Leftover.jsx,
-      web/src/ModelPick.jsx, web/src/taskModel.js, server/cloud.js, web/src/cloudBuild.js]
+      web/src/ModelPick.jsx, web/src/taskModel.js]
   - id: github
     name: GitHub and PRs
     description: >

@@ -1,0 +1,17 @@
+done:
+  - The "send to Claude's cloud" feature (server, page, styles, docs, README, Code Space descriptions) is gone
+  - Saved task lists with cloud tasks or cloud fields still load, as ordinary tasks
+  - Checks (node --check, npm test, vite build) pass and nothing refers to the removed files
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: All cloud code, buttons, dialogs, states, styles, docs and descriptions are removed
+    done: [1, 3]
+    files: [server/cloud.js, server/cloud.test.js, server/project.js, server/tasks.js, web/src, docs/cloud-builds.md, README.md, .branch-space]
+    evidence:
+      - { kind: command, what: No leftover cloud feature references, command: "! grep -rniE 'cloudBuild|cloud\\.js|cloud-builds|cloudTask|/tasks/cloud' server web/src docs README.md .branch-space/system.yaml .branch-space/code" }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+  - claim: Old saved tasks with the cloud status or cloud fields load as ordinary tasks
+    done: [2]
+    files: [server/tasks.js, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Loading old cloud tasks, test: server/tasks.test.js }

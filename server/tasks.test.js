@@ -1029,3 +1029,22 @@ test('autopilot stays on while Claude\'s suggestion to combine tasks waits for a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('tasks saved by the removed cloud trial load as ordinary tasks', () => {
+  const dir = tmp();
+  const t = (id, status, extra = {}) => ({ id, title: `t${id}`, prompt: `t${id}`, base: 'main', status, branch: null, cloud: { url: 'x', branch: 'task/x' }, ...extra });
+  fs.writeFileSync(path.join(dir, 'tasks.json'), JSON.stringify({ tasks: [
+    t('1', 'cloud', { branch: 'task/x', startedAt: 5 }),
+    t('2', 'failed', { note: "Claude's cloud didn't finish this task." }),
+    t('3', 'done', { branch: 'task/done' }),
+  ], nextId: 4 }));
+  const list = new Tasks(null, dir);
+  const [a, b, c] = list.tasks;
+  assert.equal(a.status, 'waiting');
+  assert.equal(a.branch, null);
+  assert.equal(b.status, 'failed');
+  assert.equal(c.status, 'done');
+  assert.equal(c.branch, 'task/done');
+  for (const x of list.tasks) assert.equal('cloud' in x, false);
+  assert.doesNotThrow(() => list.remove('1'));
+});
