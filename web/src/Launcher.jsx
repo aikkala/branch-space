@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, projectPage } from './api.js';
 import { CustomiseCard } from './Customise.jsx';
 import { MyVersionNotice } from './MyVersion.jsx';
 import { AccountPicker, AccountsDialog } from './Accounts.jsx';
 import { usePhone } from './Window.jsx';
+import { GithubVisibility } from './PutOnGithub.jsx';
 
 // The start screen: open a project folder on this computer, download one from a remote repository, or start a new
 // one (optionally also put on GitHub). A chosen folder that isn't a project yet can be made one. Projects already
@@ -373,30 +374,13 @@ function useGithubChoice(github) {
 }
 
 function GithubOption({ github, choice, disabled }) {
-  const group = useId(); // the start screen can show two of these at once
   return (
     <div className="github-option">
       <label className="tick">
         <input type="checkbox" checked={choice.on} disabled={disabled} onChange={(e) => choice.setOn(e.target.checked)} />
         Also put it on GitHub
       </label>
-      {choice.on && (
-        <div className="github-visibility" role="radiogroup" aria-label="Who can see it on GitHub">
-          <label className="tick">
-            <input type="radio" name={group} checked={choice.visibility === 'private'} disabled={disabled}
-                   onChange={() => choice.setVisibility('private')} />
-            Private <span className="muted">· only you (and people you invite) can see it</span>
-          </label>
-          <label className="tick">
-            <input type="radio" name={group} checked={choice.visibility === 'public'} disabled={disabled}
-                   onChange={() => choice.setVisibility('public')} />
-            Public <span className="muted">· anyone on the internet can see it</span>
-          </label>
-          {choice.visibility === 'public' && (
-            <p className="check-note small">Everything in the project will be visible to anyone. Leave out passwords and private files.</p>
-          )}
-        </div>
-      )}
+      {choice.on && <GithubVisibility visibility={choice.visibility} onChange={choice.setVisibility} disabled={disabled} />}
       {github && !github.ready && github.help && <p className="check-note small">{github.help}</p>}
     </div>
   );

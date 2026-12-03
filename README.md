@@ -377,6 +377,12 @@ to set that up. It runs `gh repo create <name> --private|--public --source <fold
 fails (offline, signed out, or you already have a project with that name on GitHub), the project is still kept and
 opened, and the start screen says why GitHub didn't work.
 
+A project that is only on this computer (made without GitHub, or whose GitHub step failed) can be put there later:
+**Put it on GitHub…** in the project menu (the project's name at the top left) does the same step, with a name to
+choose (the folder's name, made fit for GitHub) and private or public. It sends the main line, even when your folder
+has another branch open, and from then on the page shows GitHub's buttons. The item only shows while the project has
+no shared copy (no `origin`).
+
 The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
 away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`).
 
