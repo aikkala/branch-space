@@ -59,6 +59,26 @@ export function secretLookingFiles(dir) {
   }
 }
 
+/** The things left out of a first version when the folder has no ignore list of its own. */
+export const DEFAULT_IGNORE = `# Added by Branch Space: installed packages, secrets and other things that don't belong in a project's history.
+node_modules/
+.env
+.env.*
+!.env.example
+*.pem
+id_rsa
+id_ed25519
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+*.log
+dist/
+build/
+`;
+
 /** How many files `dir` holds (not counting a `.git` folder), stopping at `limit`. */
 export function countFiles(dir, limit = 100_000) {
   let count = 0;
@@ -88,23 +108,25 @@ export function makeProjectQuestion(dir) {
   if (tooBig(dir)) throw new Error(`${dir} is a whole ${dir === path.resolve(os.homedir()) ? 'home folder' : 'disk'}, not a project. Choose the project's own folder inside it, or start a new project.`);
   const files = countFiles(dir);
   const secrets = secretLookingFiles(dir);
+  const hasIgnore = fs.existsSync(path.join(dir, '.gitignore'));
   const what = files === 0
     ? 'It is empty, so Branch Space adds a short README file to start it.'
     : `All ${files >= 100_000 ? 'of the' : files} file${files === 1 ? '' : 's'} in it ${files === 1 ? 'is' : 'are'} saved as the project's first version.`;
   const warn = secrets.length
-    ? ` Note: it has ${secrets.join(', ')}, which often hold${secrets.length === 1 ? 's' : ''} passwords or keys; ${secrets.length === 1 ? 'it is' : 'they are'} saved too (and put on GitHub if you choose that).`
+    ? ` Note: it has ${secrets.join(', ')}, which often hold${secrets.length === 1 ? 's' : ''} passwords or keys; ${secrets.length === 1 ? 'it is' : 'they are'} ${hasIgnore ? 'saved too unless the folder\'s own ignore list (.gitignore) leaves them out' : 'left out of the first version'}.`
     : '';
+  const ignore = files > 0 && !hasIgnore ? ' Installed packages (node_modules), passwords and other clutter are left out: Branch Space adds a .gitignore for them.' : '';
   return {
     path: dir,
     name: path.basename(dir),
     files,
-    message: `${dir} isn't a project yet. Branch Space can make it one, so Claude can work on it. ${what}${warn}`,
+    message: `${dir} isn't a project yet. Branch Space can make it one, so Claude can work on it. ${what}${ignore}${warn}`,
   };
 }
 
 /**
  * Make `dir` a project: git with `main` as the main line, a README.md (the project's name as a heading) when the
- * folder is empty, and a first saved version of everything in it. `create`: the folder is new (made here, and
+ * folder is empty, a .gitignore for common clutter when it has files but no ignore list, and a first saved version of everything in it. `create`: the folder is new (made here, and
  * removed again if this fails). Resolves with the folder.
  */
 export async function makeProject(dir, { name = path.basename(dir), create = false } = {}) {
@@ -125,12 +147,17 @@ export async function makeProject(dir, { name = path.basename(dir), create = fal
   const madeFolder = create && !fs.existsSync(dir);
   const addedReadme = path.join(dir, 'README.md');
   let wroteReadme = false;
+  const addedIgnore = path.join(dir, '.gitignore');
+  let wroteIgnore = false;
   try {
     fs.mkdirSync(dir, { recursive: true });
     await git(['init', '-q', '-b', 'main'], { cwd: dir });
     if (fs.readdirSync(dir).filter((n) => n !== '.git').length === 0) {
       fs.writeFileSync(addedReadme, `# ${name}\n`);
       wroteReadme = true;
+    } else if (!fs.existsSync(addedIgnore)) {
+      fs.writeFileSync(addedIgnore, DEFAULT_IGNORE);
+      wroteIgnore = true;
     }
     await git(['add', '-A'], { cwd: dir });
     const done = await git(['commit', '-q', '-m', 'First version'], { cwd: dir, allowFail: true });
@@ -145,6 +172,7 @@ export async function makeProject(dir, { name = path.basename(dir), create = fal
     else {
       fs.rmSync(path.join(dir, '.git'), { recursive: true, force: true });
       if (wroteReadme) fs.rmSync(addedReadme, { force: true });
+      if (wroteIgnore) fs.rmSync(addedIgnore, { force: true });
     }
     throw err;
   }

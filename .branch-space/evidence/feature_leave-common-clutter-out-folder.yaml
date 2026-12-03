@@ -1,0 +1,11 @@
+done:
+  - A folder with files but no .gitignore gets a sensible one before its first version, so node_modules and .env stay out
+  - A folder's own .gitignore is never changed
+  - The question asked before making the project tells the person
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Making a folder a project adds a default .gitignore (keeping .env.example) unless one exists, and the question says so
+    done: [1, 2, 3]
+    files: [server/newProject.js, .branch-space/code/server/newProject.js.yaml]
+    evidence:
+      - { kind: test, what: Make-project tests incl. node_modules/.env left out and own .gitignore kept, test: server/newProject.test.js }

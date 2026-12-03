@@ -153,6 +153,7 @@ test('choosing a folder that is not a project offers to make it one; once confir
   assert.match(asked.body.message, /isn't a project yet/);
   assert.match(asked.body.message, /All 3 files/);
   assert.match(asked.body.message, /\.env/);
+  assert.match(asked.body.message, /adds a \.gitignore/);
   assert.equal(fs.existsSync(path.join(folder, '.git')), false); // nothing changes before the person says yes
   assert.deepEqual(opened, []);
 
@@ -160,7 +161,7 @@ test('choosing a folder that is not a project offers to make it one; once confir
   assert.equal(made.status, 200, JSON.stringify(made.body));
   assert.deepEqual(opened, [folder]);
   assert.equal(await out(folder, ['symbolic-ref', '--short', 'HEAD']), 'main');
-  assert.deepEqual((await out(folder, ['ls-files'])).split('\n').sort(), ['.env', 'plan.txt', 'sketches/cat.svg']);
+  assert.deepEqual((await out(folder, ['ls-files'])).split('\n').sort(), ['.gitignore', 'plan.txt', 'sketches/cat.svg']);
   assert.equal(fs.existsSync(path.join(folder, 'README.md')), false); // only empty folders get one
   assert.equal(await out(folder, ['status', '--porcelain']), '');
 
@@ -258,4 +259,28 @@ test('GitHub: when it fails, the project is still kept and opened, and the reaso
 test('GitHub failures in plain words', () => {
   assert.match(githubFailure({ code: 1, stderr: 'GraphQL: Name already exists on this account (createRepository)' }, 'x'), /already have a project called x/);
   assert.match(githubFailure({ code: 'ENOENT' }, 'x'), /cli\.github\.com/);
+});
+
+test('a folder made a project leaves node_modules and .env out, but keeps .env.example', async (t) => {
+  const { tmp, call } = await serve(t);
+  const folder = path.join(tmp, 'app');
+  fs.mkdirSync(path.join(folder, 'node_modules', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(folder, 'node_modules', 'x', 'i.js'), '1');
+  fs.writeFileSync(path.join(folder, 'index.js'), '1');
+  fs.writeFileSync(path.join(folder, '.env'), 'TOKEN=1');
+  fs.writeFileSync(path.join(folder, '.env.example'), 'TOKEN=');
+  assert.equal((await call('/make-project', { path: folder })).status, 200);
+  assert.deepEqual((await out(folder, ['ls-files'])).split('\n').sort(), ['.env.example', '.gitignore', 'index.js']);
+});
+
+test('a folder that already has its own .gitignore keeps it as it is', async (t) => {
+  const { tmp, call } = await serve(t);
+  const folder = path.join(tmp, 'mine');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, '.gitignore'), 'secret.txt\n');
+  fs.writeFileSync(path.join(folder, 'secret.txt'), 's');
+  fs.writeFileSync(path.join(folder, 'a.txt'), 'a');
+  assert.equal((await call('/make-project', { path: folder })).status, 200);
+  assert.equal(fs.readFileSync(path.join(folder, '.gitignore'), 'utf8'), 'secret.txt\n');
+  assert.deepEqual((await out(folder, ['ls-files'])).split('\n').sort(), ['.gitignore', 'a.txt']);
 });
