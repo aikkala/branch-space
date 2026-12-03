@@ -71,7 +71,7 @@ export function ghProblem(result) {
 export function plainGithubError(text) {
   const msg = scrubCredentials(String(text ?? '').trim());
   if (looksSignedOut(msg)) return SIGNED_OUT_TEXT;
-  if (/could not resolve host|network|timed out|unable to access/i.test(msg)) {
+  if (/could not resolve host|network|timed out|unable to access|error connecting to|internet connection/i.test(msg)) {
     return `Couldn't reach GitHub. Check that this computer is online, then try again. (${msg.split('\n').pop()})`;
   }
   return msg || 'GitHub did not answer';

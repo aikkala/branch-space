@@ -1,0 +1,43 @@
+done:
+  - The start screen has a third choice, "Start a new project", with a name and a parent folder (default where downloads go, changeable with the folder browser)
+  - A new project gets its folder, git with main, a README.md with its name and a first saved version, then opens without the no-remote question; a non-empty folder of that name, a bad name, or git without a name/email are refused plainly
+  - Choosing a folder that isn't a project offers (after confirming) to make it one, saving its files (or a README if empty) as the first version, then opens it
+  - An optional "Also put it on GitHub" (private by default, or public, clearly marked as visible to anyone) is ticked only when gh is installed and signed in, otherwise shows the usual hint; it runs gh repo create … --source --remote origin --push
+  - If the GitHub step fails, the local project is kept and opened, with a plain message saying why (a name clash says "You already have a project called X on GitHub")
+  - Server tests with a stand-in for gh, Code Space descriptions and README updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server makes a new project (folder, git with main, README, first version) and opens it at once, refusing bad names, non-empty folders and a git without a name and email, leaving nothing behind
+    done: [2, 6]
+    files: [server/newProject.js, server/launcher.js, server/newProject.test.js]
+    evidence:
+      - { kind: test, what: New-project route tests, test: server/newProject.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/newProject.test.js", expect: "fail 0" }
+  - claim: Choosing a folder that isn't a project now asks to make it one instead of failing, and once confirmed saves its files (or a README in an empty one) as the first version and opens it; the home folder is refused
+    done: [3, 6]
+    files: [server/newProject.js, server/launcher.js, server/newProject.test.js]
+    evidence:
+      - { kind: test, what: Make-this-folder-a-project tests, test: server/newProject.test.js }
+      - { kind: picture, what: The question shown for a plain folder (mentions the .env file in it), file: 6-make-folder-a-project-ask.png }
+      - { kind: picture, what: After confirming, the folder opens as a project with its first version on main, file: 7-folder-made-a-project-opened.png }
+  - claim: Both paths can also put the project on GitHub (private by default, or public) with gh repo create --source --remote origin --push; failures keep the project, open it and explain why, including a name clash
+    done: [4, 5, 6]
+    files: [server/newProject.js, server/launcher.js, server/contribute.js, server/newProject.test.js]
+    evidence:
+      - { kind: test, what: GitHub tests against a pretend gh and local bare repositories, test: server/newProject.test.js }
+      - { kind: picture, what: A stand-in gh reporting a name clash; the project is still made and the reason shown, file: 4-made-but-github-failed.png }
+      - { kind: text, what: Reused wording, text: "The not-installed / not-signed-in hints are contribute.js's NO_GH_TEXT and SIGNED_OUT_TEXT (via ghProblem and plainGithubError), reworded only in their first words like report.js does. plainGithubError now also recognises gh's own offline wording ('error connecting to … check your internet connection')." }
+  - claim: The start screen shows the "Start a new project" card, the folder browser can pick where it goes, and the GitHub option is ticked only when gh is ready, with public marked as visible to anyone
+    done: [1, 4]
+    files: [web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The start screen with the new card, file: 1-start-screen.png }
+      - { kind: picture, what: Public chosen, with the note that anyone can see it, file: 2-new-project-public.png }
+      - { kind: picture, what: Choosing the parent folder with the folder browser, file: 3-pick-parent-folder.png }
+      - { kind: picture, what: The folder browser on a plain folder offers "Make this folder a project…", file: 5-folder-not-a-project.png }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+  - claim: README and Code Space descriptions describe the new choices
+    done: [6]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description of the changed code is out of date, command: "node bin/branch-space.js map status" , result: "Only two unrelated entries (Attachments.jsx, SidePanel.jsx) were listed, as before this work" }

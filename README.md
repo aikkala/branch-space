@@ -360,9 +360,22 @@ Your browser opens on the start screen, where you can:
 
 - **Open a project on this computer**: pick a recent one, or browse to a folder with a git project in it. If the
   project isn't connected to a remote repository (like GitHub), the app tells you what that means before opening it.
+  A folder that isn't a git project yet gets **Make this folder a project…**: after you confirm, Branch Space sets up
+  git in it (with `main` as the main line), saves everything already in it as the first version (adding a short
+  README first if the folder is empty), and opens it.
 - **Download a project**: paste its address (`https://github.com/owner/project`, `owner/project`, or any git URL),
   choose where to save it, and it is downloaded and opened. GitHub addresses use SSH when this computer is set up
   for it, so private repositories work.
+- **Start a new project**: type a name and choose where it goes (by default where downloads go). Branch Space makes
+  the folder, sets up git with `main`, adds a README.md with the project's name and saves it as the first version, so
+  tasks have a `main` to start from, then opens it. git needs your name and email for that (`git config --global
+  user.name …` / `user.email …`); if they aren't set, it says so.
+
+Both new-project paths offer **Also put it on GitHub**, private by default or public (anyone can see it). It is ticked
+by default only when the GitHub command-line tool (`gh`, or `GH_BIN`) is installed and signed in; otherwise it says how
+to set that up. It runs `gh repo create <name> --private|--public --source <folder> --remote origin --push`. If that
+fails (offline, signed out, or you already have a project with that name on GitHub), the project is still kept and
+opened, and the start screen says why GitHub didn't work.
 
 The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
 away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`).

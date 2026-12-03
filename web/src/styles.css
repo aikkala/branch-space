@@ -833,7 +833,18 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
 }
 .card input:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
-.card form .primary { margin-top: 16px; }
+.card form .primary, .card .new-project > .primary { margin-top: 16px; }
+.card label.tick { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
+.card label.tick input { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
+.card label.tick .muted { font-size: 13px; }
+.github-option { margin-top: 14px; }
+.github-visibility { margin-left: 24px; }
+.github-visibility label.tick { margin-top: 6px; }
+.pick-folder { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.pick-folder input { margin-top: 0; min-width: 0; }
+.pick-folder button { flex: none; }
+.make-project-ask .make-project-buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.made-note .primary { margin-top: 6px; }
 .recent { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 6px; }
 .recent-item { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; }
 .recent-name { font-weight: 600; }

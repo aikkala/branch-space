@@ -1,0 +1,3 @@
+description: >
+  Checks starting a new project and making a plain folder a project from the start screen, including putting them on
+  a pretend GitHub (never the real one) and what happens when that fails.

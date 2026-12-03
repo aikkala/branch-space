@@ -1,0 +1,25 @@
+description: >
+  "Start a new project" and "Make this folder a project" on the start screen: sets up git with main as the main line, saves a first version (with a short README in an empty folder), and optionally puts the project on GitHub.
+symbols:
+  checkFolderName:
+    description: The rule for a project's folder name (no slashes, not hidden), shared with downloads.
+    fingerprint: a93f5230
+  githubReady:
+    description: Says whether GitHub's command-line tool is installed and signed in, with the usual plain sign-in hint when it isn't; decides whether "Also put it on GitHub" starts ticked.
+    fingerprint: 45df27d9
+  gitKnowsWho:
+    description: Tells whether git has a name and email to write next to saved versions, so a missing one is reported plainly before anything is made.
+    fingerprint: 258f840a
+  makeProjectQuestion:
+    description: What the person is asked before a plain folder is made a project (how many files are saved, and any that often hold passwords). Refuses the home folder and the top of the disk.
+    fingerprint: 695071ca
+  makeProject:
+    description: Makes a new folder, or an existing one that isn't a project, into a project with a first saved version on main.
+    notes: If anything fails, what it added is taken away again, so no half-made project is left behind.
+    fingerprint: f0521648
+  putOnGithub:
+    description: Makes the project's GitHub copy (private or public) with the GitHub command-line tool, connects it and sends main there.
+    fingerprint: 1d62b2cd
+  githubFailure:
+    description: Says plainly why putting a project on GitHub didn't work, naming a clash with a project of the same name on the person's account.
+    fingerprint: 4267e60b
