@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { STATE_DIR } from './projects.js';
+import { defaultHome } from './home.js';
 
 const FILE = 'accounts.json';
 export const DEFAULT_ACCOUNT = Object.freeze({ id: 'default', name: 'Default', dir: null });
@@ -82,10 +83,18 @@ export function accountFolder(id, home = os.homedir()) {
 }
 
 /**
+ * The folder new accounts' settings folders go in: the person's home, or, when Branch Space keeps its things in a
+ * folder of its own (`branch-space --home`), that folder, so a test copy never shares a real account's sign-in.
+ */
+export function accountsHome(stateDir = STATE_DIR, homedir = os.homedir()) {
+  return path.resolve(stateDir) === defaultHome(homedir) ? homedir : stateDir;
+}
+
+/**
  * Save a new account called `name`; Branch Space picks its settings folder. It starts out pending: it can't be
  * chosen for a project until its sign-in has worked (confirmAccount), and is removed if the sign-in is given up.
  */
-export function addAccount(name, { stateDir = STATE_DIR, home = os.homedir() } = {}) {
+export function addAccount(name, { stateDir = STATE_DIR, home = accountsHome(stateDir) } = {}) {
   const clean = cleanName(name);
   if (!clean) throw new Error('Give the account a name, for example "Personal" or "Team".');
   const data = readFile(stateDir);

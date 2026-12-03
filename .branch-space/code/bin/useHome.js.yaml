@@ -1,0 +1,2 @@
+description: >
+  Loaded first by the `branch-space` command: puts the folder given with `--home` in place before anything reads where Branch Space keeps its things.

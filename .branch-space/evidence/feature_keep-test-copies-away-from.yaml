@@ -1,0 +1,61 @@
+done:
+  - Branch Space can be started with a folder of its own (`branch-space --home <folder>`, or BRANCH_SPACE_HOME), and everything it saves goes there
+  - A project opened in such a test copy keeps its records (tasks, jobs, Claude's working copies, downloaded copies) in that folder, never in the real ~/.branch-space
+  - A test copy never opens its project in a Branch Space that is already running with another folder (the real one); it starts its own next to it
+  - New Claude accounts added in a test copy don't share the real accounts' settings folders
+  - The option is explained in the command's help and the README
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each project's records and downloaded copies now go in Branch Space's chosen folder instead of always in ~/.branch-space.
+    done: [1, 2]
+    files: [server/home.js, server/projects.js, server/project.js]
+    evidence:
+      - kind: test
+        what: A server started with a separate folder keeps the project's records there and writes nothing to ~/.branch-space
+        test: server/home.test.js
+        result: passes; the same test fails on the old code
+      - kind: command
+        what: The home-folder tests
+        command: node --test server/home.test.js
+        expect: "# fail 0"
+        result: 7 of 7 pass
+  - claim: "`branch-space --home <folder>` chooses the folder, and the command only opens a project in a running Branch Space with the same folder; otherwise it starts its own on the next free port and says so."
+    done: [1, 3, 5]
+    files: [bin/branch-space.js, bin/useHome.js, server/index.js]
+    evidence:
+      - kind: test
+        what: With a fake "real" Branch Space on the port, --home (and BRANCH_SPACE_HOME) start a separate one; nothing is opened in the real one or written to ~/.branch-space
+        test: server/home.test.js
+        result: passes
+      - kind: command
+        what: The help text describes --home
+        command: node bin/branch-space.js --help
+        expect: "--home <folder>"
+        result: shown
+      - kind: text
+        what: Waiting longer to recognise a running Branch Space
+        text: >
+          On this Raspberry Pi a process's first web request takes about 1.1 seconds, but the command gave up after 0.8
+          seconds when asking a port which Branch Space runs there, so it could not tell the real one from a free port.
+          It now waits up to 4 seconds (free ports still answer at once).
+  - claim: In a test copy, new Claude accounts get their settings folders inside its own folder, so they never share a real account's sign-in.
+    done: [4]
+    files: [server/accounts.js]
+    evidence:
+      - kind: test
+        what: accountsHome picks the chosen folder only when Branch Space has its own
+        test: server/home.test.js
+        result: passes
+  - claim: The README, the Code Space descriptions and the system map describe the new folder option.
+    done: [5]
+    files: [README.md, .branch-space/code/*, .branch-space/system.yaml, .branch-space/evidence/*]
+    evidence:
+      - kind: command
+        what: Full test suite
+        command: npm test
+        expect: "# fail 0"
+        result: 875 of 875 pass
+      - kind: command
+        what: The web page still builds
+        command: npx vite build
+        result: built

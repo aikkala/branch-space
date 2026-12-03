@@ -371,7 +371,24 @@ Your browser opens on the start screen, where you can:
   for it, so private repositories work.
 
 The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
-away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`).
+away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`,
+`--home`).
+
+### Trying Branch Space without touching your real one
+
+Branch Space keeps everything it saves in `~/.branch-space`: the recently opened projects, Settings, each project's
+tasks, chats and records, Claude's working copies and the app log. To try it out (a new version, a branch of it, or
+just a project you don't want mixed in), give it a folder of its own:
+
+```bash
+branch-space --home ~/branch-space-trial ~/some/project
+```
+
+Everything it saves then goes in that folder instead, and it runs as a Branch Space of its own: even when your usual
+Branch Space is already running, the project is not opened there, and a second one starts next to it (on the next free
+port). New Claude accounts added there get their settings folders in that folder too. Setting `BRANCH_SPACE_HOME` does
+the same. The project itself is still the real one: branches Claude makes and merges in it are real branches, so for a
+fully separate trial use a copy of the project too.
 
 ### Several projects at once
 
@@ -384,7 +401,7 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
   there under **Open now**.
 - Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
-  the others) instead of starting a second copy.
+  the others) instead of starting a second copy (unless one of them was started with a folder of its own, `--home`).
 - **Close this project** stops showing it. Nothing is deleted, and it can be opened again from the start screen. A
   project can't be closed while Claude is working in it.
 - Claude keeps working in every open project, whichever one you are looking at.
@@ -571,11 +588,12 @@ estimate at API prices, not a charge.
 | Variable | Default | |
 |---|---|---|
 | `REPO` | — | Repository to show: a folder or a git remote URL (or pass it as the first argument to `server/index.js`) |
-| `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the copy of a remote `REPO` is kept |
+| `CLONE_DIR` | `<home>/clones/<name>-<hash>` | Where the copy of a remote `REPO` is kept |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a remote `REPO`; `0` turns automatic fetching off |
 | `PORT` | `3001` | API port |
 | `DEFAULT_BRANCH` | GitHub's default, then `main`/`master`/… | The main line, when none is chosen in Settings |
-| `DATA_DIR` | `~/.branch-space/<repo>` | Job records, Claude logs and temporary worktrees |
+| `BRANCH_SPACE_HOME` | `~/.branch-space` | Where Branch Space keeps everything it saves (same as `branch-space --home <folder>`) |
+| `DATA_DIR` | `<home>/<repo>` | Job records, Claude logs and temporary worktrees |
 | `CLAUDE_MODEL` | CLI default | Passed to `claude --model` |
 | `CLAUDE_ALLOWED_TOOLS` | `Bash,Read,Edit,Write,Glob,Grep,TodoWrite` | Tools Claude may use without asking |
 | `CLAUDE_BIN` | `claude` | Path to the Claude Code CLI |

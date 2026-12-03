@@ -14,9 +14,11 @@ subsystems:
       opened or downloaded. Also how the page talks to the server, and the app's icon and details for adding it to a
       phone's home screen, from where it opens full-screen on the page it was added from. Also the app log: what the app
       did lately and what went wrong (starting, updating, crashes), kept across restarts and shown in Settings → App.
+      Also where Branch Space keeps everything it saves (~/.branch-space, or a folder of its own chosen with --home so a
+      test copy stays apart from the real one).
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/Launcher.jsx,
       web/src/Projects.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/homeScreen.js,
-      server/appLog.js, web/src/appLog.js, web/src/AppLog.jsx]
+      server/appLog.js, web/src/appLog.js, web/src/AppLog.jsx, server/home.js]
   - id: picture
     name: Branch picture
     description: >
