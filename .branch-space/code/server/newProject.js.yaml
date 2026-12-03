@@ -12,7 +12,7 @@ symbols:
     fingerprint: 258f840a
   makeProjectQuestion:
     description: What the person is asked before a plain folder is made a project (how many files are saved, that clutter is left out, and any files that often hold passwords). Refuses the home folder and the top of the disk.
-    fingerprint: 695071ca
+    fingerprint: 97c90238
   makeProject:
     description: Makes a new folder, or an existing one that isn't a project, into a project with a first saved version on main.
     notes: If anything fails, what it added is taken away again, so no half-made project is left behind.
