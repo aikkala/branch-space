@@ -1,0 +1,8 @@
+done:
+  - The speed test passes on this slow Raspberry Pi
+claims:
+  - claim: The big-project speed test uses a smaller sample (500 files) and looser limits (15 s reading, 6 s linking)
+    done: [1]
+    files: [server/calls.test.js]
+    evidence:
+      - { kind: command, what: Run the test file, command: "node --test server/calls.test.js", result: all 8 pass }
