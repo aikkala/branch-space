@@ -1,12 +1,24 @@
 description: The start screen, shown before a project is open.
 symbols:
   Launcher:
-    description: Lists the projects already open and recent ones, checks that the tools Branch Space needs are there, and opens a folder or a download. Each project shows the Claude account it uses, which can be changed there.
+    description: Lists the projects already open and recent ones, checks that the tools Branch Space needs are there, and opens a folder, a download or a new project. Asks before making a plain folder a project, and says so when a project was made but putting it on GitHub didn't work. Each project shows the Claude account it uses, which can be changed there.
     notes: A Claude sign-in message offers to open the Claude accounts window, and the check runs again when that window closes.
-    fingerprint: d7ac2746
+    fingerprint: 1b159e13
   FolderBrowser:
-    description: A simple folder picker that walks this computer's folders, for choosing a project to open.
-    fingerprint: 3d9a077e
+    description: A simple folder picker that walks this computer's folders, for choosing a project to open (or a plain folder to make a project), or for choosing where a new project goes.
+    fingerprint: c87c0422
   CloneCard:
     description: Downloads a project from a web address (for example GitHub) into a chosen folder, then opens it.
     fingerprint: 44c677f8
+  NewProjectCard:
+    description: Starts a new project from a name and the folder to put it in, optionally also on GitHub, then opens it.
+    fingerprint: d94b71bc
+  MakeProjectAsk:
+    description: Asks before a chosen folder that isn't a project is made one (saying what will be saved), with the same GitHub option.
+    fingerprint: 2ff270d3
+  GithubOption:
+    description: The "Also put it on GitHub" choice, private or public (saying that public means anyone can see it), with the usual hint when GitHub's command-line tool isn't ready.
+    fingerprint: 92cd517c
+  useGithubChoice:
+    description: Keeps the GitHub choice, ticked by default only when GitHub's command-line tool is installed and signed in, until the person changes it.
+    fingerprint: c163fbd1

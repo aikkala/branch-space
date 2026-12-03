@@ -833,7 +833,18 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
 }
 .card input:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
-.card form .primary { margin-top: 16px; }
+.card form .primary, .card .new-project > .primary { margin-top: 16px; }
+.card label.tick { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
+.card label.tick input { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
+.card label.tick .muted { font-size: 13px; }
+.github-option { margin-top: 14px; }
+.github-visibility { margin-left: 24px; }
+.github-visibility label.tick { margin-top: 6px; }
+.pick-folder { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.pick-folder input { margin-top: 0; min-width: 0; }
+.pick-folder button { flex: none; }
+.make-project-ask .make-project-buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.made-note .primary { margin-top: 6px; }
 .recent { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 6px; }
 .recent-item { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; }
 .recent-name { font-weight: 600; }
@@ -964,7 +975,6 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .task { display: flex; align-items: stretch; gap: 4px; border-radius: 10px; background: var(--c-task-bg); border-left: 3px solid var(--c-task-waiting); }
 .task.building { border-left-color: var(--c-running); }
-.task.cloud { border-left-color: var(--c-running); }
 .task.done { border-left-color: var(--c-clean); opacity: 0.75; }
 .task.failed { border-left-color: var(--c-conflict); }
 .task.skipped { border-left-color: var(--c-task-skipped); }
@@ -990,7 +1000,6 @@ h3.question-head { color: var(--c-question); }
 .task-status.failed { color: var(--c-conflict); }
 .task-status.skipped { color: var(--c-task-skipped); }
 .task-status.question { color: var(--c-question); }
-.task-status.cloud { color: var(--c-busy); }
 .task-gathered { color: var(--c-clean); }
 .task-meta .spinner { margin: 0 5px 0 0; width: 8px; height: 8px; display: inline-block; }
 .autopilot-line label { cursor: pointer; }
@@ -1069,7 +1078,7 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
 .gh-actions .gh-confirm button { font-size: 12px; padding: 3px 10px; }
 .gh-actions .gh-done { color: var(--c-rv-ok); }
 .gh-task-status { font-size: 12px; text-decoration: none; color: var(--c-task-waiting); }
-.gh-task-status.building, .gh-task-status.cloud { color: var(--c-busy); }
+.gh-task-status.building { color: var(--c-busy); }
 .gh-task-status.done { color: var(--c-gh-task-done); }
 .gh-task-status.failed { color: var(--c-gh-task-failed); }
 .issue-source { margin: 4px 0 0; font-size: 13px; }
