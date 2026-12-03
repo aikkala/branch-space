@@ -28,6 +28,7 @@ import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder } from './projects.js';
+import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
@@ -363,7 +364,8 @@ export async function openProject(repoArg, opts = {}) {
     // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     res.json({
-      repo: { id, path: repoPath, name, remote, github },
+      // `onlyHere`: kept on this computer only (no shared copy), so the project menu offers "Put it on GitHub".
+      repo: { id, path: repoPath, name, remote, github, onlyHere: !remote && !(await hasOrigin(repoPath)) },
       defaultBranch,
       mainLine,
       releases,
@@ -1852,6 +1854,29 @@ export async function openProject(repoArg, opts = {}) {
     await catchUpBases().catch(() => {});
     if ((await openPrs.refresh().catch(() => false)) && !closed) broadcast({ type: 'graph' });
     res.json({ download, changed, prsError: prsError && scrubCredentials(prsError), prs: prs.list(), githubCheck });
+  }));
+
+  // "Put it on GitHub" in the project menu, for a project kept on this computer only (made without GitHub, or whose
+  // GitHub step failed on the start screen): the same step as there (see putOnGithub in newProject.js), sending the
+  // main line. GET says whether GitHub's command-line tool is ready and suggests a name; POST does it.
+  const onlyHereCheck = async () => {
+    if (remote || (await hasOrigin(repoPath))) throw new Error(`${name} is connected to a shared copy already, so it can't be put on GitHub again from here.`);
+  };
+  router.get('/github/put-on', wrap(async (_req, res) => {
+    await onlyHereCheck();
+    res.json({ ...(await githubReady()), name: githubNameFor(name) });
+  }));
+  router.post('/github/put-on', wrap(async (req, res) => {
+    await onlyHereCheck();
+    const ghName = checkGithubName(req.body.name);
+    const visibility = req.body.visibility === 'public' ? 'public' : 'private';
+    const branch = await repo.defaultBranch(await repo.branches());
+    const r = await putOnGithub(repoPath, { name: ghName, visibility, branch });
+    if (!r.ok) throw new Error(`${name} wasn't put on GitHub: ${r.message}`);
+    log.log(`branch-space: put ${name} on GitHub${r.url ? ` at ${r.url}` : ''} (${visibility})`);
+    if (!closed) broadcast({ type: 'graph' });
+    downloadFromGithub().catch(() => {});
+    res.json({ ok: true, url: r.url, visibility, branch, note: r.sendFailed ?? null });
   }));
 
   let checkingPrs = null;

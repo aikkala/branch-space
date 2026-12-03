@@ -184,14 +184,38 @@ export async function makeProject(dir, { name = path.basename(dir), create = fal
  * the signed-in account, sets `origin` to it and sends `main` there. Resolves with { ok: true, url } or
  * { ok: false, message } (in plain words; the local project is kept either way).
  */
-export async function putOnGithub(dir, { name = path.basename(dir), visibility = 'private', run = runCommand, gh = process.env.GH_BIN || 'gh' } = {}) {
+export async function putOnGithub(dir, { name = path.basename(dir), visibility = 'private', branch = null, run = runCommand, gh = process.env.GH_BIN || 'gh' } = {}) {
   const flag = visibility === 'public' ? '--public' : '--private';
-  const r = await run(gh, ['repo', 'create', name, flag, '--source', dir, '--remote', 'origin', '--push'], { cwd: dir });
-  if (r.code === 0) {
-    const url = `${r.stdout}\n${r.stderr}`.match(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+/)?.[0] ?? null;
-    return { ok: true, url };
+  // With `branch`, that branch is sent (an existing project's folder may have another one open); otherwise gh sends
+  // what the folder has open, which for a project just made is main.
+  const args = ['repo', 'create', name, flag, '--source', dir, '--remote', 'origin', ...(branch ? [] : ['--push'])];
+  const r = await run(gh, args, { cwd: dir });
+  if (r.code !== 0) return { ok: false, message: githubFailure(r, name) };
+  const url = `${r.stdout}\n${r.stderr}`.match(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+/)?.[0] ?? null;
+  if (branch) {
+    const sent = await git(['push', '-q', '-u', 'origin', `refs/heads/${branch}:refs/heads/${branch}`], { cwd: dir, allowFail: true });
+    if (sent.code !== 0) {
+      const why = plainGithubError(`${sent.stderr}\n${sent.stdout}`.trim());
+      return { ok: true, url, sendFailed: `The project is on GitHub now, but sending ${branch} there didn't work: ${why} Try "Send ${branch} to GitHub" in a moment.` };
+    }
   }
-  return { ok: false, message: githubFailure(r, name) };
+  return { ok: true, url };
+}
+
+/** The name a project's GitHub copy gets by default: its folder name, with spaces and other odd characters as dashes. */
+export function githubNameFor(folderName) {
+  return String(folderName ?? '').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'my-project';
+}
+
+/** The name chosen for the GitHub copy, checked: letters, digits, dots, dashes and underscores. Throws plainly otherwise. */
+export function checkGithubName(value) {
+  const name = String(value ?? '').trim();
+  if (!name) throw new Error('Choose a name for the project on GitHub');
+  if (!/^[A-Za-z0-9._-]+$/.test(name) || name === '.' || name === '..') {
+    throw new Error('A name on GitHub can only have letters, numbers, dots, dashes (-) and underscores (_), without spaces');
+  }
+  if (name.length > 100) throw new Error('That name is too long for GitHub (at most 100 characters)');
+  return name;
 }
 
 /** Why making the GitHub copy didn't work, in plain words. */

@@ -17,8 +17,8 @@ symbols:
     description: Asks before a chosen folder that isn't a project is made one (saying what will be saved), with the same GitHub option.
     fingerprint: 2ff270d3
   GithubOption:
-    description: The "Also put it on GitHub" choice, private or public (saying that public means anyone can see it), with the usual hint when GitHub's command-line tool isn't ready.
-    fingerprint: 92cd517c
+    description: The "Also put it on GitHub" choice, with the private or public choice shared with the project menu (see PutOnGithub.jsx), and the usual hint when GitHub's command-line tool isn't ready.
+    fingerprint: 9c7f40df
   useGithubChoice:
     description: Keeps the GitHub choice, ticked by default only when GitHub's command-line tool is installed and signed in, until the person changes it.
     fingerprint: c163fbd1
