@@ -1,0 +1,12 @@
+description: >
+  The start screen's three choices (open a project on this computer, download one, start a new one) and which one is showing, kept in the page address so the browser's Back button returns to the choices.
+symbols:
+  choiceFromHash:
+    description: Which choice the "#…" part of the page address names, or none for the list of choices.
+    fingerprint: 90bc1e19
+  initialChoice:
+    description: Which choice to show when the start screen loads; a download still running shows the download view.
+    fingerprint: 52b192ab
+  hashFor:
+    description: The "#…" part of the page address for a choice.
+    fingerprint: f28b1487
