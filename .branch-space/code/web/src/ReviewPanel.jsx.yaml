@@ -8,4 +8,4 @@ symbols:
   ClashBox:
     description: >
       The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works it says so, and once the fix waits to be sent it has a "Send the newest changes" button right there.
-    fingerprint: 65c5fd11
+    fingerprint: 67675e2e
