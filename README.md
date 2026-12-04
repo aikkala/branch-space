@@ -287,12 +287,6 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   carry on**, or press **Let Claude decide**. Claude carries on on the same branch, in the same conversation, from
   where it stopped, and is told what you talked about in the chat. Earlier questions and their answers stay readable
   in the chat (and the side panel). Work started with **New branch** can ask too. Conflict fixes never stop to ask.
-- **Build in Claude cloud** (trial, projects on GitHub only): a waiting task's window can send it to Claude's cloud
-  (Claude Code on the web) instead of building it on this computer, so Branch Space can run on a small always-on
-  machine. The task shows as *Building in the cloud*; Branch Space checks GitHub every minute for its branch, brings it
-  in when it is there (ready for review, with a notification), and offers to try again or build it here if nothing
-  comes back. Files that aren't in git are not in the cloud: the task has to say how to get them. See
-  `docs/cloud-builds.md`.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
   It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
   button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in
@@ -366,9 +360,28 @@ Your browser opens on the start screen, where you can:
 
 - **Open a project on this computer**: pick a recent one, or browse to a folder with a git project in it. If the
   project isn't connected to a remote repository (like GitHub), the app tells you what that means before opening it.
+  A folder that isn't a git project yet gets **Make this folder a project…**: after you confirm, Branch Space sets up
+  git in it (with `main` as the main line), saves everything already in it as the first version (adding a short
+  README first if the folder is empty), and opens it.
 - **Download a project**: paste its address (`https://github.com/owner/project`, `owner/project`, or any git URL),
   choose where to save it, and it is downloaded and opened. GitHub addresses use SSH when this computer is set up
   for it, so private repositories work.
+- **Start a new project**: type a name and choose where it goes (by default where downloads go). Branch Space makes
+  the folder, sets up git with `main`, adds a README.md with the project's name and saves it as the first version, so
+  tasks have a `main` to start from, then opens it. git needs your name and email for that (`git config --global
+  user.name …` / `user.email …`); if they aren't set, it says so.
+
+Both new-project paths offer **Also put it on GitHub**, private by default or public (anyone can see it). It is ticked
+by default only when the GitHub command-line tool (`gh`, or `GH_BIN`) is installed and signed in; otherwise it says how
+to set that up. It runs `gh repo create <name> --private|--public --source <folder> --remote origin --push`. If that
+fails (offline, signed out, or you already have a project with that name on GitHub), the project is still kept and
+opened, and the start screen says why GitHub didn't work.
+
+A project that is only on this computer (made without GitHub, or whose GitHub step failed) can be put there later:
+**Put it on GitHub…** in the project menu (the project's name at the top left) does the same step, with a name to
+choose (the folder's name, made fit for GitHub) and private or public. It sends the main line, even when your folder
+has another branch open, and from then on the page shows GitHub's buttons. The item only shows while the project has
+no shared copy (no `origin`).
 
 The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
 away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`,

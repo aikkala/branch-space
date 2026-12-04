@@ -14,6 +14,8 @@ import {
   repoNameFromUrl,
 } from './projects.js';
 import { git } from './git.js';
+import { runCommand } from './prs.js';
+import { checkFolderName, githubDidntWork, githubReady, makeProject, makeProjectQuestion, putOnGithub } from './newProject.js';
 import { listAccounts, projectAccount, signInCommand } from './accounts.js';
 import { currentCustomisation, forgetCustomisation, startCustomisation } from './customise.js';
 
@@ -29,6 +31,8 @@ import { currentCustomisation, forgetCustomisation, startCustomisation } from '.
  * customised copy, or its whole main line).
  * `closeFolder(path)` closes a project if it is open (refusing while Claude works in it).
  * `runsCustomised()` says whether the app runs the person's customised version right now.
+ * `github` (optional): { run, gh } for putting a new project on GitHub (the GitHub command-line tool and how to run
+ * it; replaceable in tests).
  */
 export function launcherRouter({
   openFolder,
@@ -37,7 +41,9 @@ export function launcherRouter({
   suggestions = null,
   closeFolder = async () => {},
   runsCustomised = () => false,
+  github = {},
 }) {
+  const gh = { run: github.run ?? runCommand, gh: github.gh || process.env.GH_BIN || 'gh' };
   const router = express.Router();
   let clone = null; // { url, dest, status: 'cloning'|'done'|'failed', progress, error, opened }
 
@@ -187,7 +193,9 @@ export function launcherRouter({
     const info = await inspectFolder(String(req.body.path ?? ''));
     if (!info.exists) throw new Error(`There is no folder at ${info.path}`);
     if (!info.isRepo) {
-      throw new Error(`${info.path} isn't a git project. Choose the project's own folder, or download the project instead.`);
+      // Not a project yet: offer to make it one (the page asks the person, then calls /make-project).
+      res.json({ confirm: 'make-project', ...makeProjectQuestion(info.path) });
+      return;
     }
     const alreadyOpen = openProjects().find((p) => p.path === info.path);
     if (!alreadyOpen && !info.remotes.length && !req.body.confirmNoRemote) {
@@ -208,8 +216,7 @@ export function launcherRouter({
     const url = await normaliseRemote(req.body.url);
     if (!url) throw new Error('Enter the address of a repository, like https://github.com/owner/project or owner/project');
     const parent = path.resolve(expandHome(String(req.body.parent || defaultCloneParent())));
-    const name = String(req.body.name || repoNameFromUrl(url)).trim();
-    if (!name || /[/\\]/.test(name) || name.startsWith('.')) throw new Error('Choose a simple folder name, without slashes');
+    const name = checkFolderName(req.body.name || repoNameFromUrl(url));
     const dest = path.join(parent, name);
     if (fs.existsSync(dest) && fs.readdirSync(dest).length > 0) {
       // Already downloaded earlier? Then just open it.
@@ -241,6 +248,47 @@ export function launcherRouter({
   }));
 
   router.get('/clone', (_req, res) => res.json({ clone }));
+
+  // ---- Start a new project / make a folder a project ----
+
+  // Can a new project be put on GitHub from here? ({ ready } or { ready: false, problem, help }.)
+  router.get('/github', wrap(async (_req, res) => {
+    res.json(await githubReady(gh));
+  }));
+
+  // After the project is made and its first version saved: put it on GitHub if asked (a failure there keeps the
+  // project), then open it. The no-remote question is skipped: the person just made it.
+  const finish = async (dir, name, body) => {
+    let githubResult = null;
+    if (body.github) {
+      const visibility = body.visibility === 'public' ? 'public' : 'private';
+      const r = await putOnGithub(dir, { name, visibility, ...gh });
+      githubResult = r.ok ? { ok: true, url: r.url, visibility } : { ok: false, message: githubDidntWork(r.message) };
+    }
+    return { opened: await openFolder(dir), path: dir, github: githubResult };
+  };
+
+  // A new, empty project: `name` (a simple folder name) inside `parent` (by default where downloads go).
+  router.post('/new', wrap(async (req, res) => {
+    const name = checkFolderName(req.body.name);
+    const parent = path.resolve(expandHome(String(req.body.parent || defaultCloneParent())));
+    if (!fs.statSync(parent, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There is no folder at ${parent}`);
+    const dir = path.join(parent, name);
+    await makeProject(dir, { name, create: true });
+    res.json(await finish(dir, name, req.body));
+  }));
+
+  // An existing folder that isn't a project yet, after the person confirmed (see /open).
+  router.post('/make-project', wrap(async (req, res) => {
+    const dir = path.resolve(expandHome(String(req.body.path ?? '')));
+    if (!req.body.path) throw new Error('Choose a folder first');
+    const info = await inspectFolder(dir);
+    if (!info.exists) throw new Error(`There is no folder at ${dir}`);
+    if (fs.existsSync(path.join(dir, '.git'))) throw new Error(`${dir} is a project already. Open it instead.`);
+    const name = path.basename(dir);
+    await makeProject(dir, { name });
+    res.json(await finish(dir, name, req.body));
+  }));
 
   return router;
 }

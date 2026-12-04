@@ -22,7 +22,7 @@ export const acceptConfirmText = (base) =>
   `Accept this PR on GitHub? Its changes go into ${base ? `“${base}”` : 'the branch it was made for'} straight away, and that can't easily be undone.`;
 
 const CHECKS_TEXT = { passing: 'checks passed', pending: 'checks running', failing: 'checks failed' };
-const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on it', done: 'Task done', failed: "Task didn't finish", skipped: 'Claude skipped the task', question: 'Claude has a question', cloud: 'Being built in the cloud' };
+const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on it', done: 'Task done', failed: "Task didn't finish", skipped: 'Claude skipped the task', question: 'Claude has a question' };
 
 /**
  * The task made from issue `number`, if any: one still waiting or being built first, else the latest one.
@@ -31,7 +31,7 @@ const TASK_TEXT = { waiting: 'On the task list', building: 'Claude is working on
 export function taskForIssue(tasks, number) {
   // A task combined from several tasks keeps the issues of the others in alsoIssues.
   const mine = (tasks ?? []).filter((t) => t.issue?.number === number || (t.alsoIssues ?? []).some((i) => i?.number === number));
-  return mine.find((t) => t.status === 'waiting' || t.status === 'building' || t.status === 'cloud') ?? mine[mine.length - 1] ?? null;
+  return mine.find((t) => t.status === 'waiting' || t.status === 'building') ?? mine[mine.length - 1] ?? null;
 }
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -144,7 +144,7 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
       setMaking(false);
     }
   };
-  const active = task && (task.status === 'waiting' || task.status === 'building' || task.status === 'cloud');
+  const active = task && (task.status === 'waiting' || task.status === 'building');
   const age = item.createdAt ? now - Date.parse(item.createdAt) : null;
   const share = age != null && oldest > 0 ? Math.max(0.02, Math.min(1, age / oldest)) : 0;
   return (

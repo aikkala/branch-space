@@ -9,7 +9,7 @@ import { WaitingWarning } from './Suggest.jsx';
  * The project menu in the top bar: which projects are open, whether Claude is working in them, and a quick way to
  * go to one, open another or close this one.
  */
-export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCount = 0, onLinks }) {
+export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCount = 0, onLinks, onPutOnGithub }) {
   const [open, setOpen] = useState(false);
   const [customisation, setCustomisation] = useState(null);
   const [askCustomise, setAskCustomise] = useState(false);
@@ -110,6 +110,18 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCo
                 title="Pick other projects this one depends on (for example one in a folder next to it); tasks then choose which branch of each to work with"
               >
                 Projects this one uses{linkedCount > 0 ? ` (${linkedCount})` : ''}…
+              </button>
+            )}
+            {current.onlyHere && onPutOnGithub && (
+              <button
+                className="menu-action"
+                onClick={() => {
+                  setOpen(false);
+                  onPutOnGithub();
+                }}
+                title="This project is only on this computer. Make a copy of it on your GitHub account (private or public), so it is backed up and Claude's work can go in as PRs."
+              >
+                Put it on GitHub…
               </button>
             )}
             {customisation && (

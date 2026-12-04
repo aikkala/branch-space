@@ -1,0 +1,10 @@
+done:
+  - Each theme (space, jungle, circuit, sewer) has its own waiting messages
+  - They are mixed with the general ones in the chat's thinking line
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat's waiting words include theme-specific ones for the current theme
+    done: [1, 2]
+    files: [web/src/thinkingWords.js, web/src/ThinkingWords.jsx, .branch-space/code/web/src/thinkingWords.js.yaml]
+    evidence:
+      - { kind: test, what: Thinking words tests, test: server/thinkingWords.test.js }

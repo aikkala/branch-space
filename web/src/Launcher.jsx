@@ -4,10 +4,12 @@ import { CustomiseCard } from './Customise.jsx';
 import { MyVersionNotice } from './MyVersion.jsx';
 import { AccountPicker, AccountsDialog } from './Accounts.jsx';
 import { usePhone } from './Window.jsx';
+import { GithubVisibility } from './PutOnGithub.jsx';
 
-// The start screen: open a project folder on this computer, or download one from a remote repository. Projects
-// already open are listed first; opening another one keeps them open. Each project shows the Claude account it uses
-// and can switch to another (see Accounts.jsx).
+// The start screen: open a project folder on this computer, download one from a remote repository, or start a new
+// one (optionally also put on GitHub). A chosen folder that isn't a project yet can be made one. Projects already
+// open are listed first; opening another one keeps them open. Each project shows the Claude account it uses and can
+// switch to another (see Accounts.jsx).
 
 const nameFromUrl = (url) =>
   url.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop() || '';
@@ -18,12 +20,18 @@ export default function Launcher() {
   const [opening, setOpening] = useState(null);
   const [browsing, setBrowsing] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
+  const [github, setGithub] = useState(null); // can a new project go on GitHub: { ready } or { ready: false, help }
+  const [askMake, setAskMake] = useState(null); // a chosen folder that isn't a project yet: { path, name, message }
+  const [madeNote, setMadeNote] = useState(null); // made, but GitHub didn't work: { opened, message }
 
   useEffect(() => {
     document.title = 'Branch Space';
     api('/api/launcher')
       .then(setInfo)
       .catch((e) => setError(e.message));
+    api('/api/launcher/github')
+      .then(setGithub)
+      .catch(() => setGithub({ ready: false }));
   }, []);
 
   // A project's Claude account changed: show it on both lists (a project can be open and recent).
@@ -61,11 +69,24 @@ export default function Launcher() {
         if (window.confirm(`${res.message}\n\nOpen it anyway?`)) openFolder(res.path, true);
         return;
       }
+      if (res.confirm === 'make-project') {
+        // Not a project yet: ask before making it one (with the choice of also putting it on GitHub).
+        setOpening(null);
+        setAskMake(res);
+        return;
+      }
       goTo(res.opened);
     } catch (e) {
       setOpening(null);
       setError(e.message);
     }
+  };
+
+  // A project was made (new, or from a folder): go to it, unless putting it on GitHub didn't work; then say why first.
+  const made = (res) => {
+    setAskMake(null);
+    if (res.github && !res.github.ok) setMadeNote({ opened: res.opened, message: res.github.message });
+    else goTo(res.opened);
   };
 
   if (opening) return <div className="splash">Opening {opening}…</div>;
@@ -132,6 +153,19 @@ export default function Launcher() {
         </section>
       )}
 
+      {madeNote && (
+        <section className="card open-now made-note">
+          <h2>Your project is ready</h2>
+          <p className="problem">{madeNote.message}</p>
+          <p className="muted">You can still work on it here, on this computer.</p>
+          <button className="primary" onClick={() => goTo(madeNote.opened)}>Go to {madeNote.opened.name}</button>
+        </section>
+      )}
+
+      {askMake && (
+        <MakeProjectAsk ask={askMake} github={github} onMade={made} onCancel={() => setAskMake(null)} />
+      )}
+
       <div className="launcher-cards">
         <section className="card">
           <h2>Open a project on this computer</h2>
@@ -160,6 +194,8 @@ export default function Launcher() {
         </section>
 
         <CloneCard defaultParent={info.cloneParent} initialClone={info.clone} onOpened={goTo} />
+
+        <NewProjectCard defaultParent={info.cloneParent} github={github} onMade={made} />
       </div>
 
       <div className="launcher-cards customise-row">
@@ -170,7 +206,9 @@ export default function Launcher() {
   );
 }
 
-function FolderBrowser({ start, onOpen, onClose }) {
+// Walks this computer's folders. With `onOpen`, opens a project (or offers to make a plain folder one); with `onPick`,
+// chooses a folder (for where a new project goes) instead.
+function FolderBrowser({ start, onOpen, onPick, onClose }) {
   const [dir, setDir] = useState(null);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState(null);
@@ -205,8 +243,14 @@ function FolderBrowser({ start, onOpen, onClose }) {
         <button type="button" onClick={() => go(dir.home)} title="Home folder">⌂</button>
       </form>
       {error && <p className="problem small">{error}</p>}
-      {dir.isRepo && (
+      {onPick ? (
+        <button className="primary wide" onClick={() => onPick(dir.path)}>Put it in this folder</button>
+      ) : dir.isRepo ? (
         <button className="primary wide" onClick={() => onOpen(dir.path)}>Open this project</button>
+      ) : dir.path !== dir.home && dir.parent && (
+        <button className="wide" onClick={() => onOpen(dir.path)} title="Branch Space asks before changing anything">
+          Make this folder a project…
+        </button>
       )}
       <ul className="folders">
         {dir.folders.length === 0 && <li className="muted small">No folders here.</li>}
@@ -215,11 +259,11 @@ function FolderBrowser({ start, onOpen, onClose }) {
             <button className="folder" onClick={() => go(f.path)}>
               <span className="icon">{f.isRepo ? '◆' : '▸'}</span> {f.name}
             </button>
-            {f.isRepo && <button className="open" onClick={() => onOpen(f.path)}>Open</button>}
+            {f.isRepo && !onPick && <button className="open" onClick={() => onOpen(f.path)}>Open</button>}
           </li>
         ))}
       </ul>
-      <p className="muted small">◆ marks git projects. <button className="link" onClick={onClose}>Close</button></p>
+      <p className="muted small">◆ marks git projects. <button className="link" onClick={onClose}>{onPick ? 'Cancel' : 'Close'}</button></p>
     </div>
   );
 }
@@ -308,6 +352,126 @@ function CloneCard({ defaultParent, initialClone, onOpened }) {
           {busy ? 'Downloading…' : 'Download and open'}
         </button>
       </form>
+    </section>
+  );
+}
+
+// "Also put it on GitHub": ticked by default only when GitHub's command-line tool is installed and signed in
+// (`github.ready`); private unless the person picks public. Until the person changes it, it follows `github`.
+function useGithubChoice(github) {
+  const [touched, setTouched] = useState(false);
+  const [on, setOn] = useState(false);
+  const [visibility, setVisibility] = useState('private');
+  return {
+    on: touched ? on : !!github?.ready,
+    visibility,
+    setOn: (v) => {
+      setTouched(true);
+      setOn(v);
+    },
+    setVisibility,
+  };
+}
+
+function GithubOption({ github, choice, disabled }) {
+  return (
+    <div className="github-option">
+      <label className="tick">
+        <input type="checkbox" checked={choice.on} disabled={disabled} onChange={(e) => choice.setOn(e.target.checked)} />
+        Also put it on GitHub
+      </label>
+      {choice.on && <GithubVisibility visibility={choice.visibility} onChange={choice.setVisibility} disabled={disabled} />}
+      {github && !github.ready && github.help && <p className="check-note small">{github.help}</p>}
+    </div>
+  );
+}
+
+// Start a new project: a folder with a short README in it, its first version saved, then opened.
+function NewProjectCard({ defaultParent, github, onMade }) {
+  const [name, setName] = useState('');
+  const [parent, setParent] = useState(defaultParent);
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const choice = useGithubChoice(github);
+
+  const ready = !busy && name.trim() && parent.trim();
+  const submit = async () => {
+    if (!ready) return;
+    setError(null);
+    setBusy(true);
+    try {
+      onMade(await api('/api/launcher/new', { name: name.trim(), parent, github: choice.on, visibility: choice.visibility }));
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy(false);
+  };
+  const enter = (e) => {
+    if (e.key === 'Enter') submit();
+  };
+
+  return (
+    <section className="card">
+      <h2>Start a new project</h2>
+      <p className="muted">Make a new, empty project on this computer for Claude to build, and open it.</p>
+      {/* No <form> here: the folder browser below has one of its own, and forms can't hold forms. */}
+      <div className="new-project">
+        <label>
+          Project name
+          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={enter} placeholder="my-project" spellCheck={false} disabled={busy} />
+        </label>
+        <label>
+          Save it in
+          <span className="pick-folder">
+            <input value={parent} onChange={(e) => setParent(e.target.value)} onKeyDown={enter} spellCheck={false} disabled={busy} />
+            <button type="button" onClick={() => setPicking((p) => !p)} disabled={busy}>Choose…</button>
+          </span>
+        </label>
+        {picking && (
+          <FolderBrowser start={parent} onPick={(p) => { setParent(p); setPicking(false); }} onClose={() => setPicking(false)} />
+        )}
+        <GithubOption github={github} choice={choice} disabled={busy} />
+        {busy && <p className="activity"><span className="spinner" />{choice.on ? 'Making the project and putting it on GitHub…' : 'Making the project…'}</p>}
+        {error && <p className="problem">{error}</p>}
+        <button className="primary wide" onClick={submit} disabled={!ready}>
+          {busy ? 'Making it…' : 'Make and open'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// A chosen folder isn't a project yet: say what making it one does, and do it once the person agrees.
+function MakeProjectAsk({ ask, github, onMade, onCancel }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const choice = useGithubChoice(github);
+  const ref = useRef(null);
+  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }), []);
+
+  const yes = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      onMade(await api('/api/launcher/make-project', { path: ask.path, github: choice.on, visibility: choice.visibility }));
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card open-now make-project-ask" ref={ref}>
+      <h2>Make “{ask.name}” a project?</h2>
+      <p>{ask.message}</p>
+      <GithubOption github={github} choice={choice} disabled={busy} />
+      {busy && <p className="activity"><span className="spinner" />{choice.on ? 'Making the project and putting it on GitHub…' : 'Making the project…'}</p>}
+      {error && <p className="problem">{error}</p>}
+      <div className="make-project-buttons">
+        <button className="primary" onClick={yes} disabled={busy}>Make it a project and open it</button>
+        <button onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
     </section>
   );
 }

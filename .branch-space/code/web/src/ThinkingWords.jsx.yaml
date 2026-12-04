@@ -3,4 +3,4 @@ description: >
 symbols:
   ThinkingWords:
     description: Shows one thinking word and swaps it for a different one every 3 to 4 seconds, each fading in gently.
-    fingerprint: 1dde59ba
+    fingerprint: 554c9b73

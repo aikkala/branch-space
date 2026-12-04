@@ -43,3 +43,19 @@ test('each word stays for 3 to 4 seconds', () => {
     assert.ok(ms >= 3000 && ms <= 4000, String(ms));
   }
 });
+
+test('each theme adds its own friendly words to the general ones', async () => {
+  const { THEME_THINKING_WORDS, thinkingWordsFor } = await import('../web/src/thinkingWords.js');
+  const { THEMES } = await import('../web/src/themes.js');
+  for (const t of THEMES) {
+    const own = THEME_THINKING_WORDS[t.id];
+    assert.ok(own && own.length >= 5, t.id);
+    const all = thinkingWordsFor(t.id);
+    assert.equal(new Set(all).size, all.length, 'no word twice');
+    for (const w of own) {
+      assert.ok(w.endsWith('…') && w.length <= 36, w);
+      assert.doesNotMatch(w, /error|fail|wrong|stuck|retry|problem/i, w);
+    }
+  }
+  assert.deepEqual(thinkingWordsFor('unknown'), THINKING_WORDS);
+});

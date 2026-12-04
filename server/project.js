@@ -27,9 +27,9 @@ import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
+import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
-import { CloudBuilds, CLOUD_CHECK_SECONDS } from './cloud.js';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
@@ -90,7 +90,6 @@ export async function openProject(repoArg, opts = {}) {
     linkCheckSeconds = Number(process.env.LINK_CHECK_SECONDS ?? 6),
     downloadSeconds = Number(process.env.GITHUB_DOWNLOAD_SECONDS ?? 300),
     checkEvidenceAfterJobs = true,
-    cloudCheckSeconds = CLOUD_CHECK_SECONDS,
     notify = () => {},
     limitHit = () => {},
     limits = () => null,
@@ -180,16 +179,6 @@ export async function openProject(repoArg, opts = {}) {
     });
   }
   tasks.reconcile(jobs.list());
-  // Trial: a task built in Claude's cloud instead of here; its branch is watched for on GitHub (see cloud.js).
-  const cloud = new CloudBuilds({
-    repo,
-    tasks,
-    project: { id, name },
-    github: () => githubOverview.githubRepo(),
-    notify: (event) => notify(event),
-    onBranch: () => broadcast({ type: 'graph' }),
-    log,
-  }).watch(cloudCheckSeconds);
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
   // Where a linked project keeps its own Branch Space settings (its bring-along list, see bringAlong.js).
@@ -376,7 +365,8 @@ export async function openProject(repoArg, opts = {}) {
     // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     res.json({
-      repo: { id, path: repoPath, name, remote, github },
+      // `onlyHere`: kept on this computer only (no shared copy), so the project menu offers "Put it on GitHub".
+      repo: { id, path: repoPath, name, remote, github, onlyHere: !remote && !(await hasOrigin(repoPath)) },
       defaultBranch,
       mainLine,
       releases,
@@ -1279,17 +1269,6 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ task, tasks: tasks.view() });
   }));
 
-  // Trial: build one waiting task in Claude's cloud instead of here (see cloud.js), or stop waiting for it.
-  router.post('/tasks/cloud/start', wrap(async (req, res) => {
-    const task = await cloud.start(String(req.body.id));
-    res.json({ task, tasks: tasks.view() });
-  }));
-
-  router.post('/tasks/cloud/stop', wrap(async (req, res) => {
-    cloud.stopWaiting(String(req.body.id));
-    res.json({ tasks: tasks.view() });
-  }));
-
   router.post('/tasks/plan', wrap(async (_req, res) => {
     refuseWhileUpdating();
     await tasks.startPlan(await planContext());
@@ -1878,6 +1857,29 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ download, changed, prsError: prsError && scrubCredentials(prsError), prs: prs.list(), githubCheck });
   }));
 
+  // "Put it on GitHub" in the project menu, for a project kept on this computer only (made without GitHub, or whose
+  // GitHub step failed on the start screen): the same step as there (see putOnGithub in newProject.js), sending the
+  // main line. GET says whether GitHub's command-line tool is ready and suggests a name; POST does it.
+  const onlyHereCheck = async () => {
+    if (remote || (await hasOrigin(repoPath))) throw new Error(`${name} is connected to a shared copy already, so it can't be put on GitHub again from here.`);
+  };
+  router.get('/github/put-on', wrap(async (_req, res) => {
+    await onlyHereCheck();
+    res.json({ ...(await githubReady()), name: githubNameFor(name) });
+  }));
+  router.post('/github/put-on', wrap(async (req, res) => {
+    await onlyHereCheck();
+    const ghName = checkGithubName(req.body.name);
+    const visibility = req.body.visibility === 'public' ? 'public' : 'private';
+    const branch = await repo.defaultBranch(await repo.branches());
+    const r = await putOnGithub(repoPath, { name: ghName, visibility, branch });
+    if (!r.ok) throw new Error(`${name} wasn't put on GitHub: ${r.message}`);
+    log.log(`branch-space: put ${name} on GitHub${r.url ? ` at ${r.url}` : ''} (${visibility})`);
+    if (!closed) broadcast({ type: 'graph' });
+    downloadFromGithub().catch(() => {});
+    res.json({ ok: true, url: r.url, visibility, branch, note: r.sendFailed ?? null });
+  }));
+
   let checkingPrs = null;
   function checkPrs() {
     checkingPrs ??= prs.refresh().finally(() => {
@@ -2353,7 +2355,6 @@ export async function openProject(repoArg, opts = {}) {
       closed = true;
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
-      cloud.close();
       broadcast({ type: 'closed' });
       for (const ws of clients) ws.close();
       clients.clear();
