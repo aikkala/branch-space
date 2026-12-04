@@ -1,0 +1,8 @@
+done:
+  - After a clash is fixed on the branch here, the review view lets the person send the newest changes right from its clash box
+claims:
+  - claim: The review view's "fixed, not on GitHub yet" box has a Send the newest changes button (hidden for PRs from someone else's copy) that sends and reloads the review
+    done: [1]
+    files: [web/src/ReviewPanel.jsx, web/src/App.jsx, .branch-space/code/web/src/ReviewPanel.jsx.yaml]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: builds }
