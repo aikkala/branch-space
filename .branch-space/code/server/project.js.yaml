@@ -21,6 +21,7 @@ symbols:
       - Send a task added here by mistake to another open project, and take in tasks sent here (they start from the main line, with copies of their files)
       - When Claude finishes work on a branch, check its evidence by itself in the background (never for PRs from other people)
       - Tell the person, once each, when Claude asks a question on a task, a task finishes or doesn't (also when the app stopped while it ran), autopilot stops by itself, or Claude stops at its usage limit (see notify.js)
+      - '"Get the newest version from GitHub": bring a branch here that is only behind its copy there up to date, refusing in plain words when it has changes of its own, is open in a folder with unsaved changes, or Claude is busy with it'
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: dd7d6ade
+    fingerprint: d1c6dd64

@@ -1,0 +1,11 @@
+done:
+  - A PR followed on a local branch other than GitHub's head name gets only one dashed line (on the followed branch)
+  - PRs only on GitHub still get their line; accepted/closed records still hide the PR
+  - Clash colouring stays correct for the remaining line
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: openPrList drops GitHub-list entries whose number is an open PR followed here on another branch, and prLinks finds GitHub's answer by number for that line
+    done: [1, 2, 3]
+    files: [web/src/layout.js, server/prLinks.test.js, .branch-space/code/web/src/layout.js.yaml]
+    evidence:
+      - { kind: test, what: Duplicate-case test plus existing PR line tests, test: server/prLinks.test.js, result: all 873 tests pass }

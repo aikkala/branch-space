@@ -117,8 +117,9 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
  * The box near the top when the PR can't go in as it is: which files clash, and a button for Claude to sort it out
  * (on the PR's branch here, or on a new branch made from it). Nothing is sent to GitHub by itself.
  */
-function ClashBox({ clash, onFix, onShowBranch }) {
+function ClashBox({ clash, onFix, onSend, onShowBranch }) {
   const [working, setWorking] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const against = clash.against ?? 'the branch it goes into';
   const fix = async () => {
@@ -153,12 +154,29 @@ function ClashBox({ clash, onFix, onShowBranch }) {
     );
   }
   if (clash.kind === 'fixed') {
+    const send = async () => {
+      setSending(true);
+      try {
+        await onSend();
+      } finally {
+        setSending(false);
+      }
+    };
+    const canSend = !clash.fromFork && !!onSend;
     return (
       <div className="rv-clash fixed">
         <p>
           <b>The clash is sorted out here, but not on GitHub yet.</b> The branch <b>{clash.branch}</b> now fits with{' '}
-          {against}. Check the result there, then press <b>Send the newest changes</b> to update the PR. {showBranch}
+          {against}. Check the result there, then {canSend ? 'send it' : <>press <b>Send the newest changes</b></>} to update the PR. {showBranch}
         </p>
+        {canSend && (
+          <div className="row">
+            <button className="primary" onClick={send} disabled={sending}
+                    title="Send the fixed branch to GitHub so the PR is updated">
+              {sending ? 'Sending…' : 'Send the newest changes'}
+            </button>
+          </div>
+        )}
         {notToPr}
       </div>
     );
@@ -290,7 +308,7 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
  * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
  * lets Claude sort out a clash (resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, parked = false }) {
+export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onSend, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('steps');
@@ -382,6 +400,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
         {error && <p className="error small">{error}</p>}
         {clash && (
           <ClashBox clash={clash} onShowBranch={onShowBranch}
+                    onSend={onSend && clash.branch ? async () => { await onSend(clash.branch); load(); } : null}
                     onFix={onFixClash ? () => onFixClash({ number, branch: clash.branch }) : null} />
         )}
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
@@ -280,7 +280,9 @@ export default function App() {
   };
 
   // An open PR that can no longer be accepted as it is (null when it still fits, or there is no open PR).
-  const prClash = (name) => (state?.prVsBase?.[name]?.status === 'conflict' ? state.prVsBase[name] : null);
+  // (Not for a branch here that is only behind GitHub's copy: the check is of the older version here, while the PR on
+  // GitHub has newer changes, for example the clash already fixed from another copy of the project.)
+  const prClash = (name) => (state?.prVsBase?.[name]?.status === 'conflict' && !newerRemoteCopy(name, state.remoteVsLocal) ? state.prVsBase[name] : null);
 
   const statusOf = (name) => {
     if (!state || !name) return 'anon';
@@ -887,6 +889,19 @@ export default function App() {
     refresh();
   };
 
+  // "Get the newest version from GitHub": a branch here that is only behind its copy there takes that copy's newest
+  // changes (never a merge), so the picture shows one line again. The panel then shows the branch here.
+  const getNewest = async (branch) => {
+    try {
+      await api('/api/branches/get-newest', { branch });
+      toast(`${branch} now has the newest version from ${state.repo.github ? 'GitHub' : 'the shared copy'}`, 'ok');
+      setSelected(branch);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refresh();
+  };
+
   const catchUpPr = async (branch) => {
     try {
       await api('/api/prs/catch-up', { branch });
@@ -977,7 +992,7 @@ export default function App() {
   const prClashes = useRef(null);
   useEffect(() => {
     if (!state?.prVsBase) return;
-    const now = new Set(Object.entries(state.prVsBase).filter(([, c]) => c.status === 'conflict').map(([b]) => b));
+    const now = new Set(Object.entries(state.prVsBase).filter(([b, c]) => c.status === 'conflict' && !newerRemoteCopy(b, state.remoteVsLocal)).map(([b]) => b));
     if (prClashes.current) {
       for (const branch of now) {
         if (prClashes.current.has(branch)) continue;
@@ -989,7 +1004,7 @@ export default function App() {
       }
     }
     prClashes.current = now;
-  }, [state?.prVsBase, toast, setSelected]);
+  }, [state?.prVsBase, state?.remoteVsLocal, toast, setSelected]);
 
   // ---- chatting with Claude (nothing gets built) ---------------------------
   const openChat = (branch) => {
@@ -1134,6 +1149,7 @@ export default function App() {
     prVsBase: state.prVsBase,
     vsDefault: state.vsDefault,
     remoteVsDefault: state.remoteVsDefault,
+    remoteVsLocal: state.remoteVsLocal,
     defaultBranch: state.defaultBranch,
     labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }),
   });
@@ -1633,6 +1649,7 @@ export default function App() {
         onRollback={setRollingBack}
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
+        onGetNewest={getNewest}
         onContinue={continueTask}
         onStop={stopTask}
         onRestart={restartTask}
@@ -1767,6 +1784,7 @@ export default function App() {
           here={reviewHere}
           lineClash={proposed.some((p) => p.number === reviewing.number && p.conflict)}
           onFixClash={fixPrClash}
+          onSend={updatePr}
         />
       )}
       {trying.dialog}
@@ -2040,6 +2058,7 @@ export default function App() {
 function prLinkTitle(p, checkedAt) {
   const pr = p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : '';
   const parts = [`${p.branch} is proposed to go into ${p.base}${pr}. It goes in once the PR is accepted on GitHub.`];
+  if (p.behindHere) parts.push(`Drawn from ${p.line}, the newer version on GitHub: ${p.branch} here doesn't have its newest changes yet.`);
   if (p.conflict) parts.push(`Its changes clash with ${p.base}, so they need sorting out before it can be accepted.`);
   const when = checkedAt ? ` (checked ${ago(checkedAt)})` : '';
   if (p.githubSays === 'conflict') parts.push(`GitHub says it clashes${when}.`);
