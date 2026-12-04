@@ -1767,6 +1767,7 @@ export default function App() {
           here={reviewHere}
           lineClash={proposed.some((p) => p.number === reviewing.number && p.conflict)}
           onFixClash={fixPrClash}
+          onSend={updatePr}
         />
       )}
       {trying.dialog}
