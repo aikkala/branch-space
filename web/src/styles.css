@@ -2484,3 +2484,6 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .app-log-entry { grid-template-columns: auto 1fr; }
   .app-log-text { grid-column: 1 / -1; }
 }
+
+.pr-preview { max-height: 20em; overflow: auto; padding: 8px 12px; margin: 4px 0; border: 1px solid var(--border, currentColor); border-radius: 6px; }
+.pr-preview-toggle { margin: 4px 0 8px; font-size: 0.9em; }
