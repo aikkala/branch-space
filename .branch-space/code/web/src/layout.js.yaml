@@ -14,15 +14,15 @@ symbols:
       Works out the dashed line from each branch with an open PR (made here or on GitHub) to the branch it would go into, and whether that PR clashes with it. When the branch reaches further than the one it goes into, the line runs on just past the branch's name and the notes after it before turning (not past the small text under the name, which lies below the line), and the point where it lands past that branch's end is marked with a small ring.
     notes: >
       A PR whose branch is here only as GitHub's copy is drawn from its origin/… line; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by. For a PR followed here, the app's own record of what GitHub said wins over GitHub's list, since it is asked more often and is set aside right after a fix was sent.
-    fingerprint: 2d8c7a97
+    fingerprint: aa097a1c
   prLinkReview:
     description: >
       Says what clicking the PR number on an open PR's dashed line opens: that PR's review view, with its title, branch and target branch known at once. Nothing when the line has no PR number yet.
     fingerprint: 898f0133
   openPrList:
     description: >
-      Lists the open PRs that get a dashed line: those on GitHub (not from someone else's copy) and those made here, where a PR accepted or closed here is left out even if GitHub still lists it.
-    fingerprint: e9a27ed1
+      Lists the open PRs that get a dashed line: those on GitHub (not from someone else's copy) and those made here, where a PR accepted or closed here is left out even if GitHub still lists it. A PR followed here on a different branch than GitHub's own branch name gets its one line on that branch only.
+    fingerprint: 89efb730
   prClash:
     description: >
       Decides whether an open PR clashes with where it should go in: GitHub's own answer (only while the branch has not changed since GitHub checked it), the app's own check of PRs it made, or the branch's check against the main line.
