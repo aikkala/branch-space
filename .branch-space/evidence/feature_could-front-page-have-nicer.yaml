@@ -1,0 +1,38 @@
+done:
+  - The start screen shows "Open now" (the projects already open) first
+  - Below it are three choices - open a project on this computer, download a project, start a new project
+  - Clicking a choice opens a more detailed view for it, with a way back to the choices
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The start screen shows "Open now" first and then three large choices instead of three side-by-side forms
+    done: [1, 2]
+    files: [web/src/Launcher.jsx, web/src/launcherChoice.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The three choices, their order and that they come after Open now, test: server/launcherChoice.test.js }
+      - { kind: picture, what: Start screen with one open project and the three choices, file: start-choices.png }
+      - { kind: picture, what: The same on a narrow screen (choices stacked), file: start-choices-narrow.png }
+  - claim: Clicking a choice shows its detailed view (recent projects and folder picker, download form, or new-project form) with "← All choices" to go back; the browser's Back button also returns
+    done: [3]
+    files: [web/src/Launcher.jsx, web/src/launcherChoice.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Which view shows from the page address, and a running download opens the download view, test: server/launcherChoice.test.js }
+      - { kind: picture, what: Open a project on this computer view, file: start-open.png }
+      - { kind: picture, what: Download a project view, file: start-download.png }
+      - { kind: picture, what: Start a new project view, file: start-new.png }
+      - { kind: text, what: How the pictures were taken, text: "The built page served with made-up start-screen data (not the real server) and captured with headless Chrome." }
+  - claim: Leaving the download view while a download runs and coming back still shows its progress
+    done: [3]
+    files: [web/src/Launcher.jsx]
+    evidence:
+      - { kind: text, what: Not tested automatically, text: "The download's state is passed up to the start screen, so the download view picks it up and keeps checking when it is shown again; checked by reading the code only." }
+  - claim: Code Space descriptions updated for the start screen and the new file
+    done: [1, 2, 3]
+    files: [.branch-space/code/web/src/Launcher.jsx.yaml, .branch-space/code/web/src/launcherChoice.js.yaml, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No out-of-date descriptions for the start screen, command: "node bin/branch-space.js map status | grep -c -i launcher || true", expect: "0" }
+  - claim: All checks pass
+    done: [1, 2, 3]
+    files: [server/launcherChoice.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "889 tests pass" }
+      - { kind: command, what: Page builds, command: "npx vite build" }

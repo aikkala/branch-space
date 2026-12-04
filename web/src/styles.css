@@ -56,6 +56,11 @@
   --c-history-hover: rgba(139, 147, 176, 0.08); /* behind the faded-away older history while pointed at */
   --c-conflict-bg: rgba(248, 113, 113, 0.08);
   --c-update: #fbbf24;
+  --c-choice-open: #4ade80; /* the start screen's three choices: open a project on this computer */
+  --c-choice-download: #67e8f9; /* …download a project */
+  --c-choice-new: #c4b5fd; /* …start a new project */
+  --c-choice-tile: rgba(255, 255, 255, 0.03); /* …behind each choice */
+  --c-choice-tile-hover: rgba(255, 255, 255, 0.07);
   --c-settings-card: rgba(255, 255, 255, 0.03); /* behind each part of the Settings window */
   --c-switch-off: rgba(255, 255, 255, 0.1); /* on/off switches in Settings */
   --c-switch-on: #4c6ef5;
@@ -875,6 +880,31 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 button.link { background: none; border: 0; padding: 0; color: var(--c-default); font-size: inherit; text-decoration: underline; }
 .open-badge { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--c-clean); border: 1px solid currentColor; border-radius: 6px; padding: 0 5px; }
 .open-now { max-width: 920px; margin: 0 auto 18px; }
+/* The three choices below "Open now"; picking one shows its own view (.launcher-detail) with a way back. */
+.launcher-choices { max-width: 920px; margin: 0 auto; }
+.launcher-choices > h2 { margin: 6px 0 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.choice-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+button.choice-tile {
+  --accent: var(--c-default); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left;
+  padding: 22px 20px; border-radius: 16px; border: 1px solid var(--border); border-top: 3px solid var(--accent);
+  background: var(--c-choice-tile); color: var(--text); font: inherit; cursor: pointer;
+  transition: background 0.15s, transform 0.15s, border-color 0.15s;
+}
+button.choice-tile:hover, button.choice-tile:focus-visible { background: var(--c-choice-tile-hover); border-color: var(--accent); transform: translateY(-2px); }
+button.choice-tile.choice-open { --accent: var(--c-choice-open); }
+button.choice-tile.choice-download { --accent: var(--c-choice-download); }
+button.choice-tile.choice-new { --accent: var(--c-choice-new); }
+.choice-icon { font-size: 26px; line-height: 1; color: var(--accent); margin-bottom: 6px; }
+.choice-title { font-size: 17px; font-weight: 600; }
+.choice-blurb { font-size: 14px; color: var(--muted); line-height: 1.4; }
+.choice-extra { margin-top: 4px; font-size: 12.5px; color: var(--accent); }
+.launcher-detail { max-width: 920px; margin: 0 auto; }
+.launcher-detail > .card { max-width: 640px; border-top: 3px solid var(--accent, var(--border)); }
+.launcher-detail.choice-open { --accent: var(--c-choice-open); }
+.launcher-detail.choice-download { --accent: var(--c-choice-download); }
+.launcher-detail.choice-new { --accent: var(--c-choice-new); }
+.launcher-detail .choice-back { display: inline-block; margin: 0 0 12px; font-size: 14px; text-decoration: none; }
+.launcher-detail .choice-back:hover { text-decoration: underline; }
 a.recent-item, a.button-like {
   color: var(--text); text-decoration: none; background: var(--c-button);
   border: 1px solid var(--border); border-radius: 8px;
@@ -2377,6 +2407,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .launcher { padding: calc(24px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
   .launcher-head h1 { font-size: 24px; }
   .launcher-cards { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .choice-tiles { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  button.choice-tile { padding: 16px; }
   .card { padding: 16px; min-width: 0; }
   .recent-row { flex-direction: column; gap: 6px; }
   .recent-row .account-picker { flex-direction: row; align-items: center; gap: 8px; }
@@ -2484,3 +2516,6 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .app-log-entry { grid-template-columns: auto 1fr; }
   .app-log-text { grid-column: 1 / -1; }
 }
+
+.pr-preview { max-height: 20em; overflow: auto; padding: 8px 12px; margin: 4px 0; border: 1px solid var(--border, currentColor); border-radius: 6px; }
+.pr-preview-toggle { margin: 4px 0 8px; font-size: 0.9em; }

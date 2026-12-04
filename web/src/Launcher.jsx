@@ -5,10 +5,12 @@ import { MyVersionNotice } from './MyVersion.jsx';
 import { AccountPicker, AccountsDialog } from './Accounts.jsx';
 import { usePhone } from './Window.jsx';
 import { GithubVisibility } from './PutOnGithub.jsx';
+import { CHOICES, choiceFromHash, hashFor, initialChoice } from './launcherChoice.js';
 
-// The start screen: open a project folder on this computer, download one from a remote repository, or start a new
-// one (optionally also put on GitHub). A chosen folder that isn't a project yet can be made one. Projects already
-// open are listed first; opening another one keeps them open. Each project shows the Claude account it uses and can
+// The start screen: projects already open are listed first; below them are three choices (open a project folder on
+// this computer, download one from a remote repository, or start a new one, optionally also put on GitHub), and
+// picking one shows its own view (see launcherChoice.js). A chosen folder that isn't a project yet can be made one.
+// Opening another project keeps the open ones open. Each project shows the Claude account it uses and can
 // switch to another (see Accounts.jsx).
 
 const nameFromUrl = (url) =>
@@ -23,11 +25,30 @@ export default function Launcher() {
   const [github, setGithub] = useState(null); // can a new project go on GitHub: { ready } or { ready: false, help }
   const [askMake, setAskMake] = useState(null); // a chosen folder that isn't a project yet: { path, name, message }
   const [madeNote, setMadeNote] = useState(null); // made, but GitHub didn't work: { opened, message }
+  const [choice, setChoice] = useState(() => choiceFromHash(window.location.hash)); // 'open' | 'download' | 'new' | null
+
+  // The chosen view is kept in the address after "#", so the browser's Back button returns to the three choices.
+  const choose = useCallback((next) => {
+    const url = `${window.location.pathname}${window.location.search}${hashFor(next)}`;
+    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.pushState(null, '', url);
+    setChoice(next);
+    setError(null);
+    window.scrollTo?.(0, 0);
+  }, []);
+  useEffect(() => {
+    const back = () => setChoice(choiceFromHash(window.location.hash));
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
 
   useEffect(() => {
     document.title = 'Branch Space';
     api('/api/launcher')
-      .then(setInfo)
+      .then((fresh) => {
+        setInfo(fresh);
+        // A download still running (started before this page loaded) shows its progress.
+        setChoice((c) => initialChoice({ hash: hashFor(c), clone: fresh.clone }));
+      })
       .catch((e) => setError(e.message));
     api('/api/launcher/github')
       .then(setGithub)
@@ -166,42 +187,68 @@ export default function Launcher() {
         <MakeProjectAsk ask={askMake} github={github} onMade={made} onCancel={() => setAskMake(null)} />
       )}
 
-      <div className="launcher-cards">
-        <section className="card">
-          <h2>Open a project on this computer</h2>
-          <p className="muted">A folder with a git project in it, ideally connected to GitHub.</p>
-          {info.recent.length > 0 && (
-            <>
-              <h3>Recent</h3>
-              <ul className="recent">
-                {info.recent.map((r) => (
-                  <li key={r.path} className="recent-row">
-                    <button className="recent-item" disabled={!r.exists} onClick={() => (r.openId ? goTo({ id: r.openId, name: r.name }) : openFolder(r.path))} title={r.path}>
-                      <span className="recent-name">{r.name}{r.openId && <span className="open-badge">open</span>}</span>
-                      <span className="recent-path">{r.exists ? (r.remote ?? 'no remote repository') : 'folder no longer there'}</span>
-                    </button>
-                    {r.exists && picker(r)}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {browsing ? (
-            <FolderBrowser start={info.recent[0]?.path ? info.recent[0].path.replace(/\/[^/]+$/, '') : null} onOpen={openFolder} onClose={() => setBrowsing(false)} />
-          ) : (
-            <button className="primary wide" onClick={() => setBrowsing(true)}>Choose a folder…</button>
-          )}
+      {choice === null ? (
+        <section className="launcher-choices" aria-label="What would you like to do?">
+          <h2>{info.open.length > 0 ? 'Or work on another project' : 'What would you like to do?'}</h2>
+          <div className="choice-tiles">
+            {CHOICES.map((c) => (
+              <button key={c.id} className={`choice-tile choice-${c.id}`} onClick={() => choose(c.id)}>
+                <span className="choice-icon" aria-hidden="true">{c.icon}</span>
+                <span className="choice-title">{c.title}</span>
+                <span className="choice-blurb">{c.blurb}</span>
+                {c.id === 'open' && info.recent.length > 0 && (
+                  <span className="choice-extra">{info.recent.length === 1 ? '1 recent project' : `${info.recent.length} recent projects`}</span>
+                )}
+              </button>
+            ))}
+          </div>
         </section>
+      ) : (
+        <div className={`launcher-detail choice-${choice}`}>
+          <button className="link choice-back" onClick={() => choose(null)}>← All choices</button>
+          {choice === 'open' && (
+            <section className="card">
+              <h2>Open a project on this computer</h2>
+              <p className="muted">A folder with a git project in it, ideally connected to GitHub.</p>
+              {info.recent.length > 0 && (
+                <>
+                  <h3>Recent</h3>
+                  <ul className="recent">
+                    {info.recent.map((r) => (
+                      <li key={r.path} className="recent-row">
+                        <button className="recent-item" disabled={!r.exists} onClick={() => (r.openId ? goTo({ id: r.openId, name: r.name }) : openFolder(r.path))} title={r.path}>
+                          <span className="recent-name">{r.name}{r.openId && <span className="open-badge">open</span>}</span>
+                          <span className="recent-path">{r.exists ? (r.remote ?? 'no remote repository') : 'folder no longer there'}</span>
+                        </button>
+                        {r.exists && picker(r)}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {browsing || info.recent.length === 0 ? (
+                <FolderBrowser start={info.recent[0]?.path ? info.recent[0].path.replace(/\/[^/]+$/, '') : null} onOpen={openFolder}
+                               onClose={info.recent.length === 0 ? () => choose(null) : () => setBrowsing(false)} />
+              ) : (
+                <button className="primary wide" onClick={() => setBrowsing(true)}>Choose a folder…</button>
+              )}
+            </section>
+          )}
+          {choice === 'download' && (
+            // The download's progress is kept here too, so going back to the choices and returning still shows it.
+            <CloneCard defaultParent={info.cloneParent} initialClone={info.clone} onOpened={goTo}
+                       onClone={(clone) => setInfo((i) => ({ ...i, clone }))} />
+          )}
+          {choice === 'new' && <NewProjectCard defaultParent={info.cloneParent} github={github} onMade={made} />}
+        </div>
+      )}
 
-        <CloneCard defaultParent={info.cloneParent} initialClone={info.clone} onOpened={goTo} />
-
-        <NewProjectCard defaultParent={info.cloneParent} github={github} onMade={made} />
-      </div>
-
-      <div className="launcher-cards customise-row">
-        <MyVersionNotice />
-        <CustomiseCard customisation={info.customisation} />
-      </div>
+      {choice === null && (
+        <div className="launcher-cards customise-row">
+          <MyVersionNotice />
+          <CustomiseCard customisation={info.customisation} />
+        </div>
+      )}
     </div>
   );
 }
@@ -268,13 +315,17 @@ function FolderBrowser({ start, onOpen, onPick, onClose }) {
   );
 }
 
-function CloneCard({ defaultParent, initialClone, onOpened }) {
+function CloneCard({ defaultParent, initialClone, onOpened, onClone }) {
   const phone = usePhone();
   const [url, setUrl] = useState('');
   const [parent, setParent] = useState(defaultParent);
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
-  const [clone, setClone] = useState(initialClone);
+  const [clone, setCloneHere] = useState(initialClone);
+  const setClone = useCallback((c) => {
+    setCloneHere(c);
+    onClone?.(c);
+  }, [onClone]);
   const [error, setError] = useState(null);
   const timer = useRef(null);
 
@@ -293,7 +344,7 @@ function CloneCard({ defaultParent, initialClone, onOpened }) {
         poll(); // try again
       }
     }, 500);
-  }, [onOpened]);
+  }, [onOpened, setClone]);
 
   useEffect(() => {
     if (initialClone?.status === 'cloning') poll();
