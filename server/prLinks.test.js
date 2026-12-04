@@ -263,3 +263,18 @@ test("clicking a PR line's number opens that PR's review, with its title, branch
   assert.equal(prLinkReview({ branch: 'feature', base: 'main', number: null }), null, 'no PR number yet: nothing to open');
   assert.equal(prLinkReview(null), null);
 });
+
+test('a PR followed on another local branch than GitHub names gets only one line', () => {
+  const githubPrs = [{ number: 16, branch: 'feature', base: 'main', mergeable: 'CONFLICTING', headSha: 'f2' }];
+  const prs = { other: { number: 16, base: 'main', state: 'open', title: 'T' } };
+  assert.deepEqual(openPrList({ prs, githubPrs }).map((p) => p.branch), ['other']);
+  // Still two different PRs when the numbers differ, and GitHub-only PRs keep their line.
+  assert.equal(openPrList({ prs: { other: { number: 17, base: 'main', state: 'open' } }, githubPrs }).length, 2);
+  assert.equal(openPrList({ prs: {}, githubPrs }).length, 1);
+  // A record here that is closed still hides the PR on its own branch.
+  assert.equal(openPrList({ prs: { feature: { number: 16, base: 'main', state: 'closed' } }, githubPrs }).length, 0);
+  // Links: one line, from the followed branch, still red because GitHub says so for its tip.
+  const links = prLinks({ lines: graph.lines, prs, githubPrs });
+  assert.equal(links.filter((l) => l.number === 16).length, 1);
+  assert.equal(links[0].line, 'other');
+});

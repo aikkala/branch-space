@@ -392,7 +392,7 @@ export function prClash({ base, githubPr = null, prVsBase = null, vsDefault = nu
 /**
  * The open PRs a dashed line is drawn for: those on GitHub (`githubPrs`, not from someone else's copy) and those made
  * here (`prs`); a record here wins, so a PR accepted or closed here is left out even if GitHub's list is a little
- * behind. Resolves to [{ branch, number, base, title }].
+ * behind, and a PR followed here on another branch than GitHub's head name gets its one line on that branch only. Resolves to [{ branch, number, base, title }].
  */
 export function openPrList({ prs = {}, githubPrs = [] } = {}) {
   const open = new Map();
@@ -403,6 +403,10 @@ export function openPrList({ prs = {}, githubPrs = [] } = {}) {
     if (pr?.state === 'open' && pr.base) open.set(branch, { number: pr.number, base: pr.base, title: pr.title });
     else open.delete(branch);
   }
+  // A PR followed here on another local branch than GitHub's head name gets its one line there, not a second one.
+  const followed = new Map();
+  for (const [branch, pr] of Object.entries(prs ?? {})) if (pr?.state === 'open' && pr.base && pr.number != null) followed.set(pr.number, branch);
+  for (const [branch, pr] of open) if (pr.number != null && followed.has(pr.number) && followed.get(pr.number) !== branch) open.delete(branch);
   return [...open].map(([branch, pr]) => ({ branch, ...pr }));
 }
 
@@ -441,7 +445,7 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', pr
     const landing = to.x > dst.tip.x ? to : null;
     if (landing) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
     const bendX = Math.max(from.x, to.x - DX);
-    const gh = onGithub.get(branch);
+    const gh = onGithub.get(branch) ?? [...onGithub.values()].find((g) => g.number === pr.number);
     // A PR made or taken in here keeps GitHub's word on it too, asked more often and set aside right after newer
     // changes were sent (when GitHub may still answer about the older ones): that one wins when it has one.
     const record = prs?.[branch];
