@@ -10,7 +10,11 @@ symbols:
       - Take in a PR made elsewhere (on GitHub or from someone else's copy) whose work is now on a branch here, so it is followed like the app's own
     notes: >
       A PR taken in from someone else's copy can't be sent changes from here, and neither can one GitHub refused; both say so in plain words, and making a PR from the branch then makes a new one in its place. GitHub's word on whether a PR clashes is kept with the changes it was about; sending newer changes forgets it, and for a short while afterwards a "clashes" from GitHub (which may still be about the older changes) counts as not known yet.
-    fingerprint: 04cd2a37
+    fingerprint: 3eef0e9e
+  PullRequests.tookNewest:
+    description: >
+      Notes that a PR's branch here just took the newest version of its copy on GitHub, which is what the PR has, so nothing is shown as waiting to be sent.
+    fingerprint: c7b34430
   cantSendTo:
     description: Whether nothing can be sent to a PR from here, because it comes from someone else's copy or GitHub refused the last try.
     fingerprint: acdb42e9

@@ -278,3 +278,89 @@ test('a PR followed on another local branch than GitHub names gets only one line
   assert.equal(links.filter((l) => l.number === 16).length, 1);
   assert.equal(links[0].line, 'other');
 });
+
+// The PR's branch here is only behind GitHub's copy (the clash was fixed and sent from another copy of the project):
+// `pr` here still has the old, clashing commit p1; GitHub's copy has p1 then the fix p2.
+const behindCommits = [c('a'), c('b', 'a'), c('m2', 'b'), c('p1', 'b'), c('p2', 'p1', 'm2')];
+const behindRemote = [{ name: 'origin/pr', sha: 'p2', remote: 'origin', branch: 'pr' }];
+const behindCmp = { 'origin/pr': { local: 'pr', ahead: 1, behind: 0 } };
+const behindGraph = (remoteVsLocal) => layout({
+  commits: behindCommits,
+  branches: [{ name: 'main', sha: 'm2' }, { name: 'pr', sha: 'p1' }],
+  remoteBranches: behindRemote,
+  remoteVsLocal,
+  defaultBranch: 'main',
+  pullRequests: [{ branch: 'pr', base: 'main' }],
+});
+
+test("a PR whose branch here is only behind GitHub's copy is drawn from that copy, coloured by it", () => {
+  const g = behindGraph(behindCmp);
+  const remoteLine = g.lines.find((l) => l.name === 'origin/pr');
+  const [l] = prLinks({
+    lines: g.lines,
+    prs: { pr: { number: 16, base: 'main', state: 'open', mergeable: 'CONFLICTING', mergeableSha: 'p1' } },
+    githubPrs: [{ number: 16, branch: 'pr', base: 'main', mergeable: 'MERGEABLE', headSha: 'p2' }],
+    prVsBase: { pr: { status: 'conflict', files: ['x.txt'] } }, // the old version here clashes
+    vsDefault: { pr: { status: 'conflict', files: ['x.txt'] } },
+    remoteVsDefault: { 'origin/pr': { status: 'clean' } },
+    remoteVsLocal: behindCmp,
+    defaultBranch: 'main',
+  });
+  assert.equal(l.line, 'origin/pr');
+  assert.equal(l.branch, 'pr');
+  assert.equal(l.behindHere, true);
+  assert.deepEqual(l.from, remoteLine.tip);
+  assert.equal(l.conflict, false, "the old version here doesn't make GitHub's PR red");
+  assert.equal(l.githubSays, 'clean');
+  // GitHub's copy itself clashing with the main line still shows.
+  const [red] = prLinks({
+    lines: g.lines,
+    githubPrs: [{ number: 16, branch: 'pr', base: 'main' }],
+    remoteVsDefault: { 'origin/pr': { status: 'conflict', files: ['x.txt'] } },
+    remoteVsLocal: behindCmp,
+    defaultBranch: 'main',
+  });
+  assert.equal(red.conflict, true);
+});
+
+test('a PR whose branch here has changes of its own keeps its line on the branch here', () => {
+  for (const cmp of [{ local: 'pr', ahead: 1, behind: 2 }, { local: 'pr', ahead: 0, behind: 1 }, { local: 'pr', ahead: 0, behind: 0 }]) {
+    const remoteVsLocal = { 'origin/pr': cmp };
+    const g = behindGraph(remoteVsLocal);
+    const [l] = prLinks({
+      lines: g.lines,
+      prs: { pr: { number: 16, base: 'main', state: 'open' } },
+      prVsBase: { pr: { status: 'conflict', files: ['x.txt'] } },
+      remoteVsDefault: { 'origin/pr': { status: 'clean' } },
+      remoteVsLocal,
+      defaultBranch: 'main',
+    });
+    assert.equal(l.line, 'pr', JSON.stringify(cmp));
+    assert.equal(l.behindHere, false);
+    assert.deepEqual(l.from, g.lines.find((x) => x.name === 'pr').tip);
+    assert.equal(l.conflict, true, 'the check of the branch here still counts');
+  }
+});
+
+test('without a comparison the PR line stays on the branch here', () => {
+  const g = behindGraph({});
+  const [l] = prLinks({ lines: g.lines, prs: { pr: { number: 16, base: 'main', state: 'open' } } });
+  assert.equal(l.line, 'pr');
+});
+
+test("the layout keeps the stretch after GitHub's newer copy clear for the dashed line, not after the branch here", () => {
+  const wide = () => 400;
+  const lay = (remoteVsLocal) => layout({ commits: behindCommits, branches: [{ name: 'main', sha: 'm2' }, { name: 'pr', sha: 'p1' }], remoteBranches: behindRemote,
+    remoteVsLocal, defaultBranch: 'main', pullRequests: [{ branch: 'pr', base: 'main' }], labelWidth: wide });
+  // GitHub's copy ends a column further right than the branch here, so its dashed line reaches one column further.
+  assert.equal(lay(behindCmp).width - lay({}).width, DX);
+});
+
+test('newerRemoteCopy: only a branch strictly behind its copy on GitHub', async () => {
+  const { newerRemoteCopy } = await import('../web/src/layout.js');
+  assert.equal(newerRemoteCopy('pr', behindCmp), 'origin/pr');
+  assert.equal(newerRemoteCopy('pr', { 'origin/pr': { local: 'pr', ahead: 2, behind: 1 } }), null);
+  assert.equal(newerRemoteCopy('pr', { 'origin/pr': { local: 'pr', ahead: 0, behind: 3 } }), null);
+  assert.equal(newerRemoteCopy('pr', { 'origin/pr': { local: null, ahead: 0, behind: 0 } }), null);
+  assert.equal(newerRemoteCopy('pr', undefined), null);
+});
