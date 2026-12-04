@@ -293,6 +293,19 @@ export class PullRequests extends EventEmitter {
     return { branch, ...this.prs[branch] };
   }
 
+  /**
+   * `branch` here just took the newest version of its copy on `remote` (see catchUpFromRemote), which is what its
+   * open PR has on GitHub: nothing is waiting to be sent any more. Only for a PR whose branch there has the same name.
+   */
+  tookNewest(branch, headSha, remote = 'origin') {
+    const pr = this.prs[branch];
+    if (!pr || pr.state !== 'open' || pr.fromFork || pr.remote !== remote || (pr.headBranch ?? branch) !== branch) return;
+    if (pr.headSha === headSha) return;
+    const next = { ...pr, headSha };
+    delete next.sendError;
+    this.set(branch, next);
+  }
+
   /** Mark whether the app should run from `branch` until its PR is accepted. */
   setRunApp(branch, runApp) {
     const pr = this.prs[branch];

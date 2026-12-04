@@ -19,6 +19,7 @@ import { cantSendTo } from './reviewClash.js';
 import { JobConsole } from './JobConsole.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
+import { newerRemoteCopy } from './layout.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -37,7 +38,7 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -62,11 +63,14 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   if (!open || !branch) return <aside className="panel closed" />;
   if (remote) {
     return <RemotePanel remote={remote} state={state} prLink={prLink} details={details} onClose={onClose} onNewBranch={onNewBranch} onReviewBranch={onReviewBranch}
-                        onCodeSpace={onCodeSpace} onTry={onTry} onReviewPr={onReviewPr} onFixPrClash={onFixPrClash} />;
+                        onCodeSpace={onCodeSpace} onTry={onTry} onReviewPr={onReviewPr} onFixPrClash={onFixPrClash} onGetNewest={onGetNewest} />;
   }
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
   const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
+  // Only behind its copy on GitHub (newer changes were made in another copy): what is known about the older
+  // version here (a clash, changes not sent yet) says nothing about the PR as it stands there.
+  const newer = newerRemoteCopy(branch, state.remoteVsLocal);
   const proposal = !isDefault && (
     <PullRequest
       branch={branch}
@@ -75,7 +79,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       defaultBranch={state.defaultBranch}
       update={state.update}
       busy={job?.status === 'running'}
-      clash={state.prVsBase?.[branch]}
+      clash={newer ? null : state.prVsBase?.[branch]}
+      behindRemote={!!newer}
       onCatchUp={() => onCatchUp(branch)}
       onCreate={() => onCreatePr(branch)}
       onSend={() => onUpdatePr(branch)}
@@ -105,6 +110,11 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                 title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
           ✦ View in Code Space
         </button>
+      )}
+
+      {newer && onGetNewest && (
+        <NewerOnRemote branch={branch} remoteName={newer} ahead={state.remoteVsLocal[newer].ahead} github={onGitHub}
+                       busy={job?.status === 'running'} onGetNewest={onGetNewest} />
       )}
 
       <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} />
@@ -493,10 +503,12 @@ function ReviewButton({ branch, details, onReviewBranch }) {
   );
 }
 
-function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash }) {
+function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash, onGetNewest }) {
   const [fixing, setFixing] = useState(false);
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
+  // The branch of the same name here is only behind this copy: it can simply take it.
+  const behindHere = cmp?.local && newerRemoteCopy(cmp.local, state.remoteVsLocal, remote.remote) === remote.name ? cmp.local : null;
   const def = state.defaultBranch;
   return (
     <Window as="aside" className="panel" id="side-panel" restoreKey={remote.name} onClose={onClose}>
@@ -507,7 +519,11 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onR
         Nothing you do here changes the remote.
       </p>
 
-      <button className="primary wide" onClick={() => onNewBranch(remote.name)}>＋ New branch from here</button>
+      {behindHere && onGetNewest && (
+        <NewerOnRemote branch={behindHere} remoteName={remote.name} ahead={cmp.ahead} github={!!state.repo.github}
+                       busy={state.jobs?.[behindHere]?.status === 'running'} onGetNewest={onGetNewest} fromRemote />
+      )}
+      <button className={behindHere && onGetNewest ? 'wide' : 'primary wide'} onClick={() => onNewBranch(remote.name)}>＋ New branch from here</button>
       {onCodeSpace && (
         <button className="wide codespace-button" onClick={() => onCodeSpace(remote.name)}
                 title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
@@ -524,7 +540,10 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onR
         {!cmp?.local && <p>There is no branch called <b>{remote.branch}</b> here; it exists only on the remote.</p>}
         {cmp?.local && !cmp.ahead && !cmp.behind && <p>Exactly the same as <b>{cmp.local}</b> here.</p>}
         {cmp?.local && cmp.ahead > 0 && !cmp.behind && (
-          <p>Has {plural(cmp.ahead, 'commit', 'commits')} that <b>{cmp.local}</b> here doesn't have yet. Drag its end-dot onto <b>{cmp.local}</b> to bring them in.</p>
+          <p>
+            Has {plural(cmp.ahead, 'commit', 'commits')} that <b>{cmp.local}</b> here doesn't have yet.
+            {behindHere && onGetNewest ? <> <b>{cmp.local}</b> here can simply take them (see above).</> : <> Drag its end-dot onto <b>{cmp.local}</b> to bring them in.</>}
+          </p>
         )}
         {cmp?.local && !cmp.ahead && cmp.behind > 0 && (
           <p><b>{cmp.local}</b> here has {plural(cmp.behind, 'commit', 'commits')} that are not on the remote yet.</p>
@@ -557,7 +576,12 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onR
           ) : (
             <p className="muted">Not known yet whether it clashes with <b>{prLink.base}</b>; GitHub is asked again shortly.</p>
           )}
-          {prLink.conflict && onFixPrClash && !(vs?.status === 'conflict' && vs.unrelated && prLink.base === def) && (
+          {prLink.conflict && behindHere && (
+            <p className="muted small">
+              Get the newest version into <b>{behindHere}</b> first (above); Claude can then sort out the clash there.
+            </p>
+          )}
+          {prLink.conflict && onFixPrClash && !behindHere && !(vs?.status === 'conflict' && vs.unrelated && prLink.base === def) && (
             <div className="pr-clash">
               <p className="muted small">
                 Claude can make a branch here from this PR's work, bring the newest <b>{prLink.base}</b> into it and sort out
@@ -737,7 +761,43 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
 const PR_STATE_TEXT = { open: 'waiting to be accepted', merged: 'accepted', closed: 'closed without being accepted' };
 
 // Proposing this branch's changes to the project on GitHub (a pull request, "PR"), and how that is going.
-function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
+/**
+ * A branch here that is only behind its copy on GitHub (newer changes were sent there from another copy of the
+ * project): says so and offers to take that newest version. Nothing here is lost, since the branch here has no changes
+ * of its own that the copy lacks; the server refuses if that changed meanwhile or the branch's folder has unsaved edits.
+ */
+function NewerOnRemote({ branch, remoteName, ahead, github, busy, fromRemote = false, onGetNewest }) {
+  const [working, setWorking] = useState(false);
+  const where = github ? 'GitHub' : 'the shared copy';
+  const get = async () => {
+    setWorking(true);
+    try {
+      await onGetNewest(branch);
+    } finally {
+      setWorking(false);
+    }
+  };
+  return (
+    <section className="newer-on-remote">
+      <h3>Newer version on {where}</h3>
+      <p>
+        {fromRemote ? <>This is newer than <b>{branch}</b> here: it</> : <>{github ? 'GitHub' : 'The shared copy'}'s <b>{remoteName}</b></>}{' '}
+        has {plural(ahead, 'change', 'changes')} that <b>{branch}</b> here doesn't have yet (made in another copy of the
+        project), and <b>{branch}</b> here has nothing of its own that is missing there.
+      </p>
+      <p className="muted small">
+        Taking the newest version only adds those changes; nothing here is lost. Afterwards the picture shows one line
+        for it again.
+      </p>
+      <button className="primary wide" onClick={get} disabled={working || busy}
+              title={busy ? 'Wait for Claude to finish this branch first' : `Bring ${branch} here up to date with ${where}`}>
+        {working ? 'Getting it…' : `⤓ Get the newest version from ${where}`}
+      </button>
+    </section>
+  );
+}
+
+function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -771,7 +831,8 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, onC
     );
   }
 
-  const newer = pr.state === 'open' && head && pr.headSha && head !== pr.headSha;
+  // (A branch here that is only behind GitHub's copy has nothing newer to send: GitHub has more than it.)
+  const newer = pr.state === 'open' && !behindRemote && head && pr.headSha && head !== pr.headSha;
   const runningHere = update?.branch === branch;
   return (
     <section className="pr">

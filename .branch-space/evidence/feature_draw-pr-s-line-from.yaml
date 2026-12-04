@@ -1,0 +1,42 @@
+done:
+  - When a PR's branch here is only behind GitHub's copy of it, the PR's dashed line is drawn from GitHub's copy (origin/<branch>), and its red "clashes" colour comes from that copy, not from the older version here
+  - When the branch here has changes of its own (ahead or both changed), the PR line stays as before
+  - Such a behind branch offers "Get the newest version from GitHub" in its side panel (and in the panel opened from the PR line), which only ever moves it forward, never merges; afterwards the picture shows one line
+  - A branch open in a folder with unsaved changes is refused with a clear message and left untouched
+  - Tests for the layout choice and for the new server route; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The PR line of a branch that is only behind GitHub's copy is drawn from that copy and coloured by what is known of it (GitHub's answer for that copy, the copy's own check against the main line), ignoring the stale check of the older version here; the layout keeps that copy's lane clear for the line.
+    done: [1]
+    files: [web/src/layout.js, server/prLinks.test.js]
+    evidence:
+      - { kind: test, what: Behind → GitHub's copy, not red; red only if GitHub's copy itself clashes, test: server/prLinks.test.js }
+      - { kind: picture, what: Before - two PR 16 lines, the one from the branch here in red, file: before-picture.png }
+      - { kind: picture, what: After - one PR 16 line from GitHub's copy, not red, file: after-picture.png }
+  - claim: A PR whose branch here is ahead of, has both changed from, or matches its copy on GitHub keeps today's line on the branch here, with today's colouring.
+    done: [2]
+    files: [web/src/layout.js, server/prLinks.test.js]
+    evidence:
+      - { kind: test, what: Diverged, ahead, same and no comparison → line stays on the branch here, test: server/prLinks.test.js }
+  - claim: A new server action brings a branch that is only behind its copy on GitHub up to date (forward only, never a merge), refuses in plain words when the branch has changes of its own, is open in a folder with unsaved changes, or Claude is busy with it, and records that the branch's PR has nothing waiting to be sent. The page already got the behind/ahead comparison from the existing remoteComparison in server/repo.js.
+    done: [3, 4]
+    files: [server/project.js, server/prs.js, server/getNewest.test.js]
+    evidence:
+      - { kind: test, what: Behind → moved and same as the copy; diverged → untouched; unsaved edits in the project folder → refused and edits kept; unknown branch refused; PR record updated, test: server/getNewest.test.js }
+  - claim: The branch's side panel, and the panel opened by clicking the PR line (GitHub's copy), explain that a newer version is on GitHub and offer "Get the newest version from GitHub"; the stale clash note, "Fix the clash" on the older version, and "Send the newest changes" are not shown for such a branch, and the PR line's hover text says it is drawn from GitHub's newer copy.
+    done: [3]
+    files: [web/src/SidePanel.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: Panel opened from the PR line, offering the newest version, file: after-github-copy-panel.png }
+      - { kind: picture, what: After pressing it - one green line, no unsent changes, file: after-got-newest.png }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+  - claim: Code Space descriptions of the changed and new functions are updated and confirmed.
+    done: [5]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: text, what: Descriptions, text: "layout, prLinks, newerRemoteCopy (layout.js); SidePanel, RemotePanel, NewerOnRemote (SidePanel.jsx); App, prLinkTitle (App.jsx); openProject (project.js); PullRequests, PullRequests.tookNewest (prs.js)" }
+  - claim: This evidence file records the work.
+    done: [5]
+    files: [.branch-space/evidence/feature_draw-pr-s-line-from.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "884 tests, 884 passed" }

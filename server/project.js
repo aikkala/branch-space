@@ -804,6 +804,38 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, sha });
   }));
 
+  // "Get the newest version from GitHub": a branch here that is only behind its copy on GitHub (for example after a
+  // PR's clash was fixed and sent from another copy of the project) takes that copy's newest changes. Only ever
+  // moves the branch forward: one with changes of its own, or open in a folder with unsaved changes, is left alone.
+  router.post('/branches/get-newest', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!branch || !(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' here`);
+    const busy = busyWith(branch);
+    if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
+    const where = (await prs.githubRepo().catch(() => null)) ? 'GitHub' : 'the shared copy';
+    const result = await catchUpFromRemote(repoPath, branch, { skip: (b) => !!busyWith(b) }).catch(() => 'failed');
+    if (result === 'moved') {
+      log.log(`branch-space: brought ${branch} up to date with ${where}`);
+      // Its PR on GitHub has exactly this now: nothing is waiting to be sent.
+      prs.tookNewest(branch, await repo.resolve(`refs/heads/${branch}`));
+      broadcast({ type: 'graph' });
+      return res.json({ branch, result });
+    }
+    broadcast({ type: 'graph' }); // what was downloaded may have changed the picture anyway
+    // Is it the project's own folder that has it open (rather than one of the app's temporary ones)?
+    const here = result === 'dirty' && !remote
+      && (await repo.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true })).stdout.trim() === branch;
+    const why = {
+      current: `${branch} here is already the same as on ${where}.`,
+      diverged: `${branch} here has changes of its own that ${where} doesn't have, so it can't simply take ${where}'s version. Nothing was changed.`,
+      offline: `Couldn't reach ${where} to get its newest version. Check the connection and try again. Nothing was changed.`,
+      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with changes that haven't been saved yet, so it was left as it is. Save or put those changes aside first, then try again.`,
+      busy: `Claude is busy with ${branch}. Wait for it to finish first.`,
+      failed: `Couldn't bring ${branch} up to date (something in its folder is in the way). Nothing was changed.`,
+    }[result] ?? `Couldn't bring ${branch} up to date. Nothing was changed.`;
+    throw new Error(why);
+  }));
+
   // "Clear merged branches": which branches here and on the remote have work that is all in the main line already
   // (also sent with the state, as `merged`).
   const findMergedNow = async () =>
