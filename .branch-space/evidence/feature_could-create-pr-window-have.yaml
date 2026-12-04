@@ -1,0 +1,9 @@
+done:
+  - The Create a PR window can show the description as formatted Markdown
+claims:
+  - claim: A preview toggle under the description shows it rendered as Markdown and lets the person go back to editing
+    done: [1]
+    files: [web/src/Dialogs.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page builds with the change, command: "npx vite build", result: built }
+      - { kind: text, what: Not checked in a browser; reuses the chat's existing Markdown renderer }
