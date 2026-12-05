@@ -8,6 +8,7 @@ import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, mark
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
+import { Consoles, consoleFile } from './consoles.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
 import { autopilotWhat, jobOutcome, outcomeOf } from './notify.js';
@@ -107,8 +108,11 @@ export async function openProject(repoArg, opts = {}) {
   const dataDir = opts.dataDir || path.join(HOME_STATE, id);
   const jobs = new Jobs(repo, dataDir);
   const suggestions = new Suggestions(repo, dataDir);
+  // The commands the person approves in a chat run in consoles: live windows of their own that outlive the chat.
+  const consoles = new Consoles(dataDir);
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
+    consoles,
     // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
     buildSession: (branch) => jobs.buildSession(branch),
@@ -126,6 +130,9 @@ export async function openProject(repoArg, opts = {}) {
     busyEverywhere: () => workCount() + otherProjects().reduce((n, p) => n + (projectById(p.id)?.workCount?.() ?? 0), 0),
     // Claude may draft issues for the project's own code only when it is on GitHub (made below, used only later).
     github: () => githubOverview.githubRepo(),
+    // Claude in the chat can't open a private project's issues from the web: Branch Space reads the ones a message
+    // mentions (and lists the open ones) through the person's own GitHub sign-in, read only.
+    issues: (text) => githubOverview.issueNote(text),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
     addTask: ({ title, prompt, base, attachments }) => {
       const task = tasks.add({ title, prompt, base, attachments });
@@ -234,8 +241,7 @@ export async function openProject(repoArg, opts = {}) {
   const workCount = () =>
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
     Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
-    chats.commands.size +
-    chats.laterRunningCount +
+    chats.commandCount +
     reviews.thinkingCount +
     (tasks.plan.status === 'thinking' ? 1 : 0);
   /** How many things Claude is doing in this project right now. */
@@ -389,6 +395,7 @@ export async function openProject(repoArg, opts = {}) {
       suggestions: suggestions.list(),
       chats: chats.view(),
       chatArchive: chats.archiveView(),
+      consoles: consoles.list(),
       chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),
@@ -1007,16 +1014,56 @@ export async function openProject(repoArg, opts = {}) {
 
   router.post('/chat/run/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    chats.stopRun(branch);
+    chats.stopRun(branch, req.body.id ? String(req.body.id) : null);
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
   // After Stop, for a command that doesn't finish by itself: end it at once.
   router.post('/chat/run/force', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    chats.forceStopRun(branch);
+    chats.forceStopRun(branch, req.body.id ? String(req.body.id) : null);
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
+
+  // ---- consoles: each approved command's live window (see consoles.js) --------------------------------------
+  router.get('/consoles', (_req, res) => res.json({ consoles: consoles.list() }));
+
+  // One console with all of its output.
+  router.get('/consoles/:id', wrap(async (req, res) => {
+    const c = consoles.get(req.params.id);
+    if (!c) throw new Error('That console isn\'t there any more');
+    res.json({ console: c });
+  }));
+
+  router.post('/consoles/:id/stop', wrap(async (req, res) => res.json({ console: consoles.stop(req.params.id) })));
+  router.post('/consoles/:id/force', wrap(async (req, res) => res.json({ console: consoles.force(req.params.id) })));
+  router.post('/consoles/:id/close', wrap(async (req, res) => {
+    consoles.close(req.params.id);
+    res.json({ ok: true });
+  }));
+  router.post('/consoles/close-finished', wrap(async (_req, res) => res.json({ closed: consoles.closeFinished() })));
+
+  // The password sudo asked for in a console: it goes straight to sudo. It is never logged, kept or sent anywhere
+  // else (the error below never includes it).
+  router.post('/consoles/:id/password', (req, res) => {
+    try {
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      res.json({ console: consoles.answerPassword(req.params.id, password) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.post('/consoles/:id/password-cancel', wrap(async (req, res) => res.json({ console: consoles.cancelPassword(req.params.id) })));
+
+  // A picture or web page a console's command made (or a file such a page loads next to itself).
+  // (The file's path is part of the address, so a page's own links to files next to it work too.)
+  router.get('/consoles/:id/files/*', (req, res) => {
+    const c = consoles.items.get(req.params.id);
+    const full = c ? consoleFile(c, String(req.params[0] ?? '')) : null;
+    if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
+    // (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.)
+    res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox allow-scripts', 'Cache-Control': 'no-cache' } });
+  });
 
   // A command set up in the chat to run by itself once some work has finished: the person approves it once (it then
   // waits), or doesn't want it; one that runs can be stopped.
@@ -2282,6 +2329,13 @@ export async function openProject(repoArg, opts = {}) {
   });
 
   chats.on('archive', (archive) => broadcast({ type: 'chatArchive', archive }));
+  // A console's command started, printed something, made a picture, asked for a password or ended.
+  // (Only the end of its output goes along: an open console window fetches the rest itself, see web/src/consoles.js.
+  // 'console' is the branch panel's own live update, see JobConsole.jsx.)
+  consoles.on('console', (c) => broadcast({ type: 'runConsole', console: consoles.view(c, { full: false }) }));
+  consoles.on('gone', (consoleId) => broadcast({ type: 'runConsoleGone', id: consoleId }));
+  consoles.on('started', () => onBusyChange());
+  consoles.on('ended', () => onBusyChange());
   chats.on('chats', (views) => broadcast({ type: 'chats', chats: views }));
 
   let lastChatPush = 0;

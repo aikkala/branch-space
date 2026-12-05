@@ -148,6 +148,15 @@
   --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
   --c-chat-run-accent: #7dd3fc;
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
+  --c-console-win-ok: #4ade80; /* consoles (Consoles.jsx): a command that finished well */
+  --c-console-win-failed: #f87171; /* …one that ended with a problem */
+  --c-console-win-running: #7dd3fc; /* …one still running */
+  --c-console-win-asking: #fbbf24; /* …one waiting for the person's password, and the button while one does */
+  --c-console-win-long: #fbbf24; /* …"Running a long time" */
+  --c-console-win-row: rgba(255, 255, 255, 0.04); /* …a console in the list */
+  --c-console-win-row-hover: rgba(255, 255, 255, 0.08);
+  --c-console-win-password: rgba(251, 191, 36, 0.1); /* …the password box */
+  --c-console-win-page: #ffffff; /* …behind a web page the command made */
   --c-chat-code: rgba(0, 0, 0, 0.3); /* code blocks and tables in Claude's replies */
   --c-chat-shadow: rgba(0, 0, 0, 0.45); /* under the chat when it is moved or fills the window */
   --c-chat-icon-hover: rgba(255, 255, 255, 0.08);
@@ -520,6 +529,61 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
 .panel p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
 blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: rgba(143, 180, 255, 0.07); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
+/* Consoles (Consoles.jsx): the list of them, and each command's own window. They float over the page without
+   dimming it, so the chat stays usable. */
+.consoles-list-win, .console-win {
+  position: absolute; z-index: 12; background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  padding: 28px 16px 14px; box-shadow: 0 12px 40px var(--c-chat-shadow); display: flex; flex-direction: column; backdrop-filter: blur(8px);
+}
+.consoles-list-win { top: 64px; right: 24px; width: min(520px, calc(100% - 48px)); max-height: calc(100% - 96px); }
+.console-win { top: calc(80px + var(--console-offset, 0px)); right: calc(56px + var(--console-offset, 0px)); width: min(760px, calc(100% - 96px)); height: min(640px, calc(100% - 120px)); }
+.consoles-list-win.floating, .console-win.floating { z-index: 12; }
+.consoles-list-win.front, .console-win.front { z-index: 13; } /* the one last opened or clicked */
+.consoles-list-win h2, .console-win h2 { margin: 0 0 6px; font-size: 17px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.consoles-list-win h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 6px; }
+.consoles-list-win h3 .link { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; color: var(--muted); }
+.consoles-list { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.console-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.console-row { display: flex; align-items: center; gap: 8px; border-radius: 8px; background: var(--c-console-win-row); border-left: 3px solid var(--c-console-win-running); padding: 6px 8px; }
+.console-row.ok { border-left-color: var(--c-console-win-ok); }
+.console-row.failed { border-left-color: var(--c-console-win-failed); }
+.console-row.off { border-left-color: var(--muted); }
+.console-row.asking, .console-row.long { border-left-color: var(--c-console-win-asking); }
+.console-row:hover { background: var(--c-console-win-row-hover); }
+.console-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: none; border: 0; padding: 0; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.console-row-command { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.console-row-state { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.console-long { color: var(--c-console-win-long); font-weight: 600; }
+.console-row-buttons { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; }
+.console-row-buttons .small-button { padding: 3px 10px; font-size: 12.5px; }
+.console-state { font-size: 13px; font-weight: normal; display: inline-flex; gap: 6px; align-items: center; color: var(--c-console-win-running); }
+.console-state.ok { color: var(--c-console-win-ok); }
+.console-state.failed { color: var(--c-console-win-failed); }
+.console-state.off { color: var(--muted); }
+.console-state.asking { color: var(--c-console-win-asking); }
+.console-command { display: block; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-run-output); white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
+.console-from { margin: 6px 0; }
+.console-output-head { margin: 8px 0 4px; }
+.run-output.console-output { max-height: 50vh; min-height: 140px; }
+.console-win .actions { margin-top: 10px; }
+.console-password { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: var(--c-console-win-password); border-left: 3px solid var(--c-console-win-asking); }
+.console-password-command { white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
+.console-password input { font-size: 15px; }
+.console-password .actions { margin-top: 2px; }
+.console-password-warn { color: var(--c-console-win-asking); }
+.console-pictures h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 6px; }
+.console-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.console-images figure { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.console-images img { width: 100%; height: auto; max-height: 320px; object-fit: contain; border-radius: 6px; background: var(--c-chat-run-output); }
+.console-images figcaption { word-break: break-all; }
+.console-page { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.console-page-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.console-page-head a { color: var(--c-link); }
+.console-page iframe { width: 100%; height: 360px; border: 1px solid var(--border); border-radius: 6px; background: var(--c-console-win-page); }
+.consoles-toggle.busy { border-color: var(--c-console-win-running); }
+.consoles-toggle.asking { border-color: var(--c-console-win-asking); color: var(--c-console-win-asking); }
+.msg-run-console { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
+
 /* The branch panel's console (JobConsole.jsx). */
 .job-console { margin-top: 10px; }
 .console-toggle { background: none; border: 0; padding: 4px 0; color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
@@ -2341,6 +2405,16 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
     padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   .panel.win { height: 78dvh; max-height: calc(100dvh - 40px - env(safe-area-inset-top)); }
+  /* Consoles: a sheet along the bottom, the newest one on top. */
+  .consoles-list-win.win, .console-win.win {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 17;
+    border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -12px 40px var(--c-chat-shadow);
+    padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .consoles-list-win.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
+  .console-win.win { height: calc(100dvh - 40px - env(safe-area-inset-top)); }
+  .consoles-list-win.win.front, .console-win.win.front { z-index: 18; }
+  .console-page iframe { height: 60dvh; }
   .tasks.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
   /* Code Space's panel leaves more of the picture in sight above it. */
   .cs-panel.win { height: 60dvh; }

@@ -1,5 +1,5 @@
 description: >
-  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, can ask to run the project's existing scripts (each runs only once the person approves it, and Claude gets the output to explain; like a task's, they run in the project's own environment, such as its uv or conda one, which Claude is told about), can set up a command that Branch Space runs by itself once some work has finished (approved once, then run without Claude, see chatLater.js), can put tasks that come out of the conversation on the task list and, when the person asks, change tasks still waiting there, including another open project's list when the person says the task is for that project, or write a problem or idea about Branch Space itself as an issue for the person to send. When the project is on GitHub, Claude can also draft an issue for the project's own code, which the person checks and posts from the "New issue" window. While Claude is still building the branch, the chat stays open: a separate, read-only Claude answers questions about the work in progress without disturbing it, and once the work has finished the chat carries on with the Claude that did it. Conversations closed with "New chat" are kept so the person can go back to them. A question Claude stopped its work to ask is a message in its branch's chat, where the person can talk it over before answering; chat messages never count as the answer.
+  Chatting with Claude about a branch: Claude can look at the branch's code but not change it, can ask to run the project's existing scripts (each runs only once the person approves it, and Claude gets the output to explain; like a task's, they run in the project's own environment, such as its uv or conda one, which Claude is told about), can set up a command that Branch Space runs by itself once some work has finished (approved once, then run without Claude, see chatLater.js), can put tasks that come out of the conversation on the task list and, when the person asks, change tasks still waiting there, including another open project's list when the person says the task is for that project, or write a problem or idea about Branch Space itself as an issue for the person to send. When the project is on GitHub, Claude is also given, with each message, the GitHub issues the message mentions (title, text, labels, state, latest comments) and a list of the open ones, which Branch Space reads for it read only through the person's own GitHub sign-in, since Claude can't open a private project's issues itself; and Claude can draft an issue for the project's own code, which the person checks and posts from the "New issue" window. While Claude is still building the branch, the chat stays open: a separate, read-only Claude answers questions about the work in progress without disturbing it, and once the work has finished the chat carries on with the Claude that did it. Conversations closed with "New chat" are kept so the person can go back to them. A question Claude stopped its work to ask is a message in its branch's chat, where the person can talk it over before answering; chat messages never count as the answer.
 symbols:
   Chats.projectEnv:
     description: How the project's code runs as tasks go by (uv, pixi, Poetry, a conda environment or a venv), or nothing when unknown.
@@ -8,8 +8,8 @@ symbols:
     description: The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment.
     fingerprint: 763099db
   Chats.send:
-    notes: The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval, and is refused while one Claude asked for in this conversation runs (not while one carried over from a closed chat runs); the output of commands that ran goes to Claude in a turn of its own, not shown as the person's message. While Claude replies, the chat is marked as thinking (the page shows changing thinking words), as "Looking at …" while a tool is in use and thinking again once that step finishes, and as reading the output when it replies to a command's output.
-    fingerprint: 84fad43e
+    notes: "The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. The GitHub issues the message mentions, and the open ones, are given to Claude with it (see Chats.issueNote). Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval; a command running in its console doesn't hold the chat up: Claude is told it still runs, with the end of its output so far (see runningNote in chatRuns.js). The output of commands that ended goes to Claude in a turn of its own, not shown as the person's message. While Claude replies, the chat is marked as thinking (the page shows changing thinking words), as \"Looking at …\" while a tool is in use and thinking again once that step finishes, and as reading the output when it replies to a command's output."
+    fingerprint: ebb4ff4f
   taskHowTo:
     description: >
       Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to change a task still waiting on the list (see taskEditHowTo).
@@ -46,10 +46,10 @@ symbols:
     description: >
       A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished.
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: bfb3db49
+    fingerprint: 7330b570
   Chats.replyParts:
-    description: Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now) and makes their chat messages.
-    fingerprint: f22840bd
+    description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages."
+    fingerprint: 7d088da9
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -64,8 +64,8 @@ symbols:
       The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there. Like the main chat prompt, it also says the project's CLAUDE.md rules the code but Branch Space's way wins on branches and pull requests.
     fingerprint: 9eab7604
   duringBuildPrompt:
-    description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, and the task list), and the chat so far when its conversation is new.
-    fingerprint: e08a0028
+    description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, the task list, and the GitHub issues the message mentions), and the chat so far when its conversation is new.
+    fingerprint: 228bcf2e
   sideTalkNote:
     description: Tells the Claude that built the branch, in the first chat message after it finished, what the person and the side chat said while it was still working.
     fingerprint: 99e0ef8c
@@ -100,20 +100,20 @@ symbols:
     description: The chat card for an issue Claude drafted, naming the other open project it is for so the "New issue" window opens with it chosen. A project that isn't open is kept by name for the window to say so; an issue for this project gets no card when it isn't on GitHub.
     fingerprint: 8a801100
   Chats.reset:
-    description: Starts a new conversation about a branch; the old one is kept among the closed chats. A question Claude still waits on comes along into the new one, and so do a command still running (it keeps running there) and commands set up to run later that haven't finished.
-    fingerprint: "a7e4e3aa"
+    description: "Starts a new conversation about a branch; the old one is kept among the closed chats. A question Claude still waits on comes along into the new one, and so do commands set up to run later that haven't finished. A command still running goes on in its console but isn't shown in the new chat; the closed chat hears how it ended."
+    fingerprint: "9bc87bc5"
   Chats.closeOlderThan:
-    description: '"Close N chats older than …": deletes for good every other branch''s conversation not used for as long as Settings → Chats says (a day unless changed); they are not kept among the closed chats. Leaves alone the chat on show and busy chats (see whyNotClose); saves and tells the page once.'
-    fingerprint: e08c7623
+    description: "\"Close N chats older than …\": deletes for good every other branch's conversation not used for as long as Settings → Chats says (a day unless changed); they are not kept among the closed chats. Leaves alone the chat on show and busy chats (see whyNotClose); a command running in a console doesn't count as busy and goes on. Saves and tells the page once."
+    fingerprint: a44d3495
   Chats.closeChat:
-    description: The × by a chat about another branch in "Earlier chats" deletes that conversation for good (only "New chat" keeps a chat among the closed ones). Refused while the chat is busy.
-    fingerprint: ae395dce
+    description: "The × by a chat about another branch in \"Earlier chats\" deletes that conversation for good (only \"New chat\" keeps a chat among the closed ones). Refused while the chat is busy; its commands running in consoles go on."
+    fingerprint: c3b48901
   Chats.whyNotClose:
-    description: Says why a chat can't be closed from "Earlier chats" right now (Claude replying, a command running or waiting, or a question waiting for an answer), or nothing when it can.
-    fingerprint: bc2cff0e
+    description: "Says why a chat can't be closed from \"Earlier chats\" right now (Claude replying, a command set up to run later still waiting or running, or a question waiting for an answer), or nothing when it can. A command running in a console doesn't stop it: it goes on by itself."
+    fingerprint: f51bf03b
   Chats.reopen:
-    description: Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; the branch's current conversation is closed in its place, its command still running and its commands waiting to run later coming along.
-    fingerprint: 8f1df5b4
+    description: "Brings a closed conversation back as its branch's chat (with the same id, so its consoles still know it), so Claude carries on where it left off; its commands still running in consoles show as running, those that ended meanwhile show how. The branch's current conversation is closed in its place, its commands waiting to run later coming along."
+    fingerprint: e86b660c
   Chats.archiveView:
     description: The closed conversations as the page lists them, with their branch, when they were closed, when their last message was sent, the last thing said (as a preview) and how many messages they have.
     fingerprint: 43d91dc7
@@ -142,17 +142,17 @@ symbols:
     description: How long unused makes a chat old, from Settings → Chats, used when closing old chats and deleting old closed ones.
     fingerprint: 452e0d63
   Chats.dropGone:
-    description: Deletes the chats of branches that are no longer there, both the current one and the closed ones, when Branch Space notices branches went and once when the project opens. Never the main line's, nor one where Claude is replying or a command runs.
-    fingerprint: 8e33e7e3
+    description: "Deletes the chats of branches that are no longer there, both the current one and the closed ones, when Branch Space notices branches went and once when the project opens. Never the main line's, nor one where Claude is replying, a console runs for the branch, or a command set up to run later runs."
+    fingerprint: 9239c4dd
   Chats.forget:
-    description: Drops a removed branch's chat and its closed chats, returning them so undoing the removal can bring them back.
-    fingerprint: e57c2974
+    description: "Drops a removed branch's chat and its closed chats, returning them so undoing the removal can bring them back. Commands still running in consoles for the branch are ended."
+    fingerprint: 03ef6072
   Chats.dropChat:
-    description: Stops what goes on in a branch's chat and drops it with its folders, first keeping the results its commands left in its run folder.
-    fingerprint: 184efd18
+    description: "Stops Claude replying in a branch's chat and drops it with its folders, first keeping the results its commands left in its run folder. Commands running in consoles go on, and then the folder they run in stays."
+    fingerprint: f0480842
   Chats.restore:
-    description: Puts back a branch's chat and closed chats dropped when the branch was removed, when the removal is undone.
-    fingerprint: 9ad3083c
+    description: "Puts back a branch's chat and closed chats dropped when the branch was removed, when the removal is undone; commands that were running there show as stopped."
+    fingerprint: fa2295d2
   Chats.askQuestion:
     description: Puts the question Claude stopped its work to ask into its branch's chat, with its pictures; the same question is only added once.
     fingerprint: 7244b9f8
@@ -174,8 +174,8 @@ symbols:
       Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a temporary copy of the branch, whose leftover results are kept in the branch's results folder.
     fingerprint: eec37286
   Chats.runMessage:
-    description: The chat message for a command Claude asked to run; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch.
-    fingerprint: eab4fe30
+    description: "The chat message for a command Claude asked to run, marked with the reply it came in; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch."
+    fingerprint: d9c96b64
   Chats.runFolder:
     description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh). Such a copy also gets the files and folders the person chose to bring along from the project folder (see server/bringAlong.js); the main line's folder is left as it is. The folder uv, pixi or Poetry builds its own environment in is never brought along, as for tasks.
     fingerprint: 085f7127
@@ -192,8 +192,8 @@ symbols:
     description: Whether the folder where a branch's chat commands run is on another branch than the chat right now.
     fingerprint: 1eec2204
   Chats.nextRun:
-    description: Moves the chat's commands along in the order Claude asked for them, starting the next approved one when nothing runs, and once none is waiting any more gives Claude the results. New commands are marked with where they run (the project folder or the branch's own copy) and when that folder is on another branch than the chat; those always ask, even when always allowed.
-    fingerprint: b6a7f9d7
+    description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each in its own console. Once none from a reply waits or runs, Claude gets their results. New commands are marked with where they run (the project folder or the branch's own copy) and when that folder is on another branch than the chat; those always ask, even when always allowed."
+    fingerprint: 42a2ea38
   Chats.approveRun:
     description: The person ran a command once, or chose "Always allow this one", which remembers that exact command for the project. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in.
     fingerprint: 5e0c2bd7
@@ -201,29 +201,23 @@ symbols:
     description: The person chose not to run a command; Claude hears about it with the next message.
     fingerprint: bdf03a04
   Chats.stopRun:
-    description: Stops the command running in a branch's chat as Ctrl+C would, letting it finish up for as long as it needs; until it ends it shows as stopping, its output still coming.
-    fingerprint: cbb8fe8d
+    description: "Stops a command started from a branch's chat (one, or all of them) in its console as Ctrl+C would, letting it finish up for as long as it needs; until it ends it shows as stopping."
+    fingerprint: d57bdcf8
   Chats.forceStopRun:
-    description: Ends the command running in a branch's chat at once, for when it doesn't stop by itself after Stop.
-    fingerprint: "44177940"
+    description: "Ends a command started from a branch's chat at once, for when it doesn't stop by itself after Stop."
+    fingerprint: "82ab9832"
   Chats.forgetAllowed:
     description: Takes a command off the "always allowed" list, so it is asked about again.
     fingerprint: a4055d8c
   Chats.startRun:
-    description: Runs an approved command in the chat's folder, in the project's environment as a task would (see Chats.envFor), putting its output into the chat as it comes. One carried into a new chat is marked as already told to Claude when it ends, so nobody is asked to explain it.
-    fingerprint: 8ae623f8
+    description: "Starts an approved command in a console of its own (see consoles.js), in the chat's folder and the project's environment as a task would (see Chats.envFor); the chat's card notes the console, which knows which chat and branch started it."
+    fingerprint: da0298d9
   Chats.afterRuns:
-    description: Once nothing waits or runs, gives Claude what the commands printed so it can explain the results; when everything was skipped, that waits for the person's next message.
-    fingerprint: 766782de
-  Chats.runBlocks:
-    description: Whether the command running in a branch's chat holds up the next message; one carried over from a closed chat doesn't.
-    fingerprint: 9fc4f0a4
-  Chats.takeRunning:
-    description: Takes the command still running out of a chat, so "New chat" and reopening an earlier chat carry it along; it keeps running in the new chat, marked as started in an earlier one.
-    fingerprint: e02b7cd1
+    description: "Gives Claude what the commands that ended printed, so it can explain the results, once nothing else from their reply waits or runs. While Claude is replying or building the branch, the results wait their turn; when everything was skipped, they wait for the person's next message."
+    fingerprint: 832635da
   Chats.dropPendingRuns:
-    description: Commands still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead.
-    fingerprint: "415e3757"
+    description: "Commands still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead; when the chat is closed, also those approved but waiting for the command before them."
+    fingerprint: "6a896b34"
   Chats.isWorking:
     description: Whether Claude's work on the branch is still going on (running, or paused on a question), so a command can wait for its end.
     fingerprint: ed3a4f90
@@ -246,20 +240,47 @@ symbols:
     description: The person doesn't want a command set up to run later, or no longer wants it, before it started.
     fingerprint: 4136b63f
   Chats.stopLater:
-    description: Stops a queued command that is running, as Ctrl+C would.
-    fingerprint: 2834b269
+    description: "Stops a queued command that is running in its console, as Ctrl+C would."
+    fingerprint: 3499001d
   Chats.forceStopLater:
-    description: Ends a running queued command at once.
-    fingerprint: 807cb9d6
+    description: "Ends a running queued command at once."
+    fingerprint: b304ccb9
   Chats.checkLater:
     description: Looks at every approved command waiting to run later, starting those whose work has finished and cancelling those whose work was stopped instead. Called every few seconds and whenever Claude's work changes; one look at a time.
     fingerprint: d9cc55e2
   Chats.checkLaterOnce:
-    description: One look at the waiting commands (see checkLater).
-    fingerprint: 8bfce788
+    description: "One look at the waiting commands (see checkLater). One waiting for a chat command still finds it in its console when the chat it was asked in was closed since."
+    fingerprint: ff7e0686
   Chats.startLater:
-    description: Runs a queued command whose time has come in the chat's folder, in the project's environment (see Chats.envFor), its output going into its card; when it ends, other commands waiting on work are looked at again.
-    fingerprint: 609629d9
+    description: "Runs a queued command whose time has come in a console of its own, in the chat's folder and the project's environment (see Chats.envFor); when it ends, its card says how and other commands waiting on work are looked at again."
+    fingerprint: 43593eaf
   Chats.laterRunningCount:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
+  Chats.issueNote:
+    description: What Claude in the chat is told about the project's GitHub issues with a message (see GithubOverview.issueNote), or nothing when that isn't set up or can't be found out, so the chat works as before.
+    fingerprint: "66172983"
+  Chats.commandCount:
+    description: "How many commands run right now: in consoles, and those set up to run later whose folder is still being made ready. Counted as work, so the app doesn't restart under them."
+    fingerprint: d02d05a3
+  Chats.runningConsoles:
+    description: "The consoles still running a command Claude asked for in a branch's chat as it is now (not a closed one's), which Claude is told about with each message."
+    fingerprint: 69f68017
+  Chats.settledRun:
+    description: "A command message from a closed chat as it is when the chat comes back: still running if its console runs, how it ended if it ended meanwhile, skipped if it was still waiting for the person."
+    fingerprint: 12a38fb1
+  Chats.consolesOf:
+    description: "The consoles of the commands started from a branch's chat: one, named by its message or console, or all of them."
+    fingerprint: cf5e0dab
+  Chats.endedFields:
+    description: "How a console's command ended (status, exit code, output, pictures, a cancelled password), for its chat message."
+    fingerprint: 3c10ab8c
+  Chats.runEnded:
+    description: "A command Claude asked for has ended in its console: its chat, if still open, hears how and Claude gets the results when their turn comes (see afterRuns); a chat closed meanwhile only notes it, so it shows when reopened."
+    fingerprint: 2805c417
+  Chats.findLaterOrNull:
+    description: "The queued command with a given id in a branch's chat, or nothing."
+    fingerprint: 8aed8741
+  Chats.laterEnded:
+    description: "A command set up to run later has ended in its console: its card in the chat says how, and other commands waiting on it are looked at again."
+    fingerprint: 930ab25e

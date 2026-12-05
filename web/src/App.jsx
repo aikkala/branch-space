@@ -41,7 +41,9 @@ import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
 import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
+import { consoleChat } from './consoles.js';
 import { showWindow, usePhone } from './Window.jsx';
+import { ConsolesButton, ConsolesList, ConsoleWindow } from './Consoles.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 
@@ -133,6 +135,11 @@ export default function App() {
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
   const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
+  const [consolesOpen, setConsolesOpen] = useState(false); // the list of consoles (see Consoles.jsx)
+  const [openConsoles, setOpenConsoles] = useState([]); // the ids of the consoles shown in windows of their own
+  const [consoleFront, setConsoleFront] = useState(null); // which of them (or 'list') is drawn over the others
+  const consoleWanted = useRef(new Set()); // commands approved on this page: their console opens once it starts
+  const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
@@ -1040,9 +1047,62 @@ export default function App() {
   // ({ command }: ask again next time). One set up to run by itself later: 'later-approve', 'later-cancel', 'later-stop'
   // or 'later-force' ({ id }). Errors are shown in the chat.
   const chatRun = async (branch, action, body = {}) => {
+    // (An approved command opens in its console as soon as it starts, see the consoles below.)
+    if (action === 'approve' && body.id) consoleWanted.current.add(body.id);
     const res = await api(`/api/chat/run/${action}`, { branch, ...body });
     if (res.chat) setChat(branch, res.chat);
   };
+
+  // ---- consoles: each approved command's live window (see Consoles.jsx) ---
+  const openConsole = (id) => {
+    if (!state?.consoles?.some((c) => c.id === id)) return toast('That console was closed. Its output is still in the chat.');
+    setOpenConsoles((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    setConsoleFront(id);
+    showWindow(`console-${id}`);
+  };
+  const closeConsoleWindow = (id) => setOpenConsoles((ids) => ids.filter((x) => x !== id));
+  // Take a finished console off the list (its window closes with it).
+  const removeConsole = async (id) => {
+    try {
+      await api(`/api/consoles/${encodeURIComponent(id)}/close`, {});
+      closeConsoleWindow(id);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  // Back to the chat a console's command came from: the one on show for its branch, or a closed one, opened again.
+  const goToConsoleChat = async (c) => {
+    const from = consoleChat(c, state.chats, state.chatArchive);
+    if (from.how === 'gone') return;
+    try {
+      if (from.how === 'closed') await reopenChat(from.chatId);
+      openChat(from.branch);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  useEffect(() => {
+    const list = state?.consoles ?? [];
+    for (const c of list) {
+      // A command approved here has started: its console opens.
+      if (c.runId && consoleWanted.current.has(c.runId)) {
+        consoleWanted.current.delete(c.runId);
+        setOpenConsoles((ids) => (ids.includes(c.id) ? ids : [...ids, c.id]));
+        setConsoleFront(c.id);
+      }
+      // sudo asks for the password: the console opens (or comes back) to show the box.
+      const ask = c.status === 'running' && c.password ? `${c.id}:${c.password.attempt}` : null;
+      if (ask && !passwordShown.current.has(ask)) {
+        passwordShown.current.add(ask);
+        setOpenConsoles((ids) => (ids.includes(c.id) ? ids : [...ids, c.id]));
+        setConsoleFront(c.id);
+        showWindow(`console-${c.id}`);
+        toast('A command is asking for your computer password. Type it in its console.', 'warn');
+      }
+    }
+    // (A console taken off the list closes its window.)
+    setOpenConsoles((ids) => (ids.every((id) => list.some((c) => c.id === id)) ? ids : ids.filter((id) => list.some((c) => c.id === id))));
+  }, [state?.consoles, toast]);
   const clearChat = async (branch) => {
     try {
       setChat(branch, (await api('/api/chat/clear', { branch })).chat);
@@ -1278,6 +1338,14 @@ export default function App() {
           >
             {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
           </button>
+          {state.consoles?.length > 0 && (
+            <ConsolesButton consoles={state.consoles} open={consolesOpen}
+                            onClick={() => {
+                              setConsoleFront('list');
+                              if (consolesOpen) showWindow('consoles');
+                              else setConsolesOpen(true);
+                            }} />
+          )}
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
             going on), and the always-there tools (usage, Settings and, when needed, "More"). Empty groups are hidden
@@ -1830,6 +1898,20 @@ export default function App() {
         />
       )}
 
+      {consolesOpen && (
+        <ConsolesList consoles={state.consoles ?? []} chats={state.chats} archive={state.chatArchive} toast={toast}
+                      onOpen={openConsole} onClose={() => setConsolesOpen(false)}
+                      front={consoleFront === 'list'} onFront={() => setConsoleFront('list')} />
+      )}
+      {openConsoles.map((id, i) => {
+        const c = state.consoles?.find((x) => x.id === id);
+        return c && (
+          <ConsoleWindow key={id} c={c} index={i} chats={state.chats} archive={state.chatArchive}
+                         onClose={() => closeConsoleWindow(id)} onGoToChat={goToConsoleChat} onRemove={removeConsole}
+                         front={consoleFront === id} onFront={() => setConsoleFront(id)} />
+        );
+      })}
+
       <ChatPanel
         open={chatOpen}
         branch={chatTarget}
@@ -1847,6 +1929,7 @@ export default function App() {
         onSend={sendChat}
         onStop={stopChat}
         onRun={chatRun}
+        onConsole={openConsole}
         onClear={clearChat}
         onReopen={reopenChat}
         onForgetClosed={forgetClosedChat}

@@ -1,0 +1,24 @@
+description: >
+  Consoles on the page: the top bar's Consoles button with how many run, the list of all consoles, and a window for each command the person approved in a chat, separate from the chat, showing the command and its output as it comes, the pictures and web pages it makes, Stop, and a password box when sudo asks for one. Works on a phone, where they show as sheets along the bottom.
+symbols:
+  ConsolesButton:
+    description: "The top bar's button, saying how many consoles run and, when one waits for it, that a password is needed."
+    fingerprint: 6b2dc780
+  ConsolesList:
+    description: "The list of every console, running ones first (long-running ones marked, with Stop at hand), then finished ones, and older ones folded under \"Earlier\"; each can be opened, stopped or closed, and every finished one closed at once."
+    fingerprint: e3b72f6b
+  ConsoleWindow:
+    description: "One console in a window of its own, with the chat (and branch) that started it and a way back there, its whole output followed live, what it made, the password box, and Stop or Close."
+    fingerprint: c57ceedc
+  ConsoleRow:
+    description: "One console in the list, with its command, how it is doing and which chat started it."
+    fingerprint: 8d331c0f
+  StopButtons:
+    description: "Stop, which works like Ctrl+C, and, once pressed, Force stop."
+    fingerprint: 7d9e66cd
+  PasswordBox:
+    description: "The box for the password sudo asked for, saying which command asks. What is typed goes only to that command and the box empties at once; it warns when the page isn't on a secure connection. Cancel lets the command carry on without it."
+    fingerprint: 2a3019e8
+  Pictures:
+    description: "The pictures and web pages the command made, updating as they change; pages are shown in a sandbox, so they can't reach Branch Space."
+    fingerprint: 55acf11e

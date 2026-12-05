@@ -1,12 +1,12 @@
 description: >
-  Running the project's existing scripts and commands from the chat. Claude never runs anything itself: it writes a run block in its reply, the person approves it (once, or always for that exact command), and the app runs it and hands the output back to Claude.
+  Running the project's existing scripts and commands from the chat. Claude never runs anything itself: it writes a run block in its reply, the person approves it (once, or always for that exact command), and the app runs it in a console of its own (see consoles.js) and hands the output back to Claude.
 symbols:
   commandWords:
     description: Splits a command into its words, and refuses anything that is more than one plain command, such as several commands joined together or output sent into a file.
     fingerprint: cf71ef77
   checkCommand:
-    description: Decides whether a command just runs an existing script or program of the project, which may then be always allowed, or says in plain words why it is asked about every time (code written right into the command, a missing script, a command that changes files).
-    fingerprint: f27b7bed
+    description: "Decides whether a command just runs an existing script or program of the project, which may then be always allowed, or says in plain words why it is asked about every time (code written right into the command, a missing script, a command that changes files, or one that uses sudo anywhere in it)."
+    fingerprint: 337281b5
   sameCommand:
     description: Writes a command the same way each time, so extra spaces don't make it look new.
     fingerprint: 0052690a
@@ -20,8 +20,8 @@ symbols:
     description: Takes the commands Claude asked to run out of its reply, so the chat can show each one as a card to approve.
     fingerprint: 3a46919c
   runHowTo:
-    description: Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js).
-    fingerprint: ac950e00
+    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in a console the person watches while the chat stays open, and that sudo's password is asked for there, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
+    fingerprint: 937d896e
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -35,8 +35,8 @@ symbols:
     description: Tells Claude which branch the folder its commands run in is on right now. When that isn't the chat's branch, it warns that the commands run on other code than Claude reads, to say so to the person and not to suggest pulling or merging as a fix.
     fingerprint: 644c2b4c
   runReport:
-    description: What Claude is told about the commands it asked to run, with how each ended, the end of its output, and the branch the folder was on when that wasn't the chat's.
-    fingerprint: f076388b
+    description: "What Claude is told about the commands it asked to run, with how each ended, the end of its output, the pictures and pages it made, a sudo password the person cancelled, and the branch the folder was on when that wasn't the chat's."
+    fingerprint: 21e6f0db
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36
@@ -44,3 +44,6 @@ symbols:
     description: Runs a command in a folder and passes its output on as it comes. What it returns reaches the command and whatever it started like a terminal does, with Stop sending only Ctrl+C (no timer, so clean-up can take as long as it needs) and Force stop ending it at once; a third way (stop, then force after 3 seconds) is for when the chat is removed and nobody is left to press Force stop.
     notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started.
     fingerprint: 07a5e634
+  runningNote:
+    description: "What Claude is told with a message about the commands from its chat still running in consoles: which, for how long, whether sudo waits for the password, and the end of their output so far, so it can talk about them while they run."
+    fingerprint: b1536356

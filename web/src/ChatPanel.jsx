@@ -66,7 +66,8 @@ function useArea(ref, open) {
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
  * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
- * (`onRun(branch, action, body)`), and its output streams into the chat. One Claude set up to run by itself once some
+ * (`onRun(branch, action, body)`), and then runs in a console of its own (`onConsole(consoleId)` opens it), while the
+ * chat stays open; once it ended, its output is in the card and goes to Claude. One Claude set up to run by itself once some
  * work has finished is a card the person approves once; Branch Space then runs it at the time, without Claude.
  * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
  * (when the project is on GitHub: `github` is its "owner/name"; or with the other open project the person said it is
@@ -74,7 +75,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onConsole, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -103,9 +104,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const messages = chat?.messages ?? [];
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
-  // A command Claude asked to run is running: the next message waits for it (not for one carried over from a chat
-  // closed with "New chat" while it ran: it just keeps running here).
-  const commandRunning = messages.some((m) => m.role === 'run' && m.status === 'running' && !m.carried);
+  // (A command Claude asked to run runs in a console of its own: the chat stays open meanwhile, see Consoles.jsx.)
   const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later').map((m) => m.status).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
@@ -200,7 +199,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const send = async (e) => {
     e?.preventDefault();
     const files = attach.ready;
-    if ((!text.trim() && !files.length) || attach.busy || thinking || sending || commandRunning) return;
+    if ((!text.trim() && !files.length) || attach.busy || thinking || sending) return;
     setSending(true);
     setError(null);
     setShowHistory(false);
@@ -426,9 +425,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} />
+                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} onConsole={onConsole} />
               ) : m.role === 'later' ? (
-                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} />
+                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} onConsole={onConsole} />
               ) : m.role === 'question' ? (
                 <QuestionMessage
                   key={i}
@@ -545,7 +544,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           ref={inputRef}
           rows={3}
           value={text}
-          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : commandRunning ? 'A command is running; you can write again once it has finished (or stop it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Shift+Enter to send, Enter for a new line)'}
+          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Shift+Enter to send, Enter for a new line)'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (isSendKey(e)) send(e);
@@ -571,7 +570,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             </button>
             <AttachButton onFiles={attach.add} />
           </span>
-          <button type="submit" className="primary" disabled={thinking || sending || commandRunning || attach.busy || (!text.trim() && !attach.ready.length)}>
+          <button type="submit" className="primary" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length)}>
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
         </div>

@@ -1,0 +1,59 @@
+done:
+  - Approving a command stays in the chat (Run once / Always allow / Skip, same safety rules); once approved it opens in its own console showing the command and its output live
+  - Consoles are separate from chats - closing, clearing or starting a new chat leaves them running and a new chat doesn't show an older chat's command; each console says which chat and branch started it, with a way back there; one chat can have several
+  - A Consoles button with a count of running consoles opens a list of all consoles (running, finished, earlier) to open, stop or close; long-running ones stand out
+  - Pictures (PNG, JPG, SVG, GIF) and HTML pages the command makes or changes show in its console, updating, also on a phone
+  - The chat doesn't lock while a command runs; Claude is told it still runs (with its latest output) and gets the result when it ends, after its own reply if it is replying
+  - When sudo asks for a password, the console shows a password box naming the command; the password goes only to sudo (never to the chat, Claude, logs or storage); cancelling fails the command and Claude is told; commands with sudo are never "always allowed"
+  - Commands set up to run later ("when-done" with wait - command) keep working with consoles
+  - Plain user-facing words, colours in CSS variables, tests for the server parts, Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each approved command (and each command set up to run later) runs in a console of its own, kept apart from the chat, which remembers the chat and branch that started it, its output, how it ended and the pictures and pages it made
+    done: [1, 2, 4, 7]
+    files: [server/consoles.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Consoles run live, keep output, stop, are kept and tidied, find pictures and pages, test: server/consoles.test.js }
+      - { kind: test, what: Chat commands run in consoles, New chat leaves them running and hides them, closed chat hears how it ended, two replies run side by side, test: server/chatRuns.test.js }
+      - { kind: test, what: A when-done command waiting for a chat command runs after it, test: server/chatLater.test.js }
+      - { kind: command, what: Console tests pass, command: "node --test server/consoles.test.js", expect: "fail 0" }
+  - claim: A chat with a command running in a console can be closed or cleaned up, and the command goes on
+    done: [2]
+    files: [server/chat.test.js, server/chatCleanup.test.js]
+    evidence:
+      - { kind: test, what: Closing chats leaves their consoles running, test: [server/chat.test.js, server/chatCleanup.test.js] }
+      - { kind: picture, what: After New chat the new chat is empty while the command still runs in its console, file: consoles-list-after-new-chat.png }
+      - { kind: picture, what: '"Open that chat again" from a console brings the earlier chat back with its commands', file: back-to-the-earlier-chat.png }
+  - claim: When sudo asks for a password, the console shows a box naming the command; the password goes only to sudo (also when sudo is called inside a script), is never in the output, the page's updates or the saved file; cancelling makes the command fail and Claude is told; a wrong password asks again
+    done: [6]
+    files: [server/askpass.js, server/consoles.js, server/chatRuns.js, web/src/Consoles.jsx]
+    evidence:
+      - { kind: test, what: Password round trip with a stand-in sudo, cancel, wrong password, unknown helper refused, test: server/consoles.test.js }
+      - { kind: picture, what: The password box in a console, naming the command and what sudo asked, file: console-password-box.png }
+      - { kind: picture, what: After the password the command finished and its output went back to the chat, file: console-after-password.png }
+      - { kind: text, what: Not tried with the real sudo, text: "The tests and the screenshots use a stand-in sudo that behaves like the real one with -A and SUDO_ASKPASS (asks the helper for the password). The real sudo was not run here, so as not to log failed password attempts on this computer." }
+  - claim: Commands that use sudo (or su, doas, pkexec) anywhere in them are asked about every time, never "always allowed"
+    done: [6]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: sudo behind env or nice is still asked every time, test: server/consoles.test.js }
+  - claim: The chat no longer locks while a command runs; Claude is told what still runs (with its latest output) and gets each result when it ends, after its own reply when it is replying
+    done: [5]
+    files: [server/chat.js, server/chatRuns.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: While a command runs the chat stays open and Claude is told it still runs; results wait for Claude's reply, test: server/chatRuns.test.js }
+      - { kind: picture, what: The person writes and Claude answers while the report command is still running, file: console-live-with-pictures.png }
+  - claim: The page has a Consoles button with how many run, a list of all consoles (running first with long-running ones marked, finished, and older ones under Earlier) and a window per console with live output, pictures and pages, Stop, Close and the way back to its chat; an approved command's console opens by itself, and one asking for a password comes forward
+    done: [1, 2, 3, 4, 8]
+    files: [web/src/Consoles.jsx, web/src/consoles.js, web/src/App.jsx, web/src/api.js, web/src/ChatRun.jsx, web/src/styles.css, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: List grouping, long-running, plain-words state, chat link, live output following, test: server/consolesView.test.js }
+      - { kind: picture, what: A console with live output, the chart it made and its web page, next to the chat, file: console-live-with-pictures.png }
+      - { kind: picture, what: The list of consoles, file: consoles-list-after-new-chat.png }
+      - { kind: picture, what: A console on a phone with the picture and page it made, file: console-on-phone.png }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+  - claim: The Code Space descriptions, the map of the project and the README describe consoles
+    done: [8]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description of a changed file is out of date, command: "node bin/branch-space.js map status server/chat.js server/chatRuns.js server/consoles.js web/src/Consoles.jsx web/src/consoles.js web/src/ChatRun.jsx web/src/ChatPanel.jsx web/src/App.jsx server/project.js", expect: "All descriptions match the code" }
