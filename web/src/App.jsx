@@ -6,6 +6,7 @@ import { taskStartBranch } from './taskStart.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
+import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
@@ -2176,6 +2177,8 @@ function mergeWarnings(source, target, state) {
   const out = [...depMergeWarnings(source, target, { depStatus: state.depStatus, defaultBranch: state.defaultBranch })];
   const job = state.jobs?.[source];
   if (job && job.status === 'done' && job.activity === 'Finished without committing anything') out.push(`Claude didn't change anything on ${source}.`);
+  const pkgs = job && target === state.defaultBranch ? newPackages(job.summary) : null;
+  if (pkgs) out.push(`${source} needs new packages: ${pkgs}. Update your own environment after merging.`);
   const targetPr = state.prs?.[target];
   if (targetPr?.state === 'open') out.push(`${target} is waiting on GitHub as PR #${targetPr.number}. This adds ${source}'s changes to it (once you send the newest changes).`);
   return out;

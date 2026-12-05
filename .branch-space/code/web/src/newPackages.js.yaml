@@ -1,0 +1,5 @@
+description: Finds the "New packages this branch needs:" line in Claude's final summary so the branch panel and the merge question can remind the person to update their own environment.
+symbols:
+  newPackages:
+    description: The packages named on that line, or nothing when the line is missing or says none.
+    fingerprint: 2db052c5
