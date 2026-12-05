@@ -1,0 +1,21 @@
+done:
+  - Every new task/branch form starts each linked project as "Doesn't use <name>"; nothing is remembered
+  - Tasks added from a chat, idea or issue don't use linked projects by default
+  - README, comments, descriptions and tests match
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The picker starts every linked project as "Doesn't use it" and no longer remembers the last choice
+    done: [1]
+    files: [web/src/DepPicker.jsx, .branch-space/code/web/src/DepPicker.jsx.yaml]
+    evidence:
+      - { kind: command, what: Page builds and old localStorage key is gone, command: "! grep -q dep-used web/src/DepPicker.jsx && npx vite build" }
+  - claim: Linked projects a task made no choice for are not used (server default)
+    done: [2]
+    files: [server/deps.js, server/project.js, .branch-space/code/server/deps.js.yaml]
+    evidence:
+      - { kind: test, what: choicesFor tests, test: server/deps.test.js }
+  - claim: README describes the new defaults
+    done: [3]
+    files: [README.md]
+    evidence:
+      - { kind: text, what: README section updated, text: "Projects this one uses now says tasks start as doesn't use it, and tasks added elsewhere don't use the other projects" }

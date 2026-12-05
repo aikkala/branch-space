@@ -180,10 +180,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   point would overwrite; branches open in another folder (e.g. where Claude is working) are skipped.
 - **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
   depends on, e.g. a library in a folder next to it. The new-task and new-branch forms then ask, for each, whether
-  the task **uses it at all** (a tick box, which starts the way you left it for the last task; unticked, Claude gets
+  the task **uses it at all** (each task starts as "doesn't use it", so you choose to use a project every time; if it doesn't use it, Claude gets
   no copy of it and the branch isn't shown as working with it) and which version the task should work with: an existing branch (the main line to start with), or **a new branch** made from
   one you pick, for tasks that change that project too (it gets the same name as the task's branch when Claude
-  starts). Tasks added elsewhere (from a chat, an idea or an issue) use the main line. Each task gets **its own copy**
+  starts). Tasks added elsewhere (from a chat, an idea or an issue) don't use the other projects. Each task gets **its own copy**
   of the other project on that branch (a separate folder), so your own folder of it is never switched to another
   branch and tasks running side by side don't get in each other's way. Claude is told where the copy is, and Python
   finds it first (`PYTHONPATH`), so an installed package loads the copy; when Claude is done, anything it left there
@@ -195,6 +195,28 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   a new tab (Branch Space opens the project first if it isn't open), or to say the branch **doesn't use** that
   project after all, which takes the line away. Merging such a branch into the main line warns you if its branch of the other project isn't in that
   project's main line yet, so the two don't get out of step.
+- **How the code runs** (Python environments): in the project menu, **How the code runs…** says which environment
+  the project's code uses: **uv**, **pixi**, **Poetry**, **a conda environment** (by name), **a virtual environment
+  folder** (venv), or **none / don't know**. It starts with a guess from the project's files (`uv.lock`, `pixi.toml` or
+  `pixi.lock`, `poetry.lock`, the name in `environment.yml`, a `.venv` folder), which Claude goes by until you save
+  something else, and says whether a conda environment or venv was found on this computer. Claude is then told
+  exactly how to run things: with uv, pixi or Poetry it uses `uv run …`, `pixi run …` or `poetry run …` in the task's
+  own folder, which builds that folder's own environment from the branch's lock file (quick, thanks to the tools'
+  shared caches); with a conda environment or a venv, that environment's programs come first for Claude's commands,
+  so `python` is the right one. **Your own environments are never changed**: when a task needs a new package, Claude
+  adds it to the project's own list of dependencies (pyproject.toml, uv.lock, pixi.toml, poetry.lock,
+  environment.yml or requirements.txt) so it is part of the branch. With uv, pixi or Poetry it then just uses the
+  tool there; with a conda environment or a venv (slow to rebuild) it makes a small overlay environment in the
+  task's folder on top of yours (`--system-site-packages`) and installs only the new packages into it. Everything a
+  task builds is removed with the task's folder, and its summary says which new packages the branch needs (and any
+  version clash with your environment), so you can update your own after merging. An environment folder a tool
+  builds itself (`.venv` for uv and Poetry, `.pixi` for pixi) is never brought along into a task's folder, even if
+  it is on the bring-along list, so the tool can't install into yours through it. When a task also uses another
+  project, Claude is told how that project runs too (set in that project's own menu, or guessed from its files), so
+  it can run that project's own tests in its copy; `PYTHONPATH` still puts the task's copies first, also inside
+  these environments. Editable installs of another project (`pip install -e`) are also looked for in the project's
+  conda environment, venv, pixi or Poetry environment wherever it is, and path dependencies in `pyproject.toml` or
+  `pixi.toml` (`lib = { path = "../lib" }`) get instructions for building the task's environment with the copy.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

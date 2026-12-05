@@ -1,0 +1,18 @@
+description: >
+  The pure parts of the project menu's "How the code runs…" window: the choices offered (uv, pixi, Poetry, a conda environment, a venv folder, none / don't know), what it starts with, what is sent, and the plain-language notes it shows.
+symbols:
+  envFormFrom:
+    description: What the window starts with - the saved setting, else the guess from the project's files.
+    fingerprint: a66ff45c
+  envBody:
+    description: What is sent to save the choice, or plain words saying what is missing.
+    fingerprint: 3a5a0501
+  envWords:
+    description: Short words for a setting.
+    fingerprint: 56faac79
+  envNote:
+    description: The note under the choices - whether Claude still goes by an unsaved guess, and whether a conda environment or venv was found on this computer.
+    fingerprint: "6035e715"
+  linkedEnvWords:
+    description: How each project this one uses runs, for the window.
+    fingerprint: e3f5467c

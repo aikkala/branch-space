@@ -29,6 +29,7 @@ import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu } from './Linked.jsx';
+import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
@@ -153,6 +154,7 @@ export default function App() {
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
   const [editTask, setEditTask] = useState(false); // that window opens straight in edit mode (the list's "Edit")
   const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
+  const [envOpen, setEnvOpen] = useState(false); // the "How the code runs" dialog
   const [puttingOnGithub, setPuttingOnGithub] = useState(false); // the project menu's "Put it on GitHub…" window
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
@@ -1245,7 +1247,7 @@ export default function App() {
             <span className="logo">⟿</span><span className="title-name"> Branch Space</span>
             <MyVersionTag myVersion={state.myVersion} />
             <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
-                             linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)}
+                             linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
                              onPutOnGithub={() => setPuttingOnGithub(true)} />
           </div>
           {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
@@ -1804,6 +1806,7 @@ export default function App() {
       {linksOpen && (
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
+      {envOpen && <EnvironmentDialog project={state.repo.name} onClose={() => setEnvOpen(false)} />}
       {depMenu && (() => {
         const d = depDrawn.find((o) => o.key === depMenu.key);
         return d ? <DepLineMenu key={d.key} dep={d.dep} branch={d.branch} openId={d.openId} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} /> : null;

@@ -1,0 +1,2 @@
+description: >
+  Checks how a project's environment is guessed, saved and found, what Claude is told for each kind (including the overlay for conda and venv), the job's process environment, other projects' environments, editable installs found in the project's own environment, and a whole job run with a stand-in Claude.
