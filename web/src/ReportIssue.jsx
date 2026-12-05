@@ -3,6 +3,7 @@ import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
 import { chatRequest, detailsRequest, fullIssueBody, needsPlace } from './reportShare.js';
+import { isSendKey } from './sendKey.js';
 
 // "Report an issue" (opened from Settings): tell the people who make Branch Space about a problem or an idea. The
 // person writes it themselves, or tells Claude about it and Claude writes it; either way they see the finished text
@@ -385,7 +386,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null }) {
             <form className="report-input" onSubmit={(e) => { e.preventDefault(); if (input.trim() && !thinking && !waiting) talk(input.trim()); }}>
               <textarea rows={2} value={input} disabled={thinking || waiting} onChange={(e) => setInput(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
+                          if (isSendKey(e)) {
                             e.preventDefault();
                             if (input.trim() && !thinking && !waiting) talk(input.trim());
                           }

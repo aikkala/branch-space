@@ -29,7 +29,7 @@ import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWord
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
-import { LinkedProjectsDialog, DepLineMenu } from './Linked.jsx';
+import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
@@ -110,7 +110,7 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
   const [toasts, setToasts] = useState([]);
-  // Notices at the bottom fade out of the way while the pointer is close to them.
+  // Notices at the bottom shrink out of the way while the pointer is close to them.
   const [toastsNear, setToastsNear] = useState(false);
   const toastsRef = useRef(null);
   const hasToasts = toasts.length > 0;
@@ -160,6 +160,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
   const showForkPrs = useShowForkPrs();
+  const [showDepLines] = useShowDepLines();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -1127,7 +1128,7 @@ export default function App() {
   const depDrawn = (() => {
     // Each project gets its own colour (the same one on the side panel, see depColour).
     const paths = Object.values(state.depStatus ?? {}).flat().map((d) => d.path);
-    const drawn = depLines(lines, state.depStatus).map((d) => ({
+    const drawn = !showDepLines ? [] : depLines(lines, state.depStatus).map((d) => ({
       ...d,
       colour: depColour(d.dep.path, state.links, paths),
       touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),
@@ -1379,7 +1380,7 @@ export default function App() {
           {depDrawn.map((d, i) => {
             const gid = `dep-fade-${i}`;
             return (
-              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
+              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.text.done ? 'done' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
                  style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}
                  onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
                  onPointerDown={(e) => e.stopPropagation()}>
@@ -2053,14 +2054,37 @@ export default function App() {
 
       <div className={`toasts${toastsNear ? ' near' : ''}`} ref={toastsRef}>
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
-            {t.text}
-            {t.action && (
-              <button className="toast-action" onClick={() => { closeToast(t.id); t.action.run(); }}>{t.action.label}</button>
-            )}
-          </div>
+          <Toast key={t.id} toast={t} onClose={closeToast} />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** One notice at the bottom. On a phone it can be swiped sideways to get rid of it. */
+function Toast({ toast: t, onClose }) {
+  const [dx, setDx] = useState(0);
+  const start = useRef(null);
+  const onTouchStart = (e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, h: false }; };
+  const onTouchMove = (e) => {
+    const s = start.current;
+    if (!s) return;
+    const x = e.touches[0].clientX - s.x;
+    if (!s.h && Math.abs(x) > 10 && Math.abs(x) > Math.abs(e.touches[0].clientY - s.y)) s.h = true;
+    if (s.h) setDx(x);
+  };
+  const onTouchEnd = () => {
+    const s = start.current;
+    start.current = null;
+    if (s?.h && Math.abs(dx) > 70) onClose(t.id); else setDx(0);
+  };
+  const style = dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.2, 1 - Math.abs(dx) / 200), transition: 'none' } : undefined;
+  return (
+    <div className={`toast ${t.kind}`} style={style} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+      {t.text}
+      {t.action && (
+        <button className="toast-action" onClick={() => { onClose(t.id); t.action.run(); }}>{t.action.label}</button>
+      )}
     </div>
   );
 }

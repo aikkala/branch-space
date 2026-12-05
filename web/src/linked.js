@@ -22,20 +22,29 @@ export function unsavedNotice(name, count) {
 }
 
 /**
- * The words for one branch of B used by a branch here: { label, note, warn, notice, title }. `notice` (or null):
+ * The words for one branch of B used by a branch here: { label, note, warn, notice, title, done }. `notice` (or null):
  * B's own folder had unsaved edits Claude didn't see when the work started, and/or Claude's commands used B's own
  * folder rather than its copy. `label` is "bike-fit:
  * fix-saddle-search"; `note` (or null) says it is out of step: moved on, merged, removed. `branch`: the branch here.
+ * `done`: the branch here is in this project's main line already (`dep.finished`), so its work is finished: no note
+ * or warning then, and its line is drawn faded. When the branch used is B's main line (`dep.mainLine`), B moving on
+ * is normal: it is only mentioned calmly in `title`, never as a warning.
  */
 export function depText(dep, { branch = 'this branch', project = 'this project' } = {}) {
   const { name } = dep;
   const label = `${name}: ${dep.branch}`;
+  const mainLine = dep.mainLine ?? (!!dep.defaultBranch && dep.branch === dep.defaultBranch);
+  const done = !!dep.finished && dep.state !== 'in-use';
+  const theirMain = dep.defaultBranch ?? 'main line';
   const title = [
     dep.created
       ? `The task on ${branch} made a new branch of ${name}, ${dep.branch}${dep.from ? ` (from ${dep.from})` : ''}, and worked with it.`
-      : `The task on ${branch} worked with ${name}'s branch ${dep.branch}.`,
+      : mainLine
+        ? `The task on ${branch} worked straight on ${name}'s main line (${dep.branch}).`
+        : `The task on ${branch} worked with ${name}'s branch ${dep.branch}.`,
     `Claude had its own copy of ${name} for it, so ${name}'s own folder was left as it was.`,
   ];
+  if (done) title.push(`${branch} is in ${project}'s main line now, so its work with ${name} is finished.`);
   let note = null;
   let warn = false;
   switch (dep.state) {
@@ -43,6 +52,12 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
       title.push(`Claude is working with it right now.`);
       break;
     case 'moved':
+      // Finished work won't be picked up again, so B moving on since doesn't matter.
+      if (done) break;
+      if (mainLine) {
+        title.push(`${name}'s main line has ${dep.newCommits ? changes(dep.newCommits) : 'changed'} since Claude worked with it.`);
+        break;
+      }
       note = dep.newCommits ? `${changes(dep.newCommits)} since` : 'changed since';
       warn = true;
       title.push(
@@ -50,25 +65,31 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
       );
       break;
     case 'merged':
-      note = `in ${name}'s ${dep.defaultBranch ?? 'main line'} now`;
-      title.push(`Its work has been put into ${name}'s ${dep.defaultBranch ?? 'main line'} since.`);
+      if (!done) note = `in ${name}'s ${theirMain} now`;
+      title.push(`Its work has been put into ${name}'s ${theirMain} since.`);
       break;
     case 'gone':
-      note = 'branch removed';
-      warn = true;
+      if (!done) {
+        note = 'branch removed';
+        warn = true;
+      }
       title.push(`${name} has no branch called ${dep.branch} any more.`);
       break;
     case 'missing':
-      note = "can't be found";
-      warn = true;
+      if (!done) {
+        note = "can't be found";
+        warn = true;
+      }
       title.push(`${name} isn't in ${dep.path} any more.`);
       break;
     default:
       break;
   }
   if (dep.unsavedIn) {
-    note ??= 'unsaved changes left';
-    warn = true;
+    if (!done) {
+      note ??= 'unsaved changes left';
+      warn = true;
+    }
     title.push(`Claude left changes to ${name} that couldn't be saved on a branch; they are still in ${dep.unsavedIn}.`);
   }
   // B's own folder had edits that weren't saved when the work started: the copy Claude got didn't have them.
@@ -84,9 +105,13 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
   const notice = notices.length ? notices.join(' ') : null;
   if (notice) title.push(notice);
   if (dep.unmerged && dep.state !== 'gone' && dep.state !== 'missing') {
-    title.push(`${dep.branch} has work that isn't in ${name}'s ${dep.defaultBranch ?? 'main line'} yet: bring both in together, so ${project} and ${name} stay in step.`);
+    title.push(
+      done
+        ? `${dep.branch} has work that isn't in ${name}'s ${theirMain} yet: bring it in there too, so ${project} and ${name} stay in step.`
+        : `${dep.branch} has work that isn't in ${name}'s ${theirMain} yet: bring both in together, so ${project} and ${name} stay in step.`,
+    );
   }
-  return { label, note, warn, notice, title: title.join('\n') };
+  return { label, note, warn, notice, title: title.join('\n'), done };
 }
 
 /**
@@ -197,6 +222,11 @@ export function depChoices(dep, { branch, openId = null } = {}) {
     if (!gone) choices.push({ id: 'branch', label: `Look at ${dep.branch} in ${dep.name}`, hint: `Opens ${dep.name} ${where}, with its branch ${dep.branch} picked.` });
     choices.push({ id: 'project', label: `Open ${dep.name}`, hint: `Opens ${dep.name} ${where}.` });
   }
+  choices.push({
+    id: 'hide',
+    label: 'Hide these lines',
+    hint: 'Stops drawing the lines to linked projects. You can turn them back on in Settings, under Project.',
+  });
   if (dep.state !== 'in-use') {
     choices.push({
       id: 'unuse',
@@ -217,3 +247,26 @@ export function branchToShow(search = '') {
   const b = new URLSearchParams(search).get('branch');
   return b ? b : null;
 }
+
+const SHOW_LINES_EVENT = 'branch-space-show-dep-lines';
+const showLinesKey = (projectId) => `branch-space:show-dep-lines:${projectId ?? ''}`;
+
+/** Whether the lines to linked projects are drawn in a project (on unless turned off; kept in this browser, per project). */
+export function loadShowDepLines(projectId) {
+  try {
+    return globalThis.localStorage?.getItem(showLinesKey(projectId)) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function saveShowDepLines(projectId, on) {
+  try {
+    globalThis.localStorage?.setItem(showLinesKey(projectId), on ? '1' : '0');
+  } catch {
+    /* private mode etc.: only this page */
+  }
+  globalThis.window?.dispatchEvent(new CustomEvent(SHOW_LINES_EVENT, { detail: { projectId, on: !!on } }));
+}
+
+export { SHOW_LINES_EVENT as SHOW_DEP_LINES_EVENT };

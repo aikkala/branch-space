@@ -7,7 +7,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
-import { cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
+import { cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, finishedHere, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
 import { execFileSync } from 'node:child_process';
 import { depText } from '../web/src/linked.js';
 
@@ -165,6 +165,8 @@ test("a branch's other-project branch: moved on, merged, removed", async () => {
     assert.equal(s.state, 'ok');
     assert.equal(s.unmerged, true, 'its work is not in main yet');
     assert.equal(s.defaultBranch, 'main');
+    assert.equal(s.mainLine, false, 'a branch made for this work, not the main line');
+    assert.equal(s.finished, false);
     assert.equal((await depStatus(dep, { running: true })).state, 'in-use');
 
     // Someone adds to it afterwards.
@@ -174,6 +176,10 @@ test("a branch's other-project branch: moved on, merged, removed", async () => {
     s = await depStatus(dep);
     assert.equal(s.state, 'moved');
     assert.equal(s.newCommits, 2);
+    // The branch here went into this project's main line: its work is finished (the card stays quiet, see depText).
+    s = await depStatus(dep, { finished: true });
+    assert.deepEqual([s.state, s.finished, s.mainLine], ['moved', true, false]);
+    assert.equal((await depStatus(dep, { finished: true, running: true })).finished, false, 'Claude working on it again: not finished');
 
     // It goes into main.
     await git(['switch', '-q', 'main'], { cwd: lib });
@@ -191,9 +197,28 @@ test("a branch's other-project branch: moved on, merged, removed", async () => {
     assert.equal((await depStatus(onMain)).state, 'ok');
     await commit(lib, 'd.txt', 'd');
     assert.deepEqual([(await depStatus(onMain)).state, (await depStatus(onMain)).unmerged], ['moved', false]);
+    // ...and it is known to be the other project's main line, so the card says so calmly rather than as a warning.
+    s = await depStatus(onMain);
+    assert.deepEqual([s.mainLine, s.newCommits, s.finished], [true, 1, false]);
+    assert.equal((await depStatus(onMain, { finished: true })).finished, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('which branches here are finished: their work is in the main line already', () => {
+  const branches = [
+    { name: 'main', sha: 'm' },
+    { name: 'feature/merged', sha: 'a' },
+    { name: 'feature/open', sha: 'b' },
+    { name: 'feature/fresh', sha: 'm' },
+    { name: 'feature/squashed', sha: 'c' },
+  ];
+  const vsDefault = { 'feature/merged': { status: 'merged' }, 'feature/open': { status: 'clean' }, 'feature/fresh': { status: 'merged' }, 'feature/squashed': { status: 'clean' } };
+  const merged = { local: [{ name: 'feature/squashed', reason: 'pr-accepted' }] };
+  assert.deepEqual([...finishedHere(branches, 'main', vsDefault, merged)].sort(), ['feature/merged', 'feature/squashed']);
+  assert.deepEqual([...finishedHere(branches, 'main', vsDefault, null)], ['feature/merged'], 'nothing of its own yet does not count');
+  assert.deepEqual([...finishedHere([], 'main')], []);
 });
 
 test("Claude is told where the copies are, and Python loads them first", () => {

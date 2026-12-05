@@ -26,7 +26,7 @@ import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.j
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
-import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
+import { cleanChoices, choicesFor, depStatus, finishedHere, ownFolder } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
@@ -212,9 +212,10 @@ export async function openProject(repoArg, opts = {}) {
 
   /**
    * For each branch here whose work used other projects (see deps.js): which branch of each it used, and whether
-   * that branch has moved on, been merged or removed since. `names`: the branches here.
+   * that branch has moved on, been merged or removed since. `names`: the branches here; `finished`: the ones whose
+   * work is in this project's main line already (their cards stay quiet, see depStatus()).
    */
-  const depsState = async (names) => {
+  const depsState = async (names, finished = new Set()) => {
     const out = {};
     const all = jobs.list();
     await Promise.all(
@@ -222,7 +223,7 @@ export async function openProject(repoArg, opts = {}) {
         const job = all[name];
         if (!job?.deps?.length) return;
         out[name] = await Promise.all(
-          job.deps.map((d) => depStatus(d, { running: job.status === 'running' }).catch(() => ({ ...d, state: 'missing', newCommits: 0, unmerged: false }))),
+          job.deps.map((d) => depStatus(d, { running: job.status === 'running', finished: finished.has(name) }).catch(() => ({ ...d, state: 'missing', newCommits: 0, unmerged: false }))),
         );
       }),
     );
@@ -398,7 +399,7 @@ export async function openProject(repoArg, opts = {}) {
       prVsBase,
       merged,
       links: await linkedState(),
-      depStatus: await depsState(branches.map((b) => b.name)).catch(() => ({})),
+      depStatus: await depsState(branches.map((b) => b.name), finishedHere(branches, defaultBranch, vsDefault, merged)).catch(() => ({})),
       // Branches with results kept from their temporary folders (see outputs.js): the panel lists them.
       outputs: Object.fromEntries(branches.filter((b) => hasOutputs(dataDir, b.name)).map((b) => [b.name, true])),
       ...(await appState()),

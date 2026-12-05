@@ -9,6 +9,7 @@ import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './A
 import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
 import { chatTitle } from './chatBranch.js';
+import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
@@ -544,10 +545,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           ref={inputRef}
           rows={3}
           value={text}
-          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : commandRunning ? 'A command is running; you can write again once it has finished (or stop it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Enter to send, Shift+Enter for a new line)'}
+          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : commandRunning ? 'A command is running; you can write again once it has finished (or stop it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Shift+Enter to send, Enter for a new line)'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e);
+            if (isSendKey(e)) send(e);
           }}
           onPaste={attach.onPaste}
           onDrop={attach.onDrop}
