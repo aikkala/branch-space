@@ -4,6 +4,7 @@ import { ContinueWithModel } from './ModelPick.jsx';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
+import { newPackages } from './newPackages.js';
 import { EarlierQuestions } from './Question.jsx';
 import { Markdown } from './Markdown.jsx';
 import { firstLinePlain } from './markdown.js';
@@ -221,6 +222,11 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
           {job.log && <JobConsole branch={branch} job={job} />}
+          {newPackages(job.summary) && (
+            <p className="packages-note" title="Claude added these while building this branch. Install them in your own environment after merging.">
+              <b>New packages this branch needs:</b> {newPackages(job.summary)}
+            </p>
+          )}
           {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
           {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
           {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}

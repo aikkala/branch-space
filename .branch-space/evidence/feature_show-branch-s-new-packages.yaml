@@ -1,0 +1,17 @@
+done:
+  - The "New packages this branch needs:" line of Claude's summary is picked up
+  - It shows in the branch panel
+  - It shows in the question before merging into the main line
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The packages line is parsed from the summary (with or without markdown, ignoring "none").
+    done: [1]
+    files: [web/src/newPackages.js, server/newPackages.test.js]
+    evidence:
+      - { kind: test, what: Parser tests, test: server/newPackages.test.js }
+  - claim: The branch panel shows the packages in a highlighted note above Claude's summary, and the merge question warns about them.
+    done: [2, 3]
+    files: [web/src/SidePanel.jsx, web/src/App.jsx, web/src/styles.css, .branch-space]
+    evidence:
+      - { kind: command, what: Page still builds, command: "npx vite build", result: built }
+      - { kind: text, what: Not checked in a browser; wiring is a few lines using the tested parser }
