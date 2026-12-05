@@ -110,7 +110,7 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
   const [toasts, setToasts] = useState([]);
-  // Notices at the bottom fade out of the way while the pointer is close to them.
+  // Notices at the bottom shrink out of the way while the pointer is close to them.
   const [toastsNear, setToastsNear] = useState(false);
   const toastsRef = useRef(null);
   const hasToasts = toasts.length > 0;
@@ -2053,14 +2053,37 @@ export default function App() {
 
       <div className={`toasts${toastsNear ? ' near' : ''}`} ref={toastsRef}>
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
-            {t.text}
-            {t.action && (
-              <button className="toast-action" onClick={() => { closeToast(t.id); t.action.run(); }}>{t.action.label}</button>
-            )}
-          </div>
+          <Toast key={t.id} toast={t} onClose={closeToast} />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** One notice at the bottom. On a phone it can be swiped sideways to get rid of it. */
+function Toast({ toast: t, onClose }) {
+  const [dx, setDx] = useState(0);
+  const start = useRef(null);
+  const onTouchStart = (e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, h: false }; };
+  const onTouchMove = (e) => {
+    const s = start.current;
+    if (!s) return;
+    const x = e.touches[0].clientX - s.x;
+    if (!s.h && Math.abs(x) > 10 && Math.abs(x) > Math.abs(e.touches[0].clientY - s.y)) s.h = true;
+    if (s.h) setDx(x);
+  };
+  const onTouchEnd = () => {
+    const s = start.current;
+    start.current = null;
+    if (s?.h && Math.abs(dx) > 70) onClose(t.id); else setDx(0);
+  };
+  const style = dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.2, 1 - Math.abs(dx) / 200), transition: 'none' } : undefined;
+  return (
+    <div className={`toast ${t.kind}`} style={style} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+      {t.text}
+      {t.action && (
+        <button className="toast-action" onClick={() => { onClose(t.id); t.action.run(); }}>{t.action.label}</button>
+      )}
     </div>
   );
 }
