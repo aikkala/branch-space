@@ -1,0 +1,10 @@
+done:
+  - On a phone, a bottom notice can be swiped sideways away
+  - On a computer, notices shrink (not fade) when the pointer is near
+claims:
+  - claim: Notices swipe away on touch screens and shrink instead of going transparent near the pointer
+    done: [1, 2]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page still builds, command: "npx vite build", result: builds }
+      - { kind: text, what: Not tried on a real phone or in a browser; checked by build only }
