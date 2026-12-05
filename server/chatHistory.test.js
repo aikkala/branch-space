@@ -1,7 +1,7 @@
 // Run with: npm test — the chat's earlier chats, and what a task added from the chat can do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, DAY_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
+import { chatHistory, lastSaid, oldChats, oldClosedChats, oldChatMs, olderThanText, DAY_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
 
 const branches = [{ name: 'main' }, { name: 'feature/a' }, { name: 'feature/b' }];
 const msgs = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
@@ -16,11 +16,31 @@ test('earlier chats: other branches still going, newest first, and closed ones',
   };
   const archive = [{ id: 'x', branch: 'main', preview: 'closed one' }, { id: 'y', branch: 'feature/gone', preview: 'gone' }];
   const { open, closed } = chatHistory({ chats, archive, branches, current: 'main' });
-  assert.deepEqual(open.map((c) => [c.branch, c.preview, c.replying]), [['feature/a', 'about a', true], ['feature/b', 'about b', false]]);
+  assert.deepEqual(open.map((c) => [c.branch, c.preview, c.replying]), [['feature/a', 'ok', true], ['feature/b', 'ok', false]], 'the preview is the last thing said');
   assert.equal(open[0].count, 2);
   assert.deepEqual(closed.map((c) => c.id), ['x', 'y']);
   assert.ok(closed.every((c) => !('gone' in c)), 'closed chats are no longer marked as gone (the server deletes those)');
   assert.deepEqual(chatHistory(), { open: [], closed: [] });
+});
+
+test('earlier chats: the preview is the last thing said, and closed chats go by their last message', () => {
+  const messages = [
+    { role: 'user', text: 'first question', at: 1 },
+    { role: 'claude', text: 'the  latest\nanswer', at: 2 },
+    { role: 'task', title: 'A task', at: 3 },
+  ];
+  assert.equal(lastSaid(messages), 'the latest answer', 'not a task card, and on one line');
+  assert.equal(lastSaid([]), '');
+  const { open } = chatHistory({ chats: { 'feature/a': { branch: 'feature/a', messages } }, branches, current: 'main' });
+  assert.equal(open[0].preview, 'the latest answer');
+  assert.equal(open[0].at, 3, 'when the last message came');
+  const archive = [
+    { id: 'closed-last', closedAt: 900, lastAt: 100 },
+    { id: 'talked-last', closedAt: 500, lastAt: 400 },
+    { id: 'older-kind', closedAt: 300 }, // kept from before the time of the last message was sent
+  ];
+  const { closed } = chatHistory({ archive, branches });
+  assert.deepEqual(closed.map((c) => [c.id, c.lastAt]), [['talked-last', 400], ['older-kind', 300], ['closed-last', 100]]);
 });
 
 test('a task added from the chat can be started while it waits, and says where it is later', () => {
@@ -88,13 +108,14 @@ test('the age that makes a chat old follows Settings → Chats, for both buttons
   assert.deepEqual(oldClosedChats(closed, { now, olderThan }).map((c) => c.id), ['x']);
 });
 
-test('which closed chats "Delete closed chats older than a day" deletes: by when they were closed', () => {
+test('which closed chats "Delete closed chats older than a day" deletes: by their last message', () => {
   const now = 1_000_000_000_000;
   const closed = [
-    { id: 'new', closedAt: now - DAY_MS / 2, startedAt: now - 30 * DAY_MS }, // started long ago, closed recently
-    { id: 'old', closedAt: now - 2 * DAY_MS, startedAt: now - 2 * DAY_MS },
+    { id: 'new', closedAt: now - DAY_MS / 2, lastAt: now - DAY_MS / 2 },
+    { id: 'old', closedAt: now - 2 * DAY_MS, lastAt: now - 2 * DAY_MS },
+    { id: 'old-talk', closedAt: now - 60_000, lastAt: now - 30 * DAY_MS }, // closed just now, last message long ago
   ];
-  assert.deepEqual(oldClosedChats(closed, { now }).map((c) => c.id), ['old']);
+  assert.deepEqual(oldClosedChats(closed, { now }).map((c) => c.id), ['old', 'old-talk']);
   assert.deepEqual(oldClosedChats([], { now }), []);
 });
 

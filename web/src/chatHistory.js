@@ -2,10 +2,20 @@
 // Pure, so the tests can check it.
 
 /**
+ * The words "Earlier chats" shows for a conversation: the last thing the person or Claude said (it recalls what the
+ * talk was about better than how it began), on one line. The server does the same for closed chats (chatPreview).
+ */
+export function lastSaid(messages = []) {
+  const said = messages.findLast((m) => (m.role === 'user' || m.role === 'claude') && String(m.text ?? '').trim()) ?? messages.at(-1);
+  return String(said?.text ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * The conversations the chat's "Earlier chats" list offers, newest first:
- * - `open`: other branches' conversations that are still going (picking one switches the chat to that branch);
- * - `closed`: conversations ended with "New chat" (picking one brings it back). Those about removed branches are
- *   deleted by the server (see Chats.dropGone), so they aren't marked here.
+ * - `open`: other branches' conversations that are still going (picking one switches the chat to that branch; its ×
+ *   deletes it);
+ * - `closed`: conversations ended with "New chat" (picking one brings it back), by when their last message was sent.
+ *   Those about removed branches are deleted by the server (see Chats.dropGone), so they aren't marked here.
  * `chats` is the server's conversations by branch, `archive` its list of closed ones.
  */
 export function chatHistory({ chats = {}, archive = [], branches = [], current = null } = {}) {
@@ -15,16 +25,16 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
     .filter((c) => c?.messages?.length && c.branch !== current && names.has(c.branch))
     .sort((a, b) => lastAt(b) - lastAt(a))
     .map((c) => {
-      const first = c.messages.find((m) => m.role === 'user') ?? c.messages[0];
       return {
         branch: c.branch,
         at: lastAt(c),
-        preview: String(first?.text ?? ''),
+        preview: lastSaid(c.messages),
         count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue').length,
         replying: c.status === 'thinking',
       };
     });
-  const closed = [...(archive ?? [])];
+  const closedLast = (c) => c.lastAt ?? c.closedAt ?? 0;
+  const closed = [...(archive ?? [])].map((c) => ({ ...c, lastAt: closedLast(c) })).sort((a, b) => b.lastAt - a.lastAt);
   return { open, closed };
 }
 
@@ -54,11 +64,12 @@ export function oldChats(open = [], { jobs = {}, now = Date.now(), olderThan = D
 }
 
 /**
- * The closed chats (`closed` from chatHistory) that "Delete N closed chats older than …" deletes: closed longer ago
- * than `olderThan` (Settings → Chats). The server deletes the same ones (see closedOlderThan in server/chat.js).
+ * The closed chats (`closed` from chatHistory) that "Delete N closed chats older than …" deletes: last message sent
+ * longer ago than `olderThan` (Settings → Chats), the time the list shows. The server deletes the same ones (see
+ * closedOlderThan in server/chat.js).
  */
 export function oldClosedChats(closed = [], { now = Date.now(), olderThan = DAY_MS } = {}) {
-  return closed.filter((c) => (c.closedAt ?? 0) < now - olderThan);
+  return closed.filter((c) => (c.lastAt ?? c.closedAt ?? 0) < now - olderThan);
 }
 
 /** The heading over a task Claude added from the chat (which project's task list it went on), or changed there. */

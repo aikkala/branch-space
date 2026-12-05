@@ -1050,9 +1050,17 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch), archive: chats.archiveView() });
   }));
 
-  // "Close N chats older than a day": the chats about other branches not used for that long (Settings → Chats) go
-  // among the closed ones in one go (not the one on show, one Claude replies in, or one on a branch whose work waits
-  // on a question).
+  // The × by a chat about another branch in "Earlier chats": that chat is deleted for good (not kept among the
+  // closed ones; refused while Claude replies, a command runs or a question waits there).
+  router.post('/chat/close', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    await chats.closeChat(branch);
+    res.json({ branch, chat: chats.viewOf(branch) });
+  }));
+
+  // "Close N chats older than a day": the chats about other branches not used for that long (Settings → Chats) are
+  // deleted for good in one go (the page asks first; not the one on show, one Claude replies in, or one on a branch
+  // whose work waits on a question).
   router.post('/chat/close-old', wrap(async (req, res) => {
     const except = req.body.except ? String(req.body.except) : null;
     const branches = (await repo.branches()).map((b) => b.name);
