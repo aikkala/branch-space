@@ -102,6 +102,90 @@ const clip = (text, max) => {
   return s.length > max ? `${s.slice(0, max).trimEnd()}\n[…cut short]` : s;
 };
 
+const CHAT_MAX_ISSUES = 3; // issues read in full for one chat message
+const CHAT_BODY = 3000;
+const CHAT_COMMENT = 800;
+const CHAT_COMMENTS = 5;
+const CHAT_LIST = 60; // open issues listed by number and title
+
+/**
+ * The numbers of the issues of `github` ("owner/name") a chat message mentions, in the order they appear, at most
+ * CHAT_MAX_ISSUES: "#17", "issue 17", "issues 17 and 18", or a link to the project's own issue. A "#17" written as a
+ * PR ("PR #17", "pull request 17") or a link to another project's issue is not taken.
+ */
+export function issueRefs(text, github = null) {
+  const s = String(text ?? '');
+  const found = [];
+  const add = (n, at) => {
+    const num = Number(n);
+    if (Number.isInteger(num) && num > 0 && num < 1e7 && !found.some((f) => f.num === num)) found.push({ num, at });
+  };
+  for (const m of s.matchAll(/https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/gi)) {
+    if (github && m[1].toLowerCase() === github.toLowerCase()) add(m[2], m.index);
+  }
+  // Links are handled above: blank them out so their number isn't read again as a bare one.
+  const rest = s.replace(/https?:\/\/\S+/gi, (u) => ' '.repeat(u.length));
+  for (const m of rest.matchAll(/(?<![\w/&])#(\d{1,7})\b/g)) {
+    if (/\b(?:pr|prs|pull requests?|pull)\s*$/i.test(rest.slice(Math.max(0, m.index - 16), m.index))) continue;
+    add(m[1], m.index);
+  }
+  for (const m of rest.matchAll(/\bissues?\s+#?(\d{1,7})\b((?:\s*(?:,|and|&)\s*#?\d{1,7}\b)*)/gi)) {
+    add(m[1], m.index);
+    for (const more of m[2].matchAll(/\d{1,7}/g)) add(more[0], m.index);
+  }
+  return found.sort((a, b) => a.at - b.at).map((f) => f.num).slice(0, CHAT_MAX_ISSUES);
+}
+
+/** One issue (from `gh issue view --json …`) as Claude in the chat is told it: title, labels, state, text, latest comments. */
+export function chatIssueText(issue) {
+  const lines = [`Issue #${issue.number}: ${String(issue.title ?? '').trim()}`];
+  const state = String(issue.state ?? '').toLowerCase();
+  if (state) lines.push(`State: ${state}`);
+  const author = who(issue.author);
+  if (author) lines.push(`Opened by: ${author}`);
+  const names = labels(issue.labels).map((l) => l.name);
+  if (names.length) lines.push(`Labels: ${names.join(', ')}`);
+  if (issue.url) lines.push(`Link: ${issue.url}`);
+  lines.push('Text:', clip(issue.body, CHAT_BODY) || '(No description beyond the title.)');
+  const comments = Array.isArray(issue.comments) ? issue.comments.filter((c) => String(c?.body ?? '').trim()) : [];
+  if (comments.length) {
+    const shown = comments.slice(-CHAT_COMMENTS);
+    lines.push(comments.length > shown.length ? `Latest ${shown.length} of ${comments.length} comments:` : 'Comments:');
+    for (const c of shown) lines.push(`- ${who(c.author) ?? 'someone'}: ${clip(c.body, CHAT_COMMENT).replace(/\n/g, '\n  ')}`);
+  } else {
+    lines.push('No comments.');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * What Claude in the chat is told about the project's GitHub issues with a message. `open`: the open issues
+ * ({ number, title }, as the issue list has them); `details`: the issues the message mentioned, each { number, issue }
+ * (as `gh issue view` gave it) or { number, error }; `error`: why the issues couldn't be read at all, if so.
+ * Read only: nothing on GitHub changes. '' when there is nothing to say.
+ */
+export function issuesNote({ github = null, open = [], details = [], error = null } = {}) {
+  if (!github) {
+    return details.length ? "(The person mentioned a GitHub issue, but this project isn't on GitHub, so it has no issues to read.)\n" : '';
+  }
+  if (error) {
+    return `(Branch Space tried to read this project's GitHub issues (${github}) for this message but couldn't: ${clip(error, 300)} Don't say an issue doesn't exist because of this, and don't try to fetch the project's issues from the web: they may be private. Say you couldn't read them.)\n`;
+  }
+  const lines = [`(This project's GitHub issues (${github}), read by Branch Space with the person's own GitHub sign-in, read only. Use this instead of opening GitHub pages yourself: the project may be private.`];
+  for (const d of details) {
+    lines.push('', d.issue ? chatIssueText(d.issue) : `Issue #${d.number} couldn't be read: ${clip(d.error, 200)}`);
+  }
+  if (open.length) {
+    const shown = open.slice(-CHAT_LIST);
+    lines.push('', `Open issues${open.length > shown.length ? ` (the newest ${shown.length} of ${open.length})` : ''}:`);
+    for (const i of shown) lines.push(`- #${i.number}: ${String(i.title ?? '').trim().slice(0, 150)}`);
+    lines.push("The text of one of them is only given above when the person mentioned it by number. If they ask about another, say you can see its title and that they can name its number to have it read.");
+  } else {
+    lines.push('', 'There are no open issues.');
+  }
+  return `${lines.join('\n')})\n`;
+}
+
 /** The task list's title for a task made from an issue. */
 export function issueTaskTitle(issue) {
   return `Issue #${issue.number}: ${String(issue.title ?? '').trim()}`.slice(0, 120);
@@ -364,6 +448,41 @@ export class GithubOverview {
       prompt: issueTaskPrompt(issue, github),
       taskTitle: issueTaskTitle(issue),
     };
+  }
+
+  /**
+   * What Claude in the chat is told about the project's issues with a message `text` (see issuesNote): the issues the
+   * message mentions in full and the open ones by number and title. Read only. Never throws: '' when the project
+   * isn't on GitHub and nothing was mentioned, and a note saying the issues couldn't be read when `gh` is missing,
+   * not signed in or doesn't answer.
+   */
+  async issueNote(text) {
+    let github = null;
+    try {
+      github = await this.githubRepo();
+    } catch {
+      return '';
+    }
+    const refs = issueRefs(text, github);
+    if (!github) return issuesNote({ details: refs.map((number) => ({ number })) });
+    try {
+      const [view, details] = await Promise.all([
+        this.view(),
+        Promise.all(refs.map(async (number) => {
+          try {
+            return { number, issue: JSON.parse(await this.gh(['issue', 'view', String(number), '--repo', github, '--json', ISSUE_DETAIL_FIELDS])) };
+          } catch (err) {
+            // No gh, or not signed in, is for everything: let it through. Anything else is about this issue only.
+            if (/command-line tool|doesn't know who you are/i.test(err.message)) throw err;
+            return { number, error: /could not resolve|not found|no issue/i.test(err.message) ? 'GitHub has no issue with that number' : err.message };
+          }
+        })),
+      ]);
+      if (view.error && !view.issues.length) return issuesNote({ github, error: view.error });
+      return issuesNote({ github, open: view.issues, details });
+    } catch (err) {
+      return issuesNote({ github, error: err.message });
+    }
   }
 
   /**

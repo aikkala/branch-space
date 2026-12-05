@@ -306,7 +306,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
  * The text sent to the side chat for one turn while Claude is still building: the latest state of the work
  * (`live`, see Jobs.liveWork), the conversation so far (`history`, when the side session is new) and the message.
  */
-export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [] }) {
+export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], issues = '' }) {
   const parts = [`(Claude is still working on branch \`${branch}\`; this is how the work stands right now.)`];
   if (live?.task) parts.push(`The builder was asked to:\n"""\n${clip(String(live.task), MAX_CONTEXT)}\n"""`);
   if (live?.activity) parts.push(`What it is doing now: ${clip(String(live.activity), 600)}`);
@@ -324,6 +324,7 @@ export function duringBuildPrompt({ text, branch, live, history = [], attached =
   }
   const listed = taskListNote(taskList);
   if (listed) parts.push(listed.trim());
+  if (issues) parts.push(issues.trim());
   parts.push('---');
   if (attached) parts.push(`(${attached})`);
   parts.push(text || '(See the attached files.)');
@@ -485,13 +486,14 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  * - `asking`: the question the work is paused on ({ question }), if any: the first message then says the person
  *   wants to talk it over before answering (the standing instructions say the rest, see askingNote).
  * - `github`: the project's "owner/name" on GitHub, or null (see projectIssueHowTo).
+ * - `issues`: what Claude is told about the project's GitHub issues with this message (see GithubOverview.issueNote), or ''.
  * - `sideTalk`: what was said in the side chat while Claude was still building ([{ role, text }]), which the
  *   session continued here never saw (see sideTalkNote).
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null, issues = '' }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -541,6 +543,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
   }
   const listed = taskListNote(taskList);
   if (listed) parts.push(listed);
+  if (issues) parts.push(issues);
   if (ran) parts.push(`(About the commands you asked to run: ${ran})\n`);
   if (attached) parts.push(`(${attached})\n`);
   parts.push(text || '(See the attached files.)');
@@ -585,6 +588,8 @@ const emptyChat = (branch) => ({
  * - `runFolder(branch, defaultBranch)`: where the chat's commands run (see Chats.runFolder); for tests.
  * - `github()`: the project's "owner/name" on GitHub, or null when it isn't there; Claude may draft issues for the
  *   project's own code only when it is (see projectIssueHowTo).
+ * - `issues(text)`: what Claude is told about the project's GitHub issues with a message (the ones it mentions in
+ *   full, the open ones by title; see GithubOverview.issueNote), or ''. Read only; never needed for the chat to work.
  * - `workStatus(branch)`: the status of Claude's work on the branch (running, question, done, failed, stopped, …), or
  *   null; a command set up to run once that work has finished waits on it (see checkLater).
  * - `busyEverywhere()`: how many things are running in Branch Space, in every open project (Claude's work, commands,
@@ -600,8 +605,9 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null } = {}) {
     super();
+    this.issuesOpt = issues;
     this.projectEnvOpt = projectEnv;
     this.settingsOpt = settings;
     this.workStatus = workStatus;
@@ -1119,6 +1125,8 @@ export class Chats extends EventEmitter {
     } catch {
       /* treat as not asking */
     }
+    // What Claude is told about the project's GitHub issues with this message (it can't open private ones itself).
+    const issues = await this.issueNote(text);
     // Whether Claude may draft issues for the project's own code (only when the project is on GitHub).
     let github = null;
     try {
@@ -1196,7 +1204,7 @@ export class Chats extends EventEmitter {
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env, issues });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1291,6 +1299,7 @@ export class Chats extends EventEmitter {
     const chat = this.get(branch);
     // A new side session repeats the chat so far (the conversation before this build, and an earlier side session's).
     const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'question');
+    const issues = await this.issueNote(text);
     let github = null;
     try {
       github = (await this.github()) ?? null;
@@ -1327,7 +1336,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList() });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1954,6 +1963,19 @@ export class Chats extends EventEmitter {
       return (this.otherProjects() ?? []).filter((p) => p?.id && p?.name && p.name !== this.name);
     } catch {
       return [];
+    }
+  }
+
+  /**
+   * What Claude in the chat is told about the project's GitHub issues with a message (see GithubOverview.issueNote):
+   * '' when that isn't set up or can't be found out, so the chat works as before.
+   */
+  async issueNote(text) {
+    if (!this.issuesOpt) return '';
+    try {
+      return String((await this.issuesOpt(String(text ?? ''))) ?? '');
+    } catch {
+      return '';
     }
   }
 
