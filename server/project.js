@@ -1089,7 +1089,7 @@ export async function openProject(repoArg, opts = {}) {
   const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments, model }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
-    // The other projects' branches picked for the task (only for projects still linked), the rest on their main line.
+    // The other projects' branches picked for the task (only for projects still linked); the rest are not used.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
     // The person's other open projects: Claude may say the task is meant for one of them (see elsewhereRules).
     const others = [...new Set(otherProjects().map((p) => p.name).filter((n) => n && n !== name))];

@@ -9,27 +9,10 @@ import { unsavedForChoice, unsavedNotice } from './linked.js';
 
 const NEW = '\u0000new'; // the "a new branch…" option (can't clash with a branch name)
 
-// Whether the last task made here used each project (ticked or not), so the next form starts the same way.
-const USED_KEY = 'branch-space:dep-used';
-function lastUsed() {
-  try {
-    return JSON.parse(localStorage.getItem(USED_KEY) ?? '{}') ?? {};
-  } catch {
-    return {};
-  }
-}
-function rememberUsed(path, used) {
-  try {
-    localStorage.setItem(USED_KEY, JSON.stringify({ ...lastUsed(), [path]: used }));
-  } catch {
-    // (no storage: it just starts ticked next time)
-  }
-}
-
 /**
  * `onChange(choices)`: [{ path, branch }], [{ path, create: true, from }] or, for a project the task doesn't use
- * (its box unticked), [{ path, skip: true }], one per project; called with the defaults (each project's main line,
- * ticked as it was for the last task) once the branches are loaded. `branch`: the new branch's name here, if known,
+ * ("Doesn't use it"), [{ path, skip: true }], one per project; called with the defaults (every project "doesn't use it": the person
+ * has to choose to use one each time, then its main line to start with) once the branches are loaded. `branch`: the new branch's name here, if known,
  * to say what the other project's new branch will be called.
  */
 export function DepPicker({ onChange, branch = null, disabled = false }) {
@@ -42,8 +25,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
       .then((res) => {
         setProjects(res.projects);
         const start = {};
-        const used = lastUsed();
-        for (const p of res.projects) if (!p.missing) start[p.path] = { pick: p.defaultBranch, from: p.defaultBranch, used: used[p.path] !== false };
+        for (const p of res.projects) if (!p.missing) start[p.path] = { pick: p.defaultBranch, from: p.defaultBranch, used: false };
         setChoices(start);
       })
       .catch((err) => setError(err.message));
@@ -70,7 +52,6 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
   const set = (p, patch) => setChoices((all) => ({ ...all, [p]: { ...all[p], ...patch } }));
   const usable = projects.filter((p) => !p.missing && choices[p.path]);
   const leaveAllOut = () => {
-    for (const p of usable) rememberUsed(p.path, false);
     setChoices((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { ...v, used: false }])));
   };
   return (
@@ -88,10 +69,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
           return <p key={p.path} className="muted small">{p.name} can't be found any more ({p.path}), so Claude won't use it.</p>;
         }
         const unsaved = c.used ? unsavedForChoice(p, c.pick === NEW ? { create: true, from: c.from } : { branch: c.pick }) : 0;
-        const setUsed = (used) => {
-          rememberUsed(p.path, used);
-          set(p.path, { used });
-        };
+        const setUsed = (used) => set(p.path, { used });
         return (
           <div key={p.path} className={`dep-choice ${c.used ? '' : 'unused'}`}>
             <div className="dep-use" role="radiogroup" aria-label={`Does this task use ${p.name}?`}>

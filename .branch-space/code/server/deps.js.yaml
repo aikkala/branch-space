@@ -1,5 +1,5 @@
 description: >
-  Gives each Claude job its own copy of every project this one uses (except ones the task said it doesn't use), on the branch the task chose, with that project's chosen files and folders git doesn't keep brought along, and tidies those copies up afterwards so the other projects' own folders are never switched.
+  Gives each Claude job its own copy of every project this one uses (only ones the task chose to use; tasks added from a chat, idea or issue use none), on the branch the task chose, with that project's chosen files and folders git doesn't keep brought along, and tidies those copies up afterwards so the other projects' own folders are never switched.
 symbols:
   openCopies:
     description: Makes the copies for a job, and brings into each the files and folders chosen for that project (.env, data, installed packages), never replacing what is there.

@@ -11,7 +11,7 @@ export { findLinks, linkLines, namesOwnFolder };
  * Projects a task works against ("this project uses project B", see links.js), one copy per task.
  *
  * When a task is made, the person picks, for each project this one uses, which branch of it the task works against:
- * an existing branch (main by default) or a new branch made from one (for tasks that change B too; it gets the
+ * an existing branch or a new branch made from one (for tasks that change B too; it gets the
  * task's own branch name when the task starts). The choice is kept on the task as `deps`:
  *   [{ path, branch }]                   an existing branch of the project in folder `path`
  *   [{ path, from, create: true }]       a new branch, made from `from`
@@ -61,21 +61,14 @@ export function cleanChoices(raw, linked) {
 }
 
 /**
- * The choices for every linked project: the task's own where it made one, else the project's main line. Projects
- * the task said it doesn't use are left out.
+ * The choices for the linked projects a task uses: only the ones it made a choice for. A project it said nothing about
+ * (a task added from a chat, an idea or an issue) is not used, and neither are ones it said it doesn't use.
  */
 export async function choicesFor(choices, linked) {
   const out = [];
   for (const p of linked) {
     const own = (choices ?? []).find((c) => path.resolve(c.path) === p);
-    if (own) {
-      if (!own.skip) out.push(own);
-      continue;
-    }
-    const repo = new Repo(p);
-    if (!(await isProject(repo))) continue; // its folder is gone: nothing to work against
-    const main = await repo.defaultBranch(await repo.branches()).catch(() => null);
-    if (main) out.push({ path: p, branch: main });
+    if (own && !own.skip) out.push(own);
   }
   return out;
 }
