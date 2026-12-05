@@ -22,3 +22,4 @@ symbols:
   loadShowDepLines:
     description: |
       Whether the lines to linked projects are drawn in a project: on unless turned off, remembered in this browser separately for each project (changed from Settings or the line's menu via saveShowDepLines).
+    fingerprint: 546ed8b1
