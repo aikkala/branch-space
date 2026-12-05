@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, projectPage } from './api.js';
+import { api, projectPage, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { depChoices, branchPage } from './linked.js';
+import { depChoices, branchPage, loadShowDepLines, saveShowDepLines, SHOW_DEP_LINES_EVENT } from './linked.js';
+
+/** Whether the lines to linked projects are drawn in this project, following changes made in Settings or the line menu. */
+export function useShowDepLines() {
+  const id = projectIdFromPath();
+  const [on, setOn] = useState(() => loadShowDepLines(id));
+  useEffect(() => {
+    const changed = (e) => e.detail.projectId === id && setOn(e.detail.on);
+    window.addEventListener(SHOW_DEP_LINES_EVENT, changed);
+    return () => window.removeEventListener(SHOW_DEP_LINES_EVENT, changed);
+  }, [id]);
+  return [on, (v) => saveShowDepLines(id, v)];
+}
 
 // "Projects this one uses": pick other projects (from the start screen's list) that this project depends on, e.g. a
 // library in a sibling folder. Tasks then pick a branch of each to work with (see DepPicker.jsx and linked.js).
@@ -100,6 +112,11 @@ export function DepLineMenu({ dep, branch, openId, at, onClose, onChanged }) {
 
   const pick = async (id) => {
     setError(null);
+    if (id === 'hide') {
+      saveShowDepLines(projectIdFromPath(), false);
+      onClose();
+      return;
+    }
     if (id === 'unuse') {
       setBusy(true);
       try {

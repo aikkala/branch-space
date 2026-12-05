@@ -222,6 +222,11 @@ export function depChoices(dep, { branch, openId = null } = {}) {
     if (!gone) choices.push({ id: 'branch', label: `Look at ${dep.branch} in ${dep.name}`, hint: `Opens ${dep.name} ${where}, with its branch ${dep.branch} picked.` });
     choices.push({ id: 'project', label: `Open ${dep.name}`, hint: `Opens ${dep.name} ${where}.` });
   }
+  choices.push({
+    id: 'hide',
+    label: 'Hide these lines',
+    hint: 'Stops drawing the lines to linked projects. You can turn them back on in Settings, under Project.',
+  });
   if (dep.state !== 'in-use') {
     choices.push({
       id: 'unuse',
@@ -242,3 +247,26 @@ export function branchToShow(search = '') {
   const b = new URLSearchParams(search).get('branch');
   return b ? b : null;
 }
+
+const SHOW_LINES_EVENT = 'branch-space-show-dep-lines';
+const showLinesKey = (projectId) => `branch-space:show-dep-lines:${projectId ?? ''}`;
+
+/** Whether the lines to linked projects are drawn in a project (on unless turned off; kept in this browser, per project). */
+export function loadShowDepLines(projectId) {
+  try {
+    return globalThis.localStorage?.getItem(showLinesKey(projectId)) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function saveShowDepLines(projectId, on) {
+  try {
+    globalThis.localStorage?.setItem(showLinesKey(projectId), on ? '1' : '0');
+  } catch {
+    /* private mode etc.: only this page */
+  }
+  globalThis.window?.dispatchEvent(new CustomEvent(SHOW_LINES_EVENT, { detail: { projectId, on: !!on } }));
+}
+
+export { SHOW_LINES_EVENT as SHOW_DEP_LINES_EVENT };

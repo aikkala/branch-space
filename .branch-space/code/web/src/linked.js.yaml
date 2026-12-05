@@ -19,3 +19,6 @@ symbols:
     notes: >
       Only a branch Claude made or picked for the work gets a warning when it moved on. When the branch used is the other project's main line, its new changes are mentioned calmly in the hover text only; when the branch here is already in this project's main line, there is no note or warning at all and its line is drawn faded.
     fingerprint: c50ac5fe
+  loadShowDepLines:
+    description: |
+      Whether the lines to linked projects are drawn in a project: on unless turned off, remembered in this browser separately for each project (changed from Settings or the line's menu via saveShowDepLines).

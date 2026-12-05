@@ -1,0 +1,12 @@
+done:
+  - A Settings switch "Show lines to linked projects" (on by default, remembered per project) controls the lines
+  - When off, lines and their words are not drawn; cards and side panel are unchanged
+  - The line menu has "Hide these lines" with a hint about turning them back on in Settings
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The setting and the menu choice exist and hide the lines
+    done: [1, 2, 3]
+    files: [web/src/linked.js, web/src/Linked.jsx, web/src/Settings.jsx, web/src/App.jsx, server/links.test.js, .branch-space]
+    evidence:
+      - { kind: test, what: Menu choices and default-on setting, test: server/links.test.js }
+      - { kind: command, what: Page builds, command: npx vite build }

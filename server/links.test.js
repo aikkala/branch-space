@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { depText, depMergeWarnings, depLines, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
+import { depText, depMergeWarnings, depLines, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -251,13 +251,14 @@ test('clicking a line offers to look at that project or its branch, or to say th
   const dep = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', state: 'current' };
   const menu = depChoices(dep, { branch: 'feature/a', openId: 'bike-1' });
   assert.match(menu.heading, /feature\/a worked with bike-fit's branch fix-saddle/);
-  assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'unuse']);
+  assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'hide', 'unuse']);
+  assert.match(menu.choices[2].hint, /back on in Settings/);
   assert.match(menu.choices[0].label, /Look at fix-saddle in bike-fit/);
-  assert.match(menu.choices[2].label, /feature\/a doesn't use bike-fit/);
+  assert.match(menu.choices[3].label, /feature\/a doesn't use bike-fit/);
   assert.match(depChoices(dep, { branch: 'feature/a' }).choices[1].hint, /in Branch Space/, 'not open yet: it is opened');
-  assert.deepEqual(depChoices({ ...dep, state: 'gone' }, { branch: 'b' }).choices.map((c) => c.id), ['project', 'unuse']);
-  assert.deepEqual(depChoices({ ...dep, state: 'missing' }, { branch: 'b' }).choices.map((c) => c.id), ['unuse']);
-  assert.deepEqual(depChoices({ ...dep, state: 'in-use' }, { branch: 'b' }).choices.map((c) => c.id), ['branch', 'project'], 'not while Claude uses it');
+  assert.deepEqual(depChoices({ ...dep, state: 'gone' }, { branch: 'b' }).choices.map((c) => c.id), ['project', 'hide', 'unuse']);
+  assert.deepEqual(depChoices({ ...dep, state: 'missing' }, { branch: 'b' }).choices.map((c) => c.id), ['hide', 'unuse']);
+  assert.deepEqual(depChoices({ ...dep, state: 'in-use' }, { branch: 'b' }).choices.map((c) => c.id), ['branch', 'project', 'hide'], 'not while Claude uses it');
 });
 
 test("another project's page can be opened on one of its branches", () => {
@@ -308,4 +309,8 @@ test("the new-task form and the branch's card say when the other project's own f
   assert.match(t.title, /weren't saved yet/);
   assert.equal(depText({ name: 'lib', branch: 'main', state: 'ok' }).notice, null);
   for (const words of [unsavedNotice('lib', 2), t.notice]) assert.doesNotMatch(words, /commit|stash|worktree|HEAD/i);
+});
+
+test('lines to linked projects are shown unless turned off', () => {
+  assert.equal(loadShowDepLines('bike-1'), true);
 });
