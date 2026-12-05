@@ -1,0 +1,2 @@
+description: >
+  Checks that the branch chat uses the project's environment as tasks do: Claude is told how the project runs, approved commands and Claude itself start with that environment, and a branch's copy for chat commands leaves out the folder uv, pixi or Poetry builds its own environment in.
