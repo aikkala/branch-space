@@ -23,6 +23,7 @@ async function makeRepo(dir) {
 
 /**
  * A stand-in for the claude CLI: run N replies with the contents of reply-N.txt (or "reply N"), and logs its input.
+ * With a file `slow-claude` in `dir`, it takes half a second to reply.
  */
 function fakeClaude(dir) {
   const fake = path.join(dir, 'fake-claude.sh');
@@ -34,6 +35,7 @@ n=$(( $(cat "${dir}/count" 2>/dev/null || echo 0) + 1 ))
 echo $n > "${dir}/count"
 { echo "=== run $n"; echo "args: $*"; echo "stdin: $input"; } >> "${dir}/runs.log"
 echo '{"type":"system","subtype":"init","session_id":"s1"}'
+if [ -e "${dir}/slow-claude" ]; then sleep 0.5; fi
 if [ -e "${dir}/reply-$n.txt" ]; then r=$(node -e 'process.stdout.write(JSON.stringify(require("fs").readFileSync(process.argv[1],"utf8")))' "${dir}/reply-$n.txt"); else r='"reply '$n'"'; fi
 printf '%s\\n' '{"type":"result","result":'"$r"',"session_id":"s1"}'
 `,
@@ -58,6 +60,24 @@ function until(chats, branch, check, ms = 10000) {
     const timer = setTimeout(() => done(reject, new Error(`timed out: ${JSON.stringify(chats.viewOf(branch)).slice(0, 1500)}`)), ms);
     chats.on('chat', listen);
     listen(branch);
+  });
+}
+
+/** Wait until `check(console)` holds for the console `id` of `chats`. */
+function untilConsole(chats, id, check, ms = 10000) {
+  return new Promise((resolve, reject) => {
+    const done = (fn, value) => {
+      clearTimeout(timer);
+      chats.consoles.off('console', listen);
+      fn(value);
+    };
+    const listen = () => {
+      const c = chats.consoles.get(id);
+      if (c && check(c)) done(resolve, c);
+    };
+    const timer = setTimeout(() => done(reject, new Error(`timed out: ${JSON.stringify(chats.consoles.get(id)).slice(0, 1500)}`)), ms);
+    chats.consoles.on('console', listen);
+    listen();
   });
 }
 
@@ -240,13 +260,14 @@ test('"Always allow" runs that exact command without asking next time; anything 
   }
 });
 
-test('a skipped command is only mentioned with the next message; a running one can be stopped', async () => {
+test('a skipped command is only mentioned with the next message; while one runs the chat stays open, and it can be stopped', async () => {
   const { dir, work } = setup();
+  let chats;
   try {
     const repoDir = await makeRepo(dir);
     fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\npython3 position_search.py\n```');
     fs.writeFileSync(path.join(dir, 'reply-3.txt'), '```run\nbash slow.sh\n```');
-    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
+    chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
     await chats.send('run it', 'main', { defaultBranch: 'main' });
     let view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
     await chats.skipRun('main', lastRun(view).id);
@@ -260,19 +281,32 @@ test('a skipped command is only mentioned with the next message; a running one c
     await chats.send('run slow', 'main');
     view = await until(chats, 'main', (v) => idle(v) && lastRun(v)?.command === 'bash slow.sh' && !lastRun(v).checking);
     await chats.approveRun('main', lastRun(view).id);
-    await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
-    await assert.rejects(chats.send('hello?', 'main'), /still running/);
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'running' && lastRun(v).consoleId);
+    const consoleId = lastRun(view).consoleId;
+    await untilConsole(chats, consoleId, (c) => /started/.test(c.output));
+    assert.equal(chats.consoles.get(consoleId).chat.branch, 'main', 'the console knows which chat started it');
+    assert.equal(chats.consoles.get(consoleId).chat.id, chats.viewOf('main').id);
+
+    // The chat doesn't lock: Claude is told the command still runs, with its output so far.
+    await chats.send('hello? how is it going?', 'main');
+    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 4');
+    assert.match(runsLog(dir)[3], /Still running in a console, started from this chat/);
+    assert.match(runsLog(dir)[3], /`bash slow.sh` has been running for/);
+    assert.match(runsLog(dir)[3], /The end of its output so far:\n```\nstarted/);
+
     chats.stopRun('main');
     view = await until(chats, 'main', (v) => lastRun(v).status === 'stopped');
     assert.doesNotMatch(lastRun(view).output, /never/);
-    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude' && v.messages.at(-1).text === 'reply 4');
-    assert.match(runsLog(dir)[3], /`bash slow.sh`: it was stopped by the person/);
+    assert.match(lastRun(view).output, /started/, 'the chat keeps how it ended, with its output');
+    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude' && v.messages.at(-1).text === 'reply 5');
+    assert.match(runsLog(dir)[4], /`bash slow.sh`: it was stopped by the person/);
   } finally {
+    chats?.consoles.endAll();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('"New chat" while a command runs: it keeps running in the new chat, which can be written in meanwhile', async () => {
+test('"New chat" while a command runs: it goes on in its console, the new chat doesn\'t show it, and the closed chat hears how it ended', async () => {
   const { dir, work } = setup();
   let chats = null;
   try {
@@ -283,57 +317,109 @@ test('"New chat" while a command runs: it keeps running in the new chat, which c
     await chats.send('run it', 'main', { defaultBranch: 'main' });
     let view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
     const id = lastRun(view).id;
+    const chatId = view.id;
     await chats.approveRun('main', id);
-    await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'running' && lastRun(v).consoleId);
+    const consoleId = lastRun(view).consoleId;
+    await untilConsole(chats, consoleId, (c) => /started/.test(c.output));
 
     chats.reset('main');
     view = chats.viewOf('main');
-    assert.deepEqual(view.messages.map((m) => m.role), ['run'], 'the new chat holds only the running command');
-    assert.equal(lastRun(view).id, id);
-    assert.equal(lastRun(view).status, 'running');
-    assert.equal(lastRun(view).carried, true);
+    assert.deepEqual(view.messages, [], 'the new chat doesn\'t show the older chat\'s command');
+    assert.notEqual(view.id, chatId, 'it is another chat');
     const closed = chats.archive[0];
-    assert.equal(closed.messages[0].text, 'run it', 'the closed chat keeps the conversation');
-    assert.equal(closed.messages.some((m) => m.role === 'run'), false, 'but not the running command');
+    assert.equal(closed.id, chatId, 'the closed chat keeps its id, so the console can find it');
+    assert.equal(closed.messages.find((m) => m.role === 'run').status, 'running');
+    assert.equal(chats.consoles.get(consoleId).status, 'running', 'the console runs on');
 
-    // The new chat can be written in while it runs; Claude there sees what is running.
+    // The new chat can be written in; Claude there isn't told about the other chat's command.
     await chats.send('something else', 'main');
     view = await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 2');
-    assert.equal(lastRun(view).status, 'running', 'it still runs');
-    assert.match(runsLog(dir)[1], /Asked to run `bash wait.sh`: it running/);
+    assert.doesNotMatch(runsLog(dir)[1], /wait\.sh/);
 
-    // Stop still reaches it; once it ends nobody is asked to explain it, and the chat goes on as usual.
+    // Once it ends, the closed chat says how; nobody is asked to explain it.
     fs.writeFileSync(path.join(dir, 'go'), '');
-    view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
-    assert.match(lastRun(view).output, /finished/);
-    assert.equal(lastRun(view).reported, true);
+    const c = await untilConsole(chats, consoleId, (x) => x.status === 'done');
+    assert.match(c.output, /finished/);
     await new Promise((r) => setTimeout(r, 300));
-    assert.equal(runsLog(dir).length, 2, 'Claude was not asked about the carried command');
+    const ran = chats.archive[0].messages.find((m) => m.role === 'run');
+    assert.equal(ran.status, 'done');
+    assert.match(ran.output, /finished/);
+    assert.equal(ran.reported, true);
+    assert.equal(runsLog(dir).length, 2, 'Claude was not asked about the closed chat\'s command');
     assert.equal(chats.viewOf('main').status, 'idle');
-    await chats.send('and now?', 'main');
-    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 3');
-    assert.doesNotMatch(runsLog(dir)[2], /The app ran the commands you asked for/);
+
+    // Going back to the closed chat shows it finished.
+    chats.reopen(chatId);
+    assert.equal(lastRun(chats.viewOf('main')).status, 'done');
+    assert.equal(chats.viewOf('main').id, chatId);
   } finally {
-    chats?.commands.get('main')?.end();
+    chats?.consoles.endAll();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('a command carried into a new chat can still be stopped there', async () => {
+test('a console started from a chat that was closed can still be stopped, and reopening that chat shows it still running', async () => {
   const { dir, work } = setup();
+  let chats;
   try {
     const repoDir = await makeRepo(dir);
     fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash slow.sh\n```');
-    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
+    chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
     await chats.send('run slow', 'main', { defaultBranch: 'main' });
-    const view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
+    let view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
+    const chatId = view.id;
     await chats.approveRun('main', lastRun(view).id);
-    await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'running' && lastRun(v).consoleId);
+    const consoleId = lastRun(view).consoleId;
+    await untilConsole(chats, consoleId, (c) => /started/.test(c.output));
     chats.reset('main');
-    chats.stopRun('main');
-    await until(chats, 'main', (v) => lastRun(v).status === 'stopped');
-    assert.equal(chats.commands.has('main'), false);
+    chats.reopen(chatId);
+    assert.equal(lastRun(chats.viewOf('main')).status, 'running', 'still running in its console');
+    chats.reset('main');
+    chats.consoles.stop(consoleId);
+    await untilConsole(chats, consoleId, (c) => c.status === 'stopped');
+    assert.equal(chats.consoles.runningCount, 0);
+    assert.equal(chats.archive.find((a) => a.id === chatId).messages.find((m) => m.role === 'run').status, 'stopped');
   } finally {
+    chats?.consoles.endAll();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('commands from two replies run side by side; each one\'s result goes to Claude, after its reply if it is replying', async () => {
+  const { dir, work } = setup();
+  let chats;
+  try {
+    const repoDir = await makeRepo(dir);
+    fs.writeFileSync(path.join(work, 'wait.sh'), `echo waiting\nwhile [ ! -e "${dir}/go" ]; do sleep 0.05; done\necho went\n`);
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash wait.sh\n```');
+    fs.writeFileSync(path.join(dir, 'reply-2.txt'), 'Meanwhile:\n```run\npython3 position_search.py\n```');
+    chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
+    await chats.send('start the long one', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
+    await chats.approveRun('main', lastRun(view).id);
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'running' && lastRun(v).consoleId);
+    const first = lastRun(view);
+
+    await chats.send('and a quick one meanwhile', 'main');
+    view = await until(chats, 'main', (v) => idle(v) && lastRun(v).id !== first.id && !lastRun(v).checking);
+    await chats.approveRun('main', lastRun(view).id);
+    // The quick one finished while the long one still runs: Claude hears about the quick one only.
+    view = await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 3');
+    assert.match(runsLog(dir)[2], /Ran `python3 position_search.py`: it finished with exit code 0/);
+    assert.doesNotMatch(runsLog(dir)[2], /Ran `bash wait.sh`/);
+    assert.equal(view.messages.find((m) => m.id === first.id).status, 'running');
+    assert.equal(chats.consoles.list().length, 2, 'two consoles from one chat');
+
+    // The long one ends while Claude replies to the person: its result waits for that reply, then goes to Claude.
+    fs.writeFileSync(path.join(dir, 'slow-claude'), '');
+    await chats.send('anything else?', 'main');
+    fs.writeFileSync(path.join(dir, 'go'), '');
+    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 5', 15000);
+    assert.match(runsLog(dir)[4], /Ran `bash wait.sh`: it finished with exit code 0/);
+  } finally {
+    chats?.consoles.endAll();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -491,18 +577,20 @@ test('in the chat, a stopped command shows as stopping until it ends; Force stop
     await chats.send('run it', 'main', { defaultBranch: 'main' });
     let view = await until(chats, 'main', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
     await chats.approveRun('main', lastRun(view).id);
-    await until(chats, 'main', (v) => lastRun(v).status === 'running' && /started/.test(lastRun(v).output));
-    chats.stopRun('main');
-    assert.equal(lastRun(chats.viewOf('main')).stopping, true);
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'running' && lastRun(v).consoleId);
+    const consoleId = lastRun(view).consoleId;
+    await untilConsole(chats, consoleId, (c) => /started/.test(c.output));
+    chats.stopRun('main', lastRun(view).id);
+    assert.equal(chats.consoles.get(consoleId).stopping, true);
     // Its output still comes in while it is stopping.
-    view = await until(chats, 'main', (v) => /cleaning up/.test(lastRun(v).output));
+    await untilConsole(chats, consoleId, (c) => /cleaning up/.test(c.output));
     await new Promise((resolve) => setTimeout(resolve, 500));
-    view = chats.viewOf('main');
-    assert.equal(lastRun(view).status, 'running');
-    assert.equal(lastRun(view).stopping, true);
-    chats.forceStopRun('main');
+    assert.equal(chats.consoles.get(consoleId).status, 'running');
+    assert.equal(chats.consoles.get(consoleId).stopping, true);
+    chats.forceStopRun('main', consoleId);
     view = await until(chats, 'main', (v) => lastRun(v).status === 'stopped');
     assert.equal(lastRun(view).stopping, false);
+    assert.equal(chats.consoles.get(consoleId).stopping, false);
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude');
     assert.match(runsLog(dir).at(-1), /`bash stubborn.sh`: it was stopped by the person/);
   } finally {
