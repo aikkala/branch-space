@@ -1,0 +1,33 @@
+done:
+  - A branch already in this project's main line shows no "new changes since" note or warning for the projects it used, and its line to them is faded
+  - An open branch that worked straight on the other project's main line shows no warning; the new changes are mentioned calmly in the hover text only
+  - A branch that used a branch Claude made or picked for the work (not the other project's main line) keeps today's warning
+  - The tests for depText and depStatus cover these cases
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server tells the page whether the linked branch is the other project's main line, and whether the branch here is already in this project's main line (merged here or its pull request accepted)
+    done: [1, 2, 4]
+    files: [server/deps.js, server/project.js, server/deps.test.js]
+    evidence:
+      - { kind: test, what: depStatus reports mainLine and finished; finishedHere picks the merged branches, test: server/deps.test.js, result: passes }
+  - claim: For a finished branch the card and line have no note and no warning look, the hover text says the work is finished, and the line and card row are drawn faded
+    done: [1, 4]
+    files: [web/src/linked.js, web/src/App.jsx, web/src/SidePanel.jsx, web/src/styles.css, server/links.test.js]
+    evidence:
+      - { kind: test, what: depText for finished branches in every state, test: server/links.test.js, result: passes }
+  - claim: For an open branch that used the other project's main line, its new changes are said only in the hover text, e.g. "bike-fit's main line has 3 new changes since Claude worked with it."
+    done: [2, 4]
+    files: [web/src/linked.js, server/links.test.js]
+    evidence:
+      - { kind: test, what: depText main-line case, test: server/links.test.js, result: passes }
+  - claim: A branch Claude made or picked for the work still shows "3 new changes since" as a warning, as before
+    done: [3, 4]
+    files: [web/src/linked.js, server/links.test.js]
+    evidence:
+      - { kind: test, what: depText keeps the warning for a made-for-this-work branch, test: server/links.test.js, result: passes }
+  - claim: Code Space descriptions describe the new behaviour
+    done: [1, 2, 3]
+    files: [.branch-space/code/server/deps.js.yaml, .branch-space/code/web/src/linked.js.yaml, .branch-space/code/server/project.js.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/code/web/src/SidePanel.jsx.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Linked-project and deps tests, command: "node --test server/links.test.js server/deps.test.js", result: 38 tests pass }
+      - { kind: text, what: Full checks, text: "npm test: 926 pass, 0 fail; npx vite build: built; node --check: ok" }

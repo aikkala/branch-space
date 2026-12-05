@@ -382,6 +382,9 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .link-line.warn .dep-note { fill: var(--c-link-warn); }
 .link-line:hover .name, .link-line.selected .name { fill: var(--dep-line, var(--c-link-line)); }
 .link-line.selected .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
+/* a branch already in the main line: its work with the other project is finished, so its line is faded */
+.link-line.done { opacity: 0.35; }
+.link-line.done:hover, .link-line.done.selected { opacity: 0.8; }
 /* what clicking a line from another project offers (see DepLineMenu) */
 .dep-menu {
   position: fixed; z-index: 40; min-width: 240px; max-width: 340px; transform: translate(8px, 8px);
@@ -428,6 +431,7 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .side-deps .dep-row { margin: 4px 0; }
 .side-deps .dep-row .dep-name { color: var(--dep-text, var(--c-link-text)); }
 .side-deps .dep-row .dep-warn { color: var(--c-link-warn); }
+.side-deps .dep-row.done { opacity: 0.6; }
 .dep-unsaved { color: var(--c-link-warn); }
 p.dep-unsaved { margin: 4px 0 0; }
 .modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }

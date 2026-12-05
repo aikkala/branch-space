@@ -131,6 +131,54 @@ test("a branch's card says which branch of the other project it worked with, and
   assert.equal(depText({ ...base, state: 'in-use' }).note, null);
   assert.match(depText({ ...base, state: 'ok', created: true, from: 'main' }, { branch: 'feature/a' }).title, /made a new branch of bike-fit, fix-saddle-search \(from main\)/);
   assert.match(depText({ ...base, state: 'ok', unmerged: true }, { project: 'cyclist' }).title, /bring both in together/);
+  assert.equal(t.done, false);
+});
+
+test("a branch already in this project's main line: no note or warning about the other project, and a faded line", () => {
+  const base = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle-search', defaultBranch: 'main', newCommits: 0, unmerged: false, mainLine: false, finished: true };
+  const opts = { branch: 'feature/a', project: 'cyclist' };
+  for (const state of ['ok', 'moved', 'merged', 'gone', 'missing']) {
+    const t = depText({ ...base, state, newCommits: state === 'moved' ? 3 : 0 }, opts);
+    assert.equal(t.note, null, state);
+    assert.equal(t.warn, false, state);
+    assert.equal(t.done, true, state);
+    assert.doesNotMatch(t.title, /new changes? since|may not fit/, state);
+    assert.match(t.title, /feature\/a is in cyclist's main line now, so its work with bike-fit is finished/, state);
+  }
+  // Worked straight on the other project's main line: just as quiet.
+  const onMain = depText({ ...base, branch: 'main', mainLine: true, state: 'moved', newCommits: 3 }, opts);
+  assert.deepEqual([onMain.note, onMain.warn, onMain.done], [null, false, true]);
+  assert.doesNotMatch(onMain.title, /new changes/);
+  // Changes Claude left unsaved: said in the hover text only.
+  const left = depText({ ...base, state: 'ok', unsavedIn: '/tmp/copy' }, opts);
+  assert.deepEqual([left.note, left.warn], [null, false]);
+  assert.match(left.title, /still in \/tmp\/copy/);
+  // Claude is working on it again: not finished any more.
+  assert.equal(depText({ ...base, state: 'in-use' }, opts).done, false);
+});
+
+test("an open branch that used the other project's main line: its moving on is said calmly, not as a warning", () => {
+  const base = { path: '/work/bike-fit', name: 'bike-fit', branch: 'main', defaultBranch: 'main', newCommits: 0, unmerged: false, mainLine: true, finished: false };
+  const opts = { branch: 'feature/a', project: 'cyclist' };
+  let t = depText({ ...base, state: 'moved', newCommits: 3 }, opts);
+  assert.equal(t.note, null);
+  assert.equal(t.warn, false);
+  assert.equal(t.done, false);
+  assert.match(t.title, /bike-fit's main line has 3 new changes since Claude worked with it\./);
+  assert.match(t.title, /worked straight on bike-fit's main line \(main\)/);
+  assert.match(depText({ ...base, state: 'moved', newCommits: 1 }, opts).title, /has 1 new change since/);
+  // Known as the main line from its name too (older answers from the server have no `mainLine`).
+  const { mainLine, ...older } = base;
+  assert.equal(depText({ ...older, state: 'moved', newCommits: 2 }, opts).warn, false);
+  // A branch Claude made or picked for the work: the warning stays as it was.
+  t = depText({ ...base, branch: 'fix-saddle-search', mainLine: false, created: true, state: 'moved', newCommits: 3 }, opts);
+  assert.equal(t.note, '3 new changes since');
+  assert.equal(t.warn, true);
+  assert.match(t.title, /fix-saddle-search has 3 new changes since Claude last worked with it, so feature\/a may not fit/);
+  t = depText({ ...base, branch: 'fix-saddle-search', mainLine: false, state: 'moved', newCommits: 2 }, opts);
+  assert.deepEqual([t.note, t.warn], ['2 new changes since', true]);
+  // Other troubles with the main line still show as before.
+  assert.deepEqual([depText({ ...base, state: 'missing' }, opts).warn, depText({ ...base, state: 'ok', unsavedIn: '/tmp/x' }, opts).warn], [true, true]);
 });
 
 test('merging into the main line warns when the other project branch is not in its main line yet', () => {

@@ -277,7 +277,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           {state.depStatus[branch].map((dep) => {
             const t = depText(dep, { branch, project: state.repo?.name });
             return (
-              <p key={dep.path} className="dep-row" title={t.title}>
+              <p key={dep.path} className={`dep-row ${t.done ? 'done' : ''}`} title={t.title}>
                 <span className="dep-name" style={{ '--dep-text': `var(--c-dep-${depColour(dep.path, state.links, Object.values(state.depStatus).flat().map((d) => d.path))}-text)` }}>{t.label}</span>
                 {t.note && <span className={t.warn ? 'dep-warn' : 'muted'}> · {t.note}</span>}
                 <span className="muted small"><br />{t.title.split('\n').slice(0, 1).join('')}</span>

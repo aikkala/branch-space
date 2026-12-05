@@ -363,14 +363,18 @@ export function copiesEnv(deps, env = process.env) {
  * main line yet (so merging this branch alone may leave the two out of step). `ownUnsaved`: how many files in that
  * project's own folder had unsaved edits Claude didn't see when the job started (see ownFolder()). `touchedOwn`: how
  * many of Claude's commands named that project's own folder rather than its copy (see namesOwnFolder()).
+ * `mainLine`: the branch used is that project's main line itself (not a branch made or picked for this work), so its
+ * moving on is normal. `finished` (option and field): the branch here is in this project's main line already, so its
+ * work is done and the card need not say the other project moved on (see depText() in web/src/linked.js).
  */
-export async function depStatus(dep, { running = false } = {}) {
-  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0 };
+export async function depStatus(dep, { running = false, finished = false } = {}) {
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, mainLine: false, finished: !!finished && !running, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0 };
   const repo = new Repo(dep.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();
   const main = await repo.defaultBranch(branches).catch(() => null);
   base.defaultBranch = main;
+  base.mainLine = !!main && main === dep.branch;
   const tip = branches.find((b) => b.name === dep.branch)?.sha;
   if (!tip) return { ...base, state: 'gone' };
   const mainTip = branches.find((b) => b.name === main)?.sha;
@@ -385,6 +389,21 @@ export async function depStatus(dep, { running = false } = {}) {
     if (n > 0 || code !== 0) return { ...base, state: 'moved', newCommits: n };
   }
   return { ...base, state: 'ok' };
+}
+
+/**
+ * The branches here whose work is in this project's main line already, so what they used from other projects is
+ * finished with (see depStatus()). `branches`: [{ name, sha }]; `vsDefault`: each branch's merge check against the
+ * main line ({ status }); `merged`: findMerged()'s answer (also counts PRs accepted on GitHub), or null. A branch
+ * exactly where the main line is has nothing of its own yet, so it doesn't count.
+ */
+export function finishedHere(branches, defaultBranch, vsDefault = {}, merged = null) {
+  const mainSha = branches.find((b) => b.name === defaultBranch)?.sha ?? null;
+  const out = new Set((merged?.local ?? []).map((b) => b.name));
+  for (const b of branches) {
+    if (b.name !== defaultBranch && b.sha !== mainSha && vsDefault[b.name]?.status === 'merged') out.add(b.name);
+  }
+  return out;
 }
 
 /** Remove the branches made in the other projects for a job that added nothing to them. Returns the deps left. */
