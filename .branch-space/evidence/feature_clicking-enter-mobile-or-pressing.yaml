@@ -1,0 +1,23 @@
+done:
+  - Pressing Enter (including Enter on a phone keyboard) in the chat box starts a new line instead of sending
+  - Shift+Enter sends the message in the chat box
+  - The same key rule applies to the message box of the "Report an issue" window
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Only Shift+Enter sends a message; plain Enter does not, and Enter during text composition never sends
+    done: [1, 2]
+    files: [web/src/sendKey.js, server/sendKey.test.js, web/src/ChatPanel.jsx, web/src/ReportIssue.jsx]
+    evidence:
+      - { kind: test, what: Send-key rule tests, test: server/sendKey.test.js }
+      - { kind: command, what: Chat box uses the send-key rule, command: "grep -n 'isSendKey(e)' web/src/ChatPanel.jsx", expect: "isSendKey(e)" }
+      - { kind: text, what: Build and full test suite ran clean, text: "npm test: 923 pass, 0 fail; npx vite build succeeded" }
+  - claim: The chat box placeholder tells the person Shift+Enter sends and Enter starts a new line
+    done: [1, 2]
+    files: [web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: command, what: Placeholder text updated, command: "grep -c 'Shift+Enter to send, Enter for a new line' web/src/ChatPanel.jsx", expect: "1" }
+  - claim: Code Space descriptions for the new helper and the changed components are kept in step
+    done: [2]
+    files: [.branch-space/code/web/src/sendKey.js.yaml, .branch-space/code/web/src/ChatPanel.jsx.yaml, .branch-space/code/web/src/ReportIssue.jsx.yaml]
+    evidence:
+      - { kind: text, what: Descriptions confirmed with branch-space map confirm, text: "sendKey.js#isSendKey, ChatPanel#ChatPanel, ReportIssue#ReportIssueDialog confirmed" }

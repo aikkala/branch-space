@@ -1,0 +1,7 @@
+description: >
+  Decides which key sends a message typed to Claude: only Shift+Enter sends, so Enter (including on a phone keyboard) starts a new line.
+symbols:
+  isSendKey:
+    description: >
+      Says whether a key press should send the message being typed: Shift+Enter does, plain Enter does not, and nothing is sent while an input method is still composing text.
+    fingerprint: 325e6ec2
