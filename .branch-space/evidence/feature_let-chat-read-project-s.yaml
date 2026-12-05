@@ -1,0 +1,35 @@
+done:
+  - A chat message that mentions an issue (#17, issue 17, a link to this project's issue) gets that issue's title, text, labels, state and comments passed to Claude with it
+  - Claude also gets a short list of the open issues' numbers and titles
+  - Read only, through the person's own gh login; nothing on GitHub changes
+  - Without GitHub or a working gh the chat works as before and Claude is told the issues couldn't be read
+  - What is added stays short (long texts and comment threads trimmed)
+  - Tests added and the Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Issue numbers and links in a message are recognised (PRs and other projects' links are not), at most three per message
+    done: [1]
+    files: [server/github.js]
+    evidence:
+      - { kind: test, what: Issue mention detection, test: server/chatGithubIssues.test.js }
+  - claim: The mentioned issues are fetched with gh (view only) and the open issues listed, then put into the note for Claude; long text and comment threads are cut
+    done: [1, 2, 3, 5]
+    files: [server/github.js]
+    evidence:
+      - { kind: test, what: Note content, trimming and read-only gh calls, test: server/chatGithubIssues.test.js }
+  - claim: Both the main chat and the side chat held during a build send the note with each message; a failure never breaks the chat
+    done: [1, 2, 4]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Note reaches Claude's input; chat still works when the lookup throws, test: server/chatGithubIssues.test.js }
+  - claim: Not on GitHub, no gh, or not signed in gives a plain note (or nothing) and the chat carries on
+    done: [4]
+    files: [server/github.js]
+    evidence:
+      - { kind: test, what: Missing project, missing gh, logged-out gh, test: server/chatGithubIssues.test.js }
+      - { kind: command, what: Whole suite passes, command: "npm test", result: "934 pass, 0 fail" }
+  - claim: Code Space descriptions describe the new behaviour
+    done: [6]
+    files: [.branch-space/code/server/github.js.yaml, .branch-space/code/server/chat.js.yaml, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: command, what: Only two unrelated descriptions are flagged, command: "node bin/branch-space.js map status", expect: "AttachButton" }

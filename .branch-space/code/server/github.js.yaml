@@ -1,5 +1,5 @@
 description: >
-  Everything the GitHub panel shows about the project on GitHub, and the few things it can do there: post a review, accept a PR and make a new issue, each only after the person confirms it, and close the issues whose work was merged into the main line.
+  Everything the GitHub panel shows about the project on GitHub, and the few things it can do there: post a review, accept a PR and make a new issue, each only after the person confirms it, and close the issues whose work was merged into the main line. It also reads issues for Claude in the chat (read only).
 symbols:
   GithubOverview:
     responsibilities:
@@ -11,18 +11,31 @@ symbols:
       - Make and remove the GitHub Release (notes on the Releases page) for a release sent to GitHub
       - Say cheaply how a PR the app is trying stands (open, accepted or closed)
       - Close issues whose work was merged into the main line, and reopen them if that merge is undone
+      - Read the issues a chat message mentions, and list the open ones, for Claude in the chat (see issueNote)
     notes: >
       While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
-    fingerprint: 8b75f4e5
+    fingerprint: 6f05ffc4
   newIssueTask:
     description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
     fingerprint: "2724e459"
   issueTargets:
-    description: The open projects a new issue can be posted on from here, this one first, each with its GitHub repository. Projects that aren't on GitHub are left out.
+    description: "The open projects a new issue can be posted on from here, this one first, each with its GitHub repository. Projects that aren't on GitHub are left out."
     fingerprint: f26f70e7
   sendNewIssue:
-    description: Posts a new issue on the chosen open project's GitHub page and, when asked, puts a task linked to it on that project's list. If the task can't be added, the issue still counts as sent and the reason is passed back, so it isn't posted twice.
+    description: "Posts a new issue on the chosen open project's GitHub page and, when asked, puts a task linked to it on that project's list. If the task can't be added, the issue still counts as sent and the reason is passed back, so it isn't posted twice."
     fingerprint: 0123f8b9
   hasUnknownPr:
     description: Whether a PR from this copy is still waiting for GitHub to work out if it clashes.
     fingerprint: "86789360"
+  issueRefs:
+    description: "Finds which of this project's issues a chat message mentions (\"#17\", \"issue 17\", \"issues 3 and 4\" or a link to the project's own issue), at most a few. PRs written as \"PR #12\" and links to other projects' issues are not taken."
+    fingerprint: b7978dc6
+  chatIssueText:
+    description: One issue as Claude in the chat is told it, short on purpose (title, state, labels, text and only the latest comments, with long texts and comments cut).
+    fingerprint: fedad64e
+  issuesNote:
+    description: "The note given to Claude in the chat with a message about the project's GitHub issues, the ones mentioned in full and the open ones by number and title. When they couldn't be read (no gh, not signed in) it says so and tells Claude not to claim an issue is missing; when the project isn't on GitHub it says so only if an issue was mentioned."
+    fingerprint: 2b589304
+  GithubOverview.issueNote:
+    description: "Reads, with the person's own GitHub sign-in and read only, the issues a chat message mentions and the open issues, and turns them into the note for Claude. Never fails: the chat just works as before when nothing can be read."
+    fingerprint: 5a0b1a41
