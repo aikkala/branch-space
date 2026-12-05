@@ -490,6 +490,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .head .unfinished-ring { fill: none; stroke: var(--c-unfinished); stroke-width: 2.5; stroke-dasharray: 5 3; pointer-events: none; }
 .head.unfinished .handle { stroke: var(--c-unfinished); }
 .unfinished-warning { padding: 8px 12px; border-left: 3px solid var(--c-unfinished); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; }
+.packages-note { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 8px 8px 0; font-size: 13px; margin: 6px 0; }
 .unfinished-note { color: var(--c-unfinished); font-size: 13px; margin: 6px 0; }
 .continue-task { margin: 10px 0 4px; }
 .continue-task p { margin: 6px 0; }

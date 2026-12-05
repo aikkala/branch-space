@@ -211,7 +211,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   task builds is removed with the task's folder, and its summary says which new packages the branch needs (and any
   version clash with your environment), so you can update your own after merging. An environment folder a tool
   builds itself (`.venv` for uv and Poetry, `.pixi` for pixi) is never brought along into a task's folder, even if
-  it is on the bring-along list, so the tool can't install into yours through it. When a task also uses another
+  it is on the bring-along list, so the tool can't install into yours through it. The branch chat goes by the same
+  setting: Claude there is told how the project runs (so it asks to run, say, `uv run python script.py`), and the
+  scripts you approve in the chat run with the same environment as a task's, so they behave as they would in a task
+  (in the main line's own folder, Poetry keeps using your own environment). When a task also uses another
   project, Claude is told how that project runs too (set in that project's own menu, or guessed from its files), so
   it can run that project's own tests in its copy; `PYTHONPATH` still puts the task's copies first, also inside
   these environments. Editable installs of another project (`pip install -e`) are also looked for in the project's

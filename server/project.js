@@ -113,6 +113,9 @@ export async function openProject(repoArg, opts = {}) {
     settings: () => readChatSettings(),
     buildSession: (branch) => jobs.buildSession(branch),
     folderFor: (branch) => jobs.worktreeFor(branch),
+    // How the project's code runs (uv, a conda environment, …), as tasks go by: the chat's Claude is told it, and the
+    // commands it runs for the person get its environment (see Chats.envFor).
+    projectEnv: () => jobs.envOf(repo.path),
     // While Claude builds the branch, the chat goes to a separate read-only Claude that sees the work in progress.
     building: (branch) => jobs.liveWork(branch),
     // While Claude waits for an answer on a branch, its question is in the chat and can be talked over there.

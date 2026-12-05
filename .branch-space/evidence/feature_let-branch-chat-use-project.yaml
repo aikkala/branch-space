@@ -1,0 +1,34 @@
+done:
+  - The branch chat's Claude is told how the project's code runs (uv, pixi, Poetry, conda, venv), the same setting tasks go by, so the scripts it asks to run are written the project's way
+  - Scripts approved in the chat (and those set up to run later) run with the same process environment a task gets (conda/venv first on PATH; no leftover active environment for uv, pixi, Poetry)
+  - The chat's own Claude process gets that environment too
+  - A branch's copy used for chat commands never brings along the environment folder uv, pixi or Poetry builds itself, as for tasks
+  - Without a setting, the chat behaves as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat's instructions say how the project runs and how to run its scripts that way, and never to install into the person's environments
+    done: [1]
+    files: [server/projectEnv.js, server/chatRuns.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Chat instructions for every kind of environment, test: server/chatEnv.test.js, result: "6 tests pass" }
+  - claim: Approved chat commands, commands set up to run later, and the chat's Claude start with the project's environment, picked up from the same project setting tasks use
+    done: [2, 3, 5]
+    files: [server/chat.js, server/project.js, server/projectEnv.js]
+    evidence:
+      - { kind: test, what: An approved command finds the venv's python first and Claude runs with VIRTUAL_ENV set, test: server/chatEnv.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "919 tests pass" }
+  - claim: In the main line's own folder Poetry keeps using the person's environment instead of making a new one there
+    done: [2]
+    files: [server/projectEnv.js]
+    evidence:
+      - { kind: test, what: envProcess with ownFolder, test: server/chatEnv.test.js }
+  - claim: A branch's copy for chat commands leaves out the folder uv, pixi or Poetry builds its environment in
+    done: [4]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: .venv on the bring-along list is not copied into the chat's run folder for a uv project, test: server/chatEnv.test.js }
+  - claim: The README and Code Space descriptions explain the change
+    done: [1, 2]
+    files: [README.md, .branch-space/code/server/*, server/chatEnv.test.js, .branch-space/evidence/*]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "only unrelated entries (makeProject, AttachButton) remain flagged" }

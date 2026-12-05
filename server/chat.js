@@ -11,6 +11,7 @@ import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } f
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
+import { envProcess, withoutEnvFolder } from './projectEnv.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -241,8 +242,11 @@ export function askingNote(asking) {
   ].join(' ');
 }
 
-/** Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any). */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false }) {
+/**
+ * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
+ * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
+ */
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -254,7 +258,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     taskHowTo(branch, others),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
-    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch) }),
+    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env }),
     laterHowTo({ working }),
     'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
     'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
@@ -487,7 +491,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [] }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -502,7 +506,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })} ${laterHowTo({ working })})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -586,6 +590,8 @@ const emptyChat = (branch) => ({
  * - `busyEverywhere()`: how many things are running in Branch Space, in every open project (Claude's work, commands,
  *   reviews; not Claude replying in a chat); a command set up to run once everything is done waits until it is 0.
  * - `settleMs`: how long that must stay 0 first (see SETTLE_MS).
+ * - `projectEnv()`: how the project's code runs, as tasks go by (see effectiveEnv() in projectEnv.js), or null: the
+ *   chat's Claude is told it and the commands run from the chat get its environment, as a task's would (see envFor).
  * - `asking(branch)`: `{ question }` while the work on the branch is paused on a question Claude asked, or null.
  *   The question is a message in the chat (see askQuestion); the person may talk it over there, and their messages
  *   never count as the answer (that goes through Jobs.answer, with questionTalk).
@@ -594,8 +600,9 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null } = {}) {
     super();
+    this.projectEnvOpt = projectEnv;
     this.settingsOpt = settings;
     this.workStatus = workStatus;
     this.busyEverywhere = busyEverywhere;
@@ -1125,6 +1132,8 @@ export class Chats extends EventEmitter {
     const others = this.addTask && this.sendTask ? issueOthers : [];
     // Whether Claude's work on the branch is still going on (paused on a question), so a command can wait for its end.
     const working = await this.isWorking(branch);
+    // How the project's code runs (uv, a conda environment, …), as for tasks: so the commands Claude asks to run use it.
+    const env = this.projectEnv();
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
     // turn of a chat that has any, so it can look at earlier ones again.
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
@@ -1181,13 +1190,13 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList() });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1376,6 +1385,25 @@ export class Chats extends EventEmitter {
    * where it is open (for example where Claude's paused work is), else in a copy of it kept for this, brought up to
    * date with the branch before each command.
    */
+  /** How the project's code runs (see the `projectEnv` option), or null when unknown or it can't be read. */
+  projectEnv() {
+    try {
+      return this.projectEnvOpt() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The extra environment for something the chat runs in `folder` (Claude, or a command the person approved), the
+   * same as a task's (see envProcess in projectEnv.js): a conda environment's or venv's programs first on PATH, or no
+   * environment left active from where Branch Space was started for uv, pixi and poetry.
+   */
+  envFor(folder) {
+    const own = !!folder && !!this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path);
+    return envProcess(this.projectEnv(), process.env, { ownFolder: own });
+  }
+
   async runFolder(branch) {
     const defaultBranch = this.get(branch).defaultBranch ?? null;
     if (this.runFolderOpt) return this.runFolderOpt(branch, defaultBranch);
@@ -1397,7 +1425,8 @@ export class Chats extends EventEmitter {
     }
     // The files and folders git doesn't keep that the person chose to bring along (.env, data/, …), so scripts work
     // here as in the project folder; what is there already is never overwritten (see bringAlong.js).
-    await bringAlong({ projectPath: this.repo.path, folder, items: readBringAlong(this.dataDir) }).catch(() => null);
+    // (Without the folder uv, pixi or poetry builds its own environment in, as for tasks: see withoutEnvFolder.)
+    await bringAlong({ projectPath: this.repo.path, folder, items: withoutEnvFolder(readBringAlong(this.dataDir), this.projectEnv()) }).catch(() => null);
     return folder;
   }
 
@@ -1619,6 +1648,7 @@ export class Chats extends EventEmitter {
     let truncated = false;
     let stopped = false;
     const command = startCommand(m.command, folder, {
+      env: { ...process.env, ...this.envFor(folder) },
       onOutput: (chunk) => {
         const next = addOutput(output, chunk);
         output = next.text;
@@ -1867,6 +1897,7 @@ export class Chats extends EventEmitter {
     let truncated = false;
     let stopped = false;
     const command = startCommand(m.command, folder, {
+      env: { ...process.env, ...this.envFor(folder) },
       onOutput: (chunk) => {
         const next = addOutput(output, chunk);
         output = next.text;
@@ -1990,7 +2021,7 @@ export class Chats extends EventEmitter {
   run(branch, args, cwd, input, { resumed, onDone }) {
     let child;
     try {
-      child = spawnClaude(args, { cwd, input, bin: this.bin, use: 'chat', project: this.repo?.path ?? null });
+      child = spawnClaude(args, { cwd, input, env: this.envFor(cwd), bin: this.bin, use: 'chat', project: this.repo?.path ?? null });
     } catch (err) {
       return onDone({ error: `Could not start Claude: ${err.message}` });
     }

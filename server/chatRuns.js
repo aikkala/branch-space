@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { git } from './git.js';
+import { chatEnvNote } from './projectEnv.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -207,9 +208,11 @@ export function takeRuns(reply) {
 }
 
 /**
- * How Claude asks to run a command from the chat (`where`: the folder it runs in, described for Claude).
+ * How Claude asks to run a command from the chat (`where`: the folder it runs in, described for Claude; `env`: how
+ * the project's code runs, from effectiveEnv() in projectEnv.js, so the commands run as a task would run them).
  */
-export function runHowTo({ where = 'the project folder' } = {}) {
+export function runHowTo({ where = 'the project folder', env = null } = {}) {
+  const howEnv = chatEnvNote(env);
   return [
     `You can also run the project's existing scripts and commands for the person; they run in ${where}. You cannot run`,
     'anything yourself: when the person asks you to run a script or command (or clearly agrees to your offer), put',
@@ -222,6 +225,7 @@ export function runHowTo({ where = 'the project folder' } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
+    ...(howEnv ? [howEnv] : []),
   ].join(' ');
 }
 
