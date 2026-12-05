@@ -45,12 +45,15 @@ symbols:
   envPrompt:
     description: The lines in Claude's instructions about how the project runs - the exact commands to use, how to add a new package (with the tool, or into an overlay environment for conda and venv), never to install into the person's environments, and to name the new packages in the summary.
     fingerprint: 02e4253e
+  chatEnvNote:
+    description: What the branch chat's Claude is told about how the project runs, so the commands it asks to run use the project's own way (for example `uv run`, or the conda environment first on PATH) and never install into the person's environments.
+    fingerprint: 2be554bf
   depEnvLine:
     description: The line about how another project a task uses runs, so Claude can run that project's own tests in its copy (and, for a conda environment or venv, make its own overlay if that project needs a new package).
     fingerprint: 49003c10
   envProcess:
-    description: The environment for a job's process - a conda environment's or venv's programs first on PATH, or for uv, pixi and Poetry no environment left active from where Branch Space started (Poetry makes the task's environment inside the task's folder).
-    fingerprint: 1bcc91a3
+    description: The environment for a job's process - a conda environment's or venv's programs first on PATH, or for uv, pixi and Poetry no environment left active from where Branch Space started (Poetry makes the task's environment inside the task's folder, except in the project's own folder, where a chat command keeps using the person's own). The chat's commands get it too.
+    fingerprint: 74603c3d
   withoutEnvFolder:
     description: Leaves the folder a tool builds its own environment in (.venv for uv and Poetry, .pixi for pixi) off a bring-along list, so a task's tool never installs into the person's own through it.
     fingerprint: db262693

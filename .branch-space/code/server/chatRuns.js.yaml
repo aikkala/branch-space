@@ -20,8 +20,8 @@ symbols:
     description: Takes the commands Claude asked to run out of its reply, so the chat can show each one as a card to approve.
     fingerprint: 3a46919c
   runHowTo:
-    description: Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first.
-    fingerprint: 8561c606
+    description: Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js).
+    fingerprint: ac950e00
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d

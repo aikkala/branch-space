@@ -421,6 +421,45 @@ export function envPrompt(env, { work = null } = {}) {
 }
 
 /**
+ * What the chat's Claude is told about how this project's code runs (`env` from effectiveEnv()), so the commands it
+ * asks to run (see runHowTo in chatRuns.js) run the way a task would run them. '' when there is no setting.
+ */
+export function chatEnvNote(env) {
+  if (!env) return '';
+  const guessed = env.guessed ? ` (Branch Space guessed this from the project's \`${env.why}\`; if it seems wrong, say so)` : '';
+  let how;
+  switch (env.kind) {
+    case 'uv':
+      how = `This project's code runs with uv${guessed}: run its scripts and tools through it, for example \`uv run python script.py\` or \`uv run pytest\`.`;
+      break;
+    case 'pixi':
+      how = `This project's code runs with pixi${guessed}: run its scripts and tools through it, for example \`pixi run python script.py\`, or a task from pixi.toml with \`pixi run <task>\`.`;
+      break;
+    case 'poetry':
+      how =
+        `This project's code runs with poetry${guessed}: run its scripts and tools through it, for example \`poetry run python script.py\`. ` +
+        'In a copy of the branch (not the project\'s own folder) that copy\'s own environment may need `poetry install` first.';
+      break;
+    case 'conda':
+      how = env.found
+        ? `This project's code runs in the person's conda environment \`${env.name}\`${guessed}: its programs come first on the PATH where commands run, so plain \`python script.py\` uses it.`
+        : `This project's code runs in the person's conda environment \`${env.name}\`${guessed}, which wasn't found on this computer: try \`conda run -n ${sh(env.name)} --no-capture-output python script.py\`.`;
+      break;
+    case 'venv':
+      how = env.found
+        ? `This project's code runs in the person's virtual environment \`${env.prefix}\`${guessed}: its programs come first on the PATH where commands run, so plain \`python script.py\` uses it.`
+        : `This project's code runs in the virtual environment \`${env.prefix}\`${guessed}, which wasn't found on this computer: commands get whatever Python is there, so say so if that seems to be why one fails.`;
+      break;
+    default:
+      return '';
+  }
+  return (
+    `${how} Never ask to install packages into an environment the person uses themselves (no \`pip install\`, \`conda install\` or the like): ` +
+    'if a package is missing, explain which and offer a task, which adds it to the project the safe way.'
+  );
+}
+
+/**
  * The line about the environment of another project this one uses (`dep`: a job's dep with `env` and `copy`). `work`:
  * the job's folder, where an overlay for that project would go.
  */
@@ -459,8 +498,10 @@ export function depEnvLine(dep, { work = null } = {}) {
  * The extra environment for a job's process (see Jobs.jobEnv): a conda environment or venv is put first on PATH (as
  * activating it would); for uv, pixi and poetry, any environment active where Branch Space was started is left out,
  * so the tools use the task folder's own (poetry is told to make it in the folder). `undefined` removes a variable.
+ * `ownFolder`: it runs in the project's own folder (a chat command on the main line), where poetry keeps using the
+ * person's environment as it would for them, instead of making a new one there.
  */
-export function envProcess(env, base = process.env) {
+export function envProcess(env, base = process.env, { ownFolder = false } = {}) {
   if (!env) return {};
   const out = {};
   if ((env.kind === 'conda' || env.kind === 'venv') && env.found) {
@@ -470,7 +511,7 @@ export function envProcess(env, base = process.env) {
     else Object.assign(out, { VIRTUAL_ENV: env.prefix, CONDA_PREFIX: undefined, CONDA_DEFAULT_ENV: undefined });
   } else if (PER_FOLDER.has(env.kind)) {
     Object.assign(out, { VIRTUAL_ENV: undefined, CONDA_PREFIX: undefined, CONDA_DEFAULT_ENV: undefined, UV_PROJECT_ENVIRONMENT: undefined });
-    if (env.kind === 'poetry') Object.assign(out, { POETRY_VIRTUALENVS_CREATE: 'true', POETRY_VIRTUALENVS_IN_PROJECT: 'true' });
+    if (env.kind === 'poetry' && !ownFolder) Object.assign(out, { POETRY_VIRTUALENVS_CREATE: 'true', POETRY_VIRTUALENVS_IN_PROJECT: 'true' });
   }
   return out;
 }
