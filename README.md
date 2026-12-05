@@ -180,10 +180,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   point would overwrite; branches open in another folder (e.g. where Claude is working) are skipped.
 - **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
   depends on, e.g. a library in a folder next to it. The new-task and new-branch forms then ask, for each, whether
-  the task **uses it at all** (a tick box, which starts the way you left it for the last task; unticked, Claude gets
+  the task **uses it at all** (each task starts as "doesn't use it", so you choose to use a project every time; if it doesn't use it, Claude gets
   no copy of it and the branch isn't shown as working with it) and which version the task should work with: an existing branch (the main line to start with), or **a new branch** made from
   one you pick, for tasks that change that project too (it gets the same name as the task's branch when Claude
-  starts). Tasks added elsewhere (from a chat, an idea or an issue) use the main line. Each task gets **its own copy**
+  starts). Tasks added elsewhere (from a chat, an idea or an issue) don't use the other projects. Each task gets **its own copy**
   of the other project on that branch (a separate folder), so your own folder of it is never switched to another
   branch and tasks running side by side don't get in each other's way. Claude is told where the copy is, and Python
   finds it first (`PYTHONPATH`), so an installed package loads the copy; when Claude is done, anything it left there

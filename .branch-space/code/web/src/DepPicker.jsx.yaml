@@ -3,6 +3,6 @@ description: >
 symbols:
   DepPicker:
     description: >
-      Shows one choice per linked project: two plain buttons, "Uses it" and "Doesn't use it", so leaving out projects a task doesn't need is easy (and one to leave them all out), then which branch, starting on its main line. When the task works from the branch open in that project's own folder and that folder has changes that aren't saved yet, it warns that Claude won't see them.
-    notes: Each choice starts as it was for the last task made, so projects most tasks don't use stay out of the way.
+      Shows one choice per linked project: two plain buttons, "Uses it" and "Doesn't use it", so leaving out projects a task doesn't need is easy (and one to leave them all out), then, once used, which branch, starting on its main line. When the task works from the branch open in that project's own folder and that folder has changes that aren't saved yet, it warns that Claude won't see them.
+    notes: Every choice starts as "Doesn't use it" and nothing is remembered, so the person chooses to use a project each time.
     fingerprint: ecd9e632
