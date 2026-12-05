@@ -39,14 +39,16 @@ test('Settings → Chats: defaults, limits, and saving for the whole app', () =>
   }
 });
 
-test('which closed chats count as old: by when they were closed, against the age chosen', () => {
+test('which closed chats count as old: by their last message (else when closed), against the age chosen', () => {
   const archive = [
     { id: 'a', closedAt: now - DAY_MS / 2 },
     { id: 'b', closedAt: now - 2 * DAY_MS },
     { id: 'c', closedAt: now - 5 * DAY_MS },
+    { id: 'd', closedAt: now - 60_000, messages: said('long ago', now - 4 * DAY_MS) },
+    { id: 'e', closedAt: now - 9 * DAY_MS, lastAt: now - 60_000 }, // as archiveView lists it
   ];
-  assert.deepEqual(closedOlderThan(archive, { now }).map((c) => c.id), ['b', 'c']);
-  assert.deepEqual(closedOlderThan(archive, { now, olderThan: 3 * DAY_MS }).map((c) => c.id), ['c']);
+  assert.deepEqual(closedOlderThan(archive, { now }).map((c) => c.id), ['b', 'c', 'd']);
+  assert.deepEqual(closedOlderThan(archive, { now, olderThan: 3 * DAY_MS }).map((c) => c.id), ['c', 'd']);
   assert.deepEqual(closedOlderThan([], { now }), []);
 });
 
@@ -55,25 +57,41 @@ test('"Delete closed chats older than …" deletes every old closed chat in one 
     chats.archive = [
       closedChat('recent', 'feature/a', now - DAY_MS / 2),
       closedChat('two-days', 'feature/b', now - 2 * DAY_MS),
-      // Started long ago but closed only an hour ago: its age is how long ago it was closed.
+      // Closed only an hour ago, but its last message was a month ago: its age is that of its last message.
       { ...closedChat('long-talk', 'feature/c', now - 3600_000), messages: said('long ago', now - 30 * DAY_MS) },
+      // Closed long ago, last message too.
       closedChat('week', 'feature/d', now - 7 * DAY_MS),
     ];
     let heard = 0;
     chats.on('archive', () => heard++);
 
     settings.oldDays = 3;
-    assert.equal(chats.removeClosedOlderThan({ now }), 1, 'with 3 days, only the week-old one');
-    assert.deepEqual(chats.archive.map((c) => c.id), ['recent', 'two-days', 'long-talk']);
+    assert.equal(chats.removeClosedOlderThan({ now }), 2, 'with 3 days, the week-old one and the month-old talk');
+    assert.deepEqual(chats.archive.map((c) => c.id), ['recent', 'two-days']);
 
     settings.oldDays = 1;
     assert.equal(chats.removeClosedOlderThan({ now }), 1, 'with a day, the two-day-old one too');
-    assert.deepEqual(chats.archive.map((c) => c.id), ['recent', 'long-talk']);
+    assert.deepEqual(chats.archive.map((c) => c.id), ['recent']);
     assert.equal(heard, 2, 'the page is told once each time');
 
     assert.equal(chats.removeClosedOlderThan({ now }), 0, 'nothing left to delete');
     assert.equal(heard, 2, 'and the page is not told');
-    assert.deepEqual(make().archive.map((c) => c.id), ['recent', 'long-talk'], 'the deleting is saved');
+    assert.deepEqual(make().archive.map((c) => c.id), ['recent'], 'the deleting is saved');
+  }));
+
+test('a closed chat is listed with its last message: when it was sent, and what was said', () =>
+  withChats(({ chats }) => {
+    const messages = [
+      { role: 'user', text: 'How does it start?', at: now - 5000 },
+      { role: 'claude', text: 'Like this.\n\nThen   that.', at: now - 4000 },
+      { role: 'task', title: 'A task', at: now - 3000 },
+    ];
+    chats.archive = [{ id: 'c1', branch: 'main', closedAt: now, messages }];
+    const [c] = chats.archiveView();
+    assert.equal(c.preview, 'Like this. Then that.', 'the last thing said, on one line (not a task card)');
+    assert.equal(c.lastAt, now - 3000, 'when the last message came');
+    chats.archive = [{ id: 'c2', branch: 'main', closedAt: now, messages: [{ role: 'user', text: 'x'.repeat(200), at: now }] }];
+    assert.equal(chats.archiveView()[0].preview.length, 141, 'long ones are cut short');
   }));
 
 test('"Close chats older than …" uses the age in Settings too', () =>

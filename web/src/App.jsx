@@ -1053,11 +1053,17 @@ export default function App() {
     setChatArchive(res.archive);
     setChatBranch(res.branch);
   };
-  // Close the chats about other branches not used for a day (or as Settings → Chats says), in one go (errors are shown in the chat).
+  // Close for good (delete) the chats about other branches not used for a day (or as Settings → Chats says), in one go
+  // (errors are shown in the chat).
   const closeOldChats = async (except) => {
     const res = await api('/api/chat/close-old', { except });
     setSomeChats(res.chats);
     setChatArchive(res.archive);
+  };
+  // The × by one chat about another branch in "Earlier chats": that chat is deleted (errors are shown in the chat).
+  const closeOtherChat = async (branch) => {
+    const res = await api('/api/chat/close', { branch });
+    setChat(res.branch, res.chat);
   };
   // Delete for good, in one go, the closed chats closed longer ago than Settings → Chats says (errors shown in the chat).
   const forgetOldClosedChats = async () => {
@@ -1841,6 +1847,7 @@ export default function App() {
         onForgetClosed={forgetClosedChat}
         onForgetOldClosed={forgetOldClosedChats}
         onCloseOld={closeOldChats}
+        onCloseChat={closeOtherChat}
         onShowTasks={() => showTasks(true)}
         onStartTask={(id) => startTask(id, { rethrow: true })}
         onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}

@@ -60,7 +60,7 @@ function useArea(ref, open) {
  * The panel can be dragged by its title, resized from its edges and made to fill the window (`placement`, kept by
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
  * `chats` is the server's conversations by branch and `archive` the closed ones ("Earlier chats" lists both, to go
- * back to); `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
+ * back to: the closed ones first; `onCloseChat(branch)` and `onCloseOld` delete other branches' chats for good); `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
  * straight away and `onShowTasks` opens the task list; `tasks` is the task list, to say where each task is now.
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
@@ -73,7 +73,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -89,6 +89,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [starting, setStarting] = useState(null); // the task being started from the chat
   const [closingOld, setClosingOld] = useState(false); // the chats older than a day are being closed
   const [deletingOld, setDeletingOld] = useState(false); // the closed chats older than a day are being deleted
+  const [closingOne, setClosingOne] = useState(null); // the other branch whose chat its × is closing
   const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
   // On a phone the chat fills the screen: it isn't moved or resized, and its typing box isn't focused by itself (that
@@ -244,6 +245,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     }
   };
   const closeOld = async () => {
+    const n = old.length;
+    if (!window.confirm(`Close ${n} chat${n === 1 ? '' : 's'} about other branches for good? ${n === 1 ? 'It is' : 'They are'} deleted, not kept under Closed chats.`)) return;
     setError(null);
     setClosingOld(true);
     try {
@@ -252,6 +255,18 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       setError(err.message);
     } finally {
       setClosingOld(false);
+    }
+  };
+  // The × by a chat about another branch: that chat is deleted for good.
+  const closeOne = async (name) => {
+    setError(null);
+    setClosingOne(name);
+    try {
+      await onCloseChat(name);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setClosingOne(null);
     }
   };
   const deleteOldClosed = async () => {
@@ -322,32 +337,12 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             <div className="chat-history-head">
               <b>Earlier chats</b>
               <span className="chat-history-actions">
-                {old.length > 0 && onCloseOld && (
-                  <button
-                    className="link"
-                    disabled={closingOld}
-                    onClick={closeOld}
-                    title={`Move chats you haven't used for ${ageText} to Closed chats; you can still reopen them`}
-                  >
-                    Close {old.length} chat{old.length === 1 ? '' : 's'} older than {ageText}
-                  </button>
-                )}
                 <button className="link" onClick={() => setShowHistory(false)}>Back to this chat</button>
               </span>
             </div>
             {!history.open.length && !history.closed.length && (
               <p className="muted small">No earlier chats yet. When you start a new chat, the old one is kept here so you can come back to it.</p>
             )}
-            {history.open.length > 0 && <p className="chat-history-group muted small">Chats about other branches</p>}
-            {history.open.map((c) => (
-              <button key={c.branch} className="chat-history-item" onClick={() => onChangeBranch(c.branch)} title={`Switch to the chat about ${c.branch}`}>
-                <span className="chat-history-meta">
-                  <b>{c.branch}</b>
-                  <span className="muted">{c.replying ? 'Claude is replying…' : whenAgo(c.at)}</span>
-                </span>
-                <span className="chat-history-preview">{c.preview}</span>
-              </button>
-            ))}
             {history.closed.length > 0 && (
               <p className="chat-history-group chat-history-group-row muted small">
                 <span>Closed chats</span>
@@ -364,7 +359,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               </p>
             )}
             {history.closed.map((c) => (
-              <div key={c.id} className="chat-history-item closed">
+              <div key={c.id} className="chat-history-item has-close">
                 <button
                   className="chat-history-open"
                   onClick={() => reopen(c.id)}
@@ -373,13 +368,48 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                   <span className="chat-history-meta">
                     <b>{c.branch}</b>
                     <span className="muted">
-                      closed {whenAgo(c.closedAt)} · {c.count} message{c.count === 1 ? '' : 's'}
+                      last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
                       {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
                     </span>
                   </span>
                   <span className="chat-history-preview">{c.preview}</span>
                 </button>
                 <button className="close chat-history-forget" onClick={() => onForgetClosed(c.id)} title="Delete this chat for good" aria-label="Delete this chat">×</button>
+              </div>
+            ))}
+            {history.open.length > 0 && (
+              <p className="chat-history-group chat-history-group-row muted small">
+                <span>Chats about other branches</span>
+                {old.length > 0 && onCloseOld && (
+                  <button
+                    className="link"
+                    disabled={closingOld}
+                    onClick={closeOld}
+                    title={`Close for good the chats about other branches you haven't used for ${ageText}`}
+                  >
+                    Close {old.length} chat{old.length === 1 ? '' : 's'} older than {ageText}
+                  </button>
+                )}
+              </p>
+            )}
+            {history.open.map((c) => (
+              <div key={c.branch} className="chat-history-item has-close">
+                <button className="chat-history-open" onClick={() => onChangeBranch(c.branch)} title={`Switch to the chat about ${c.branch}`}>
+                  <span className="chat-history-meta">
+                    <b>{c.branch}</b>
+                    <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
+                  </span>
+                  <span className="chat-history-preview">{c.preview}</span>
+                </button>
+                {onCloseChat && (
+                  <button
+                    className="close chat-history-forget"
+                    disabled={c.replying || closingOne === c.branch}
+                    onClick={() => closeOne(c.branch)}
+                    title={c.replying ? 'Claude is replying in this chat' : 'Close this chat for good (it is deleted, not kept under Closed chats)'}
+                    aria-label="Close this chat"
+                  >×</button>
+                )}
               </div>
             ))}
           </div>

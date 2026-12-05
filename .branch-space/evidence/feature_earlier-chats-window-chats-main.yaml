@@ -1,0 +1,33 @@
+done:
+  - In "Earlier chats", Closed chats are listed first and "Chats about other branches" below them
+  - Each chat about another branch has a × that closes it
+  - Each chat shows when its last message was sent, not when it was closed
+  - Each chat's preview shows its last message instead of its first
+  - "Close N chats older than …" closes those chats for good instead of moving them into Closed chats
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Closing chats about other branches (one with its ×, or all old ones with the button) deletes them instead of moving them into Closed chats; busy chats (Claude replying, a command running, a question waiting) are left alone
+    done: [2, 5]
+    files: [server/chat.js, server/project.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Old chats closed for good, not put among the closed ones, test: server/chat.test.js }
+      - { kind: test, what: The × closes one chat for good and refuses busy ones, test: server/chat.test.js }
+      - { kind: command, what: The chat tests pass, command: "node --test server/chat.test.js server/chatCleanup.test.js server/chatHistory.test.js", result: "37 tests pass" }
+  - claim: The Earlier chats list shows Closed chats first, then Chats about other branches with a × on each and the "Close N chats older than …" button over them (it asks first, saying they are deleted)
+    done: [1, 2, 5]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build", result: "built without errors" }
+      - { kind: text, what: Not seen in the running app, text: "No screenshot: the app was not started from this job folder (it would open the real project). The order and × were checked by reading the built component only." }
+  - claim: Both lists show the time of the last message and the last thing said as the preview; closed chats are ordered and counted as old by their last message, so "Delete closed chats older than …" matches the times shown
+    done: [3, 4]
+    files: [server/chat.js, web/src/chatHistory.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: Preview and time of a closed chat, test: server/chatCleanup.test.js }
+      - { kind: test, what: Preview, order and old closed chats on the page, test: server/chatHistory.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "892 tests pass" }
+  - claim: The Code Space descriptions and these updated tests follow the change
+    done: [1, 2, 3, 4, 5]
+    files: [.branch-space/code/, .branch-space/evidence/, server/chat.test.js, server/chatCleanup.test.js, server/chatHistory.test.js]
+    evidence:
+      - { kind: command, what: Only descriptions not touched here are flagged, command: "node bin/branch-space.js map status", result: "only newProject.js#makeProject and Attachments.jsx#AttachButton, both flagged before this work" }

@@ -2,14 +2,17 @@ description: >
   Works out what the chat's "Earlier chats" list shows (other branches' chats and chats closed with "New chat") and what the chat says under a task Claude added, such as whether it can still be started straight away.
 symbols:
   chatHistory:
-    description: The conversations to go back to, newest first, split into other branches' chats still going and closed ones. Closed chats of removed branches are deleted by the server, so none are marked as gone.
-    fingerprint: b88c865a
+    description: The conversations to go back to, newest first by their last message, split into other branches' chats still going and closed ones. Closed chats of removed branches are deleted by the server, so none are marked as gone.
+    fingerprint: 29e4cc02
+  lastSaid:
+    description: The preview "Earlier chats" shows for another branch's chat, the last thing the person or Claude said, on one line.
+    fingerprint: fa7071a9
   oldChats:
     description: Picks the chats about other branches that the "Close N chats older than …" button closes, the same ones the server would. These were last used longer ago than the age chosen in Settings → Chats (a day unless changed), with Claude not replying and the branch's work not waiting on a question.
     fingerprint: 5f3c1937
   oldClosedChats:
-    description: Picks the closed chats that the "Delete N closed chats older than …" button deletes, the same ones the server would. A closed chat's age is how long ago it was closed.
-    fingerprint: 3ea38e0a
+    description: Picks the closed chats that the "Delete N closed chats older than …" button deletes, the same ones the server would. A closed chat's age is how long ago its last message was sent.
+    fingerprint: 204a2c5f
   oldChatMs:
     description: How long unused makes a chat old, from Settings → Chats' "Old chats are older than" (a day unless changed), used by both buttons in "Earlier chats".
     fingerprint: 1a644bc4

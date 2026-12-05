@@ -32,11 +32,27 @@ const READING_OUTPUT = 'Claude is reading the output…';
 
 /**
  * The closed conversations (`archive`, as kept or as archiveView lists them) that "Delete N closed chats older than
- * …" deletes: closed more than `olderThan` ago. The page lists the same ones (see oldClosedChats in chatHistory.js).
+ * …" deletes: last message sent more than `olderThan` ago (the time the list shows). The page lists the same ones
+ * (see oldClosedChats in chatHistory.js).
  */
 export function closedOlderThan(archive = [], { olderThan = DAY_MS, now = Date.now() } = {}) {
   const cutOff = now - olderThan;
-  return archive.filter((c) => (c.closedAt ?? 0) < cutOff);
+  return archive.filter((c) => lastSaidAt(c) < cutOff);
+}
+
+/** When a conversation (kept or as archiveView lists it) was last used: its last message, else when it was closed. */
+export function lastSaidAt(c) {
+  if (Number.isFinite(c?.lastAt)) return c.lastAt;
+  return c?.messages?.at(-1)?.at ?? c?.closedAt ?? 0;
+}
+
+/**
+ * The words "Earlier chats" shows for a conversation: the last thing the person or Claude said (it recalls what the
+ * talk was about better than how it began), on one line; else the last message of any kind.
+ */
+export function chatPreview(messages = []) {
+  const said = messages.findLast((m) => (m.role === 'user' || m.role === 'claude') && String(m.text ?? '').trim()) ?? messages.at(-1);
+  return String(said?.text ?? '').replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -693,18 +709,19 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * The closed conversations, newest first, as the browser lists them: which branch, when it was closed, how it
-   * started and how many messages it has (the messages themselves come back when one is reopened).
+   * The closed conversations, newest first, as the browser lists them: which branch, when it was closed, when its
+   * last message was sent (`lastAt`), how it ended (`preview`: the last thing said, which recalls the talk best) and how
+   * many messages it has (the messages themselves come back when one is reopened).
    */
   archiveView() {
     return this.archive.map((c) => {
-      const first = c.messages.find((m) => m.role === 'user');
       return {
         id: c.id,
         branch: c.branch,
         closedAt: c.closedAt,
         startedAt: c.messages[0]?.at ?? null,
-        preview: clip(String(first?.text ?? c.messages[0]?.text ?? ''), 140),
+        lastAt: lastSaidAt(c),
+        preview: clip(chatPreview(c.messages), 140),
         count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
@@ -799,11 +816,45 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * Close, as "New chat" does, every conversation whose last message is older than `olderThan` (Settings → Chats'
-   * "Old chats are older than", a day unless changed there): each goes
-   * among the closed ones, where it can be reopened. Left alone: the chat about `except` (the one on show), chats on
-   * branches not in `branches` (when given), chats where Claude is replying or a command runs, and chats on a branch
-   * whose work waits on a question Claude asked. Saves and tells the page once; returns the branches closed.
+   * Why the chat about `branch` can't be closed from "Earlier chats" right now, or null when it can: Claude is
+   * replying in it, a command runs or one set up to run later waits or runs there, or Claude's work on the branch waits
+   * on a question (asked in the chat or by the job).
+   */
+  async whyNotClose(branch) {
+    const chat = this.chats.get(branch);
+    if (!chat?.messages.length) return null;
+    if (this.isThinking(branch)) return 'Claude is replying in this chat. Wait for it to finish, or stop it first.';
+    if (this.commands.has(branch) || chat.messages.some(laterLive)) return 'A command in this chat is still running or waiting to run.';
+    let asking = null;
+    try {
+      asking = await this.asking(branch);
+    } catch {
+      asking = null;
+    }
+    if (this.waitingQuestion(branch) || asking) return 'Claude is waiting for your answer in this chat.';
+    return null;
+  }
+
+  /**
+   * Close the chat about another branch from "Earlier chats" (its ×): the conversation is deleted for good, not put
+   * among the closed ones (only "New chat" keeps a chat there). The branch then starts with an empty chat. Refused
+   * while the chat is busy (see whyNotClose). Saves and tells the page.
+   */
+  async closeChat(branch) {
+    if (!this.chats.get(branch)?.messages.length) return;
+    const why = await this.whyNotClose(branch);
+    if (why) throw new Error(why);
+    this.dropPendingRuns(branch);
+    this.dropChat(branch);
+    this.save();
+    this.emit('chat', branch, this.viewOf(branch));
+  }
+
+  /**
+   * "Close N chats older than …": delete for good every conversation whose last message is older than `olderThan`
+   * (Settings → Chats' "Old chats are older than", a day unless changed there), as closeChat does one. Left alone:
+   * the chat about `except` (the one on show), chats on branches not in `branches` (when given), and busy chats (see
+   * whyNotClose). Saves and tells the page once; returns the branches closed.
    */
   async closeOlderThan({ olderThan = this.oldMs, now = null, except = null, branches = null } = {}) {
     const cutOff = (now ?? Date.now()) - olderThan;
@@ -811,23 +862,14 @@ export class Chats extends EventEmitter {
     const closed = [];
     for (const [branch, chat] of [...this.chats]) {
       if (!chat.messages.length || branch === except || (known && !known.has(branch))) continue;
-      if (this.isThinking(branch) || this.commands.has(branch) || this.waitingQuestion(branch) || chat.messages.some(laterLive)) continue;
       if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
-      let asking = null;
-      try {
-        asking = await this.asking(branch);
-      } catch {
-        asking = null;
-      }
-      if (asking) continue;
+      if (await this.whyNotClose(branch)) continue;
       this.dropPendingRuns(branch);
-      this.close(branch);
-      this.chats.delete(branch);
+      this.dropChat(branch);
       closed.push(branch);
     }
     if (!closed.length) return closed;
     this.save();
-    this.saveArchive();
     this.emit('chats', Object.fromEntries(closed.map((b) => [b, this.viewOf(b)])));
     return closed;
   }

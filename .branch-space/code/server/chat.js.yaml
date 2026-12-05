@@ -97,22 +97,34 @@ symbols:
     description: Starts a new conversation about a branch; the old one is kept among the closed chats. A question Claude still waits on comes along into the new one, and so do a command still running (it keeps running there) and commands set up to run later that haven't finished.
     fingerprint: "a7e4e3aa"
   Chats.closeOlderThan:
-    description: Closes, as "New chat" does, every conversation not used for as long as Settings → Chats says (a day unless changed), so each can still be reopened from the closed chats. Leaves alone the chat on show, chats where Claude is replying or a command runs or waits to run later, and chats on a branch whose work waits on a question; saves and tells the page once.
-    fingerprint: 3521799b
+    description: '"Close N chats older than …": deletes for good every other branch''s conversation not used for as long as Settings → Chats says (a day unless changed); they are not kept among the closed chats. Leaves alone the chat on show and busy chats (see whyNotClose); saves and tells the page once.'
+    fingerprint: e08c7623
+  Chats.closeChat:
+    description: The × by a chat about another branch in "Earlier chats" deletes that conversation for good (only "New chat" keeps a chat among the closed ones). Refused while the chat is busy.
+    fingerprint: ae395dce
+  Chats.whyNotClose:
+    description: Says why a chat can't be closed from "Earlier chats" right now (Claude replying, a command running or waiting, or a question waiting for an answer), or nothing when it can.
+    fingerprint: bc2cff0e
   Chats.reopen:
     description: Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; the branch's current conversation is closed in its place, its command still running and its commands waiting to run later coming along.
     fingerprint: 8f1df5b4
   Chats.archiveView:
-    description: The closed conversations as the page lists them, newest first, with their branch, when they were closed, how they started and how many messages they have.
-    fingerprint: 155793d5
+    description: The closed conversations as the page lists them, with their branch, when they were closed, when their last message was sent, the last thing said (as a preview) and how many messages they have.
+    fingerprint: 43d91dc7
   Chats.removeClosed:
     description: Deletes a closed conversation for good.
     fingerprint: "4e827879"
   closedOlderThan:
-    description: Which closed conversations count as old for "Delete N closed chats older than …", by how long ago they were closed. The page picks the same ones (oldClosedChats in chatHistory.js).
-    fingerprint: 67a02fde
+    description: Which closed conversations count as old for "Delete N closed chats older than …", by when their last message was sent (the time the list shows). The page picks the same ones (oldClosedChats in chatHistory.js).
+    fingerprint: 1f391172
+  lastSaidAt:
+    description: When a conversation was last used, from its last message (or when it was closed, if it has none).
+    fingerprint: a3313c5a
+  chatPreview:
+    description: The words "Earlier chats" shows for a closed conversation, the last thing the person or Claude said on one line, which recalls the talk better than how it began.
+    fingerprint: 8028a70a
   Chats.removeClosedOlderThan:
-    description: Deletes for good, in one go, every closed conversation closed longer ago than Settings → Chats' "Old chats are older than"; saves and tells the page once.
+    description: Deletes for good, in one go, every closed conversation whose last message is older than Settings → Chats' "Old chats are older than"; saves and tells the page once.
     fingerprint: 09a95aad
   Chats.trimClosed:
     description: Keeps only the newest closed conversations, as many as Settings → Chats' "Closed chats to show" says, deleting the rest at once when that number was lowered.
