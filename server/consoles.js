@@ -32,6 +32,19 @@ export const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 // How much of the output the list of consoles (and the page's first look) gets; a console's own view has it all.
 export const TAIL = 2000;
 
+// The `sudo` a console's command finds first: it runs the real one (the next `sudo` on the PATH) with -A, so that sudo
+// asks Branch Space's helper for the password (SUDO_ASKPASS) instead of failing for want of a terminal.
+const SUDO_SCRIPT = `#!/bin/sh
+own=$(dirname "$0")
+IFS=:
+for d in $PATH; do
+  [ "$d" = "$own" ] && continue
+  [ -n "$d" ] && [ -x "$d/sudo" ] && { unset IFS; exec "$d/sudo" -A "$@"; }
+done
+echo "sudo: command not found" >&2
+exit 127
+`;
+
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
@@ -256,8 +269,14 @@ export class Consoles extends EventEmitter {
     const helper = await this.helperReady();
     const extra = {};
     if (helper) {
-      // sudo asks this helper for the password when there is no terminal, as here (see askpass.js).
-      Object.assign(extra, { SUDO_ASKPASS: helper.script, BRANCH_SPACE_ASKPASS: helper.socket, BRANCH_SPACE_ASKPASS_KEY: key });
+      // sudo asks this helper for the password (see askpass.js). The `sudo` found first on the PATH adds -A, which
+      // tells the real sudo to use it: also for sudo called by a script the command runs.
+      Object.assign(extra, {
+        SUDO_ASKPASS: helper.script,
+        BRANCH_SPACE_ASKPASS: helper.socket,
+        BRANCH_SPACE_ASKPASS_KEY: key,
+        PATH: [helper.bin, env.PATH ?? process.env.PATH ?? ''].filter(Boolean).join(path.delimiter),
+      });
       this.keys.set(key, id);
     }
     let stopped = false;
@@ -432,13 +451,16 @@ export class Consoles extends EventEmitter {
       const socket = path.join(dir, 's');
       const script = path.join(dir, 'askpass');
       fs.writeFileSync(script, `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(HELPER)} "$@"\n`, { mode: 0o700 });
+      const bin = path.join(dir, 'bin');
+      fs.mkdirSync(bin, { mode: 0o700 });
+      fs.writeFileSync(path.join(bin, 'sudo'), SUDO_SCRIPT, { mode: 0o700 });
       const server = net.createServer((conn) => this.onAsk(conn));
       await new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(socket, resolve);
       });
       server.unref();
-      return { socket, script, server, dir };
+      return { socket, script, bin, server, dir };
     })().catch(() => null);
     return this.helper;
   }

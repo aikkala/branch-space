@@ -30,6 +30,9 @@ const CHANGES_THINGS = new Set([
   'apt', 'apt-get', 'brew', 'yum', 'dnf', 'pacman', 'pip', 'pip3', 'eval', 'exec', 'xargs', 'find', 'sed', 'patch',
 ]);
 
+// Programs that run something as the computer's administrator: never "always".
+const AS_ADMIN = new Set(['sudo', 'su', 'doas', 'pkexec', 'run0']);
+
 /**
  * Split a command line into words, keeping quoted parts together. Returns null for anything that is more than one
  * plain command: several commands, pipes, output sent into files, or text the shell fills in itself.
@@ -108,6 +111,10 @@ export function checkCommand(command, folder) {
   if (!program) return { simple: false, why: 'There is no command.', script: null };
   const name = path.basename(program).replace(/\.exe$/i, '');
   const args = words.slice(at + 1);
+  // (Also through a program in front, such as `env sudo …` or `nice sudo …`.)
+  if (words.slice(at).some((w) => AS_ADMIN.has(path.basename(w)))) {
+    return { simple: false, why: 'It runs something as the computer\'s administrator (sudo), so it is asked about every time.', script: null };
+  }
   const interpreterName = Object.keys(INTERPRETERS).find((k) => name === k || (k.startsWith('python') && /^python[0-9.]*$/.test(name)));
   if (interpreterName) {
     const inline = INTERPRETERS[interpreterName];

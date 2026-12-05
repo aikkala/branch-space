@@ -1056,9 +1056,10 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/consoles/:id/password-cancel', wrap(async (req, res) => res.json({ console: consoles.cancelPassword(req.params.id) })));
 
   // A picture or web page a console's command made (or a file such a page loads next to itself).
-  router.get('/consoles/:id/file', (req, res) => {
+  // (The file's path is part of the address, so a page's own links to files next to it work too.)
+  router.get('/consoles/:id/files/*', (req, res) => {
     const c = consoles.items.get(req.params.id);
-    const full = c ? consoleFile(c, String(req.query.path ?? '')) : null;
+    const full = c ? consoleFile(c, String(req.params[0] ?? '')) : null;
     if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
     // (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.)
     res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox allow-scripts', 'Cache-Control': 'no-cache' } });
@@ -2329,8 +2330,10 @@ export async function openProject(repoArg, opts = {}) {
 
   chats.on('archive', (archive) => broadcast({ type: 'chatArchive', archive }));
   // A console's command started, printed something, made a picture, asked for a password or ended.
-  consoles.on('console', (c) => broadcast({ type: 'console', console: c }));
-  consoles.on('gone', (consoleId) => broadcast({ type: 'consoleGone', id: consoleId }));
+  // (Only the end of its output goes along: an open console window fetches the rest itself, see web/src/consoles.js.
+  // 'console' is the branch panel's own live update, see JobConsole.jsx.)
+  consoles.on('console', (c) => broadcast({ type: 'runConsole', console: consoles.view(c, { full: false }) }));
+  consoles.on('gone', (consoleId) => broadcast({ type: 'runConsoleGone', id: consoleId }));
   consoles.on('started', () => onBusyChange());
   consoles.on('ended', () => onBusyChange());
   chats.on('chats', (views) => broadcast({ type: 'chats', chats: views }));
