@@ -1,0 +1,6 @@
+description: >
+  The project menu's "How the code runs…" window, where the person says which Python environment the project uses so Claude's tasks run its code that way.
+symbols:
+  EnvironmentDialog:
+    description: Shows the choices with the guess from the project's files marked, a name or folder field for a conda environment or venv, how the projects this one uses run, and saves the choice.
+    fingerprint: 71ca2c2a

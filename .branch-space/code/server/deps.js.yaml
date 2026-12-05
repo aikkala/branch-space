@@ -1,5 +1,5 @@
 description: >
-  Gives each Claude job its own copy of every project this one uses (except ones the task said it doesn't use), on the branch the task chose, with that project's chosen files and folders git doesn't keep brought along, and tidies those copies up afterwards so the other projects' own folders are never switched.
+  Gives each Claude job its own copy of every project this one uses (only ones the task chose to use; tasks added from a chat, idea or issue use none), on the branch the task chose, with that project's chosen files and folders git doesn't keep brought along, and tidies those copies up afterwards so the other projects' own folders are never switched.
 symbols:
   openCopies:
     description: Makes the copies for a job, and brings into each the files and folders chosen for that project (.env, data, installed packages), never replacing what is there.
@@ -19,9 +19,9 @@ symbols:
     fingerprint: b1f2d60f
   withLinks:
     description: >
-      Before a job starts, looks in its folder and the project's own folder for what points at each other project's real folder (see server/depLinks.js) and notes it on that project's copy, for Claude's instructions.
-    fingerprint: 0473638e
+      Before a job starts, looks in its folder, the project's own folder and the project's own environment (a conda environment, say, wherever it is) for what points at each other project's real folder (see server/depLinks.js) and notes it on that project's copy, for Claude's instructions.
+    fingerprint: a7091699
   copiesPrompt:
     description: >
-      The lines in Claude's instructions about the other projects' copies: where each is, how to change it, and, for each way this project loads one from its real folder, exactly how to use the copy instead; a general hint when none was found.
-    fingerprint: 7e23ea70
+      The lines in Claude's instructions about the other projects' copies: where each is, how to change it, how to run its own tests in its copy the way that project runs (see server/projectEnv.js), and, for each way this project loads one from its real folder, exactly how to use the copy instead; a general hint when none was found.
+    fingerprint: "36374899"

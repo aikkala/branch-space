@@ -17,7 +17,8 @@ symbols:
       - Note which model's usage limit ran out when Claude's stop message names one, for "Continue with another model…"
       - Keep job records across restarts
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
-    fingerprint: "a1c749f7"
+      - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
+    fingerprint: "af644b48"
   Jobs.liveWork:
     description: >
       While Claude works on a branch, what the side chat may know about the work in progress: its folder, what it was asked, what it is doing now, its latest steps, the commits so far and the files changed since. It only reads, without taking git's locks, so the running work is never disturbed.
@@ -70,16 +71,22 @@ symbols:
     description: What Claude is told when it works on a new request on a branch that already has work, including the earlier tasks there.
     fingerprint: 8c50bda9
   Jobs.bringAlongInto:
-    description: Brings the project's chosen files and folders that git doesn't keep (.env, data/, …) into a job's folder before Claude starts there, never replacing what is there (see server/bringAlong.js). The copies of other projects this one uses get their own lists the same way (see server/deps.js).
-    fingerprint: c2d5672d
+    description: Brings the project's chosen files and folders that git doesn't keep (.env, data/, …) into a job's folder before Claude starts there, never replacing what is there (see server/bringAlong.js). The copies of other projects this one uses get their own lists the same way (see server/deps.js). The folder a project's tool builds its own environment in (.venv for uv and Poetry, .pixi for pixi) is left out, so the tool can't install into the person's own.
+    fingerprint: 7e7611f3
+  Jobs.envOf:
+    description: How the code of this project, or of another project it uses, runs (from that project's own setting, else a guess from its files; see server/projectEnv.js), for a job's instructions and its process's environment.
+    fingerprint: 360b11e5
+  Jobs.jobEnv:
+    description: The extra environment for Claude's process - the project's conda environment or venv first on PATH (or no stray active environment for uv, pixi and Poetry), the copies of other projects first on PYTHONPATH, and the branch-space command on PATH.
+    fingerprint: 00b7a9d8
   suggestedTasks:
     description: The other tasks Claude suggested in its final message (things it noticed while working, even ones unrelated to its task), each with a short title and what to do, at most three.
     fingerprint: 9711de39
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
     notes: >
-      Every job is told to also send the output of long commands to a log file in a folder git ignores (see server/console.js), so the person can watch it. Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. Every job is told to follow the project's own CLAUDE.md for the code (and actually run the checks it lists) but that Branch Space's instructions win on branches, commits, merging, pushing, pull requests and where to work, mentioning any difference in its summary (see server/projectRules.js). Every job is told which files and folders were brought along from the project folder (copied or shared) and not to commit them (see server/bringAlong.js). Every job is told its folder is temporary and that results of long runs worth keeping go to the branch's results folder outside the project (see server/outputs.js). A plain task may suggest other tasks it noticed along the way (see suggestedTasks), and may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it.
-    fingerprint: "abd3c829"
+      Every job is told to also send the output of long commands to a log file in a folder git ignores (see server/console.js), so the person can watch it. Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. Every job is told to follow the project's own CLAUDE.md for the code (and actually run the checks it lists) but that Branch Space's instructions win on branches, commits, merging, pushing, pull requests and where to work, mentioning any difference in its summary (see server/projectRules.js). Every job is told which files and folders were brought along from the project folder (copied or shared) and not to commit them (see server/bringAlong.js). Every job is told its folder is temporary and that results of long runs worth keeping go to the branch's results folder outside the project (see server/outputs.js). A plain task may suggest other tasks it noticed along the way (see suggestedTasks), and may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it. Every job is told how the project's code runs, never to install into the person's own environments, and to name the new packages the branch needs in its summary (see server/projectEnv.js).
+    fingerprint: "3771658b"
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
     fingerprint: "17694265"

@@ -25,7 +25,7 @@ export const outputsDir = (dataDir, branch) => path.join(dataDir, 'outputs', bra
 export const THROWAWAY = new Set([
   'node_modules', 'bower_components', '.npm', '.pnpm-store', '.yarn', '.parcel-cache', '.next', '.nuxt', '.svelte-kit',
   '.turbo', '.vite', '.eslintcache', '.cache',
-  '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.hypothesis', '.tox', '.nox', '.venv', 'venv',
+  '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.hypothesis', '.tox', '.nox', '.venv', 'venv', '.pixi',
   '.ipynb_checkpoints', '.eggs',
   '.gradle', '.dart_tool', '.stack-work', 'target', 'dist', 'build', '.output', '.coverage', 'coverage', '.nyc_output', 'htmlcov',
   '.DS_Store', 'Thumbs.db', '.claude', '.git', RUN_FOLDER,

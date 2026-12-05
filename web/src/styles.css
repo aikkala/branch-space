@@ -56,6 +56,7 @@
   --c-history-hover: rgba(139, 147, 176, 0.08); /* behind the faded-away older history while pointed at */
   --c-conflict-bg: rgba(248, 113, 113, 0.08);
   --c-update: #fbbf24;
+  --c-env-guess: #67e8f9; /* "How the code runs…": the choice guessed from the project's files */
   --c-choice-open: #4ade80; /* the start screen's three choices: open a project on this computer */
   --c-choice-download: #67e8f9; /* …download a project */
   --c-choice-new: #c4b5fd; /* …start a new project */
@@ -430,6 +431,13 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .dep-unsaved { color: var(--c-link-warn); }
 p.dep-unsaved { margin: 4px 0 0; }
 .modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
+/* "How the code runs…" (Environment.jsx) */
+.modal .env-choices { margin-top: 8px; }
+.modal .env-choice label.check { margin-top: 10px; }
+.modal .env-hint { display: block; color: var(--muted); font-size: 12px; }
+.modal .env-guess { color: var(--c-env-guess); font-size: 12px; font-weight: normal; }
+.modal .env-field { margin: 6px 0 0 26px; width: calc(100% - 26px); }
+.modal .env-linked { margin: 4px 0 0; padding-left: 20px; }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
 .here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }
 .here-pin.loose .ring { stroke-dasharray: 3 3; }

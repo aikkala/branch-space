@@ -4,6 +4,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { bringAlong, broughtPrompt, releaseBroughtAlong } from './bringAlong.js';
 import { findLinks, linkLines, namesOwnFolder } from './depLinks.js';
+import { depEnvLine } from './projectEnv.js';
 
 export { findLinks, linkLines, namesOwnFolder };
 
@@ -11,7 +12,7 @@ export { findLinks, linkLines, namesOwnFolder };
  * Projects a task works against ("this project uses project B", see links.js), one copy per task.
  *
  * When a task is made, the person picks, for each project this one uses, which branch of it the task works against:
- * an existing branch (main by default) or a new branch made from one (for tasks that change B too; it gets the
+ * an existing branch or a new branch made from one (for tasks that change B too; it gets the
  * task's own branch name when the task starts). The choice is kept on the task as `deps`:
  *   [{ path, branch }]                   an existing branch of the project in folder `path`
  *   [{ path, from, create: true }]       a new branch, made from `from`
@@ -26,8 +27,8 @@ export { findLinks, linkLines, namesOwnFolder };
  * picture can say when B has moved on since (see depStatus()).
  *
  * A job's `deps`: [{ path, name, branch, created, from, copy, detached, startSha, seenSha, hadOwn, ownUnsaved, links,
- * touchedOwn }]. `links`: what in this project points at B's own folder (see withLinks()); `touchedOwn`: how many of
- * Claude's commands named B's own folder instead of the copy.
+ * touchedOwn, env }]. `links`: what in this project points at B's own folder (see withLinks()); `touchedOwn`: how many
+ * of Claude's commands named B's own folder instead of the copy; `env`: how B's code runs (see projectEnv.js).
  *
  * Like this project's own copy, each copy only holds what git keeps. Files and folders kept out of git on purpose
  * (.env, data folders, installed packages) are brought into it as chosen for that project (`bringAlongFor(path)`: its
@@ -61,21 +62,14 @@ export function cleanChoices(raw, linked) {
 }
 
 /**
- * The choices for every linked project: the task's own where it made one, else the project's main line. Projects
- * the task said it doesn't use are left out.
+ * The choices for the linked projects a task uses: only the ones it made a choice for. A project it said nothing about
+ * (a task added from a chat, an idea or an issue) is not used, and neither are ones it said it doesn't use.
  */
 export async function choicesFor(choices, linked) {
   const out = [];
   for (const p of linked) {
     const own = (choices ?? []).find((c) => path.resolve(c.path) === p);
-    if (own) {
-      if (!own.skip) out.push(own);
-      continue;
-    }
-    const repo = new Repo(p);
-    if (!(await isProject(repo))) continue; // its folder is gone: nothing to work against
-    const main = await repo.defaultBranch(await repo.branches()).catch(() => null);
-    if (main) out.push({ path: p, branch: main });
+    if (own && !own.skip) out.push(own);
   }
   return out;
 }
@@ -284,15 +278,16 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
 }
 
 /**
- * What in the job's folder (`work`) or the project's own folder (`own`) points at the real folder of each project
- * the job uses (npm link, "file:" dependencies, editable Python installs, …; see depLinks.js): each dep gets
- * `links`, for copiesPrompt(). Never changes anything.
+ * What in the job's folder (`work`), the project's own folder (`own`) or its own environments (`envs`, e.g. its conda
+ * environment, see envFolders() in projectEnv.js) points at the real folder of each project the job uses (npm link,
+ * "file:" dependencies, editable Python installs, …; see depLinks.js): each dep gets `links`, for copiesPrompt().
+ * Never changes anything.
  */
-export function withLinks(deps, { work = null, own = null } = {}) {
+export function withLinks(deps, { work = null, own = null, envs = [] } = {}) {
   if (!deps?.length) return deps;
   let links = [];
   try {
-    links = findLinks({ folders: [work, own], deps, base: [own] });
+    links = findLinks({ folders: [work, own], deps, base: [own], envs });
   } catch {
     /* Claude still gets the general hint */
   }
@@ -302,7 +297,8 @@ export function withLinks(deps, { work = null, own = null } = {}) {
 /**
  * The words added to Claude's instructions: where each copy is and what to do there. `work`: the job's own folder;
  * for each link found to another project's real folder (see withLinks()), Claude is told exactly how to use the copy
- * instead; when none was found, it gets a general hint.
+ * instead; when none was found, it gets a general hint. A dep with `env` (how that project runs, see projectEnv.js)
+ * also gets how to run its own tests in its copy with it.
  */
 export function copiesPrompt(deps, { work = null } = {}) {
   if (!deps?.length) return [];
@@ -317,6 +313,8 @@ export function copiesPrompt(deps, { work = null } = {}) {
     } else {
       lines.push(`- ${d.name}: \`${d.copy}\`, on its branch \`${d.branch}\`. If this task needs changes to ${d.name}, commit them there, on that branch.`);
     }
+    // How that project's own code runs (its environment, see projectEnv.js), so Claude can run its tests there.
+    lines.push(...depEnvLine(d, { work }));
     // Files and folders git doesn't keep, brought in from that project's own folder.
     lines.push(...broughtPrompt(d.copy, { name: d.name }));
     linked.push(...linkLines(d, { work }));

@@ -51,7 +51,7 @@ test('the choices sent by the browser are only kept for linked projects, one eac
   assert.equal(cleanChoices(undefined, linked), null);
 });
 
-test("every linked project gets a choice: the task's own, else its main line", async () => {
+test("only the projects a task made a choice for are used; the rest are not", async () => {
   const dir = tmp();
   try {
     const lib = await makeRepo(dir, 'lib');
@@ -60,8 +60,8 @@ test("every linked project gets a choice: the task's own, else its main line", a
     const gone = path.join(dir, 'gone');
     assert.deepEqual(await choicesFor([{ path: lib, branch: 'fix' }], [lib, other, gone]), [
       { path: lib, branch: 'fix' },
-      { path: other, branch: 'master' },
     ]);
+    assert.deepEqual(await choicesFor(undefined, [lib, other]), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
