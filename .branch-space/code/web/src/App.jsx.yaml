@@ -11,6 +11,7 @@ symbols:
       - Go over to Code Space with the tall button on the right (the picked branch, else the one the project folder is on) and back with the one on Code Space's left
       - Show a review's comparison in Code Space, aimed at a spot or workflow, keeping the review hidden meanwhile so "Back to the review" returns to the same place
       - Open the chat about the main line from the top bar, or about a branch from its side panel; clicking a branch only selects it
+      - Show the Consoles button and list, and a window for each console the person opens; an approved command's console opens by itself when it starts, and one comes forward by itself when sudo asks for the password
       - Show short messages about what just happened
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
@@ -21,7 +22,7 @@ symbols:
       - Keep the top bar on one line, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight; on a phone everything that may fold, Code Space and Settings too, is in "More"
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "fbad315c"
+    fingerprint: "01092a8b"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.

@@ -6,7 +6,8 @@ import { chatEnvNote } from './projectEnv.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
-// in its reply, the app shows it to the person, runs it in the project's folder and hands the output back to Claude.
+// in its reply, the app shows it to the person, runs it in the project's folder in a console of its own (see
+// consoles.js) and hands the output back to Claude.
 
 // How much of a command's output the chat keeps (the end of it), and how much of it goes back to Claude.
 export const MAX_OUTPUT = 200_000;
@@ -28,6 +29,9 @@ const CHANGES_THINGS = new Set([
   'sudo', 'su', 'doas', 'git', 'curl', 'wget', 'scp', 'rsync', 'ssh', 'kill', 'pkill', 'killall', 'shutdown', 'reboot',
   'apt', 'apt-get', 'brew', 'yum', 'dnf', 'pacman', 'pip', 'pip3', 'eval', 'exec', 'xargs', 'find', 'sed', 'patch',
 ]);
+
+// Programs that run something as the computer's administrator: never "always".
+const AS_ADMIN = new Set(['sudo', 'su', 'doas', 'pkexec', 'run0']);
 
 /**
  * Split a command line into words, keeping quoted parts together. Returns null for anything that is more than one
@@ -107,6 +111,10 @@ export function checkCommand(command, folder) {
   if (!program) return { simple: false, why: 'There is no command.', script: null };
   const name = path.basename(program).replace(/\.exe$/i, '');
   const args = words.slice(at + 1);
+  // (Also through a program in front, such as `env sudo …` or `nice sudo …`.)
+  if (words.slice(at).some((w) => AS_ADMIN.has(path.basename(w)))) {
+    return { simple: false, why: 'It runs something as the computer\'s administrator (sudo), so it is asked about every time.', script: null };
+  }
   const interpreterName = Object.keys(INTERPRETERS).find((k) => name === k || (k.startsWith('python') && /^python[0-9.]*$/.test(name)));
   if (interpreterName) {
     const inline = INTERPRETERS[interpreterName];
@@ -225,6 +233,9 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
+    'Each approved command runs in a console of its own, which the person watches live (with any pictures or web pages',
+    'it makes); the chat stays open meanwhile, so the person may write to you while it runs. If a command uses sudo and',
+    'sudo asks for a password, the console asks the person for it: never ask for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
 }
@@ -297,9 +308,43 @@ export function runReport(runs) {
       if (output.length > MAX_REPORT) output = output.slice(-MAX_REPORT);
       const shown = output.trim() ? `\n${cut ? '(only the end of its output)\n' : ''}\`\`\`\n${output.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
       const where = r.mismatch ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)` : '';
-      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${shown}`;
+      const password = r.passwordCancelled ? ' sudo asked for the person\'s password and they cancelled it, so it ran without it.' : '';
+      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${shown}`;
     })
     .join('\n\n');
+}
+
+/** What Claude is told about the pictures and web pages a command made or changed (shown to the person in its console). */
+function picturesNote(pictures) {
+  if (!pictures?.length) return '';
+  const names = pictures.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
+  return ` It made or changed ${pictures.length === 1 ? 'this file, which the person sees' : 'these files, which the person sees'} in its console: ${names}${pictures.length > 8 ? ', …' : ''}.`;
+}
+
+/** How long something took, in words for Claude ("3 min"). */
+const took = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+};
+
+/**
+ * What Claude is told, with a message, about the commands from this chat still running in their consoles
+ * (`consoles`: as Consoles keeps them; `now`: the time): which, for how long, whether sudo waits for the password, and
+ * the end of their output so far. Empty when none runs.
+ */
+export function runningNote(consoles = [], now = Date.now(), { tail = 3000 } = {}) {
+  if (!consoles.length) return '';
+  const each = consoles.map((c) => {
+    const out = String(c.output ?? c.tail ?? '').trim();
+    const end = out ? `\nThe end of its output so far:\n\`\`\`\n${out.slice(-tail).replace(/```/g, "'''")}\n\`\`\`` : ' It has printed nothing yet.';
+    const waits = c.password ? ' It is waiting for the person to type the password sudo asked for.' : '';
+    return `\`${c.command}\` has been running for ${took(now - (c.startedAt ?? now))}${c.stopping ? ' (the person asked it to stop; it is finishing up)' : ''}.${waits}${picturesNote(c.pictures)}${end}`;
+  });
+  return [
+    `(Still running in ${consoles.length === 1 ? 'a console' : 'consoles'}, started from this chat; the person can see ${consoles.length === 1 ? 'it' : 'them'} live and chat with you meanwhile.`,
+    'When one finishes you get its full output and how it ended. Do not ask to run it again while it runs.',
+    `${each.join('\n\n')})\n`,
+  ].join(' ');
 }
 
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;

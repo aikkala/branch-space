@@ -1,0 +1,55 @@
+description: >
+  Consoles: a live window for each command the person approved in a chat, and each one set up there to run by itself later. A console belongs to no chat: closing a chat or starting a new one leaves it running, and it remembers which chat and branch started it. It keeps the command's output, the pictures and web pages the command made or changed in its folder while it ran, and shows a password box when sudo asks for the person's password.
+symbols:
+  Consoles:
+    description: "The consoles of one project, running and finished, kept in its data folder until the person closes them (finished ones go by themselves after a week, or when there are too many). Tells the page whenever one changes."
+    notes: "The password sudo asks for goes from the page straight to the waiting helper (see askpass.js) and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach."
+    fingerprint: dfe77b1b
+  Consoles.start:
+    description: "Starts a command in a new console, with the chat and branch it came from. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
+    fingerprint: bbe5a418
+  Consoles.look:
+    description: "Looks in a running console's folder every moment for pictures and pages made or changed since it started, and saves its output now and then."
+    fingerprint: 281a73bc
+  Consoles.finish:
+    description: "Notes how a console's command ended, with the pictures it made, and tells the chat (which gives the result to Claude) and the page."
+    fingerprint: 7e38ae6f
+  Consoles.stop:
+    description: "Stops a running console's command as Ctrl+C would; it may take a while to finish up."
+    fingerprint: 109c7a77
+  Consoles.force:
+    description: "Ends a running console's command at once, after Stop."
+    fingerprint: 8d7adf2d
+  Consoles.close:
+    description: "Takes a finished console off the list; a running one must be stopped first."
+    fingerprint: 9637d5b4
+  Consoles.closeFinished:
+    description: "Takes every finished console off the list at once."
+    fingerprint: 91c91b3d
+  Consoles.tidy:
+    description: "Forgets finished consoles older than a week, or beyond the newest ones kept."
+    fingerprint: d2ff1551
+  Consoles.list:
+    description: "Every console, newest first, with only the end of its output (a console's own window fetches the rest)."
+    fingerprint: e538d10c
+  Consoles.onAsk:
+    description: "sudo's helper asks for the password of one console's command; the console then shows the password box, saying which command asks and what sudo asked."
+    fingerprint: 55ddc07a
+  Consoles.answerPassword:
+    description: "Passes the password the person typed to the waiting sudo and nowhere else."
+    fingerprint: cd03b809
+  Consoles.cancelPassword:
+    description: "The person doesn't give the password; sudo gets none and the command fails as it would without one, and Claude is told the password was cancelled."
+    fingerprint: 51c924a2
+  Consoles.helperReady:
+    description: "Sets up, once, the private folder with the helper sudo asks for the password, Branch Space's own `sudo`, and the socket they reach Branch Space by; nothing where that can't work (Windows)."
+    fingerprint: 800ae865
+  findPictures:
+    description: "The pictures (PNG, JPG, GIF, SVG, WebP) and web pages in a folder made or changed since a time, newest first, leaving out tools' folders such as .git, node_modules and virtual environments."
+    fingerprint: cb879824
+  consoleFile:
+    description: "The file of a console the page may show, or nothing: one of its pictures or pages, or a file next to one of its pages, never anything outside its folder (also not through a link)."
+    fingerprint: 723a459e
+  cleanPrompt:
+    description: "sudo's question made safe to show, as one short line of plain text."
+    fingerprint: ab8bcf0a

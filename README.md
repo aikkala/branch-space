@@ -335,9 +335,16 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   task for this"), and Claude writes it up as a short, self-contained task and puts it straight on the task list,
   starting from the branch the chat is about. The chat shows what was added.
 - **Run scripts from the chat**: say "run position_search.py" and Claude asks to run it: the chat shows the exact
-  command with **Run once**, **Always allow this one** and **Skip**, and nothing runs until you choose. The output
-  streams into the chat in a box you can fold away, scroll or open bigger, with a **Stop** button, and Claude reads
-  it afterwards to explain the result. The main line's chat runs commands in the project folder itself; another
+  command with **Run once**, **Always allow this one** and **Skip**, and nothing runs until you choose. Once
+  approved, the command opens in a **console** of its own: a window showing its output live, with a **Stop** button,
+  and any pictures (PNG, JPG, SVG, GIF) or web pages it makes in the project, updating as they change. The chat stays
+  open meanwhile: you can keep talking, and Claude can see how far the command got. When it finishes, Claude reads
+  the output to explain the result. Consoles are separate from chats: closing a chat or starting a new one leaves
+  them running, and each says which chat started it, with a way back there. The top bar's **Consoles** button (with
+  how many run) lists them all, running, finished and earlier, to open, stop or close. If a command uses **sudo** and
+  sudo asks for your password, its console shows a password box saying which command asks: the password goes only to
+  that command, Claude never sees it and it isn't saved (cancel, and the command carries on without it). Commands
+  with sudo are asked about every time. The main line's chat runs commands in the project folder itself; another
   branch's chat in a copy of that branch. **Always allow** remembers that exact command for the project; anything
   new, or anything more than running an existing script (such as code typed right into the command), is asked
   about every time. Claude is told to run only scripts that are already there, never to write new ones or change
