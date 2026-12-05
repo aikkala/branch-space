@@ -25,3 +25,11 @@ symbols:
     description: >
       The lines in Claude's instructions about the other projects' copies: where each is, how to change it, how to run its own tests in its copy the way that project runs (see server/projectEnv.js), and, for each way this project loads one from its real folder, exactly how to use the copy instead; a general hint when none was found.
     fingerprint: "36374899"
+  depStatus:
+    description: >
+      How the branch of another project that a branch here used is doing now, for the branch's card and its line: moved on, merged, removed or missing. Also says whether that branch is the other project's main line and whether the branch here is finished (already in this project's main line), so the page can stay quiet about normal changes.
+    fingerprint: f7c30437
+  finishedHere:
+    description: >
+      Which branches here are already in this project's main line (merged here, or their PR accepted on GitHub), so what they used from other projects is finished with. A branch with nothing of its own yet doesn't count.
+    fingerprint: 0ae6b737

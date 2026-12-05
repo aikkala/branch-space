@@ -1379,7 +1379,7 @@ export default function App() {
           {depDrawn.map((d, i) => {
             const gid = `dep-fade-${i}`;
             return (
-              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
+              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.text.done ? 'done' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
                  style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}
                  onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
                  onPointerDown={(e) => e.stopPropagation()}>
