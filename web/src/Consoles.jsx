@@ -97,7 +97,7 @@ function ConsoleRow({ c, now, chats, archive, onOpen, onRemove }) {
 }
 
 /** The list of every console: running ones first (long-running ones marked), then finished, then earlier ones. */
-export function ConsolesList({ consoles = [], chats, archive, onOpen, onClose, toast }) {
+export function ConsolesList({ consoles = [], chats, archive, onOpen, onClose, toast, front = false, onFront }) {
   const [showEarlier, setShowEarlier] = useState(false);
   const now = useNow(consoles.some((c) => c.status === 'running'));
   const { running, recent, earlier } = consoleGroups(consoles, now);
@@ -117,7 +117,8 @@ export function ConsolesList({ consoles = [], chats, archive, onOpen, onClose, t
   };
   const row = (c) => <ConsoleRow key={c.id} c={c} now={now} chats={chats} archive={archive} onOpen={onOpen} onRemove={remove} />;
   return (
-    <Window className="consoles-list-win" name="consoles" id="consoles-list" title="Consoles" onClose={onClose} flexBody>
+    <Window className={`consoles-list-win${front ? ' front' : ''}`} name="consoles" id="consoles-list" title="Consoles" onClose={onClose} flexBody
+            onPointerDownCapture={onFront}>
       <h2>Consoles</h2>
       <p className="muted small">
         Each command you let Claude run opens in a console of its own. It keeps running when you close the chat or start
@@ -266,9 +267,10 @@ function Pictures({ c }) {
 /**
  * One console in a window of its own: the command, where it came from (with a way back to that chat), its output as
  * it comes, what it made, and Stop or Close. `c` is the console from the live list (with only the end of its output);
- * the whole output is fetched once and then followed. `index` staggers several open consoles.
+ * the whole output is fetched once and then followed. `index` staggers several open consoles; the one last opened or
+ * clicked (`front`, see `onFront`) is drawn over the others and the list.
  */
-export function ConsoleWindow({ c, index = 0, chats, archive, onClose, onGoToChat, onRemove }) {
+export function ConsoleWindow({ c, index = 0, chats, archive, onClose, onGoToChat, onRemove, front = false, onFront }) {
   const [output, setOutput] = useState(null);
   const [fetchError, setFetchError] = useState(null);
   const lastFetch = useRef(0);
@@ -307,8 +309,8 @@ export function ConsoleWindow({ c, index = 0, chats, archive, onClose, onGoToCha
   const text = output ?? c.tail ?? '';
   const where = c.where === 'project' ? 'Runs in your project folder.' : c.where === 'copy' ? "Runs in the branch's own copy." : '';
   return (
-    <Window className={`console-win ${tone}`} name={`console-${c.id}`} title={`Console: ${c.command}`} onClose={onClose}
-            style={{ '--console-offset': `${(index % 6) * 26}px` }}>
+    <Window className={`console-win ${tone}${front ? ' front' : ''}`} name={`console-${c.id}`} title={`Console: ${c.command}`} onClose={onClose}
+            onPointerDownCapture={onFront} style={{ '--console-offset': `${(index % 6) * 26}px` }}>
       <h2>Console <span className={`console-state ${tone}`}>{c.status === 'running' && <span className="spinner" />}{state}</span></h2>
       <code className="console-command">{c.command}</code>
       <p className="muted small console-from">

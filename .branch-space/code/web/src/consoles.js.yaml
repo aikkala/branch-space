@@ -1,0 +1,30 @@
+description: >
+  The page's plain-words and list helpers for consoles (Consoles.jsx): how a console is doing, which chat it came from, how the list is grouped, and how its output is followed from the live updates.
+symbols:
+  consoleGroups:
+    description: "Splits the list into running consoles (long-running ones first), those finished in the last half hour, and earlier ones."
+    fingerprint: 45d5d845
+  consoleState:
+    description: "What a console is doing, in plain words, and its colour (running, waiting for the password, finished, failed or stopped)."
+    fingerprint: 3c1b6973
+  consoleChat:
+    description: "Which chat a console came from, in plain words, and whether that is the chat on show, a closed one to reopen, or one deleted since."
+    fingerprint: a5ce7cfc
+  withConsole:
+    description: "The list with one console added or brought up to date from a live update."
+    fingerprint: 7c8d75b6
+  withoutConsole:
+    description: "The list without one console."
+    fingerprint: 3724d4f1
+  followOutput:
+    description: "Keeps a console's whole output up to date from live updates that carry only its end; says when it has to be fetched again instead."
+    fingerprint: 1d05275d
+  consoleFilePath:
+    description: "The address of a console's picture or page, which changes when the file does so it is shown afresh."
+    fingerprint: 62d17ad7
+  consolesButtonText:
+    description: "The words on the Consoles button."
+    fingerprint: e2dfb7ac
+  runningCount:
+    description: "How many consoles run right now."
+    fingerprint: 74c25b7b

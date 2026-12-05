@@ -1,12 +1,18 @@
 description: >
-  The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). One to run now has Run once, Always allow this one and Skip; while it runs, its output streams into a box that can be folded away or opened bigger, with a Stop button that works like Ctrl+C in a terminal and, once pressed, a Force stop button.
+  The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). One to run now has Run once, Always allow this one and Skip; once approved it runs in a console of its own (see Consoles.jsx), which the card opens, with a Stop button that works like Ctrl+C in a terminal and, once pressed, a Force stop button. Once it ended, the card shows its output.
 symbols:
   RunMessage:
-    description: One command card. Nothing runs until the person approves; a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers "Run anyway" or "Cancel". After Stop it shows as stopping while the command finishes up, with Force stop both in the chat and in the bigger window. A command carried over from a chat closed while it ran says it started in the earlier chat.
-    fingerprint: 8fa81f1d
+    description: "One command card. Nothing runs until the person approves; a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". While it runs, the card points to its console (Open console) with Stop and then Force stop; once it ended, it shows the output (also in a bigger window), what pictures it made, a cancelled password, and the way back to its console."
+    fingerprint: ec8079db
   OutputBox:
-    description: The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read.
-    fingerprint: d583182c
+    description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
+    fingerprint: 201b53d3
   LaterMessage:
-    description: The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with "Yes, run it then" and "No"; once approved it can be cancelled until it starts, and while it runs its output shows with Stop and then Force stop.
-    fingerprint: e8a2301f
+    description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\" and \"No\"; once approved it can be cancelled until it starts; while it runs in its console the card opens it, with Stop and then Force stop, and once it ended its output shows."
+    fingerprint: 5c3e56ee
+  InConsole:
+    description: "What a running command's card shows: that it runs in a console of its own while the chat stays open, with Open console and Stop."
+    fingerprint: 6844ca37
+  AfterConsole:
+    description: "What an ended command's card adds: the pictures or pages it made, a password the person cancelled, and a link to its console."
+    fingerprint: b7c4f6aa

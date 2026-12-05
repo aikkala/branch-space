@@ -538,6 +538,7 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .consoles-list-win { top: 64px; right: 24px; width: min(520px, calc(100% - 48px)); max-height: calc(100% - 96px); }
 .console-win { top: calc(80px + var(--console-offset, 0px)); right: calc(56px + var(--console-offset, 0px)); width: min(760px, calc(100% - 96px)); height: min(640px, calc(100% - 120px)); }
 .consoles-list-win.floating, .console-win.floating { z-index: 12; }
+.consoles-list-win.front, .console-win.front { z-index: 13; } /* the one last opened or clicked */
 .consoles-list-win h2, .console-win h2 { margin: 0 0 6px; font-size: 17px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .consoles-list-win h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 6px; }
 .consoles-list-win h3 .link { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; color: var(--muted); }
@@ -2412,6 +2413,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   }
   .consoles-list-win.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
   .console-win.win { height: calc(100dvh - 40px - env(safe-area-inset-top)); }
+  .consoles-list-win.win.front, .console-win.win.front { z-index: 18; }
   .console-page iframe { height: 60dvh; }
   .tasks.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
   /* Code Space's panel leaves more of the picture in sight above it. */

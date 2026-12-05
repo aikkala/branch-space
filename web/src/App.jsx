@@ -137,6 +137,7 @@ export default function App() {
   const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
   const [consolesOpen, setConsolesOpen] = useState(false); // the list of consoles (see Consoles.jsx)
   const [openConsoles, setOpenConsoles] = useState([]); // the ids of the consoles shown in windows of their own
+  const [consoleFront, setConsoleFront] = useState(null); // which of them (or 'list') is drawn over the others
   const consoleWanted = useRef(new Set()); // commands approved on this page: their console opens once it starts
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
@@ -1056,6 +1057,7 @@ export default function App() {
   const openConsole = (id) => {
     if (!state?.consoles?.some((c) => c.id === id)) return toast('That console was closed. Its output is still in the chat.');
     setOpenConsoles((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    setConsoleFront(id);
     showWindow(`console-${id}`);
   };
   const closeConsoleWindow = (id) => setOpenConsoles((ids) => ids.filter((x) => x !== id));
@@ -1086,12 +1088,14 @@ export default function App() {
       if (c.runId && consoleWanted.current.has(c.runId)) {
         consoleWanted.current.delete(c.runId);
         setOpenConsoles((ids) => (ids.includes(c.id) ? ids : [...ids, c.id]));
+        setConsoleFront(c.id);
       }
       // sudo asks for the password: the console opens (or comes back) to show the box.
       const ask = c.status === 'running' && c.password ? `${c.id}:${c.password.attempt}` : null;
       if (ask && !passwordShown.current.has(ask)) {
         passwordShown.current.add(ask);
         setOpenConsoles((ids) => (ids.includes(c.id) ? ids : [...ids, c.id]));
+        setConsoleFront(c.id);
         showWindow(`console-${c.id}`);
         toast('A command is asking for your computer password. Type it in its console.', 'warn');
       }
@@ -1336,7 +1340,11 @@ export default function App() {
           </button>
           {state.consoles?.length > 0 && (
             <ConsolesButton consoles={state.consoles} open={consolesOpen}
-                            onClick={() => (consolesOpen ? showWindow('consoles') : setConsolesOpen(true))} />
+                            onClick={() => {
+                              setConsoleFront('list');
+                              if (consolesOpen) showWindow('consoles');
+                              else setConsolesOpen(true);
+                            }} />
           )}
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
@@ -1892,13 +1900,15 @@ export default function App() {
 
       {consolesOpen && (
         <ConsolesList consoles={state.consoles ?? []} chats={state.chats} archive={state.chatArchive} toast={toast}
-                      onOpen={openConsole} onClose={() => setConsolesOpen(false)} />
+                      onOpen={openConsole} onClose={() => setConsolesOpen(false)}
+                      front={consoleFront === 'list'} onFront={() => setConsoleFront('list')} />
       )}
       {openConsoles.map((id, i) => {
         const c = state.consoles?.find((x) => x.id === id);
         return c && (
           <ConsoleWindow key={id} c={c} index={i} chats={state.chats} archive={state.chatArchive}
-                         onClose={() => closeConsoleWindow(id)} onGoToChat={goToConsoleChat} onRemove={removeConsole} />
+                         onClose={() => closeConsoleWindow(id)} onGoToChat={goToConsoleChat} onRemove={removeConsole}
+                         front={consoleFront === id} onFront={() => setConsoleFront(id)} />
         );
       })}
 
