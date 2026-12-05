@@ -9,6 +9,7 @@ import { AccountSection, AccountsDialog } from './Accounts.jsx';
 import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
 import { LeftoverSection } from './Leftover.jsx';
+import { useShowDepLines } from './Linked.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
 import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
 
@@ -45,6 +46,7 @@ export function useShowForkPrs() {
 export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
+  const [showDepLines, setShowDepLines] = useShowDepLines();
   const [reporting, setReporting] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
   const [showingLog, setShowingLog] = useState(false);
@@ -106,6 +108,13 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
         {project?.repo?.path && (
           <AccountSection path={project.repo.path} current={project.account?.id} onChanged={onChanged}
                           onManage={() => setManagingAccounts(true)} Section={SettingsSection} />
+        )}
+        {project?.repo?.path && (
+          <SettingsSection title="Linked projects" scope="Saved in this browser, for this project">
+            <SettingSwitch checked={showDepLines} onChange={setShowDepLines}
+                           title="Show lines to linked projects"
+                           hint="Faint lines drift in from space to each branch whose work used another project. When off, the lines and their words are gone from the picture; the branch cards and side panel still say which branch was used." />
+          </SettingsSection>
         )}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}

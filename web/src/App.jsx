@@ -29,7 +29,7 @@ import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWord
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
-import { LinkedProjectsDialog, DepLineMenu } from './Linked.jsx';
+import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
@@ -160,6 +160,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
   const showForkPrs = useShowForkPrs();
+  const [showDepLines] = useShowDepLines();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -1127,7 +1128,7 @@ export default function App() {
   const depDrawn = (() => {
     // Each project gets its own colour (the same one on the side panel, see depColour).
     const paths = Object.values(state.depStatus ?? {}).flat().map((d) => d.path);
-    const drawn = depLines(lines, state.depStatus).map((d) => ({
+    const drawn = !showDepLines ? [] : depLines(lines, state.depStatus).map((d) => ({
       ...d,
       colour: depColour(d.dep.path, state.links, paths),
       touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),

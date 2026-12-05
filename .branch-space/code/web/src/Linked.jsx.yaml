@@ -6,4 +6,8 @@ symbols:
   DepLineMenu:
     description: >
       Shown when a faint line from another project is clicked: look at that project, or the branch the work here used, in a new tab (opening the project in Branch Space first if needed), or say this branch doesn't use it, which takes the line away.
-    fingerprint: "29427757"
+    fingerprint: "f17f5797"
+  useShowDepLines:
+    description: |
+      Gives the page whether lines to linked projects are drawn in this project, and a way to change it; follows changes made in Settings or the line menu.
+    fingerprint: dce0a3f0
