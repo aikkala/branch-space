@@ -7,12 +7,13 @@ import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chat
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run once" or "Always
  * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. When the project
  * folder is on another branch than the chat, the card warns about it and offers "Run anyway" or "Cancel" instead
- * (an always allowed command then asks too). While it runs its
- * output streams into a box that can be folded away or opened in a bigger window, with a Stop button. Stop works like
- * Ctrl+C in a terminal: the command may take its time to finish up, its output still coming, and a Force stop button
- * then ends it at once. `onRun(action, body)` talks to the server ('approve', 'skip', 'stop', 'force', 'forget').
+ * (an always allowed command then asks too). Once approved it runs in a console of its own (see Consoles.jsx), which
+ * `onConsole(consoleId)` opens; the card says so, with a Stop button. Stop works like Ctrl+C in a terminal: the command
+ * may take its time to finish up, and a Force stop button then ends it at once. Once it ended, the card shows its
+ * output, which can be folded away or opened in a bigger window. `onRun(action, body)` talks to the server
+ * ('approve', 'skip', 'stop', 'force', 'forget').
  */
-export function RunMessage({ m, branch, defaultBranch, onRun }) {
+export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(false);
@@ -59,7 +60,8 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
       )}
     </>
   );
-  const hasOutput = running || m.status === 'done' || m.status === 'failed' || m.status === 'stopped';
+  // (While it runs, its output is in its console; once it ended, the card has it too.)
+  const hasOutput = m.status === 'done' || m.status === 'failed' || m.status === 'stopped';
 
   return (
     <div className={`msg run ${card.tone}`}>
@@ -67,13 +69,6 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
       <code className="msg-run-command">{m.command}</code>
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
-      {m.carried && (
-        <span className="muted small">
-          {running
-            ? 'Started in your earlier chat; it keeps running here. You can go on writing meanwhile.'
-            : 'Started in your earlier chat. Claude can see its output if you ask about it here.'}
-        </span>
-      )}
       {asking && !m.canAlways && m.why && (
         <span className="muted small">Asked every time: {m.why}</span>
       )}
@@ -111,6 +106,8 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy}>Skip</button>
         </div>
       )}
+      {running && <InConsole m={m} onConsole={onConsole} buttons={stopButtons('msg-build')} />}
+      {!running && <AfterConsole m={m} onConsole={onConsole} />}
       {hasOutput && (
         <div className="msg-run-output">
           <div className="msg-run-output-head">
@@ -119,7 +116,6 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
             </button>
             <span className="msg-run-output-buttons">
               <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
-              {stopButtons('msg-build')}
             </span>
           </div>
           {!folded && <OutputBox text={m.output} live={running} />}
@@ -132,7 +128,6 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
           {card.state && <p className="muted small">{card.state}</p>}
           <OutputBox text={m.output} live={running} big />
           <div className="actions">
-            {stopButtons('')}
             <button className="primary" onClick={() => setBig(false)}>Close</button>
           </div>
         </Modal>,
@@ -149,7 +144,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun }) {
  * Stop (and then Force stop). `onRun(action, body)` talks to the server ('later-approve', 'later-cancel',
  * 'later-stop', 'later-force').
  */
-export function LaterMessage({ m, branch, defaultBranch, onRun }) {
+export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(false);
@@ -172,7 +167,14 @@ export function LaterMessage({ m, branch, defaultBranch, onRun }) {
       setBusy(null);
     }
   };
-  const hasOutput = m.startedAt != null && (running || m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
+  const hasOutput = m.startedAt != null && (m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
+  const laterStop = running && (!m.stopping ? (
+    <button className="msg-build" onClick={() => act('later-stop')} disabled={!!busy}
+            title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">Stop</button>
+  ) : (
+    <button className="msg-build" onClick={() => act('later-force')} disabled={!!busy}
+            title="End the command right away, without letting it finish up">Force stop</button>
+  ));
   return (
     <div className={`msg run later ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
@@ -203,23 +205,14 @@ export function LaterMessage({ m, branch, defaultBranch, onRun }) {
           </button>
         </div>
       )}
+      {running && <InConsole m={m} onConsole={onConsole} buttons={laterStop} />}
+      {!running && <AfterConsole m={m} onConsole={onConsole} />}
       {hasOutput && (
         <div className="msg-run-output">
           <div className="msg-run-output-head">
             <button className="link small" onClick={() => setFolded((f) => !f)} aria-expanded={!folded}>
               {folded ? '▸' : '▾'} Output ({outputLines(m.output)}{m.truncated ? ', only the end is kept' : ''})
             </button>
-            {running && (
-              <span className="msg-run-output-buttons">
-                {!m.stopping ? (
-                  <button className="msg-build" onClick={() => act('later-stop')} disabled={!!busy}
-                          title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">Stop</button>
-                ) : (
-                  <button className="msg-build" onClick={() => act('later-force')} disabled={!!busy}
-                          title="End the command right away, without letting it finish up">Force stop</button>
-                )}
-              </span>
-            )}
           </div>
           {!folded && <OutputBox text={m.output} live={running} />}
         </div>
@@ -229,8 +222,42 @@ export function LaterMessage({ m, branch, defaultBranch, onRun }) {
   );
 }
 
+/** A running command's card: it runs in its own console, which opens from here, with Stop at hand. */
+function InConsole({ m, onConsole, buttons }) {
+  return (
+    <div className="msg-run-console">
+      <span className="muted small">
+        {m.consoleId ? 'It runs in a console of its own, where you can watch it. You can keep chatting meanwhile.' : 'Opening its console…'}
+      </span>
+      <span className="msg-run-output-buttons">
+        {m.consoleId && onConsole && (
+          <button className="msg-build primary" onClick={() => onConsole(m.consoleId)} title="Show this command's console">Open console</button>
+        )}
+        {buttons}
+      </span>
+    </div>
+  );
+}
+
+/** An ended command's card: what it made, a cancelled password, and the way to its console. */
+function AfterConsole({ m, onConsole }) {
+  const n = m.pictures?.length ?? 0;
+  if (!m.consoleId && !m.passwordCancelled) return null;
+  return (
+    <span className="muted small msg-run-after">
+      {m.passwordCancelled && 'You cancelled the password it asked for, so it carried on without it. '}
+      {n > 0 && `It made or changed ${n === 1 ? 'a picture or page' : `${n} pictures or pages`}. `}
+      {m.consoleId && onConsole && (
+        <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show this command's console">
+          {n > 0 ? 'See them in its console' : 'Open its console'}
+        </button>
+      )}
+    </span>
+  );
+}
+
 /** The output, scrollable; it follows new lines as they come unless the person scrolled up to read. */
-function OutputBox({ text, live, big = false }) {
+export function OutputBox({ text, live, big = false, className = '' }) {
   const ref = useRef(null);
   const follow = useRef(true);
   useLayoutEffect(() => {
@@ -240,7 +267,7 @@ function OutputBox({ text, live, big = false }) {
   return (
     <pre
       ref={ref}
-      className={`run-output${big ? ' big' : ''}`}
+      className={`run-output${big ? ' big' : ''}${className ? ` ${className}` : ''}`}
       onScroll={(e) => {
         const el = e.currentTarget;
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;

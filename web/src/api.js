@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { failedRequestMessage } from './appLog.js';
+import { withConsole, withoutConsole } from './consoles.js';
 
 /** The project this page shows (pages for a project are at /p/<id>/), or null on the start screen. */
 export const projectIdFromPath = (pathname = window.location.pathname) => {
@@ -144,6 +145,10 @@ export function useLiveState() {
         }
         // The branch panel's console (see JobConsole.jsx) listens for these itself: they don't go into the state.
         if (msg.type === 'console') window.dispatchEvent(new CustomEvent(CONSOLE_EVENT, { detail: msg }));
+        // A console's command started, printed something, made a picture, asked for a password or ended; or it was
+        // closed (see Consoles.jsx).
+        if (msg.type === 'runConsole') setState((s) => (s ? { ...s, consoles: withConsole(s.consoles, msg.console) } : s));
+        if (msg.type === 'runConsoleGone') setState((s) => (s ? { ...s, consoles: withoutConsole(s.consoles, msg.id) } : s));
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
         if (msg.type === 'chats') setSomeChats(msg.chats);
