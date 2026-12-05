@@ -1,0 +1,52 @@
+done:
+  - The project menu lets the person say how the project's code runs (uv, pixi, Poetry, a conda environment by name, a venv folder, or none / don't know), saved with the project's settings and prefilled with a guess from its files
+  - Jobs for the project use it - Claude's instructions say exactly how to run things, and the job's process environment is set up for it where practical
+  - When a task also uses another project, Claude is told that project's environment too, and PYTHONPATH still puts the task's copy first
+  - Claude never installs into the person's own environments - new packages go into the project's dependency list; uv/pixi/Poetry build the task's own environment in its folder, conda/venv get an overlay in the run folder; per-task environments go with the folder; the summary names the new packages (and version clashes)
+  - Editable installs of another project are also detected in the project's configured environment (e.g. a conda environment's site-packages)
+  - README documents it under "Projects this one uses"; Code Space descriptions and tests are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The project menu has a "How the code runs…" window with the six choices, a name or folder field for conda and venv, the guess from the project's files marked, and whether the environment was found; the choice is saved per project in its data folder
+    done: [1]
+    files: [web/src/Environment.jsx, web/src/environment.js, web/src/Projects.jsx, web/src/App.jsx, web/src/styles.css, server/project.js]
+    evidence:
+      - { kind: test, what: The window's choices, starting values, what it sends and its notes, test: server/environmentPage.test.js }
+      - { kind: test, what: The routes - guess, save, refuse incomplete, forget, linked projects' own, test: server/environment-routes.test.js }
+      - { kind: picture, what: The window for a project with environment.yml (stand-alone render with sample data; the real server was not started), file: environment-window.png }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+  - claim: The guess comes from uv.lock, pixi.toml/pixi.lock, poetry.lock, the name in environment.yml, a .venv folder or pyproject.toml sections, and jobs go by it (saying it is a guess) until something is saved; a conda environment is looked up by name in conda's own list and the usual places
+    done: [1, 2]
+    files: [server/projectEnv.js]
+    evidence:
+      - { kind: test, what: Guessing, saving and finding environments, test: server/projectEnv.test.js }
+  - claim: Every job gets exact instructions for its environment (uv run / pixi run / poetry run in its own folder, or the conda environment's or venv's Python), and its process gets the conda environment or venv first on PATH, or no stray active environment for uv, pixi and Poetry (Poetry makes the task's environment inside the task's folder)
+    done: [2]
+    files: [server/jobs.js, server/projectEnv.js]
+    evidence:
+      - { kind: test, what: Instructions per kind, process environment, and a whole job run with a stand-in Claude that records its PATH, CONDA_PREFIX, PYTHONPATH and instructions, test: server/projectEnv.test.js }
+      - kind: command
+        what: The instructions a job gets for a conda environment
+        command: "node -e \"import('./server/projectEnv.js').then(m=>console.log(m.envPrompt({kind:'conda',name:'ml',prefix:'/c/envs/ml',python:'/c/envs/ml/bin/python',found:true},{work:'/w'}).join('\\n')))\""
+        expect: "--system-site-packages /w/.branch-space-run/env"
+  - claim: Claude is told never to install into the person's environments, to add new packages to the project's dependency list, to use an overlay environment in the run folder for conda and venv (a real overlay on a venv sees the venv's packages and its own installs win, leaving the venv unchanged), and to name the new packages and any version clash in its summary; the overlay and the tools' per-folder environments are never kept as results and go with the folder; the tool's own environment folder (.venv / .pixi) is never brought along into a task's folder
+    done: [4]
+    files: [server/projectEnv.js, server/outputs.js]
+    evidence:
+      - { kind: test, what: Overlay steps, summary line, bring-along filter, and a real venv + overlay built with the generated command, test: server/projectEnv.test.js }
+  - claim: When a task uses another project, Claude is told how that project runs (from its own setting or a guess) and how to run its own tests in its copy; PYTHONPATH still puts the copy first
+    done: [3]
+    files: [server/deps.js, server/projectEnv.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Other project's environment line and the job run where PYTHONPATH starts with the copy, test: server/projectEnv.test.js }
+  - claim: Editable installs of another project are also found in the project's configured environment wherever it is (conda environment, venv elsewhere, pixi's .pixi/envs, Poetry's own cache), and pyproject.toml / pixi.toml path dependencies on it get instructions for building the task's environment with the copy
+    done: [5]
+    files: [server/depLinks.js, server/projectEnv.js]
+    evidence:
+      - { kind: test, what: Editable install in a conda environment outside the project, Poetry's environment naming, pyproject path dependency, test: server/projectEnv.test.js }
+  - claim: README, the Code Space map and descriptions describe the feature
+    done: [6]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description of the changed code is out of date (the two listed are older and unrelated), command: "node bin/branch-space.js map status" }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0" }

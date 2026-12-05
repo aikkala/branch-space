@@ -1,14 +1,17 @@
 description: >
-  Finds how this project points at the real folder of a project it uses (npm link, "file:"/"link:" dependencies, editable Python installs, Cargo path dependencies, go.mod replace lines), and words an exact instruction for each so Claude's commands load the task's copy instead, without changing the shared installation. It only ever reads.
+  Finds how this project points at the real folder of a project it uses (npm link, "file:"/"link:" dependencies, editable Python installs, Python path dependencies in pyproject.toml or pixi.toml, Cargo path dependencies, go.mod replace lines), and words an exact instruction for each so Claude's commands load the task's copy instead, without changing the shared installation. It only ever reads.
 notes: >
   Each way of linking is a small detector in DETECTORS with a matching case in lineFor(), so more can be added.
 symbols:
   findLinks:
-    description: Looks in the given folders (the job's and the project's own) for links into each other project's real folder, ignoring ones that already point at the task's copy.
-    fingerprint: d4d872f0
+    description: Looks in the given folders (the job's and the project's own), and for editable Python installs also in the project's own environments wherever they are (its conda environment, say), for links into each other project's real folder, ignoring ones that already point at the task's copy.
+    fingerprint: f2a3a72c
+  prefixSitePackages:
+    description: Where the environment in a given folder (a conda environment or a venv) keeps its installed Python packages.
+    fingerprint: 7a1cefbe
   lineFor:
-    description: The instruction for one link - what points at the real folder, and the command or setting that makes Claude's own commands use the copy (for a shared node_modules, a private one built of links).
-    fingerprint: e40ed2d8
+    description: The instruction for one link - what points at the real folder, and the command or setting that makes Claude's own commands use the copy (for a shared node_modules, a private one built of links; for a Python path dependency, pointing it at the copy only while building the task's environment).
+    fingerprint: caf952e8
   linkLines:
     description: The instructions for every link found for one other project, without repeating a "file:" dependency that is already covered by its link.
     fingerprint: dfd697b0

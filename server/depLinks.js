@@ -6,13 +6,15 @@ import path from 'node:path';
  * its own copy of B instead (see deps.js).
  *
  * A task gets its own copy of B, but if B is installed as a package for this project (npm link, a "file:"
- * dependency, `pip install -e`, a Cargo path dependency, a go.mod replace line), what Claude runs may still load B's
+ * dependency, `pip install -e` (also in the project's own environment wherever it is, see projectEnv.js), a path
+ * dependency in pyproject.toml, a Cargo path dependency, a go.mod replace line), what Claude runs may still load B's
  * real folder. Before the job starts, findLinks() looks in the job's folder and the project's own folder for such
  * links; linkLines() turns each one into a line for Claude's instructions: what points at B's real folder, and how to
  * use the copy for its own commands without changing the shared installation. Nothing here ever changes a file.
  *
  * A link: { dep: B's folder, kind, name: the package's name, where: the file or folder that points at B, folder:
- * the folder it was found in, shared: (node only) the job folder's node_modules is a link to the project's own }.
+ * the folder it was found in, shared: (node only) the job folder's node_modules is a link to the project's own, env:
+ * (Python only) how to call the project's environment it was found in, when that is the one set in its settings }.
  *
  * Each detector is (folder, ctx) => links, where `ctx` = { deps, owner: (target) => B's folder or null, base: the
  * folders relative paths in the project's files may be relative to }. To recognise another way of linking, add one to
@@ -123,10 +125,25 @@ function sitePackages(folder) {
   return out.filter((p) => fs.existsSync(p));
 }
 
+/** The site-packages folders of the environment whose own folder is `prefix` (a conda environment or a venv). */
+export function prefixSitePackages(prefix) {
+  const out = [];
+  for (const py of list(path.join(prefix, 'lib'))) {
+    if (py.name.startsWith('python')) out.push(path.join(prefix, 'lib', py.name, 'site-packages'));
+  }
+  out.push(path.join(prefix, 'Lib', 'site-packages'));
+  return out.filter((p) => fs.existsSync(p));
+}
+
 /** Packages installed editable (`pip install -e`) from B's folder: .pth lines, editable finders, direct_url.json. */
 function pythonLinks(folder, { owner }) {
+  return editableIn(sitePackages(folder), folder, owner);
+}
+
+/** Editable installs from a B in the site-packages folders `sites` (found in `folder`). */
+function editableIn(sites, folder, owner) {
   const out = [];
-  for (const site of sitePackages(folder)) {
+  for (const site of sites) {
     for (const e of list(site)) {
       const file = path.join(site, e.name);
       if (e.name.endsWith('.pth')) {
@@ -177,6 +194,33 @@ function pthName(file) {
     .replace(/[-_]\d.*$/, '');
 }
 
+/**
+ * Path dependencies on B in pyproject.toml or pixi.toml (uv's `[tool.uv.sources]`, poetry's `{ path = "../b" }`,
+ * pixi's `[pypi-dependencies]`, or `b @ file:///…/b`): a tool building this folder's own environment looks for B there.
+ */
+function pyprojectLinks(folder, { owner, base }) {
+  const out = [];
+  for (const file of ['pyproject.toml', 'pixi.toml']) {
+    const text = readText(path.join(folder, file));
+    if (!text) continue;
+    for (const m of text.matchAll(/^\s*["']?([\w.-]+)["']?\s*=\s*\{[^}\n]*\bpath\s*=\s*["']([^"']+)["']/gm)) {
+      const dep = resolveIn(m[2], [folder, ...base], owner);
+      if (dep) out.push({ dep, kind: 'python-path', name: m[1], spec: m[2], where: path.join(folder, file), file, folder });
+    }
+    for (const m of text.matchAll(/["']\s*([\w.-]+)(?:\[[^\]]*\])?\s*@\s*(file:[^"';\s]+)/g)) {
+      let target;
+      try {
+        target = decodeURIComponent(new URL(m[2]).pathname);
+      } catch {
+        continue;
+      }
+      const dep = owner(real(target));
+      if (dep) out.push({ dep, kind: 'python-path', name: m[1], spec: m[2], where: path.join(folder, file), file, folder });
+    }
+  }
+  return out;
+}
+
 // --- Rust and Go -----------------------------------------------------------------------------------------------
 
 /** Cargo path dependencies (`name = { path = "../b" }`) whose path is B's folder. */
@@ -213,15 +257,16 @@ function resolveIn(p, bases, owner) {
   return null;
 }
 
-export const DETECTORS = [nodeLinks, packageJsonLinks, pythonLinks, cargoLinks, goLinks];
+export const DETECTORS = [nodeLinks, packageJsonLinks, pythonLinks, pyprojectLinks, cargoLinks, goLinks];
 
 /**
  * The links in `folders` (the job's folder first, then the project's own) to the real folders of `deps` (the job's
  * copies: [{ path, copy }]), at most one per kind and package for each B. `base`: folders relative paths in the
  * project's files are read from too (the project's own folder: a job's folder is elsewhere, so `../b` means B
- * there). Never throws; never changes anything.
+ * there). `envs`: the project's own environments wherever they are ([{ path, name }], see envFolders() in
+ * projectEnv.js), searched for editable installs too. Never throws; never changes anything.
  */
-export function findLinks({ folders, deps, base = [] }) {
+export function findLinks({ folders, deps, base = [], envs = [] }) {
   const roots = (deps ?? []).filter((d) => d?.path).map((d) => ({ path: d.path, root: real(d.path), copy: d.copy ? real(d.copy) : null }));
   if (!roots.length) return [];
   // The B a real path belongs to: inside its own folder, but not inside the task's copy of it.
@@ -245,6 +290,22 @@ export function findLinks({ folders, deps, base = [] }) {
       }
     }
   }
+  // The project's own environment as set in its settings (a conda environment, say), wherever it is (see projectEnv.js).
+  for (const env of envs ?? []) {
+    if (!env?.path || !fs.existsSync(env.path)) continue;
+    let found = [];
+    try {
+      found = editableIn(prefixSitePackages(env.path), env.path, owner).map((l) => ({ ...l, env: env.name ?? path.basename(env.path) }));
+    } catch {
+      /* the environment can't be read */
+    }
+    for (const l of found) {
+      const key = `${l.dep}\0${l.kind}\0${l.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(l);
+    }
+  }
   return out;
 }
 
@@ -259,7 +320,7 @@ export function lineFor(link, dep, { work } = {}) {
   const copy = dep.copy;
   const own = `${name}'s own folder (\`${dep.path}\`)`;
   const inWork = work && path.resolve(link.folder) === path.resolve(work);
-  const at = inWork ? 'this folder' : `the project's own folder (\`${link.folder}\`)`;
+  const at = link.env ? `the project's ${link.env} (\`${link.folder}\`)` : inWork ? 'this folder' : `the project's own folder (\`${link.folder}\`)`;
   switch (link.kind) {
     case 'node-link':
     case 'node-file': {
@@ -278,6 +339,13 @@ export function lineFor(link, dep, { work } = {}) {
         `PYTHONPATH already puts your copy first, so Python loads the copy; check with ` +
         `\`python -c "import ${link.name.replace(/-/g, '_')}; print(${link.name.replace(/-/g, '_')}.__file__)"\` (it should be under \`${copy}\`). ` +
         `Don't run \`pip install\` for ${name}: that would change the shared environment.`
+      );
+    case 'python-path':
+      return (
+        `- In ${at}, ${link.file} takes \`${link.name}\` from \`${link.spec}\`, which is ${own}. PYTHONPATH already puts your copy first, ` +
+        `so Python loads the copy. If a tool can't build ${inWork ? "this folder's" : 'the'} own environment because that path doesn't lead anywhere from here ` +
+        `(\`uv sync\`, \`pixi install\` or \`poetry install\` says it can't find it), point it at your copy (\`${copy}\`) for a moment, ` +
+        `and put that line back as it was before you commit (in the lock file too), so the project's setup is unchanged; keep any packages you added.`
       );
     case 'cargo-path':
       return (

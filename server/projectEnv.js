@@ -1,0 +1,490 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { RUN_FOLDER } from './console.js';
+import { prefixSitePackages } from './depLinks.js';
+
+/**
+ * How a project's code runs: which Python environment tool (or environment) it uses, so Claude's jobs run things the
+ * project's own way and never change an environment the person uses themselves.
+ *
+ * The person picks it in the project menu ("How the code runs…"), kept per project in <dataDir>/environment.json:
+ *   { kind: 'uv' | 'pixi' | 'poetry' }   the tool makes a per-folder environment from the project's lock file
+ *   { kind: 'conda', name }              a conda environment, by name (or its folder)
+ *   { kind: 'venv', folder }             a plain virtual environment folder (relative to the project, or absolute)
+ *   { kind: 'none' }                     none / don't know: Claude gets no instructions about it
+ * When nothing is saved, guessEnv() guesses from the project's files (uv.lock, pixi.toml, poetry.lock,
+ * environment.yml, a .venv folder), and jobs use the guess, saying it is one.
+ *
+ * Jobs (see jobs.js): uv, pixi and poetry build the task's own environment in the task's folder from the branch's lock
+ * file (cheap thanks to their shared caches), so a new package is simply added with the tool. A conda environment or a
+ * plain venv is the person's own and slow to rebuild, so a task that needs a new package makes an overlay environment
+ * in its run folder (`python -m venv --system-site-packages`) on top of it and installs only the new packages there.
+ * Either way the new package also goes into the project's own list of dependencies, so it is part of the branch, and
+ * the summary says which ones the branch needs. Everything a task builds is removed with the task's folder.
+ */
+
+export const ENV_FILE = 'environment.json';
+export const ENV_KINDS = ['uv', 'pixi', 'poetry', 'conda', 'venv', 'none'];
+/** Tools that build a per-folder environment from the project's lock file. */
+const PER_FOLDER = new Set(['uv', 'pixi', 'poetry']);
+/** Where a task's overlay environment goes (conda and venv), inside its run folder (ignored by git, never kept). */
+export const OVERLAY = `${RUN_FOLDER}/env`;
+
+const isWin = process.platform === 'win32';
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function isDir(p) {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function list(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+/** A clean setting, or null when `raw` isn't one. */
+export function cleanEnv(raw) {
+  if (!raw || typeof raw !== 'object' || !ENV_KINDS.includes(raw.kind)) return null;
+  const text = (v) => (typeof v === 'string' && !/[\r\n\0]/.test(v) ? v.trim() : '');
+  if (raw.kind === 'conda') {
+    const name = text(raw.name);
+    return name ? { kind: 'conda', name } : null;
+  }
+  if (raw.kind === 'venv') {
+    const folder = text(raw.folder);
+    return folder ? { kind: 'venv', folder } : null;
+  }
+  return { kind: raw.kind };
+}
+
+/** The setting saved for the project whose data folder is `dataDir`, or null. */
+export function readEnv(dataDir) {
+  if (!dataDir) return null;
+  try {
+    return cleanEnv(JSON.parse(fs.readFileSync(path.join(dataDir, ENV_FILE), 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Save the setting. `raw` null (or { kind: 'guess' }) forgets it, so jobs go by the guess again. Throws with a
+ * plain-language message when it isn't complete. Returns what was saved (or null).
+ */
+export function saveEnv(dataDir, raw) {
+  const file = path.join(dataDir, ENV_FILE);
+  if (!raw || raw.kind === 'guess') {
+    fs.rmSync(file, { force: true });
+    return null;
+  }
+  const env = cleanEnv(raw);
+  if (!env) {
+    if (raw.kind === 'conda') throw new Error('Type the name of the conda environment');
+    if (raw.kind === 'venv') throw new Error('Type the folder of the virtual environment');
+    throw new Error('Pick how the code runs');
+  }
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(env, null, 2));
+  return env;
+}
+
+/** The lines of TOML section `[header]` in `text` (up to the next section), or null when it has none. */
+function tomlSection(text, header) {
+  if (!text) return null;
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.trim() === `[${header}]`);
+  if (start < 0) return null;
+  const out = [];
+  for (const l of lines.slice(start + 1)) {
+    if (/^\s*\[/.test(l)) break;
+    out.push(l);
+  }
+  return out.join('\n');
+}
+
+const hasSection = (text, prefix) => !!text && new RegExp(`^\\s*\\[${prefix.replace(/\./g, '\\.')}[\\].]`, 'm').test(text);
+
+/**
+ * A guess at how the project in `folder` runs, from its files: { kind, name?, folder?, why } (`why`: the file it
+ * went by), or { kind: 'none', why: null } when nothing gives it away.
+ */
+export function guessEnv(folder) {
+  const has = (f) => !!folder && fs.existsSync(path.join(folder, f));
+  const pyproject = folder ? readText(path.join(folder, 'pyproject.toml')) : null;
+  if (has('uv.lock')) return { kind: 'uv', why: 'uv.lock' };
+  if (has('pixi.lock')) return { kind: 'pixi', why: 'pixi.lock' };
+  if (has('pixi.toml')) return { kind: 'pixi', why: 'pixi.toml' };
+  if (has('poetry.lock')) return { kind: 'poetry', why: 'poetry.lock' };
+  for (const f of ['environment.yml', 'environment.yaml']) {
+    const m = /^name:\s*["']?([^\s"'#]+)/m.exec((folder && readText(path.join(folder, f))) ?? '');
+    if (m) return { kind: 'conda', name: m[1], why: f };
+  }
+  if (hasSection(pyproject, 'tool.pixi')) return { kind: 'pixi', why: 'pyproject.toml' };
+  for (const f of ['.venv', 'venv', 'env', '.env']) {
+    if (fs.existsSync(path.join(folder ?? '', f, 'pyvenv.cfg'))) return { kind: 'venv', folder: f, why: f };
+  }
+  if (hasSection(pyproject, 'tool.poetry')) return { kind: 'poetry', why: 'pyproject.toml' };
+  if (hasSection(pyproject, 'tool.uv')) return { kind: 'uv', why: 'pyproject.toml' };
+  return { kind: 'none', why: null };
+}
+
+/** Folders where conda installations usually live (each may have envs/<name>). */
+function condaRoots({ home, env }) {
+  const roots = [];
+  if (env.CONDA_EXE) roots.push(path.dirname(path.dirname(env.CONDA_EXE)));
+  if (env.MAMBA_ROOT_PREFIX) roots.push(env.MAMBA_ROOT_PREFIX);
+  if (env.CONDA_PREFIX) {
+    // An active environment: its installation is the folder above envs/, or itself (base).
+    const p = env.CONDA_PREFIX;
+    roots.push(path.basename(path.dirname(p)) === 'envs' ? path.dirname(path.dirname(p)) : p);
+  }
+  for (const n of ['miniconda3', 'anaconda3', 'miniforge3', 'mambaforge', 'micromamba', 'miniconda', 'anaconda', '.conda']) roots.push(path.join(home, n));
+  if (!isWin) roots.push('/opt/conda', '/opt/miniconda3', '/opt/anaconda3', '/opt/miniforge3', '/usr/local/miniconda3', '/usr/local/anaconda3');
+  return [...new Set(roots)];
+}
+
+const isCondaEnv = (p) => !!p && isDir(path.join(p, 'conda-meta'));
+
+/**
+ * The folder of the conda environment called `name` (or at the folder `name`), or null when it can't be found on
+ * this computer. Looks where conda keeps its list of environments (~/.conda/environments.txt) and in the usual places.
+ */
+export function condaPrefix(name, { home = os.homedir(), env = process.env } = {}) {
+  if (!name) return null;
+  if (path.isAbsolute(name) || name.startsWith('~')) {
+    const p = name.startsWith('~') ? path.join(home, name.slice(1)) : name;
+    return isCondaEnv(p) ? path.resolve(p) : null;
+  }
+  const roots = condaRoots({ home, env });
+  if (name === 'base') return roots.find(isCondaEnv) ?? null;
+  const known = (readText(path.join(home, '.conda', 'environments.txt')) ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const envDirs = [env.CONDA_ENVS_PATH, env.CONDA_ENVS_DIRS].filter(Boolean).flatMap((s) => s.split(path.delimiter));
+  const candidates = [
+    ...known.filter((p) => path.basename(p) === name),
+    ...envDirs.map((d) => path.join(d, name)),
+    ...roots.map((r) => path.join(r, 'envs', name)),
+  ];
+  return candidates.find(isCondaEnv) ?? null;
+}
+
+/** The Python of the environment at `prefix` (a conda environment or a venv), or null. */
+export function prefixPython(prefix) {
+  if (!prefix) return null;
+  for (const p of isWin ? ['python.exe', 'Scripts/python.exe'] : ['bin/python', 'bin/python3']) {
+    if (fs.existsSync(path.join(prefix, p))) return path.join(prefix, p);
+  }
+  return null;
+}
+
+/** The folder of the environment's programs (python, pip, …). */
+const binOf = (prefix, kind) => (isWin ? (kind === 'venv' ? path.join(prefix, 'Scripts') : prefix) : path.join(prefix, 'bin'));
+
+/**
+ * `env` (a setting) with where it is on this computer: conda gets `prefix`, a venv `prefix` (its absolute folder;
+ * relative ones are inside the project in `projectPath`); both get `python` and `found` (whether it is there).
+ */
+export function resolveEnv(env, projectPath, opts = {}) {
+  if (!env) return null;
+  if (env.kind === 'conda') {
+    const prefix = condaPrefix(env.name, opts);
+    return { ...env, prefix, python: prefixPython(prefix), found: !!prefix };
+  }
+  if (env.kind === 'venv') {
+    const home = opts.home ?? os.homedir();
+    const f = env.folder.startsWith('~') ? path.join(home, env.folder.slice(1)) : env.folder;
+    const prefix = path.resolve(projectPath ?? '.', f);
+    const python = prefixPython(prefix);
+    return { ...env, prefix, python, found: !!python };
+  }
+  return { ...env };
+}
+
+/**
+ * What jobs for the project in `projectPath` go by: the saved setting, else the guess (with `guessed: true` and
+ * `why`), resolved (see resolveEnv()). Null when it is none / don't know.
+ */
+export function effectiveEnv({ dataDir, projectPath }, opts = {}) {
+  const saved = readEnv(dataDir);
+  const guess = saved ? null : guessEnv(projectPath);
+  const env = saved ?? (guess?.kind && guess.kind !== 'none' ? { ...cleanEnv(guess), guessed: true, why: guess.why } : null);
+  if (!env || env.kind === 'none') return null;
+  return resolveEnv(env, projectPath, opts);
+}
+
+/** For the project menu's window: { saved, guess, effective } (see effectiveEnv()). */
+export function envState({ dataDir, projectPath }, opts = {}) {
+  return { saved: readEnv(dataDir), guess: guessEnv(projectPath), effective: effectiveEnv({ dataDir, projectPath }, opts) };
+}
+
+// --- Where the person's own environment keeps its packages (for depLinks.js) ----------------------------------
+
+/** Poetry's own folder of virtual environments. */
+function poetryVenvsDir({ home, env }) {
+  if (env.POETRY_VIRTUALENVS_PATH) return env.POETRY_VIRTUALENVS_PATH;
+  if (env.POETRY_CACHE_DIR) return path.join(env.POETRY_CACHE_DIR, 'virtualenvs');
+  if (process.platform === 'darwin') return path.join(home, 'Library', 'Caches', 'pypoetry', 'virtualenvs');
+  if (isWin) return path.join(env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local'), 'pypoetry', 'Cache', 'virtualenvs');
+  return path.join(env.XDG_CACHE_HOME ?? path.join(home, '.cache'), 'pypoetry', 'virtualenvs');
+}
+
+/**
+ * The folders of the environments poetry made for the project in `projectPath` in its own cache (named after the
+ * project and a hash of its folder, the way poetry names them).
+ */
+export function poetryEnvs(projectPath, opts = {}) {
+  const home = opts.home ?? os.homedir();
+  const env = opts.env ?? process.env;
+  const text = readText(path.join(projectPath, 'pyproject.toml'));
+  const section = tomlSection(text, 'tool.poetry') ?? tomlSection(text, 'project');
+  const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(section ?? '')?.[1];
+  if (!name) return [];
+  let real;
+  try {
+    real = fs.realpathSync(projectPath);
+  } catch {
+    return [];
+  }
+  const prefix = `${poetryEnvName(name, real)}-py`;
+  const dir = poetryVenvsDir({ home, env });
+  return list(dir).filter((e) => e.name.startsWith(prefix)).map((e) => path.join(dir, e.name));
+}
+
+/** The start of the name poetry gives the environments of project `name` in the folder `real` (without -py3.x). */
+export function poetryEnvName(name, real) {
+  const sanitized = name.toLowerCase().replace(/[ $`!*@"\\\r\n\t]/g, '_').slice(0, 42);
+  const hash = crypto.createHash('sha256').update(isWin ? real.toLowerCase() : real).digest('base64url').slice(0, 8);
+  return `${sanitized}-${hash}`;
+}
+
+/**
+ * The environments the person uses for the project in `projectPath`, per its setting `env` (see effectiveEnv()):
+ * [{ path: its folder, name: how to call it }]. Ones inside the project with a pyvenv.cfg (.venv) are found by
+ * depLinks.js already; this adds the conda environment, a venv kept elsewhere, pixi's and poetry's own.
+ */
+export function envFolders(env, projectPath, opts = {}) {
+  if (!env) return [];
+  const out = [];
+  if ((env.kind === 'conda' || env.kind === 'venv') && env.prefix && env.found) {
+    out.push({ path: env.prefix, name: env.kind === 'conda' ? `conda environment \`${env.name}\`` : `virtual environment \`${env.folder}\`` });
+  }
+  if (env.kind === 'pixi' && projectPath) {
+    const dir = path.join(projectPath, '.pixi', 'envs');
+    for (const e of list(dir)) if (e.isDirectory()) out.push({ path: path.join(dir, e.name), name: `pixi environment \`${e.name}\`` });
+  }
+  if (env.kind === 'poetry' && projectPath) {
+    for (const p of poetryEnvs(projectPath, opts)) out.push({ path: p, name: `poetry environment \`${path.basename(p)}\`` });
+  }
+  return out;
+}
+
+// --- Jobs --------------------------------------------------------------------------------------------------------
+
+const sh = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
+
+/** The words for where the setting came from. */
+function source(env) {
+  return env.guessed
+    ? ` (Branch Space guessed this from the project's \`${env.why}\`; the person hasn't confirmed it, so if it turns out wrong, say so in your summary)`
+    : ' (from the project\'s settings)';
+}
+
+/** How the person brings their own environment up to date after merging, for the summary. */
+function updateHint(env) {
+  switch (env.kind) {
+    case 'uv':
+      return '`uv sync`';
+    case 'pixi':
+      return '`pixi install`';
+    case 'poetry':
+      return '`poetry install`';
+    case 'conda':
+      return `\`conda env update -n ${env.name} -f environment.yml\` or \`conda install -n ${env.name} <package>\``;
+    default:
+      return `\`${env.python ? sh(env.python) : `${env.folder}/bin/python`} -m pip install <package>\``;
+  }
+}
+
+/** The Python of an overlay environment in the folder `overlay`. */
+const overlayPython = (overlay) => (isWin ? path.join(overlay, 'Scripts', 'python.exe') : path.join(overlay, 'bin', 'python'));
+
+/**
+ * The command that makes an overlay environment in `overlay` on top of `env` (a resolved conda environment or venv).
+ * A conda environment's Python is its own interpreter, so `--system-site-packages` sees its packages. A venv's isn't
+ * (that would show the packages of the Python it was made from instead), so the overlay gets a .pth file listing the
+ * venv's own package folders: they come after the overlay's own, so what is installed there wins.
+ */
+export function overlayCommand(env, overlay) {
+  const python = env?.python ?? 'python';
+  const sites = env?.kind === 'venv' && env.prefix ? prefixSitePackages(env.prefix) : [];
+  if (!sites.length) return `${sh(python)} -m venv --system-site-packages ${sh(overlay)}`;
+  const code = `import sysconfig, pathlib; pathlib.Path(sysconfig.get_path("purelib"), "branch-space-base.pth").write_text(${JSON.stringify(`${sites.join('\n')}\n`)})`;
+  return `${sh(python)} -m venv ${sh(overlay)} && ${sh(overlayPython(overlay))} -c ${sh(code)}`;
+}
+
+/** Overlay steps for an environment the person uses themselves (`env`: a resolved conda environment or venv). */
+function overlaySteps(env, overlay, { listFile }) {
+  const opy = overlayPython(overlay);
+  return [
+    `  1. Add it to the project's own list of dependencies (${listFile}), so it is part of the branch.`,
+    `  2. Make an overlay environment for this task only, on top of the person's: \`${overlayCommand(env, overlay)}\` ` +
+      `(once), then install only the new packages into it: \`${sh(opy)} -m pip install <package>\`. It is removed together with this folder.`,
+    `  3. From then on run everything with the overlay's Python (\`${sh(opy)} -m pytest\`, \`${sh(opy)} script.py\`), which still sees all of the person's packages.`,
+    `  4. Check it with \`${sh(opy)} -m pip check\`. If a new package needed a different version of something that is already in the person's ` +
+      'environment (pip says so when installing, or pip check complains), say so in your summary: their own environment would need that change too.',
+    '  If a package is only available from conda (not from PyPI), don\'t install it anywhere: add it to the list, and say in your summary that it couldn\'t be tried here.',
+  ];
+}
+
+/**
+ * The lines in Claude's instructions about how this project's code runs: `env` from effectiveEnv(), `work` the job's
+ * folder. Nothing when there is no setting.
+ */
+export function envPrompt(env, { work = null } = {}) {
+  if (!env) return [];
+  const lines = ['', 'How this project\'s code runs (its Python environment):'];
+  const never =
+    'Never install anything into an environment the person uses themselves (no `pip install`, `conda install`, `uv pip install`, ' +
+    '`pixi global install` or the like into it, whatever the tool): their environments stay exactly as they are.';
+  switch (env.kind) {
+    case 'uv':
+      lines.push(
+        `- It runs with uv${source(env)}. Run things with \`uv run <command>\` in this folder (for example \`uv run pytest\`). ` +
+          'uv builds this folder\'s own environment (`.venv` here) from this branch\'s uv.lock; it is not the person\'s own, and it is removed together with this folder.',
+        '- If the task needs a new package, add it with `uv add <package>`: it goes into pyproject.toml and uv.lock, so it is part of the branch.',
+      );
+      break;
+    case 'pixi':
+      lines.push(
+        `- It runs with pixi${source(env)}. Run things with \`pixi run <command>\` in this folder (for example \`pixi run pytest\`, or a task from pixi.toml). ` +
+          'pixi builds this folder\'s own environment (`.pixi` here) from this branch\'s lock file; it is not the person\'s own, and it is removed together with this folder.',
+        '- If the task needs a new package, add it with `pixi add <package>` (`pixi add --pypi <package>` for one only on PyPI): it goes into the manifest and pixi.lock, so it is part of the branch.',
+      );
+      break;
+    case 'poetry':
+      lines.push(
+        `- It runs with poetry${source(env)}. First \`poetry install\` in this folder, then run things with \`poetry run <command>\` (for example \`poetry run pytest\`). ` +
+          'poetry builds this folder\'s own environment (`.venv` here) from this branch\'s poetry.lock; it is not the person\'s own, and it is removed together with this folder.',
+        '- If the task needs a new package, add it with `poetry add <package>`: it goes into pyproject.toml and poetry.lock, so it is part of the branch.',
+      );
+      break;
+    case 'conda': {
+      const at = env.found ? ` (at \`${env.prefix}\`)` : '';
+      lines.push(`- It runs in the conda environment \`${env.name}\`${at}${source(env)}. This is the person's own environment.`);
+      if (env.found) {
+        lines.push(
+          `  Its programs come first on your PATH, so \`python\` here is that environment's. You can also use \`conda run -n ${sh(env.name)} --no-capture-output <command>\` ` +
+            `or its Python directly (\`${sh(env.python ?? path.join(env.prefix, 'bin', 'python'))} -m pytest\`).`,
+        );
+      } else {
+        lines.push(`  It wasn't found on this computer, so try \`conda run -n ${sh(env.name)} --no-capture-output <command>\`; if that fails too, say so in your summary.`);
+      }
+      lines.push('- Rebuilding it for this task would be slow, so if the task needs a new package:');
+      lines.push(...overlaySteps(env, path.join(work ?? '.', OVERLAY), { listFile: 'environment.yml, requirements.txt or pyproject.toml, whichever it uses' }));
+      break;
+    }
+    case 'venv': {
+      lines.push(`- It runs in the virtual environment \`${env.prefix}\`${source(env)}. This is the person's own environment.`);
+      if (env.found) {
+        lines.push(`  Its programs come first on your PATH, so \`python\` here is that environment's; you can also use its Python directly (\`${sh(env.python)} -m pytest\`).`);
+      } else {
+        lines.push('  It wasn\'t found on this computer, so use the Python you have; say so in your summary.');
+      }
+      lines.push('- Rebuilding it for this task would be slow, so if the task needs a new package:');
+      lines.push(...overlaySteps(env, path.join(work ?? '.', OVERLAY), { listFile: 'requirements.txt or pyproject.toml, whichever it uses' }));
+      break;
+    }
+    default:
+      return [];
+  }
+  lines.push(`- ${never}`);
+  lines.push(
+    '- If you added any packages, say so clearly in your final summary, on a line of its own: `New packages this branch needs: <name and version, …>`, ' +
+      `so the person can update their own environment after merging (for example with ${updateHint(env)}).`,
+  );
+  return lines;
+}
+
+/**
+ * The line about the environment of another project this one uses (`dep`: a job's dep with `env` and `copy`). `work`:
+ * the job's folder, where an overlay for that project would go.
+ */
+export function depEnvLine(dep, { work = null } = {}) {
+  const env = dep.env;
+  if (!env || !dep.copy) return [];
+  const cd = `cd ${sh(dep.copy)} && `;
+  const n = dep.name;
+  switch (env.kind) {
+    case 'uv':
+      return [`  ${n} runs with uv: run its own tests in its copy with \`${cd}uv run pytest\` (uv builds the copy's own environment from its uv.lock; a new package for ${n} goes in with \`uv add\` there).`];
+    case 'pixi':
+      return [`  ${n} runs with pixi: run its own tests in its copy with \`${cd}pixi run pytest\` (or a task from its pixi.toml; a new package for ${n} goes in with \`pixi add\` there).`];
+    case 'poetry':
+      return [`  ${n} runs with poetry: run its own tests in its copy with \`${cd}poetry install && poetry run pytest\` (a new package for ${n} goes in with \`poetry add\` there).`];
+    case 'conda':
+    case 'venv': {
+      const what = env.kind === 'conda' ? `the conda environment \`${env.name}\`${env.found ? ` (\`${env.prefix}\`)` : ''}` : `the virtual environment \`${env.prefix}\``;
+      const py = env.python ?? (env.kind === 'conda' ? null : 'python');
+      const run = py ? `\`${cd}${sh(py)} -m pytest\`` : `\`${cd}conda run -n ${sh(env.name)} --no-capture-output python -m pytest\``;
+      const overlay = path.join(work ?? '.', `${OVERLAY}-${n.replace(/[^\w.-]+/g, '_')}`);
+      const opy = overlayPython(overlay);
+      return [
+        `  ${n} runs in ${what}, the person's own: run its own tests in its copy with ${run}, and never install into it. ` +
+          `If ${n} needs a new package, add it to ${n}'s own list of dependencies, make an overlay environment for it on top of that one ` +
+          `(\`${overlayCommand(env, overlay)}\`), install only the new packages there (\`${sh(opy)} -m pip install <package>\`) and run ${n}'s tests with ` +
+          `\`${cd}${sh(opy)} -m pytest\`; name the new packages in your summary too.`,
+      ];
+    }
+    default:
+      return [];
+  }
+}
+
+/**
+ * The extra environment for a job's process (see Jobs.jobEnv): a conda environment or venv is put first on PATH (as
+ * activating it would); for uv, pixi and poetry, any environment active where Branch Space was started is left out,
+ * so the tools use the task folder's own (poetry is told to make it in the folder). `undefined` removes a variable.
+ */
+export function envProcess(env, base = process.env) {
+  if (!env) return {};
+  const out = {};
+  if ((env.kind === 'conda' || env.kind === 'venv') && env.found) {
+    out.PATH = [binOf(env.prefix, env.kind), base.PATH ?? base.Path].filter(Boolean).join(path.delimiter);
+    out.PYTHONHOME = undefined;
+    if (env.kind === 'conda') Object.assign(out, { CONDA_PREFIX: env.prefix, CONDA_DEFAULT_ENV: env.name, VIRTUAL_ENV: undefined });
+    else Object.assign(out, { VIRTUAL_ENV: env.prefix, CONDA_PREFIX: undefined, CONDA_DEFAULT_ENV: undefined });
+  } else if (PER_FOLDER.has(env.kind)) {
+    Object.assign(out, { VIRTUAL_ENV: undefined, CONDA_PREFIX: undefined, CONDA_DEFAULT_ENV: undefined, UV_PROJECT_ENVIRONMENT: undefined });
+    if (env.kind === 'poetry') Object.assign(out, { POETRY_VIRTUALENVS_CREATE: 'true', POETRY_VIRTUALENVS_IN_PROJECT: 'true' });
+  }
+  return out;
+}
+
+/**
+ * The bring-along items for a copy run with `env` (see bringAlong.js), without the folder the tool builds its own
+ * environment in (`.venv` for uv and poetry, `.pixi` for pixi): brought along, it would be the person's own, and the
+ * tool would install into it.
+ */
+export function withoutEnvFolder(items, env) {
+  if (!Array.isArray(items) || !env || !PER_FOLDER.has(env.kind)) return items;
+  const own = env.kind === 'pixi' ? '.pixi' : '.venv';
+  return items.filter((i) => {
+    const p = typeof i === 'string' ? i : i?.path;
+    return p !== own && !String(p ?? '').startsWith(`${own}/`);
+  });
+}

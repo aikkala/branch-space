@@ -27,6 +27,7 @@ import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor
 import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, ownFolder } from './deps.js';
+import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
 import { recentProjects, inspectFolder } from './projects.js';
 import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
@@ -2035,6 +2036,33 @@ export async function openProject(repoArg, opts = {}) {
     if (!remote) throw new Error('This repository was opened from a folder, not from a remote address');
     const summary = await syncRemote();
     res.json({ summary });
+  }));
+
+  // ---- how the code runs (its Python environment, see projectEnv.js) ------------------------------------------
+  // The project menu's "How the code runs…": what is saved, the guess from the project's files, and what jobs go by;
+  // also what each project this one uses goes by (set in that project's own menu), so the window can show it.
+  const environmentReply = () => ({
+    ...envState({ dataDir, projectPath: repoPath }),
+    linked: links.list().map((p) => {
+      let effective = null;
+      try {
+        effective = effectiveEnv({ dataDir: ownDataDirFor(p), projectPath: p });
+      } catch {
+        /* that project can't be read */
+      }
+      return { path: p, name: path.basename(p), effective };
+    }),
+  });
+  router.get('/environment', wrap(async (_req, res) => {
+    res.json(environmentReply());
+  }));
+  router.post('/environment', wrap(async (req, res) => {
+    try {
+      saveEnv(dataDir, req.body ?? null);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    res.json(environmentReply());
   }));
 
   // ---- linked projects ("this project uses project B") ------------------------------------------------------
