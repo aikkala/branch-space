@@ -1,0 +1,61 @@
+// "How the code runs…" in the project menu: which Python environment tool or environment the project uses, so
+// Claude's tasks run things the project's own way (see server/projectEnv.js). The pure parts of the window are here.
+
+/** The choices, in the order shown. `field`: what else to type for it. */
+export const ENV_CHOICES = [
+  { kind: 'uv', label: 'uv', hint: 'Claude runs things with “uv run”; each task builds its own environment from the branch’s uv.lock.' },
+  { kind: 'pixi', label: 'pixi', hint: 'Claude runs things with “pixi run”; each task builds its own environment from the branch’s pixi.lock.' },
+  { kind: 'poetry', label: 'Poetry', hint: 'Claude runs things with “poetry run”; each task builds its own environment from the branch’s poetry.lock.' },
+  { kind: 'conda', label: 'A conda environment', field: 'name', hint: 'Claude runs things in this environment. When a task needs a new package, it adds a small extra layer in its own folder instead of changing yours.' },
+  { kind: 'venv', label: 'A virtual environment folder (venv)', field: 'folder', hint: 'Claude runs things with this folder’s Python. When a task needs a new package, it adds a small extra layer in its own folder instead of changing yours.' },
+  { kind: 'none', label: 'None, or I don’t know', hint: 'Claude gets no instructions about it and works it out itself.' },
+];
+
+/** What the window starts with: the saved setting, else the guess from the project's files. */
+export function envFormFrom(state) {
+  const from = state?.saved ?? state?.guess ?? { kind: 'none' };
+  return { kind: from.kind ?? 'none', name: from.name ?? '', folder: from.folder ?? '' };
+}
+
+/** What to send to the server for `form`, or { error } when something is missing. */
+export function envBody(form) {
+  const kind = form?.kind;
+  if (!ENV_CHOICES.some((c) => c.kind === kind)) return { error: 'Pick how the code runs' };
+  if (kind === 'conda') {
+    const name = String(form.name ?? '').trim();
+    return name ? { body: { kind, name } } : { error: 'Type the name of the conda environment' };
+  }
+  if (kind === 'venv') {
+    const folder = String(form.folder ?? '').trim();
+    return folder ? { body: { kind, folder } } : { error: 'Type the folder of the virtual environment' };
+  }
+  return { body: { kind } };
+}
+
+/** Short words for a setting: "uv", "the conda environment ml", …, "none". */
+export function envWords(env) {
+  if (!env || env.kind === 'none') return 'nothing set';
+  if (env.kind === 'conda') return `the conda environment “${env.name}”`;
+  if (env.kind === 'venv') return `the virtual environment “${env.folder}”`;
+  return env.kind === 'poetry' ? 'Poetry' : env.kind;
+}
+
+/**
+ * A line about what Claude goes by now (`effective` from the server): which setting, whether it is only a guess, and
+ * whether a conda environment or venv was found on this computer. Null when there is nothing to say.
+ */
+export function envNote(state) {
+  const eff = state?.effective;
+  if (!eff) return state?.saved?.kind === 'none' ? null : 'Nothing set yet, and nothing in the project’s files gives it away.';
+  const parts = [];
+  if (eff.guessed) parts.push(`Not saved yet: Claude goes by a guess from the project’s ${eff.why} (${envWords(eff)}) until you save.`);
+  if (eff.kind === 'conda' || eff.kind === 'venv') {
+    parts.push(eff.found ? `Found on this computer at ${eff.prefix}.` : `${eff.kind === 'conda' ? 'No conda environment with that name' : 'No Python in that folder'} was found on this computer.`);
+  }
+  return parts.length ? parts.join(' ') : null;
+}
+
+/** For each project this one uses: "bike-fit: uv (a guess)". */
+export function linkedEnvWords(linked) {
+  return (linked ?? []).map((l) => `${l.name}: ${envWords(l.effective)}${l.effective?.guessed ? ' (a guess from its files)' : ''}`);
+}

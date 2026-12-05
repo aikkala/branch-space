@@ -1,0 +1,56 @@
+description: >
+  How a project's code runs (uv, pixi, Poetry, a conda environment, a plain venv, or none / don't know): kept per project, guessed from its files when not set, and turned into Claude's instructions and its process's environment, so jobs run things the project's own way and never install into an environment the person uses themselves.
+notes: >
+  uv, pixi and Poetry build the task's own environment in the task's folder from the branch's lock file. A conda environment or venv is the person's own, so a task needing a new package makes an overlay environment on top of it in its run folder and installs only the new packages there. Either way the package also goes into the project's dependency list, and the summary names it.
+symbols:
+  cleanEnv:
+    description: A setting cleaned up, or nothing when it is incomplete (a conda environment needs a name, a venv a folder).
+    fingerprint: e35e1b48
+  readEnv:
+    description: The setting saved for a project in its data folder.
+    fingerprint: e243da41
+  saveEnv:
+    description: Saves the setting, or forgets it so jobs go by the guess again; refuses an incomplete one with plain words.
+    fingerprint: 8a4c995d
+  guessEnv:
+    description: Guesses how a project runs from its files (uv.lock, pixi.toml or pixi.lock, poetry.lock, the name in environment.yml, a .venv folder, pyproject.toml sections), saying which file it went by.
+    fingerprint: 576bd06e
+  condaPrefix:
+    description: Finds the folder of a conda environment by name (or folder), from conda's own list of environments and the usual install places.
+    fingerprint: 7fa26291
+  prefixPython:
+    description: The Python program of the environment in a given folder.
+    fingerprint: a5fff59c
+  resolveEnv:
+    description: Adds where a conda environment or venv is on this computer, its Python, and whether it was found.
+    fingerprint: d1994261
+  effectiveEnv:
+    description: What jobs go by for a project - the saved setting, else the guess (marked as one) - or nothing for none / don't know.
+    fingerprint: cac610cf
+  envState:
+    description: What the project menu's window shows - the saved setting, the guess and what jobs go by.
+    fingerprint: 2447f54b
+  poetryEnvs:
+    description: The environments Poetry made for a project in its own cache, found by the name Poetry gives them.
+    fingerprint: 6bee6b7f
+  poetryEnvName:
+    description: The start of the name Poetry gives a project's environments (its name and a hash of its folder).
+    fingerprint: 593d6759
+  envFolders:
+    description: The project's own environments wherever they are (its conda environment, a venv elsewhere, pixi's and Poetry's), so editable installs of other projects can be found in them (see server/depLinks.js).
+    fingerprint: f82ee878
+  overlayCommand:
+    description: The command that makes a task's overlay environment on top of the person's conda environment (seeing its packages) or venv (linked to its package folders, since a venv's own packages aren't the "system" ones), so new packages go only into the overlay.
+    fingerprint: a99d038d
+  envPrompt:
+    description: The lines in Claude's instructions about how the project runs - the exact commands to use, how to add a new package (with the tool, or into an overlay environment for conda and venv), never to install into the person's environments, and to name the new packages in the summary.
+    fingerprint: 02e4253e
+  depEnvLine:
+    description: The line about how another project a task uses runs, so Claude can run that project's own tests in its copy (and, for a conda environment or venv, make its own overlay if that project needs a new package).
+    fingerprint: 49003c10
+  envProcess:
+    description: The environment for a job's process - a conda environment's or venv's programs first on PATH, or for uv, pixi and Poetry no environment left active from where Branch Space started (Poetry makes the task's environment inside the task's folder).
+    fingerprint: 1bcc91a3
+  withoutEnvFolder:
+    description: Leaves the folder a tool builds its own environment in (.venv for uv and Poetry, .pixi for pixi) off a bring-along list, so a task's tool never installs into the person's own through it.
+    fingerprint: db262693

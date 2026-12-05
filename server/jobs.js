@@ -15,6 +15,7 @@ import { doneCriteria } from './reviewView.js';
 import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
 import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
+import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 // The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
@@ -205,6 +206,8 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
     }
     if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
+  // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
+  lines.push(...envPrompt(job.env, { work: job.worktree }));
   lines.push(...copiesPrompt(job.deps, { work: job.worktree }));
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
@@ -245,8 +248,10 @@ export class Jobs extends EventEmitter {
     this.folderBusy = () => null;
     // The data folder of the project in a folder, where its own Branch Space settings are (set by the project), or null.
     this.ownDataDirFor = () => null;
-    // What to bring into the copy of another project this one uses (see deps.js and linkedBringAlong()).
-    this.linkedItems = (depPath) => linkedBringAlong({ ownDataDir: this.ownDataDirFor(depPath), dataDir: this.dataDir, depPath }).items;
+    // What to bring into the copy of another project this one uses (see deps.js and linkedBringAlong()), without the
+    // folder its tool builds its own environment in (see withoutEnvFolder()).
+    this.linkedItems = (depPath) =>
+      withoutEnvFolder(linkedBringAlong({ ownDataDir: this.ownDataDirFor(depPath), dataDir: this.dataDir, depPath }).items, this.envOf(depPath));
     fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
@@ -455,7 +460,22 @@ export class Jobs extends EventEmitter {
    */
   async bringAlongInto(worktree) {
     if (!this.repo?.path) return null;
-    return bringAlong({ projectPath: this.repo.path, folder: worktree, items: readBringAlong(this.dataDir) }).catch(() => null);
+    const items = withoutEnvFolder(readBringAlong(this.dataDir), this.envOf(this.repo.path));
+    return bringAlong({ projectPath: this.repo.path, folder: worktree, items }).catch(() => null);
+  }
+
+  /**
+   * How the code of the project in `projectPath` runs (this project's, or one it uses, from that project's own
+   * settings or a guess from its files; see projectEnv.js), or null.
+   */
+  envOf(projectPath) {
+    if (!projectPath) return null;
+    try {
+      const own = this.repo?.path && path.resolve(projectPath) === path.resolve(this.repo.path);
+      return effectiveEnv({ dataDir: own ? this.dataDir : this.ownDataDirFor(projectPath), projectPath });
+    } catch {
+      return null;
+    }
   }
 
   worktreeFor(branch) {
@@ -675,6 +695,7 @@ export class Jobs extends EventEmitter {
   }
 
   launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments, otherProjects, model }) {
+    const env = this.envOf(this.repo?.path);
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -727,9 +748,14 @@ export class Jobs extends EventEmitter {
       // Files and pictures the person attached to the task: [{ id, name, size, type }] (see attachments.js).
       attachments: attachments?.length ? attachments : undefined,
       worktree,
+      // How the project's code runs (see projectEnv.js): for Claude's instructions and its process's environment.
+      env: env ?? undefined,
       // The other projects this one uses, each in its own copy for this job (see deps.js), with what in this
-      // project points at their own folders instead (npm link, editable installs, …), for Claude's instructions.
-      deps: deps?.length ? withLinks(deps, { work: worktree, own: this.repo?.path ?? null }) : undefined,
+      // project (or its environment) points at their own folders instead (npm link, editable installs, …), and how
+      // each of them runs, for Claude's instructions.
+      deps: deps?.length
+        ? withLinks(deps.map((d) => ({ ...d, env: this.envOf(d.path) ?? undefined })), { work: worktree, own: this.repo?.path ?? null, envs: envFolders(env, this.repo?.path) })
+        : undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
@@ -868,11 +894,14 @@ export class Jobs extends EventEmitter {
     return live;
   }
 
-  /** Extra environment for Claude's process: the other projects' copies, and the `branch-space` command on PATH. */
+  /**
+   * Extra environment for Claude's process: the project's own environment (a conda environment or venv first on PATH,
+   * see envProcess()), the other projects' copies first on PYTHONPATH, and the `branch-space` command on PATH.
+   */
   jobEnv(job) {
-    const env = copiesEnv(job.deps);
+    const env = { ...envProcess(job.env), ...copiesEnv(job.deps) };
     try {
-      env.PATH = [commandFolder(this.dataDir, BIN_SCRIPT), process.env.PATH].filter(Boolean).join(path.delimiter);
+      env.PATH = [commandFolder(this.dataDir, BIN_SCRIPT), env.PATH ?? process.env.PATH].filter(Boolean).join(path.delimiter);
     } catch {
       /* without it, Claude can still edit the descriptions; fingerprints are stamped after the job anyway */
     }

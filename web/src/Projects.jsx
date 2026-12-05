@@ -9,7 +9,7 @@ import { WaitingWarning } from './Suggest.jsx';
  * The project menu in the top bar: which projects are open, whether Claude is working in them, and a quick way to
  * go to one, open another or close this one.
  */
-export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCount = 0, onLinks, onPutOnGithub }) {
+export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCount = 0, onLinks, onEnvironment, onPutOnGithub }) {
   const [open, setOpen] = useState(false);
   const [customisation, setCustomisation] = useState(null);
   const [askCustomise, setAskCustomise] = useState(false);
@@ -110,6 +110,18 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCo
                 title="Pick other projects this one depends on (for example one in a folder next to it); tasks then choose which branch of each to work with"
               >
                 Projects this one uses{linkedCount > 0 ? ` (${linkedCount})` : ''}…
+              </button>
+            )}
+            {onEnvironment && (
+              <button
+                className="menu-action"
+                onClick={() => {
+                  setOpen(false);
+                  onEnvironment();
+                }}
+                title="Say which Python environment this project uses (uv, pixi, Poetry, a conda environment or a venv), so Claude runs its code that way and never changes your own"
+              >
+                How the code runs…
               </button>
             )}
             {current.onlyHere && onPutOnGithub && (

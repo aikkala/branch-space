@@ -73,8 +73,12 @@ subsystems:
       of their branches it works with, the files and folders git doesn't keep (.env, data, installed packages) brought
       into each task's copy of them, exact instructions for Claude when this project loads one of them from its own
       folder (npm link, "file:" dependencies, editable Python installs, Cargo path or go.mod replace lines) so it uses
-      the copy instead, and warnings before merging work that depends on unmerged changes there.
-    files: [server/links.js, server/deps.js, server/depLinks.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx]
+      the copy instead, and warnings before merging work that depends on unmerged changes there. Also how each
+      project's code runs (uv, pixi, Poetry, a conda environment or a venv, set in the project menu or guessed from its
+      files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
+      person's own environments.
+    files: [server/links.js, server/deps.js, server/depLinks.js, server/projectEnv.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
+      web/src/environment.js, web/src/Environment.jsx]
   - id: codespace
     name: Code Space
     description: >
