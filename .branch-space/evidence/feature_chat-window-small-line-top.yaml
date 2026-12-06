@@ -1,0 +1,8 @@
+done:
+  - The chat's small drag bar shows the move cursor and drags when the pointer is on the bar itself
+claims:
+  - claim: The chat's top padding, where the bar sits, is now part of the draggable header
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: text, what: Not run in a browser; CSS-only change, the header's invisible top extension takes the same grab cursor and drag handler }

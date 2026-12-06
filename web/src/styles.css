@@ -829,9 +829,11 @@ button.link:hover { background: none; }
 }
 .chat.full .chat-messages { padding: 0 4px; }
 .chat.dragging { user-select: none; transition: none; }
-.chat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: grab; touch-action: none; }
-/* The same small drag bar as on the other windows (.win-grip), centred along the chat's top edge. */
-.chat-grip { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.chat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: grab; touch-action: none; position: relative; }
+/* The chat's top padding belongs to the drag area too, so the small bar sits on something you can grab. */
+.chat-head::before { content: ""; position: absolute; left: 0; right: 0; top: -18px; height: 18px; }
+/* The same small drag bar as on the other windows (.win-grip), centred along the chat's top edge (the head starts 18px down). */
+.chat-grip { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); pointer-events: none; }
 .chat.full .chat-head { cursor: default; }
 .chat.dragging .chat-head { cursor: grabbing; }
 .chat-head h2 { margin: 0; font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
