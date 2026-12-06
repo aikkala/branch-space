@@ -8,7 +8,7 @@ symbols:
     fingerprint: 09097a55
   stepsFromLog:
     description: A finished job's console rebuilt from its log file, with the last live output kept when it ended, so it still shows after a restart.
-    fingerprint: 8f14ee07
+    fingerprint: 19d2ba98
   LiveTail:
     description: Follows the newest log file in a job's folder for long commands, like tail -f, keeping its last few thousand lines and passing on what was added.
     fingerprint: 5fb85857

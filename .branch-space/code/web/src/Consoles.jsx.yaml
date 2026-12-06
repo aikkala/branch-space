@@ -45,7 +45,10 @@ symbols:
     fingerprint: bcb715e8
   StopButtons:
     description: "Stop, which works like Ctrl+C, and, once pressed, Force stop."
+    fingerprint: 7d9e66cd
   PasswordBox:
     description: "The box for the password sudo asked for, saying which command asks. What is typed goes only to that command and the box empties at once; it warns when the page isn't on a secure connection. Cancel lets the command carry on without it."
+    fingerprint: 2a3019e8
   Pictures:
     description: "The pictures and web pages the command made, updating as they change; pages are shown in a sandbox, so they can't reach Branch Space."
+    fingerprint: 55acf11e

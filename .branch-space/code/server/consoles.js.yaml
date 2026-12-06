@@ -4,7 +4,7 @@ symbols:
   Consoles:
     description: "The consoles of one project, running and finished, kept in its data folder until the person closes them (finished ones go by themselves after a week, or when there are too many). Tells the page whenever one changes."
     notes: "The password sudo asks for goes from the page straight to the waiting helper (see askpass.js) and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach."
-    fingerprint: dfe77b1b
+    fingerprint: ef567b05
   Consoles.start:
     description: "Starts a command in one of its branch's consoles (the one given, or one picked as pickTerminal does), with the chat and branch it came from. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
     fingerprint: 13d0c890

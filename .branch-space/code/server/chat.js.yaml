@@ -49,7 +49,7 @@ symbols:
     fingerprint: 7330b570
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages."
-    fingerprint: 7d088da9
+    fingerprint: ad27f5e9
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831

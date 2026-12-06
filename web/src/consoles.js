@@ -8,7 +8,9 @@ import { duration } from './chatRun.js';
 /** A running command counts as long-running after this long: the list marks it, with Stop at hand. */
 export const LONG_MS = 10 * 60 * 1000;
 /** Whether console `c` has been running for long (see LONG_MS). */
-export const isLong = (c, now = Date.now()) => c?.status === 'running' && now - (c.startedAt ?? now) >= LONG_MS;
+export function isLong(c, now = Date.now()) {
+  return c?.status === 'running' && now - (c.startedAt ?? now) >= LONG_MS;
+}
 
 /** How many commands run in consoles right now. */
 export const runningCount = (list = []) => list.filter((c) => c.status === 'running').length;

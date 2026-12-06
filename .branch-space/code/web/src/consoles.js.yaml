@@ -48,6 +48,7 @@ symbols:
     fingerprint: c66cff3f
   isLong:
     description: "Whether a command has been running for a long time."
+    fingerprint: "8598e059"
   consoleState:
     description: "What a command in a console is doing, in plain words, and its colour (running, waiting for the password, finished, failed or stopped)."
     fingerprint: 3c1b6973
@@ -68,6 +69,7 @@ symbols:
     fingerprint: 62d17ad7
   consolesButtonText:
     description: "The words on the Consoles button."
+    fingerprint: e2dfb7ac
   runningCount:
     description: "How many commands run in consoles right now."
     fingerprint: 74c25b7b
