@@ -38,5 +38,5 @@ symbols:
     description: "Connects a page to a full terminal: what it shows goes to the page (with its latest output first, for a page that joins later), what the person types and the terminal's size come back, and the page can end it. A command is typed only into a terminal opened just now, never over something already running there."
     fingerprint: a6c58aa2
   routeUpgrade:
-    description: "Sends a page's WebSocket to its project's live updates, or to a console's full terminal, refusing the terminal to pages that aren't Branch Space's own."
+    description: "Sends a page's WebSocket to its project's live updates, or to a console's full terminal, refusing both to pages that aren't Branch Space's own."
     fingerprint: 4c0fccae
