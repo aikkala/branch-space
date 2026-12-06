@@ -1,0 +1,11 @@
+done:
+  - A web page from another site cannot open a project's live-updates connection
+  - Branch Space's own page and non-browser clients still can
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The origin check now applies to the live-updates connection as well as the terminal one
+    done: [1, 2]
+    files: [server/pty.js, .branch-space/code/server/pty.js.yaml, server/liveUpdatesOrigin.test.js]
+    evidence:
+      - { kind: test, what: Foreign origin gets 403, own origin and no origin connect, test: server/liveUpdatesOrigin.test.js }
+      - { kind: command, what: Full suite passes (1009), command: npm test }
