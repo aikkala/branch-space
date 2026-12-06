@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, apiUrl, CONSOLE_EVENT } from './api.js';
 import { Window, usePhone } from './Window.jsx';
 import { OutputBox } from './ChatRun.jsx';
@@ -8,8 +8,11 @@ import { applyConsole, emptyConsole, runningStep } from './jobConsole.js';
 import {
   asksSecret, branchTerminals, consoleChat, consoleEntries, consoleFilePath, consoleLayout, consoleState, consolesButtonText, followOutput,
   historyStep, isLong, isOwnRun, MAX_OWN_COMMAND, promptText, quietSummary, runWho, runningCount, shareWords, sideBySide, terminalBusy,
-  terminalGroups, terminalRuns, typeOf, withHistory,
+  terminalGroups, terminalRuns, typeOf, withHistory, needsFullTerminal,
 } from './consoles.js';
+
+// (The full terminal, with its terminal drawing, is loaded only when someone opens one.)
+const FullTerminal = lazy(() => import('./FullTerminal.jsx'));
 
 // Consoles: one terminal-like view per branch (the main line too), and more when the person opens them (see
 // server/consoles.js). A console shows, in order, everything happening on its branch: the commands approved in that
@@ -20,6 +23,9 @@ import {
 // Claude's commands, approved in the chat or run while building, show in Claude's colour as read-only blocks beside
 // them, so it is always clear who did what. Claude sees the person's commands only where they tick "Let Claude see
 // what I run here".
+//
+// For programs that need a real terminal (vim, top, ssh asking for a password), a console can also show its full
+// terminal (FullTerminal.jsx): typing such a program into the input line opens it there, and so does "Full terminal".
 //
 // The branch panel shows its branch's consoles (BranchConsoles); the top bar's Consoles button opens the list of all
 // of them (ConsolesList), and each branch's consoles can also open in a bigger window of their own (ConsoleWindow).
@@ -416,13 +422,16 @@ function OwnEntry({ c, now }) {
 
 // The commands the person typed per console, for the up and down keys (kept while the page is open).
 const typedHistory = new Map();
+// The consoles showing their full terminal (by console id), so going to another tab and back keeps it on show, and
+// the command still to type into it ({ run }) when it opens.
+const fullShown = new Map();
 
 /**
  * The input line at the foot of a console: the person types a command and runs it (Enter, or Run, which is always
  * there for a phone), as in a terminal; up and down bring back earlier ones. Below it, "Let Claude see what I run here"
  * (off by default), which says plainly when Claude can see.
  */
-function CommandLine({ t, toast }) {
+function CommandLine({ t, toast, onFull }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const pos = useRef({ at: null, draft: '' });
@@ -432,6 +441,14 @@ function CommandLine({ t, toast }) {
     e?.preventDefault();
     const command = text.trim();
     if (!command || busy) return;
+    // (A program that needs a real terminal, such as vim or top, opens in the full terminal instead.)
+    if (onFull && needsFullTerminal(command)) {
+      typedHistory.set(key, withHistory(typedHistory.get(key), command));
+      pos.current = { at: null, draft: '' };
+      setText('');
+      onFull(command);
+      return;
+    }
     setBusy(true);
     try {
       await api('/api/terminals/run', { id: t.id ?? null, branch: t.branch, command });
@@ -471,6 +488,12 @@ function CommandLine({ t, toast }) {
                autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" disabled={busy}
                placeholder="Type a command to run here" aria-label={`Type a command to run in ${t.name}`} />
         <button type="submit" className="small-button" disabled={!text.trim() || busy}>{busy ? 'Starting…' : 'Run'}</button>
+        {onFull && (
+          <button type="button" className="small-button term-full-button" onClick={() => onFull(null)}
+                  title="Open a real terminal here, for programs that need one: full-screen ones (vim, top, less) and ones that ask for a password on the keyboard (ssh). Typing such a program above opens it there by itself.">
+            {t.full ? 'Show full terminal' : 'Full terminal'}
+          </button>
+        )}
       </form>
       {t.id ? (
         <label className={`term-share small${t.share ? ' on' : ''}`} title={share.title}>
@@ -567,6 +590,19 @@ function NoteLine({ note }) {
  * console), `job`: Claude's work on the branch, `task`: what it was asked.
  */
 function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, onLook, active = false, tabs = false }) {
+  const fullKey = t.id ?? `first:${t.branch}`;
+  const [full, setFull] = useState(() => fullShown.get(fullKey) ?? fullShown.get(`first:${t.branch}`) ?? null);
+  const showFull = (run = null, { look = true } = {}) => {
+    const next = { run };
+    fullShown.set(fullKey, next);
+    setFull(next);
+    if (look) onLook?.(t.id);
+  };
+  const hideFull = () => {
+    fullShown.delete(fullKey);
+    fullShown.delete(`first:${t.branch}`);
+    setFull(null);
+  };
   const own = terminalRuns(t, runs);
   const busy = own.find((r) => r.status === 'running') ?? null;
   const building = job?.status === 'running';
@@ -608,7 +644,7 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
     if (name.trim() && name.trim() !== t.name) await post('/rename', { id: t.id, branch: t.branch, name: name.trim() });
     setRenaming(false);
   };
-  const canClose = !busy && (!t.first || t.gone) && t.id;
+  const canClose = !busy && !t.full && (!t.first || t.gone) && t.id;
   return (
     <section className={`term${active ? ' active' : ''}${t.gone ? ' gone' : ''}`} onPointerDown={() => onLook?.(t.id)} aria-label={`Console ${t.name}`}>
       {!tabs && (
@@ -627,7 +663,7 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
           <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
           {t.share && <span className="term-seen small" title={shareWords(true).title}>Claude can see</span>}
           <span className="term-status small">
-            {busy ? <span className="console-state running"><span className="spinner" />running</span> : t.gone ? <span className="muted">branch closed</span> : <span className="muted">free</span>}
+            {busy ? <span className="console-state running"><span className="spinner" />running</span> : t.gone ? <span className="muted">branch closed</span> : t.full ? <span className="muted" title="Its full terminal is open">full terminal open</span> : <span className="muted">free</span>}
           </span>
           <span className="term-buttons">
             {(own.some((r) => r.status !== 'running') || t.notes?.length > 0) && t.id && (
@@ -641,6 +677,21 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
         </header>
       )}
       {busy && <TypeNote type={typeOf(t)} when="now" />}
+      {full && !t.gone ? (
+        <>
+          {busy && (
+            <p className="fullterm-note small" role="note">
+              <span className="spinner" />Something runs in this console's own view: <code>{busy.command}</code>.{' '}
+              <button type="button" className="link small" onClick={hideFull}>Back to the console</button> to see it.
+            </p>
+          )}
+          <Suspense fallback={<p className="fullterm-note small"><span className="spinner" />Opening the terminal…</p>}>
+            <FullTerminal t={t} run={full.run} toast={toast} onBack={hideFull}
+                          onRunUsed={() => showFull(null, { look: false })} />
+          </Suspense>
+        </>
+      ) : (
+      <>
       <div className="term-body" ref={box} onScroll={onScroll}>
         {!entries.length && (
           <div className="term-label">
@@ -676,7 +727,17 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
           </div>
         )}
       </div>
-      {!t.gone && <CommandLine t={t} toast={toast} />}
+      {t.full && !t.gone && (
+        <p className="fullterm-note small" role="note">
+          This console's full terminal is still open.{' '}
+          <button type="button" className="link small" onClick={() => showFull(null)}>Show it</button>
+          {t.id && <>{' · '}<button type="button" className="link small" onClick={() => post('/full-end', { id: t.id })}
+                                    title="End it and everything running in it, as closing a terminal window would">End it</button></>}
+        </p>
+      )}
+      {!t.gone && <CommandLine t={t} toast={toast} onFull={showFull} />}
+      </>
+      )}
     </section>
   );
 }
@@ -716,7 +777,7 @@ export function BranchConsoles({ branch, terminals = [], runs = [], job = null, 
         {layout.tabs && list.map((t) => (
           <button key={t.id ?? 'first'} type="button" role="tab" aria-selected={t.id === layout.active}
                   className={`term-tab${t.id === layout.active ? ' active' : ''}${busyOf(t) ? ' busy' : ''}`} onClick={() => pick(t.id)}
-                  title={busyOf(t) ? `Running: ${busyOf(t).command}` : 'Free'}>
+                  title={busyOf(t) ? `Running: ${busyOf(t).command}` : t.full ? 'Its full terminal is open' : 'Free'}>
             {busyOf(t) && <span className="term-dot" aria-hidden="true" />}{t.name}
             {typeOf(t) !== 'terminal' && <TypeBadge t={t} />}
           </button>
@@ -779,7 +840,7 @@ function TabHead({ t, runs, toast }) {
           <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
                   title="Take the finished commands and notes out of this console (Claude's steps stay with its work)">Clear</button>
         )}
-        {!busy && !t.first && t.id && (
+        {!busy && !t.full && !t.first && t.id && (
           <button type="button" className="link small" onClick={() => post('/close', { id: t.id })} title="Close this console">Close</button>
         )}
       </span>

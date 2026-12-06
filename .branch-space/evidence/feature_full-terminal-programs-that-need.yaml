@@ -1,0 +1,64 @@
+done:
+  - A console can open a real terminal (a "full terminal") running the person's own shell in the branch's folder
+  - Full-screen programs (vim, top, less) work in it, and programs that ask for a password on the keyboard (ssh, su) can ask there
+  - Typing such a program into the console's input line opens it in the full terminal by itself
+  - The full terminal keeps running when the person goes back to the console or reloads the page, until they end it
+  - Only Branch Space's own page can reach the terminal, and Claude never sees it
+  - It works on a phone too (with the keys a phone keyboard lacks)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server runs the person's shell in a real terminal (using Python 3's built-in terminal support, so no add-on needs compiling), at the page's size, and ends it as closing a window would.
+    done: [1, 2]
+    files: [server/pty.js]
+    workflow: full-terminal
+    evidence:
+      - { kind: test, what: Real-terminal tests (terminal size, a password question on the keyboard, exit code, ending it), test: server/fullTerminal.test.js }
+      - kind: command
+        what: The full-terminal tests pass
+        command: node --test server/fullTerminal.test.js
+        expect: "fail 0"
+        result: 16 tests pass, including a program reading a password from the terminal itself (as ssh does) and the typed password not being echoed.
+  - claim: Each console has at most one full terminal, starting where the person's input-line shell is (its folder and settings); it ends with the console or the branch, keeps the branch's copy from being replaced under it, and a project has at most 12 open.
+    done: [1, 4]
+    files: [server/consoles.js, server/chat.js]
+    workflow: full-terminal
+    evidence:
+      - { kind: test, what: Console full-terminal tests, test: server/fullTerminal.test.js }
+  - claim: The page connects to the terminal over a WebSocket of its own, which only Branch Space's own page may open; a second page or a reloaded one joins the open terminal and sees its latest output, and a command is only typed into a terminal opened just now.
+    done: [4, 5]
+    files: [server/index.js, server/project.js]
+    workflow: full-terminal
+    evidence:
+      - { kind: test, what: "Through the app: opening over the WebSocket, joining from a second page, refusing another web site (403), ending it", test: server/fullTerminal.test.js }
+      - { kind: picture, what: The terminal shown again after the page was reloaded, with its earlier output, file: after-reload.png }
+  - claim: Typing vim, top, less, ssh, a bare python and the like into a console's input line opens it in the console's full terminal; a "Full terminal" button opens it by hand; the console says when its full terminal is still open, with Show it and End it.
+    done: [2, 3, 4]
+    files: [web/src/Consoles.jsx, web/src/consoles.js]
+    workflow: full-terminal
+    evidence:
+      - { kind: test, what: Which commands need a real terminal, test: server/fullTerminal.test.js }
+      - { kind: picture, what: "vi greet.js typed into the main line's console opens vi in the full terminal (edited and saved with :wq; the file changed)", file: vi-in-full-terminal.png }
+      - { kind: picture, what: top running in the full terminal, file: top-in-full-terminal.png }
+      - { kind: picture, what: "A hidden password question answered in the terminal (read -s), then the shell prompt", file: shell-in-full-terminal.png }
+      - { kind: picture, what: Back in the console, saying the full terminal is still open, file: back-to-console.png }
+  - claim: The page draws the terminal with xterm.js (two new page-only add-ons, loaded only when a full terminal is first opened), in the console's colours, fitting its space, with Escape kept inside it, and on a phone a row of Esc, Tab, Ctrl+C, Ctrl+D and arrow keys.
+    done: [2, 6]
+    files: [web/src/FullTerminal.jsx, web/src/styles.css, package.json, package-lock.json]
+    evidence:
+      - { kind: picture, what: vi in the bigger console window, file: vi-in-bigger-window.png }
+      - { kind: picture, what: The full terminal on a phone-sized screen with its key row, file: phone-full-terminal.png }
+      - kind: command
+        what: The page builds, with the terminal in a chunk of its own
+        command: npx vite build
+        expect: FullTerminal
+        result: Built; FullTerminal-*.js (339 kB, 87 kB gzipped) is separate from the main page.
+  - claim: The README, the Code Space descriptions and a new "A program that needs a real terminal" workflow describe the full terminal.
+    done: [1, 2, 3, 4, 5, 6]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_full-terminal-programs-that-need.yaml]
+    evidence:
+      - { kind: command, what: No descriptions of the changed code are out of date, command: "node bin/branch-space.js map status", result: "None of the console, terminal, chat or project entries are listed (the entries listed were stale before this work)." }
+  - claim: The whole test suite still passes.
+    done: [1, 2, 3, 4, 5, 6]
+    files: [server/fullTerminal.test.js]
+    evidence:
+      - { kind: command, what: All tests, command: npm test, expect: "fail 0", result: "1008 tests, 1008 pass" }

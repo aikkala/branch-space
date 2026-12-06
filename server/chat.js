@@ -1768,6 +1768,30 @@ export class Chats extends EventEmitter {
     return this.consoles.runOwn({ terminal: t.id, command, folder, env: { ...process.env, ...this.envFor(folder) } });
   }
 
+  /**
+   * Open the full terminal of a console of `branch` (`terminal`, or its first), or find the one open there already
+   * (see Consoles.openFull): the person's shell in a real terminal of `cols` × `rows`, in the branch's folder as their
+   * own commands are (the project's folder for the main line). Resolves with { session, fresh, terminal }.
+   */
+  async fullTerminal(branch, { terminal = null, cols, rows, defaultBranch = null } = {}) {
+    if (!branch) throw new Error('Which branch is the console for?');
+    const t = terminal ? this.consoles.mustTerminal(terminal) : this.consoles.firstTerminal(branch);
+    if (t.branch !== branch) throw new Error('That console belongs to another branch');
+    const open = this.consoles.fullOf(t.id);
+    if (open) return { session: open, fresh: false, terminal: t.id };
+    const why = this.consoles.fullUnavailable();
+    if (why) throw new Error(why);
+    if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
+    let folder;
+    try {
+      folder = await this.runFolder(branch);
+    } catch (err) {
+      throw new Error(`Couldn't open the branch for the terminal: ${err.message}`);
+    }
+    const opened = this.consoles.openFull({ terminal: t.id, folder, env: { ...process.env, ...this.envFor(folder) }, cols, rows });
+    return { ...opened, terminal: t.id };
+  }
+
   /** Start an approved command in a console of its own; the chat's card follows it there. */
   async startRun(branch, m, folder = null) {
     this.patchRun(branch, m.id, { starting: true }, { quiet: true });

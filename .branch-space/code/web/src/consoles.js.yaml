@@ -1,5 +1,5 @@
 description: >
-  The page's plain-words, list and timeline helpers for consoles (Consoles.jsx): what each branch's consoles show and in which order, how Claude's build steps are folded, whether consoles fit side by side, how the list is grouped, how a command is doing and which chat it came from, and how its output is followed from the live updates.
+  The page's plain-words, list and timeline helpers for consoles (Consoles.jsx): what each branch's consoles show and in which order, how Claude's build steps are folded, whether consoles fit side by side, how the list is grouped, how a command is doing and which chat it came from, how its output is followed from the live updates, and which commands need the full terminal.
 symbols:
   consoleEntries:
     description: "What a console shows, oldest first: the commands from the chat, its notes and Claude's build steps in the order they happened, with runs of reading and searching folded into one quiet line; what came before the console was cleared is left out."
@@ -100,3 +100,12 @@ symbols:
   typeNote:
     description: "The line saying where a command runs when that isn't an ordinary terminal (\"This is using your desktop: look at your screen.\"), before, while or after it runs; nothing for a terminal."
     fingerprint: 2e85ea60
+  needsFullTerminal:
+    description: "Whether a command typed into the input line needs a real terminal to work: a full-screen program (vim, top, less, man), one that asks on the keyboard (ssh, su), a prompt of its own started bare (python, node, psql), an editor git opens, or a container started to type into. Such a command opens in the console's full terminal instead."
+    fingerprint: 7d99d635
+  fullTerminalUrl:
+    description: "The address the page opens a console's full terminal at, with its size and the command to type into it when it opens."
+    fingerprint: "93491954"
+  fullEndedWords:
+    description: "What the full terminal says when it ended."
+    fingerprint: 7d5d12a3
