@@ -208,17 +208,38 @@ export function writeBranchFile(file, branch) {
 }
 
 /**
- * Restart the app once nothing is busy. `isBusy()` says whether any Claude work is running;
- * call `check()` whenever that may have changed. `restart(target, action)` is called at most once; `target` is the
+ * What a restart for an update waits for, in the open `projects`: { claude } things Claude is doing, and in the
+ * consoles { commands } the person typed that still run and { terminals } full terminals left open (vim, ssh). A
+ * restart would end them all, so the app waits until each is done. (A project's busyCount counts the person's
+ * commands too: they are taken out of `claude`.)
+ */
+export function restartWaitsFor(projects) {
+  const out = { claude: 0, commands: 0, terminals: 0 };
+  for (const p of projects) {
+    const use = p.consolesInUse?.() ?? { commands: 0, terminals: 0 };
+    out.claude += Math.max(0, p.busyCount() - use.commands);
+    out.commands += use.commands;
+    out.terminals += use.terminals;
+  }
+  return out;
+}
+
+/**
+ * Restart the app once nothing is busy. `isBusy()` says whether anything a restart would end is going on (Claude's
+ * work, and commands or full terminals the person uses in the consoles); call `check()` whenever that may have
+ * changed. `waitingFor()` (optional) describes what is still going on; while a restart waits, a change in it emits
+ * 'status', so the page can say what the app waits for. `restart(target, action)` is called at most once; `target` is the
  * branch to run from afterwards (null: the same branch, updated); `action` is 'mine' or 'official' to switch between
  * the customised and the official version, or 'try' to try the customisation's branch `target` (see myversion.js), or
  * null.
  */
 export class Updater extends EventEmitter {
-  constructor({ isBusy, restart }) {
+  constructor({ isBusy, restart, waitingFor = null }) {
     super();
     this.isBusy = isBusy;
     this.restart = restart;
+    this.waitingFor = waitingFor;
+    this.lastWaiting = null; // what waitingFor() said when the page was last told
     this.pending = false;
     this.restarting = false;
     this.target = null;
@@ -234,6 +255,7 @@ export class Updater extends EventEmitter {
       this.pending = true;
       this.target = target;
       this.action = action;
+      this.lastWaiting = this.waitingFor ? JSON.stringify(this.waitingFor() ?? null) : null;
       this.emit('status', this.status());
       this.check();
     }
@@ -245,13 +267,23 @@ export class Updater extends EventEmitter {
       this.pending = false;
       this.target = null;
       this.action = null;
+      this.lastWaiting = null;
       this.emit('status', this.status());
     }
     return this.status();
   }
 
   check() {
-    if (!this.pending || this.restarting || this.isBusy()) return false;
+    if (!this.pending || this.restarting) return false;
+    if (this.isBusy()) {
+      const waiting = this.waitingFor ? JSON.stringify(this.waitingFor() ?? null) : null;
+      if (waiting !== this.lastWaiting) {
+        this.lastWaiting = waiting;
+        this.emit('status', this.status());
+      }
+      return false;
+    }
+    this.lastWaiting = null;
     this.restarting = true;
     this.emit('status', this.status());
     this.restart(this.target, this.action);

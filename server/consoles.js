@@ -375,7 +375,8 @@ function removeOnExit(dir) {
  * until the person closes them (or there are too many, or they are a week old).
  *
  * Emits 'console' with a console's full view whenever it changes (its output at most every 200 ms), 'started' and
- * 'ended' with it when its command starts and ends, 'password' when sudo asks for the password, and 'gone' with its id when it was closed.
+ * 'ended' with it when its command starts and ends, 'password' when sudo asks for the password, 'gone' with its id when
+ * it was closed, and 'fullStarted' / 'fullEnded' with a console's id when its full terminal opens and ends.
  *
  * Options: `scanMs` (how often a running command's folder is looked at for new pictures), `askpass` (whether sudo can
  * ask for a password through Branch Space; not on Windows), `now` (for tests), `pty` (makes a full terminal's
@@ -468,6 +469,18 @@ export class Consoles extends EventEmitter {
     let n = 0;
     for (const c of this.items.values()) if (c.status === 'running') n++;
     return n;
+  }
+
+  /**
+   * What the person uses in the consoles right now, for the app's update to wait for: { commands } of their own typed
+   * into a console that still run, and { terminals } full terminals open (an editor or ssh session may be in one).
+   */
+  get inUse() {
+    let commands = 0;
+    for (const c of this.items.values()) if (c.status === 'running' && c.kind === 'own') commands++;
+    let terminals = 0;
+    for (const s of this.ptys.values()) if (!s.exited) terminals++;
+    return { commands, terminals };
   }
 
   /** The consoles running for `branch` (started from its chat). */
@@ -1118,8 +1131,10 @@ export class Consoles extends EventEmitter {
       this.ptys.delete(t.id);
       const now = this.terms.get(t.id);
       if (now) this.emit('terminal', this.terminalView(now));
+      this.emit('fullEnded', t.id);
     });
     this.emit('terminal', this.terminalView(t));
+    this.emit('fullStarted', t.id);
     return { session, fresh: true };
   }
 

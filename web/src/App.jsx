@@ -41,6 +41,7 @@ import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
 import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
+import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { consoleChat, runningMergeWords, runningOn } from './consoles.js';
 import { showWindow, usePhone } from './Window.jsx';
 import { ConsolesButton, ConsolesList, ConsoleWindow } from './Consoles.jsx';
@@ -640,7 +641,7 @@ export default function App() {
     try {
       const res = await api('/api/update', {});
       if (!res.update.restarting) {
-        toast(`The app will restart with the latest version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
+        toast(`The app will restart with the latest version ${waitSentence(res.update, busyAll)}.`, 'warn');
       }
       refresh();
     } catch (err) {
@@ -845,7 +846,7 @@ export default function App() {
     toast(`PR #${res.pr.number} created for ${branch}`, 'ok', { label: 'Open on GitHub', run: () => window.open(res.pr.url, '_blank', 'noreferrer') });
     if (res.note) toast(res.note, 'warn');
     else if (runApp && res.update?.pending && !res.update.restarting) {
-      toast(`The app will switch to ${branch} as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
+      toast(`The app will switch to ${branch} ${waitSentence(res.update, busyAll)}.`, 'warn');
     }
     refresh();
   };
@@ -1407,17 +1408,17 @@ export default function App() {
                     : 'Restarting with the latest version…'}
                 </button>
               ) : update?.pending ? (
-                <button className="fit update" onClick={cancelUpdate} title="The app restarts once Claude has finished. Click to cancel.">
+                <button className="fit update" onClick={cancelUpdate} title={waitTitle(update)}>
                   {update.action === 'mine' ? 'Switching to your version'
                     : update.action === 'official' ? 'Going back to the official version'
-                    : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} when Claude is done ({update.busy ?? busyCount} running) · Cancel
+                    : update.target ? `Switching to ${update.targetLabel ?? update.target}` : update.restartOnly ? 'Restarting' : 'Updating'} {waitShort(update, busyCount)} · Cancel
                 </button>
               ) : update?.available && update.restartOnly && !update.trying ? (
                 <button
                   className="fit update"
                   onClick={startUpdate}
                   title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
-                    'Restarts the app with the same projects open, without downloading anything again; if Claude is working, it waits until Claude has finished.'}
+                    `Restarts the app with the same projects open, without downloading anything again; ${WAITS_FOR}.`}
                 >
                   Restart to use the new version
                 </button>
@@ -1435,14 +1436,14 @@ export default function App() {
                   onClick={startUpdate}
                   title={update.customised
                     ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
-                      'Brings them in and keeps your customisation, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                      `Brings them in and keeps your customisation, then restarts the app with the same projects open; ${WAITS_FOR}. ` +
                       'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
                     : update.from === 'github'
                     ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                      'Downloads and installs it, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished. ' +
+                      `Downloads and installs it, then restarts the app with the same projects open; ${WAITS_FOR}. ` +
                       'If the new version can\'t be installed, the app keeps the version it has.'
                     : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
-                      'Restarts the app; if Claude is working, it waits until Claude has finished.'}
+                      `Restarts the app; ${WAITS_FOR}.`}
                 >
                   Update app
                 </button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { waitSentence } from './updateWait.js';
 
 // Running Branch Space from the person's customised version ("Use my version"), and going back to the official
 // version (see server/myversion.js). `myVersion` comes from the server's state:
@@ -231,7 +232,7 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh })
           myVersion={myVersion}
           busyAll={busyAll}
           onCancel={() => setDialog(null)}
-          onDone={(res) => done(res, `The app will go back to your version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
+          onDone={(res) => done(res, `The app will go back to your version ${waitSentence(res.update, busyAll)}.`)}
         />
       )}
       {dialog === 'back' && (
@@ -239,7 +240,7 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh })
           myVersion={myVersion}
           busyAll={busyAll}
           onCancel={() => setDialog(null)}
-          onDone={(res) => done(res, `The app will go back to the official version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
+          onDone={(res) => done(res, `The app will go back to the official version ${waitSentence(res.update, busyAll)}.`)}
         />
       )}
     </>
@@ -313,7 +314,7 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh })
           myVersion={myVersion}
           busyAll={busyAll}
           onCancel={() => setDialog(null)}
-          onDone={(res) => done(res, `The app will switch to your version as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`)}
+          onDone={(res) => done(res, `The app will switch to your version ${waitSentence(res.update, busyAll)}.`)}
         />
       )}
       {dialogs}

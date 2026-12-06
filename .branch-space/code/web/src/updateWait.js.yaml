@@ -1,0 +1,15 @@
+description: >
+  What the app waits for before it restarts for an update (or to switch version or branch), in plain words for the top bar's button, its tooltip and the messages after asking: Claude's work, and what the person still uses in the consoles.
+symbols:
+  consolesInUse:
+    description: Says what is in use in the consoles, such as "a full terminal open and 2 of your commands running".
+    fingerprint: 2109a96d
+  waitShort:
+    description: The end of the top bar's waiting button, such as "when the consoles are free (a full terminal open)".
+    fingerprint: 5698af38
+  waitSentence:
+    description: The end of the message after asking for a restart, saying what it first waits for.
+    fingerprint: 8605eefa
+  waitTitle:
+    description: The waiting button's tooltip, explaining why it waits for the consoles and how to end a full terminal.
+    fingerprint: ec8898ec

@@ -1,0 +1,36 @@
+done:
+  - An automatic restart for an update (or a switch of version or branch) does not happen while a full terminal is open in a console (vim, ssh, top)
+  - It also keeps waiting while a command the person typed into a console still runs
+  - The page says plainly what the restart is waiting for (Claude, the consoles, or both) and how to free a full terminal, so the person is warned rather than surprised
+  - Once Claude is done and the consoles are free, the restart goes ahead as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The app's restart waits for open full terminals and the person's own running commands as well as Claude's work, and restarts once all are done
+    done: [1, 2, 4]
+    files: [server/update.js, server/index.js, server/consoles.js, server/project.js]
+    evidence:
+      - { kind: test, what: Updater waits for consoles and restarts once free; full terminal and own commands counted; project tells the app when a full terminal opens or ends, test: server/updateWaitsForConsoles.test.js }
+      - { kind: test, what: Earlier updater behaviour unchanged, test: server/update.test.js }
+      - kind: command
+        what: The new and old updater tests pass
+        command: node --test server/updateWaitsForConsoles.test.js server/update.test.js
+        expect: "fail 0"
+        result: 15 tests pass
+      - { kind: text, what: Before the change, text: "Commands typed into a console already counted as busy (through the chat's command count), but an open full terminal did not count at all, so a restart could end a vim or ssh session in it." }
+  - claim: While the restart waits, the top bar, its tooltip, Settings and the message after pressing update say what it waits for, e.g. "Updating when the consoles are free (a full terminal open) · Cancel", and the page is told whenever that changes
+    done: [3]
+    files: [web/src/updateWait.js, web/src/App.jsx, web/src/Settings.jsx, web/src/MyVersion.jsx, web/src/Trying.jsx]
+    evidence:
+      - { kind: test, what: Plain-language wording for Claude only, consoles only and both, test: server/updateWaitsForConsoles.test.js }
+      - { kind: command, what: The page builds, command: npx vite build, expect: built in }
+      - { kind: text, what: Not checked in a running app, text: "The waiting button only shows in a self-hosted or installed copy that can update itself, so it was not screenshotted here; the wording is covered by the tests." }
+  - claim: Code Space descriptions describe the new pieces
+    done: []
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: node bin/branch-space.js map status }
+  - claim: Whole test suite still passes
+    done: [4]
+    files: [server/updateWaitsForConsoles.test.js]
+    evidence:
+      - { kind: command, what: npm test, command: npm test, expect: "fail 0", result: 1015 tests pass }
