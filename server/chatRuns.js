@@ -206,13 +206,29 @@ export function mayRunUnasked(allowed, command, folder) {
  */
 export function takeRuns(reply) {
   const commands = [];
-  const text = String(reply ?? '').replace(/```(?:run|command)[ \t]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
+  const runs = [];
+  const text = String(reply ?? '').replace(/```(?:run|command)([ \t][^\n]*)?\n([\s\S]*?)(?:```|$)/g, (whole, info, body) => {
     const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
     if (!command || command.length > MAX_COMMAND) return whole;
     commands.push(command);
+    runs.push({ command, console: consoleAsked(info), type: typeAsked(info) });
     return '';
   });
-  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), commands };
+  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), commands, runs };
+}
+
+/** The console a run block names (```run console="server"```, or console=tests), or null. */
+export function consoleAsked(info) {
+  const m = /\bconsole\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
+  const name = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return name || null;
+}
+
+/** Where a run block says the command runs (```run type="desktop"```: 'terminal', 'desktop' or 'container'), or null. */
+export function typeAsked(info) {
+  const m = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
+  const type = String(m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim().toLowerCase();
+  return ['terminal', 'desktop', 'container'].includes(type) ? type : null;
 }
 
 /**
@@ -252,9 +268,17 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
-    'Each approved command runs in a console of its own, which the person watches live (with any pictures or web pages',
-    'it makes); the chat stays open meanwhile, so the person may write to you while it runs. If a command uses sudo and',
-    'sudo asks for a password, the console asks the person for it: never ask for passwords in the chat.',
+    'Each approved command runs in one of the branch\'s consoles, which the person watches live (with any pictures or',
+    'web pages it makes); the chat stays open meanwhile, so the person may write to you while it runs. A command goes to',
+    'the console the person is looking at, unless something still runs there (a server, say): then to a free console',
+    'or a new one, so it never waits or interrupts. When the person asks for a particular console (for example "run it',
+    'in the server console"), name it on the block\'s first line: ```run console="server"```; a name the branch has no',
+    'console for opens a new console with that name. Each console has a type, shown to the person as a label: terminal',
+    '(ordinary commands), desktop (a command that opens a window, a plot or a browser on the person\'s own screen) or',
+    'container (commands run inside a container). When a command will open something on the person\'s screen, say so in',
+    'your sentence ("this will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise',
+    'type="container" for one that runs inside a container. If a command uses sudo and sudo asks for a password, the console',
+    'asks the person for it: never ask for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
 }
@@ -366,6 +390,56 @@ export function runningNote(consoles = [], now = Date.now(), { tail = 3000 } = {
   ].join(' ');
 }
 
+/**
+ * What Claude is told with a message about the branch's consoles (`terminals`: each { name, running: the run going on
+ * in it, or null }): their names and what runs in each, so the person can say "run it in the server console". ''
+ * when the branch has only its first console and nothing runs there.
+ */
+export function consolesNote(terminals = [], now = Date.now()) {
+  const typed = (t) => (t.type && t.type !== 'terminal');
+  if (!terminals.length || (terminals.length === 1 && !terminals[0].running && !typed(terminals[0]))) return '';
+  const each = terminals.map((t) => {
+    const r = t.running;
+    const kind = t.type === 'desktop' ? ' (a desktop console: its commands use the person\'s screen)' : t.type === 'container' ? ' (a container console: its commands run inside a container)' : '';
+    // (The person's own command is named only where they let Claude see that console; else just that it is busy.)
+    const busy = !r ? 'free' : r.hidden ? `busy: the person is running something of their own there (for ${took(now - (r.startedAt ?? now))})` : `running \`${r.command}\` for ${took(now - (r.startedAt ?? now))}${r.own ? ' (the person typed it themselves)' : ''}`;
+    return `"${t.name}"${kind}: ${busy}`;
+  });
+  return `(The branch's consoles, where approved commands run: ${each.join('; ')}.)\n`;
+}
+
+/**
+ * What Claude is told about the commands the person typed themselves into the branch's consoles, only from those where
+ * they switched on "Let Claude see what I run here" (`shared`: each { name, runs }, see Consoles.ownFor): each
+ * command, where it ran, how it ended and the end of its output, so "I ran X and it failed, why?" can be answered.
+ * '' when there is nothing to tell.
+ */
+export function ownNote(shared = [], now = Date.now()) {
+  const withRuns = shared.filter((t) => t.runs?.length);
+  if (!withRuns.length) return '';
+  const how = (r) => {
+    const time = took((r.endedAt ?? now) - (r.startedAt ?? now));
+    if (r.status === 'running') return `still running (for ${time})${r.waitsForPassword ? ', waiting for the person to type the password sudo asked for' : ''}`;
+    if (r.status === 'done') return `finished fine after ${time}`;
+    if (r.status === 'stopped') return `was stopped after ${time}${r.note ? ` (${r.note})` : ''}`;
+    if (r.exitCode == null) return `could not run${r.error ? `: ${r.error}` : ''}`;
+    return `failed with exit code ${r.exitCode} after ${time}`;
+  };
+  const each = withRuns.map((t) => {
+    const runs = t.runs.map((r) => {
+      const out = String(r.output ?? '').trim();
+      const shown = out ? `\n\`\`\`\n${r.cut ? '…' : ''}${out.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
+      return `\`${r.command}\`${r.here ? ` (in ${r.here})` : ''}: ${how(r)}.${shown}`;
+    });
+    return `In the console "${t.name}", oldest first:\n${runs.join('\n\n')}`;
+  });
+  return [
+    '(The person typed these commands themselves into the branch\'s consoles, where they let you see what they run.',
+    'You did not run them and cannot type into them; if they ask about one (why it failed, say), this is what happened.',
+    `Passwords they typed are never shown here.\n\n${each.join('\n\n')})\n`,
+  ].join(' ');
+}
+
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
 
 /**
@@ -389,8 +463,10 @@ export function addOutput(sofar, chunk, max = MAX_OUTPUT) {
  *   needs (on Windows, where that can't be sent to a child, it ends the command as before);
  * - `force()` ends it at once (SIGKILL);
  * - `end()` is for when nobody is left to press Force stop (the chat was removed): SIGTERM, then SIGKILL after 3 seconds.
+ * With `input`, the command can be typed to while it runs (a program asking a question): `write(text)` sends it what
+ * the person typed and `endInput()` tells it nothing more comes (Ctrl+D in a terminal); both return whether that worked.
  */
-export function startCommand(command, cwd, { onOutput, onDone, env = process.env } = {}) {
+export function startCommand(command, cwd, { onOutput, onDone, env = process.env, input = false } = {}) {
   const shell = process.platform === 'win32' ? true : fs.existsSync('/bin/bash') ? '/bin/bash' : true;
   let child;
   try {
@@ -398,14 +474,15 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
       cwd,
       shell,
       detached: process.platform !== 'win32',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      // (Python and similar print their output at once instead of saving it up, so it shows live.)
-      env: { ...env, PYTHONUNBUFFERED: '1', FORCE_COLOR: '0', NO_COLOR: '1', TERM: 'dumb' },
+      stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      env: commandEnv(env),
     });
   } catch (err) {
     queueMicrotask(() => onDone?.({ exitCode: null, signal: null, error: err.message }));
-    return { stop: () => {}, force: () => {}, end: () => {} };
+    return { stop: () => {}, force: () => {}, end: () => {}, write: () => false, endInput: () => false };
   }
+  // (Typing to a program that has stopped reading is no reason to crash.)
+  child.stdin?.on('error', () => {});
   let ended = false;
   let startError = null;
   child.stdout.on('data', (d) => onOutput?.(d.toString()));
@@ -453,5 +530,31 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
       signalAll('SIGTERM');
       setTimeout(() => !ended && force(), 3000).unref?.();
     },
+    write: (text) => {
+      if (ended || !child.stdin || child.stdin.destroyed || child.stdin.writableEnded) return false;
+      try {
+        child.stdin.write(String(text));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    endInput: () => {
+      if (ended || !child.stdin || child.stdin.writableEnded) return false;
+      try {
+        child.stdin.end();
+        return true;
+      } catch {
+        return false;
+      }
+    },
   };
+}
+
+/**
+ * The environment a console's command runs with: `env`, with Python and similar printing their output at once instead
+ * of saving it up (so it shows live), and without colours or a terminal's tricks, which a console can't show.
+ */
+export function commandEnv(env = process.env) {
+  return { ...env, PYTHONUNBUFFERED: '1', FORCE_COLOR: '0', NO_COLOR: '1', TERM: 'dumb' };
 }

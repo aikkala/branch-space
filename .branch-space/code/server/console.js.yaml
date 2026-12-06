@@ -1,14 +1,14 @@
 description: >
-  The branch panel's console: what Claude ran during a job and what it printed, taken from the job's stream, plus the live output of long commands, which jobs also write to log files in a folder git ignores. Everything kept is limited, so it never grows without bound.
+  Claude's steps while building a branch, which its first console shows: what Claude ran during a job and what it printed, taken from the job's stream, plus the live output of long commands, which jobs also write to log files in a folder git ignores. Everything kept is limited, so it never grows without bound.
 symbols:
   StepLog:
     description: >
-      The steps of one job, built from Claude's stream as it comes: each tool Claude used (the command, or a plain description) with its output once it finished, and Claude's short messages.
+      The steps of one job, built from Claude's stream as it comes: each tool Claude used (the command, or a plain description) with its output once it finished, and Claude's short messages, each with when it came in so the branch's console can show it in order with the commands run there.
     notes: Keeps only the last few thousand lines of each command's output (a few lines for files read or searches), at most a few hundred steps, and cuts the oldest outputs down when they add up to too much.
-    fingerprint: 22c52906
+    fingerprint: 09097a55
   stepsFromLog:
     description: A finished job's console rebuilt from its log file, with the last live output kept when it ended, so it still shows after a restart.
-    fingerprint: 8f14ee07
+    fingerprint: 19d2ba98
   LiveTail:
     description: Follows the newest log file in a job's folder for long commands, like tail -f, keeping its last few thousand lines and passing on what was added.
     fingerprint: 5fb85857

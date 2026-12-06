@@ -1,18 +1,57 @@
 description: >
-  Consoles on the page: the top bar's Consoles button with how many run, the list of all consoles, and a window for each command the person approved in a chat, separate from the chat, showing the command and its output as it comes, the pictures and web pages it makes, Stop, and a password box when sudo asks for one. Works on a phone, where they show as sheets along the bottom.
+  Consoles on the page: one terminal-like view per branch (the main line too), and more when the person opens them, each showing in order everything happening on its branch: the commands approved in its chats with their live output, notes such as work merged in, and, in the branch's first console, the steps Claude took while building it, folded so it isn't a firehose. Each console has an input line where the person types commands of their own, drawn in their own colour; Claude's commands (approved in the chat, or run while building) show in Claude's colour as read-only blocks beside them. A switch per console lets Claude see what the person runs there, off by default. Also the top bar's Consoles button and the list of every console. Works on a phone, where consoles show as tabs.
 symbols:
   ConsolesButton:
-    description: "The top bar's button, saying how many consoles run and, when one waits for it, that a password is needed."
-    fingerprint: 6b2dc780
+    description: "The top bar's button, saying how many commands run in consoles and, when one waits for it, that a password is needed."
+    fingerprint: 74d05f44
   ConsolesList:
-    description: "The list of every console, running ones first (long-running ones marked, with Stop at hand), then finished ones, and older ones folded under \"Earlier\"; each can be opened, stopped or closed, and every finished one closed at once."
-    fingerprint: e3b72f6b
+    description: "The list of every branch's consoles (it says the person can type commands into them too): those where something runs first (long-running ones marked, with Stop at hand), then the free ones, and those of branches merged and closed folded under \"Earlier\"; each opens its branch's consoles, and finished commands can be cleared at once."
+    fingerprint: e8307335
+  BranchConsoles:
+    description: "A branch's consoles with \"+ New console\": two or three side by side when there is room on a computer, else tabs (always on a phone). The one the person clicks is the one commands go to first."
+    fingerprint: e21848bf
   ConsoleWindow:
-    description: "One console in a window of its own, with the chat (and branch) that started it and a way back there, its whole output followed live, what it made, the password box, and Stop or Close."
-    fingerprint: c57ceedc
-  ConsoleRow:
-    description: "One console in the list, with its command, how it is doing and which chat started it."
-    fingerprint: 8d331c0f
+    description: "A branch's consoles in a bigger window of their own, side by side, or one console of a branch merged and closed."
+    fingerprint: 08a30647
+  TerminalPane:
+    description: "One console: its name (which can be changed), its type label, \"Claude can see\" when the person let it, the input line at its foot, a line saying so while something runs that uses the desktop or a container, whether something runs in it, Clear and Close, and everything that happened there in order, following along at the bottom unless the person scrolled up."
+    fingerprint: 3d542753
+  TabHead:
+    description: "Rename, the type label (to change it), \"Claude can see\" when the person let it, Clear and Close for a console shown as a tab."
+    fingerprint: 34b2c531
+  RunEntry:
+    description: "A command Claude asked for in the chat and the person approved, always shown in full in Claude's colour and read-only: how it is doing, the chat it came from, Stop, the password box, its output followed live, and what it made."
+    fingerprint: 3051d33d
+  OwnEntry:
+    description: "A command the person typed into the console, in their own colour like a terminal's prompt and output (with the folder it ran in): how it is doing, Stop, the password box when sudo asks, typing to it while it runs, and what it made."
+    fingerprint: fd1d0d27
+  TypeInto:
+    description: "\"Type to it\": answering a question the person's running command asks. When the program seems to ask for a password, or the person ticks Hide, what is typed shows only as dots and never in the output; \"Done typing\" tells it nothing more comes."
+    fingerprint: 99e00d55
+  CommandLine:
+    description: "The input line at a console's foot: where the person's shell is, a text box and Run (Enter on a computer; up and down bring back earlier commands; a plain box with Run on a phone), and below it \"Let Claude see what I run here\", which says plainly when Claude can see."
+    fingerprint: 6a5011f3
+  ClaudeCommand:
+    description: "One of Claude's commands while building, in Claude's colour, with its output folded under \"show output\" (and the live output of a long one while it runs)."
+    fingerprint: 2ddf4e4a
+  QuietSteps:
+    description: "A run of Claude reading, searching and editing as one quiet line, such as \"looked at 12 files\", that opens to the list."
+    fingerprint: 81954eb8
+  ClaudeSaid:
+    description: "Something Claude wrote while building, on one line that opens in full."
+    fingerprint: b7e16381
+  NoteLine:
+    description: "A note line in a console, such as work from another branch added here or the branch closed."
+    fingerprint: 39bca45c
+  TerminalRow:
+    description: "One console in the list, with its name, type label and branch and what runs there."
+    fingerprint: "e2d3016f"
+  useRunOutput:
+    description: "A command's output: followed live while it runs (fetched in full once), its end once finished until the person asks for the rest."
+    fingerprint: ed63ae51
+  useBuildConsole:
+    description: "Claude's steps while building a branch, loaded and kept up to date from the live updates."
+    fingerprint: bcb715e8
   StopButtons:
     description: "Stop, which works like Ctrl+C, and, once pressed, Force stop."
     fingerprint: 7d9e66cd

@@ -5,13 +5,28 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addOutput, startCommand } from './chatRuns.js';
+import { addOutput, commandEnv, startCommand } from './chatRuns.js';
 
-// Consoles: a live window for each command the person approved in a chat (and each one set up there to run by itself
-// later). A console belongs to no chat: closing a chat, or starting a new one, leaves its consoles running. Each
-// remembers the chat and branch that started it, so the page can go back there. A console keeps the command's
-// output, the pictures and web pages the command made or changed in its folder while it ran, and, when sudo asks for
-// the person's password, shows a password box (see askpass.js): the password goes only to sudo and is never kept.
+// Consoles: one terminal-like view per branch (the main line too), showing everything that happens there in order:
+// the commands the person approved in that branch's chats (and those set up there to run by itself later), with their
+// live output, notes such as "work from another branch was added here", and, on the page, the steps Claude takes
+// while building the branch (see server/console.js). A branch may have several consoles ("+ New console"), each with a
+// name the person can change (for example "server" or "tests").
+//
+// Two layers are kept here:
+// - Runs (`items`): one approved command each, which belongs to no chat: closing a chat, or starting a new one, leaves
+//   it running. Each remembers the chat and branch that started it, so the page can go back there. A run keeps the
+//   command's output, the pictures and web pages it made or changed in its folder while it ran, and, when sudo asks
+//   for the person's password, shows a password box (see askpass.js): the password goes only to sudo and is never kept.
+// - Consoles (`terms`): the views per branch the runs show in. A command goes to the console the person is looking at
+//   (or the one Claude named), unless something still runs there: then to a free console of the branch, or a new one
+//   (see pickTerminal). A console whose branch was merged and closed says so and stays, among the earlier ones.
+//
+// The person can also type commands of their own into a console, as in a terminal (runOwn): each runs in the
+// branch's folder like the approved ones, but as the person's own, in a shell of theirs that remembers between their
+// commands which folder they moved to and the settings they made (cd, export, activating an environment). Claude's
+// commands never go into it. Claude is told about the person's commands only in the consoles where the person
+// switched on "Let Claude see what I run here" (`share`, off by default; see ownFor).
 
 const HELPER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'askpass.js');
 
@@ -31,6 +46,35 @@ export const MAX_KEPT = 40;
 export const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 // How much of the output the list of consoles (and the page's first look) gets; a console's own view has it all.
 export const TAIL = 2000;
+/** The name of a branch's first console, and the longest name a console may have. */
+export const FIRST_NAME = 'Console';
+export const MAX_NAME = 40;
+/** Notes kept per console (the oldest go first), consoles a branch may have, and consoles of closed branches kept. */
+export const MAX_NOTES = 30;
+export const MAX_PER_BRANCH = 8;
+export const MAX_GONE = 30;
+/** The longest command the person may type, and the most typed at once to a running program. */
+export const MAX_OWN_COMMAND = 8000;
+export const MAX_TYPED = 10_000;
+/** How many of the person's latest commands in a console Claude is told about (when they let it), and how much of each output. */
+export const SHARED_RUNS = 5;
+export const SHARED_OUTPUT = 2500;
+/** What is shown in a command's output for something typed to it hidden (a password): never what was typed, nor how long it was. */
+export const HIDDEN_TYPED = '••••••';
+
+// The shell the person's own commands run in (see runOwn): it runs the command as typed, then, however it ended,
+// notes the folder it ended in and its settings (exported variables), so the next command starts from there as in a
+// terminal. The command comes in a variable rather than inside this text, so nothing typed can change the wrapper.
+export const OWN_SHELL = `__bs_state=$BRANCH_SPACE_STATE
+__bs_cmd=$BRANCH_SPACE_COMMAND
+unset BRANCH_SPACE_STATE BRANCH_SPACE_COMMAND
+trap '{ builtin printf "%s\\0" "$PWD"; env -0; } > "$__bs_state.part" 2>/dev/null && command mv -f "$__bs_state.part" "$__bs_state" 2>/dev/null' EXIT
+eval "$__bs_cmd"
+`;
+// Settings the shell sets by itself, or that Branch Space gives every command afresh: never remembered.
+const SHELL_OWN_VARS = new Set(['PWD', 'OLDPWD', 'SHLVL', '_', 'SUDO_ASKPASS', 'PYTHONUNBUFFERED', 'FORCE_COLOR', 'NO_COLOR', 'TERM']);
+const MAX_SHELL_VARS = 300;
+const MAX_SHELL_VALUE = 32 * 1024;
 
 // The `sudo` a console's command finds first: it runs the real one (the next `sudo` on the PATH) with -A, so that sudo
 // asks Branch Space's helper for the password (SUDO_ASKPASS) instead of failing for want of a terminal.
@@ -125,6 +169,177 @@ export function consoleFile(c, rel) {
   }
 }
 
+// ---- the type of a console: where its commands run -------------------------------------------------------------
+// Terminal (the default): commands run normally in the branch's folder. Desktop: a command uses the computer's screen
+// (it opens a window, a browser or a plot), so the person should look at their screen; the console doesn't show the
+// picture, it only says so. Container: the commands run inside a container, not directly on the computer. These are
+// labels and hints; they change nothing about how a command runs.
+export const CONSOLE_TYPES = ['terminal', 'desktop', 'container'];
+
+/** `x` as a console type ('terminal', 'desktop' or 'container'), or null for anything else. */
+export function asType(x) {
+  const s = String(x ?? '').trim().toLowerCase();
+  return CONSOLE_TYPES.includes(s) ? s : null;
+}
+
+// Programs that open a window (or a browser) on the person's screen.
+const DESKTOP_PROGRAMS = new Set([
+  'xdg-open', 'gnome-open', 'firefox', 'chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable', 'brave-browser', 'microsoft-edge',
+  'code', 'gedit', 'kate', 'gnome-terminal', 'xterm', 'konsole', 'nautilus', 'dolphin', 'thunar', 'eog', 'evince', 'okular', 'vlc', 'mpv', 'feh',
+  'display', 'gimp', 'inkscape', 'blender', 'libreoffice', 'soffice', 'zenity', 'notify-send', 'scrot', 'flameshot', 'wmctrl', 'xdotool',
+  'glxgears', 'xeyes', 'xclock', 'electron',
+]);
+// Programs that put a command inside a container, and the words after them that do it (`docker compose run` too).
+const CONTAINER_PROGRAMS = {
+  docker: ['run', 'exec'], podman: ['run', 'exec'], nerdctl: ['run', 'exec'], 'docker-compose': ['run', 'exec'], 'podman-compose': ['run', 'exec'],
+  devcontainer: ['exec'], apptainer: ['exec', 'run', 'shell'], singularity: ['exec', 'run', 'shell'], distrobox: ['enter'],
+};
+// Words in front of the real program that don't change what it does.
+const WRAPPERS = new Set(['sudo', 'nohup', 'time', 'env', 'exec', 'command', 'setsid', 'nice', 'stdbuf', 'timeout']);
+
+/** The words of one part of a command (quotes and the lot kept simple: this only guesses). */
+function wordsOf(part) {
+  return part.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+}
+
+/**
+ * Where a command seems to run, judging by the command alone: 'container' (it starts a program inside a container),
+ * 'desktop' (it starts a program that opens a window or a browser on the person's screen, or needs a display), or
+ * null when it looks like an ordinary command. A guess, never a promise: the person and Claude can say otherwise.
+ */
+export function consoleTypeOf(command) {
+  let desktop = false;
+  for (const part of String(command ?? '').split(/&&|\|\||[;|&\n]/)) {
+    let words = wordsOf(part.trim());
+    let display = false;
+    // (Leading `VAR=value` words and wrappers such as sudo or nohup.)
+    while (words.length) {
+      const w = words[0];
+      const set = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(w);
+      if (set) {
+        if (set[1] === 'DISPLAY' && set[2].replace(/["']/g, '')) display = true;
+        words.shift();
+      } else if (WRAPPERS.has(w.replace(/^.*\//, ''))) {
+        words.shift();
+        while (words.length && /^-/.test(words[0])) {
+          const option = words.shift();
+          if (['-u', '-g'].includes(option)) words.shift(); // (sudo -u someone: the name is not the program)
+        }
+      } else break;
+    }
+    if (!words.length) continue;
+    const program = words[0].replace(/^["']|["']$/g, '').replace(/^.*\//, '');
+    const rest = words.slice(1).map((x) => x.replace(/^["']|["']$/g, ''));
+    const verbs = CONTAINER_PROGRAMS[program];
+    const args = rest.filter((x) => !x.startsWith('-'));
+    if (verbs && (args[0] === 'compose' ? ['run', 'exec'].includes(args[1]) : verbs.includes(args[0]))) return 'container';
+    // (`npx electron` and the like: the program after the launcher.)
+    const tool = ['npx', 'pnpx', 'bunx', 'yarn', 'pnpm'].includes(program) ? args[0] ?? '' : program;
+    const after = ['npx', 'pnpx', 'bunx', 'yarn', 'pnpm'].includes(program) ? args.slice(1) : args;
+    if (display || DESKTOP_PROGRAMS.has(tool)) desktop = true;
+    else if (rest.some((x) => ['--headed', '--gui', '--no-headless', '--open', '--open=true'].includes(x))) desktop = true;
+    else if (/^(cypress|playwright)$/.test(tool) && /^(open|codegen)$/.test(after[0] ?? '')) desktop = true;
+    else if (tool === 'jupyter' && /^(notebook|lab|nbclassic)$/.test(after[0] ?? '') && !rest.includes('--no-browser')) desktop = true;
+    else if (/^python[\d.]*$/.test(program) && rest[0] === '-m' && rest[1] === 'webbrowser') desktop = true;
+  }
+  return desktop ? 'desktop' : null;
+}
+
+// ---- the person's own shell: what it remembers between their commands --------------------------------------------
+
+/** `value` (a PATH-like list) with the helper's folder taken out (it is put back first for every command anyway). */
+function withoutDir(value, dir) {
+  if (!dir || typeof value !== 'string') return value;
+  return value.split(path.delimiter).filter((d) => d !== dir).join(path.delimiter);
+}
+
+/**
+ * What the person's shell changed, given the settings it started with (`before`) and those it ended with (`after`,
+ * both { NAME: value }): { set: { NAME: value }, unset: [NAME] }. The shell's own settings and Branch Space's are left
+ * out, and so is the folder of sudo's helper in PATH (`helperBin`); far too many or too long settings are not kept.
+ */
+export function shellChanges(before = {}, after = {}, { helperBin = null } = {}) {
+  const keep = (k) => !SHELL_OWN_VARS.has(k) && !k.startsWith('BRANCH_SPACE_');
+  const set = {};
+  const unset = [];
+  let n = 0;
+  for (const [k, v] of Object.entries(after)) {
+    if (!keep(k) || typeof v !== 'string' || v.length > MAX_SHELL_VALUE) continue;
+    const was = k === 'PATH' ? withoutDir(before[k], helperBin) : before[k];
+    const now = k === 'PATH' ? withoutDir(v, helperBin) : v;
+    if (was === now) continue;
+    if (++n > MAX_SHELL_VARS) break;
+    set[k] = now;
+  }
+  for (const k of Object.keys(before)) if (keep(k) && !(k in after)) unset.push(k);
+  return { set, unset };
+}
+
+/** What the person's shell wrote as it ended (see OWN_SHELL): { cwd, env }, or null when it couldn't be read. */
+export function readShellState(text) {
+  const parts = String(text ?? '').split('\0');
+  const cwd = parts.shift();
+  if (!cwd || !path.isAbsolute(cwd) || !parts.length) return null;
+  const env = {};
+  for (const p of parts) {
+    const eq = p.indexOf('=');
+    if (eq > 0) env[p.slice(0, eq)] = p.slice(eq + 1);
+  }
+  return { cwd, env };
+}
+
+const realOr = (p) => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+/**
+ * Where the person's shell is, remembered so it holds when the branch's folder moves: { rel } inside `folder` (''
+ * for the folder itself), else { abs }.
+ */
+export function shellPlace(folder, cwd) {
+  if (!cwd) return { rel: '' };
+  if (folder) {
+    const rel = path.relative(realOr(folder), realOr(cwd));
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) return { rel: rel.split(path.sep).join('/') };
+  }
+  return { abs: cwd };
+}
+
+/** The folder the person's next command starts in: where their shell was (`place`), else the branch's folder. */
+export function shellFolder(folder, place) {
+  const there = place?.abs ?? (place?.rel ? path.join(folder ?? '', place.rel) : null);
+  if (there) {
+    try {
+      if (fs.statSync(there).isDirectory()) return there;
+    } catch {
+      /* gone since: start in the branch's folder */
+    }
+  }
+  return folder;
+}
+
+/** Where the person's shell is, as their input line shows it: '' in the branch's folder, a folder inside it, or a full path. */
+export function shellWhere(place) {
+  if (!place) return '';
+  if (place.abs) {
+    const home = os.homedir();
+    return home && (place.abs === home || place.abs.startsWith(`${home}/`)) ? `~${place.abs.slice(home.length)}` : place.abs;
+  }
+  return place.rel ?? '';
+}
+
+/** A console's name as the person (or Claude) wrote it, made safe: one short line, or '' when nothing is left. */
+export function cleanName(name) {
+  return String(name ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
+}
+
+/** Two console names that are the same to the person (case and spaces aside). */
+export const sameName = (a, b) => cleanName(a).toLowerCase() === cleanName(b).toLowerCase();
+
 /** sudo's question, made safe to show: one short line of plain text. */
 export function cleanPrompt(prompt) {
   const text = String(prompt ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -172,6 +387,12 @@ export class Consoles extends EventEmitter {
     this.asks = new Map(); // console id -> the helper's connection, while sudo waits for the password
     this.timers = new Map(); // console id -> pending update while output streams in
     this.helper = null; // the sudo helper's socket and script, once made
+    this.terms = new Map(); // id -> a console of a branch: { id, branch, name, first, createdAt, notes, gone, type, typeFixed }
+    this.looking = new Map(); // branch -> the console the person looks at on the page (where commands go first)
+    // console id -> what the person's own shell there remembers between their commands: { place, set, unset }. Kept in
+    // memory only (settings may hold secrets): when the app restarts, each starts afresh, like a new terminal.
+    this.shells = new Map();
+    this.shellDir = null; // the private folder the person's shells note their state in
     this.load();
   }
 
@@ -183,7 +404,13 @@ export class Consoles extends EventEmitter {
     } catch {
       return;
     }
-    for (const c of Array.isArray(saved) ? saved : []) {
+    // (Saved before consoles were per branch: a plain list of runs.)
+    const runs = Array.isArray(saved) ? saved : Array.isArray(saved?.runs) ? saved.runs : [];
+    for (const t of Array.isArray(saved?.terminals) ? saved.terminals : []) {
+      if (!t?.id || typeof t.branch !== 'string') continue;
+      this.terms.set(t.id, { notes: [], gone: null, ...t, name: cleanName(t.name) || FIRST_NAME, type: asType(t.type) ?? 'terminal', typeFixed: asType(t.typeFixed), share: t.share === true });
+    }
+    for (const c of runs) {
       if (!c?.id || typeof c.command !== 'string') continue;
       // A command that ran when the app stopped was stopped with it.
       const fixed = c.status === 'running'
@@ -191,13 +418,19 @@ export class Consoles extends EventEmitter {
         : { ...c, password: null };
       this.items.set(c.id, fixed);
     }
+    // Each run shows in a console of its branch: older ones, from before, in the branch's first.
+    for (const c of this.items.values()) {
+      if (c.terminal && this.terms.has(c.terminal)) continue;
+      const branch = c.branch ?? c.chat?.branch ?? null;
+      if (branch) c.terminal = this.firstTerminal(branch, { quiet: true }).id;
+    }
   }
 
   save() {
     if (!this.file) return;
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify([...this.items.values()], null, 1));
+      fs.writeFileSync(this.file, JSON.stringify({ runs: [...this.items.values()], terminals: [...this.terms.values()] }, null, 1));
     } catch {
       /* kept in memory; saved next time */
     }
@@ -254,17 +487,29 @@ export class Consoles extends EventEmitter {
   /**
    * Start `command` in `folder` in a new console. `chat`: { id, branch } of the chat that started it; `kind`: 'run' (the
    * person approved it in the chat) or 'later' (set up to run by itself); `runId` / `laterId`: its message in that chat;
-   * `where`, `mismatch`: where it runs, as the chat's card says. Resolves with the console.
+   * `where`, `mismatch`: where it runs, as the chat's card says; `terminal`: the id of the console of `branch` it shows
+   * in (by default one picked as pickTerminal does); `type`: where Claude says it runs ('desktop', 'container' or
+   * 'terminal'), else it is guessed from the command (see consoleTypeOf). Resolves with the run.
+   * For the person's own commands (kind 'own', see runOwn): `run` is what the shell really runs (the wrapper), `cwd`
+   * where it starts, `input` lets the person type to it, and `state` is the file its shell notes its state in.
    */
-  async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null }) {
+  async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null, terminal = null, type = null, run: runText = null, cwd = null, input = false, state = null }) {
     const id = newId();
     const startedAt = this.now();
+    const home = branch ? (this.terms.get(terminal)?.branch === branch && !this.terms.get(terminal).gone ? this.terms.get(terminal) : this.pickTerminal(branch).terminal) : null;
+    // Where it runs: what the person set the console to, else what Claude said, else a guess from the command.
+    const runType = home?.typeFixed ?? asType(type) ?? consoleTypeOf(command) ?? 'terminal';
     const c = {
-      id, kind, command, branch, chat, runId, laterId, folder, where, mismatch,
+      id, kind, command, branch, chat, runId, laterId, folder, where, mismatch, terminal: home?.id ?? null, type: runType,
       status: 'running', startedAt, endedAt: null, exitCode: null, error: null, note: null, stopping: false,
       output: '', truncated: false, pictures: [], password: null, passwordAsks: 0, passwordCancelled: false,
+      ...(kind === 'own' ? { here: shellWhere(shellPlace(folder, cwd ?? folder)), input: !!input } : {}),
     };
     this.items.set(id, c);
+    if (home && home.type !== runType) {
+      home.type = runType;
+      this.emit('terminal', this.terminalView(home));
+    }
     const key = crypto.randomBytes(18).toString('hex');
     const helper = await this.helperReady();
     const extra = {};
@@ -280,8 +525,10 @@ export class Consoles extends EventEmitter {
       this.keys.set(key, id);
     }
     let stopped = false;
-    const run = startCommand(command, folder, {
-      env: { ...env, ...extra },
+    const runEnv = { ...env, ...extra };
+    const run = startCommand(runText ?? command, cwd ?? folder, {
+      env: runEnv,
+      input,
       onOutput: (chunk) => {
         const now = this.items.get(id);
         if (!now) return;
@@ -292,6 +539,7 @@ export class Consoles extends EventEmitter {
       },
       onDone: ({ exitCode, signal, error }) => {
         this.keys.delete(key);
+        if (state) this.noteShell(home?.id, folder, state, runEnv, helper?.bin ?? null);
         this.finish(id, { exitCode, signal, error, stopped });
       },
     });
@@ -311,12 +559,152 @@ export class Consoles extends EventEmitter {
         stopped = true;
         run.end();
       },
+      write: (text) => run.write?.(text) ?? false,
+      endInput: () => run.endInput?.() ?? false,
     });
     this.tidy();
     this.save();
     this.emit('console', this.view(c));
     this.emit('started', this.view(c));
     return this.view(c);
+  }
+
+  // ---- the person's own commands ---------------------------------------------------------------------------------
+
+  /**
+   * The person typed `command` into console `terminal`: run it there, in `folder` (the branch's folder), with `env`,
+   * as their own: in their own shell, which starts where their last command there left off (the folder it moved to,
+   * the settings it made), and which they can type to while it runs. Claude's commands never go into it, and it may
+   * run beside one of Claude's in the same console. Resolves with the run.
+   */
+  async runOwn({ terminal, command, folder, env = process.env }) {
+    const t = this.mustTerminal(terminal);
+    if (t.gone) throw new Error('This console\'s branch was closed, so nothing more can run here.');
+    const text = String(command ?? '').replace(/\r\n?/g, '\n').trim();
+    if (!text) throw new Error('Type a command first');
+    if (text.length > MAX_OWN_COMMAND) throw new Error('That command is too long');
+    const shell = this.shells.get(t.id) ?? null;
+    const runEnv = { ...env };
+    for (const [k, v] of Object.entries(shell?.set ?? {})) runEnv[k] = v;
+    for (const k of shell?.unset ?? []) delete runEnv[k];
+    const cwd = shellFolder(folder, shell?.place);
+    let state = null;
+    let wrapped = null;
+    const dir = process.platform !== 'win32' && fs.existsSync('/bin/bash') ? this.privateDir() : null;
+    if (dir) {
+      state = path.join(dir, `${t.id}-${newId()}`);
+      Object.assign(runEnv, { BRANCH_SPACE_COMMAND: text, BRANCH_SPACE_STATE: state });
+      wrapped = OWN_SHELL;
+    }
+    return this.start({ command: text, run: wrapped, folder, cwd, env: runEnv, branch: t.branch, kind: 'own', terminal: t.id, input: true, state });
+  }
+
+  /** A folder only this user can open, for the person's shells to note their state in; removed when the app ends. */
+  privateDir() {
+    if (this.shellDir && fs.existsSync(this.shellDir)) return this.shellDir;
+    try {
+      this.shellDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-shell-'));
+      fs.chmodSync(this.shellDir, 0o700);
+      removeOnExit(this.shellDir);
+    } catch {
+      this.shellDir = null;
+    }
+    return this.shellDir;
+  }
+
+  /** The person's command in console `terminalId` ended: remember where its shell is and what it set, for the next one. */
+  noteShell(terminalId, folder, file, startEnv, helperBin) {
+    let text = null;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      /* it ended without noting it (killed): the shell stays as it was */
+    }
+    for (const f of [file, `${file}.part`]) fs.rm(f, { force: true }, () => {});
+    const after = text ? readShellState(text) : null;
+    const t = terminalId ? this.terms.get(terminalId) : null;
+    if (!after || !t) return;
+    const before = commandEnv(startEnv);
+    delete before.BRANCH_SPACE_COMMAND;
+    delete before.BRANCH_SPACE_STATE;
+    const was = this.shells.get(t.id) ?? { set: {}, unset: [] };
+    const changes = shellChanges(before, after.env, { helperBin });
+    // (What earlier commands set stays unless this one changed it again.)
+    const set = { ...was.set };
+    for (const k of changes.unset) delete set[k];
+    Object.assign(set, changes.set);
+    const unset = [...new Set([...(was.unset ?? []).filter((k) => !(k in changes.set)), ...changes.unset])];
+    const place = shellPlace(folder, after.cwd);
+    const moved = shellWhere(place) !== shellWhere(was.place);
+    this.shells.set(t.id, { place, set, unset });
+    if (moved) this.emit('terminal', this.terminalView(t));
+  }
+
+  /**
+   * The person typed `text` to their command `id` while it runs (answering a program's question): it goes to the
+   * command as if typed in a terminal, and shows in its output, unless `hidden` (a password): then only dots show,
+   * and what was typed is never kept, shown or given to Claude.
+   */
+  send(id, text, { hidden = false } = {}) {
+    const c = this.mustGet(id);
+    if (c.kind !== 'own') throw new Error('Only the commands you typed here can be typed to.');
+    if (c.status !== 'running') throw new Error('That command has finished.');
+    const line = String(text ?? '').replace(/\r\n?/g, '\n');
+    if (line.length > MAX_TYPED) throw new Error('That is too much to type at once');
+    if (!this.handles.get(id)?.write?.(`${line}\n`)) throw new Error('That command isn\'t taking any more typing.');
+    const next = addOutput(c.output, `${hidden ? HIDDEN_TYPED : line}\n`);
+    c.output = next.text;
+    c.truncated = c.truncated || next.truncated;
+    this.changed(id);
+    return this.view(c, { full: false });
+  }
+
+  /** The person has nothing more to type to their command `id` (Ctrl+D in a terminal). */
+  endInput(id) {
+    const c = this.mustGet(id);
+    if (c.kind !== 'own' || c.status !== 'running') throw new Error('That command isn\'t taking any typing.');
+    this.handles.get(id)?.endInput?.();
+    c.input = false;
+    this.emit('console', this.view(c));
+    return this.view(c, { full: false });
+  }
+
+  /**
+   * "Let Claude see what I run here" for console `id` (off by default): while on, Claude is told the person's latest
+   * commands there and their output (see ownFor). The console notes each change, so it is plain when Claude can see.
+   */
+  setShare(id, on) {
+    const t = this.mustTerminal(id);
+    const want = on === true;
+    if (!!t.share === want) return this.terminalView(t);
+    t.share = want;
+    this.addNote(t, want ? 'Claude can now see what you run here.' : 'Claude no longer sees what you run here.', 'share');
+    this.save();
+    return this.terminalView(t);
+  }
+
+  /**
+   * What Claude may know of the person's own commands on `branch`: for each console of it where the person let Claude
+   * see (see setShare), its name and the latest few of their commands since it was last cleared, oldest first, each
+   * with how it is doing and the end of its output. Nothing from consoles where they didn't.
+   */
+  ownFor(branch) {
+    return this.terminalsOf(branch)
+      .filter((t) => t.share)
+      .map((t) => ({
+        name: t.name,
+        runs: this.terminalRuns(t.id)
+          .filter((c) => c.kind === 'own' && (c.startedAt ?? 0) >= (t.clearedAt ?? 0))
+          .slice(-SHARED_RUNS)
+          .map((c) => {
+            const out = String(c.output ?? '');
+            return {
+              command: c.command, here: c.here ?? '', status: c.status, exitCode: c.exitCode, error: c.error, note: c.note,
+              startedAt: c.startedAt, endedAt: c.endedAt, waitsForPassword: !!c.password,
+              output: out.length > SHARED_OUTPUT ? out.slice(-SHARED_OUTPUT) : out, cut: out.length > SHARED_OUTPUT || !!c.truncated,
+            };
+          }),
+      }));
   }
 
   /** Tell the page about new output, at most every 200 ms. */
@@ -391,8 +779,11 @@ export class Consoles extends EventEmitter {
   }
 
   /** End every command running for `branch` (its branch was removed): SIGTERM, then at once after a moment. */
-  endFor(branch) {
-    for (const c of this.runningFor(branch)) this.handles.get(c.id)?.end();
+  endFor(branch, note = 'its branch was removed') {
+    for (const c of this.runningFor(branch)) {
+      if (note) c.note = note;
+      this.handles.get(c.id)?.end();
+    }
   }
 
   /** End every running command (the project is closed). */
@@ -413,9 +804,13 @@ export class Consoles extends EventEmitter {
   closeFinished() {
     const gone = [...this.items.values()].filter((c) => c.status !== 'running').map((c) => c.id);
     for (const id of gone) this.items.delete(id);
-    if (gone.length) {
+    // (And the consoles of closed branches, now that nothing runs in them.)
+    const closed = [...this.terms.values()].filter((t) => t.gone && !this.busyTerminal(t.id)).map((t) => t.id);
+    for (const id of closed) this.terms.delete(id);
+    if (gone.length || closed.length) {
       this.save();
       for (const id of gone) this.emit('gone', id);
+      for (const id of closed) this.emit('terminalGone', id);
     }
     return gone.length;
   }
@@ -436,6 +831,247 @@ export class Consoles extends EventEmitter {
         this.emit('gone', c.id);
       }
     });
+    // Consoles of closed branches: kept while something runs in them, else for a week, and only the newest MAX_GONE.
+    const gone = [...this.terms.values()].filter((t) => t.gone && !this.busyTerminal(t.id)).sort((a, b) => (b.gone.at ?? 0) - (a.gone.at ?? 0));
+    gone.forEach((t, i) => {
+      if (i >= MAX_GONE || now - (t.gone.at ?? now) > KEEP_MS) this.dropTerminal(t.id);
+    });
+  }
+
+  // ---- the consoles of each branch ------------------------------------------------------------------------------
+
+  /** A console as the page sees it. */
+  terminalView(t) {
+    return t ? { ...t, notes: [...(t.notes ?? [])], share: !!t.share, here: shellWhere(this.shells.get(t.id)?.place) } : null;
+  }
+
+  /** Every console of every branch (also those of closed branches), oldest first. */
+  terminalList() {
+    return [...this.terms.values()].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)).map((t) => this.terminalView(t));
+  }
+
+  /** The consoles of `branch` still open, its first one first (`gone`: those of a closed branch of that name instead). */
+  terminalsOf(branch, { gone = false } = {}) {
+    return [...this.terms.values()]
+      .filter((t) => t.branch === branch && !!t.gone === gone)
+      .sort((a, b) => Number(b.first) - Number(a.first) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  }
+
+  terminal(id) {
+    return this.terms.get(id) ?? null;
+  }
+
+  mustTerminal(id) {
+    const t = this.terms.get(id);
+    if (!t) throw new Error('That console isn\'t there any more');
+    return t;
+  }
+
+  /** The runs shown in console `id`, oldest first. */
+  terminalRuns(id) {
+    return [...this.items.values()].filter((c) => c.terminal === id).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
+  }
+
+  /** The run still going on in console `id`, or null when it is free. */
+  busyTerminal(id) {
+    return [...this.items.values()].find((c) => c.terminal === id && c.status === 'running') ?? null;
+  }
+
+  /** The first console of `branch`, made when it has none yet (it opens with the branch). */
+  firstTerminal(branch, { quiet = false } = {}) {
+    const open = this.terminalsOf(branch);
+    const first = open.find((t) => t.first) ?? open[0];
+    if (first) return first;
+    return this.addTerminal(branch, FIRST_NAME, { first: true, quiet });
+  }
+
+  addTerminal(branch, name, { first = false, quiet = false } = {}) {
+    const t = { id: `t-${newId()}`, branch, name: this.freeName(branch, name), first, createdAt: this.now(), notes: [], gone: null, type: 'terminal', typeFixed: null, share: false };
+    this.terms.set(t.id, t);
+    if (!quiet) {
+      this.save();
+      this.emit('terminal', this.terminalView(t));
+    }
+    return t;
+  }
+
+  /** `name` (or "Console 2", "Console 3", … when left out), made different from the names of the branch's other consoles. */
+  freeName(branch, name, { except = null } = {}) {
+    const taken = this.terminalsOf(branch).filter((t) => t.id !== except).map((t) => t.name);
+    const has = (n) => taken.some((x) => sameName(x, n));
+    let base = cleanName(name);
+    if (!base) {
+      let n = taken.length + 1;
+      while (has(`${FIRST_NAME} ${n}`)) n++;
+      return `${FIRST_NAME} ${n}`;
+    }
+    if (!has(base)) return base;
+    let n = 2;
+    while (has(`${base} ${n}`)) n++;
+    return `${base.slice(0, MAX_NAME - 3)} ${n}`;
+  }
+
+  /** "+ New console": another console for `branch` (named `name`, or "Console 2", …). */
+  openTerminal(branch, name = '') {
+    if (!branch) throw new Error('Which branch is the console for?');
+    this.firstTerminal(branch);
+    if (this.terminalsOf(branch).length >= MAX_PER_BRANCH) throw new Error(`A branch can have at most ${MAX_PER_BRANCH} consoles. Close one first.`);
+    return this.terminalView(this.addTerminal(branch, name));
+  }
+
+  /** Give console `id` (or, when null, `branch`'s first) a new name. */
+  renameTerminal(id, name, branch = null) {
+    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch);
+    if (!cleanName(name)) throw new Error('Give the console a name');
+    t.name = this.freeName(t.branch, name, { except: t.id });
+    this.save();
+    this.emit('terminal', this.terminalView(t));
+    return this.terminalView(t);
+  }
+
+  /**
+   * Say where console `id`'s commands run, by hand: 'terminal', 'desktop' or 'container' (it then stays so), or 'auto'
+   * to let it follow its latest command again (a guess from the command, or what Claude said).
+   */
+  setTerminalType(id, type) {
+    const t = this.mustTerminal(id);
+    if (['auto', '', null, undefined].includes(type)) {
+      const last = this.terminalRuns(id).at(-1);
+      t.typeFixed = null;
+      t.type = asType(last?.type) ?? 'terminal';
+    } else {
+      const picked = asType(type);
+      if (!picked) throw new Error('Pick Terminal, Desktop or Container');
+      t.typeFixed = picked;
+      t.type = picked;
+    }
+    this.save();
+    this.emit('terminal', this.terminalView(t));
+    return this.terminalView(t);
+  }
+
+  /**
+   * Close console `id` with the finished runs in it. One where something still runs must be stopped first; a branch's
+   * first console stays as long as the branch does.
+   */
+  closeTerminal(id) {
+    const t = this.mustTerminal(id);
+    if (this.busyTerminal(id)) throw new Error('Something is still running in this console. Stop it first.');
+    if (t.first && !t.gone) throw new Error('The first console stays with its branch. You can clear it instead.');
+    this.dropTerminal(id);
+    this.save();
+  }
+
+  dropTerminal(id) {
+    for (const c of this.terminalRuns(id)) {
+      if (c.status === 'running') continue;
+      this.items.delete(c.id);
+      this.emit('gone', c.id);
+    }
+    this.terms.delete(id);
+    this.shells.delete(id);
+    for (const [branch, looked] of this.looking) if (looked === id) this.looking.delete(branch);
+    this.emit('terminalGone', id);
+  }
+
+  /** Take the finished runs and the notes out of console `id` (or `branch`'s first), as `clear` would in a terminal. */
+  clearTerminal(id, branch = null) {
+    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch);
+    for (const c of this.terminalRuns(t.id)) {
+      if (c.status === 'running') continue;
+      this.items.delete(c.id);
+      this.emit('gone', c.id);
+    }
+    t.notes = [];
+    t.clearedAt = this.now();
+    this.save();
+    this.emit('terminal', this.terminalView(t));
+    return this.terminalView(t);
+  }
+
+  /** The person looks at console `id` of `branch` on the page (null: none in particular): commands go there first. */
+  lookAt(branch, id) {
+    if (!branch) return;
+    if (id && this.terms.get(id)?.branch === branch) this.looking.set(branch, id);
+    else this.looking.delete(branch);
+  }
+
+  lookingAt(branch) {
+    const id = this.looking.get(branch);
+    const t = id ? this.terms.get(id) : null;
+    return t && !t.gone ? t : null;
+  }
+
+  /**
+   * The console of `branch` a new command goes to: the one Claude named (`named`; a name the branch has no console
+   * for opens a new console with it), else the one the person is looking at, else the branch's first. If something
+   * still runs there (a server, say), it goes to a free console of the branch instead, or a new one is opened, so it
+   * neither waits nor interrupts. Returns { terminal, wanted, moved } (`moved`: the wanted one was busy).
+   */
+  pickTerminal(branch, { named = null } = {}) {
+    const open = this.terminalsOf(branch);
+    let wanted = null;
+    if (cleanName(named)) {
+      wanted = open.find((t) => sameName(t.name, named)) ?? null;
+      if (!wanted) {
+        if (open.length < MAX_PER_BRANCH) {
+          this.firstTerminal(branch);
+          return { terminal: this.addTerminal(branch, named), wanted: null, moved: false };
+        }
+      }
+    }
+    wanted ??= this.lookingAt(branch) ?? this.firstTerminal(branch);
+    if (!this.busyTerminal(wanted.id)) return { terminal: wanted, wanted, moved: false };
+    const free = this.terminalsOf(branch).find((t) => !this.busyTerminal(t.id));
+    if (free) return { terminal: free, wanted, moved: true };
+    if (this.terminalsOf(branch).length >= MAX_PER_BRANCH) return { terminal: wanted, wanted, moved: false };
+    return { terminal: this.addTerminal(branch, ''), wanted, moved: true };
+  }
+
+  /** Add a note line to console `t` (the oldest go once there are too many). */
+  addNote(t, text, kind = 'note') {
+    t.notes = [...(t.notes ?? []), { id: newId(), at: this.now(), kind, text }].slice(-MAX_NOTES);
+    this.emit('terminal', this.terminalView(t));
+  }
+
+  /**
+   * Work from `source` was merged into `target`: each of `target`'s consoles says so, and those where something
+   * still runs say that it may need a restart to use it.
+   */
+  noteMerged(target, source) {
+    if (!target) return;
+    this.firstTerminal(target, { quiet: true });
+    for (const t of this.terminalsOf(target)) {
+      const running = this.busyTerminal(t.id);
+      this.addNote(t, `Work from ${source} was added here.${running ? ' Running programs may need a restart to use it.' : ''}`, 'merge');
+    }
+    this.save();
+  }
+
+  /**
+   * `branch` was closed (`merged`: its work is in another branch): its consoles say so and move among the earlier
+   * ones, rather than vanishing mid-run.
+   */
+  branchGone(branch, { merged = false } = {}) {
+    const at = this.now();
+    for (const t of this.terminalsOf(branch)) {
+      t.gone = { at, merged };
+      this.addNote(t, merged ? `${branch} was merged and closed. This console stays here until you close it.` : `${branch} was removed. This console stays here until you close it.`, 'gone');
+    }
+    for (const [b] of this.looking) if (b === branch) this.looking.delete(b);
+    this.save();
+  }
+
+  /** `branch` was brought back (undo): its consoles closed with it open again. */
+  branchBack(branch) {
+    const gone = this.terminalsOf(branch, { gone: true });
+    const latest = Math.max(0, ...gone.map((t) => t.gone.at ?? 0));
+    for (const t of gone) {
+      if ((t.gone.at ?? 0) !== latest) continue;
+      t.gone = null;
+      this.addNote(t, `${branch} was brought back.`, 'note');
+    }
+    this.save();
   }
 
   // ---- the password sudo asks for ------------------------------------------------------------------------------

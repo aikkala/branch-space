@@ -1,0 +1,12 @@
+description: >
+  The small labels and hints for a console's type (terminal, desktop or container): an icon and name on the console, in the tabs, in the Consoles list and in the chat's command card, and the line that says a command is using the person's desktop. The page never shows the desktop itself; it only tells the person to look at their screen.
+symbols:
+  TypeIcon:
+    description: "The small picture for a console type: a prompt, a screen or a box."
+    fingerprint: 7ffdd116
+  TypeBadge:
+    description: "A console's type as a small label with its icon; where the person may change it, the label itself opens the choice (terminal, desktop, container, or by itself)."
+    fingerprint: 81bdd83b
+  TypeNote:
+    description: "The line shown while, or before and after, a command uses the person's desktop or runs inside a container; nothing for an ordinary terminal."
+    fingerprint: "60642504"

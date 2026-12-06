@@ -1,30 +1,102 @@
 description: >
-  The page's plain-words and list helpers for consoles (Consoles.jsx): how a console is doing, which chat it came from, how the list is grouped, and how its output is followed from the live updates.
+  The page's plain-words, list and timeline helpers for consoles (Consoles.jsx): what each branch's consoles show and in which order, how Claude's build steps are folded, whether consoles fit side by side, how the list is grouped, how a command is doing and which chat it came from, and how its output is followed from the live updates.
 symbols:
-  consoleGroups:
-    description: "Splits the list into running consoles (long-running ones first), those finished in the last half hour, and earlier ones."
-    fingerprint: 45d5d845
+  consoleEntries:
+    description: "What a console shows, oldest first: the commands from the chat, its notes and Claude's build steps in the order they happened, with runs of reading and searching folded into one quiet line; what came before the console was cleared is left out."
+    fingerprint: e2646c59
+  quietSummary:
+    description: "The one quiet line for a run of Claude reading, searching and editing, such as \"looked at 12 files, searched 3 times\"."
+    fingerprint: e6446e22
+  isQuietStep:
+    description: "Whether a step of Claude's only reads, searches or edits, and so is folded with its neighbours."
+    fingerprint: 76c6f368
+  branchTerminals:
+    description: "The open consoles of a branch, its first one first; a branch where nothing happened yet still shows one."
+    fingerprint: 85c75adb
+  terminalGroups:
+    description: "The Consoles list's parts: consoles where something runs, free ones, and those of branches merged and closed."
+    fingerprint: 4d7755f4
+  sideBySide:
+    description: "How many consoles fit side by side (one on a phone, at most three)."
+    fingerprint: 85c65e7f
+  consoleLayout:
+    description: "Which consoles to show at once: all side by side when they fit, else as tabs with the chosen one shown."
+    fingerprint: 1a58eff1
+  terminalRuns:
+    description: "The commands shown in one console, oldest first."
+    fingerprint: f65390e1
+  terminalBusy:
+    description: "The command still running in a console, if any."
+    fingerprint: f1aa6abc
+  terminalOfRun:
+    description: "The console a command from the chat runs (or ran) in."
+    fingerprint: e4ef353e
+  runningOn:
+    description: "The commands still running on a branch, asked about before merging into it."
+    fingerprint: dfaccf08
+  runningMergeWords:
+    description: "The question asked before merging into a branch where a command still runs: merge anyway, or wait until it finishes."
+    fingerprint: 050e3c73
+  runWho:
+    description: "Who started a command, in a few words: the person typed it themselves, or Claude asked for it and the person approved it (or let it run by itself)."
+    fingerprint: 486d88b6
+  isOwnRun:
+    description: "Whether a command is one the person typed into the console themselves."
+    fingerprint: b4abbe2f
+  asksSecret:
+    description: "Whether a program's latest output line asks for a password or something else secret, so what the person types to it is hidden."
+    fingerprint: 7c975d52
+  withHistory:
+    description: "The input line's earlier commands with a new one added, for the up and down keys."
+    fingerprint: b790ff98
+  historyStep:
+    description: "Which earlier command the up and down keys bring back, and what was being typed after the newest."
+    fingerprint: 21e1a085
+  promptText:
+    description: "The prompt in front of the input line: where the person's shell is, then $."
+    fingerprint: ab03c9a1
+  shareWords:
+    description: "What the \"Let Claude see what I run here\" switch says, on or off, and what it means."
+    fingerprint: 2381c21a
+  withTerminal:
+    description: "The list of consoles with one added or brought up to date from a live update."
+    fingerprint: 76cb1843
+  withoutTerminal:
+    description: "The list of consoles without one."
+    fingerprint: c66cff3f
+  isLong:
+    description: "Whether a command has been running for a long time."
+    fingerprint: "8598e059"
   consoleState:
-    description: "What a console is doing, in plain words, and its colour (running, waiting for the password, finished, failed or stopped)."
+    description: "What a command in a console is doing, in plain words, and its colour (running, waiting for the password, finished, failed or stopped)."
     fingerprint: 3c1b6973
   consoleChat:
-    description: "Which chat a console came from, in plain words, and whether that is the chat on show, a closed one to reopen, or one deleted since."
+    description: "Which chat a command came from, in plain words, and whether that is the chat on show, a closed one to reopen, or one deleted since."
     fingerprint: a5ce7cfc
   withConsole:
-    description: "The list with one console added or brought up to date from a live update."
+    description: "The list of commands with one added or brought up to date from a live update."
     fingerprint: 7c8d75b6
   withoutConsole:
-    description: "The list without one console."
+    description: "The list of commands without one."
     fingerprint: 3724d4f1
   followOutput:
-    description: "Keeps a console's whole output up to date from live updates that carry only its end; says when it has to be fetched again instead."
+    description: "Keeps a command's whole output up to date from live updates that carry only its end; says when it has to be fetched again instead."
     fingerprint: 1d05275d
   consoleFilePath:
-    description: "The address of a console's picture or page, which changes when the file does so it is shown afresh."
+    description: "The address of a command's picture or page, which changes when the file does so it is shown afresh."
     fingerprint: 62d17ad7
   consolesButtonText:
     description: "The words on the Consoles button."
     fingerprint: e2dfb7ac
   runningCount:
-    description: "How many consoles run right now."
+    description: "How many commands run in consoles right now."
     fingerprint: 74c25b7b
+  typeOf:
+    description: "A console's type for the page: terminal unless it is desktop or container."
+    fingerprint: 9752ce16
+  typeWords:
+    description: "The label of a console type and what it means, in plain words."
+    fingerprint: 78a2fdb8
+  typeNote:
+    description: "The line saying where a command runs when that isn't an ordinary terminal (\"This is using your desktop: look at your screen.\"), before, while or after it runs; nothing for a terminal."
+    fingerprint: 2e85ea60

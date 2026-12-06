@@ -334,9 +334,11 @@ export function RemoveOldAttemptDialog({ oldBranch, newBranch, onKeep, onRemove 
  * Asked before every merge made by dragging, so a slip of the mouse doesn't merge anything. `preview` is what the
  * server says the merge would do ({ commits, changed }); `warnings` are plain-language notes about easy-to-miss things.
  * `unfinished` (from unfinishedWork()): Claude's job on `source` failed or was interrupted, so the question becomes
- * "Merge unfinished work?" and the merge button says so.
+ * "Merge unfinished work?" and the merge button says so. `running` ({ title, text, commands }): something still runs in
+ * a console of `target` (a server, say): the person is asked to merge anyway or wait until it finishes (not blocked,
+ * since a server may run for a long time).
  */
-export function MergeConfirmDialog({ source, target, preview, warnings = [], unfinished = null, onCancel, onMerge }) {
+export function MergeConfirmDialog({ source, target, preview, warnings = [], unfinished = null, running = null, onCancel, onMerge }) {
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
@@ -347,7 +349,17 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
   };
   return (
     <Modal onCancel={onCancel}>
-      <h2>{unfinished ? 'Merge unfinished work?' : 'Merge these branches?'}</h2>
+      <h2>{unfinished ? 'Merge unfinished work?' : running ? 'Merge while something runs?' : 'Merge these branches?'}</h2>
+      {running && (
+        <div className="merge-running" role="alert">
+          <p><b>{running.text}</b></p>
+          <ul className="files neutral">{running.commands.map((c, i) => <li key={i}><code>{c}</code></li>)}</ul>
+          <p className="muted small">
+            Merging won't stop {running.commands.length === 1 ? 'it' : 'them'}, but a running program may keep using the old
+            code until it is restarted. Each of {target}'s consoles will note the merge.
+          </p>
+        </div>
+      )}
       {unfinished && (
         <p className="unfinished-warning">
           <b>{source}</b> is marked unfinished. {unfinished.long} Look at it in the side panel first, or ask Claude to
@@ -369,9 +381,9 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
       {warnings.map((w) => <p key={w} className="warning small">{w}</p>)}
       <p className="muted small">Nothing is sent anywhere. You can undo it for a short while from the message that appears afterwards.</p>
       <div className="actions">
-        <button ref={ref} onClick={onCancel}>Cancel</button>
+        <button ref={ref} onClick={onCancel} title={running ? 'Merge later, once it has finished' : undefined}>{running ? 'Wait' : 'Cancel'}</button>
         <button className={unfinished ? 'danger' : 'primary'} onClick={merge} disabled={busy}>
-          {busy ? 'Merging…' : unfinished ? `Merge into ${target} anyway` : `Merge into ${target}`}
+          {busy ? 'Merging…' : unfinished || running ? `Merge into ${target} anyway` : `Merge into ${target}`}
         </button>
       </div>
     </Modal>

@@ -17,7 +17,7 @@ import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { copyName } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
-import { JobConsole } from './JobConsole.jsx';
+import { BranchConsoles } from './Consoles.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
@@ -39,7 +39,38 @@ function duration(job) {
   return m ? `${m} min ${s} s` : `${s} s`;
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace }) {
+const CONSOLE_OPEN_KEY = 'branch-space.console-open';
+
+/**
+ * The branch panel's consoles (see Consoles.jsx): open with the branch, the main line too; folding them away is
+ * remembered. `consoles`: { look, onLook, onGoToChat, onPopOut, toast } from the page.
+ */
+function ConsoleSection({ branch, state, job, consoles }) {
+  const [open, setOpen] = useState(() => localStorage.getItem(CONSOLE_OPEN_KEY) !== '0');
+  const runs = state.consoles ?? [];
+  const running = runs.filter((r) => r.branch === branch && r.status === 'running').length;
+  const toggle = () => setOpen((o) => {
+    localStorage.setItem(CONSOLE_OPEN_KEY, o ? '0' : '1');
+    return !o;
+  });
+  return (
+    <section className="side-consoles">
+      <h3>
+        <button type="button" className="console-toggle" aria-expanded={open} onClick={toggle}
+                title="Everything happening on this branch: the commands you approve in its chat and the steps Claude takes while building it">
+          <span className="console-arrow">{open ? '▾' : '▸'}</span> Console{running ? ` · ${running} running` : job?.status === 'running' ? ' · Claude is working' : ''}
+        </button>
+      </h3>
+      {open && (
+        <BranchConsoles branch={branch} terminals={state.terminals ?? []} runs={runs} job={job} look={consoles.look?.[branch] ?? null}
+                        onLook={consoles.onLook} chats={state.chats} archive={state.chatArchive} onGoToChat={consoles.onGoToChat}
+                        toast={consoles.toast} onPopOut={consoles.onPopOut} />
+      )}
+    </section>
+  );
+}
+
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -221,7 +252,6 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           )}
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
-          {job.log && <JobConsole branch={branch} job={job} />}
           {newPackages(job.summary) && (
             <p className="packages-note" title="Claude added these while building this branch. Install them in your own environment after merging.">
               <b>New packages this branch needs:</b> {newPackages(job.summary)}
@@ -266,6 +296,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           </p>
         </section>
       )}
+
+      {/* The branch's consoles: everything happening on it (commands from its chat, Claude's steps) in one place. */}
+      {local && consoles && <ConsoleSection branch={branch} state={state} job={job} consoles={consoles} />}
 
       {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
         <KeptOutputs branch={branch} remote={!!state.repo?.remote} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />

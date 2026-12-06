@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
+import { TypeNote } from './ConsoleType.jsx';
 import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
 
 /**
@@ -69,6 +70,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
     <div className={`msg run ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
+      <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {asking && !m.canAlways && m.why && (
@@ -184,6 +186,7 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
     <div className={`msg run later ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
+      <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {folderWarning(m, branch) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{folderWarning(m, branch)}</span>
@@ -313,12 +316,27 @@ export function CommandText({ m, editable, editing, setEditing, onSave }) {
   );
 }
 
-/** A running command's card: it runs in its own console, which opens from here, with Stop at hand. */
+/** Whether a command's card talks about where it runs before it runs ('will'), while it does ('now') or after ('was'); '' for none. */
+function typeWhen(m) {
+  if (['asking', 'approved', 'waiting'].includes(m.status)) return 'will';
+  if (m.status === 'running') return 'now';
+  return ['done', 'failed', 'stopped'].includes(m.status) ? 'was' : '';
+}
+
+/**
+ * A running command's card: it runs in one of the branch's consoles, named here ("running in tests"), which opens from
+ * here, with Stop at hand.
+ */
 function InConsole({ m, onConsole, buttons }) {
   return (
     <div className="msg-run-console">
       <span className="muted small">
-        {m.consoleId ? 'It runs in a console of its own, where you can watch it. You can keep chatting meanwhile.' : 'Opening its console…'}
+        {m.consoleId ? (
+          <>
+            Running in <em className="msg-run-where">{m.consoleName ?? 'its console'}</em>
+            {m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}, where you can watch it. You can keep chatting meanwhile.
+          </>
+        ) : 'Opening its console…'}
       </span>
       <span className="msg-run-output-buttons">
         {m.consoleId && onConsole && (
@@ -339,8 +357,8 @@ function AfterConsole({ m, onConsole }) {
       {m.passwordCancelled && 'You cancelled the password it asked for, so it carried on without it. '}
       {n > 0 && `It made or changed ${n === 1 ? 'a picture or page' : `${n} pictures or pages`}. `}
       {m.consoleId && onConsole && (
-        <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show this command's console">
-          {n > 0 ? 'See them in its console' : 'Open its console'}
+        <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show the console it ran in">
+          {n > 0 ? `See them in ${m.consoleName ?? 'its console'}` : m.consoleName ? `Ran in ${m.consoleName}${m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}` : 'Open its console'}
         </button>
       )}
     </span>

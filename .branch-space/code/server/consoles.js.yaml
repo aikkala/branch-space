@@ -1,13 +1,49 @@
 description: >
-  Consoles: a live window for each command the person approved in a chat, and each one set up there to run by itself later. A console belongs to no chat: closing a chat or starting a new one leaves it running, and it remembers which chat and branch started it. It keeps the command's output, the pictures and web pages the command made or changed in its folder while it ran, and shows a password box when sudo asks for the person's password.
+  Consoles: one terminal-like view per branch (the main line too), and more when the person opens them, each named (for example "server" or "tests") and each with a type, shown as a label: terminal (the default), desktop (a command uses the computer's screen, so the person should look there) or container (commands run inside a container). The commands approved in a branch's chats (and those set up there to run by itself later) run in them; a command goes to the console the person looks at, or the one Claude named, unless something still runs there, and then to a free console or a new one. A command belongs to no chat: closing a chat or starting a new one leaves it running, and it remembers which chat and branch started it. It keeps its output, the pictures and web pages it made or changed in its folder while it ran, and shows a password box when sudo asks for the person's password. Merges and closed branches leave a note in the consoles. The person can also type commands of their own into a console, like a terminal: they run in their own shell, which remembers the folder they moved to and what they set, never mixed with Claude's commands, and Claude hears of them only where the person switches on "Let Claude see what I run here".
 symbols:
   Consoles:
     description: "The consoles of one project, running and finished, kept in its data folder until the person closes them (finished ones go by themselves after a week, or when there are too many). Tells the page whenever one changes."
-    notes: "The password sudo asks for goes from the page straight to the waiting helper (see askpass.js) and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach."
-    fingerprint: dfe77b1b
+    notes: "The password sudo asks for goes from the page straight to the waiting helper (see askpass.js) and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach. What the person's own shell remembers between their commands is kept in memory only (settings may hold secrets), so it starts afresh when the app restarts."
+    fingerprint: 21cc26a1
   Consoles.start:
-    description: "Starts a command in a new console, with the chat and branch it came from. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
-    fingerprint: bbe5a418
+    description: "Starts a command in one of its branch's consoles (the one given, or one picked as pickTerminal does), with the chat and branch it came from, and notes where it runs: what the person set the console to, else what Claude said, else a guess from the command; the console then follows it. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
+    fingerprint: 07c83903
+  Consoles.runOwn:
+    description: "The person typed a command into a console: it runs there in the branch's folder as their own, in a shell that starts where their last command there left off (the folder it moved to with cd, the settings it made with export or by activating an environment) and that they can type to while it runs. It may run beside one of Claude's in the same console; Claude's next command then goes to a free console."
+    fingerprint: ad5fc551
+  Consoles.noteShell:
+    description: "After the person's command ended, remembers where its shell ended up and what it changed, for their next command in that console."
+    fingerprint: 9ea854d1
+  Consoles.send:
+    description: "The person types to their own command while it runs (answering a program's question). It shows in the output as a terminal would echo it, unless hidden (a password): then only dots show, and what was typed is never kept or given to Claude."
+    fingerprint: 8f6cc4f0
+  Consoles.endInput:
+    description: "The person has nothing more to type to their command, like Ctrl+D in a terminal."
+    fingerprint: bd5112af
+  Consoles.setShare:
+    description: "Switches \"Let Claude see what I run here\" on or off for one console (off by default), with a note in the console each time so it is plain whether Claude can see."
+    fingerprint: 1ab19ccb
+  Consoles.ownFor:
+    description: "What Claude may know of the person's own commands on a branch: from each console where they let it see, the latest few since it was cleared, with how each is doing and the end of its output. Nothing from the others."
+    fingerprint: aa827a3c
+  Consoles.privateDir:
+    description: "A folder only this user can open, where the person's shells note their state for a moment; removed when the app ends."
+    fingerprint: eeabdcea
+  shellChanges:
+    description: "What the person's shell changed in its settings during a command, leaving out the shell's own and Branch Space's, so the next command starts with them."
+    fingerprint: 0149c36c
+  readShellState:
+    description: "Reads the folder and settings the person's shell noted as it ended."
+    fingerprint: 20d48071
+  shellPlace:
+    description: "Where the person's shell is, remembered inside the branch's folder when it is there, so it still holds if that folder moves."
+    fingerprint: 37577aa6
+  shellFolder:
+    description: "The folder the person's next command starts in: where their shell was, else the branch's folder."
+    fingerprint: 7db5c1ea
+  shellWhere:
+    description: "Where the person's shell is, as their input line shows it: nothing in the branch's folder, else the folder inside it or a full path."
+    fingerprint: 3ca7e35e
   Consoles.look:
     description: "Looks in a running console's folder every moment for pictures and pages made or changed since it started, and saves its output now and then."
     fingerprint: 281a73bc
@@ -21,14 +57,14 @@ symbols:
     description: "Ends a running console's command at once, after Stop."
     fingerprint: 8d7adf2d
   Consoles.close:
-    description: "Takes a finished console off the list; a running one must be stopped first."
+    description: "Takes a finished command off its console; a running one must be stopped first."
     fingerprint: 9637d5b4
   Consoles.closeFinished:
-    description: "Takes every finished console off the list at once."
-    fingerprint: 91c91b3d
+    description: "Takes every finished command off the consoles at once, and closes the consoles of closed branches where nothing runs."
+    fingerprint: 52742b86
   Consoles.tidy:
-    description: "Forgets finished consoles older than a week, or beyond the newest ones kept."
-    fingerprint: d2ff1551
+    description: "Forgets finished commands older than a week, or beyond the newest ones kept, and the consoles of closed branches once nothing runs there and they are old or too many."
+    fingerprint: d2cae6cf
   Consoles.list:
     description: "Every console, newest first, with only the end of its output (a console's own window fetches the rest)."
     fingerprint: e538d10c
@@ -53,3 +89,63 @@ symbols:
   cleanPrompt:
     description: "sudo's question made safe to show, as one short line of plain text."
     fingerprint: ab8bcf0a
+  Consoles.endFor:
+    description: "Ends every command running for a branch that was removed, noting why."
+    fingerprint: a110677a
+  Consoles.terminalList:
+    description: "Every console of every branch, also those of closed branches, as the page sees them."
+    fingerprint: 116cf8d0
+  Consoles.terminalsOf:
+    description: "The consoles of a branch still open, its first one first (or those of a closed branch of that name)."
+    fingerprint: 15c6f147
+  Consoles.firstTerminal:
+    description: "A branch's first console, made when it has none yet: it comes with the branch."
+    fingerprint: bef52f70
+  Consoles.openTerminal:
+    description: "\"+ New console\": another console for a branch, named as asked or \"Console 2\", \"Console 3\", …, up to a few per branch."
+    fingerprint: 18e8e732
+  Consoles.renameTerminal:
+    description: "Gives a console a new name, kept apart from the names of the branch's other consoles."
+    fingerprint: e6e7573a
+  Consoles.closeTerminal:
+    description: "Closes a console with its finished commands; one where something runs must be stopped first, and a branch's first console stays with the branch."
+    fingerprint: 19b7796f
+  Consoles.clearTerminal:
+    description: "Takes the finished commands and the notes out of a console, as clear would in a terminal."
+    fingerprint: ffc999c6
+  Consoles.lookAt:
+    description: "Remembers the console of a branch the person is looking at on the page, where new commands go first."
+    fingerprint: b28e606e
+  Consoles.pickTerminal:
+    description: "The console a new command goes to: the one Claude named (a name the branch has none for opens one), else the one the person looks at, else the branch's first; if something still runs there, a free console of the branch, or a new one, so the command neither waits nor interrupts."
+    fingerprint: d70f56d3
+  Consoles.busyTerminal:
+    description: "The command still running in a console, or none when it is free."
+    fingerprint: 28a1f497
+  Consoles.noteMerged:
+    description: "After work from another branch was merged into a branch, each of its consoles notes it, and those where something runs say it may need a restart to use it."
+    fingerprint: bb8e4026
+  Consoles.branchGone:
+    description: "A branch was merged and closed (or removed): its consoles say so and stay, among the earlier ones, rather than vanishing mid-run."
+    fingerprint: 707806b0
+  Consoles.branchBack:
+    description: "A removed branch was brought back: its consoles closed with it open again."
+    fingerprint: bae44a56
+  Consoles.addNote:
+    description: "Adds a note line to a console, keeping only the newest few."
+    fingerprint: 14b8ef29
+  cleanName:
+    description: "A console's name made safe: one short line of plain text."
+    fingerprint: 2461c1fd
+  sameName:
+    description: "Whether two console names are the same to the person, case and spaces aside."
+    fingerprint: b53ecac4
+  asType:
+    description: "Something said about a console's type as one of the three types, or nothing when it is none of them."
+    fingerprint: a98daefc
+  consoleTypeOf:
+    description: "Guesses from a command alone where it runs: a program that opens a window, a browser or a plot is desktop, one that starts a program inside a container (docker run, docker exec, podman, devcontainer…) is container, anything else nothing. Only a guess; the person and Claude can say otherwise."
+    fingerprint: 8c9cabd6
+  Consoles.setTerminalType:
+    description: "The person says by hand where a console's commands run (it then stays so), or lets it follow its latest command again."
+    fingerprint: 6d77f3bf
