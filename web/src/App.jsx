@@ -42,9 +42,9 @@ import { limitsView } from './limits.js';
 import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
-import { consoleChat, runningMergeWords, runningOn } from './consoles.js';
+import { runningMergeWords, runningOn } from './consoles.js';
 import { showWindow, usePhone } from './Window.jsx';
-import { ConsolesButton, ConsolesList, ConsoleWindow } from './Consoles.jsx';
+import { ConsolesButton, RunningList } from './Consoles.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 
@@ -136,12 +136,9 @@ export default function App() {
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
   const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
-  const [consolesOpen, setConsolesOpen] = useState(false); // the list of consoles (see Consoles.jsx)
-  // The consoles shown in windows of their own: a branch's ({ branch }), or one of a branch merged and closed ({ gone: id }).
-  const [openConsoles, setOpenConsoles] = useState([]);
-  const [consoleFront, setConsoleFront] = useState(null); // which of them (its key, or 'list') is drawn over the others
-  const [consoleLook, setConsoleLook] = useState({}); // branch -> the console the person looks at (commands go there first)
-  const consoleWanted = useRef(new Set()); // commands approved on this page: their console opens once it starts
+  const [consolesOpen, setConsolesOpen] = useState(false); // the overview of running programs (see RunningList)
+  // A console the chat is asked to show in its console panel ({ terminal, n }; `n` changes each time it is asked).
+  const [consoleFocus, setConsoleFocus] = useState(null);
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
@@ -1061,79 +1058,39 @@ export default function App() {
   // 'stop', 'force' (after Stop: end it at once), or 'forget' ({ command }: ask again next time). One set up to run by
   // itself later: 'later-approve', 'later-edit' ({ id, command }), 'later-cancel', 'later-stop' or 'later-force' ({ id }). Errors are shown in the chat.
   const chatRun = async (branch, action, body = {}) => {
-    // (An approved command opens in its console as soon as it starts, see the consoles below.)
-    if (action === 'approve' && body.id) consoleWanted.current.add(body.id);
+    // (An approved command opens in the chat's console panel as soon as it starts, see ChatPanel.)
     const res = await api(`/api/chat/run/${action}`, { branch, ...body });
     if (res.chat) setChat(branch, res.chat);
   };
 
-  // ---- consoles: each branch's terminal-like views (see Consoles.jsx) ---
-  const consoleKey = (w) => (w.gone ? `gone:${w.gone}` : `branch:${w.branch}`);
-  // The person looks at console `id` of `branch` (in its panel or window): the server sends new commands there first.
-  const lookAtConsole = useCallback((branch, id) => {
-    setConsoleLook((l) => (l[branch] === id ? l : { ...l, [branch]: id }));
-    api('/api/terminals/look', { branch, id }).catch(() => {});
-  }, []);
-  // A branch's consoles in a window of their own (`focus`: the console to show first).
-  const openBranchConsoles = useCallback((branch, focus = null) => {
-    if (focus) lookAtConsole(branch, focus);
-    const key = `branch:${branch}`;
-    setOpenConsoles((list) => (list.some((w) => consoleKey(w) === key) ? list : [...list, { branch }]));
-    setConsoleFront(key);
-    showWindow(`consoles-${branch}`);
-  }, [lookAtConsole]);
-  // A console from the list: its branch's window, or, for a branch merged and closed, a window of its own.
-  const openTerminal = (t) => {
-    if (!t.gone) return openBranchConsoles(t.branch, t.id);
-    const key = `gone:${t.id}`;
-    setOpenConsoles((list) => (list.some((w) => consoleKey(w) === key) ? list : [...list, { gone: t.id }]));
-    setConsoleFront(key);
-    showWindow(`console-${t.id}`);
-  };
-  // The console a command (from the chat's card) runs in.
-  const openConsole = (runId) => {
-    const run = state?.consoles?.find((c) => c.id === runId);
-    if (!run) return toast('That command was cleared from its console. Its output is still in the chat.');
-    const t = state.terminals?.find((x) => x.id === run.terminal);
-    if (t) openTerminal(t);
-    else openBranchConsoles(run.branch);
-  };
-  const closeConsoleWindow = (key) => setOpenConsoles((list) => list.filter((w) => consoleKey(w) !== key));
-  // Back to the chat a console's command came from: the one on show for its branch, or a closed one, opened again.
-  const goToConsoleChat = async (c) => {
-    const from = consoleChat(c, state.chats, state.chatArchive);
-    if (from.how === 'gone') return;
+  // ---- consoles: each chat has its own, in a panel inside the chat window (see ChatConsoles in Consoles.jsx) ---
+  // Show console `t` in its chat: the chat on show for its branch is opened, or, for one among the earlier chats,
+  // that chat is opened again first. The chat then opens its console panel on that tab.
+  const showConsole = async (t) => {
+    if (!t?.chat) return toast('That console\'s chat isn\'t there any more. You can still stop what runs there from the list of running programs.');
     try {
-      if (from.how === 'closed') await reopenChat(from.chatId);
-      openChat(from.branch);
+      if (state.chats?.[t.branch]?.id !== t.chat) {
+        if (!state.chatArchive?.some((a) => a.id === t.chat)) return toast('That console\'s chat isn\'t there any more.');
+        await reopenChat(t.chat);
+      }
+      openChat(t.branch);
+      setConsoleFocus((f) => ({ terminal: t.id, n: (f?.n ?? 0) + 1 }));
     } catch (err) {
       toast(err.message, 'error');
     }
   };
+  // sudo asks for a command's password: its chat's console opens (or comes back) to show the box.
   useEffect(() => {
-    const list = state?.consoles ?? [];
-    for (const c of list) {
-      // A command approved here has started: its console comes into view (in the branch's panel when that is open).
-      if (c.runId && consoleWanted.current.has(c.runId)) {
-        consoleWanted.current.delete(c.runId);
-        if (c.terminal) setConsoleLook((l) => ({ ...l, [c.branch]: c.terminal }));
-        if (selected !== c.branch) openConsole(c.id);
-      }
-      // sudo asks for the password: the console opens (or comes back) to show the box.
+    for (const c of state?.consoles ?? []) {
       const ask = c.status === 'running' && c.password ? `${c.id}:${c.password.attempt}` : null;
-      if (ask && !passwordShown.current.has(ask)) {
-        passwordShown.current.add(ask);
-        openConsole(c.id);
-        toast('A command is asking for your computer password. Type it in its console.', 'warn');
-      }
+      if (!ask || passwordShown.current.has(ask)) continue;
+      passwordShown.current.add(ask);
+      const t = state.terminals?.find((x) => x.id === c.terminal);
+      if (t) showConsole(t);
+      toast('A command is asking for your computer password. Type it in its console, beside the chat.', 'warn');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.consoles, toast]);
-  // (A closed console's window closes with it.)
-  useEffect(() => {
-    const ids = new Set((state?.terminals ?? []).map((t) => t.id));
-    setOpenConsoles((list) => (list.every((w) => !w.gone || ids.has(w.gone)) ? list : list.filter((w) => !w.gone || ids.has(w.gone))));
-  }, [state?.terminals]);
   const clearChat = async (branch) => {
     try {
       setChat(branch, (await api('/api/chat/clear', { branch })).chat);
@@ -1150,26 +1107,24 @@ export default function App() {
   };
   // Close for good (delete) the chats about other branches not used for a day (or as Settings → Chats says), in one go
   // (errors are shown in the chat).
-  const closeOldChats = async (except) => {
-    const res = await api('/api/chat/close-old', { except });
+  // (`stop`: programs still running in their consoles are stopped; the chat asked first.)
+  const closeOldChats = async (except, { stop = false } = {}) => {
+    const res = await api('/api/chat/close-old', { except, stop });
     setSomeChats(res.chats);
     setChatArchive(res.archive);
   };
   // The × by one chat about another branch in "Earlier chats": that chat is deleted (errors are shown in the chat).
-  const closeOtherChat = async (branch) => {
-    const res = await api('/api/chat/close', { branch });
+  const closeOtherChat = async (branch, { stop = false } = {}) => {
+    const res = await api('/api/chat/close', { branch, stop });
     setChat(res.branch, res.chat);
   };
   // Delete for good, in one go, the closed chats closed longer ago than Settings → Chats says (errors shown in the chat).
-  const forgetOldClosedChats = async () => {
-    setChatArchive((await api('/api/chat/forget-closed-old', {})).archive);
+  const forgetOldClosedChats = async ({ stop = false } = {}) => {
+    setChatArchive((await api('/api/chat/forget-closed-old', { stop })).archive);
   };
-  const forgetClosedChat = async (id) => {
-    try {
-      setChatArchive((await api('/api/chat/forget-closed', { id })).archive);
-    } catch (err) {
-      toast(err.message, 'error');
-    }
+  // (Errors are shown in the chat.)
+  const forgetClosedChat = async (id, { stop = false } = {}) => {
+    setChatArchive((await api('/api/chat/forget-closed', { id, stop })).archive);
   };
   // Tell the browser tabs of different projects apart.
   const repoName = state?.repo.name;
@@ -1370,13 +1325,10 @@ export default function App() {
           >
             {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
           </button>
-          {(state.consoles?.length > 0 || state.terminals?.length > 0) && (
-            <ConsolesButton consoles={state.consoles} open={consolesOpen}
-                            onClick={() => {
-                              setConsoleFront('list');
-                              if (consolesOpen) showWindow('consoles');
-                              else setConsolesOpen(true);
-                            }} />
+          {/* (Only while something runs in a chat's console: the overview of those programs.) */}
+          {(state.consoles?.some((c) => c.status === 'running') || state.terminals?.some((t) => t.full)) && (
+            <ConsolesButton consoles={state.consoles} terminals={state.terminals} open={consolesOpen}
+                            onClick={() => (consolesOpen ? showWindow('consoles') : setConsolesOpen(true))} />
           )}
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
@@ -1746,7 +1698,7 @@ export default function App() {
         prLink={selected ? proposedAll.find((p) => p.line === selected) ?? null : null}
         onClose={() => setSelected(null)}
         onMerge={(source, target) => mergeOrAsk(source, target)}
-        consoles={{ look: consoleLook, onLook: lookAtConsole, onGoToChat: goToConsoleChat, onPopOut: openBranchConsoles, toast }}
+        consoles={{ onShowRunning: () => (consolesOpen ? showWindow('consoles') : setConsolesOpen(true)) }}
         onNewBranch={(from) => openNewBranch({ from, label: `branch ${from}` })}
         onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
@@ -1932,22 +1884,9 @@ export default function App() {
       )}
 
       {consolesOpen && (
-        <ConsolesList terminals={state.terminals ?? []} runs={state.consoles ?? []} toast={toast}
-                      onOpen={openTerminal} onClose={() => setConsolesOpen(false)}
-                      front={consoleFront === 'list'} onFront={() => setConsoleFront('list')} />
+        <RunningList terminals={state.terminals ?? []} runs={state.consoles ?? []} chats={state.chats} archive={state.chatArchive}
+                     onShow={(row) => showConsole(row.t)} onClose={() => setConsolesOpen(false)} />
       )}
-      {openConsoles.map((w, i) => {
-        const key = consoleKey(w);
-        const gone = w.gone ? state.terminals?.find((t) => t.id === w.gone) : null;
-        if (w.gone && !gone) return null;
-        return (
-          <ConsoleWindow key={key} branch={w.branch} gone={gone} index={i} terminals={state.terminals ?? []} runs={state.consoles ?? []}
-                         jobs={state.jobs} look={consoleLook[w.branch] ?? null} onLook={lookAtConsole}
-                         chats={state.chats} archive={state.chatArchive} toast={toast}
-                         onClose={() => closeConsoleWindow(key)} onGoToChat={goToConsoleChat}
-                         front={consoleFront === key} onFront={() => setConsoleFront(key)} />
-        );
-      })}
 
       <ChatPanel
         open={chatOpen}
@@ -1967,7 +1906,11 @@ export default function App() {
         onStop={stopChat}
         onResend={resendChat}
         onRun={chatRun}
-        onConsole={openConsole}
+        terminals={state.terminals ?? []}
+        runs={state.consoles ?? []}
+        consoleFocus={consoleFocus}
+        onShowConsole={showConsole}
+        toast={toast}
         onClear={clearChat}
         onReopen={reopenChat}
         onForgetClosed={forgetClosedChat}

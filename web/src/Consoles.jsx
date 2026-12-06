@@ -1,34 +1,33 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, apiUrl, CONSOLE_EVENT } from './api.js';
-import { Window, usePhone } from './Window.jsx';
+import { Window } from './Window.jsx';
 import { OutputBox } from './ChatRun.jsx';
 import { TypeBadge, TypeNote } from './ConsoleType.jsx';
 import { outputLines } from './chatRun.js';
 import { applyConsole, emptyConsole, runningStep } from './jobConsole.js';
 import {
-  asksSecret, branchTerminals, consoleChat, consoleEntries, consoleFilePath, consoleLayout, consoleState, consolesButtonText, followOutput,
-  historyStep, isLong, isOwnRun, MAX_OWN_COMMAND, promptText, quietSummary, runWho, runningCount, shareWords, sideBySide, terminalBusy,
-  terminalGroups, terminalRuns, typeOf, withHistory, needsFullTerminal,
+  activeTerminal, asksSecret, chatTerminals, consoleEntries, consoleFilePath, consoleState, consolesButtonText, followOutput,
+  historyStep, isLong, isOwnRun, MAX_OWN_COMMAND, promptText, quietSummary, runWho, runningPrograms, seenWords, shareWords, terminalBusy,
+  terminalRuns, typeOf, withHistory, needsFullTerminal,
 } from './consoles.js';
 
 // (The full terminal, with its terminal drawing, is loaded only when someone opens one.)
 const FullTerminal = lazy(() => import('./FullTerminal.jsx'));
 
-// Consoles: one terminal-like view per branch (the main line too), and more when the person opens them (see
-// server/consoles.js). A console shows, in order, everything happening on its branch: the commands approved in that
-// branch's chats (always in full, with their live output, the pictures and pages they make, Stop, and a password box
-// when sudo asks), notes such as "work from another branch was added here", and, in the branch's first console, the
-// steps Claude takes while building it, folded so it isn't a firehose. Each console also has an input line where the
-// person types commands of their own (CommandLine), run in their own shell and drawn in their own colour (OwnEntry);
-// Claude's commands, approved in the chat or run while building, show in Claude's colour as read-only blocks beside
-// them, so it is always clear who did what. Claude sees the person's commands only where they tick "Let Claude see
-// what I run here".
+// Consoles: each chat has its own, shown as tabs in a panel inside the chat window (ChatConsoles; see
+// server/consoles.js). A console shows, in order, everything run from its chat: the commands approved there (always in
+// full, with their live output, the pictures and pages they make, Stop, and a password box when sudo asks), notes such
+// as "work from another branch was added here", and the commands the person types into its input line (CommandLine),
+// run in their own shell and drawn in their own colour (OwnEntry). Claude's commands show in Claude's colour as
+// read-only blocks beside them, so it is always clear who did what. Every tab says whether Claude can see what is run
+// there ("Claude sees" or "Private"); a new console is shared, and the switch under it turns that off.
 //
 // For programs that need a real terminal (vim, top, ssh asking for a password), a console can also show its full
 // terminal (FullTerminal.jsx): typing such a program into the input line opens it there, and so does "Full terminal".
 //
-// The branch panel shows its branch's consoles (BranchConsoles); the top bar's Consoles button opens the list of all
-// of them (ConsolesList), and each branch's consoles can also open in a bigger window of their own (ConsoleWindow).
+// Claude's steps while building a branch belong to no chat: the branch panel shows them (BuildSteps). The top bar's
+// button (ConsolesButton) opens an overview of every program still running in any chat's consoles (RunningList), from
+// where each one's chat and console can be opened.
 
 /** The time now, ticking every second while `on`. */
 function useNow(on) {
@@ -41,32 +40,20 @@ function useNow(on) {
   return now;
 }
 
-/** The width of the element `ref` points at, kept up to date. */
-function useWidth(ref) {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    setWidth(el.clientWidth);
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return width;
-}
-
-/** The top bar's button: how many commands run in consoles, and that one waits for a password. */
-export function ConsolesButton({ consoles = [], open, onClick }) {
+/**
+ * The top bar's button, shown while something runs in a chat's console: how many programs run, and that one waits for
+ * a password. It opens the overview of them (RunningList).
+ */
+export function ConsolesButton({ consoles = [], terminals = [], open, onClick }) {
   const asking = consoles.some((c) => c.status === 'running' && c.password);
-  const running = runningCount(consoles);
+  const full = terminals.filter((t) => t.full).length;
   return (
     <button
-      className={`fit consoles-toggle${open ? ' active' : ''}${running ? ' busy' : ''}${asking ? ' asking' : ''}`}
+      className={`fit consoles-toggle busy${open ? ' active' : ''}${asking ? ' asking' : ''}`}
       onClick={onClick}
-      title="Every branch's consoles: what runs in them, and the consoles of branches merged and closed"
+      title="Programs still running in your chats' consoles: see them, stop them, or go to their chat"
     >
-      {consolesButtonText(consoles)}
+      {consolesButtonText(consoles, full)}
     </button>
   );
 }
@@ -293,11 +280,10 @@ const CUT_NOTE = '(earlier output cut)';
  * A command Claude asked for in the chat and the person approved (or set up there to run by itself): always shown in
  * full, in Claude's colour, read-only (nothing can be typed to it).
  */
-function RunEntry({ c, now, chats, archive, onGoToChat }) {
+function RunEntry({ c, now }) {
   const [all, setAll] = useState(false);
   const { text, more, error } = useRunOutput(c, all);
   const { state, tone } = consoleState(c, now);
-  const from = consoleChat(c, chats, archive);
   const running = c.status === 'running';
   return (
     <div className={`term-entry term-run ${tone}`}>
@@ -309,12 +295,7 @@ function RunEntry({ c, now, chats, archive, onGoToChat }) {
       <div className="term-meta small">
         <span className={`console-state ${tone}`}>{running && <span className="spinner" />}{state}</span>
         {isLong(c, now) && <span className="console-long">Running a long time</span>}
-        <span className="muted">
-          {runWho(c)} {from.branch ? `in the chat about ${from.branch}` : 'in a chat'}{from.how === 'closed' ? ' (an earlier chat)' : from.how === 'gone' && from.branch ? ' (since closed for good)' : ''}
-        </span>
-        {from.how !== 'gone' && onGoToChat && (
-          <button className="link small" onClick={() => onGoToChat(c)}>{from.how === 'closed' ? 'Open that chat again' : 'Go to that chat'}</button>
-        )}
+        <span className="muted">{runWho(c)}</span>
         <StopButtons c={c} className="small-button" />
       </div>
       {c.password && running && <PasswordBox c={c} />}
@@ -429,7 +410,7 @@ const fullShown = new Map();
 /**
  * The input line at the foot of a console: the person types a command and runs it (Enter, or Run, which is always
  * there for a phone), as in a terminal; up and down bring back earlier ones. Below it, "Let Claude see what I run here"
- * (off by default), which says plainly when Claude can see.
+ * (on for a new console), which says plainly when Claude can see.
  */
 function CommandLine({ t, toast, onFull }) {
   const [text, setText] = useState('');
@@ -500,7 +481,9 @@ function CommandLine({ t, toast, onFull }) {
           <input type="checkbox" checked={!!t.share} onChange={(e) => toggleShare(e.target.checked)} /> {share.label}
         </label>
       ) : (
-        <span className="term-share small muted" title={shareWords(false).title}>Claude doesn't see what you run here.</span>
+        <span className="term-share small on" title={`${shareWords(true).title} (This console is made when you run something in it; you can switch this off then.)`}>
+          Claude can see what you run here
+        </span>
       )}
     </div>
   );
@@ -585,13 +568,14 @@ function NoteLine({ note }) {
 }
 
 /**
- * One console: its name (which can be changed), what runs in it, and everything that happened there in order, newest
- * at the bottom, following along unless the person scrolled up. `build`: Claude's steps (only in the branch's first
- * console), `job`: Claude's work on the branch, `task`: what it was asked.
+ * One console of a chat, shown under its tab: everything that happened there in order, newest at the bottom, following
+ * along unless the person scrolled up, and its input line. It can show its full terminal instead (kept on show when the
+ * person switches tabs and back), and says when that is still open behind the console's view.
  */
-function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, onLook, active = false, tabs = false }) {
-  const fullKey = t.id ?? `first:${t.branch}`;
-  const [full, setFull] = useState(() => fullShown.get(fullKey) ?? fullShown.get(`first:${t.branch}`) ?? null);
+function TerminalPane({ t, runs, toast, onLook }) {
+  const fullKey = t.id ?? `first:${t.branch}:${t.chat ?? ''}`;
+  const [full, setFull] = useState(() => fullShown.get(fullKey) ?? null);
+  useEffect(() => setFull(fullShown.get(fullKey) ?? null), [fullKey]);
   const showFull = (run = null, { look = true } = {}) => {
     const next = { run };
     fullShown.set(fullKey, next);
@@ -600,27 +584,14 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
   };
   const hideFull = () => {
     fullShown.delete(fullKey);
-    fullShown.delete(`first:${t.branch}`);
     setFull(null);
   };
   const own = terminalRuns(t, runs);
   const busy = own.find((r) => r.status === 'running') ?? null;
-  const building = job?.status === 'running';
   const now = useNow(!!busy);
-  const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(t.name);
   const box = useRef(null);
   const stick = useRef(true);
-  const entries = consoleEntries({
-    runs: own,
-    notes: t.notes ?? [],
-    build,
-    jobStart: job?.startedAt ?? null,
-    task: job ? String(job.originalPrompt ?? job.prompt ?? '').split('\n')[0].slice(0, 160) : null,
-    clearedAt: t.clearedAt ?? null,
-  });
-  const under = building ? runningStep(build?.steps) : null;
-  const live = build?.live?.text ? build.live : null;
+  const entries = consoleEntries({ runs: own, notes: t.notes ?? [], clearedAt: t.clearedAt ?? null });
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -630,52 +601,15 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
     const el = box.current;
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   };
-
-  const post = async (what, body) => {
+  const endFull = async () => {
     try {
-      return await api(`/api/terminals${what}`, body);
+      await api('/api/terminals/full-end', { id: t.id });
     } catch (err) {
       toast?.(err.message, 'error');
-      return null;
     }
   };
-  const rename = async (e) => {
-    e.preventDefault();
-    if (name.trim() && name.trim() !== t.name) await post('/rename', { id: t.id, branch: t.branch, name: name.trim() });
-    setRenaming(false);
-  };
-  const canClose = !busy && !t.full && (!t.first || t.gone) && t.id;
   return (
-    <section className={`term${active ? ' active' : ''}${t.gone ? ' gone' : ''}`} onPointerDown={() => onLook?.(t.id)} aria-label={`Console ${t.name}`}>
-      {!tabs && (
-        <header className="term-head">
-          {renaming ? (
-            <form onSubmit={rename} className="term-rename">
-              <input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={rename}
-                     aria-label="The console's name" onKeyDown={(e) => e.key === 'Escape' && setRenaming(false)} />
-            </form>
-          ) : (
-            <button type="button" className="term-name" onClick={() => { setName(t.name); setRenaming(true); }} disabled={!!t.gone}
-                    title={t.gone ? undefined : 'Rename this console (for example "server" or "tests")'}>
-              {t.name}{!t.gone && <span className="term-edit" aria-hidden="true"> ✎</span>}
-            </button>
-          )}
-          <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
-          {t.share && <span className="term-seen small" title={shareWords(true).title}>Claude can see</span>}
-          <span className="term-status small">
-            {busy ? <span className="console-state running"><span className="spinner" />running</span> : t.gone ? <span className="muted">branch closed</span> : t.full ? <span className="muted" title="Its full terminal is open">full terminal open</span> : <span className="muted">free</span>}
-          </span>
-          <span className="term-buttons">
-            {(own.some((r) => r.status !== 'running') || t.notes?.length > 0) && t.id && (
-              <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
-                      title="Take the finished commands and notes out of this console (Claude's steps stay with its work)">Clear</button>
-            )}
-            {canClose && (
-              <button type="button" className="link small" onClick={() => post('/close', { id: t.id })} title="Close this console">Close</button>
-            )}
-          </span>
-        </header>
-      )}
+    <section className={`term${t.gone ? ' gone' : ''}`} aria-label={`Console ${t.name}`}>
       {busy && <TypeNote type={typeOf(t)} when="now" />}
       {full && !t.gone ? (
         <>
@@ -691,119 +625,93 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
           </Suspense>
         </>
       ) : (
-      <>
-      <div className="term-body" ref={box} onScroll={onScroll}>
-        {!entries.length && (
-          <div className="term-label">
-            {t.first ? 'Nothing has run here yet. Type a command below to run it here. Commands you approve in this branch\'s chat show here too, and so do the steps Claude takes while building it.' : 'Nothing has run here yet. Type a command below to run it here.'}
-          </div>
-        )}
-        {entries.map((e) => {
-          switch (e.kind) {
-            case 'run':
+        <>
+          <div className="term-body" ref={box} onScroll={onScroll}>
+            {!entries.length && (
+              <div className="term-label">
+                Nothing has run here yet. Type a command below to run it here. Commands you approve in this chat show here
+                too.
+              </div>
+            )}
+            {entries.map((e) => {
+              if (e.kind === 'note') return <NoteLine key={e.id} note={e.note} />;
+              if (e.kind !== 'run') return null;
               if (isOwnRun(e.run)) return <OwnEntry key={e.id} c={e.run} now={now} />;
-              return <RunEntry key={e.id} c={e.run} now={now} chats={chats} archive={archive} onGoToChat={onGoToChat} />;
-            case 'note':
-              return <NoteLine key={e.id} note={e.note} />;
-            case 'claude-start':
-              return (
-                <div key={e.id} className="term-entry term-start">
-                  {e.dropped > 0 && <div className="term-label">(earlier steps not shown)</div>}
-                  <span className="term-who claude">Claude</span> {building ? 'is building this branch' : 'built this branch'}{e.task ? `: ${e.task}` : ''}
-                </div>
-              );
-            case 'said':
-              return <ClaudeSaid key={e.id} step={e.step} />;
-            case 'quiet':
-              return <QuietSteps key={e.id} steps={e.steps} building={building} />;
-            default:
-              return <ClaudeCommand key={e.id} step={e.step} building={building} live={e.step.id === under ? live : null} />;
-          }
-        })}
-        {live && !under && building && (
-          <div className="term-entry term-claude">
-            <div className="term-label">Live output · {live.file}</div>
-            <pre className="term-output term-live">{live.cut ? `${CUT_NOTE}\n` : ''}{live.text}</pre>
+              return <RunEntry key={e.id} c={e.run} now={now} />;
+            })}
           </div>
-        )}
-      </div>
-      {t.full && !t.gone && (
-        <p className="fullterm-note small" role="note">
-          This console's full terminal is still open.{' '}
-          <button type="button" className="link small" onClick={() => showFull(null)}>Show it</button>
-          {t.id && <>{' · '}<button type="button" className="link small" onClick={() => post('/full-end', { id: t.id })}
-                                    title="End it and everything running in it, as closing a terminal window would">End it</button></>}
-        </p>
-      )}
-      {!t.gone && <CommandLine t={t} toast={toast} onFull={showFull} />}
-      </>
+          {t.full && !t.gone && (
+            <p className="fullterm-note small" role="note">
+              This console's full terminal is still open.{' '}
+              <button type="button" className="link small" onClick={() => showFull(null)}>Show it</button>
+              {t.id && <>{' · '}<button type="button" className="link small" onClick={endFull}
+                                        title="End it and everything running in it, as closing a terminal window would">End it</button></>}
+            </p>
+          )}
+          {!t.gone && <CommandLine t={t} toast={toast} onFull={showFull} />}
+        </>
       )}
     </section>
   );
 }
 
+/** One console's tab: its name, its type label, whether Claude can see it, and a dot while something runs there. */
+function ConsoleTab({ t, active, busy, onPick }) {
+  const seen = seenWords(!!t.share);
+  return (
+    <button type="button" role="tab" aria-selected={active}
+            className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}`} onClick={() => onPick(t.id)}
+            title={busy ? `Running: ${busy.command}` : t.full ? 'Its full terminal is open' : 'Nothing runs here right now'}>
+      {busy && <span className="term-dot" aria-hidden="true" />}
+      <span className="term-tab-name">{t.name}</span>
+      <TypeBadge t={t} />
+      <span className={`term-seen-mark${seen.on ? ' on' : ''}`} title={seen.title}>{seen.label}</span>
+    </button>
+  );
+}
+
 /**
- * A branch's consoles (`branch`; the main line too): a row naming them with "+ New console", and the consoles
- * themselves, side by side when there is room (two or three on a computer), else as tabs (always on a phone).
- * `look`: the console the person looks at (commands go there first; `onLook(branch, id)` changes it). `onPopOut`
- * opens them in a bigger window.
+ * The consoles of one chat (`chat`: its id, about `branch`), in the panel inside the chat window: a tab for each (its
+ * name, type label and whether Claude can see it) with "+ New console", and the chosen one below with its name to
+ * change, Clear and Close. `look`: the console tab on show (new commands from the chat go there first; `onLook(id)`
+ * changes it).
  */
-export function BranchConsoles({ branch, terminals = [], runs = [], job = null, look = null, onLook, chats, archive, onGoToChat, toast, onPopOut, className = '' }) {
-  const ref = useRef(null);
-  const width = useWidth(ref);
-  const phone = usePhone();
-  const list = branchTerminals(terminals, branch);
-  const layout = consoleLayout(list, look, sideBySide(width, phone));
-  const build = useBuildConsole(branch, job);
+export function ChatConsoles({ branch, chat, terminals = [], runs = [], look = null, onLook, toast }) {
+  const list = chatTerminals(terminals, branch, chat);
+  const shown = activeTerminal(list, look);
   const [adding, setAdding] = useState(false);
   const pick = (id) => {
-    if (id && id !== look) onLook?.(branch, id);
+    if (id && id !== look) onLook?.(id);
   };
   const add = async () => {
     setAdding(true);
     try {
       const { terminal } = await api('/api/terminals', { branch });
-      onLook?.(branch, terminal.id);
+      onLook?.(terminal.id);
     } catch (err) {
       toast?.(err.message, 'error');
     } finally {
       setAdding(false);
     }
   };
-  const busyOf = (t) => terminalBusy(t, runs);
   return (
-    <div className={`branch-consoles ${className}`} ref={ref}>
-      <div className="term-tabs" role={layout.tabs ? 'tablist' : undefined}>
-        {layout.tabs && list.map((t) => (
-          <button key={t.id ?? 'first'} type="button" role="tab" aria-selected={t.id === layout.active}
-                  className={`term-tab${t.id === layout.active ? ' active' : ''}${busyOf(t) ? ' busy' : ''}`} onClick={() => pick(t.id)}
-                  title={busyOf(t) ? `Running: ${busyOf(t).command}` : t.full ? 'Its full terminal is open' : 'Free'}>
-            {busyOf(t) && <span className="term-dot" aria-hidden="true" />}{t.name}
-            {typeOf(t) !== 'terminal' && <TypeBadge t={t} />}
-          </button>
+    <div className="chat-consoles-body">
+      <div className="term-tabs" role="tablist" aria-label="This chat's consoles">
+        {list.map((t) => (
+          <ConsoleTab key={t.id ?? 'first'} t={t} active={t === shown} busy={terminalBusy(t, runs)} onPick={pick} />
         ))}
-        <button type="button" className="term-add" onClick={add} disabled={adding} title="Open another console for this branch, for example to keep a server running in one and run the tests in another">
+        <button type="button" className="term-add" onClick={add} disabled={adding}
+                title="Open another console in this chat, for example to keep a server running in one and run the tests in another">
           + New console
         </button>
-        {onPopOut && (
-          <button type="button" className="link small term-popout" onClick={() => onPopOut(branch, layout.active)} title="Show this branch's consoles in a bigger window, side by side">
-            Bigger
-          </button>
-        )}
       </div>
-      {layout.tabs && layout.shown[0] && <TabHead t={layout.shown[0]} runs={runs} toast={toast} />}
-      <div className="term-panes" style={{ '--term-cols': layout.shown.length }}>
-        {layout.shown.map((t) => (
-          <TerminalPane key={t.id ?? 'first'} t={t} runs={runs} build={t.first ? build : null} job={t.first ? job : null}
-                        chats={chats} archive={archive} onGoToChat={onGoToChat} toast={toast} onLook={pick}
-                        active={!layout.tabs && list.length > 1 && t.id === layout.active} tabs={layout.tabs} />
-        ))}
-      </div>
+      {shown && <TabHead t={shown} runs={runs} toast={toast} />}
+      {shown && <TerminalPane key={shown.id ?? 'first'} t={shown} runs={runs} toast={toast} onLook={pick} />}
     </div>
   );
 }
 
-/** Above a console shown as a tab: its name to change, and Clear and Close. */
+/** Above the console on show: its name to change, its type to change, Clear and Close. */
 function TabHead({ t, runs, toast }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(t.name);
@@ -829,16 +737,19 @@ function TabHead({ t, runs, toast }) {
                  aria-label="The console's name" onKeyDown={(e) => e.key === 'Escape' && setRenaming(false)} />
         </form>
       ) : (
-        <button type="button" className="link small" onClick={() => { setName(t.name); setRenaming(true); }} title='Rename this console (for example "server" or "tests")'>
-          Rename
+        <button type="button" className="term-name" onClick={() => { setName(t.name); setRenaming(true); }} disabled={!!t.gone}
+                title='Rename this console (for example "server" or "tests")'>
+          {t.name}<span className="term-edit" aria-hidden="true"> ✎</span>
         </button>
       )}
       <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
-      {t.share && <span className="term-seen small" title={shareWords(true).title}>Claude can see</span>}
+      <span className="term-status small">
+        {busy ? <span className="console-state running"><span className="spinner" />running</span> : t.full ? <span className="muted">full terminal open</span> : <span className="muted">free</span>}
+      </span>
       <span className="term-buttons">
         {(own.some((r) => r.status !== 'running') || t.notes?.length > 0) && t.id && (
           <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
-                  title="Take the finished commands and notes out of this console (Claude's steps stay with its work)">Clear</button>
+                  title="Take the finished commands and notes out of this console">Clear</button>
         )}
         {!busy && !t.full && !t.first && t.id && (
           <button type="button" className="link small" onClick={() => post('/close', { id: t.id })} title="Close this console">Close</button>
@@ -848,127 +759,109 @@ function TabHead({ t, runs, toast }) {
   );
 }
 
-/** One console in the list: its name and branch, what runs there, and Open (and Close, for a closed branch's). */
-function TerminalRow({ item, now, onOpen, onRemove }) {
-  const { t, busy, count } = item;
-  const state = busy ? consoleState(busy, now) : null;
-  const long = busy && isLong(busy, now);
+/**
+ * Claude's steps while building `branch` (its latest work, `job`), in the branch panel: commands each on a line of
+ * their own (output folded under "show output"), reading and searching folded into one quiet line, and Claude's short
+ * messages. This work belongs to no chat; what is run from a chat shows in that chat's consoles.
+ */
+export function BuildSteps({ branch, job }) {
+  const build = useBuildConsole(branch, job);
+  const building = job?.status === 'running';
+  const box = useRef(null);
+  const stick = useRef(true);
+  const entries = consoleEntries({
+    build,
+    jobStart: job?.startedAt ?? null,
+    task: job ? String(job.originalPrompt ?? job.prompt ?? '').split('\n')[0].slice(0, 160) : null,
+  });
+  const under = building ? runningStep(build?.steps) : null;
+  const live = build?.live?.text ? build.live : null;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  });
+  const onScroll = () => {
+    const el = box.current;
+    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
   return (
-    <li className={`console-row ${state?.tone ?? (t.gone ? 'off' : 'ok')}${long ? ' long' : ''}`}>
-      <button className="console-row-main" onClick={() => onOpen(t)} title="Open this console">
-        <span className="console-row-name"><b>{t.name}</b> <span className="muted small">· {t.branch}{t.gone ? (t.gone.merged ? ' (merged and closed)' : ' (removed)') : ''}</span><TypeBadge t={t} /></span>
-        {busy ? (
-          <>
-            <code className="console-row-command">{busy.command}</code>
-            <span className="console-row-state small">
-              <span className="spinner" />
-              {long && <span className="console-long">Running a long time</span>}
-              {state.state}
-            </span>
-          </>
-        ) : (
-          <span className="muted small">{count ? `${count === 1 ? '1 command' : `${count} commands`} · free` : 'Free'}</span>
+    <section className="term build-steps" aria-label="Claude's steps while building">
+      <div className="term-body" ref={box} onScroll={onScroll}>
+        {!entries.length && <div className="term-label">{build ? 'No steps yet.' : 'Loading…'}</div>}
+        {entries.map((e) => {
+          switch (e.kind) {
+            case 'claude-start':
+              return (
+                <div key={e.id} className="term-entry term-start">
+                  {e.dropped > 0 && <div className="term-label">(earlier steps not shown)</div>}
+                  <span className="term-who claude">Claude</span> {building ? 'is building this branch' : 'built this branch'}{e.task ? `: ${e.task}` : ''}
+                </div>
+              );
+            case 'said':
+              return <ClaudeSaid key={e.id} step={e.step} />;
+            case 'quiet':
+              return <QuietSteps key={e.id} steps={e.steps} building={building} />;
+            case 'step':
+              return <ClaudeCommand key={e.id} step={e.step} building={building} live={e.step.id === under ? live : null} />;
+            default:
+              return null;
+          }
+        })}
+        {live && !under && building && (
+          <div className="term-entry term-claude">
+            <div className="term-label">Live output · {live.file}</div>
+            <pre className="term-output term-live">{live.cut ? `${CUT_NOTE}\n` : ''}{live.text}</pre>
+          </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+/** One program in the overview: what runs, where (console, branch and chat), how it is doing, Stop and Show. */
+function RunningRow({ row, now, onShow }) {
+  const { t, run, chat } = row;
+  const state = run ? consoleState(run, now) : { state: 'Full terminal open', tone: 'running' };
+  const long = run && isLong(run, now);
+  const where = chat.how === 'open' ? 'in its chat' : chat.how === 'closed' ? 'in an earlier chat' : 'in a chat removed since';
+  return (
+    <li className={`console-row ${state.tone}${long ? ' long' : ''}`}>
+      <button className="console-row-main" onClick={() => onShow(row)} disabled={chat.how === 'none'}
+              title={chat.how === 'none' ? 'Its chat isn\'t there any more; you can still stop it here' : 'Go to its chat and console'}>
+        <span className="console-row-name">
+          <b>{t?.name ?? 'Console'}</b> <span className="muted small">· {chat.branch ?? run?.branch} · {where}</span>{t && <TypeBadge t={t} />}
+        </span>
+        {run ? <code className="console-row-command">{run.command}</code> : <span className="muted small">A full terminal is open in this console.</span>}
+        <span className="console-row-state small">
+          {run && <span className="spinner" />}
+          {long && <span className="console-long">Running a long time</span>}
+          {state.state}{run ? ` · ${runWho(run)}` : ''}
+        </span>
       </button>
       <span className="console-row-buttons">
-        {busy && <StopButtons c={busy} className="small-button" />}
-        {t.gone && !busy && (
-          <button className="link small" onClick={() => onRemove(t.id)} title="Take this console off the list">Close</button>
-        )}
+        {run && <StopButtons c={run} className="small-button" />}
       </span>
     </li>
   );
 }
 
 /**
- * The list of every console: those where something runs first (long-running ones marked), then the other open ones,
- * then, under "Earlier", those of branches merged and closed.
+ * The overview of every program still running in any chat's consoles (and full terminals open), oldest first: each
+ * with Stop and a way to its chat's console (`onShow(row)`; a chat among the earlier ones is opened again).
  */
-export function ConsolesList({ terminals = [], runs = [], onOpen, onClose, toast, front = false, onFront }) {
-  const [showEarlier, setShowEarlier] = useState(false);
-  const now = useNow(runs.some((c) => c.status === 'running'));
-  const { running, open, earlier } = terminalGroups(terminals, runs);
-  const remove = async (id) => {
-    try {
-      await api('/api/terminals/close', { id });
-    } catch (err) {
-      toast?.(err.message, 'error');
-    }
-  };
-  const removeFinished = async () => {
-    try {
-      await api('/api/consoles/close-finished', {});
-    } catch (err) {
-      toast?.(err.message, 'error');
-    }
-  };
-  const row = (item) => <TerminalRow key={item.t.id} item={item} now={now} onOpen={onOpen} onRemove={remove} />;
+export function RunningList({ terminals = [], runs = [], chats, archive, onShow, onClose }) {
+  const rows = runningPrograms(terminals, runs, chats, archive);
+  const now = useNow(rows.length > 0);
   return (
-    <Window className={`consoles-list-win${front ? ' front' : ''}`} name="consoles" id="consoles-list" title="Consoles" onClose={onClose} flexBody
-            onPointerDownCapture={onFront}>
-      <h2>Consoles</h2>
+    <Window className="consoles-list-win" name="consoles" id="consoles-list" title="Running programs" onClose={onClose} flexBody>
+      <h2>Running programs</h2>
       <p className="muted small">
-        Each branch has a console showing everything that happens there: the commands you type into it yourself, the
-        commands you approve in its chat and the steps Claude takes while building it. Open more with “+ New console”
-        in a branch's panel.
+        What still runs in your chats' consoles. Each chat has its own consoles, shown beside the chat: “Show” goes there.
       </p>
       <div className="consoles-list">
-        {!terminals.length && <p className="muted">No consoles yet. When you let Claude run a command in a chat, it shows here.</p>}
-        {running.length > 0 && (
-          <section>
-            <h3>Running ({running.length})</h3>
-            <ul className="console-rows">{running.map(row)}</ul>
-          </section>
-        )}
-        {open.length > 0 && (
-          <section>
-            <h3>Free</h3>
-            <ul className="console-rows">{open.map(row)}</ul>
-          </section>
-        )}
-        {earlier.length > 0 && (
-          <section>
-            <h3>
-              <button className="link" onClick={() => setShowEarlier((s) => !s)} aria-expanded={showEarlier}>
-                {showEarlier ? '▾' : '▸'} Earlier ({earlier.length})
-              </button>
-            </h3>
-            {showEarlier && <ul className="console-rows">{earlier.map(row)}</ul>}
-          </section>
-        )}
+        {!rows.length && <p className="muted">Nothing is running right now.</p>}
+        {rows.length > 0 && <ul className="console-rows">{rows.map((row) => <RunningRow key={row.key} row={row} now={now} onShow={onShow} />)}</ul>}
       </div>
-      {(earlier.length > 0 || runs.some((r) => r.status !== 'running')) && (
-        <div className="actions">
-          <button onClick={removeFinished} title="Take every finished command off the consoles, and close the consoles of closed branches">Clear all finished</button>
-        </div>
-      )}
-    </Window>
-  );
-}
-
-/**
- * A branch's consoles in a bigger window of their own (`branch`), side by side when there is room; or, for a console
- * of a branch merged and closed (`gone`), just that one. `index` staggers several open windows; the one last opened or
- * clicked (`front`, see `onFront`) is drawn over the others and the list.
- */
-export function ConsoleWindow({ branch, gone = null, index = 0, terminals, runs, jobs, look, onLook, chats, archive, onClose, onGoToChat, toast, front = false, onFront }) {
-  const job = gone ? null : jobs?.[branch] ?? null;
-  const busy = gone ? terminalBusy(gone, runs) : runs.some((r) => r.branch === branch && r.status === 'running');
-  const title = gone ? `Console: ${gone.name} · ${gone.branch}` : `Consoles: ${branch}`;
-  return (
-    <Window className={`console-win${busy ? ' running' : ''}${front ? ' front' : ''}`} name={gone ? `console-${gone.id}` : `consoles-${branch}`} title={title} onClose={onClose}
-            onPointerDownCapture={onFront} style={{ '--console-offset': `${(index % 6) * 26}px` }} flexBody>
-      <h2>{gone ? <>{gone.name} <span className="muted small">· {gone.branch} {gone.gone?.merged ? 'was merged and closed' : 'was removed'}</span></> : <>Consoles <span className="muted small">· {branch}</span></>}</h2>
-      {gone ? (
-        <div className="branch-consoles">
-          <div className="term-panes" style={{ '--term-cols': 1 }}>
-            <TerminalPane t={gone} runs={runs} chats={chats} archive={archive} onGoToChat={onGoToChat} toast={toast} />
-          </div>
-        </div>
-      ) : (
-        <BranchConsoles branch={branch} terminals={terminals} runs={runs} job={job} look={look} onLook={onLook}
-                        chats={chats} archive={archive} onGoToChat={onGoToChat} toast={toast} className="wide" />
-      )}
     </Window>
   );
 }
