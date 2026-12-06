@@ -15,6 +15,7 @@ symbols:
     fingerprint: a6853739
   passwordWhat:
     description: What a console waiting for the sudo password says in a notification, naming the command (kept short).
+    fingerprint: 2109a903
   alertLine:
     description: The one short line a notification says, "project – task title – what happened", kept on one line and short.
     fingerprint: 6ee4126c
