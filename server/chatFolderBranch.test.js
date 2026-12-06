@@ -216,3 +216,42 @@ test('a command for later says where it will run, and warns when the project fol
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a branch\'s own copy isn\'t made afresh under a command of Claude\'s that still runs there', async () => {
+  const { dir, repoDir, fake } = await setup();
+  try {
+    fs.rmSync(path.join(repoDir, 'search.sh'));
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+    await git(['branch', 'feature/z', 'main'], { cwd: repoDir });
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    chats.get('feature/z');
+    const first = await chats.runFolder('feature/z');
+    assert.notEqual(path.resolve(first), path.resolve(repoDir), 'the branch has its own copy');
+    const before = (await git(['rev-parse', 'HEAD'], { cwd: first })).stdout.trim();
+    fs.writeFileSync(path.join(first, 'server.log'), 'still here');
+
+    // A command of Claude's runs in that copy while the branch moves on.
+    const c = await chats.consoles.start({ command: 'sleep 30', folder: first, env: process.env, branch: 'feature/z', kind: 'run', runId: 'r1', terminal: chats.consoles.firstTerminal('feature/z').id });
+    try {
+      await git(['checkout', '-q', 'feature/z'], { cwd: repoDir });
+      fs.writeFileSync(path.join(repoDir, 'more.txt'), 'more');
+      await git(['add', '.'], { cwd: repoDir });
+      await commit(repoDir, 'moves on');
+      await git(['checkout', '-q', 'main'], { cwd: repoDir });
+
+      assert.equal(await chats.runFolder('feature/z'), first);
+      assert.equal((await git(['rev-parse', 'HEAD'], { cwd: first })).stdout.trim(), before, 'the copy was left as it was');
+      assert.equal(fs.readFileSync(path.join(first, 'server.log'), 'utf8'), 'still here');
+    } finally {
+      chats.consoles.stop(c.id);
+    }
+
+    // Once nothing runs there, the next command gets the copy brought up to date.
+    for (let i = 0; i < 100 && chats.consoles.runningIn(first); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(chats.consoles.runningIn(first), false);
+    assert.equal(await chats.runFolder('feature/z'), first);
+    assert.ok(fs.existsSync(path.join(first, 'more.txt')), 'brought up to date once nothing runs there');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

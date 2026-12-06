@@ -1480,6 +1480,9 @@ export class Chats extends EventEmitter {
     const open = (await this.repo.worktrees().catch(() => [])).find((w) => w.branch === branch && fs.existsSync(w.path));
     if (open) return open.path;
     const folder = this.ownRunFolder(branch);
+    // While a command (the person's own, or one of Claude's) still runs in the copy, it isn't made afresh under it,
+    // even when the branch has moved on: the command goes on there, and the next one runs there as it is.
+    if (this.consoles.runningIn(folder) && fs.existsSync(folder)) return folder;
     const sha = await this.repo.resolve(branch);
     let head = null;
     try {
@@ -1755,11 +1758,10 @@ export class Chats extends EventEmitter {
     if (t.branch !== branch) throw new Error('That console belongs to another branch');
     if (!String(command ?? '').trim()) throw new Error('Type a command first');
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
-    // (While something runs in the branch's own copy, it isn't made afresh under it: the command runs there as it is.)
-    const planned = await this.plannedRunFolder(branch);
+    // (While something runs in the branch's own copy, it isn't made afresh under it: see runFolder.)
     let folder;
     try {
-      folder = this.consoles.runningIn(planned) && fs.existsSync(planned) ? planned : await this.runFolder(branch);
+      folder = await this.runFolder(branch);
     } catch (err) {
       throw new Error(`Couldn't open the branch to run it: ${err.message}`);
     }
