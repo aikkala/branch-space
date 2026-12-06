@@ -371,3 +371,106 @@ export function shareWords(on) {
     ? { label: 'Claude can see what you run here', title: 'Claude is told the commands you type in this console and what they printed, so you can ask about them in the chat. Passwords are never shown to it. Untick to stop.' }
     : { label: 'Let Claude see what I run here', title: 'Off: Claude doesn\'t know what you type in this console. Tick it so you can ask Claude about it in the chat ("I ran this and it failed, why?").' };
 }
+
+// ---- the full terminal: a real terminal for programs that need one (see server/pty.js, FullTerminal.jsx) -----------
+
+// Programs that take over the whole screen or talk to the keyboard directly: they only work in a real terminal.
+const FULL_SCREEN = new Set([
+  'vi', 'vim', 'nvim', 'view', 'vimdiff', 'nano', 'pico', 'micro', 'emacs', 'joe', 'mcedit', 'helix', 'hx', 'kak',
+  'top', 'htop', 'btop', 'atop', 'iotop', 'nvtop', 'glances', 'bmon', 'iftop', 'nload', 'nmon',
+  'less', 'more', 'most', 'man', 'info', 'tig', 'lazygit', 'gitui', 'lazydocker', 'k9s', 'ncdu', 'mc', 'ranger', 'nnn', 'lf', 'vifm',
+  'tmux', 'screen', 'byobu', 'zellij', 'watch', 'ssh', 'mosh', 'telnet', 'sftp', 'ftp', 'su', 'passwd', 'login', 'ipython', 'bpython', 'ptpython',
+]);
+// Shells and other programs that, started with no arguments, wait for typing (a prompt of their own).
+const INTERACTIVE_BARE = new Set([
+  'python', 'python2', 'python3', 'node', 'deno', 'bun', 'irb', 'pry', 'ghci', 'lua', 'R', 'julia', 'php', 'scala', 'sbt',
+  'clojure', 'clj', 'erl', 'iex', 'swift', 'bash', 'sh', 'zsh', 'fish', 'dash', 'ksh', 'psql', 'mysql', 'mariadb', 'sqlite3',
+  'redis-cli', 'mongosh', 'mongo', 'ftp', 'gdb', 'lldb', 'pdb', 'bc', 'dc',
+]);
+// Words in front of the real program that don't change what it is.
+const LEADING = new Set(['sudo', 'env', 'command', 'exec', 'nice', 'time', 'nohup', 'doas']);
+
+/**
+ * Whether `command` (typed into a console's input line) needs a real terminal to work: a full-screen program (vim, top,
+ * less, man), one that asks on the keyboard (ssh, su, passwd), a prompt of its own started bare (python, node, psql),
+ * an editor git opens (git commit without -m, git rebase -i, git add -p), or a container started to type into
+ * (docker run -it). Such a command opens in the console's full terminal instead.
+ */
+export function needsFullTerminal(command) {
+  const text = String(command ?? '').trim();
+  if (!text || text.includes('\n')) return false;
+  // (Each program of a pipeline or a list: `git log | less` and `make && vim notes.txt` need one too.)
+  return text.split(/\|\||&&|[|;&]/).some((part) => partNeedsTerminal(part));
+}
+
+/** Whether one simple command (no pipes or lists) needs a real terminal; see needsFullTerminal. */
+function partNeedsTerminal(part) {
+  const words = (String(part).trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? []).filter((w) => !/^\d?[<>]/.test(w));
+  while (words.length) {
+    const w = words[0];
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) words.shift();
+    else if (LEADING.has(w)) {
+      words.shift();
+      while (words.length && words[0].startsWith('-')) {
+        const opt = words.shift();
+        if (w === 'sudo' && ['-i', '-s'].includes(opt)) return true; // (sudo -i, sudo -s: a shell)
+        if (['sudo', 'doas'].includes(w) && ['-u', '-g'].includes(opt)) words.shift();
+      }
+    } else break;
+  }
+  if (!words.length) return false;
+  const program = words[0].replace(/^["']|["']$/g, '').replace(/^.*\//, '');
+  const args = words.slice(1);
+  const asksOnly = args.some((a) => ['--help', '--version', '-V'].includes(a));
+  if (FULL_SCREEN.has(program)) return !asksOnly;
+  if (INTERACTIVE_BARE.has(program)) {
+    if (!args.length || (args.length === 1 && ['-i', '--interactive'].includes(args[0]))) return true;
+    // (A database prompt opened on a database, unless it is given something to run.)
+    if (['psql', 'mysql', 'mariadb', 'redis-cli', 'mongosh'].includes(program)) return !asksOnly && !args.some((a) => /^(-c|-e|-f|--command|--eval|--execute|--file)$/.test(a));
+    if (program === 'sqlite3') return args.length === 1 && !args[0].startsWith('-');
+    return false;
+  }
+  if (program === 'git') {
+    const sub = args.find((a) => !a.startsWith('-'));
+    // (git commit without a message opens an editor; -i and -p ask on the keyboard.)
+    if (sub === 'commit') return !args.some((a) => /^(-m|--message|-F|--file|--no-edit|-C|--reuse-message|--fixup|--dry-run)/.test(a) || /^-[a-zA-Z]*m$/.test(a));
+    if (['rebase', 'add', 'checkout', 'reset', 'stash', 'restore', 'clean'].includes(sub)) return args.some((a) => ['-i', '--interactive', '-p', '--patch'].includes(a));
+    return false;
+  }
+  if (['docker', 'podman', 'nerdctl'].includes(program)) {
+    const sub = args.find((a) => !a.startsWith('-'));
+    return ['run', 'exec'].includes(sub) && args.some((a) => a === '--interactive' || a === '--tty' || /^-[a-z]*(it|ti)[a-z]*$/.test(a));
+  }
+  return false;
+}
+
+/**
+ * The address of a console's full terminal (a WebSocket of its own; see server/index.js): for project `project`, the
+ * console `t` (its branch, and its id when it has one yet), `cols` × `rows` big, with a command to type into it when
+ * it opens (`run`).
+ */
+export function fullTerminalUrl({ project, t, cols, rows, run = null, location: loc = window.location }) {
+  const q = new URLSearchParams({ branch: t.branch, cols: String(cols), rows: String(rows) });
+  if (t.id) q.set('id', t.id);
+  if (run) q.set('run', run);
+  return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws/${encodeURIComponent(project)}/terminal?${q}`;
+}
+
+/**
+ * The keys a phone's keyboard lacks, shown under the full terminal there: { label, title, data } (what the key sends).
+ */
+export const TERMINAL_KEYS = [
+  { label: 'Esc', title: 'Escape', data: '\x1b' },
+  { label: 'Tab', title: 'Tab', data: '\t' },
+  { label: 'Ctrl+C', title: 'Stop what runs (Ctrl+C)', data: '\x03' },
+  { label: 'Ctrl+D', title: 'End of typing (Ctrl+D)', data: '\x04' },
+  { label: '↑', title: 'Up', data: '\x1b[A' },
+  { label: '↓', title: 'Down', data: '\x1b[B' },
+  { label: '←', title: 'Left', data: '\x1b[D' },
+  { label: '→', title: 'Right', data: '\x1b[C' },
+];
+
+/** What the full terminal's line says when it ended (`code`: its shell's exit code, or null). */
+export function fullEndedWords(code) {
+  return code == null || code === 0 || code === 129 ? 'The full terminal ended.' : `The full terminal ended (its last exit code was ${code}).`;
+}

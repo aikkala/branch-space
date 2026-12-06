@@ -1,0 +1,42 @@
+description: >
+  The full terminal behind a console: a real terminal (a pseudo-terminal) running the person's own shell, so programs that need one work: full-screen ones (vim, top, less) and ones that ask for a password on the keyboard (ssh, su). The terminal comes from Python's standard library through a short helper, so nothing has to be compiled when Branch Space is installed; Windows has no such terminals. Also the WebSocket the page's terminal talks to it over, which only Branch Space's own page may open.
+symbols:
+  PtySession:
+    description: "One full terminal: the shell running in it, what it showed lately (to show again to a page that connects later), typing, resizing and ending it, and how it ended."
+    fingerprint: 3e762f34
+  PtySession.end:
+    description: "Ends the terminal as closing its window would, forcing it after a moment."
+    fingerprint: 0b2c73cc
+  ptyPython:
+    description: "The Python 3 the helper runs with, found once on the app's own PATH, or nothing (also on Windows)."
+    fingerprint: 56f7750c
+  ptyUnavailable:
+    description: "Why the full terminal can't open on this computer, in plain words, or nothing when it can."
+    fingerprint: 16d696f7
+  userShell:
+    description: "The person's own shell for the full terminal (their login shell when it exists)."
+    fingerprint: 5c782d9f
+  ptySize:
+    description: "A terminal size from the page, kept within sensible bounds."
+    fingerprint: fabbaad0
+  ptyEnv:
+    description: "The settings the full terminal's shell starts with: a real, colourful terminal's, without Branch Space's own (sudo asks in the terminal itself)."
+    fingerprint: d11322e8
+  keepEnd:
+    description: "The end of a terminal's output kept to show again, cut at a line's start when one is near."
+    fingerprint: 64a3c693
+  sameOrigin:
+    description: "Whether a WebSocket request comes from Branch Space's own page (as the browser reached it, also through a proxy), so another web site open in the browser can't reach a terminal."
+    fingerprint: adee664a
+  typeWhenSettled:
+    description: "Types a command into a newly opened terminal once its shell has shown its prompt and gone quiet."
+    fingerprint: 593d87b5
+  firstCommand:
+    description: "The command the page asks to type into a new terminal: one line, not too long."
+    fingerprint: ff1b5d62
+  connectTerminal:
+    description: "Connects a page to a full terminal: what it shows goes to the page (with its latest output first, for a page that joins later), what the person types and the terminal's size come back, and the page can end it. A command is typed only into a terminal opened just now, never over something already running there."
+    fingerprint: a6c58aa2
+  routeUpgrade:
+    description: "Sends a page's WebSocket to its project's live updates, or to a console's full terminal, refusing the terminal to pages that aren't Branch Space's own."
+    fingerprint: 4c0fccae

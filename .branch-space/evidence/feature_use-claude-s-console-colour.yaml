@@ -1,0 +1,16 @@
+done:
+  - The "Since then, in the chat" commands in the branch panel use the same purple as Claude's steps in a console
+  - The outcome words (worked, failed, etc.) still show how each command went
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Commands in "Since then" are drawn with the console's Claude purple instead of green
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Production build succeeds, command: "npx vite build" }
+      - { kind: command, what: Style rule uses the Claude console colour variable, command: "grep -q 'since-command { font-size: 13px; border-left: 3px solid var(--c-console-claude)' web/src/styles.css" }
+  - claim: Outcome words keep their own colours, so success and failure still read at a glance
+    done: [2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Outcome colour rules are still present, command: "grep -c 'since-outcome.failed' web/src/styles.css", expect: "1" }

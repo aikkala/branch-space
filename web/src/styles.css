@@ -91,6 +91,8 @@
   --c-console-quiet: #8a93b4; /* …Claude's reading and searching, folded into one line */
   --c-console-tab: rgba(255, 255, 255, 0.05); /* …a console's tab */
   --c-console-tab-active: rgba(125, 211, 252, 0.16); /* …the tab on show */
+  --c-fullterm-selection: rgba(125, 211, 252, 0.3); /* …text picked in a console's full terminal (FullTerminal.jsx) */
+  --c-fullterm-bar: rgba(125, 211, 252, 0.08); /* …the line above the full terminal */
   --c-since-ok: #86efac; /* the branch panel's "Since then, in the chat": a command that worked */
   --c-since-failed: #f87171; /* …a command that failed */
   --c-since-running: #fcd34d; /* …a command still running */
@@ -678,6 +680,19 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .term-input-prompt { color: var(--c-console-you); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-input input { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; padding: 5px 8px; color: var(--c-console-you); }
 .term-input .small-button { padding: 4px 12px; }
+.term-input .term-full-button { white-space: nowrap; }
+/* A console's full terminal (FullTerminal.jsx): a real terminal in place of the console's own view. */
+.fullterm { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.fullterm-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; background: var(--c-fullterm-bar); border-bottom: 1px solid var(--c-console-border); }
+.fullterm-title { color: var(--c-console-you); font-weight: 600; }
+.fullterm-screen { height: 380px; min-height: 160px; padding: 4px 0 4px 6px; background: var(--c-console-bg); overflow: hidden; }
+.console-win .fullterm-screen { height: auto; flex: 1 1 auto; }
+.fullterm-screen .xterm { height: 100%; }
+.fullterm-note { margin: 0; padding: 4px 10px; color: var(--c-console-label); border-top: 1px solid var(--c-console-border); }
+.fullterm-note.error { color: var(--c-console-failed); }
+.fullterm-note code { color: var(--c-console-you); }
+.fullterm-keys { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px; border-top: 1px solid var(--c-console-border); background: var(--c-console-input-bg); }
+.fullterm-keys .small-button { flex: 1 0 auto; padding: 4px 6px; min-width: 2.2em; }
 .term-share { display: inline-flex; gap: 6px; align-items: center; color: var(--c-console-label); }
 .term-share.on { color: var(--c-console-seen); font-weight: 600; }
 .term-seen { color: var(--c-console-seen); background: var(--c-console-seen-soft); border-radius: 4px; padding: 0 6px; font-size: 11px; white-space: nowrap; }
@@ -829,9 +844,11 @@ button.link:hover { background: none; }
 }
 .chat.full .chat-messages { padding: 0 4px; }
 .chat.dragging { user-select: none; transition: none; }
-.chat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: grab; touch-action: none; }
-/* The same small drag bar as on the other windows (.win-grip), centred along the chat's top edge. */
-.chat-grip { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.chat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: grab; touch-action: none; position: relative; }
+/* The chat's top padding belongs to the drag area too, so the small bar sits on something you can grab. */
+.chat-head::before { content: ""; position: absolute; left: 0; right: 0; top: -18px; height: 18px; }
+/* The same small drag bar as on the other windows (.win-grip), centred along the chat's top edge (the head starts 18px down). */
+.chat-grip { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); pointer-events: none; }
 .chat.full .chat-head { cursor: default; }
 .chat.dragging .chat-head { cursor: grabbing; }
 .chat-head h2 { margin: 0; font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1591,11 +1608,7 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .since-then h4 { margin: 0 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .since-line { margin: 0 0 6px; }
 .since-commands { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.since-command { font-size: 13px; border-left: 3px solid var(--c-since-off); padding-left: 8px; }
-.since-command.ok { border-left-color: var(--c-since-ok); }
-.since-command.failed { border-left-color: var(--c-since-failed); }
-.since-command.running { border-left-color: var(--c-since-running); }
-.since-command.asking { border-left-color: var(--c-since-asking); }
+.since-command { font-size: 13px; border-left: 3px solid var(--c-console-claude); padding-left: 8px; } /* the same purple as Claude's steps in a console */
 .since-command > details > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
 .since-outcome { font-weight: 600; font-size: 12px; white-space: nowrap; color: var(--c-since-off); }
 .since-outcome.ok { color: var(--c-since-ok); }

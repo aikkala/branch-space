@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addOutput, commandEnv, startCommand } from './chatRuns.js';
+import { MAX_PTYS, PtySession, ptyEnv, ptyUnavailable, userShell } from './pty.js';
 
 // Consoles: one terminal-like view per branch (the main line too), showing everything that happens there in order:
 // the commands the person approved in that branch's chats (and those set up there to run by itself later), with their
@@ -27,6 +28,11 @@ import { addOutput, commandEnv, startCommand } from './chatRuns.js';
 // commands which folder they moved to and the settings they made (cd, export, activating an environment). Claude's
 // commands never go into it. Claude is told about the person's commands only in the consoles where the person
 // switched on "Let Claude see what I run here" (`share`, off by default; see ownFor).
+//
+// For programs that need a real terminal (vim, top, ssh asking for a password), a console can also open a full
+// terminal (openFull, see pty.js): the person's own shell in a real terminal, starting where their input line's shell
+// is, shown on the page as a terminal of its own. It goes on while the page is closed, until the person ends it (or
+// types exit), and Claude never sees it.
 
 const HELPER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'askpass.js');
 
@@ -372,11 +378,14 @@ function removeOnExit(dir) {
  * 'ended' with it when its command starts and ends, 'password' when sudo asks for the password, and 'gone' with its id when it was closed.
  *
  * Options: `scanMs` (how often a running command's folder is looked at for new pictures), `askpass` (whether sudo can
- * ask for a password through Branch Space; not on Windows), `now` (for tests).
+ * ask for a password through Branch Space; not on Windows), `now` (for tests), `pty` (makes a full terminal's
+ * session, as PtySession does; for tests).
  */
 export class Consoles extends EventEmitter {
-  constructor(dataDir, { scanMs = 1500, askpass = process.platform !== 'win32', now = () => Date.now() } = {}) {
+  constructor(dataDir, { scanMs = 1500, askpass = process.platform !== 'win32', now = () => Date.now(), pty = null } = {}) {
     super();
+    this.makePty = pty ? Object.assign((opts) => pty(opts), { custom: true }) : (opts) => new PtySession(opts);
+    this.ptys = new Map(); // console id -> its full terminal (see openFull), while it is open
     this.file = dataDir ? path.join(dataDir, 'consoles.json') : null;
     this.scanMs = scanMs;
     this.askpassOn = askpass;
@@ -466,10 +475,11 @@ export class Consoles extends EventEmitter {
     return [...this.items.values()].filter((c) => c.status === 'running' && c.branch === branch);
   }
 
-  /** Whether a command runs in `folder` right now. */
+  /** Whether a command runs in `folder` right now (or a full terminal is open there). */
   runningIn(folder) {
     if (!folder) return false;
     const want = path.resolve(folder);
+    if ([...this.ptys.values()].some((p) => p.folder && path.resolve(p.folder) === want)) return true;
     return [...this.items.values()].some((c) => c.status === 'running' && c.folder && path.resolve(c.folder) === want);
   }
 
@@ -784,11 +794,13 @@ export class Consoles extends EventEmitter {
       if (note) c.note = note;
       this.handles.get(c.id)?.end();
     }
+    for (const t of this.terminalsOf(branch)) this.endFull(t.id);
   }
 
-  /** End every running command (the project is closed). */
+  /** End every running command and full terminal (the project is closed). */
   endAll() {
     for (const h of this.handles.values()) h.end();
+    this.endAllFull();
   }
 
   /** Take a finished console off the list. A running one must be stopped first. */
@@ -842,7 +854,8 @@ export class Consoles extends EventEmitter {
 
   /** A console as the page sees it. */
   terminalView(t) {
-    return t ? { ...t, notes: [...(t.notes ?? [])], share: !!t.share, here: shellWhere(this.shells.get(t.id)?.place) } : null;
+    const full = t ? this.ptys.get(t.id) : null;
+    return t ? { ...t, notes: [...(t.notes ?? [])], share: !!t.share, here: shellWhere(this.shells.get(t.id)?.place), full: full && !full.exited ? { since: full.startedAt } : null } : null;
   }
 
   /** Every console of every branch (also those of closed branches), oldest first. */
@@ -958,6 +971,7 @@ export class Consoles extends EventEmitter {
     const t = this.mustTerminal(id);
     if (this.busyTerminal(id)) throw new Error('Something is still running in this console. Stop it first.');
     if (t.first && !t.gone) throw new Error('The first console stays with its branch. You can clear it instead.');
+    if (this.fullOf(id)) throw new Error('This console\'s full terminal is still open. End it first (or type exit in it).');
     this.dropTerminal(id);
     this.save();
   }
@@ -968,6 +982,7 @@ export class Consoles extends EventEmitter {
       this.items.delete(c.id);
       this.emit('gone', c.id);
     }
+    this.endFull(id);
     this.terms.delete(id);
     this.shells.delete(id);
     for (const [branch, looked] of this.looking) if (looked === id) this.looking.delete(branch);
@@ -1055,6 +1070,8 @@ export class Consoles extends EventEmitter {
   branchGone(branch, { merged = false } = {}) {
     const at = this.now();
     for (const t of this.terminalsOf(branch)) {
+      // (Its folder goes with it: the full terminal is ended, as a closed window would.)
+      this.endFull(t.id);
       t.gone = { at, merged };
       this.addNote(t, merged ? `${branch} was merged and closed. This console stays here until you close it.` : `${branch} was removed. This console stays here until you close it.`, 'gone');
     }
@@ -1072,6 +1089,62 @@ export class Consoles extends EventEmitter {
       this.addNote(t, `${branch} was brought back.`, 'note');
     }
     this.save();
+  }
+
+  // ---- the full terminal: a real terminal for programs that need one ----------------------------------------------
+
+  /**
+   * Open console `terminal`'s full terminal (see pty.js), or find the one already open: the person's own shell in a
+   * real terminal of `cols` × `rows`, in `folder` (the branch's folder) with `env`, starting where their input line's
+   * shell is (its folder and settings). Returns { session, fresh } (`fresh`: it was opened just now). It stays open
+   * until the person ends it or its shell ends; what happens in it is never given to Claude.
+   */
+  openFull({ terminal, folder, env = process.env, cols = 80, rows = 24 }) {
+    const t = this.mustTerminal(terminal);
+    const open = this.fullOf(t.id);
+    if (open) return { session: open, fresh: false };
+    if (t.gone) throw new Error('This console\'s branch was closed, so nothing more can run here.');
+    if (this.ptys.size >= MAX_PTYS) throw new Error(`At most ${MAX_PTYS} full terminals can be open at once. End one first (type exit in it).`);
+    const shell = this.shells.get(t.id) ?? null;
+    const startEnv = { ...env };
+    for (const [k, v] of Object.entries(shell?.set ?? {})) startEnv[k] = v;
+    for (const k of shell?.unset ?? []) delete startEnv[k];
+    const cwd = shellFolder(folder, shell?.place);
+    const session = this.makePty({ argv: [userShell(startEnv)], cwd, env: ptyEnv(startEnv), cols, rows });
+    session.folder = folder;
+    this.ptys.set(t.id, session);
+    session.on('exit', () => {
+      if (this.ptys.get(t.id) !== session) return;
+      this.ptys.delete(t.id);
+      const now = this.terms.get(t.id);
+      if (now) this.emit('terminal', this.terminalView(now));
+    });
+    this.emit('terminal', this.terminalView(t));
+    return { session, fresh: true };
+  }
+
+  /** Console `id`'s full terminal while it is open, else null. */
+  fullOf(id) {
+    const s = id ? this.ptys.get(id) : null;
+    return s && !s.exited ? s : null;
+  }
+
+  /** End console `id`'s full terminal, as closing a terminal window would (what runs in it is hung up). */
+  endFull(id) {
+    const s = this.ptys.get(id);
+    if (!s) return false;
+    s.end();
+    return true;
+  }
+
+  /** End every full terminal (the project is closed). */
+  endAllFull() {
+    for (const id of [...this.ptys.keys()]) this.endFull(id);
+  }
+
+  /** Why a full terminal can't open on this computer, in plain words, or null when it can. */
+  fullUnavailable() {
+    return this.makePty.custom ? null : ptyUnavailable();
   }
 
   // ---- the password sudo asks for ------------------------------------------------------------------------------
