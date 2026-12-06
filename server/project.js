@@ -11,7 +11,7 @@ import { Chats } from './chat.js';
 import { Consoles, consoleFile } from './consoles.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
-import { autopilotWhat, jobOutcome, outcomeOf } from './notify.js';
+import { autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
 import { startedText } from './leftover.js';
 import { canContinue, canRestart, limitedModel, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
@@ -1007,6 +1007,12 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always }) });
   }));
 
+  // The person changed the command before running it; it still waits for them.
+  router.post('/chat/run/edit', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: await chats.editRun(branch, String(req.body.id ?? ''), String(req.body.command ?? '')) });
+  }));
+
   router.post('/chat/run/skip', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: await chats.skipRun(branch, String(req.body.id ?? '')) });
@@ -1070,6 +1076,11 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/later-approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: await chats.approveLater(branch, String(req.body.id ?? '')) });
+  }));
+
+  router.post('/chat/run/later-edit', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.editLater(branch, String(req.body.id ?? ''), String(req.body.command ?? '')) });
   }));
 
   router.post('/chat/run/later-cancel', wrap(async (req, res) => {
@@ -2333,6 +2344,16 @@ export async function openProject(repoArg, opts = {}) {
   // (Only the end of its output goes along: an open console window fetches the rest itself, see web/src/consoles.js.
   // 'console' is the branch panel's own live update, see JobConsole.jsx.)
   consoles.on('console', (c) => broadcast({ type: 'runConsole', console: consoles.view(c, { full: false }) }));
+  // sudo waits for the password: tell the person too, in case the page isn't open in front of them.
+  consoles.on('password', (c) => {
+    notify({
+      kind: 'password',
+      key: `password:${id}:${c.id}:${c.passwordAsks}`,
+      project: { id, name },
+      what: passwordWhat(c.command),
+      open: c.branch ? { branch: c.branch, place: 'chat' } : null,
+    });
+  });
   consoles.on('gone', (consoleId) => broadcast({ type: 'runConsoleGone', id: consoleId }));
   consoles.on('started', () => onBusyChange());
   consoles.on('ended', () => onBusyChange());

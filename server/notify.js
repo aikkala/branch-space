@@ -22,6 +22,7 @@ export const NOTIFY_EVENTS = [
   { id: 'done', name: 'A task finished', hint: 'Claude finished building a task.', on: false },
   { id: 'unfinished', name: "A task didn't finish", hint: 'Claude failed, was interrupted, said the work is not done, or skipped the task.', on: false },
   { id: 'autopilot', name: 'Autopilot stopped or started by itself', hint: 'The list is done, the tasks left wait on one that didn\'t finish, or something went wrong; or autopilot started by itself to use leftover Claude allowance.', on: true },
+  { id: 'password', name: 'A command needs your password', hint: 'A command running in a console is waiting for your sudo password, and stays stuck until you type it.', on: true },
   { id: 'limit', name: 'Usage limit', hint: "Claude's usage limit is used up, and again when Claude can work again.", on: true },
 ];
 
@@ -83,6 +84,13 @@ export function saveNotifySettings(stateDir = STATE_DIR, changes = {}) {
   fs.mkdirSync(stateDir, { recursive: true });
   fs.writeFileSync(path.join(stateDir, FILE), JSON.stringify(current, null, 2));
   return current;
+}
+
+/** What a console waiting for the password says: the command (short), and that it waits. */
+export function passwordWhat(command) {
+  const line = String(command ?? '').replace(/\s+/g, ' ').trim();
+  const short = line.length > 50 ? `${line.slice(0, 49).trimEnd()}…` : line;
+  return short ? `the command “${short}” is waiting for your password` : 'a command is waiting for your password';
 }
 
 /** A task's title kept short, on one line. */

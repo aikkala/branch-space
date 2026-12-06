@@ -19,6 +19,12 @@ symbols:
   takeRuns:
     description: Takes the commands Claude asked to run out of its reply, so the chat can show each one as a card to approve.
     fingerprint: 3a46919c
+  editedCommand:
+    description: A command as the person wrote it when changing one Claude suggested, cleaned up the same way as Claude's own; an empty or far too long one is refused in plain words.
+    fingerprint: 7576228e
+  changedNote:
+    description: The words that tell Claude the person changed a command it suggested before it ran, and from what.
+    fingerprint: eefbd3f9
   runHowTo:
     description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in a console the person watches while the chat stays open, and that sudo's password is asked for there, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
     fingerprint: 937d896e
@@ -35,8 +41,8 @@ symbols:
     description: Tells Claude which branch the folder its commands run in is on right now. When that isn't the chat's branch, it warns that the commands run on other code than Claude reads, to say so to the person and not to suggest pulling or merging as a fix.
     fingerprint: 644c2b4c
   runReport:
-    description: "What Claude is told about the commands it asked to run, with how each ended, the end of its output, the pictures and pages it made, a sudo password the person cancelled, and the branch the folder was on when that wasn't the chat's."
-    fingerprint: 21e6f0db
+    description: "What Claude is told about the commands it asked to run (and what the person changed them from, if they did), with how each ended, the end of its output, the pictures and pages it made, a sudo password the person cancelled, and the branch the folder was on when that wasn't the chat's."
+    fingerprint: efbfa8aa
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36

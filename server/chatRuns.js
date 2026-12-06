@@ -216,6 +216,25 @@ export function takeRuns(reply) {
 }
 
 /**
+ * A command as the person wrote it when changing one Claude suggested: each line trimmed, empty lines and a leading
+ * "$ " dropped, as for Claude's own (see takeRuns). Throws, in plain words, for an empty or far too long one.
+ */
+export function editedCommand(text) {
+  const command = String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
+  if (!command) throw new Error('Write the command to run, or skip it instead');
+  if (command.length > MAX_COMMAND) throw new Error(`That command is too long (at most ${MAX_COMMAND} characters)`);
+  return command;
+}
+
+/**
+ * For Claude, after a command it suggested: the person changed it before it ran (`m.suggested`: what Claude
+ * suggested), or ''.
+ */
+export function changedNote(m) {
+  return m?.suggested && m.suggested !== m.command ? ` (the person changed it from your \`${m.suggested}\`)` : '';
+}
+
+/**
  * How Claude asks to run a command from the chat (`where`: the folder it runs in, described for Claude; `env`: how
  * the project's code runs, from effectiveEnv() in projectEnv.js, so the commands run as a task would run them).
  */
@@ -297,7 +316,7 @@ export function folderNote(here, branch, sha = null) {
 export function runReport(runs) {
   return runs
     .map((r) => {
-      const cmd = `\`${r.command}\``;
+      const cmd = `\`${r.command}\`${changedNote(r)}`;
       if (r.status === 'skipped') return `The person chose not to run ${cmd}${r.note ? ` (${r.note})` : ''}.`;
       if (r.status === 'failed' && r.exitCode == null) return `${cmd} could not be started: ${r.error ?? 'unknown error'}.`;
       const how = r.status === 'stopped'
