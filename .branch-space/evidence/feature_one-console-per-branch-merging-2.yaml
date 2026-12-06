@@ -35,6 +35,16 @@ claims:
     evidence:
       - { kind: test, what: Side by side when they fit, else tabs; list groups, test: server/consolesView.test.js }
       - { kind: picture, what: The same three consoles as tabs in a narrow branch panel, with Rename, Clear, + New console and Bigger, file: console-panel.png }
+      - { kind: picture, what: "On a phone: the main line's consoles as tabs (Console, server running, + New console) in a bottom sheet, with the merge note", file: phone-console-tabs.png }
+      - { kind: picture, what: The main line's consoles side by side in its panel, file: main-consoles-side-by-side.png }
+      - { kind: picture, what: The Consoles list with running, free and earlier consoles, file: consoles-list.png }
+  - claim: Picking up the earlier attempt, the whole check list was run again on this branch and the evidence moved to this branch's name.
+    done: [7]
+    files: [.branch-space/evidence/feature_one-console-per-branch-merging-2.yaml]
+    evidence:
+      - { kind: command, what: Server files parse, command: "node --check server/index.js server/repo.js server/jobs.js server/git.js server/remote.js" }
+      - { kind: command, what: Whole test suite again, command: npm test, result: "968 tests pass, 0 fail" }
+      - { kind: picture, what: The chat card saying which console the command runs in, file: chat-running-in.png }
   - claim: Before merging into a branch where a command still runs, the merge window asks "A command is still running on the main line. Merge anyway, or wait until it finishes?" with Wait and "Merge into main anyway", without blocking.
     done: [6]
     files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/consoles.js]
@@ -51,6 +61,6 @@ claims:
       - { kind: command, what: The page builds, command: npx vite build, expect: built in }
   - claim: README and the Code Space descriptions describe the merged console; the old job console's entries are gone and a workflow for a chat command reaching its console is added.
     done: [1]
-    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_one-console-per-branch-merging.yaml]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_one-console-per-branch-merging-2.yaml]
     evidence:
       - { kind: command, what: No out-of-date descriptions in files this work touched, command: node bin/branch-space.js map status, result: only server/newProject.js and web/src/Attachments.jsx are listed, which this branch did not change }
