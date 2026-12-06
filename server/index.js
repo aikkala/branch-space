@@ -19,6 +19,7 @@ import {
   fetchUpdates,
   startedVersion,
   Updater,
+  restartWaitsFor,
   RESTART_EXIT_CODE,
 } from './update.js';
 import { isRemoteUrl } from './remote.js';
@@ -117,10 +118,15 @@ const checkUpdate = () =>
   checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null, releasesOnly: releasesOnly() });
 // Whether the restart should download the latest version first (false: it is installed on disk already).
 let downloadOnRestart = true;
-const busyCount = () => [...projects.values()].reduce((n, p) => n + p.busyCount(), 0);
+// What a restart for an update waits for in every open project: Claude's work, and what the person uses in the consoles.
+const waitingFor = () => restartWaitsFor(projects.values());
 const updater = followBranch
   ? new Updater({
-      isBusy: () => busyCount() > 0,
+      isBusy: () => {
+        const w = waitingFor();
+        return w.claude + w.commands + w.terminals > 0;
+      },
+      waitingFor,
       restart: (target, action) => {
         if (target && branchFile) writeBranchFile(branchFile, target);
         if (installed) {
@@ -215,6 +221,7 @@ async function updateState(project) {
   if (!updater) return null;
   const check = await checkUpdate().catch(() => null);
   const status = updater.status();
+  const waiting = waitingFor();
   return check && {
     branch: followBranch,
     from: installed ? 'github' : 'local',
@@ -229,7 +236,9 @@ async function updateState(project) {
     // Self-host: what the app runs from ({ kind, label, branch, number, prState, merged }).
     tried: tried && { ...tried, ...triedNews },
     note: updateNote,
-    busy: busyCount(),
+    // What a restart waits for: Claude's work (`busy`) and what the person uses in the consoles.
+    busy: waiting.claude,
+    consoles: { commands: waiting.commands, terminals: waiting.terminals },
     ...check,
     ...status,
     targetLabel: status.target && status.action !== 'try' ? describeTried(status.target).label : status.target,

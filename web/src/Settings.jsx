@@ -12,6 +12,7 @@ import { LeftoverSection } from './Leftover.jsx';
 import { useShowDepLines } from './Linked.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT } from './forkPrs.js';
 import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
+import { consolesInUse, waitSentence, WAITS_FOR } from './updateWait.js';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
@@ -231,7 +232,7 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
   const what = update.releasesOnly && update.release ? `Release ${update.release}` : 'A newer version';
   let status;
   if (update.restarting) status = 'The app is restarting with the new version…';
-  else if (update.pending) status = 'The app will update as soon as Claude has finished. You can cancel this at the top of the page.';
+  else if (update.pending) status = `The app will update ${waitSentence(update)}. You can cancel this at the top of the page.`;
   else if (update.releasesOnly && !update.release) status = 'Branch Space has no releases yet, so the app stays as it is until the first one.';
   else if (canUpdate) status = update.restartOnly
     ? `${what} is installed. Restart the app to start using it.`
@@ -246,13 +247,13 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
 
   let button;
   if (update.restarting || update.pending) {
-    button = <button disabled>{update.restarting ? 'Restarting…' : 'Waiting for Claude…'}</button>;
+    button = <button disabled>{update.restarting ? 'Restarting…' : update.busy > 0 || !consolesInUse(update.consoles) ? 'Waiting for Claude…' : 'Waiting for the consoles…'}</button>;
   } else if (canUpdate) {
     button = (
       <button className="primary" onClick={onUpdate}
               title={update.restartOnly
-                ? 'Restarts the app with the same projects open; if Claude is working, it waits until Claude has finished.'
-                : 'Installs the newer version, then restarts the app with the same projects open; if Claude is working, it waits until Claude has finished.'}>
+                ? `Restarts the app with the same projects open; ${WAITS_FOR}.`
+                : `Installs the newer version, then restarts the app with the same projects open; ${WAITS_FOR}.`}>
         {update.restartOnly ? 'Restart now' : 'Update now'}
       </button>
     );
