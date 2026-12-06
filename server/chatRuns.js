@@ -206,13 +206,22 @@ export function mayRunUnasked(allowed, command, folder) {
  */
 export function takeRuns(reply) {
   const commands = [];
-  const text = String(reply ?? '').replace(/```(?:run|command)[ \t]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
+  const runs = [];
+  const text = String(reply ?? '').replace(/```(?:run|command)([ \t][^\n]*)?\n([\s\S]*?)(?:```|$)/g, (whole, info, body) => {
     const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
     if (!command || command.length > MAX_COMMAND) return whole;
     commands.push(command);
+    runs.push({ command, console: consoleAsked(info) });
     return '';
   });
-  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), commands };
+  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), commands, runs };
+}
+
+/** The console a run block names (```run console="server"```, or console=tests), or null. */
+export function consoleAsked(info) {
+  const m = /\bconsole\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
+  const name = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return name || null;
 }
 
 /**
@@ -252,9 +261,13 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
-    'Each approved command runs in a console of its own, which the person watches live (with any pictures or web pages',
-    'it makes); the chat stays open meanwhile, so the person may write to you while it runs. If a command uses sudo and',
-    'sudo asks for a password, the console asks the person for it: never ask for passwords in the chat.',
+    'Each approved command runs in one of the branch\'s consoles, which the person watches live (with any pictures or',
+    'web pages it makes); the chat stays open meanwhile, so the person may write to you while it runs. A command goes to',
+    'the console the person is looking at, unless something still runs there (a server, say): then to a free console',
+    'or a new one, so it never waits or interrupts. When the person asks for a particular console (for example "run it',
+    'in the server console"), name it on the block\'s first line: ```run console="server"```; a name the branch has no',
+    'console for opens a new console with that name. If a command uses sudo and sudo asks for a password, the console',
+    'asks the person for it: never ask for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
 }
@@ -364,6 +377,20 @@ export function runningNote(consoles = [], now = Date.now(), { tail = 3000 } = {
     'When one finishes you get its full output and how it ended. Do not ask to run it again while it runs.',
     `${each.join('\n\n')})\n`,
   ].join(' ');
+}
+
+/**
+ * What Claude is told with a message about the branch's consoles (`terminals`: each { name, running: the run going on
+ * in it, or null }): their names and what runs in each, so the person can say "run it in the server console". ''
+ * when the branch has only its first console and nothing runs there.
+ */
+export function consolesNote(terminals = [], now = Date.now()) {
+  if (!terminals.length || (terminals.length === 1 && !terminals[0].running)) return '';
+  const each = terminals.map((t) => {
+    const r = t.running;
+    return `"${t.name}": ${r ? `running \`${r.command}\` for ${took(now - (r.startedAt ?? now))}` : 'free'}`;
+  });
+  return `(The branch's consoles, where approved commands run: ${each.join('; ')}.)\n`;
 }
 
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;

@@ -6,7 +6,7 @@ import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, takeRuns } from './chatRuns.js';
+import { AllowedCommands, changedNote, checkCommand, consolesNote, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, takeRuns } from './chatRuns.js';
 import { Consoles } from './consoles.js';
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
@@ -1137,7 +1137,8 @@ export class Chats extends EventEmitter {
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
     const ran = followUp || !unreported.length ? '' : runReport(unreported);
     // The commands from this chat still running in their consoles, with the end of their output so far.
-    const running = runningNote(this.runningConsoles(branch));
+    // …and the branch's consoles by name, with what runs in each, so the person can say which one to use.
+    const running = runningNote(this.runningConsoles(branch)) + consolesNote(this.consolesFor(branch));
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
     // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
     const runWhere = runPlace(branch, defaultBranch, mainFolder, { here: mainFolder ? await folderHead(mainFolder) : null, sha });
@@ -1286,7 +1287,7 @@ export class Chats extends EventEmitter {
    */
   async replyParts(branch, reply, { github = null, issueOthers = [], runs = true } = {}) {
     const { text: withoutLaters, laters } = takeLaters(reply);
-    const { text: withoutRuns, commands } = runs ? takeRuns(withoutLaters) : { text: withoutLaters, commands: [] };
+    const { text: withoutRuns, commands, runs: runBlocks = [] } = runs ? takeRuns(withoutLaters) : { text: withoutLaters, commands: [] };
     const { text: withoutProjectIssues, issues: projectIssues } = github || issueOthers.length ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
     const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
     // (Changes first: a task-edit block would otherwise be taken for a new task.)
@@ -1298,7 +1299,7 @@ export class Chats extends EventEmitter {
     ];
     // (The commands of one reply run one after another; those of different replies may run side by side.)
     const turn = newId();
-    const runMessages = commands.map((command) => this.runMessage(branch, command, turn));
+    const runMessages = runBlocks.map((r) => this.runMessage(branch, r.command, turn, r.console));
     const laterMessages = [];
     for (const later of laters) laterMessages.push(await this.laterMessage(branch, later, { newRuns: runMessages }));
     const added = [
@@ -1410,8 +1411,24 @@ export class Chats extends EventEmitter {
   // ---- commands Claude asked to run (see chatRuns.js) ---------------------------------------------------------
 
   /** The chat message for a command Claude asked to run: it waits for the person (or runs, if always allowed). */
-  runMessage(branch, command, turn = null) {
-    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}) };
+  runMessage(branch, command, turn = null, console = null) {
+    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(console ? { console } : {}) };
+  }
+
+  /** The consoles of `branch` (its first one even before it is made), each with the run going on in it, for Claude. */
+  consolesFor(branch) {
+    const open = this.consoles.terminalsOf(branch);
+    const list = open.length ? open : [{ id: null, name: 'Console' }];
+    return list.map((t) => ({ name: t.name, running: t.id ? this.consoles.busyTerminal(t.id) : null }));
+  }
+
+  /**
+   * The console of `branch` a command goes to (see Consoles.pickTerminal; `named`: the one Claude named), and what
+   * its card says about it: { terminal, fields }.
+   */
+  consoleFor(branch, named = null) {
+    const { terminal, wanted, moved } = this.consoles.pickTerminal(branch, { named });
+    return { terminal, fields: { terminal: terminal.id, consoleName: terminal.name, ...(moved && wanted ? { busyConsole: wanted.name } : {}) } };
   }
 
   /** The folder kept for running commands about a branch that isn't open anywhere. */
@@ -1728,6 +1745,8 @@ export class Chats extends EventEmitter {
     if (!now || now.status !== 'approved') return;
     const where = this.runWhereOf(folder);
     const chat = this.get(branch);
+    // Which of the branch's consoles it shows in: the card names it ("running in tests").
+    const { terminal, fields } = this.consoleFor(branch, now.console ?? null);
     let c;
     try {
       c = await this.consoles.start({
@@ -1740,6 +1759,7 @@ export class Chats extends EventEmitter {
         runId: m.id,
         where,
         mismatch,
+        terminal: terminal.id,
       });
     } catch (err) {
       this.patchRun(branch, m.id, { status: 'failed', starting: false, error: err.message, endedAt: Date.now() });
@@ -1748,7 +1768,7 @@ export class Chats extends EventEmitter {
     }
     // (It may have ended already, for a command that couldn't start: then runEnded has said so.)
     if (this.runs(branch).find((r) => r.id === m.id)?.status === 'approved') {
-      this.patchRun(branch, m.id, { status: 'running', starting: false, consoleId: c.id, startedAt: c.startedAt, folder, where, mismatch, output: '', truncated: false });
+      this.patchRun(branch, m.id, { status: 'running', starting: false, consoleId: c.id, startedAt: c.startedAt, folder, where, mismatch, output: '', truncated: false, ...fields });
       this.save();
     }
   }
@@ -2011,7 +2031,8 @@ export class Chats extends EventEmitter {
     if (!this.chats.has(branch)) return;
     const where = this.runWhereOf(folder);
     const mismatch = await this.folderMismatchFor(branch, folder);
-    this.patchLater(branch, id, { folder, where, mismatch });
+    const { terminal, fields } = this.consoleFor(branch);
+    this.patchLater(branch, id, { folder, where, mismatch, ...fields });
     const c = await this.consoles.start({
       command: m.command,
       folder,
@@ -2022,6 +2043,7 @@ export class Chats extends EventEmitter {
       laterId: id,
       where,
       mismatch,
+      terminal: terminal.id,
     });
     if (this.findLaterOrNull(branch, id)?.status === 'running' && c.status === 'running') {
       this.laters.set(id, { branch, consoleId: c.id });

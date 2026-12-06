@@ -68,13 +68,16 @@ export function toolResultText(content) {
 
 /**
  * The steps of one job, built from its stream events one by one. Each step is
- * `{ id, kind: 'said'|'ran', text?, tool?, title?, command?, output?, cut?, error?, running? }`:
+ * `{ id, kind: 'said'|'ran', at?, text?, tool?, title?, command?, output?, cut?, error?, running? }`:
  * 'said' is something Claude wrote (`text`); 'ran' is a tool it used, with what it ran (`command` for a command,
- * else `title`, e.g. "Read: src/app.js") and, once it finished, its `output`.
+ * else `title`, e.g. "Read: src/app.js") and, once it finished, its `output`. `at` is when the step came in (so the
+ * branch's console can show it in order with the commands run there); steps rebuilt from a log have none.
  */
 export class StepLog {
-  constructor({ maxSteps = MAX_STEPS, maxLines = MAX_LINES, maxChars = MAX_CHARS, totalChars = TOTAL_CHARS } = {}) {
+  constructor({ maxSteps = MAX_STEPS, maxLines = MAX_LINES, maxChars = MAX_CHARS, totalChars = TOTAL_CHARS, now = () => Date.now() } = {}) {
     this.limits = { maxSteps, maxLines, maxChars, totalChars };
+    this.now = now;
+    this.stamp = true; // (off while steps are rebuilt from a log: when they happened isn't known)
     this.steps = [];
     this.dropped = 0; // steps left out from the start (too many)
     this.said = 0;
@@ -123,6 +126,7 @@ export class StepLog {
   }
 
   push(step) {
+    if (this.stamp) step.at = this.now();
     this.steps.push(step);
     while (this.steps.length > this.limits.maxSteps) {
       this.steps.shift();
@@ -187,6 +191,8 @@ export function stepsFromLog(file, { tail = 8 * 1024 * 1024, into = new StepLog(
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
+  const stamping = steps.stamp;
+  steps.stamp = false;
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     let ev;
@@ -198,6 +204,7 @@ export function stepsFromLog(file, { tail = 8 * 1024 * 1024, into = new StepLog(
     if (ev.type === LIVE_EVENT) live = { file: ev.file ?? null, ...keepLast(ev.text ?? '') };
     else steps.add(ev);
   }
+  steps.stamp = stamping;
   // Steps of an earlier run that never got their output (Claude was stopped) aren't running any more.
   for (const s of steps.steps) if (s.running) s.running = undefined;
   return { ...steps.view(), live };
