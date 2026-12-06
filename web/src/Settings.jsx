@@ -10,7 +10,7 @@ import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { useShowDepLines } from './Linked.jsx';
-import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT } from './forkPrs.js';
+import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT } from './forkPrs.js';
 import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
@@ -43,9 +43,21 @@ export function useShowForkPrs() {
   return on;
 }
 
+/** Whether the dashed lines for open PRs are drawn, following changes made in Settings or a side panel. */
+export function useShowPrLines() {
+  const [on, setOn] = useState(loadShowPrLines);
+  useEffect(() => {
+    const changed = (e) => setOn(!!e.detail);
+    window.addEventListener(SHOW_PR_LINES_EVENT, changed);
+    return () => window.removeEventListener(SHOW_PR_LINES_EVENT, changed);
+  }, []);
+  return on;
+}
+
 export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
+  const showPrLines = useShowPrLines();
   const [showDepLines, setShowDepLines] = useShowDepLines();
   const [reporting, setReporting] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
@@ -93,6 +105,9 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
           <SettingSwitch checked={showForkPrs} onChange={saveShowForkPrs}
                          title="Show changes suggested from other people's copies"
                          hint="Faint lines rise from the bottom of the picture, one for each open PR on GitHub that comes from someone's own copy of the project." />
+          <SettingSwitch checked={showPrLines} onChange={saveShowPrLines}
+                         title="Show lines for open PRs"
+                         hint="A dashed line joins each branch with an open PR to the branch it is proposed to go into. When off, the lines are gone from the picture; the branch's side panel still tells about its PR." />
         </SettingsSection>
         </>)}
         {tab === 'project' && (<>

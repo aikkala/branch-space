@@ -15,7 +15,7 @@ import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
-import { copyName } from './forkPrs.js';
+import { copyName, saveShowForkPrs, saveShowPrLines } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
 import { BranchConsoles } from './Consoles.jsx';
 import { SinceThen } from './SinceThen.jsx';
@@ -514,6 +514,10 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
       {pr.url && (
         <a className="button-like wide fork-pr-link" href={pr.url} target="_blank" rel="noreferrer">Open PR #{pr.number} on GitHub ↗</a>
       )}
+      <button className="wide" onClick={() => { saveShowForkPrs(false); onClose(); }}
+              title="Stops drawing the lines for PRs from other people's copies. You can turn them back on in Settings, under Look.">
+        Hide these lines
+      </button>
       <section>
         <h3>Details</h3>
         <p className="small">
@@ -644,6 +648,10 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onR
               <button onClick={() => onReviewPr({ number: prLink.number, title: prLink.title, branch: prLink.branch, base: prLink.base })}
                       title="See what the PR changes, have Claude review how it fits the project, read and write comments">
                 Review
+              </button>
+              <button onClick={() => saveShowPrLines(false)}
+                      title="Stops drawing the dashed lines for open PRs. You can turn them back on in Settings, under Look.">
+                Hide PR lines
               </button>
             </div>
           )}

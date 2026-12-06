@@ -16,3 +16,7 @@ symbols:
   loadShowForkPrs:
     description: Whether other people's PR lines are shown; on unless turned off in Settings.
     fingerprint: 85914f44
+  loadShowPrLines:
+    description: Whether the dashed lines for open PRs of this project's own branches are drawn; on unless turned off in Settings or a side panel.
+  saveShowPrLines:
+    description: Keeps that choice in this browser and tells the picture at once.

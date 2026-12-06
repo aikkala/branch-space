@@ -11,7 +11,7 @@ import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
-import { SettingsDialog, useTheme, useShowForkPrs } from './Settings.jsx';
+import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
@@ -169,6 +169,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
   const showForkPrs = useShowForkPrs();
+  const showPrLines = useShowPrLines();
   const [showDepLines] = useShowDepLines();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
@@ -1237,7 +1238,7 @@ export default function App() {
   const selectedFork = selectedForkPr != null ? state.openPrs?.forks?.find((p) => p.number === selectedForkPr) ?? null : null;
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
   // Red when it clashes with where it would go in (GitHub's answer, the app's own check, or the check against main).
-  const proposed = prLinks({
+  const proposedAll = prLinks({
     lines,
     prs: state.prs,
     githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
@@ -1248,6 +1249,7 @@ export default function App() {
     defaultBranch: state.defaultBranch,
     labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }),
   });
+  const proposed = showPrLines ? proposedAll : [];
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
   // The branch here the reviewed PR is followed on, for the review view's clash box.
   const reviewBranch = reviewing ? prBranchHere(state.prs, state.branches, reviewing.number) : null;
@@ -1736,7 +1738,7 @@ export default function App() {
         forkPr={selectedFork}
         state={state}
         status={selected ? statusOf(selected) : null}
-        prLink={selected ? proposed.find((p) => p.line === selected) ?? null : null}
+        prLink={selected ? proposedAll.find((p) => p.line === selected) ?? null : null}
         onClose={() => setSelected(null)}
         onMerge={(source, target) => mergeOrAsk(source, target)}
         consoles={{ look: consoleLook, onLook: lookAtConsole, onGoToChat: goToConsoleChat, onPopOut: openBranchConsoles, toast }}
@@ -1886,7 +1888,7 @@ export default function App() {
           onTry={tryPr}
           triedPr={triedPr}
           here={reviewHere}
-          lineClash={proposed.some((p) => p.number === reviewing.number && p.conflict)}
+          lineClash={proposedAll.some((p) => p.number === reviewing.number && p.conflict)}
           onFixClash={fixPrClash}
           onSend={updatePr}
         />

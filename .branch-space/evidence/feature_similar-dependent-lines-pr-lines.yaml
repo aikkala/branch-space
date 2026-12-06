@@ -1,0 +1,12 @@
+done:
+  - Dashed lines for open PRs can be hidden, from Settings and from the PR's side panel
+  - The choice is kept in the browser and can be turned back on in Settings
+  - Other people's PR lines can also be hidden from their side panel
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A "Show lines for open PRs" switch in Settings and "Hide PR lines" / "Hide these lines" buttons in the side panels hide the PR lines.
+    done: [1, 2, 3]
+    files: [web/src/forkPrs.js, web/src/Settings.jsx, web/src/App.jsx, web/src/SidePanel.jsx, .branch-space/code]
+    evidence:
+      - { kind: test, what: Setting is on by default and kept, test: server/prLines.test.js }
+      - { kind: command, what: Page builds, command: "npx vite build", result: built }

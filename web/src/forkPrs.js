@@ -114,3 +114,26 @@ export function saveShowForkPrs(on) {
 }
 
 export { SHOW_EVENT as SHOW_FORK_PRS_EVENT };
+
+const SHOW_PR_LINES_KEY = 'branch-space:show-pr-lines';
+const SHOW_PR_LINES_EVENT = 'branch-space-show-pr-lines';
+
+/** Whether the dashed lines for open PRs (branch → where it is proposed to go) are drawn (on unless turned off; kept in this browser). */
+export function loadShowPrLines() {
+  try {
+    return globalThis.localStorage?.getItem(SHOW_PR_LINES_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function saveShowPrLines(on) {
+  try {
+    globalThis.localStorage?.setItem(SHOW_PR_LINES_KEY, on ? '1' : '0');
+  } catch {
+    /* private mode etc.: only this page */
+  }
+  globalThis.window?.dispatchEvent(new CustomEvent(SHOW_PR_LINES_EVENT, { detail: !!on }));
+}
+
+export { SHOW_PR_LINES_EVENT };
