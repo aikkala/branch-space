@@ -211,7 +211,7 @@ export function takeRuns(reply) {
     const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
     if (!command || command.length > MAX_COMMAND) return whole;
     commands.push(command);
-    runs.push({ command, console: consoleAsked(info) });
+    runs.push({ command, console: consoleAsked(info), type: typeAsked(info) });
     return '';
   });
   return { text: text.replace(/\n{3,}/g, '\n\n').trim(), commands, runs };
@@ -222,6 +222,13 @@ export function consoleAsked(info) {
   const m = /\bconsole\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
   const name = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
   return name || null;
+}
+
+/** Where a run block says the command runs (```run type="desktop"```: 'terminal', 'desktop' or 'container'), or null. */
+export function typeAsked(info) {
+  const m = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
+  const type = String(m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim().toLowerCase();
+  return ['terminal', 'desktop', 'container'].includes(type) ? type : null;
 }
 
 /**
@@ -266,7 +273,11 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'the console the person is looking at, unless something still runs there (a server, say): then to a free console',
     'or a new one, so it never waits or interrupts. When the person asks for a particular console (for example "run it',
     'in the server console"), name it on the block\'s first line: ```run console="server"```; a name the branch has no',
-    'console for opens a new console with that name. If a command uses sudo and sudo asks for a password, the console',
+    'console for opens a new console with that name. Each console has a type, shown to the person as a label: terminal',
+    '(ordinary commands), desktop (a command that opens a window, a plot or a browser on the person\'s own screen) or',
+    'container (commands run inside a container). When a command will open something on the person\'s screen, say so in',
+    'your sentence ("this will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise',
+    'type="container" for one that runs inside a container. If a command uses sudo and sudo asks for a password, the console',
     'asks the person for it: never ask for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
@@ -385,10 +396,12 @@ export function runningNote(consoles = [], now = Date.now(), { tail = 3000 } = {
  * when the branch has only its first console and nothing runs there.
  */
 export function consolesNote(terminals = [], now = Date.now()) {
-  if (!terminals.length || (terminals.length === 1 && !terminals[0].running)) return '';
+  const typed = (t) => (t.type && t.type !== 'terminal');
+  if (!terminals.length || (terminals.length === 1 && !terminals[0].running && !typed(terminals[0]))) return '';
   const each = terminals.map((t) => {
     const r = t.running;
-    return `"${t.name}": ${r ? `running \`${r.command}\` for ${took(now - (r.startedAt ?? now))}` : 'free'}`;
+    const kind = t.type === 'desktop' ? ' (a desktop console: its commands use the person\'s screen)' : t.type === 'container' ? ' (a container console: its commands run inside a container)' : '';
+    return `"${t.name}"${kind}: ${r ? `running \`${r.command}\` for ${took(now - (r.startedAt ?? now))}` : 'free'}`;
   });
   return `(The branch's consoles, where approved commands run: ${each.join('; ')}.)\n`;
 }

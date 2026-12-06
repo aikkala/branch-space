@@ -2,11 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { api, apiUrl, CONSOLE_EVENT } from './api.js';
 import { Window, usePhone } from './Window.jsx';
 import { OutputBox } from './ChatRun.jsx';
+import { TypeBadge, TypeNote } from './ConsoleType.jsx';
 import { outputLines } from './chatRun.js';
 import { applyConsole, emptyConsole, runningStep } from './jobConsole.js';
 import {
   branchTerminals, consoleChat, consoleEntries, consoleFilePath, consoleLayout, consoleState, consolesButtonText, followOutput,
-  isLong, quietSummary, runWho, runningCount, sideBySide, terminalBusy, terminalGroups, terminalRuns,
+  isLong, quietSummary, runWho, runningCount, sideBySide, terminalBusy, terminalGroups, terminalRuns, typeOf,
 } from './consoles.js';
 
 // Consoles: one terminal-like view per branch (the main line too), and more when the person opens them (see
@@ -457,6 +458,7 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
               {t.name}{!t.gone && <span className="term-edit" aria-hidden="true"> ✎</span>}
             </button>
           )}
+          <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
           <span className="term-status small">
             {busy ? <span className="console-state running"><span className="spinner" />running</span> : t.gone ? <span className="muted">branch closed</span> : <span className="muted">free</span>}
           </span>
@@ -471,6 +473,7 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
           </span>
         </header>
       )}
+      {busy && <TypeNote type={typeOf(t)} when="now" />}
       <div className="term-body" ref={box} onScroll={onScroll}>
         {!entries.length && (
           <div className="term-label">
@@ -546,6 +549,7 @@ export function BranchConsoles({ branch, terminals = [], runs = [], job = null, 
                   className={`term-tab${t.id === layout.active ? ' active' : ''}${busyOf(t) ? ' busy' : ''}`} onClick={() => pick(t.id)}
                   title={busyOf(t) ? `Running: ${busyOf(t).command}` : 'Free'}>
             {busyOf(t) && <span className="term-dot" aria-hidden="true" />}{t.name}
+            {typeOf(t) !== 'terminal' && <TypeBadge t={t} />}
           </button>
         ))}
         <button type="button" className="term-add" onClick={add} disabled={adding} title="Open another console for this branch, for example to keep a server running in one and run the tests in another">
@@ -599,6 +603,7 @@ function TabHead({ t, runs, toast }) {
           Rename
         </button>
       )}
+      <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
       <span className="term-buttons">
         {(own.some((r) => r.status !== 'running') || t.notes?.length > 0) && t.id && (
           <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
@@ -620,7 +625,7 @@ function TerminalRow({ item, now, onOpen, onRemove }) {
   return (
     <li className={`console-row ${state?.tone ?? (t.gone ? 'off' : 'ok')}${long ? ' long' : ''}`}>
       <button className="console-row-main" onClick={() => onOpen(t)} title="Open this console">
-        <span className="console-row-name"><b>{t.name}</b> <span className="muted small">· {t.branch}{t.gone ? (t.gone.merged ? ' (merged and closed)' : ' (removed)') : ''}</span></span>
+        <span className="console-row-name"><b>{t.name}</b> <span className="muted small">· {t.branch}{t.gone ? (t.gone.merged ? ' (merged and closed)' : ' (removed)') : ''}</span><TypeBadge t={t} /></span>
         {busy ? (
           <>
             <code className="console-row-command">{busy.command}</code>

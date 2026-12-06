@@ -78,6 +78,11 @@
   --c-console-claude-soft: rgba(196, 165, 255, 0.1); /* …behind Claude's commands */
   --c-console-you: #7dd3fc; /* …what the person approved in the chat (always shown in full) */
   --c-console-you-soft: rgba(125, 211, 252, 0.08); /* …behind those */
+  --c-type-terminal: #9aa7b5; /* a console's type label: ordinary commands */
+  --c-type-desktop: #fbbf77; /* …commands that use the person's screen (a window, a plot, a browser) */
+  --c-type-desktop-soft: rgba(251, 191, 119, 0.12); /* …behind the "this is using your desktop" line */
+  --c-type-container: #6ee7b7; /* …commands that run inside a container */
+  --c-type-container-soft: rgba(110, 231, 183, 0.1); /* …behind the "inside a container" line */
   --c-console-note: #fbbf24; /* …notes: work merged in, the branch closed */
   --c-console-quiet: #8a93b4; /* …Claude's reading and searching, folded into one line */
   --c-console-tab: rgba(255, 255, 255, 0.05); /* …a console's tab */
@@ -628,6 +633,21 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .term-name:disabled { cursor: default; }
 .term-edit { color: var(--muted); font-weight: normal; }
 .term-rename input { font-size: 12.5px; padding: 2px 6px; width: 12em; }
+/* A console's type (ConsoleType.jsx): a small label with an icon; the label itself opens the choice. */
+.type-badge { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-size: 11px; line-height: 1.6; white-space: nowrap; flex: 0 0 auto; }
+.type-badge.terminal { color: var(--c-type-terminal); }
+.type-badge.desktop { color: var(--c-type-desktop); }
+.type-badge.container { color: var(--c-type-container); }
+.type-badge svg { width: 12px; height: 12px; flex: 0 0 auto; }
+.type-badge select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.type-badge.pick:hover { background: var(--c-console-win-row-hover); }
+.type-badge.fixed::after { content: "·"; opacity: 0.8; }
+.type-note { display: flex; gap: 6px; align-items: center; padding: 4px 8px; font-size: 12px; border-radius: 6px; margin: 4px 0; }
+.type-note.desktop { color: var(--c-type-desktop); background: var(--c-type-desktop-soft); }
+.type-note.container { color: var(--c-type-container); background: var(--c-type-container-soft); }
+.type-note svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.console-row-name .type-badge { margin-left: 6px; vertical-align: middle; }
+.term-tab .type-badge { padding: 0 4px; font-size: 10.5px; }
 .term-buttons { margin-left: auto; display: inline-flex; gap: 10px; }
 .term-body { overflow: auto; padding: 6px 10px; min-height: 140px; max-height: 460px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--c-console-text); }
 .console-win .term-body { max-height: none; flex: 1 1 auto; }

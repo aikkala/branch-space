@@ -1,13 +1,13 @@
 description: >
-  Consoles: one terminal-like view per branch (the main line too), and more when the person opens them, each named (for example "server" or "tests"). The commands approved in a branch's chats (and those set up there to run by itself later) run in them; a command goes to the console the person looks at, or the one Claude named, unless something still runs there, and then to a free console or a new one. A command belongs to no chat: closing a chat or starting a new one leaves it running, and it remembers which chat and branch started it. It keeps its output, the pictures and web pages it made or changed in its folder while it ran, and shows a password box when sudo asks for the person's password. Merges and closed branches leave a note in the consoles.
+  Consoles: one terminal-like view per branch (the main line too), and more when the person opens them, each named (for example "server" or "tests") and each with a type, shown as a label: terminal (the default), desktop (a command uses the computer's screen, so the person should look there) or container (commands run inside a container). The commands approved in a branch's chats (and those set up there to run by itself later) run in them; a command goes to the console the person looks at, or the one Claude named, unless something still runs there, and then to a free console or a new one. A command belongs to no chat: closing a chat or starting a new one leaves it running, and it remembers which chat and branch started it. It keeps its output, the pictures and web pages it made or changed in its folder while it ran, and shows a password box when sudo asks for the person's password. Merges and closed branches leave a note in the consoles.
 symbols:
   Consoles:
     description: "The consoles of one project, running and finished, kept in its data folder until the person closes them (finished ones go by themselves after a week, or when there are too many). Tells the page whenever one changes."
     notes: "The password sudo asks for goes from the page straight to the waiting helper (see askpass.js) and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach."
-    fingerprint: ef567b05
+    fingerprint: 0d038713
   Consoles.start:
-    description: "Starts a command in one of its branch's consoles (the one given, or one picked as pickTerminal does), with the chat and branch it came from. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
-    fingerprint: 13d0c890
+    description: "Starts a command in one of its branch's consoles (the one given, or one picked as pickTerminal does), with the chat and branch it came from, and notes where it runs: what the person set the console to, else what Claude said, else a guess from the command; the console then follows it. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
+    fingerprint: 97ded47a
   Consoles.look:
     description: "Looks in a running console's folder every moment for pictures and pages made or changed since it started, and saves its output now and then."
     fingerprint: 281a73bc
@@ -104,3 +104,12 @@ symbols:
   sameName:
     description: "Whether two console names are the same to the person, case and spaces aside."
     fingerprint: b53ecac4
+  asType:
+    description: "Something said about a console's type as one of the three types, or nothing when it is none of them."
+    fingerprint: a98daefc
+  consoleTypeOf:
+    description: "Guesses from a command alone where it runs: a program that opens a window, a browser or a plot is desktop, one that starts a program inside a container (docker run, docker exec, podman, devcontainer…) is container, anything else nothing. Only a guess; the person and Claude can say otherwise."
+    fingerprint: 8c9cabd6
+  Consoles.setTerminalType:
+    description: "The person says by hand where a console's commands run (it then stays so), or lets it follow its latest command again."
+    fingerprint: 6d77f3bf
