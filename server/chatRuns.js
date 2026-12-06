@@ -401,9 +401,43 @@ export function consolesNote(terminals = [], now = Date.now()) {
   const each = terminals.map((t) => {
     const r = t.running;
     const kind = t.type === 'desktop' ? ' (a desktop console: its commands use the person\'s screen)' : t.type === 'container' ? ' (a container console: its commands run inside a container)' : '';
-    return `"${t.name}"${kind}: ${r ? `running \`${r.command}\` for ${took(now - (r.startedAt ?? now))}` : 'free'}`;
+    // (The person's own command is named only where they let Claude see that console; else just that it is busy.)
+    const busy = !r ? 'free' : r.hidden ? `busy: the person is running something of their own there (for ${took(now - (r.startedAt ?? now))})` : `running \`${r.command}\` for ${took(now - (r.startedAt ?? now))}${r.own ? ' (the person typed it themselves)' : ''}`;
+    return `"${t.name}"${kind}: ${busy}`;
   });
   return `(The branch's consoles, where approved commands run: ${each.join('; ')}.)\n`;
+}
+
+/**
+ * What Claude is told about the commands the person typed themselves into the branch's consoles, only from those where
+ * they switched on "Let Claude see what I run here" (`shared`: each { name, runs }, see Consoles.ownFor): each
+ * command, where it ran, how it ended and the end of its output, so "I ran X and it failed, why?" can be answered.
+ * '' when there is nothing to tell.
+ */
+export function ownNote(shared = [], now = Date.now()) {
+  const withRuns = shared.filter((t) => t.runs?.length);
+  if (!withRuns.length) return '';
+  const how = (r) => {
+    const time = took((r.endedAt ?? now) - (r.startedAt ?? now));
+    if (r.status === 'running') return `still running (for ${time})${r.waitsForPassword ? ', waiting for the person to type the password sudo asked for' : ''}`;
+    if (r.status === 'done') return `finished fine after ${time}`;
+    if (r.status === 'stopped') return `was stopped after ${time}${r.note ? ` (${r.note})` : ''}`;
+    if (r.exitCode == null) return `could not run${r.error ? `: ${r.error}` : ''}`;
+    return `failed with exit code ${r.exitCode} after ${time}`;
+  };
+  const each = withRuns.map((t) => {
+    const runs = t.runs.map((r) => {
+      const out = String(r.output ?? '').trim();
+      const shown = out ? `\n\`\`\`\n${r.cut ? '…' : ''}${out.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
+      return `\`${r.command}\`${r.here ? ` (in ${r.here})` : ''}: ${how(r)}.${shown}`;
+    });
+    return `In the console "${t.name}", oldest first:\n${runs.join('\n\n')}`;
+  });
+  return [
+    '(The person typed these commands themselves into the branch\'s consoles, where they let you see what they run.',
+    'You did not run them and cannot type into them; if they ask about one (why it failed, say), this is what happened.',
+    `Passwords they typed are never shown here.\n\n${each.join('\n\n')})\n`,
+  ].join(' ');
 }
 
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
@@ -429,8 +463,10 @@ export function addOutput(sofar, chunk, max = MAX_OUTPUT) {
  *   needs (on Windows, where that can't be sent to a child, it ends the command as before);
  * - `force()` ends it at once (SIGKILL);
  * - `end()` is for when nobody is left to press Force stop (the chat was removed): SIGTERM, then SIGKILL after 3 seconds.
+ * With `input`, the command can be typed to while it runs (a program asking a question): `write(text)` sends it what
+ * the person typed and `endInput()` tells it nothing more comes (Ctrl+D in a terminal); both return whether that worked.
  */
-export function startCommand(command, cwd, { onOutput, onDone, env = process.env } = {}) {
+export function startCommand(command, cwd, { onOutput, onDone, env = process.env, input = false } = {}) {
   const shell = process.platform === 'win32' ? true : fs.existsSync('/bin/bash') ? '/bin/bash' : true;
   let child;
   try {
@@ -438,14 +474,15 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
       cwd,
       shell,
       detached: process.platform !== 'win32',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      // (Python and similar print their output at once instead of saving it up, so it shows live.)
-      env: { ...env, PYTHONUNBUFFERED: '1', FORCE_COLOR: '0', NO_COLOR: '1', TERM: 'dumb' },
+      stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      env: commandEnv(env),
     });
   } catch (err) {
     queueMicrotask(() => onDone?.({ exitCode: null, signal: null, error: err.message }));
-    return { stop: () => {}, force: () => {}, end: () => {} };
+    return { stop: () => {}, force: () => {}, end: () => {}, write: () => false, endInput: () => false };
   }
+  // (Typing to a program that has stopped reading is no reason to crash.)
+  child.stdin?.on('error', () => {});
   let ended = false;
   let startError = null;
   child.stdout.on('data', (d) => onOutput?.(d.toString()));
@@ -493,5 +530,31 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
       signalAll('SIGTERM');
       setTimeout(() => !ended && force(), 3000).unref?.();
     },
+    write: (text) => {
+      if (ended || !child.stdin || child.stdin.destroyed || child.stdin.writableEnded) return false;
+      try {
+        child.stdin.write(String(text));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    endInput: () => {
+      if (ended || !child.stdin || child.stdin.writableEnded) return false;
+      try {
+        child.stdin.end();
+        return true;
+      } catch {
+        return false;
+      }
+    },
   };
+}
+
+/**
+ * The environment a console's command runs with: `env`, with Python and similar printing their output at once instead
+ * of saving it up (so it shows live), and without colours or a terminal's tricks, which a console can't show.
+ */
+export function commandEnv(env = process.env) {
+  return { ...env, PYTHONUNBUFFERED: '1', FORCE_COLOR: '0', NO_COLOR: '1', TERM: 'dumb' };
 }
