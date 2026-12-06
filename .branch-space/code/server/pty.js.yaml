@@ -39,4 +39,4 @@ symbols:
     fingerprint: a6c58aa2
   routeUpgrade:
     description: "Sends a page's WebSocket to its project's live updates, or to a console's full terminal, refusing both to pages that aren't Branch Space's own."
-    fingerprint: 4c0fccae
+    fingerprint: 74bfc126
