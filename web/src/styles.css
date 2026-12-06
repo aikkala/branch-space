@@ -76,8 +76,12 @@
   --c-console-live: #fcd34d; /* …the edge of live output from a long command */
   --c-console-claude: #c4a5ff; /* a branch's console: what Claude did by itself while building (its commands, messages) */
   --c-console-claude-soft: rgba(196, 165, 255, 0.1); /* …behind Claude's commands */
-  --c-console-you: #7dd3fc; /* …what the person approved in the chat (always shown in full) */
+  --c-console-you: #7dd3fc; /* …what the person typed into the console themselves (their commands and its output) */
   --c-console-you-soft: rgba(125, 211, 252, 0.08); /* …behind those */
+  --c-console-you-output: #e2f3ff; /* …the output of the person's own commands */
+  --c-console-input-bg: rgba(125, 211, 252, 0.06); /* …the input line the person types commands into */
+  --c-console-seen: #f9a8d4; /* …"Claude can see what you run here", when the person switched it on */
+  --c-console-seen-soft: rgba(249, 168, 212, 0.12); /* …behind that */
   --c-type-terminal: #9aa7b5; /* a console's type label: ordinary commands */
   --c-type-desktop: #fbbf77; /* …commands that use the person's screen (a window, a plot, a browser) */
   --c-type-desktop-soft: rgba(251, 191, 119, 0.12); /* …behind the "this is using your desktop" line */
@@ -627,7 +631,7 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
 .term.active { border-color: var(--c-console-you); }
 .term.gone { opacity: 0.85; }
-.term-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--c-console-border); font-size: 12.5px; }
+.term-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 8px; border-bottom: 1px solid var(--c-console-border); font-size: 12.5px; }
 .term-tab-head { border: 0; padding: 0 2px; }
 .term-name { background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-weight: 600; cursor: text; }
 .term-name:disabled { cursor: default; }
@@ -662,7 +666,22 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .term-prompt.claude, .term-command.claude, .term-comment.claude { color: var(--c-console-claude); }
 .term-comment { font-size: 11.5px; opacity: 0.8; }
 .term-command { white-space: pre-wrap; word-break: break-word; font: inherit; }
-.term-run { background: var(--c-console-you-soft); border-left: 2px solid var(--c-console-you); padding-left: 8px; margin: 2px 0; border-top: 0; border-radius: 4px; }
+.term-run { background: var(--c-console-claude-soft); border-left: 2px solid var(--c-console-claude); padding-left: 8px; margin: 2px 0; border-top: 0; border-radius: 4px; }
+.term-own { border-left: 2px solid var(--c-console-you); padding-left: 8px; margin: 2px 0; border-top: 0; }
+.term-own-output { color: var(--c-console-you-output); }
+.term-here { color: var(--c-console-label); flex: 0 0 auto; }
+.term-typeinto { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.term-typeinto input[type="text"], .term-typeinto input[type="password"] { flex: 1 1 12em; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; padding: 3px 6px; }
+.term-hide { display: inline-flex; gap: 4px; align-items: center; }
+.term-input-area { border-top: 1px solid var(--c-console-border); padding: 6px 8px; background: var(--c-console-input-bg); display: flex; flex-direction: column; gap: 4px; }
+.term-input { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.term-input-prompt { color: var(--c-console-you); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-input input { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; padding: 5px 8px; color: var(--c-console-you); }
+.term-input .small-button { padding: 4px 12px; }
+.term-share { display: inline-flex; gap: 6px; align-items: center; color: var(--c-console-label); }
+.term-share.on { color: var(--c-console-seen); font-weight: 600; }
+.term-seen { color: var(--c-console-seen); background: var(--c-console-seen-soft); border-radius: 4px; padding: 0 6px; font-size: 11px; white-space: nowrap; }
+.term-note.share { color: var(--c-console-seen); }
 .term-claude.failed .term-command { color: var(--c-console-failed); }
 .term-meta { display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: center; margin: 3px 0; font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 12px; }
 .term-meta .small-button { padding: 2px 9px; font-size: 12px; }
@@ -2694,3 +2713,10 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 
 .pr-preview { max-height: 20em; overflow: auto; padding: 8px 12px; margin: 4px 0; border: 1px solid var(--border, currentColor); border-radius: 6px; }
 .pr-preview-toggle { margin: 4px 0 8px; font-size: 0.9em; }
+
+/* On a phone the console's input line is a plain text box with Run beside it; text at 16px so the phone doesn't zoom in. */
+@media (pointer: coarse) {
+  .term-input input, .term-typeinto input[type="text"], .term-typeinto input[type="password"] { font-size: 16px; }
+  .term-input .small-button { padding: 7px 16px; }
+  .term-input-prompt { max-width: 30%; }
+}

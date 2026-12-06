@@ -6,16 +6,20 @@ import { TypeBadge, TypeNote } from './ConsoleType.jsx';
 import { outputLines } from './chatRun.js';
 import { applyConsole, emptyConsole, runningStep } from './jobConsole.js';
 import {
-  branchTerminals, consoleChat, consoleEntries, consoleFilePath, consoleLayout, consoleState, consolesButtonText, followOutput,
-  isLong, quietSummary, runWho, runningCount, sideBySide, terminalBusy, terminalGroups, terminalRuns, typeOf,
+  asksSecret, branchTerminals, consoleChat, consoleEntries, consoleFilePath, consoleLayout, consoleState, consolesButtonText, followOutput,
+  historyStep, isLong, isOwnRun, MAX_OWN_COMMAND, promptText, quietSummary, runWho, runningCount, shareWords, sideBySide, terminalBusy,
+  terminalGroups, terminalRuns, typeOf, withHistory,
 } from './consoles.js';
 
 // Consoles: one terminal-like view per branch (the main line too), and more when the person opens them (see
 // server/consoles.js). A console shows, in order, everything happening on its branch: the commands approved in that
 // branch's chats (always in full, with their live output, the pictures and pages they make, Stop, and a password box
 // when sudo asks), notes such as "work from another branch was added here", and, in the branch's first console, the
-// steps Claude takes while building it, folded so it isn't a firehose. Claude's own steps are drawn in a colour of
-// their own, apart from what the person approved, so it is always clear who did what.
+// steps Claude takes while building it, folded so it isn't a firehose. Each console also has an input line where the
+// person types commands of their own (CommandLine), run in their own shell and drawn in their own colour (OwnEntry);
+// Claude's commands, approved in the chat or run while building, show in Claude's colour as read-only blocks beside
+// them, so it is always clear who did what. Claude sees the person's commands only where they tick "Let Claude see
+// what I run here".
 //
 // The branch panel shows its branch's consoles (BranchConsoles); the top bar's Consoles button opens the list of all
 // of them (ConsolesList), and each branch's consoles can also open in a bigger window of their own (ConsoleWindow).
@@ -279,7 +283,10 @@ function useBuildConsole(branch, job) {
 
 const CUT_NOTE = '(earlier output cut)';
 
-/** A command approved in the chat (or set up there to run by itself): always shown in full, in the person's colour. */
+/**
+ * A command Claude asked for in the chat and the person approved (or set up there to run by itself): always shown in
+ * full, in Claude's colour, read-only (nothing can be typed to it).
+ */
 function RunEntry({ c, now, chats, archive, onGoToChat }) {
   const [all, setAll] = useState(false);
   const { text, more, error } = useRunOutput(c, all);
@@ -289,9 +296,9 @@ function RunEntry({ c, now, chats, archive, onGoToChat }) {
   return (
     <div className={`term-entry term-run ${tone}`}>
       <div className="term-line">
-        <span className="term-who you" title={runWho(c)}>you</span>
-        <span className="term-prompt you">$</span>
-        <code className="term-command you">{c.command}</code>
+        <span className="term-who claude" title={runWho(c)}>Claude</span>
+        <span className="term-prompt claude">$</span>
+        <code className="term-command claude">{c.command}</code>
       </div>
       <div className="term-meta small">
         <span className={`console-state ${tone}`}>{running && <span className="spinner" />}{state}</span>
@@ -313,6 +320,165 @@ function RunEntry({ c, now, chats, archive, onGoToChat }) {
         {error && <span className="error small"> · {error}</span>}
       </div>
       <Pictures c={c} />
+    </div>
+  );
+}
+
+/**
+ * Typing to the person's own command while it runs (answering a program's question). When the program seems to ask
+ * for a password (or the person ticks "Hide"), what is typed shows as dots and never appears in the output.
+ */
+function TypeInto({ c, text: output }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [hide, setHide] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const secret = hide || asksSecret(output);
+  if (c.status !== 'running' || c.input === false) return null;
+  const post = async (what, body) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/consoles/${encodeURIComponent(c.id)}/${what}`, body);
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const send = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const typed = text;
+    setText('');
+    await post('input', { text: typed, hidden: secret });
+  };
+  if (!open) {
+    return (
+      <div className="term-meta small">
+        <button type="button" className="link small" onClick={() => setOpen(true)}
+                title="Answer a question the program asks, as you would by typing in a terminal">Type to it</button>
+      </div>
+    );
+  }
+  return (
+    <form className="term-typeinto" onSubmit={send}>
+      <input type={secret ? 'password' : 'text'} value={text} onChange={(e) => setText(e.target.value)} autoFocus autoComplete="off"
+             autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="send"
+             aria-label="Type to the running command" placeholder={secret ? 'Hidden: it won\'t show anywhere' : 'Your answer, then Enter'} />
+      <button type="submit" className="small-button" disabled={busy}>Send</button>
+      <label className="small term-hide" title="Hide what you type here, for a password: it shows only as dots and Claude never sees it">
+        <input type="checkbox" checked={secret} disabled={!hide && asksSecret(output)} onChange={(e) => setHide(e.target.checked)} /> Hide
+      </label>
+      <button type="button" className="link small" disabled={busy} onClick={() => post('input-end', {})}
+              title="Tell the program nothing more is coming (like Ctrl+D in a terminal)">Done typing</button>
+      {error && <span className="error small">{error}</span>}
+    </form>
+  );
+}
+
+/**
+ * A command the person typed into the console themselves: in their own colour, like a terminal's prompt and output,
+ * with Stop, the password box when sudo asks, typing to it while it runs, and what it made.
+ */
+function OwnEntry({ c, now }) {
+  const [all, setAll] = useState(false);
+  const { text, more, error } = useRunOutput(c, all);
+  const { state, tone } = consoleState(c, now);
+  const running = c.status === 'running';
+  return (
+    <div className={`term-entry term-own ${tone}`}>
+      <div className="term-line">
+        <span className="term-who you" title={runWho(c)}>you</span>
+        {c.here && <span className="term-here">{c.here}</span>}
+        <span className="term-prompt you">$</span>
+        <code className="term-command you">{c.command}</code>
+      </div>
+      {c.password && running && <PasswordBox c={c} />}
+      {c.passwordCancelled && !c.password && <p className="muted small">You cancelled the password, so the command carried on without it.</p>}
+      {(text || running) && <OutputBox text={text} live={running} className="term-output term-own-output" />}
+      <div className="term-meta small">
+        <span className={`console-state ${tone}`}>{running && <span className="spinner" />}{state}</span>
+        {isLong(c, now) && <span className="console-long">Running a long time</span>}
+        <StopButtons c={c} className="small-button" />
+        {c.truncated && <span className="muted">only the end is kept</span>}
+        {more && <button className="link small" onClick={() => setAll(true)}>Show all output</button>}
+        {error && <span className="error small">{error}</span>}
+      </div>
+      <TypeInto c={c} text={text} />
+      <Pictures c={c} />
+    </div>
+  );
+}
+
+// The commands the person typed per console, for the up and down keys (kept while the page is open).
+const typedHistory = new Map();
+
+/**
+ * The input line at the foot of a console: the person types a command and runs it (Enter, or Run, which is always
+ * there for a phone), as in a terminal; up and down bring back earlier ones. Below it, "Let Claude see what I run here"
+ * (off by default), which says plainly when Claude can see.
+ */
+function CommandLine({ t, toast }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pos = useRef({ at: null, draft: '' });
+  const key = t.id ?? `first:${t.branch}`;
+  const share = shareWords(!!t.share);
+  const run = async (e) => {
+    e?.preventDefault();
+    const command = text.trim();
+    if (!command || busy) return;
+    setBusy(true);
+    try {
+      await api('/api/terminals/run', { id: t.id ?? null, branch: t.branch, command });
+      typedHistory.set(key, withHistory(typedHistory.get(key), command));
+      pos.current = { at: null, draft: '' };
+      setText('');
+    } catch (err) {
+      toast?.(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onKey = (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const history = typedHistory.get(key) ?? [];
+    if (!history.length) return;
+    e.preventDefault();
+    const draft = pos.current.at == null ? text : pos.current.draft;
+    const next = historyStep(history, pos.current.at, e.key === 'ArrowUp' ? -1 : 1, draft);
+    pos.current = { at: next.at, draft };
+    setText(next.text);
+  };
+  const toggleShare = async (on) => {
+    try {
+      await api('/api/terminals/share', { id: t.id, on });
+    } catch (err) {
+      toast?.(err.message, 'error');
+    }
+  };
+  return (
+    <div className="term-input-area">
+      <form className="term-input" onSubmit={run}>
+        <label className="term-input-prompt" htmlFor={`term-in-${key}`} title="Where your commands run: the branch's folder, or where you moved to with cd">
+          {promptText(t.here)}
+        </label>
+        <input id={`term-in-${key}`} value={text} maxLength={MAX_OWN_COMMAND} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
+               autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" disabled={busy}
+               placeholder="Type a command to run here" aria-label={`Type a command to run in ${t.name}`} />
+        <button type="submit" className="small-button" disabled={!text.trim() || busy}>{busy ? 'Starting…' : 'Run'}</button>
+      </form>
+      {t.id ? (
+        <label className={`term-share small${t.share ? ' on' : ''}`} title={share.title}>
+          <input type="checkbox" checked={!!t.share} onChange={(e) => toggleShare(e.target.checked)} /> {share.label}
+        </label>
+      ) : (
+        <span className="term-share small muted" title={shareWords(false).title}>Claude doesn't see what you run here.</span>
+      )}
     </div>
   );
 }
@@ -459,6 +625,7 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
             </button>
           )}
           <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
+          {t.share && <span className="term-seen small" title={shareWords(true).title}>Claude can see</span>}
           <span className="term-status small">
             {busy ? <span className="console-state running"><span className="spinner" />running</span> : t.gone ? <span className="muted">branch closed</span> : <span className="muted">free</span>}
           </span>
@@ -477,12 +644,13 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
       <div className="term-body" ref={box} onScroll={onScroll}>
         {!entries.length && (
           <div className="term-label">
-            {t.first ? 'Nothing has run here yet. Commands you approve in this branch\'s chat show here, and so do the steps Claude takes while building it.' : 'Nothing has run here yet.'}
+            {t.first ? 'Nothing has run here yet. Type a command below to run it here. Commands you approve in this branch\'s chat show here too, and so do the steps Claude takes while building it.' : 'Nothing has run here yet. Type a command below to run it here.'}
           </div>
         )}
         {entries.map((e) => {
           switch (e.kind) {
             case 'run':
+              if (isOwnRun(e.run)) return <OwnEntry key={e.id} c={e.run} now={now} />;
               return <RunEntry key={e.id} c={e.run} now={now} chats={chats} archive={archive} onGoToChat={onGoToChat} />;
             case 'note':
               return <NoteLine key={e.id} note={e.note} />;
@@ -508,6 +676,7 @@ function TerminalPane({ t, runs, build, job, chats, archive, onGoToChat, toast, 
           </div>
         )}
       </div>
+      {!t.gone && <CommandLine t={t} toast={toast} />}
     </section>
   );
 }
@@ -604,6 +773,7 @@ function TabHead({ t, runs, toast }) {
         </button>
       )}
       <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
+      {t.share && <span className="term-seen small" title={shareWords(true).title}>Claude can see</span>}
       <span className="term-buttons">
         {(own.some((r) => r.status !== 'running') || t.notes?.length > 0) && t.id && (
           <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
@@ -677,8 +847,9 @@ export function ConsolesList({ terminals = [], runs = [], onOpen, onClose, toast
             onPointerDownCapture={onFront}>
       <h2>Consoles</h2>
       <p className="muted small">
-        Each branch has a console showing everything that happens there: the commands you approve in its chat and the
-        steps Claude takes while building it. Open more with “+ New console” in a branch's panel.
+        Each branch has a console showing everything that happens there: the commands you type into it yourself, the
+        commands you approve in its chat and the steps Claude takes while building it. Open more with “+ New console”
+        in a branch's panel.
       </p>
       <div className="consoles-list">
         {!terminals.length && <p className="muted">No consoles yet. When you let Claude run a command in a chat, it shows here.</p>}

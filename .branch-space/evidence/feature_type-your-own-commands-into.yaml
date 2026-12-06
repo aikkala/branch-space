@@ -1,0 +1,62 @@
+done:
+  - Each console has an input line where the person types a command; it runs in the branch's folder (the project folder for the main line) and its output shows live
+  - The person's commands and output have their own style, distinct from Claude's colour; Claude's commands show as separate read-only blocks
+  - The person's typing runs in their own shell, never mixed with Claude's commands; the person can type while Claude runs something in the same console, and Claude's next command goes to another console when the person's is busy
+  - A per-console switch "Let Claude see what I run here", off by default; when on, Claude is told the person's recent commands and output there, and the console shows plainly that Claude can see
+  - The sudo password box works for the person's commands too, and passwords never appear in output, saved files or what Claude is told
+  - On a phone, watching works and typing is a plain text box with a Run button
+  - Nice extra - typing into a command that is already running (answering a program's question)
+  - Server parts have tests (npm test) and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A command typed into a console runs as the person's own in the branch's folder (the project folder for the main line), in a shell that remembers the folder and settings between commands
+    done: [1, 3]
+    files: [server/consoles.js, server/chat.js, server/project.js, server/chatRuns.js]
+    workflow: type-own-command
+    evidence:
+      - { kind: test, what: Own shell remembers cd and export, exit codes kept, mistakes stay local, test: server/ownCommands.test.js }
+      - { kind: test, what: Through the app's routes on the main line, runs in the project folder, test: server/ownCommandRoutes.test.js }
+      - kind: command
+        what: The own-command tests pass
+        command: node --test server/ownCommands.test.js server/ownCommandRoutes.test.js
+        expect: "fail 0"
+        result: 8 tests pass
+  - claim: The person's commands never go into Claude's and Claude's never into theirs; while the person's command runs in a console Claude's next command goes to a free one, and the person can type beside one of Claude's
+    done: [3]
+    files: [server/consoles.js]
+    evidence:
+      - { kind: test, what: Routing around the person's busy console and typing beside Claude, test: server/ownCommands.test.js }
+  - claim: Claude is told the person's commands only from consoles where they ticked "Let Claude see what I run here" (off by default); elsewhere a busy console is only called busy, never named, and each switch leaves a note in the console
+    done: [4]
+    files: [server/consoles.js, server/chatRuns.js, server/chat.js, server/project.js]
+    workflow: type-own-command
+    evidence:
+      - { kind: test, what: Sharing off by default, on per console, kept after restart, private consoles stay private, test: server/ownCommands.test.js }
+      - { kind: test, what: Claude's list of consoles hides the person's command unless shared (also through the routes), test: [server/ownCommands.test.js, server/ownCommandRoutes.test.js] }
+  - claim: sudo's password box works for the person's commands (also on later commands), and what is typed hidden to a running program shows only as dots; neither password reaches the output, saved file, page updates or what Claude is told
+    done: [5, 7]
+    files: [server/consoles.js, server/project.js, server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Password box twice and never leaked, test: server/ownCommands.test.js }
+      - { kind: test, what: Typing to a running command, hidden typing as dots, Done typing, test: server/ownCommands.test.js }
+  - claim: The page gives each console an input line (Enter or Run, up and down for earlier commands, a plain box with Run on a phone), the person's commands in their own colour with the folder they ran in, Stop, password box and "Type to it"; Claude's approved commands are now drawn in Claude's colour as read-only blocks; the switch and a "Claude can see" label say plainly when Claude can see
+    done: [1, 2, 4, 6, 7]
+    files: [web/src/Consoles.jsx, web/src/consoles.js, web/src/styles.css]
+    workflow: type-own-command
+    evidence:
+      - { kind: test, what: Page helpers (hidden typing for password questions, history keys, prompt, plain words), test: server/ownCommandsView.test.js }
+      - kind: picture
+        what: A console on a computer, sample commands (one of Claude's at the top, the person's below, the input line and the switch on)
+        file: console-computer.png
+        result: Drawn from the real page components with sample data and a stand-in for the server (the real server was not started, so no real project was opened)
+      - kind: picture
+        what: The same console at a phone's width
+        file: console-phone.png
+        result: Everything fits at 366 pixels wide; the input line is a plain box with Run beside it
+      - { kind: command, what: The page builds, command: npx vite build, result: built without errors }
+  - claim: Server tests were added and the whole suite passes; Code Space descriptions, the system overview with a new workflow, and the README describe the feature
+    done: [8]
+    files: [server/ownCommands.test.js, server/ownCommandRoutes.test.js, server/ownCommandsView.test.js, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/, README.md]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, expect: "fail 0", result: 990 tests pass, 0 fail }
+      - { kind: command, what: Descriptions up to date for everything this touched, command: node bin/branch-space.js map status, result: only two entries left that this work didn't touch (newProject.js makeProject, Attachments.jsx AttachButton) }

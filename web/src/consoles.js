@@ -304,8 +304,70 @@ export function terminalOfRun(runId, runs = [], terminals = []) {
   return terminals.find((t) => t.id === run.terminal) ?? null;
 }
 
-/** Who started a command from the chat, in a few words: the person approved it, or set it up to run by itself. */
+/**
+ * Who started a command, in a few words: the person typed it into the console themselves, or Claude asked for it in
+ * the chat and the person approved it (or set it up to run by itself).
+ */
 export function runWho(run) {
-  if (run?.kind === 'later') return 'set up to run by itself';
-  return 'you approved it';
+  if (run?.kind === 'own') return 'you typed it here';
+  if (run?.kind === 'later') return 'Claude set it up, you let it run by itself';
+  return 'Claude asked, you approved it';
+}
+
+/** Whether a command is one the person typed into the console themselves (not one of Claude's). */
+export const isOwnRun = (run) => run?.kind === 'own';
+
+// ---- typing into a console ---------------------------------------------------------------------------------------
+
+/** The longest command the page lets the person type (see MAX_OWN_COMMAND in server/consoles.js). */
+export const MAX_OWN_COMMAND = 8000;
+/** How many of the person's earlier commands the input line remembers per console, for the up and down keys. */
+export const MAX_HISTORY = 50;
+
+/**
+ * Whether the end of a program's output (`text`) asks for a password or something else secret: then what the person
+ * types to it is hidden (dots in the box, never shown in the output or given to Claude).
+ */
+export function asksSecret(text) {
+  const last = String(text ?? '').replace(/\s+$/, '').split('\n').pop() ?? '';
+  return /(pass(word|phrase|code)?|secret|token|\bpin\b|api[ _-]?key)\b[^\n]{0,40}[:?>]?$/i.test(last.slice(-120));
+}
+
+/** The history with `command` added at its end (once: the same as the last isn't added again), keeping the newest. */
+export function withHistory(history = [], command) {
+  const text = String(command ?? '').trim();
+  if (!text) return history;
+  if (history[history.length - 1] === text) return history;
+  return [...history, text].slice(-MAX_HISTORY);
+}
+
+/**
+ * The up and down keys on the input line: which earlier command to show (`at`: its place in `history`, or null for
+ * the one being typed) after a step back (`dir` -1, up) or forward (+1, down). Returns { at, text }; `draft` is what
+ * was being typed, shown again after the newest.
+ */
+export function historyStep(history = [], at, dir, draft = '') {
+  if (!history.length) return { at: null, text: draft };
+  if (at == null) {
+    if (dir > 0) return { at: null, text: draft };
+    const last = history.length - 1;
+    return { at: last, text: history[last] };
+  }
+  const next = at + dir;
+  if (next < 0) return { at: 0, text: history[0] };
+  if (next >= history.length) return { at: null, text: draft };
+  return { at: next, text: history[next] };
+}
+
+/** The prompt in front of the input line: where the person's shell is ('' in the branch's folder), then `$`. */
+export function promptText(here) {
+  const where = String(here ?? '').trim();
+  return where ? `${where} $` : '$';
+}
+
+/** What "Let Claude see what I run here" says, on or off (see Consoles.setShare in server/consoles.js). */
+export function shareWords(on) {
+  return on
+    ? { label: 'Claude can see what you run here', title: 'Claude is told the commands you type in this console and what they printed, so you can ask about them in the chat. Passwords are never shown to it. Untick to stop.' }
+    : { label: 'Let Claude see what I run here', title: 'Off: Claude doesn\'t know what you type in this console. Tick it so you can ask Claude about it in the chat ("I ran this and it failed, why?").' };
 }

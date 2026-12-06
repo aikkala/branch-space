@@ -360,6 +360,15 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   afterwards each of its consoles notes that work was added (running programs may need a restart). When a branch is
   merged and closed, its consoles say so and move under **Earlier** in the top bar's **Consoles** list, which shows
   every console, with what runs where.
+- **Type your own commands into a console**: each console has an input line at its foot, like a terminal. What you
+  type runs in the branch's folder (the project's folder for the main line), with its output live in a colour of its
+  own; Claude's commands show beside it in Claude's colour and never go into your shell. Your shell remembers between
+  commands where you moved to (`cd`) and what you set (`export`, activating an environment), until the app restarts;
+  ↑ and ↓ bring back earlier commands. **Type to it** answers a running program's question (hidden as dots when it
+  asks for a password), and sudo's password box works as for Claude's commands. Claude doesn't see what you run
+  unless you tick **Let Claude see what I run here** for that console; then it is told your latest commands and their
+  output, so "I ran this and it failed, why?" works, and the console says **Claude can see**. On a phone it is a plain
+  text box with a **Run** button.
 - **Run a command once some work has finished**: say "when the render is done, turn the computer off", "when this
   branch's work is finished, push it" or "when everything is done, send me an email". Claude puts a card in the chat
   with the exact command and what it waits for: Claude's work on the branch, the command run from the chat, or

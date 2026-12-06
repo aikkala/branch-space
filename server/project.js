@@ -1069,6 +1069,18 @@ export async function openProject(repoArg, opts = {}) {
   });
   router.post('/consoles/:id/password-cancel', wrap(async (req, res) => res.json({ console: consoles.cancelPassword(req.params.id) })));
 
+  // The person types to their own command while it runs (answering its question); `hidden` for a password, which then
+  // shows only as dots and, like the error below, never includes what was typed.
+  router.post('/consoles/:id/input', (req, res) => {
+    try {
+      const text = typeof req.body?.text === 'string' ? req.body.text : '';
+      res.json({ console: consoles.send(req.params.id, text, { hidden: req.body?.hidden === true }) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.post('/consoles/:id/input-end', wrap(async (req, res) => res.json({ console: consoles.endInput(req.params.id) })));
+
   // The consoles of each branch: "+ New console", renaming, closing and clearing one, and which one the person
   // looks at (commands go there first, see Consoles.pickTerminal). `id` left out: the branch's first console.
   router.post('/terminals', wrap(async (req, res) => {
@@ -1086,6 +1098,17 @@ export async function openProject(repoArg, opts = {}) {
   }));
   router.post('/terminals/type', wrap(async (req, res) => {
     res.json({ terminal: consoles.setTerminalType(String(req.body.id ?? ''), req.body.type == null ? null : String(req.body.type)) });
+  }));
+  // The person types a command of their own into a branch's console (`id` left out: the branch's first).
+  router.post('/terminals/run', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    res.json({ console: await chats.runOwn(branch, { terminal: req.body.id ? String(req.body.id) : null, command: String(req.body.command ?? ''), defaultBranch }) });
+  }));
+  // "Let Claude see what I run here", per console (off by default).
+  router.post('/terminals/share', wrap(async (req, res) => {
+    res.json({ terminal: consoles.setShare(String(req.body.id ?? ''), req.body.on === true) });
   }));
   router.post('/terminals/look', wrap(async (req, res) => {
     consoles.lookAt(String(req.body.branch ?? ''), req.body.id ? String(req.body.id) : null);
@@ -2385,7 +2408,8 @@ export async function openProject(repoArg, opts = {}) {
       key: `password:${id}:${c.id}:${c.passwordAsks}`,
       project: { id, name },
       what: passwordWhat(c.command),
-      open: c.branch ? { branch: c.branch, place: 'chat' } : null,
+      // (A command the person typed into a console has its password box there, in the branch's panel.)
+      open: c.branch ? { branch: c.branch, place: c.kind === 'own' ? 'branch' : 'chat' } : null,
     });
   });
   consoles.on('gone', (consoleId) => broadcast({ type: 'runConsoleGone', id: consoleId }));
