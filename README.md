@@ -336,12 +336,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   starting from the branch the chat is about. The chat shows what was added.
 - **Run scripts from the chat**: say "run position_search.py" and Claude asks to run it: the chat shows the exact
   command with **Run once**, **Always allow this one** and **Skip**, and nothing runs until you choose. Once
-  approved, the command opens in a **console** of its own: a window showing its output live, with a **Stop** button,
-  and any pictures (PNG, JPG, SVG, GIF) or web pages it makes in the project, updating as they change. The chat stays
-  open meanwhile: you can keep talking, and Claude can see how far the command got. When it finishes, Claude reads
-  the output to explain the result. Consoles are separate from chats: closing a chat or starting a new one leaves
-  them running, and each says which chat started it, with a way back there. The top bar's **Consoles** button (with
-  how many run) lists them all, running, finished and earlier, to open, stop or close. If a command uses **sudo** and
+  approved, the command runs in the branch's **console** (see below), showing its output live, with a **Stop**
+  button, and any pictures (PNG, JPG, SVG, GIF) or web pages it makes in the project, updating as they change. The
+  chat says which console it runs in ("Running in *tests*"). The chat stays open meanwhile: you can keep talking, and
+  Claude can see how far the command got. When it finishes, Claude reads the output to explain the result. If
   sudo asks for your password, its console shows a password box saying which command asks: the password goes only to
   that command, Claude never sees it and it isn't saved (cancel, and the command carries on without it). Commands
   with sudo are asked about every time. The main line's chat runs commands in the project folder itself; another
@@ -349,6 +347,19 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   new, or anything more than running an existing script (such as code typed right into the command), is asked
   about every time. Claude is told to run only scripts that are already there, never to write new ones or change
   files first, and it still can't edit anything itself.
+- **One console per branch**: every branch (the main line too) has a **Console** in its side panel, a terminal-like
+  view of everything happening there, in order: the commands you approved in that branch's chat, with their live
+  output, and the steps Claude takes while building the branch. Claude's own steps are in a colour of their own, so
+  it is always clear who did what; its real commands (tests, installs) show in full with their output folded under
+  "show output", and runs of reading files and searching fold into one quiet line such as "looked at 12 files".
+  **+ New console** opens more (rename them, for example "server" and "tests"); **Bigger** shows them side by side,
+  two or three on a computer, and tabs beyond that and on a phone. A command goes to the console you are looking at,
+  unless something still runs there (a server, say): then to a free console, or a new one, so it never waits or
+  interrupts. Claude knows the branch's consoles by name, so you can say "run it in the server console". Merging
+  into a branch while something runs in its consoles asks first ("Merge anyway, or wait until it finishes?"), and
+  afterwards each of its consoles notes that work was added (running programs may need a restart). When a branch is
+  merged and closed, its consoles say so and move under **Earlier** in the top bar's **Consoles** list, which shows
+  every console, with what runs where.
 - **Run a command once some work has finished**: say "when the render is done, turn the computer off", "when this
   branch's work is finished, push it" or "when everything is done, send me an email". Claude puts a card in the chat
   with the exact command and what it waits for: Claude's work on the branch, the command run from the chat, or

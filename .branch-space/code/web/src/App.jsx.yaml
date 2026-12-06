@@ -11,7 +11,7 @@ symbols:
       - Go over to Code Space with the tall button on the right (the picked branch, else the one the project folder is on) and back with the one on Code Space's left
       - Show a review's comparison in Code Space, aimed at a spot or workflow, keeping the review hidden meanwhile so "Back to the review" returns to the same place
       - Open the chat about the main line from the top bar, or about a branch from its side panel; clicking a branch only selects it
-      - Show the Consoles button and list, and a window for each console the person opens; an approved command's console opens by itself when it starts, and one comes forward by itself when sudo asks for the password
+      - Show the Consoles button and list, the branch panel's consoles, and a bigger window with a branch's consoles side by side; an approved command's console comes into view by itself when it starts, and one comes forward by itself when sudo asks for the password; merging into a branch where a command still runs asks first
       - Show short messages about what just happened
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
