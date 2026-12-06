@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
+import { TypeNote } from './ConsoleType.jsx';
 import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
 
 /**
@@ -69,6 +70,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
     <div className={`msg run ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
+      <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {asking && !m.canAlways && m.why && (
@@ -184,6 +186,7 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
     <div className={`msg run later ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
+      <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {folderWarning(m, branch) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{folderWarning(m, branch)}</span>
@@ -311,6 +314,13 @@ export function CommandText({ m, editable, editing, setEditing, onSave }) {
       {error && <span className="error small">{error}</span>}
     </div>
   );
+}
+
+/** Whether a command's card talks about where it runs before it runs ('will'), while it does ('now') or after ('was'); '' for none. */
+function typeWhen(m) {
+  if (['asking', 'approved', 'waiting'].includes(m.status)) return 'will';
+  if (m.status === 'running') return 'now';
+  return ['done', 'failed', 'stopped'].includes(m.status) ? 'was' : '';
 }
 
 /**

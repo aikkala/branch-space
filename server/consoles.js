@@ -141,6 +141,82 @@ export function consoleFile(c, rel) {
   }
 }
 
+// ---- the type of a console: where its commands run -------------------------------------------------------------
+// Terminal (the default): commands run normally in the branch's folder. Desktop: a command uses the computer's screen
+// (it opens a window, a browser or a plot), so the person should look at their screen; the console doesn't show the
+// picture, it only says so. Container: the commands run inside a container, not directly on the computer. These are
+// labels and hints; they change nothing about how a command runs.
+export const CONSOLE_TYPES = ['terminal', 'desktop', 'container'];
+
+/** `x` as a console type ('terminal', 'desktop' or 'container'), or null for anything else. */
+export function asType(x) {
+  const s = String(x ?? '').trim().toLowerCase();
+  return CONSOLE_TYPES.includes(s) ? s : null;
+}
+
+// Programs that open a window (or a browser) on the person's screen.
+const DESKTOP_PROGRAMS = new Set([
+  'xdg-open', 'gnome-open', 'firefox', 'chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable', 'brave-browser', 'microsoft-edge',
+  'code', 'gedit', 'kate', 'gnome-terminal', 'xterm', 'konsole', 'nautilus', 'dolphin', 'thunar', 'eog', 'evince', 'okular', 'vlc', 'mpv', 'feh',
+  'display', 'gimp', 'inkscape', 'blender', 'libreoffice', 'soffice', 'zenity', 'notify-send', 'scrot', 'flameshot', 'wmctrl', 'xdotool',
+  'glxgears', 'xeyes', 'xclock', 'electron',
+]);
+// Programs that put a command inside a container, and the words after them that do it (`docker compose run` too).
+const CONTAINER_PROGRAMS = {
+  docker: ['run', 'exec'], podman: ['run', 'exec'], nerdctl: ['run', 'exec'], 'docker-compose': ['run', 'exec'], 'podman-compose': ['run', 'exec'],
+  devcontainer: ['exec'], apptainer: ['exec', 'run', 'shell'], singularity: ['exec', 'run', 'shell'], distrobox: ['enter'],
+};
+// Words in front of the real program that don't change what it does.
+const WRAPPERS = new Set(['sudo', 'nohup', 'time', 'env', 'exec', 'command', 'setsid', 'nice', 'stdbuf', 'timeout']);
+
+/** The words of one part of a command (quotes and the lot kept simple: this only guesses). */
+function wordsOf(part) {
+  return part.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+}
+
+/**
+ * Where a command seems to run, judging by the command alone: 'container' (it starts a program inside a container),
+ * 'desktop' (it starts a program that opens a window or a browser on the person's screen, or needs a display), or
+ * null when it looks like an ordinary command. A guess, never a promise: the person and Claude can say otherwise.
+ */
+export function consoleTypeOf(command) {
+  let desktop = false;
+  for (const part of String(command ?? '').split(/&&|\|\||[;|&\n]/)) {
+    let words = wordsOf(part.trim());
+    let display = false;
+    // (Leading `VAR=value` words and wrappers such as sudo or nohup.)
+    while (words.length) {
+      const w = words[0];
+      const set = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(w);
+      if (set) {
+        if (set[1] === 'DISPLAY' && set[2].replace(/["']/g, '')) display = true;
+        words.shift();
+      } else if (WRAPPERS.has(w.replace(/^.*\//, ''))) {
+        words.shift();
+        while (words.length && /^-/.test(words[0])) {
+          const option = words.shift();
+          if (['-u', '-g'].includes(option)) words.shift(); // (sudo -u someone: the name is not the program)
+        }
+      } else break;
+    }
+    if (!words.length) continue;
+    const program = words[0].replace(/^["']|["']$/g, '').replace(/^.*\//, '');
+    const rest = words.slice(1).map((x) => x.replace(/^["']|["']$/g, ''));
+    const verbs = CONTAINER_PROGRAMS[program];
+    const args = rest.filter((x) => !x.startsWith('-'));
+    if (verbs && (args[0] === 'compose' ? ['run', 'exec'].includes(args[1]) : verbs.includes(args[0]))) return 'container';
+    // (`npx electron` and the like: the program after the launcher.)
+    const tool = ['npx', 'pnpx', 'bunx', 'yarn', 'pnpm'].includes(program) ? args[0] ?? '' : program;
+    const after = ['npx', 'pnpx', 'bunx', 'yarn', 'pnpm'].includes(program) ? args.slice(1) : args;
+    if (display || DESKTOP_PROGRAMS.has(tool)) desktop = true;
+    else if (rest.some((x) => ['--headed', '--gui', '--no-headless', '--open', '--open=true'].includes(x))) desktop = true;
+    else if (/^(cypress|playwright)$/.test(tool) && /^(open|codegen)$/.test(after[0] ?? '')) desktop = true;
+    else if (tool === 'jupyter' && /^(notebook|lab|nbclassic)$/.test(after[0] ?? '') && !rest.includes('--no-browser')) desktop = true;
+    else if (/^python[\d.]*$/.test(program) && rest[0] === '-m' && rest[1] === 'webbrowser') desktop = true;
+  }
+  return desktop ? 'desktop' : null;
+}
+
 /** A console's name as the person (or Claude) wrote it, made safe: one short line, or '' when nothing is left. */
 export function cleanName(name) {
   return String(name ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
@@ -196,7 +272,7 @@ export class Consoles extends EventEmitter {
     this.asks = new Map(); // console id -> the helper's connection, while sudo waits for the password
     this.timers = new Map(); // console id -> pending update while output streams in
     this.helper = null; // the sudo helper's socket and script, once made
-    this.terms = new Map(); // id -> a console of a branch: { id, branch, name, first, createdAt, notes, gone }
+    this.terms = new Map(); // id -> a console of a branch: { id, branch, name, first, createdAt, notes, gone, type, typeFixed }
     this.looking = new Map(); // branch -> the console the person looks at on the page (where commands go first)
     this.load();
   }
@@ -213,7 +289,7 @@ export class Consoles extends EventEmitter {
     const runs = Array.isArray(saved) ? saved : Array.isArray(saved?.runs) ? saved.runs : [];
     for (const t of Array.isArray(saved?.terminals) ? saved.terminals : []) {
       if (!t?.id || typeof t.branch !== 'string') continue;
-      this.terms.set(t.id, { notes: [], gone: null, ...t, name: cleanName(t.name) || FIRST_NAME });
+      this.terms.set(t.id, { notes: [], gone: null, ...t, name: cleanName(t.name) || FIRST_NAME, type: asType(t.type) ?? 'terminal', typeFixed: asType(t.typeFixed) });
     }
     for (const c of runs) {
       if (!c?.id || typeof c.command !== 'string') continue;
@@ -293,18 +369,25 @@ export class Consoles extends EventEmitter {
    * Start `command` in `folder` in a new console. `chat`: { id, branch } of the chat that started it; `kind`: 'run' (the
    * person approved it in the chat) or 'later' (set up to run by itself); `runId` / `laterId`: its message in that chat;
    * `where`, `mismatch`: where it runs, as the chat's card says; `terminal`: the id of the console of `branch` it shows
-   * in (by default one picked as pickTerminal does). Resolves with the run.
+   * in (by default one picked as pickTerminal does); `type`: where Claude says it runs ('desktop', 'container' or
+   * 'terminal'), else it is guessed from the command (see consoleTypeOf). Resolves with the run.
    */
-  async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null, terminal = null }) {
+  async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null, terminal = null, type = null }) {
     const id = newId();
     const startedAt = this.now();
     const home = branch ? (this.terms.get(terminal)?.branch === branch && !this.terms.get(terminal).gone ? this.terms.get(terminal) : this.pickTerminal(branch).terminal) : null;
+    // Where it runs: what the person set the console to, else what Claude said, else a guess from the command.
+    const runType = home?.typeFixed ?? asType(type) ?? consoleTypeOf(command) ?? 'terminal';
     const c = {
-      id, kind, command, branch, chat, runId, laterId, folder, where, mismatch, terminal: home?.id ?? null,
+      id, kind, command, branch, chat, runId, laterId, folder, where, mismatch, terminal: home?.id ?? null, type: runType,
       status: 'running', startedAt, endedAt: null, exitCode: null, error: null, note: null, stopping: false,
       output: '', truncated: false, pictures: [], password: null, passwordAsks: 0, passwordCancelled: false,
     };
     this.items.set(id, c);
+    if (home && home.type !== runType) {
+      home.type = runType;
+      this.emit('terminal', this.terminalView(home));
+    }
     const key = crypto.randomBytes(18).toString('hex');
     const helper = await this.helperReady();
     const extra = {};
@@ -538,7 +621,7 @@ export class Consoles extends EventEmitter {
   }
 
   addTerminal(branch, name, { first = false, quiet = false } = {}) {
-    const t = { id: `t-${newId()}`, branch, name: this.freeName(branch, name), first, createdAt: this.now(), notes: [], gone: null };
+    const t = { id: `t-${newId()}`, branch, name: this.freeName(branch, name), first, createdAt: this.now(), notes: [], gone: null, type: 'terminal', typeFixed: null };
     this.terms.set(t.id, t);
     if (!quiet) {
       this.save();
@@ -576,6 +659,27 @@ export class Consoles extends EventEmitter {
     const t = id ? this.mustTerminal(id) : this.firstTerminal(branch);
     if (!cleanName(name)) throw new Error('Give the console a name');
     t.name = this.freeName(t.branch, name, { except: t.id });
+    this.save();
+    this.emit('terminal', this.terminalView(t));
+    return this.terminalView(t);
+  }
+
+  /**
+   * Say where console `id`'s commands run, by hand: 'terminal', 'desktop' or 'container' (it then stays so), or 'auto'
+   * to let it follow its latest command again (a guess from the command, or what Claude said).
+   */
+  setTerminalType(id, type) {
+    const t = this.mustTerminal(id);
+    if (['auto', '', null, undefined].includes(type)) {
+      const last = this.terminalRuns(id).at(-1);
+      t.typeFixed = null;
+      t.type = asType(last?.type) ?? 'terminal';
+    } else {
+      const picked = asType(type);
+      if (!picked) throw new Error('Pick Terminal, Desktop or Container');
+      t.typeFixed = picked;
+      t.type = picked;
+    }
     this.save();
     this.emit('terminal', this.terminalView(t));
     return this.terminalView(t);

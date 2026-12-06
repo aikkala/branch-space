@@ -49,7 +49,7 @@ symbols:
     fingerprint: 7330b570
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages."
-    fingerprint: ad27f5e9
+    fingerprint: 3d1c9709
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -174,8 +174,8 @@ symbols:
       Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a temporary copy of the branch, whose leftover results are kept in the branch's results folder.
     fingerprint: eec37286
   Chats.runMessage:
-    description: "The chat message for a command Claude asked to run, marked with the reply it came in and the console Claude named, if any; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch."
-    fingerprint: 15a21a41
+    description: "The chat message for a command Claude asked to run, marked with the reply it came in, the console Claude named and where it said the command runs, if any (else guessed from the command, so the card can say it will use the desktop); it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch."
+    fingerprint: e3e07291
   Chats.runFolder:
     description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh). Such a copy also gets the files and folders the person chose to bring along from the project folder (see server/bringAlong.js); the main line's folder is left as it is. The folder uv, pixi or Poetry builds its own environment in is never brought along, as for tasks.
     fingerprint: 085f7127
@@ -199,7 +199,7 @@ symbols:
     fingerprint: 5e0c2bd7
   Chats.editRun:
     description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from.
-    fingerprint: 4731cd5b
+    fingerprint: 2f6fe689
   Chats.skipRun:
     description: The person chose not to run a command; Claude hears about it with the next message.
     fingerprint: bdf03a04
@@ -214,7 +214,7 @@ symbols:
     fingerprint: a4055d8c
   Chats.startRun:
     description: "Starts an approved command in one of the branch's consoles (see Chats.consoleFor), in the chat's folder and the project's environment as a task would (see Chats.envFor); the chat's card names the console (and the busy one passed over), which knows which chat and branch started the command."
-    fingerprint: 8c45ba4b
+    fingerprint: "98989e35"
   Chats.afterRuns:
     description: "Gives Claude what the commands that ended printed, so it can explain the results, once nothing else from their reply waits or runs. While Claude is replying or building the branch, the results wait their turn; when everything was skipped, they wait for the person's next message."
     fingerprint: 832635da
@@ -226,7 +226,7 @@ symbols:
     fingerprint: ed3a4f90
   Chats.laterMessage:
     description: The chat card for a command Claude set up to run later. It waits for the person's approval; one with nothing to wait for (no work going on, no command in the chat, or Claude didn't say what) can't be approved and says why. One waiting for a chat command waits for the latest one, also when asked for in the same reply. It is marked with where it will run (the project folder or the branch's own copy), and when that folder is on another branch than the chat, so the card warns.
-    fingerprint: 57cb01ac
+    fingerprint: 25d48d7c
   Chats.patchLater:
     description: Changes a queued command's card in a branch's chat.
     fingerprint: 56627b0d
@@ -241,7 +241,7 @@ symbols:
     fingerprint: 5dc510ad
   Chats.editLater:
     description: The person changed a command Claude set up to run later, before approving it; it still waits for their approval, and Claude hears what it was changed from.
-    fingerprint: ae99c758
+    fingerprint: 0776f1b5
   Chats.cancelLater:
     description: The person doesn't want a command set up to run later, or no longer wants it, before it started.
     fingerprint: 4136b63f
@@ -259,7 +259,7 @@ symbols:
     fingerprint: ff7e0686
   Chats.startLater:
     description: "Runs a queued command whose time has come in one of the branch's consoles, in the chat's folder and the project's environment (see Chats.envFor); when it ends, its card says how and other commands waiting on work are looked at again."
-    fingerprint: 12e820bb
+    fingerprint: 7b0ee810
   Chats.laterRunningCount:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
@@ -291,8 +291,8 @@ symbols:
     description: "A command set up to run later has ended in its console: its card in the chat says how, and other commands waiting on it are looked at again."
     fingerprint: 930ab25e
   Chats.consolesFor:
-    description: "The branch's consoles (its first one even before it is made), each with what runs in it, for what Claude is told."
-    fingerprint: 6883d032
+    description: "The branch's consoles (its first one even before it is made), each with its type and what runs in it, for what Claude is told."
+    fingerprint: 1ad0c610
   Chats.consoleFor:
     description: "Which of the branch's consoles a command goes to (see Consoles.pickTerminal), and what its card says about it."
-    fingerprint: 1276a407
+    fingerprint: 1a079f65

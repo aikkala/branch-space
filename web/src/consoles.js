@@ -90,6 +90,47 @@ export function consoleFilePath(id, file) {
   return `/api/consoles/${encodeURIComponent(id)}/files/${enc}?v=${file.mtime ?? 0}`;
 }
 
+// ---- the type of a console -----------------------------------------------------------------------------------------
+
+/** What the person can pick for a console's type; "auto" lets it follow the commands that run there. */
+export const TYPE_CHOICES = [
+  { value: 'terminal', label: 'Terminal' },
+  { value: 'desktop', label: 'Desktop' },
+  { value: 'container', label: 'Container' },
+  { value: 'auto', label: 'By itself' },
+];
+
+/** A console's type: 'terminal' (the default), 'desktop' or 'container'. */
+export function typeOf(t) {
+  return t?.type === 'desktop' || t?.type === 'container' ? t.type : 'terminal';
+}
+
+/** The label of a type and what it means, in plain words. */
+export function typeWords(type) {
+  if (type === 'desktop') return { label: 'Desktop', title: 'Commands here use your computer\'s screen, for example to open a window or a plot.' };
+  if (type === 'container') return { label: 'Container', title: 'Commands here run inside a container, not directly on your computer.' };
+  return { label: 'Terminal', title: 'Commands here run normally in the branch\'s folder.' };
+}
+
+/**
+ * The line to show where a command runs, when that isn't an ordinary terminal: `when` is 'will' (before it runs),
+ * 'now' (while it runs) or 'was' (after). Null for a terminal. The console never shows the desktop itself, it only says
+ * to look at the screen.
+ */
+export function typeNote(type, when = 'now') {
+  if (type === 'desktop') {
+    if (when === 'will') return 'This will use your desktop: look at your screen once it runs.';
+    if (when === 'was') return 'This used your desktop.';
+    return 'This is using your desktop: look at your screen.';
+  }
+  if (type === 'container') {
+    if (when === 'will') return 'This will run inside a container, not directly on your computer.';
+    if (when === 'was') return 'This ran inside a container.';
+    return 'This is running inside a container, not directly on your computer.';
+  }
+  return null;
+}
+
 /** The button's words: how many consoles run (and whether one waits for a password). */
 export function consolesButtonText(list = []) {
   const n = runningCount(list);

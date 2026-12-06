@@ -1084,6 +1084,9 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/terminals/clear', wrap(async (req, res) => {
     res.json({ terminal: consoles.clearTerminal(req.body.id ? String(req.body.id) : null, String(req.body.branch ?? '')) });
   }));
+  router.post('/terminals/type', wrap(async (req, res) => {
+    res.json({ terminal: consoles.setTerminalType(String(req.body.id ?? ''), req.body.type == null ? null : String(req.body.type)) });
+  }));
   router.post('/terminals/look', wrap(async (req, res) => {
     consoles.lookAt(String(req.body.branch ?? ''), req.body.id ? String(req.body.id) : null);
     res.json({ ok: true });

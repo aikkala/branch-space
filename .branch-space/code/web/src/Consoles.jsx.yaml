@@ -9,16 +9,16 @@ symbols:
     fingerprint: 47e22c2a
   BranchConsoles:
     description: "A branch's consoles with \"+ New console\": two or three side by side when there is room on a computer, else tabs (always on a phone). The one the person clicks is the one commands go to first."
-    fingerprint: f1e5ebb9
+    fingerprint: e21848bf
   ConsoleWindow:
     description: "A branch's consoles in a bigger window of their own, side by side, or one console of a branch merged and closed."
     fingerprint: 08a30647
   TerminalPane:
-    description: "One console: its name (which can be changed), whether something runs in it, Clear and Close, and everything that happened there in order, following along at the bottom unless the person scrolled up."
-    fingerprint: 15455c37
+    description: "One console: its name (which can be changed), its type label, a line saying so while something runs that uses the desktop or a container, whether something runs in it, Clear and Close, and everything that happened there in order, following along at the bottom unless the person scrolled up."
+    fingerprint: ef6b8768
   TabHead:
-    description: "Rename, Clear and Close for a console shown as a tab."
-    fingerprint: 3db896b4
+    description: "Rename, the type label (to change it), Clear and Close for a console shown as a tab."
+    fingerprint: f8c480ae
   RunEntry:
     description: "A command approved in the chat, always shown in full in the person's colour: how it is doing, the chat it came from, Stop, the password box, its output followed live, and what it made."
     fingerprint: 4019f4a9
@@ -35,8 +35,8 @@ symbols:
     description: "A note line in a console, such as work from another branch added here or the branch closed."
     fingerprint: 39bca45c
   TerminalRow:
-    description: "One console in the list, with its name and branch and what runs there."
-    fingerprint: "37546220"
+    description: "One console in the list, with its name, type label and branch and what runs there."
+    fingerprint: "e2d3016f"
   useRunOutput:
     description: "A command's output: followed live while it runs (fetched in full once), its end once finished until the person asks for the rest."
     fingerprint: ed63ae51

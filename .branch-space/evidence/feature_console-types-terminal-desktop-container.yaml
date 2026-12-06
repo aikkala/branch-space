@@ -1,0 +1,34 @@
+done:
+  - Each console has a type (Terminal by default, Desktop, or Container), shown as a small label with an icon on the console, in its tab and in the Consoles list
+  - Desktop is guessed when a command starts a program that opens a window, a plot or a browser, or when Claude says so; the console then says "This is using your desktop" without streaming the picture
+  - Container is guessed when a command runs inside a container (docker, podman, devcontainer…) and can always be set, so it is ready for later
+  - The person can set a console's type by hand (and let it follow its commands again), and Claude can say where a command runs
+  - Claude is told each console's type, so it can say "this will open a window on your desktop"
+  - Plain words, colours in CSS variables, server tests added, Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each console has a type that is guessed from its commands (a window or browser means Desktop, running inside a container means Container), can be set by hand or by Claude's word for one command, and is kept across restarts.
+    done: [2, 3, 4]
+    files: [server/consoles.js, server/project.js, server/consoleTypes.test.js, server/consoleTypeRoutes.test.js]
+    evidence:
+      - { kind: test, what: Guessing from commands, Claude's word beats the guess, the person's choice stays, kept after a restart, test: server/consoleTypes.test.js, result: all pass }
+      - { kind: test, what: Setting the type through the app's own routes and seeing it in the page's state, test: server/consoleTypeRoutes.test.js, result: passes }
+  - claim: Claude is told each console's type and how to mark a command (type="desktop"), so it can say "this will open a window on your desktop"; the chat's command card also says it before and while it runs.
+    done: [2, 4, 5]
+    files: [server/chatRuns.js, server/chat.js, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: What Claude is told about consoles, and run blocks with a type, test: server/consoleTypes.test.js }
+      - { kind: picture, what: The chat card "This will use your desktop" before running and "This is using your desktop" while it runs, file: console-types.png }
+  - claim: The page shows the type as a small label with an icon on each console, in its tab and in the Consoles list, a line while a Desktop or Container command runs, and a choice to change it, with colours in CSS variables and plain words.
+    done: [1, 2, 3, 4, 6]
+    files: [web/src/ConsoleType.jsx, web/src/Consoles.jsx, web/src/consoles.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The page's words for the types, test: server/consoleTypes.test.js }
+      - { kind: picture, what: "Three consoles side by side (Terminal, Desktop running a plot, Container) with the Consoles list and chat cards, rendered from the real components with sample data in headless Chrome", file: console-types.png }
+  - claim: Code Space descriptions cover the new and changed code, and the project's checks pass.
+    done: [6]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Whole test suite, command: npm test, result: "979 tests pass, 0 fail" }
+      - { kind: command, what: Server files parse, command: "node --check server/index.js server/repo.js server/jobs.js server/git.js server/remote.js" }
+      - { kind: command, what: The page builds, command: npx vite build }
