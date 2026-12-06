@@ -369,6 +369,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   unless you tick **Let Claude see what I run here** for that console; then it is told your latest commands and their
   output, so "I ran this and it failed, why?" works, and the console says **Claude can see**. On a phone it is a plain
   text box with a **Run** button.
+- **A full terminal for programs that need one**: full-screen programs (vim, nano, top, less, man), ones that ask on
+  the keyboard (ssh, su, `git commit` opening an editor) and bare prompts (python, node, psql) need a real terminal.
+  Type one into a console's input line and it opens in that console's **Full terminal** instead: your own shell in a
+  real terminal, starting where your input line's shell is; the **Full terminal** button opens it by hand. It keeps
+  running when you go **Back to the console** or close the page (come back to it with **Show it**) until you press
+  **End** or type `exit`. Claude never sees it. On a phone, a row of keys adds Esc, Tab, Ctrl+C, Ctrl+D and the
+  arrows. It uses Python 3's built-in terminal support (on every Mac and Linux with Python 3), so nothing needs
+  compiling; it isn't available on Windows.
 - **Run a command once some work has finished**: say "when the render is done, turn the computer off", "when this
   branch's work is finished, push it" or "when everything is done, send me an email". Claude puts a card in the chat
   with the exact command and what it waits for: Claude's work on the branch, the command run from the chat, or

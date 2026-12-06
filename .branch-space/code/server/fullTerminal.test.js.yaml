@@ -1,0 +1,5 @@
+description: >
+  Checks the full terminal: which commands need one, a real terminal of the page's size where a program can ask for a
+  password on the keyboard, ending it, each console having one that starts where the person's shell is and ends with
+  the console or branch, the page and terminal talking over the WebSocket (also a second page joining), and only
+  Branch Space's own page being let in.

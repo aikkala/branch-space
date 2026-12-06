@@ -9,6 +9,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { Consoles, consoleFile } from './consoles.js';
+import { connectTerminal } from './pty.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
 import { autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
@@ -1105,6 +1106,10 @@ export async function openProject(repoArg, opts = {}) {
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     res.json({ console: await chats.runOwn(branch, { terminal: req.body.id ? String(req.body.id) : null, command: String(req.body.command ?? ''), defaultBranch }) });
+  }));
+  // End a console's full terminal, as closing a terminal window would.
+  router.post('/terminals/full-end', wrap(async (req, res) => {
+    res.json({ ended: consoles.endFull(String(req.body.id ?? '')) });
   }));
   // "Let Claude see what I run here", per console (off by default).
   router.post('/terminals/share', wrap(async (req, res) => {
@@ -2553,6 +2558,23 @@ export async function openProject(repoArg, opts = {}) {
       clients.add(ws);
       ws.on('close', () => clients.delete(ws));
     },
+    /**
+     * A page opened the full terminal of a branch's console (`terminal`, or the branch's first) over WebSocket `ws`,
+     * `cols` × `rows` big, maybe with a command to type into it (`run`): open it (or join the one open there) and
+     * pass what is typed and shown between them (see pty.js).
+     */
+    async addTerminalClient(ws, { branch, terminal = null, cols, rows, run = null }) {
+      try {
+        if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+        const defaultBranch = await repo.defaultBranch(await repo.branches());
+        const { session, fresh, terminal: id } = await chats.fullTerminal(branch, { terminal, cols, rows, defaultBranch });
+        if (ws.readyState !== 1) return;
+        connectTerminal(ws, session, { fresh, run, onEnd: () => consoles.endFull(id) });
+      } catch (err) {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: err.message }));
+        ws.close();
+      }
+    },
     /** Short description for the project switcher. */
     summary() {
       return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount() };
@@ -2560,6 +2582,7 @@ export async function openProject(repoArg, opts = {}) {
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
     close() {
       closed = true;
+      consoles.endAllFull();
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
       broadcast({ type: 'closed' });

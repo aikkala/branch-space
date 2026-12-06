@@ -299,3 +299,6 @@ symbols:
   Chats.consoleFor:
     description: "Which of the branch's consoles a command goes to (see Consoles.pickTerminal), and what its card says about it."
     fingerprint: 1a079f65
+  Chats.fullTerminal:
+    description: "Opens the full terminal of one of the branch's consoles (see Consoles.openFull), or joins the one open there, in the branch's folder as the person's own commands are (the project's folder for the main line) and with the project's environment."
+    fingerprint: b84a9960

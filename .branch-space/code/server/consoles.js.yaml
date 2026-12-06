@@ -1,10 +1,10 @@
 description: >
-  Consoles: one terminal-like view per branch (the main line too), and more when the person opens them, each named (for example "server" or "tests") and each with a type, shown as a label: terminal (the default), desktop (a command uses the computer's screen, so the person should look there) or container (commands run inside a container). The commands approved in a branch's chats (and those set up there to run by itself later) run in them; a command goes to the console the person looks at, or the one Claude named, unless something still runs there, and then to a free console or a new one. A command belongs to no chat: closing a chat or starting a new one leaves it running, and it remembers which chat and branch started it. It keeps its output, the pictures and web pages it made or changed in its folder while it ran, and shows a password box when sudo asks for the person's password. Merges and closed branches leave a note in the consoles. The person can also type commands of their own into a console, like a terminal: they run in their own shell, which remembers the folder they moved to and what they set, never mixed with Claude's commands, and Claude hears of them only where the person switches on "Let Claude see what I run here".
+  Consoles: one terminal-like view per branch (the main line too), and more when the person opens them, each named (for example "server" or "tests") and each with a type, shown as a label: terminal (the default), desktop (a command uses the computer's screen, so the person should look there) or container (commands run inside a container). The commands approved in a branch's chats (and those set up there to run by itself later) run in them; a command goes to the console the person looks at, or the one Claude named, unless something still runs there, and then to a free console or a new one. A command belongs to no chat: closing a chat or starting a new one leaves it running, and it remembers which chat and branch started it. It keeps its output, the pictures and web pages it made or changed in its folder while it ran, and shows a password box when sudo asks for the person's password. Merges and closed branches leave a note in the consoles. The person can also type commands of their own into a console, like a terminal: they run in their own shell, which remembers the folder they moved to and what they set, never mixed with Claude's commands, and Claude hears of them only where the person switches on "Let Claude see what I run here". For programs that need a real terminal (vim, top, ssh asking for a password), a console can also open a full terminal: the person's own shell in a real terminal, starting where their input line's shell is, which goes on until they end it and which Claude never sees.
 symbols:
   Consoles:
     description: "The consoles of one project, running and finished, kept in its data folder until the person closes them (finished ones go by themselves after a week, or when there are too many). Tells the page whenever one changes."
-    notes: "The password sudo asks for goes from the page straight to the waiting helper (see askpass.js) and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach. What the person's own shell remembers between their commands is kept in memory only (settings may hold secrets), so it starts afresh when the app restarts."
-    fingerprint: 21cc26a1
+    notes: "The password sudo asks for goes from the page straight to the waiting helper (see askpass.js) and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach. What the person's own shell remembers between their commands is kept in memory only (settings may hold secrets), so it starts afresh when the app restarts. Full terminals are kept in memory too and end with the app."
+    fingerprint: c745fcf3
   Consoles.start:
     description: "Starts a command in one of its branch's consoles (the one given, or one picked as pickTerminal does), with the chat and branch it came from, and notes where it runs: what the person set the console to, else what Claude said, else a guess from the command; the console then follows it. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
     fingerprint: 07c83903
@@ -90,8 +90,8 @@ symbols:
     description: "sudo's question made safe to show, as one short line of plain text."
     fingerprint: ab8bcf0a
   Consoles.endFor:
-    description: "Ends every command running for a branch that was removed, noting why."
-    fingerprint: a110677a
+    description: "Ends every command running for a branch that was removed, noting why, and its consoles' full terminals."
+    fingerprint: 58a0e82e
   Consoles.terminalList:
     description: "Every console of every branch, also those of closed branches, as the page sees them."
     fingerprint: 116cf8d0
@@ -108,8 +108,8 @@ symbols:
     description: "Gives a console a new name, kept apart from the names of the branch's other consoles."
     fingerprint: e6e7573a
   Consoles.closeTerminal:
-    description: "Closes a console with its finished commands; one where something runs must be stopped first, and a branch's first console stays with the branch."
-    fingerprint: 19b7796f
+    description: "Closes a console with its finished commands; one where something runs, or whose full terminal is open, must be stopped first, and a branch's first console stays with the branch."
+    fingerprint: ea679dbb
   Consoles.clearTerminal:
     description: "Takes the finished commands and the notes out of a console, as clear would in a terminal."
     fingerprint: ffc999c6
@@ -126,8 +126,8 @@ symbols:
     description: "After work from another branch was merged into a branch, each of its consoles notes it, and those where something runs say it may need a restart to use it."
     fingerprint: bb8e4026
   Consoles.branchGone:
-    description: "A branch was merged and closed (or removed): its consoles say so and stay, among the earlier ones, rather than vanishing mid-run."
-    fingerprint: 707806b0
+    description: "A branch was merged and closed (or removed): its consoles say so and stay, among the earlier ones, rather than vanishing mid-run. Their full terminals end, as their folder goes."
+    fingerprint: 15a72f6e
   Consoles.branchBack:
     description: "A removed branch was brought back: its consoles closed with it open again."
     fingerprint: bae44a56
@@ -149,3 +149,21 @@ symbols:
   Consoles.setTerminalType:
     description: "The person says by hand where a console's commands run (it then stays so), or lets it follow its latest command again."
     fingerprint: 6d77f3bf
+  Consoles.openFull:
+    description: "Opens a console's full terminal, or finds the one open there: the person's own shell in a real terminal, in the branch's folder, starting where their input line's shell is (its folder and settings), without Branch Space's sudo helper (sudo asks in the terminal itself). It stays open until the person ends it or the shell ends; a project has only so many at once."
+    fingerprint: a0800713
+  Consoles.fullOf:
+    description: "A console's full terminal while it is open."
+    fingerprint: 33175a87
+  Consoles.endFull:
+    description: "Ends a console's full terminal, as closing a terminal window would: what runs in it is hung up."
+    fingerprint: fd6b8227
+  Consoles.endAllFull:
+    description: "Ends every full terminal of the project (it is being closed)."
+    fingerprint: 187a1a1a
+  Consoles.fullUnavailable:
+    description: "Why a full terminal can't open on this computer (Windows, or no Python 3), in plain words, or nothing when it can."
+    fingerprint: a9f9f107
+  Consoles.endAll:
+    description: "Ends every running command and full terminal."
+    fingerprint: 9f43baa9

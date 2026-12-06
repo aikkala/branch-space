@@ -23,6 +23,7 @@ import {
 } from './update.js';
 import { isRemoteUrl } from './remote.js';
 import { openProject, projectId, projectPath } from './project.js';
+import { routeUpgrade } from './pty.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { currentCustomisation } from './customise.js';
@@ -820,16 +821,9 @@ if (fs.existsSync(dist)) {
 
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });
-server.on('upgrade', (req, socket, head) => {
-  const id = decodeURIComponent((req.url.match(/^\/ws\/([^/?#]+)/) ?? [])[1] ?? '');
-  const project = projects.get(id);
-  if (!project) {
-    socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
-    socket.destroy();
-    return;
-  }
-  wss.handleUpgrade(req, socket, head, (ws) => project.addClient(ws));
-});
+// A console's full terminal has a WebSocket of its own, only for Branch Space's own page (see routeUpgrade in pty.js).
+const terminalWss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss, terminalWss }));
 
 updater?.on('status', () => {
   for (const p of projects.values()) p.broadcast({ type: 'graph' });
