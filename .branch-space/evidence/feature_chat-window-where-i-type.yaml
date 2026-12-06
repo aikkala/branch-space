@@ -1,0 +1,8 @@
+done:
+  - The chat's typing box can be resized by dragging its corner
+claims:
+  - claim: The chat text box now has a vertical drag handle (60px minimum, 70% of screen maximum)
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: CSS rule present, command: "grep -n 'chat-input > textarea' web/src/styles.css", expect: "resize: vertical" }

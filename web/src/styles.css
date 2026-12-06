@@ -933,7 +933,8 @@ button.link:hover { background: none; }
   display: block; width: 100%; font: inherit; font-size: 14px; color: var(--text);
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; resize: none;
 }
-.chat-input textarea:focus, .msg.question textarea.question-answer:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
+.chat-input > textarea { resize: vertical; min-height: 60px; max-height: 70vh; }
+.chat-input textarea:focus,.msg.question textarea.question-answer:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
 .chat-actions { display: flex; justify-content: space-between; margin-top: 8px; }
 .chat-actions-left { display: flex; gap: 6px; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
