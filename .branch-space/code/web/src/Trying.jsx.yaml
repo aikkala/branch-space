@@ -3,7 +3,7 @@ description: >
 symbols:
   useTry:
     description: Tries a branch or a PR from anywhere on the page, showing the warning or the server's question first and saying when the app will switch.
-    fingerprint: e54dbb82
+    fingerprint: 97621a61
   OthersCodeDialog:
     description: Warns plainly that someone else's code would run on this computer with access to the person's files and sign-ins, and offers a review by Claude first.
     fingerprint: 5602e3b2

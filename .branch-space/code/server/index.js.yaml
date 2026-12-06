@@ -11,8 +11,8 @@ symbols:
     description: Closes an open project, refusing while Claude still works in it or when it is the app's own project the app runs from.
     fingerprint: 09b7f1ea
   updateState:
-    description: What a project's page shows about updating the app, including whether it updates to releases only, or nothing when this copy can't update itself.
-    fingerprint: ad789685
+    description: What a project's page shows about updating the app, including whether it updates to releases only and what a waiting restart still waits for (Claude's work, and what is in use in the consoles), or nothing when this copy can't update itself.
+    fingerprint: f9b60fc2
   runAppFromPr:
     description: After a PR is made with "try this branch until the PR is accepted", asks the app to restart on that branch until the PR is accepted.
     fingerprint: 5004d32f

@@ -357,8 +357,8 @@ export function connectTerminal(ws, session, { fresh = false, run = null, onEnd 
 
 /**
  * A page asks for a WebSocket: /ws/<project id> for a project's live updates (`wss`), or /ws/<project id>/terminal?
- * branch=…&id=…&cols=…&rows=…&run=… for a console's full terminal (`terminalWss`), which only Branch Space's own page
- * may open (see sameOrigin), as it types into a real shell. `projectOf(id)` finds an open project.
+ * branch=…&id=…&cols=…&rows=…&run=… for a console's full terminal (`terminalWss`). Both only Branch Space's own page
+ * may open (see sameOrigin). `projectOf(id)` finds an open project.
  */
 export function routeUpgrade(req, socket, head, { projectOf, wss, terminalWss }) {
   const refuse = (status) => {
@@ -374,8 +374,8 @@ export function routeUpgrade(req, socket, head, { projectOf, wss, terminalWss })
   }
   const project = id ? projectOf(id) : null;
   if (!project) return refuse('404 Not Found');
-  if (!match[2]) return wss.handleUpgrade(req, socket, head, (ws) => project.addClient(ws));
   if (!sameOrigin(req.headers)) return refuse('403 Forbidden');
+  if (!match[2]) return wss.handleUpgrade(req, socket, head, (ws) => project.addClient(ws));
   const q = new URL(req.url, 'http://localhost').searchParams;
   terminalWss.handleUpgrade(req, socket, head, (ws) => project.addTerminalClient(ws, {
     branch: q.get('branch') ?? '', terminal: q.get('id') || null, cols: q.get('cols'), rows: q.get('rows'), run: q.get('run'),

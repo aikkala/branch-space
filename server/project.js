@@ -64,7 +64,8 @@ export function projectId(repoPath) {
  * Options:
  * - `dataDir`, `cloneDir`: where to keep its records and (for a remote URL) its clone; defaults under ~/.branch-space.
  * - `refuseWhileUpdating()`: throws if the app is waiting to restart, so no new Claude work is started.
- * - `onBusyChange()`: called when Claude finishes something here (the app may be waiting for that to restart).
+ * - `onBusyChange()`: called when Claude finishes something here, or a command or full terminal in a console starts or
+ *   ends (the app may be waiting for that to restart).
  * - `appState()`: resolves with what the app adds to the state (app updates, the list of open projects).
  * - `onPrCreated({ branch, runApp, defaultBranch })`: lets the app switch to run from a PR's branch; returns a note.
  * - `openProjectAt(path)`: the open project in that folder, or null (for linked projects, see links.js).
@@ -2423,6 +2424,9 @@ export async function openProject(repoArg, opts = {}) {
   consoles.on('terminalGone', (terminalId) => broadcast({ type: 'terminalGone', id: terminalId }));
   consoles.on('started', () => onBusyChange());
   consoles.on('ended', () => onBusyChange());
+  // An open full terminal (vim, ssh) keeps the app from restarting for an update until it ends.
+  consoles.on('fullStarted', () => onBusyChange());
+  consoles.on('fullEnded', () => onBusyChange());
   chats.on('chats', (views) => broadcast({ type: 'chats', chats: views }));
 
   let lastChatPush = 0;
@@ -2553,6 +2557,8 @@ export async function openProject(repoArg, opts = {}) {
     downloadFromGithub,
     busyCount,
     workCount,
+    /** What the person uses in this project's consoles right now: { commands, terminals } (see Consoles.inUse). */
+    consolesInUse: () => consoles.inUse,
     /** A browser tab showing this project connected. */
     addClient(ws) {
       clients.add(ws);

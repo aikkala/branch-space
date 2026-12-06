@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { waitSentence } from './updateWait.js';
 
 // "Try this branch": running the app itself from a branch (or a PR) to try it before it is merged. One feature in two
 // setups (see "trying a branch or a PR" in server/index.js):
@@ -55,7 +56,7 @@ export function useTry({ toast, refresh, busyAll, onReview }) {
         res = await api('/api/try', { ...body, confirmed: true });
       }
       if (res.update && !res.update.restarting) {
-        toast(`The app will switch to ${label} as soon as Claude has finished (${plural(busyAll, 'job', 'jobs')} still running).`, 'warn');
+        toast(`The app will switch to ${label} ${waitSentence(res.update, busyAll)}.`, 'warn');
       }
       refresh();
     } catch (err) {
