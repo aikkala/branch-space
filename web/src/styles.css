@@ -828,6 +828,11 @@ button.link:hover { background: none; }
 .msg.run.failed .msg-run-label, .msg.run.failed .msg-run-state { color: var(--c-chat-task-failed); }
 .msg-run-command { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-code); }
 .msg-run-state { display: flex; align-items: center; gap: 6px; }
+/* changing a command before it runs (see CommandText in ChatRun.jsx) */
+.msg-run-edit { display: flex; flex-direction: column; gap: 4px; }
+.msg-run-command-edit { width: 100%; box-sizing: border-box; resize: vertical; margin: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--c-chat-run-accent); background: var(--c-chat-code); color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.45; }
+.msg-run-edit .msg-task-buttons .msg-build { margin-top: 0; }
+.msg-run-changed code { padding: 0 4px; border-radius: 4px; background: var(--c-chat-code); word-break: break-all; }
 /* where the command runs: the project folder or the branch's own copy (see runWhere in chatRun.js) */
 .msg-run-where { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the project folder is on another branch than the chat (see folderWarning in chatRun.js) */

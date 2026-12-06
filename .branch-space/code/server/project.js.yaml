@@ -25,4 +25,4 @@ symbols:
       - Keep the consoles the chat's commands run in (consoles.js): list them, send their live updates, stop or close them, pass a sudo password straight to the command, and serve the pictures and pages they made
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: d2459f3f
+    fingerprint: aeff9c4a

@@ -1,0 +1,2 @@
+description: >
+  Checks that the person can change a command Claude suggested in the chat before it runs or is set up to run later: the changed command is looked at again, still waits for the person, is the one that runs, and Claude is told what it was changed from.

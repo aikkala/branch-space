@@ -10,14 +10,16 @@ import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chat
  * (an always allowed command then asks too). Once approved it runs in a console of its own (see Consoles.jsx), which
  * `onConsole(consoleId)` opens; the card says so, with a Stop button. Stop works like Ctrl+C in a terminal: the command
  * may take its time to finish up, and a Force stop button then ends it at once. Once it ended, the card shows its
- * output, which can be folded away or opened in a bigger window. `onRun(action, body)` talks to the server
- * ('approve', 'skip', 'stop', 'force', 'forget').
+ * output, which can be folded away or opened in a bigger window. Before it runs, "Edit" lets the person change the
+ * command (see CommandText); it then still waits for them. `onRun(action, body)` talks to the server ('approve',
+ * 'edit', 'skip', 'stop', 'force', 'forget').
  */
 export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(false);
   const [big, setBig] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(Date.now());
   const running = m.status === 'running';
   useEffect(() => {
@@ -66,7 +68,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
   return (
     <div className={`msg run ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
-      <code className="msg-run-command">{m.command}</code>
+      <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {asking && !m.canAlways && m.why && (
@@ -86,7 +88,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
           {card.state}
         </span>
       )}
-      {asking && (
+      {asking && !editing && (
         <div className="msg-task-buttons">
           <button className="msg-build primary" onClick={() => act('approve')} disabled={!!busy}
                   title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time'}>
@@ -98,6 +100,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
               Always allow this one
             </button>
           )}
+          <button className="msg-build" onClick={() => setEditing(true)} disabled={!!busy} title="Change the command before running it">Edit</button>
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy} title="Don't run it">{mismatched ? 'Cancel' : 'Skip'}</button>
         </div>
       )}
@@ -141,13 +144,15 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
  * A command Claude set up to run by itself once some work has finished, as a card in the chat. The person approves it
  * once ("Yes, run it then"); Branch Space then waits and runs exactly that command at the time, with no Claude and
  * nobody needed at the computer. Until then it can be cancelled; once it runs its output shows in the card, with
- * Stop (and then Force stop). `onRun(action, body)` talks to the server ('later-approve', 'later-cancel',
- * 'later-stop', 'later-force').
+ * Stop (and then Force stop). Before it is approved, "Edit" lets the person change the command (see CommandText).
+ * `onRun(action, body)` talks to the server ('later-approve', 'later-edit', 'later-cancel', 'later-stop',
+ * 'later-force').
  */
 export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(Date.now());
   const running = m.status === 'running';
   useEffect(() => {
@@ -178,7 +183,7 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
   return (
     <div className={`msg run later ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
-      <code className="msg-run-command">{m.command}</code>
+      <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
       {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {folderWarning(m, branch) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{folderWarning(m, branch)}</span>
@@ -189,12 +194,13 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
           {card.state}
         </span>
       )}
-      {m.status === 'asking' && (
+      {m.status === 'asking' && !editing && (
         <div className="msg-task-buttons">
           <button className="msg-build primary" onClick={() => act('later-approve')} disabled={!!busy}
                   title="Branch Space runs this exact command by itself when the time comes">
             {busy === 'later-approve' ? 'Setting it up…' : 'Yes, run it then'}
           </button>
+          <button className="msg-build" onClick={() => setEditing(true)} disabled={!!busy} title="Change the command before setting it up">Edit</button>
           <button className="msg-build" onClick={() => act('later-cancel')} disabled={!!busy} title="Don't set it up">No</button>
         </div>
       )}
@@ -217,6 +223,91 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
           {!folded && <OutputBox text={m.output} live={running} />}
         </div>
       )}
+      {error && <span className="error small">{error}</span>}
+    </div>
+  );
+}
+
+/**
+ * The command on a card. While `editing` (and `editable`: it hasn't run or been approved yet), a box to change it,
+ * saved with Enter or the Save button (`onSave(command)`, which may fail with a message to show) and left as it was
+ * with Escape or Cancel; Shift+Enter starts a new line. A command the person changed says what Claude suggested.
+ */
+export function CommandText({ m, editable, editing, setEditing, onSave }) {
+  const [text, setText] = useState(m.command);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const box = useRef(null);
+  const open = editing && editable;
+  useEffect(() => {
+    if (!open) return;
+    setText(m.command);
+    setError(null);
+    const el = box.current;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (Approved or skipped elsewhere meanwhile: nothing to change any more.)
+  useEffect(() => {
+    if (editing && !editable) setEditing(false);
+  }, [editing, editable, setEditing]);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave?.(text);
+      setEditing(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (!open) {
+    return (
+      <>
+        <code className="msg-run-command">{m.command}</code>
+        {m.suggested && m.suggested !== m.command && (
+          <span className="muted small msg-run-changed">
+            You changed this command. Claude suggested: <code>{m.suggested}</code>
+          </span>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="msg-run-edit">
+      <textarea
+        ref={box}
+        className="msg-run-command-edit"
+        value={text}
+        rows={Math.min(6, Math.max(1, text.split('\n').length))}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        aria-label="The command to run"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (!saving) save();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setEditing(false);
+          }
+        }}
+        disabled={saving}
+      />
+      <div className="msg-task-buttons">
+        <button className="msg-build primary" onClick={save} disabled={saving || !text.trim()} title="Use this command instead (it isn't run yet)">
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+        <button className="msg-build" onClick={() => setEditing(false)} disabled={saving} title="Keep the command as it was">Cancel</button>
+      </div>
+      <span className="muted small">Nothing runs yet: you still choose to run it after saving.</span>
       {error && <span className="error small">{error}</span>}
     </div>
   );

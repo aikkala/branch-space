@@ -6,7 +6,7 @@ import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, checkCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, takeRuns } from './chatRuns.js';
+import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, takeRuns } from './chatRuns.js';
 import { Consoles } from './consoles.js';
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
@@ -524,7 +524,8 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       if (m.role === 'run') {
         const out = String(m.output ?? '').trim();
         const end = out ? `; its output ended with:\n${clip(out.slice(-1500), 1500)}` : '';
-        return m.status === 'skipped' ? `(Asked to run \`${m.command}\`; the person chose not to run it)` : `(Asked to run \`${m.command}\`: it ${m.status === 'done' ? `finished with exit code ${m.exitCode}` : m.status}${end})`;
+        const cmd = `\`${m.command}\`${changedNote(m)}`;
+        return m.status === 'skipped' ? `(Asked to run ${cmd}; the person chose not to run it)` : `(Asked to run ${cmd}: it ${m.status === 'done' ? `finished with exit code ${m.exitCode}` : m.status}${end})`;
       }
       if (m.role === 'later') return laterSaid(m);
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
@@ -1634,6 +1635,45 @@ export class Chats extends EventEmitter {
     return this.viewOf(branch);
   }
 
+  /**
+   * The person changed a command Claude asked to run, before running it. The new command is looked at again (may it
+   * be always allowed? where does the folder stand?) and still waits for the person; Claude later hears what it was
+   * changed from (`suggested`: Claude's own, kept through several changes).
+   */
+  async editRun(branch, id, text) {
+    const command = editedCommand(text);
+    const find = () => this.runs(branch).find((r) => r.id === id);
+    const m = find();
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    if (m.status !== 'asking') throw new Error('That command was already dealt with');
+    if (m.checking) throw new Error('Still getting it ready, try again in a moment');
+    if (command === m.command) return this.viewOf(branch);
+    let folder = null;
+    try {
+      folder = await this.runFolder(branch);
+    } catch {
+      /* startRun says so when it runs */
+    }
+    const mismatch = folder ? await this.folderMismatchFor(branch, folder) : m.mismatch ?? null;
+    const check = folder ? checkCommand(command, folder) : { simple: false, why: 'the folder it runs in couldn\'t be looked at' };
+    // (It may have been approved or skipped meanwhile.)
+    const now = find();
+    if (!now || now.status !== 'asking') throw new Error('That command was already dealt with');
+    const suggested = now.suggested ?? now.command;
+    // (A command set up to run once this one has finished names it on its card.)
+    for (const l of this.get(branch).messages.filter((x) => x.role === 'later' && x.afterRun === id)) this.patchLater(branch, l.id, { afterCommand: command }, { quiet: true });
+    this.patchRun(branch, id, {
+      command,
+      suggested: command === suggested ? undefined : suggested,
+      canAlways: check.simple,
+      why: check.why,
+      mismatch,
+      ...(folder ? { where: this.runWhereOf(folder) } : {}),
+    });
+    this.save();
+    return this.viewOf(branch);
+  }
+
   /** The person chose not to run a command. */
   async skipRun(branch, id) {
     const m = this.runs(branch).find((r) => r.id === id);
@@ -1854,6 +1894,21 @@ export class Chats extends EventEmitter {
     this.patchLater(branch, id, { status: 'waiting', approvedAt: Date.now() });
     this.save();
     await this.checkLater();
+    return this.viewOf(branch);
+  }
+
+  /**
+   * The person changed a command Claude set up to run later, before approving it; it still waits for their approval,
+   * and Claude hears what it was changed from (see changedNote).
+   */
+  editLater(branch, id, text) {
+    const command = editedCommand(text);
+    const m = this.findLater(branch, id);
+    if (m.status !== 'asking') throw new Error('That command was already dealt with');
+    if (command === m.command) return this.viewOf(branch);
+    const suggested = m.suggested ?? m.command;
+    this.patchLater(branch, id, { command, suggested: command === suggested ? undefined : suggested });
+    this.save();
     return this.viewOf(branch);
   }
 
