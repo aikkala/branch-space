@@ -47,9 +47,9 @@ const settle = () => new Promise((r) => setTimeout(r, 10));
 
 test('by default questions, autopilot stopping and the usage limit are ticked, finished tasks are not', () => {
   const s = cleanNotifySettings(null);
-  assert.deepEqual(s.events, { question: true, done: false, unfinished: false, autopilot: true, limit: true });
+  assert.deepEqual(s.events, { question: true, done: false, unfinished: false, autopilot: true, password: true, limit: true });
   assert.deepEqual(s.phone, { on: false, url: '' });
-  assert.equal(NOTIFY_EVENTS.length, 5);
+  assert.equal(NOTIFY_EVENTS.length, 6);
 });
 
 test('settings are saved for the whole app; a phone address must be a web address', () => {
@@ -190,7 +190,7 @@ test('the routes: settings, a test alert, and the live stream for the pages', as
   const base = `http://127.0.0.1:${server.address().port}/api/notifications`;
   try {
     const got = await (await fetch(base)).json();
-    assert.equal(got.events.length, 5);
+    assert.equal(got.events.length, 6);
     const bad = await fetch(`${base}/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(bad.status, 400);
     const ok = await fetch(`${base}/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: 'https://ntfy.sh/x' }) });
@@ -234,4 +234,11 @@ test('in the browser: one tab shows each notification, and clicking it opens the
   assert.deepEqual(placeFromSearch('?branch=main'), { branch: 'main', place: 'branch' }); // "look at this branch" links
   assert.equal(placeFromSearch(''), null);
   assert.equal(placeFromSearch('?open=chat'), null);
+});
+
+test('a console waiting for the password has a plain line, with the command kept short', async () => {
+  const { passwordWhat } = await import('./notify.js');
+  assert.equal(passwordWhat('sudo apt install foo'), 'the command “sudo apt install foo” is waiting for your password');
+  assert.match(passwordWhat('sudo ' + 'x'.repeat(200)), /…” is waiting/);
+  assert.equal(passwordWhat(''), 'a command is waiting for your password');
 });
