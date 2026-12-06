@@ -25,10 +25,10 @@ const result = (id, content, isError = false) => ({
 });
 
 test('a command and its tool_result become one step with the output', () => {
-  const log = new StepLog();
+  const log = new StepLog({ now: () => 1234 });
   const started = log.add(bash('t1', 'npm test', 'Run the tests'));
   assert.equal(started.length, 1);
-  assert.deepEqual(started[0], { id: 't1', kind: 'ran', tool: 'Bash', title: 'Run the tests', command: 'npm test', running: true });
+  assert.deepEqual(started[0], { id: 't1', kind: 'ran', tool: 'Bash', title: 'Run the tests', command: 'npm test', running: true, at: 1234 }, 'with when it came in');
   const ended = log.add(JSON.stringify(result('t1', 'ok 1\nok 2\n')));
   assert.equal(ended.length, 1);
   assert.equal(ended[0].output, 'ok 1\nok 2\n');
@@ -38,7 +38,7 @@ test('a command and its tool_result become one step with the output', () => {
 });
 
 test("Claude's messages, other tools, failures and results given as lists of parts", () => {
-  const log = new StepLog();
+  const log = new StepLog({ now: () => 99 });
   log.add({
     type: 'assistant',
     message: { content: [
@@ -53,7 +53,7 @@ test("Claude's messages, other tools, failures and results given as lists of par
     { type: 'tool_result', tool_use_id: 'unknown', content: 'ignored' },
   ] } });
   const [said, read, failed] = log.steps;
-  assert.deepEqual(said, { id: 'said-1', kind: 'said', text: 'Let me look at the tests.' });
+  assert.deepEqual(said, { id: 'said-1', kind: 'said', text: 'Let me look at the tests.', at: 99 });
   assert.equal(read.title, 'Read: src/app.js');
   assert.equal(read.command, undefined);
   assert.equal(read.output, 'const a = 1;\n[a picture]');
@@ -132,6 +132,7 @@ test("stepsFromLog rebuilds a finished job's console from its log, with the last
   assert.equal(view.steps.length, 2);
   assert.equal(view.steps[0].output, 'all passed');
   assert.equal(view.steps[1].running, undefined, 'nothing is still running in a finished log');
+  assert.equal(view.steps[0].at, undefined, "when rebuilt steps happened isn't known (the console places them at the job's start)");
   assert.deepEqual(view.live, { file: 'tests.log', text: 'live line', cut: false });
   assert.deepEqual(stepsFromLog(path.join(dir, 'missing.jsonl')), { steps: [], dropped: 0, live: null });
 });

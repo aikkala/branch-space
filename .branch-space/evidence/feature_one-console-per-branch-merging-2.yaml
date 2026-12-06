@@ -1,0 +1,66 @@
+done:
+  - Each branch (the main line too) has one console that opens with the branch and shows, in order, the commands approved in its chats with live output and the steps Claude takes while building it
+  - Claude's commands are drawn in a colour of their own (CSS variables in styles.css), apart from what the person approved
+  - Claude's build steps are folded (real commands in full with output under "show output", reading and searching as one quiet line), chat commands always in full, within StepLog's limits
+  - More consoles per branch with "+ New console", side by side on a computer (two or three), tabs beyond that and on a phone, and they can be renamed
+  - Commands go to the console the person looks at (or the first), or a free or new one when that is busy; Claude is told the consoles and what runs in each, can name one, and the chat says which console is used
+  - Merging into a branch where something runs warns first (merge anyway or wait); afterwards each of its consoles notes the merge; a merged and closed branch's console says so and moves to "Earlier"
+  - Everything that worked with chat commands still works (approve / always allow / skip and safety rules, editing a command, chatting meanwhile, result back to Claude, sudo password box, pictures and pages)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server keeps named consoles for each branch, sends each approved command to the console the person looks at (or the one Claude names), or to a free or new one when that is busy, and tells Claude the branch's consoles and what runs in each.
+    done: [1, 4, 5]
+    workflow: chat-command-console
+    files: [server/consoles.js, server/chat.js, server/chatRuns.js, server/project.js, server/branchConsoles.test.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Routing, naming, opening and closing consoles; Claude naming a console; the chat card naming it, test: server/branchConsoles.test.js, result: all pass }
+      - { kind: test, what: Existing chat command behaviour still holds (approve, skip, stop, result to Claude, main line folder), test: server/chatRuns.test.js, result: all pass }
+  - claim: Merging into a branch notes it in each of that branch's consoles (saying a restart may be needed where something runs, nothing extra where idle), and a merged and closed branch's console stays with a note among the earlier ones instead of vanishing.
+    done: [6]
+    files: [server/project.js, server/consoles.js, server/consoleMergeRoutes.test.js]
+    evidence:
+      - { kind: test, what: Merge through the app's own routes while a program runs in the main line's "server" console, then clear the branch away, test: server/consoleMergeRoutes.test.js, result: passes; it fails on the old code, which had no per-branch consoles }
+      - { kind: test, what: Merge notes, closed-branch notes and undo, test: server/branchConsoles.test.js }
+  - claim: The branch panel's console (the main line's too) replaces the old job console and the separate console windows, showing chat commands in full in the person's colour and Claude's build steps in Claude's colour, folded into "show output" toggles and quiet "looked at 12 files" lines.
+    done: [1, 2, 3]
+    workflow: watch-claude-run
+    files: [web/src/Consoles.jsx, web/src/consoles.js, web/src/SidePanel.jsx, web/src/JobConsole.jsx, web/src/jobConsole.js, web/src/styles.css, web/src/api.js, server/console.js, server/console.test.js, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: Order of commands, notes and Claude's steps; folding; quiet summary, test: server/consolesView.test.js, result: all pass }
+      - { kind: test, what: StepLog limits and time stamps on Claude's steps, test: server/console.test.js, result: all pass }
+      - { kind: picture, what: "Three consoles of one branch side by side: Claude's folded build steps (purple CLAUDE), a command the person approved (blue YOU), a running server, a failed test run, and merge notes. Rendered from the real components with sample data in headless Chrome", file: console-wide.png }
+  - claim: Several consoles per branch with "+ New console", side by side when there is room and tabs otherwise (a narrow panel or a phone), renamable, with a Consoles list grouping running, free and earlier consoles.
+    done: [4, 6]
+    files: [web/src/Consoles.jsx, web/src/consoles.js, web/src/App.jsx, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: Side by side when they fit, else tabs; list groups, test: server/consolesView.test.js }
+      - { kind: picture, what: The same three consoles as tabs in a narrow branch panel, with Rename, Clear, + New console and Bigger, file: console-panel.png }
+      - { kind: picture, what: "On a phone: the main line's consoles as tabs (Console, server running, + New console) in a bottom sheet, with the merge note", file: phone-console-tabs.png }
+      - { kind: picture, what: The main line's consoles side by side in its panel, file: main-consoles-side-by-side.png }
+      - { kind: picture, what: The Consoles list with running, free and earlier consoles, file: consoles-list.png }
+  - claim: Picking up the earlier attempt, the whole check list was run again on this branch and the evidence moved to this branch's name.
+    done: [7]
+    files: [.branch-space/evidence/feature_one-console-per-branch-merging-2.yaml]
+    evidence:
+      - { kind: command, what: Server files parse, command: "node --check server/index.js server/repo.js server/jobs.js server/git.js server/remote.js" }
+      - { kind: command, what: Whole test suite again, command: npm test, result: "968 tests pass, 0 fail" }
+      - { kind: picture, what: The chat card saying which console the command runs in, file: chat-running-in.png }
+  - claim: Before merging into a branch where a command still runs, the merge window asks "A command is still running on the main line. Merge anyway, or wait until it finishes?" with Wait and "Merge into main anyway", without blocking.
+    done: [6]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/consoles.js]
+    evidence:
+      - { kind: test, what: The question's words and which commands count, test: server/consolesView.test.js }
+      - { kind: picture, what: The merge window while npm run dev runs on the main line, file: console-merge.png }
+  - claim: The chat's command card names the console a command runs in ("Running in tests", and which one was busy), and keeps approve, edit, stop, password and pictures working through the shared console.
+    done: [5, 7]
+    workflow: chat-command-console
+    files: [web/src/ChatRun.jsx, server/chat.js]
+    evidence:
+      - { kind: test, what: The card's console name and the busy console passed over, test: server/branchConsoles.test.js }
+      - { kind: command, what: Whole test suite, command: npm test, result: "968 tests pass, 0 fail" }
+      - { kind: command, what: The page builds, command: npx vite build, expect: built in }
+  - claim: README and the Code Space descriptions describe the merged console; the old job console's entries are gone and a workflow for a chat command reaching its console is added.
+    done: [1]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_one-console-per-branch-merging-2.yaml]
+    evidence:
+      - { kind: command, what: No out-of-date descriptions in files this work touched, command: node bin/branch-space.js map status, result: only server/newProject.js and web/src/Attachments.jsx are listed, which this branch did not change }

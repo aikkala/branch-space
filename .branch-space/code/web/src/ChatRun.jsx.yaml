@@ -2,7 +2,7 @@ description: >
   The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). Before it runs (or is approved to run later) the person can change the command with Edit. One to run now has Run once, Always allow this one, Edit and Skip; once approved it runs in a console of its own (see Consoles.jsx), which the card opens, with a Stop button that works like Ctrl+C in a terminal and, once pressed, a Force stop button. Once it ended, the card shows its output.
 symbols:
   RunMessage:
-    description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". While it runs, the card points to its console (Open console) with Stop and then Force stop; once it ended, it shows the output (also in a bigger window), what pictures it made, a cancelled password, and the way back to its console."
+    description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". While it runs, the card names the console it runs in (Open console) with Stop and then Force stop; once it ended, it shows the output (also in a bigger window), what pictures it made, a cancelled password, and the way back to its console."
     fingerprint: 0d2fb33d
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
@@ -14,8 +14,8 @@ symbols:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 8e9e1132
   InConsole:
-    description: "What a running command's card shows: that it runs in a console of its own while the chat stays open, with Open console and Stop."
-    fingerprint: 6844ca37
+    description: "What a running command's card shows: which of the branch's consoles it runs in (\"Running in tests\", and which busy one was passed over) while the chat stays open, with Open console and Stop."
+    fingerprint: 1ae85a93
   AfterConsole:
-    description: "What an ended command's card adds: the pictures or pages it made, a password the person cancelled, and a link to its console."
-    fingerprint: b7c4f6aa
+    description: "What an ended command's card adds: the pictures or pages it made, a password the person cancelled, and a link to the console it ran in."
+    fingerprint: 1eb3b4d6

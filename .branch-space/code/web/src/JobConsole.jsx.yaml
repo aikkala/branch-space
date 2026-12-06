@@ -1,7 +1,0 @@
-description: >
-  The console in the branch panel: what Claude ran during the branch's latest job and what it printed.
-symbols:
-  JobConsole:
-    description: A foldable, scrolling list of what Claude ran and said, newest at the bottom, with each command's output and, while a long command runs, its live output under it. It follows along at the bottom unless the person scrolled up.
-    notes: Loads the console from the server when opened and keeps it up to date from the live updates; whether it is open is remembered. Long outputs show their last lines until "Show all output" is pressed.
-    fingerprint: c9d35f0f

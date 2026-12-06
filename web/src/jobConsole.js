@@ -1,5 +1,5 @@
-// The branch panel's console (see JobConsole.jsx and server/console.js): keeping the view up to date from the
-// live updates, within limits, and what to show for each step.
+// Claude's steps while building a branch, as its first console shows them (see Consoles.jsx and server/console.js):
+// keeping them up to date from the live updates, within limits, and what to show for each step.
 
 /** Like the server: at most this many lines of live output, and this many steps, are kept on the page. */
 export const MAX_LINES = 3000;
@@ -76,9 +76,4 @@ export function outputPreview(text, lines = PREVIEW_LINES) {
   const count = all ? all.split('\n').length : 0;
   if (count <= lines) return { text: all, hidden: 0, count };
   return { text: all.split('\n').slice(-lines).join('\n'), hidden: count - lines, count };
-}
-
-/** How many things Claude ran (commands, files read, searches), for the console's heading. */
-export function stepCount(view) {
-  return (view?.steps ?? []).filter((s) => s.kind === 'ran').length;
 }

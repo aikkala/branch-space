@@ -313,12 +313,20 @@ export function CommandText({ m, editable, editing, setEditing, onSave }) {
   );
 }
 
-/** A running command's card: it runs in its own console, which opens from here, with Stop at hand. */
+/**
+ * A running command's card: it runs in one of the branch's consoles, named here ("running in tests"), which opens from
+ * here, with Stop at hand.
+ */
 function InConsole({ m, onConsole, buttons }) {
   return (
     <div className="msg-run-console">
       <span className="muted small">
-        {m.consoleId ? 'It runs in a console of its own, where you can watch it. You can keep chatting meanwhile.' : 'Opening its console…'}
+        {m.consoleId ? (
+          <>
+            Running in <em className="msg-run-where">{m.consoleName ?? 'its console'}</em>
+            {m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}, where you can watch it. You can keep chatting meanwhile.
+          </>
+        ) : 'Opening its console…'}
       </span>
       <span className="msg-run-output-buttons">
         {m.consoleId && onConsole && (
@@ -339,8 +347,8 @@ function AfterConsole({ m, onConsole }) {
       {m.passwordCancelled && 'You cancelled the password it asked for, so it carried on without it. '}
       {n > 0 && `It made or changed ${n === 1 ? 'a picture or page' : `${n} pictures or pages`}. `}
       {m.consoleId && onConsole && (
-        <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show this command's console">
-          {n > 0 ? 'See them in its console' : 'Open its console'}
+        <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show the console it ran in">
+          {n > 0 ? `See them in ${m.consoleName ?? 'its console'}` : m.consoleName ? `Ran in ${m.consoleName}${m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}` : 'Open its console'}
         </button>
       )}
     </span>

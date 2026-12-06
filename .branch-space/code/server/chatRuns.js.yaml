@@ -17,8 +17,8 @@ symbols:
     description: Whether a command can run without asking, being always allowed and still a simple run of an existing script.
     fingerprint: 24bacc8e
   takeRuns:
-    description: Takes the commands Claude asked to run out of its reply, so the chat can show each one as a card to approve.
-    fingerprint: 3a46919c
+    description: Takes the commands Claude asked to run out of its reply, with the console it named for each (if any), so the chat can show each one as a card to approve.
+    fingerprint: 5c612a17
   editedCommand:
     description: A command as the person wrote it when changing one Claude suggested, cleaned up the same way as Claude's own; an empty or far too long one is refused in plain words.
     fingerprint: 7576228e
@@ -26,8 +26,8 @@ symbols:
     description: The words that tell Claude the person changed a command it suggested before it ran, and from what.
     fingerprint: eefbd3f9
   runHowTo:
-    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in a console the person watches while the chat stays open, and that sudo's password is asked for there, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
-    fingerprint: 937d896e
+    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in one of the branch's consoles, which the person watches while the chat stays open (the one they look at, unless it is busy), how to name a console when the person asks for one, and that sudo's password is asked for there, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
+    fingerprint: 91ed041a
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -53,3 +53,9 @@ symbols:
   runningNote:
     description: "What Claude is told with a message about the commands from its chat still running in consoles: which, for how long, whether sudo waits for the password, and the end of their output so far, so it can talk about them while they run."
     fingerprint: b1536356
+  consoleAsked:
+    description: The console a run block names, such as console="server", if any.
+    fingerprint: 361f3605
+  consolesNote:
+    description: "What Claude is told with a message about the branch's consoles: their names and what runs in each, so the person can say \"run it in the server console\"; nothing when there is only one, free."
+    fingerprint: f60035c9

@@ -8,8 +8,8 @@ symbols:
     description: The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment.
     fingerprint: 763099db
   Chats.send:
-    notes: "The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. The GitHub issues the message mentions, and the open ones, are given to Claude with it (see Chats.issueNote). Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval; a command running in its console doesn't hold the chat up: Claude is told it still runs, with the end of its output so far (see runningNote in chatRuns.js). The output of commands that ended goes to Claude in a turn of its own, not shown as the person's message. While Claude replies, the chat is marked as thinking (the page shows changing thinking words), as \"Looking at …\" while a tool is in use and thinking again once that step finishes, and as reading the output when it replies to a command's output."
-    fingerprint: ebb4ff4f
+    notes: "The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. The GitHub issues the message mentions, and the open ones, are given to Claude with it (see Chats.issueNote). Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval; a command running in its console doesn't hold the chat up: Claude is told it still runs, with the end of its output so far (see runningNote in chatRuns.js), and the branch's consoles by name with what runs in each (see consolesNote). The output of commands that ended goes to Claude in a turn of its own, not shown as the person's message. While Claude replies, the chat is marked as thinking (the page shows changing thinking words), as \"Looking at …\" while a tool is in use and thinking again once that step finishes, and as reading the output when it replies to a command's output."
+    fingerprint: 161d38df
   taskHowTo:
     description: >
       Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to change a task still waiting on the list (see taskEditHowTo).
@@ -49,7 +49,7 @@ symbols:
     fingerprint: 7330b570
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages."
-    fingerprint: 7d088da9
+    fingerprint: ad27f5e9
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -174,8 +174,8 @@ symbols:
       Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a temporary copy of the branch, whose leftover results are kept in the branch's results folder.
     fingerprint: eec37286
   Chats.runMessage:
-    description: "The chat message for a command Claude asked to run, marked with the reply it came in; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch."
-    fingerprint: d9c96b64
+    description: "The chat message for a command Claude asked to run, marked with the reply it came in and the console Claude named, if any; it waits for the person, or runs straight away when that exact command is always allowed and the folder is on the chat's branch."
+    fingerprint: 15a21a41
   Chats.runFolder:
     description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh). Such a copy also gets the files and folders the person chose to bring along from the project folder (see server/bringAlong.js); the main line's folder is left as it is. The folder uv, pixi or Poetry builds its own environment in is never brought along, as for tasks.
     fingerprint: 085f7127
@@ -213,8 +213,8 @@ symbols:
     description: Takes a command off the "always allowed" list, so it is asked about again.
     fingerprint: a4055d8c
   Chats.startRun:
-    description: "Starts an approved command in a console of its own (see consoles.js), in the chat's folder and the project's environment as a task would (see Chats.envFor); the chat's card notes the console, which knows which chat and branch started it."
-    fingerprint: da0298d9
+    description: "Starts an approved command in one of the branch's consoles (see Chats.consoleFor), in the chat's folder and the project's environment as a task would (see Chats.envFor); the chat's card names the console (and the busy one passed over), which knows which chat and branch started the command."
+    fingerprint: 8c45ba4b
   Chats.afterRuns:
     description: "Gives Claude what the commands that ended printed, so it can explain the results, once nothing else from their reply waits or runs. While Claude is replying or building the branch, the results wait their turn; when everything was skipped, they wait for the person's next message."
     fingerprint: 832635da
@@ -258,8 +258,8 @@ symbols:
     description: "One look at the waiting commands (see checkLater). One waiting for a chat command still finds it in its console when the chat it was asked in was closed since."
     fingerprint: ff7e0686
   Chats.startLater:
-    description: "Runs a queued command whose time has come in a console of its own, in the chat's folder and the project's environment (see Chats.envFor); when it ends, its card says how and other commands waiting on work are looked at again."
-    fingerprint: 43593eaf
+    description: "Runs a queued command whose time has come in one of the branch's consoles, in the chat's folder and the project's environment (see Chats.envFor); when it ends, its card says how and other commands waiting on work are looked at again."
+    fingerprint: 12e820bb
   Chats.laterRunningCount:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
@@ -290,3 +290,9 @@ symbols:
   Chats.laterEnded:
     description: "A command set up to run later has ended in its console: its card in the chat says how, and other commands waiting on it are looked at again."
     fingerprint: 930ab25e
+  Chats.consolesFor:
+    description: "The branch's consoles (its first one even before it is made), each with what runs in it, for what Claude is told."
+    fingerprint: 6883d032
+  Chats.consoleFor:
+    description: "Which of the branch's consoles a command goes to (see Consoles.pickTerminal), and what its card says about it."
+    fingerprint: 1276a407

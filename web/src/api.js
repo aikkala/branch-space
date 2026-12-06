@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { failedRequestMessage } from './appLog.js';
-import { withConsole, withoutConsole } from './consoles.js';
+import { withConsole, withoutConsole, withTerminal, withoutTerminal } from './consoles.js';
 
 /** The project this page shows (pages for a project are at /p/<id>/), or null on the start screen. */
 export const projectIdFromPath = (pathname = window.location.pathname) => {
@@ -61,7 +61,7 @@ export async function uploadAttachment(file, name = file.name) {
 /** The address to show or open an attached file at. */
 export const attachmentUrl = (a) => apiUrl(`/api/attachments/${encodeURIComponent(a.id)}`);
 
-/** The window event that carries the console's live updates (steps Claude ran, live output) to JobConsole. */
+/** The window event that carries Claude's steps while building a branch (and their live output) to its console (Consoles.jsx). */
 export const CONSOLE_EVENT = 'branch-space:console';
 
 /** Repository state, kept live over a WebSocket. */
@@ -143,12 +143,15 @@ export function useLiveState() {
             return { ...s, jobs: { ...s.jobs, [msg.job.branch]: msg.job } };
           });
         }
-        // The branch panel's console (see JobConsole.jsx) listens for these itself: they don't go into the state.
+        // A branch's first console (see Consoles.jsx) listens for Claude's steps itself: they don't go into the state.
         if (msg.type === 'console') window.dispatchEvent(new CustomEvent(CONSOLE_EVENT, { detail: msg }));
         // A console's command started, printed something, made a picture, asked for a password or ended; or it was
         // closed (see Consoles.jsx).
         if (msg.type === 'runConsole') setState((s) => (s ? { ...s, consoles: withConsole(s.consoles, msg.console) } : s));
         if (msg.type === 'runConsoleGone') setState((s) => (s ? { ...s, consoles: withoutConsole(s.consoles, msg.id) } : s));
+        // A branch's console was opened, renamed, cleared, got a note (work merged in, its branch closed) or was closed.
+        if (msg.type === 'terminal') setState((s) => (s ? { ...s, terminals: withTerminal(s.terminals, msg.terminal) } : s));
+        if (msg.type === 'terminalGone') setState((s) => (s ? { ...s, terminals: withoutTerminal(s.terminals, msg.id) } : s));
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
         if (msg.type === 'chats') setSomeChats(msg.chats);

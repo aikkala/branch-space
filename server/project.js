@@ -396,6 +396,8 @@ export async function openProject(repoArg, opts = {}) {
       chats: chats.view(),
       chatArchive: chats.archiveView(),
       consoles: consoles.list(),
+      // Each branch's consoles (by name), where its commands show, also those of closed branches (see consoles.js).
+      terminals: consoles.terminalList(),
       chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),
@@ -752,7 +754,7 @@ export async function openProject(repoArg, opts = {}) {
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
     const prompt = originalTask(previous);
     const deps = await choicesFor(cleanChoices(restartChoices(previous, links.list()), links.list()), links.list());
-    const sha = await removeLocal(branch);
+    const sha = await removeLocal(branch, { keepConsoles: true });
     let job;
     try {
       const own = taskModelFor(branch);
@@ -800,10 +802,21 @@ export async function openProject(repoArg, opts = {}) {
     if (suggestions.list()[branch]?.status === 'thinking') return `Claude is still thinking of ideas for '${branch}'`;
     return null;
   };
-  const removeLocal = async (branch) => {
+  // `merged`: its work is in the main line (its consoles say "merged and closed" rather than "removed").
+  // `keepConsoles`: a branch of the same name follows at once (starting over), so its consoles stay open.
+  const removeLocal = async (branch, { merged = false, keepConsoles = false } = {}) => {
     const sha = await repo.removeBranch(branch, { ownWorktrees, beforeRemove: (folder) => keepOutputs(folder, outputsDir(dataDir, branch)) });
     removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
+    if (!keepConsoles) consoles.branchGone(branch, { merged });
     return sha;
+  };
+  // Put back what was removed with a branch (undo).
+  const restoreRemoved = (branch, saved) => {
+    jobs.restore(saved.job);
+    suggestions.restore(saved.ideas);
+    prs.restore(saved.pr);
+    chats.restore(saved.chat);
+    consoles.branchBack(branch);
   };
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
@@ -811,7 +824,8 @@ export async function openProject(repoArg, opts = {}) {
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
     const busy = busyWith(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
-    const sha = await removeLocal(branch);
+    const merged = await repo.isAncestor(branch, defaultBranch).catch(() => false);
+    const sha = await removeLocal(branch, { merged });
     broadcast({ type: 'graph' });
     res.json({ branch, sha });
   }));
@@ -869,7 +883,7 @@ export async function openProject(repoArg, opts = {}) {
         continue;
       }
       try {
-        await removeLocal(name);
+        await removeLocal(name, { merged: true });
         result.local.push(name);
       } catch (err) {
         result.failed.push({ name, error: err.message });
@@ -903,10 +917,7 @@ export async function openProject(repoArg, opts = {}) {
         if (!saved) throw new Error(`${branch} can't be brought back (was the app restarted since?)`);
         await repo.restoreBranch(branch, saved.sha);
         removed.delete(branch);
-        jobs.restore(saved.job);
-        suggestions.restore(saved.ideas);
-        prs.restore(saved.pr);
-        chats.restore(saved.chat);
+        restoreRemoved(branch, saved);
         result.local.push(branch);
       } catch (err) {
         result.failed.push({ name: branch, error: err.message });
@@ -934,10 +945,7 @@ export async function openProject(repoArg, opts = {}) {
     if (!saved) throw new Error(`'${branch}' can't be brought back (was the app restarted since it was removed?)`);
     await repo.restoreBranch(branch, saved.sha);
     removed.delete(branch);
-    jobs.restore(saved.job);
-    suggestions.restore(saved.ideas);
-    prs.restore(saved.pr);
-    chats.restore(saved.chat);
+    restoreRemoved(branch, saved);
     broadcast({ type: 'graph' });
     res.json({ branch });
   }));
@@ -1060,6 +1068,26 @@ export async function openProject(repoArg, opts = {}) {
     }
   });
   router.post('/consoles/:id/password-cancel', wrap(async (req, res) => res.json({ console: consoles.cancelPassword(req.params.id) })));
+
+  // The consoles of each branch: "+ New console", renaming, closing and clearing one, and which one the person
+  // looks at (commands go there first, see Consoles.pickTerminal). `id` left out: the branch's first console.
+  router.post('/terminals', wrap(async (req, res) => {
+    res.json({ terminal: consoles.openTerminal(String(req.body.branch ?? ''), String(req.body.name ?? '')) });
+  }));
+  router.post('/terminals/rename', wrap(async (req, res) => {
+    res.json({ terminal: consoles.renameTerminal(req.body.id ? String(req.body.id) : null, String(req.body.name ?? ''), String(req.body.branch ?? '')) });
+  }));
+  router.post('/terminals/close', wrap(async (req, res) => {
+    consoles.closeTerminal(String(req.body.id ?? ''));
+    res.json({ ok: true });
+  }));
+  router.post('/terminals/clear', wrap(async (req, res) => {
+    res.json({ terminal: consoles.clearTerminal(req.body.id ? String(req.body.id) : null, String(req.body.branch ?? '')) });
+  }));
+  router.post('/terminals/look', wrap(async (req, res) => {
+    consoles.lookAt(String(req.body.branch ?? ''), req.body.id ? String(req.body.id) : null);
+    res.json({ ok: true });
+  }));
 
   // A picture or web page a console's command made (or a file such a page loads next to itself).
   // (The file's path is part of the address, so a page's own links to files next to it work too.)
@@ -1234,6 +1262,7 @@ export async function openProject(repoArg, opts = {}) {
       return;
     }
     if (result.status !== 'conflict') {
+      if (result.status === 'clean') consoles.noteMerged(into, task.branch);
       tasks.setGathered(task.id, 'merged', { note: null });
       broadcast({ type: 'graph' });
       return;
@@ -1512,6 +1541,8 @@ export async function openProject(repoArg, opts = {}) {
     }
     const result = await repo.merge(source, target);
     if (result.status !== 'clean') return res.json(result);
+    // Each of the target's consoles notes it (programs running there may need a restart to use the new work).
+    consoles.noteMerged(target, source);
     broadcast({ type: 'graph' });
     res.json({ ...result, ...(await closeIssuesMergedBy(source, target, result)) });
   }));
@@ -2355,6 +2386,9 @@ export async function openProject(repoArg, opts = {}) {
     });
   });
   consoles.on('gone', (consoleId) => broadcast({ type: 'runConsoleGone', id: consoleId }));
+  // A branch's console was opened, renamed, cleared or got a note (work merged in, its branch closed), or was closed.
+  consoles.on('terminal', (terminal) => broadcast({ type: 'terminal', terminal }));
+  consoles.on('terminalGone', (terminalId) => broadcast({ type: 'terminalGone', id: terminalId }));
   consoles.on('started', () => onBusyChange());
   consoles.on('ended', () => onBusyChange());
   chats.on('chats', (views) => broadcast({ type: 'chats', chats: views }));

@@ -7,11 +7,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addOutput, startCommand } from './chatRuns.js';
 
-// Consoles: a live window for each command the person approved in a chat (and each one set up there to run by itself
-// later). A console belongs to no chat: closing a chat, or starting a new one, leaves its consoles running. Each
-// remembers the chat and branch that started it, so the page can go back there. A console keeps the command's
-// output, the pictures and web pages the command made or changed in its folder while it ran, and, when sudo asks for
-// the person's password, shows a password box (see askpass.js): the password goes only to sudo and is never kept.
+// Consoles: one terminal-like view per branch (the main line too), showing everything that happens there in order:
+// the commands the person approved in that branch's chats (and those set up there to run by itself later), with their
+// live output, notes such as "work from another branch was added here", and, on the page, the steps Claude takes
+// while building the branch (see server/console.js). A branch may have several consoles ("+ New console"), each with a
+// name the person can change (for example "server" or "tests").
+//
+// Two layers are kept here:
+// - Runs (`items`): one approved command each, which belongs to no chat: closing a chat, or starting a new one, leaves
+//   it running. Each remembers the chat and branch that started it, so the page can go back there. A run keeps the
+//   command's output, the pictures and web pages it made or changed in its folder while it ran, and, when sudo asks
+//   for the person's password, shows a password box (see askpass.js): the password goes only to sudo and is never kept.
+// - Consoles (`terms`): the views per branch the runs show in. A command goes to the console the person is looking at
+//   (or the one Claude named), unless something still runs there: then to a free console of the branch, or a new one
+//   (see pickTerminal). A console whose branch was merged and closed says so and stays, among the earlier ones.
 
 const HELPER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'askpass.js');
 
@@ -31,6 +40,13 @@ export const MAX_KEPT = 40;
 export const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 // How much of the output the list of consoles (and the page's first look) gets; a console's own view has it all.
 export const TAIL = 2000;
+/** The name of a branch's first console, and the longest name a console may have. */
+export const FIRST_NAME = 'Console';
+export const MAX_NAME = 40;
+/** Notes kept per console (the oldest go first), consoles a branch may have, and consoles of closed branches kept. */
+export const MAX_NOTES = 30;
+export const MAX_PER_BRANCH = 8;
+export const MAX_GONE = 30;
 
 // The `sudo` a console's command finds first: it runs the real one (the next `sudo` on the PATH) with -A, so that sudo
 // asks Branch Space's helper for the password (SUDO_ASKPASS) instead of failing for want of a terminal.
@@ -125,6 +141,14 @@ export function consoleFile(c, rel) {
   }
 }
 
+/** A console's name as the person (or Claude) wrote it, made safe: one short line, or '' when nothing is left. */
+export function cleanName(name) {
+  return String(name ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
+}
+
+/** Two console names that are the same to the person (case and spaces aside). */
+export const sameName = (a, b) => cleanName(a).toLowerCase() === cleanName(b).toLowerCase();
+
 /** sudo's question, made safe to show: one short line of plain text. */
 export function cleanPrompt(prompt) {
   const text = String(prompt ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -172,6 +196,8 @@ export class Consoles extends EventEmitter {
     this.asks = new Map(); // console id -> the helper's connection, while sudo waits for the password
     this.timers = new Map(); // console id -> pending update while output streams in
     this.helper = null; // the sudo helper's socket and script, once made
+    this.terms = new Map(); // id -> a console of a branch: { id, branch, name, first, createdAt, notes, gone }
+    this.looking = new Map(); // branch -> the console the person looks at on the page (where commands go first)
     this.load();
   }
 
@@ -183,7 +209,13 @@ export class Consoles extends EventEmitter {
     } catch {
       return;
     }
-    for (const c of Array.isArray(saved) ? saved : []) {
+    // (Saved before consoles were per branch: a plain list of runs.)
+    const runs = Array.isArray(saved) ? saved : Array.isArray(saved?.runs) ? saved.runs : [];
+    for (const t of Array.isArray(saved?.terminals) ? saved.terminals : []) {
+      if (!t?.id || typeof t.branch !== 'string') continue;
+      this.terms.set(t.id, { notes: [], gone: null, ...t, name: cleanName(t.name) || FIRST_NAME });
+    }
+    for (const c of runs) {
       if (!c?.id || typeof c.command !== 'string') continue;
       // A command that ran when the app stopped was stopped with it.
       const fixed = c.status === 'running'
@@ -191,13 +223,19 @@ export class Consoles extends EventEmitter {
         : { ...c, password: null };
       this.items.set(c.id, fixed);
     }
+    // Each run shows in a console of its branch: older ones, from before, in the branch's first.
+    for (const c of this.items.values()) {
+      if (c.terminal && this.terms.has(c.terminal)) continue;
+      const branch = c.branch ?? c.chat?.branch ?? null;
+      if (branch) c.terminal = this.firstTerminal(branch, { quiet: true }).id;
+    }
   }
 
   save() {
     if (!this.file) return;
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify([...this.items.values()], null, 1));
+      fs.writeFileSync(this.file, JSON.stringify({ runs: [...this.items.values()], terminals: [...this.terms.values()] }, null, 1));
     } catch {
       /* kept in memory; saved next time */
     }
@@ -254,13 +292,15 @@ export class Consoles extends EventEmitter {
   /**
    * Start `command` in `folder` in a new console. `chat`: { id, branch } of the chat that started it; `kind`: 'run' (the
    * person approved it in the chat) or 'later' (set up to run by itself); `runId` / `laterId`: its message in that chat;
-   * `where`, `mismatch`: where it runs, as the chat's card says. Resolves with the console.
+   * `where`, `mismatch`: where it runs, as the chat's card says; `terminal`: the id of the console of `branch` it shows
+   * in (by default one picked as pickTerminal does). Resolves with the run.
    */
-  async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null }) {
+  async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null, terminal = null }) {
     const id = newId();
     const startedAt = this.now();
+    const home = branch ? (this.terms.get(terminal)?.branch === branch && !this.terms.get(terminal).gone ? this.terms.get(terminal) : this.pickTerminal(branch).terminal) : null;
     const c = {
-      id, kind, command, branch, chat, runId, laterId, folder, where, mismatch,
+      id, kind, command, branch, chat, runId, laterId, folder, where, mismatch, terminal: home?.id ?? null,
       status: 'running', startedAt, endedAt: null, exitCode: null, error: null, note: null, stopping: false,
       output: '', truncated: false, pictures: [], password: null, passwordAsks: 0, passwordCancelled: false,
     };
@@ -391,8 +431,11 @@ export class Consoles extends EventEmitter {
   }
 
   /** End every command running for `branch` (its branch was removed): SIGTERM, then at once after a moment. */
-  endFor(branch) {
-    for (const c of this.runningFor(branch)) this.handles.get(c.id)?.end();
+  endFor(branch, note = 'its branch was removed') {
+    for (const c of this.runningFor(branch)) {
+      if (note) c.note = note;
+      this.handles.get(c.id)?.end();
+    }
   }
 
   /** End every running command (the project is closed). */
@@ -413,9 +456,13 @@ export class Consoles extends EventEmitter {
   closeFinished() {
     const gone = [...this.items.values()].filter((c) => c.status !== 'running').map((c) => c.id);
     for (const id of gone) this.items.delete(id);
-    if (gone.length) {
+    // (And the consoles of closed branches, now that nothing runs in them.)
+    const closed = [...this.terms.values()].filter((t) => t.gone && !this.busyTerminal(t.id)).map((t) => t.id);
+    for (const id of closed) this.terms.delete(id);
+    if (gone.length || closed.length) {
       this.save();
       for (const id of gone) this.emit('gone', id);
+      for (const id of closed) this.emit('terminalGone', id);
     }
     return gone.length;
   }
@@ -436,6 +483,225 @@ export class Consoles extends EventEmitter {
         this.emit('gone', c.id);
       }
     });
+    // Consoles of closed branches: kept while something runs in them, else for a week, and only the newest MAX_GONE.
+    const gone = [...this.terms.values()].filter((t) => t.gone && !this.busyTerminal(t.id)).sort((a, b) => (b.gone.at ?? 0) - (a.gone.at ?? 0));
+    gone.forEach((t, i) => {
+      if (i >= MAX_GONE || now - (t.gone.at ?? now) > KEEP_MS) this.dropTerminal(t.id);
+    });
+  }
+
+  // ---- the consoles of each branch ------------------------------------------------------------------------------
+
+  /** A console as the page sees it. */
+  terminalView(t) {
+    return t ? { ...t, notes: [...(t.notes ?? [])] } : null;
+  }
+
+  /** Every console of every branch (also those of closed branches), oldest first. */
+  terminalList() {
+    return [...this.terms.values()].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)).map((t) => this.terminalView(t));
+  }
+
+  /** The consoles of `branch` still open, its first one first (`gone`: those of a closed branch of that name instead). */
+  terminalsOf(branch, { gone = false } = {}) {
+    return [...this.terms.values()]
+      .filter((t) => t.branch === branch && !!t.gone === gone)
+      .sort((a, b) => Number(b.first) - Number(a.first) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  }
+
+  terminal(id) {
+    return this.terms.get(id) ?? null;
+  }
+
+  mustTerminal(id) {
+    const t = this.terms.get(id);
+    if (!t) throw new Error('That console isn\'t there any more');
+    return t;
+  }
+
+  /** The runs shown in console `id`, oldest first. */
+  terminalRuns(id) {
+    return [...this.items.values()].filter((c) => c.terminal === id).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
+  }
+
+  /** The run still going on in console `id`, or null when it is free. */
+  busyTerminal(id) {
+    return [...this.items.values()].find((c) => c.terminal === id && c.status === 'running') ?? null;
+  }
+
+  /** The first console of `branch`, made when it has none yet (it opens with the branch). */
+  firstTerminal(branch, { quiet = false } = {}) {
+    const open = this.terminalsOf(branch);
+    const first = open.find((t) => t.first) ?? open[0];
+    if (first) return first;
+    return this.addTerminal(branch, FIRST_NAME, { first: true, quiet });
+  }
+
+  addTerminal(branch, name, { first = false, quiet = false } = {}) {
+    const t = { id: `t-${newId()}`, branch, name: this.freeName(branch, name), first, createdAt: this.now(), notes: [], gone: null };
+    this.terms.set(t.id, t);
+    if (!quiet) {
+      this.save();
+      this.emit('terminal', this.terminalView(t));
+    }
+    return t;
+  }
+
+  /** `name` (or "Console 2", "Console 3", … when left out), made different from the names of the branch's other consoles. */
+  freeName(branch, name, { except = null } = {}) {
+    const taken = this.terminalsOf(branch).filter((t) => t.id !== except).map((t) => t.name);
+    const has = (n) => taken.some((x) => sameName(x, n));
+    let base = cleanName(name);
+    if (!base) {
+      let n = taken.length + 1;
+      while (has(`${FIRST_NAME} ${n}`)) n++;
+      return `${FIRST_NAME} ${n}`;
+    }
+    if (!has(base)) return base;
+    let n = 2;
+    while (has(`${base} ${n}`)) n++;
+    return `${base.slice(0, MAX_NAME - 3)} ${n}`;
+  }
+
+  /** "+ New console": another console for `branch` (named `name`, or "Console 2", …). */
+  openTerminal(branch, name = '') {
+    if (!branch) throw new Error('Which branch is the console for?');
+    this.firstTerminal(branch);
+    if (this.terminalsOf(branch).length >= MAX_PER_BRANCH) throw new Error(`A branch can have at most ${MAX_PER_BRANCH} consoles. Close one first.`);
+    return this.terminalView(this.addTerminal(branch, name));
+  }
+
+  /** Give console `id` (or, when null, `branch`'s first) a new name. */
+  renameTerminal(id, name, branch = null) {
+    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch);
+    if (!cleanName(name)) throw new Error('Give the console a name');
+    t.name = this.freeName(t.branch, name, { except: t.id });
+    this.save();
+    this.emit('terminal', this.terminalView(t));
+    return this.terminalView(t);
+  }
+
+  /**
+   * Close console `id` with the finished runs in it. One where something still runs must be stopped first; a branch's
+   * first console stays as long as the branch does.
+   */
+  closeTerminal(id) {
+    const t = this.mustTerminal(id);
+    if (this.busyTerminal(id)) throw new Error('Something is still running in this console. Stop it first.');
+    if (t.first && !t.gone) throw new Error('The first console stays with its branch. You can clear it instead.');
+    this.dropTerminal(id);
+    this.save();
+  }
+
+  dropTerminal(id) {
+    for (const c of this.terminalRuns(id)) {
+      if (c.status === 'running') continue;
+      this.items.delete(c.id);
+      this.emit('gone', c.id);
+    }
+    this.terms.delete(id);
+    for (const [branch, looked] of this.looking) if (looked === id) this.looking.delete(branch);
+    this.emit('terminalGone', id);
+  }
+
+  /** Take the finished runs and the notes out of console `id` (or `branch`'s first), as `clear` would in a terminal. */
+  clearTerminal(id, branch = null) {
+    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch);
+    for (const c of this.terminalRuns(t.id)) {
+      if (c.status === 'running') continue;
+      this.items.delete(c.id);
+      this.emit('gone', c.id);
+    }
+    t.notes = [];
+    t.clearedAt = this.now();
+    this.save();
+    this.emit('terminal', this.terminalView(t));
+    return this.terminalView(t);
+  }
+
+  /** The person looks at console `id` of `branch` on the page (null: none in particular): commands go there first. */
+  lookAt(branch, id) {
+    if (!branch) return;
+    if (id && this.terms.get(id)?.branch === branch) this.looking.set(branch, id);
+    else this.looking.delete(branch);
+  }
+
+  lookingAt(branch) {
+    const id = this.looking.get(branch);
+    const t = id ? this.terms.get(id) : null;
+    return t && !t.gone ? t : null;
+  }
+
+  /**
+   * The console of `branch` a new command goes to: the one Claude named (`named`; a name the branch has no console
+   * for opens a new console with it), else the one the person is looking at, else the branch's first. If something
+   * still runs there (a server, say), it goes to a free console of the branch instead, or a new one is opened, so it
+   * neither waits nor interrupts. Returns { terminal, wanted, moved } (`moved`: the wanted one was busy).
+   */
+  pickTerminal(branch, { named = null } = {}) {
+    const open = this.terminalsOf(branch);
+    let wanted = null;
+    if (cleanName(named)) {
+      wanted = open.find((t) => sameName(t.name, named)) ?? null;
+      if (!wanted) {
+        if (open.length < MAX_PER_BRANCH) {
+          this.firstTerminal(branch);
+          return { terminal: this.addTerminal(branch, named), wanted: null, moved: false };
+        }
+      }
+    }
+    wanted ??= this.lookingAt(branch) ?? this.firstTerminal(branch);
+    if (!this.busyTerminal(wanted.id)) return { terminal: wanted, wanted, moved: false };
+    const free = this.terminalsOf(branch).find((t) => !this.busyTerminal(t.id));
+    if (free) return { terminal: free, wanted, moved: true };
+    if (this.terminalsOf(branch).length >= MAX_PER_BRANCH) return { terminal: wanted, wanted, moved: false };
+    return { terminal: this.addTerminal(branch, ''), wanted, moved: true };
+  }
+
+  /** Add a note line to console `t` (the oldest go once there are too many). */
+  addNote(t, text, kind = 'note') {
+    t.notes = [...(t.notes ?? []), { id: newId(), at: this.now(), kind, text }].slice(-MAX_NOTES);
+    this.emit('terminal', this.terminalView(t));
+  }
+
+  /**
+   * Work from `source` was merged into `target`: each of `target`'s consoles says so, and those where something
+   * still runs say that it may need a restart to use it.
+   */
+  noteMerged(target, source) {
+    if (!target) return;
+    this.firstTerminal(target, { quiet: true });
+    for (const t of this.terminalsOf(target)) {
+      const running = this.busyTerminal(t.id);
+      this.addNote(t, `Work from ${source} was added here.${running ? ' Running programs may need a restart to use it.' : ''}`, 'merge');
+    }
+    this.save();
+  }
+
+  /**
+   * `branch` was closed (`merged`: its work is in another branch): its consoles say so and move among the earlier
+   * ones, rather than vanishing mid-run.
+   */
+  branchGone(branch, { merged = false } = {}) {
+    const at = this.now();
+    for (const t of this.terminalsOf(branch)) {
+      t.gone = { at, merged };
+      this.addNote(t, merged ? `${branch} was merged and closed. This console stays here until you close it.` : `${branch} was removed. This console stays here until you close it.`, 'gone');
+    }
+    for (const [b] of this.looking) if (b === branch) this.looking.delete(b);
+    this.save();
+  }
+
+  /** `branch` was brought back (undo): its consoles closed with it open again. */
+  branchBack(branch) {
+    const gone = this.terminalsOf(branch, { gone: true });
+    const latest = Math.max(0, ...gone.map((t) => t.gone.at ?? 0));
+    for (const t of gone) {
+      if ((t.gone.at ?? 0) !== latest) continue;
+      t.gone = null;
+      this.addNote(t, `${branch} was brought back.`, 'note');
+    }
+    this.save();
   }
 
   // ---- the password sudo asks for ------------------------------------------------------------------------------
