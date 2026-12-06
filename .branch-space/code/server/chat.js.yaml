@@ -197,6 +197,9 @@ symbols:
   Chats.approveRun:
     description: The person ran a command once, or chose "Always allow this one", which remembers that exact command for the project. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in.
     fingerprint: 5e0c2bd7
+  Chats.editRun:
+    description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from.
+    fingerprint: 4731cd5b
   Chats.skipRun:
     description: The person chose not to run a command; Claude hears about it with the next message.
     fingerprint: bdf03a04
@@ -236,6 +239,9 @@ symbols:
   Chats.approveLater:
     description: The person approved a command set up to run later; from then on it waits and Branch Space runs it by itself when the time comes.
     fingerprint: 5dc510ad
+  Chats.editLater:
+    description: The person changed a command Claude set up to run later, before approving it; it still waits for their approval, and Claude hears what it was changed from.
+    fingerprint: ae99c758
   Chats.cancelLater:
     description: The person doesn't want a command set up to run later, or no longer wants it, before it started.
     fingerprint: 4136b63f

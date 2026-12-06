@@ -1,0 +1,38 @@
+done:
+  - When Claude suggests a command in the chat, the person can change it on the card before running it
+  - The changed command is the one that runs, and it still only runs when the person chooses to (also when the new command is always allowed)
+  - The changed command is checked again (whether it may be always allowed, and why not)
+  - Claude is told the person changed the command, and from what
+  - The same works for a command Claude sets up to run by itself later, before it is approved
+claims:
+  - claim: Each command card waiting for the person has an Edit button that opens a box to change the command, with Save and Cancel; a changed card says what Claude suggested
+    done: [1, 5]
+    files: [web/src/ChatRun.jsx, web/src/styles.css, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: The card as Claude suggested it, file: 1-suggested.png, result: "Run once, Always allow this one, Edit and Skip buttons" }
+      - { kind: picture, what: Changing the command on the card, file: 2-editing.png, result: "Edit box with Save and Cancel, and a note that nothing runs yet" }
+      - { kind: picture, what: The card after saving the change, file: 3-changed.png, result: "Shows the new command and 'You changed this command. Claude suggested: bash search.sh --limit 10'" }
+      - { kind: command, what: Page builds, command: "npx vite build", expect: "built in" }
+  - claim: The server keeps the changed command, checks it again, leaves it waiting for the person, and runs exactly the changed command once approved
+    done: [2, 3, 5]
+    files: [server/chat.js, server/chatRuns.js, server/project.js]
+    evidence:
+      - { kind: test, what: Editing commands in the chat, test: server/chatRunEdit.test.js, result: 4 tests pass }
+      - { kind: picture, what: The changed command ran in its console, file: 4-ran.png, result: "Console and card show the output 'searched with: --limit 2' from the changed command" }
+  - claim: Claude is told the person changed the command and what it suggested, both in the results it gets and in the conversation so far
+    done: [4]
+    files: [server/chatRuns.js, server/chatLater.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Claude's report and history mention the change, test: server/chatRunEdit.test.js }
+      - { kind: text, what: What the stand-in Claude received in the real app, text: "Ran `bash search.sh --limit 2` (the person changed it from your `bash search.sh --limit 10`): it finished with exit code 0" }
+  - claim: Code Space descriptions describe the new editing step
+    done: [1, 5]
+    files: [.branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions of the changed code are up to date, command: "node bin/branch-space.js map status" }
+  - claim: Nothing else broke
+    done: [2]
+    files: [server/chatRunEdit.test.js]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", result: "957 tests pass" }
+tests: { run: "node --test {files}", setup: "npm install" }

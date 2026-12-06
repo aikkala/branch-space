@@ -3,6 +3,8 @@
 // Claude writes a ```when-done block in its reply; the person approves it once, in the chat, and from then on Branch
 // Space alone runs exactly that command when the time comes: no Claude, and nobody needs to be at the computer.
 
+import { changedNote } from './chatRuns.js';
+
 const MAX_COMMAND = 2000;
 
 /** How long nothing may run anywhere before "everything is done" counts (work often starts again right away). */
@@ -138,5 +140,5 @@ export function laterSaid(m) {
     stopped: 'it was stopped while it ran',
     cancelled: `it was not run${m.note ? ` (${m.note})` : ''}`,
   }[m.status] ?? m.status;
-  return `(Set up \`${m.command}\` to run by itself once ${when}: ${how})`;
+  return `(Set up \`${m.command}\`${changedNote(m)} to run by itself once ${when}: ${how})`;
 }

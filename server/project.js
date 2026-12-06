@@ -1007,6 +1007,12 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always }) });
   }));
 
+  // The person changed the command before running it; it still waits for them.
+  router.post('/chat/run/edit', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: await chats.editRun(branch, String(req.body.id ?? ''), String(req.body.command ?? '')) });
+  }));
+
   router.post('/chat/run/skip', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: await chats.skipRun(branch, String(req.body.id ?? '')) });
@@ -1070,6 +1076,11 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/later-approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: await chats.approveLater(branch, String(req.body.id ?? '')) });
+  }));
+
+  router.post('/chat/run/later-edit', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.editLater(branch, String(req.body.id ?? ''), String(req.body.command ?? '')) });
   }));
 
   router.post('/chat/run/later-cancel', wrap(async (req, res) => {
