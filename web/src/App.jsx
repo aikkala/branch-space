@@ -1052,6 +1052,10 @@ export default function App() {
     const { chat } = await api('/api/chat', { text, branch, attachments });
     setChat(branch, chat);
   };
+  const resendChat = async (branch) => {
+    const { chat } = await api('/api/chat/resend', { branch });
+    setChat(branch, chat);
+  };
   const stopChat = (branch) => api('/api/chat/stop', { branch }).catch((err) => toast(err.message, 'error'));
   // A command Claude asked to run in the chat: 'approve' ({ id, always }), 'edit' ({ id, command }: the person changed it), 'skip' ({ id }),
   // 'stop', 'force' (after Stop: end it at once), or 'forget' ({ command }: ask again next time). One set up to run by
@@ -1961,6 +1965,7 @@ export default function App() {
         onClose={() => setChatOpen(false)}
         onSend={sendChat}
         onStop={stopChat}
+        onResend={resendChat}
         onRun={chatRun}
         onConsole={openConsole}
         onClear={clearChat}

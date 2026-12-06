@@ -1120,6 +1120,26 @@ export class Chats extends EventEmitter {
     await this.repo.run(['worktree', 'prune'], { allowFail: true });
   }
 
+  /**
+   * Send the person's last message again, when Claude's reply to it didn't come (a usage limit, a crash): the
+   * unanswered message is taken out and sent afresh, with its pictures and files.
+   */
+  async resend(branch, { defaultBranch } = {}) {
+    const chat = this.chats.get(branch);
+    if (!chat) throw new Error('There is no chat to send again');
+    if (this.isThinking(branch)) throw new Error('Claude is still replying to your last message');
+    const last = chat.messages[chat.messages.length - 1];
+    if (!chat.error || last?.role !== 'user') throw new Error('There is no unanswered message to send again');
+    const { text = '', attachments = [] } = last;
+    chat.messages = chat.messages.slice(0, -1);
+    try {
+      return await this.send(text, branch, { defaultBranch, attachments });
+    } catch (err) {
+      chat.messages = [...chat.messages, last];
+      throw err;
+    }
+  }
+
   /** Send a message about `branch`. Resolves once Claude has started; listen for 'chat' events for the reply. */
   async send(text, branch, { defaultBranch, attachments = [], followUp = false, reported = null } = {}) {
     text = String(text ?? '').trim();

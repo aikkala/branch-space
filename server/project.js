@@ -1003,6 +1003,15 @@ export async function openProject(repoArg, opts = {}) {
     res.sendFile(found.path, { headers: { 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(found.name)}`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' } });
   });
 
+  // Send the last message again after Claude's reply to it didn't come (a usage limit, say).
+  router.post('/chat/resend', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    refuseWhileUpdating();
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    res.json({ branch, chat: await chats.resend(branch, { defaultBranch }) });
+  }));
+
   router.post('/chat/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     chats.stop(branch);
