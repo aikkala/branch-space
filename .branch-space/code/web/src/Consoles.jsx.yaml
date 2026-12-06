@@ -3,32 +3,46 @@ description: >
 symbols:
   ConsolesButton:
     description: "The top bar's button, saying how many commands run in consoles and, when one waits for it, that a password is needed."
+    fingerprint: 74d05f44
   ConsolesList:
     description: "The list of every branch's consoles: those where something runs first (long-running ones marked, with Stop at hand), then the free ones, and those of branches merged and closed folded under \"Earlier\"; each opens its branch's consoles, and finished commands can be cleared at once."
+    fingerprint: 47e22c2a
   BranchConsoles:
     description: "A branch's consoles with \"+ New console\": two or three side by side when there is room on a computer, else tabs (always on a phone). The one the person clicks is the one commands go to first."
+    fingerprint: f1e5ebb9
   ConsoleWindow:
     description: "A branch's consoles in a bigger window of their own, side by side, or one console of a branch merged and closed."
+    fingerprint: 08a30647
   TerminalPane:
     description: "One console: its name (which can be changed), whether something runs in it, Clear and Close, and everything that happened there in order, following along at the bottom unless the person scrolled up."
+    fingerprint: 15455c37
   TabHead:
     description: "Rename, Clear and Close for a console shown as a tab."
+    fingerprint: 3db896b4
   RunEntry:
     description: "A command approved in the chat, always shown in full in the person's colour: how it is doing, the chat it came from, Stop, the password box, its output followed live, and what it made."
+    fingerprint: 4019f4a9
   ClaudeCommand:
     description: "One of Claude's commands while building, in Claude's colour, with its output folded under \"show output\" (and the live output of a long one while it runs)."
+    fingerprint: 2ddf4e4a
   QuietSteps:
     description: "A run of Claude reading, searching and editing as one quiet line, such as \"looked at 12 files\", that opens to the list."
+    fingerprint: 81954eb8
   ClaudeSaid:
     description: "Something Claude wrote while building, on one line that opens in full."
+    fingerprint: b7e16381
   NoteLine:
     description: "A note line in a console, such as work from another branch added here or the branch closed."
+    fingerprint: 39bca45c
   TerminalRow:
     description: "One console in the list, with its name and branch and what runs there."
+    fingerprint: "37546220"
   useRunOutput:
     description: "A command's output: followed live while it runs (fetched in full once), its end once finished until the person asks for the rest."
+    fingerprint: ed63ae51
   useBuildConsole:
     description: "Claude's steps while building a branch, loaded and kept up to date from the live updates."
+    fingerprint: bcb715e8
   StopButtons:
     description: "Stop, which works like Ctrl+C, and, once pressed, Force stop."
   PasswordBox:

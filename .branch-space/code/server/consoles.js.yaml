@@ -7,7 +7,7 @@ symbols:
     fingerprint: dfe77b1b
   Consoles.start:
     description: "Starts a command in one of its branch's consoles (the one given, or one picked as pickTerminal does), with the chat and branch it came from. Its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
-    fingerprint: bbe5a418
+    fingerprint: 13d0c890
   Consoles.look:
     description: "Looks in a running console's folder every moment for pictures and pages made or changed since it started, and saves its output now and then."
     fingerprint: 281a73bc
@@ -25,10 +25,10 @@ symbols:
     fingerprint: 9637d5b4
   Consoles.closeFinished:
     description: "Takes every finished command off the consoles at once, and closes the consoles of closed branches where nothing runs."
-    fingerprint: 91c91b3d
+    fingerprint: 52742b86
   Consoles.tidy:
     description: "Forgets finished commands older than a week, or beyond the newest ones kept, and the consoles of closed branches once nothing runs there and they are old or too many."
-    fingerprint: d2ff1551
+    fingerprint: d2cae6cf
   Consoles.list:
     description: "Every console, newest first, with only the end of its output (a console's own window fetches the rest)."
     fingerprint: e538d10c
@@ -55,35 +55,52 @@ symbols:
     fingerprint: ab8bcf0a
   Consoles.endFor:
     description: "Ends every command running for a branch that was removed, noting why."
+    fingerprint: a110677a
   Consoles.terminalList:
     description: "Every console of every branch, also those of closed branches, as the page sees them."
+    fingerprint: 116cf8d0
   Consoles.terminalsOf:
     description: "The consoles of a branch still open, its first one first (or those of a closed branch of that name)."
+    fingerprint: 15c6f147
   Consoles.firstTerminal:
     description: "A branch's first console, made when it has none yet: it comes with the branch."
+    fingerprint: bef52f70
   Consoles.openTerminal:
     description: "\"+ New console\": another console for a branch, named as asked or \"Console 2\", \"Console 3\", …, up to a few per branch."
+    fingerprint: 18e8e732
   Consoles.renameTerminal:
     description: "Gives a console a new name, kept apart from the names of the branch's other consoles."
+    fingerprint: e6e7573a
   Consoles.closeTerminal:
     description: "Closes a console with its finished commands; one where something runs must be stopped first, and a branch's first console stays with the branch."
+    fingerprint: 19b7796f
   Consoles.clearTerminal:
     description: "Takes the finished commands and the notes out of a console, as clear would in a terminal."
+    fingerprint: ffc999c6
   Consoles.lookAt:
     description: "Remembers the console of a branch the person is looking at on the page, where new commands go first."
+    fingerprint: b28e606e
   Consoles.pickTerminal:
     description: "The console a new command goes to: the one Claude named (a name the branch has none for opens one), else the one the person looks at, else the branch's first; if something still runs there, a free console of the branch, or a new one, so the command neither waits nor interrupts."
+    fingerprint: d70f56d3
   Consoles.busyTerminal:
     description: "The command still running in a console, or none when it is free."
+    fingerprint: 28a1f497
   Consoles.noteMerged:
     description: "After work from another branch was merged into a branch, each of its consoles notes it, and those where something runs say it may need a restart to use it."
+    fingerprint: bb8e4026
   Consoles.branchGone:
     description: "A branch was merged and closed (or removed): its consoles say so and stay, among the earlier ones, rather than vanishing mid-run."
+    fingerprint: 707806b0
   Consoles.branchBack:
     description: "A removed branch was brought back: its consoles closed with it open again."
+    fingerprint: bae44a56
   Consoles.addNote:
     description: "Adds a note line to a console, keeping only the newest few."
+    fingerprint: 14b8ef29
   cleanName:
     description: "A console's name made safe: one short line of plain text."
+    fingerprint: 2461c1fd
   sameName:
     description: "Whether two console names are the same to the person, case and spaces aside."
+    fingerprint: b53ecac4

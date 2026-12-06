@@ -5,7 +5,7 @@ symbols:
     description: >
       The steps of one job, built from Claude's stream as it comes: each tool Claude used (the command, or a plain description) with its output once it finished, and Claude's short messages, each with when it came in so the branch's console can show it in order with the commands run there.
     notes: Keeps only the last few thousand lines of each command's output (a few lines for files read or searches), at most a few hundred steps, and cuts the oldest outputs down when they add up to too much.
-    fingerprint: 22c52906
+    fingerprint: 09097a55
   stepsFromLog:
     description: A finished job's console rebuilt from its log file, with the last live output kept when it ended, so it still shows after a restart.
     fingerprint: 8f14ee07

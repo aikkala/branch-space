@@ -14,3 +14,4 @@ symbols:
     fingerprint: f2108b6f
   MergeConfirmDialog:
     description: "\"Merge these branches?\", asked before every merge made by dragging, with what it brings in and easy-to-miss warnings. When a command still runs in a console of the branch merged into, it asks \"Merge anyway, or wait until it finishes?\" instead of blocking, since a server may run for a long time."
+    fingerprint: eb3a8114
