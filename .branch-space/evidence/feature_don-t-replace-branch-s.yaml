@@ -1,0 +1,16 @@
+done:
+  - While a command of Claude's still runs in a branch's own copy, the next chat command does not rebuild that copy, even if the branch has moved on.
+  - Commands the person types themselves keep the same protection.
+  - Once nothing runs there any more, the copy is brought up to date again.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The protection now lives in the shared "where do chat commands run" step, so it covers Claude's approved, edited and later-run commands as well as typed ones.
+    done: [1, 2, 3]
+    files: [server/chat.js, .branch-space/code/server/chat.js.yaml]
+    evidence:
+      - { kind: test, what: Copy is left alone while Claude's command runs, updated after it ends (fails on the old code), test: server/chatFolderBranch.test.js }
+  - claim: A test covers this case.
+    done: [1, 3]
+    files: [server/chatFolderBranch.test.js]
+    evidence:
+      - { kind: test, what: New test in chatFolderBranch, test: server/chatFolderBranch.test.js }
