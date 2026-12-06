@@ -1,0 +1,10 @@
+done:
+  - When Claude's chat reply fails (e.g. usage limit), the chat offers a "Send again" button
+  - Pressing it resends the last message (with attachments) without duplicating it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A failed chat reply shows a Send again button that resends the unanswered message once
+    done: [1, 2]
+    files: [server/chat.js, server/project.js, web/src/App.jsx, web/src/ChatPanel.jsx, server/chat.test.js]
+    evidence:
+      - { kind: test, what: Resend test with a failing then working fake Claude, test: server/chat.test.js }

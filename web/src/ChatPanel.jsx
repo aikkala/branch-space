@@ -75,7 +75,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onConsole, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, onConsole, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -524,6 +524,25 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               </div>
             )}
             {chat?.error && !thinking && <p className="error small">{chat.error}</p>}
+            {chat?.error && !thinking && onResend && messages[messages.length - 1]?.role === 'user' && chat.error !== 'Stopped.' && (
+              <button
+                type="button"
+                className="msg-build"
+                disabled={sending}
+                title="Send your last message to Claude again, for when its reply didn't come (for example the usage limit was used up)"
+                onClick={async () => {
+                  setSending(true);
+                  setError(null);
+                  try {
+                    await onResend(current);
+                  } catch (err) {
+                    setError(err.message);
+                  } finally {
+                    setSending(false);
+                  }
+                }}
+              >Send again</button>
+            )}
             {/* (The server puts the question in the chat; until it has, it is shown from the job.) */}
             {asking && openQuestion < 0 && job.question && (
               <QuestionMessage
