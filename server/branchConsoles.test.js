@@ -136,9 +136,9 @@ test('after a merge each console of the branch says so; a running program may ne
     assert.deepEqual(consoles.terminal(idle.id).notes.map((n) => n.text), ['Work from feature/login was added here.']);
     assert.deepEqual(consoles.terminal(busy.id).notes.map((n) => n.text), ['Work from feature/login was added here. Running programs may need a restart to use it.']);
     assert.equal(consoles.terminal(busy.id).notes[0].kind, 'merge');
-    // A branch with no console yet gets its first one, with the note.
+    // A branch with no console yet gets none made for the note (consoles belong to chats, which make their own).
     consoles.noteMerged('autopilot/x', 'feature/a');
-    assert.equal(consoles.terminalsOf('autopilot/x')[0].notes.length, 1);
+    assert.deepEqual(consoles.terminalsOf('autopilot/x'), []);
     for (let i = 0; i < MAX_NOTES + 5; i++) consoles.noteMerged('main', `f${i}`);
     assert.equal(consoles.terminal(idle.id).notes.length, MAX_NOTES, 'only the newest notes are kept');
   } finally {

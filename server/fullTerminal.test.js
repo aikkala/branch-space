@@ -373,7 +373,7 @@ test('through the app: a console\'s full terminal opens over its WebSocket in th
     assert.equal(a.got[0].fresh, true);
     await until(() => /25 90/.test(a.text()) && a.text().includes(repoDir), 'the command\'s answers');
     assert.match(a.text(), /\/dev\/(pts\/\d+|ttys\d+)/);
-    const first = project.chats.consoles.firstTerminal('main');
+    const first = project.chats.consoles.firstTerminal('main', { chat: project.chats.get('main').id });
     assert.notEqual(project.chats.consoles.fullOf(first.id), null);
     const state = await (await fetch(`http://${host}/api/state`)).json();
     assert.notEqual(state.terminals.find((t) => t.id === first.id).full, null);

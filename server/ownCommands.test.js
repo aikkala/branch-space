@@ -206,12 +206,15 @@ test('sudo\'s password box works for the person\'s commands too, every time, and
   }
 });
 
-test('Claude sees the person\'s commands only in consoles where they switched it on, and the console says so', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+test('Claude sees the person\'s commands in a new console by default, not in one where they switched it off, and the console says so', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
   const { dir, work, data } = setup();
   const consoles = new Consoles(data, { scanMs: 50 });
   try {
     const t = consoles.firstTerminal('main');
-    assert.equal(consoles.terminalView(t).share, false, 'off by default');
+    assert.equal(consoles.terminalView(t).share, true, 'on by default');
+    const off = consoles.setShare(t.id, false);
+    assert.equal(off.share, false);
+    assert.match(off.notes.at(-1).text, /no longer sees/);
     const r = await consoles.runOwn({ terminal: t.id, command: 'echo "it broke" >&2; exit 2', folder: work });
     await ended(consoles, r.id);
     assert.deepEqual(consoles.ownFor('main'), []);
@@ -225,16 +228,17 @@ test('Claude sees the person\'s commands only in consoles where they switched it
     assert.match(told, /`echo "it broke" >&2; exit 2`: failed with exit code 2/);
     assert.match(told, /it broke/);
 
-    // Kept across a restart; a console where it is off tells Claude nothing.
+    // Kept across a restart; a console where it was switched off tells Claude nothing.
     const again = new Consoles(data);
     assert.equal(again.terminal(t.id).share, true);
     const other = consoles.openTerminal('main', 'private');
+    assert.equal(other.share, true, 'a new console is shared too');
+    consoles.setShare(other.id, false);
     const secret = await consoles.runOwn({ terminal: other.id, command: 'echo private-thing', folder: work });
     await ended(consoles, secret.id);
     assert.ok(!ownNote(consoles.ownFor('main')).includes('private-thing'));
 
-    const off = consoles.setShare(t.id, false);
-    assert.match(off.notes.at(-1).text, /no longer sees/);
+    consoles.setShare(t.id, false);
     assert.deepEqual(consoles.ownFor('main'), []);
   } finally {
     consoles.endAll();
