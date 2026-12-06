@@ -18,5 +18,7 @@ symbols:
     fingerprint: 85914f44
   loadShowPrLines:
     description: Whether the dashed lines for open PRs of this project's own branches are drawn; on unless turned off in Settings or a side panel.
+    fingerprint: dea6bb66
   saveShowPrLines:
     description: Keeps that choice in this browser and tells the picture at once.
+    fingerprint: 45a59153

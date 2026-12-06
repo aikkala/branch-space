@@ -12,6 +12,7 @@ symbols:
     fingerprint: 9785fe8c
   useShowPrLines:
     description: Gives the picture the choice of whether to draw the dashed lines for open PRs.
+    fingerprint: f529b435
   MainLineSection:
     description: >
       Settings' "Main line" part: shows which branch is the project's main line and lets the person pick another one, or "Automatic" to let Branch Space work it out.
