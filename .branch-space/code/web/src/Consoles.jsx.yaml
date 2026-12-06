@@ -1,12 +1,12 @@
 description: >
-  Consoles on the page: one terminal-like view per branch (the main line too), and more when the person opens them, each showing in order everything happening on its branch: the commands approved in its chats with their live output, notes such as work merged in, and, in the branch's first console, the steps Claude took while building it, folded so it isn't a firehose. Claude's own steps are drawn in a colour of their own, apart from what the person approved. Also the top bar's Consoles button and the list of every console. Works on a phone, where consoles show as tabs.
+  Consoles on the page: one terminal-like view per branch (the main line too), and more when the person opens them, each showing in order everything happening on its branch: the commands approved in its chats with their live output, notes such as work merged in, and, in the branch's first console, the steps Claude took while building it, folded so it isn't a firehose. Each console has an input line where the person types commands of their own, drawn in their own colour; Claude's commands (approved in the chat, or run while building) show in Claude's colour as read-only blocks beside them. A switch per console lets Claude see what the person runs there, off by default. Also the top bar's Consoles button and the list of every console. Works on a phone, where consoles show as tabs.
 symbols:
   ConsolesButton:
     description: "The top bar's button, saying how many commands run in consoles and, when one waits for it, that a password is needed."
     fingerprint: 74d05f44
   ConsolesList:
-    description: "The list of every branch's consoles: those where something runs first (long-running ones marked, with Stop at hand), then the free ones, and those of branches merged and closed folded under \"Earlier\"; each opens its branch's consoles, and finished commands can be cleared at once."
-    fingerprint: 47e22c2a
+    description: "The list of every branch's consoles (it says the person can type commands into them too): those where something runs first (long-running ones marked, with Stop at hand), then the free ones, and those of branches merged and closed folded under \"Earlier\"; each opens its branch's consoles, and finished commands can be cleared at once."
+    fingerprint: e8307335
   BranchConsoles:
     description: "A branch's consoles with \"+ New console\": two or three side by side when there is room on a computer, else tabs (always on a phone). The one the person clicks is the one commands go to first."
     fingerprint: e21848bf
@@ -14,14 +14,23 @@ symbols:
     description: "A branch's consoles in a bigger window of their own, side by side, or one console of a branch merged and closed."
     fingerprint: 08a30647
   TerminalPane:
-    description: "One console: its name (which can be changed), its type label, a line saying so while something runs that uses the desktop or a container, whether something runs in it, Clear and Close, and everything that happened there in order, following along at the bottom unless the person scrolled up."
-    fingerprint: ef6b8768
+    description: "One console: its name (which can be changed), its type label, \"Claude can see\" when the person let it, the input line at its foot, a line saying so while something runs that uses the desktop or a container, whether something runs in it, Clear and Close, and everything that happened there in order, following along at the bottom unless the person scrolled up."
+    fingerprint: 3d542753
   TabHead:
-    description: "Rename, the type label (to change it), Clear and Close for a console shown as a tab."
-    fingerprint: f8c480ae
+    description: "Rename, the type label (to change it), \"Claude can see\" when the person let it, Clear and Close for a console shown as a tab."
+    fingerprint: 34b2c531
   RunEntry:
-    description: "A command approved in the chat, always shown in full in the person's colour: how it is doing, the chat it came from, Stop, the password box, its output followed live, and what it made."
-    fingerprint: 4019f4a9
+    description: "A command Claude asked for in the chat and the person approved, always shown in full in Claude's colour and read-only: how it is doing, the chat it came from, Stop, the password box, its output followed live, and what it made."
+    fingerprint: 3051d33d
+  OwnEntry:
+    description: "A command the person typed into the console, in their own colour like a terminal's prompt and output (with the folder it ran in): how it is doing, Stop, the password box when sudo asks, typing to it while it runs, and what it made."
+    fingerprint: fd1d0d27
+  TypeInto:
+    description: "\"Type to it\": answering a question the person's running command asks. When the program seems to ask for a password, or the person ticks Hide, what is typed shows only as dots and never in the output; \"Done typing\" tells it nothing more comes."
+    fingerprint: 99e00d55
+  CommandLine:
+    description: "The input line at a console's foot: where the person's shell is, a text box and Run (Enter on a computer; up and down bring back earlier commands; a plain box with Run on a phone), and below it \"Let Claude see what I run here\", which says plainly when Claude can see."
+    fingerprint: 6a5011f3
   ClaudeCommand:
     description: "One of Claude's commands while building, in Claude's colour, with its output folded under \"show output\" (and the live output of a long one while it runs)."
     fingerprint: 2ddf4e4a

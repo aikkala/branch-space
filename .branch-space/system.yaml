@@ -40,7 +40,7 @@ subsystems:
       working (shown apart on the list and never built until the person accepts them), sending a task
       added to the wrong project to another open one (Claude may point such a task out, and in the chat can put a task
       straight on another open project's list when the person says it is for that project, or change a task still waiting on the list when asked), continuing
-      unfinished work, Claude's questions, one console per branch (the main line too, opening with the branch, with more on request, side by side or as tabs, each with a name and a type label: terminal, desktop (a command uses the computer's screen, so the person looks there; the desktop itself is never shown) or container) showing everything happening there in order: the commands approved in its chats with their live output, and the steps Claude takes while building it in a colour of its own (real commands in full with their output folded away, reading and searching folded into one quiet line), with a note when work is merged in or the branch is closed, what happened in the branch's chat since Claude's latest task there finished (shown in the branch panel), the results of runs left in a branch's temporary folder, kept in a results folder that outlasts it (listed in the branch panel, from where they can be moved into the project's folder), files and folders kept out of git on purpose (.env, data folders) brought along into those folders, copied or shared with the real ones as chosen in Settings, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one (and may change the command first), each in one of the branch's consoles (the one the person looks at or names, or a free one when that is busy), live and separate from the chat, showing its output and the pictures and web pages it makes and asks for the person's password when sudo needs one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
+      unfinished work, Claude's questions, one console per branch (the main line too, opening with the branch, with more on request, side by side or as tabs, each with a name and a type label: terminal, desktop (a command uses the computer's screen, so the person looks there; the desktop itself is never shown) or container) showing everything happening there in order: the commands the person types into it themselves (an input line at its foot, run in their own shell that remembers the folder and settings between commands, with typing to a running program and sudo's password box; Claude sees them only where the person ticks "Let Claude see what I run here"), the commands approved in its chats with their live output, and the steps Claude takes while building it in a colour of its own (real commands in full with their output folded away, reading and searching folded into one quiet line), with a note when work is merged in or the branch is closed, what happened in the branch's chat since Claude's latest task there finished (shown in the branch panel), the results of runs left in a branch's temporary folder, kept in a results folder that outlasts it (listed in the branch panel, from where they can be moved into the project's folder), files and folders kept out of git on purpose (.env, data folders) brought along into those folders, copied or shared with the real ones as chosen in Settings, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one (and may change the command first), each in one of the branch's consoles (the one the person looks at or names, or a free one when that is busy), live and separate from the chat, showing its output and the pictures and web pages it makes and asks for the person's password when sudo needs one, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
       attached to tasks and chat messages, usage limits (including limits for one model only, which leave the other models working), starting autopilot by itself in ticked projects when Claude allowance would otherwise go unused before it starts over (Settings, off by default), which Claude model and reasoning level each kind of work uses (and each task's own, picked by the person or suggested by Claude when planning or, for one task, straight away when asked),
       which Claude account (a personal or team plan, each signed in separately) each project uses, and notifications
       (in the browser, or as phone alerts through a push service such as ntfy.sh) when Claude has a question, a task
@@ -119,7 +119,25 @@ workflows:
       - step: web/src/consoles.js#consoleEntries
         text: The steps are put in order with the branch's chat commands, and runs of reading and searching fold into one quiet line.
       - step: web/src/Consoles.jsx#TerminalPane
-        text: The branch's console shows them in Claude's colour, with each command's output under "show output", following along at the bottom.
+        text: The branch's console shows them in Claude's colour, with each command's output under "show output", following along at the bottom, and its input line for the person's own commands.
+  - id: type-own-command
+    name: Typing a command of your own into a console
+    description: From the person typing a command into a branch's console to its output, and to Claude when they let it see.
+    steps:
+      - step: web/src/Consoles.jsx#CommandLine
+        text: The person types a command in the input line at the console's foot and presses Run (or Enter).
+      - step: server/chat.js#Chats.runOwn
+        text: It runs in the branch's folder (the project's folder for the main line), with the project's environment.
+      - step: server/consoles.js#Consoles.runOwn
+        text: It runs in the person's own shell, starting where their last command left off; Claude's commands never go into it.
+      - step: web/src/Consoles.jsx#OwnEntry
+        text: Its output shows live in the person's colour, with Stop, the password box, and typing to it while it runs.
+      - step: server/consoles.js#Consoles.noteShell
+        text: When it ends, the folder it moved to and the settings it made are remembered for the next command.
+      - step: server/consoles.js#Consoles.ownFor
+        text: Only in consoles where the person ticked "Let Claude see what I run here", Claude is told their latest commands and output.
+      - step: server/chatRuns.js#ownNote
+        text: That goes to Claude with the person's next message, so "I ran this and it failed, why?" works.
   - id: chat-command-console
     name: A chat command in the branch's console
     description: From Claude suggesting a command in a branch's chat to its output in one of that branch's consoles.
@@ -133,7 +151,7 @@ workflows:
       - step: server/consoles.js#Consoles.start
         text: It runs there, its output, pictures and password questions sent to the page live.
       - step: web/src/Consoles.jsx#RunEntry
-        text: The console shows it in full, in the person's colour, while the chat names the console it runs in.
+        text: The console shows it in full, in Claude's colour as a read-only block, while the chat names the console it runs in.
   - id: open-code-space
     name: Showing a branch in Code Space
     description: From opening Code Space to a branch's code drawn as a space.

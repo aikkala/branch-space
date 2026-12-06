@@ -48,8 +48,8 @@ symbols:
     fingerprint: 49adde36
   startCommand:
     description: Runs a command in a folder and passes its output on as it comes. What it returns reaches the command and whatever it started like a terminal does, with Stop sending only Ctrl+C (no timer, so clean-up can take as long as it needs) and Force stop ending it at once; a third way (stop, then force after 3 seconds) is for when the chat is removed and nobody is left to press Force stop.
-    notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started.
-    fingerprint: 07a5e634
+    notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D.
+    fingerprint: 89266fb9
   runningNote:
     description: "What Claude is told with a message about the commands from its chat still running in consoles: which, for how long, whether sudo waits for the password, and the end of their output so far, so it can talk about them while they run."
     fingerprint: b1536356
@@ -57,8 +57,14 @@ symbols:
     description: The console a run block names, such as console="server", if any.
     fingerprint: 361f3605
   consolesNote:
-    description: "What Claude is told with a message about the branch's consoles: their names, types and what runs in each, so the person can say \"run it in the server console\" and Claude can mention a console that uses the desktop; nothing when there is only one, free and an ordinary terminal."
-    fingerprint: dd402203
+    description: "What Claude is told with a message about the branch's consoles: their names, types and what runs in each, so the person can say \"run it in the server console\" and Claude can mention a console that uses the desktop; nothing when there is only one, free and an ordinary terminal. A command the person typed is named only where they let Claude see it; else the console is just said to be busy."
+    fingerprint: "440e7007"
+  ownNote:
+    description: "What Claude is told about the commands the person typed themselves, only from consoles where they switched on \"Let Claude see what I run here\": each command, where it ran, how it ended and the end of its output, so \"I ran this and it failed, why?\" can be answered."
+    fingerprint: 29bdc136
+  commandEnv:
+    description: "The settings a console's command runs with: output printed at once (so it shows live) and no colours or terminal tricks a console can't show."
+    fingerprint: 3cd46c9e
   typeAsked:
     description: "Where a run block says its command runs, such as type=\"desktop\", if it says so."
     fingerprint: 0966c8b3

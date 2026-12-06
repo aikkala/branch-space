@@ -247,7 +247,7 @@ export function consoleTypeOf(command) {
 
 // ---- the person's own shell: what it remembers between their commands --------------------------------------------
 
-/** `p` with the helper's folder taken out of a PATH-like list (it is put back first for every command anyway). */
+/** `value` (a PATH-like list) with the helper's folder taken out (it is put back first for every command anyway). */
 function withoutDir(value, dir) {
   if (!dir || typeof value !== 'string') return value;
   return value.split(path.delimiter).filter((d) => d !== dir).join(path.delimiter);

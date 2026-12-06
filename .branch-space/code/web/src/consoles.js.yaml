@@ -38,8 +38,26 @@ symbols:
     description: "The question asked before merging into a branch where a command still runs: merge anyway, or wait until it finishes."
     fingerprint: 050e3c73
   runWho:
-    description: "Who started a command from the chat, in a few words: the person approved it, or set it up to run by itself."
-    fingerprint: f173eb54
+    description: "Who started a command, in a few words: the person typed it themselves, or Claude asked for it and the person approved it (or let it run by itself)."
+    fingerprint: 486d88b6
+  isOwnRun:
+    description: "Whether a command is one the person typed into the console themselves."
+    fingerprint: b4abbe2f
+  asksSecret:
+    description: "Whether a program's latest output line asks for a password or something else secret, so what the person types to it is hidden."
+    fingerprint: 7c975d52
+  withHistory:
+    description: "The input line's earlier commands with a new one added, for the up and down keys."
+    fingerprint: b790ff98
+  historyStep:
+    description: "Which earlier command the up and down keys bring back, and what was being typed after the newest."
+    fingerprint: 21e1a085
+  promptText:
+    description: "The prompt in front of the input line: where the person's shell is, then $."
+    fingerprint: ab03c9a1
+  shareWords:
+    description: "What the \"Let Claude see what I run here\" switch says, on or off, and what it means."
+    fingerprint: 2381c21a
   withTerminal:
     description: "The list of consoles with one added or brought up to date from a live update."
     fingerprint: 76cb1843
