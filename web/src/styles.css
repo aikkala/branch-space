@@ -869,7 +869,7 @@ button.link:hover { background: none; }
 .chat.with-consoles:not(.floating):not(.full):not(.phone) { width: min(854px, calc(100% - 32px)); }
 .chat-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 14px; }
 .chat-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.chat-consoles { flex: 0 0 460px; max-width: 60%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 14px; position: relative; }
+.chat-consoles { flex: 0 0 640px; max-width: 60%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 14px; position: relative; }
 /* A width the person chose by dragging the line between the chat and the consoles (ConsolesDivider.jsx); neither side
    gets squeezed away when the window is narrower than it was then. */
 .chat-consoles.sized { flex-basis: var(--chat-consoles-w); max-width: calc(100% - 274px); min-width: min(260px, 50%); }
