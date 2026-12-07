@@ -15,7 +15,7 @@ import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
-import { copyName, saveShowForkPrs, saveShowPrLines } from './forkPrs.js';
+import { copyName, saveShowForkPrs } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
 import { BuildSteps } from './Consoles.jsx';
 import { SinceThen } from './SinceThen.jsx';
@@ -76,7 +76,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -100,7 +100,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   if (open && forkPr) return <ForkPrPanel pr={forkPr} state={state} onClose={onClose} onReview={onReviewPr} />;
   if (!open || !branch) return <aside className="panel closed" />;
   if (remote) {
-    return <RemotePanel remote={remote} state={state} prLink={prLink} details={details} onClose={onClose} onNewBranch={onNewBranch} onReviewBranch={onReviewBranch}
+    return <RemotePanel remote={remote} state={state} prLink={prLink} prLine={prLine} details={details} onClose={onClose} onNewBranch={onNewBranch} onReviewBranch={onReviewBranch}
                         onCodeSpace={onCodeSpace} onTry={onTry} onReviewPr={onReviewPr} onFixPrClash={onFixPrClash} onGetNewest={onGetNewest} />;
   }
   const vs = state.vsDefault[branch];
@@ -159,6 +159,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       <SuggestBranch branch={branch} state={state} running={job?.status === 'running'} suggest={suggest} />
 
       {onGitHub && proposal}
+      <PrLineChoice link={prLink} prLine={prLine} />
       {!isDefault && vs && job?.status !== 'running' && (
         <section>
           <h3>Into {state.defaultBranch}</h3>
@@ -552,7 +553,7 @@ function ReviewButton({ branch, details, onReviewBranch }) {
   );
 }
 
-function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash, onGetNewest }) {
+function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash, onGetNewest }) {
   const [fixing, setFixing] = useState(false);
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
@@ -655,12 +656,9 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onR
                       title="See what the PR changes, have Claude review how it fits the project, read and write comments">
                 Review
               </button>
-              <button onClick={() => saveShowPrLines(false)}
-                      title="Stops drawing the dashed lines for open PRs. You can turn them back on in Settings, under Look.">
-                Hide PR lines
-              </button>
             </div>
           )}
+          <PrLineChoice link={prLink} prLine={prLine} />
         </section>
       )}
 
@@ -681,6 +679,34 @@ function RemotePanel({ remote, state, prLink, details, onClose, onNewBranch, onR
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The dashed line of a branch's open PR in the picture: hide just this one (or show it again once hidden), or stop
+ * drawing all PR lines. `prLine`: { hidden(link), onHide(link), onShow(link), onHideAll() }, or null while PR lines
+ * are turned off in Settings (then there is nothing here).
+ */
+function PrLineChoice({ link, prLine }) {
+  if (!link || !prLine) return null;
+  const hidden = prLine.hidden(link);
+  return (
+    <p className="muted small pr-line-choice">
+      {hidden ? 'This PR\'s dashed line is hidden from the picture. ' : 'Its dashed line in the picture: '}
+      {hidden ? (
+        <button className="link" onClick={() => prLine.onShow(link)} title="Draw this PR's dashed line again">Show it again</button>
+      ) : (
+        <button className="link" onClick={() => prLine.onHide(link)}
+                title="Stop drawing this PR's dashed line. The PR itself stays as it is; you can show the line again here or in Settings.">
+          Hide this line
+        </button>
+      )}
+      {' · '}
+      <button className="link" onClick={prLine.onHideAll}
+              title="Stops drawing the dashed lines for all open PRs. You can turn them back on in Settings, under Look.">
+        Hide all PR lines
+      </button>
+    </p>
+  );
+}
 
 /**
  * Looking at one commit (what clicking a commit dot shows). Making a branch from it is a deliberate second step,
