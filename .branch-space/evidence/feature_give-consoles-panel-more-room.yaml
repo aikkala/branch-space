@@ -1,0 +1,12 @@
+done:
+  - The chat's consoles panel is wider by default (640px instead of 460px), so long commands and addresses wrap less
+  - It still shrinks on narrow windows and can still be resized by dragging the line between chat and consoles
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The consoles panel's usual width is 640 pixels, in both the page layout and the chat-width calculation
+    done: [1, 2]
+    files: [web/src/chatPlacement.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Chat placement tests use the width constant, test: server/chatPlacement.test.js }
+      - { kind: command, what: Full test suite passes, command: "npm test", result: "1069 pass, 0 fail" }
+      - { kind: text, what: Not checked in a screenshot, text: "The panel keeps max-width 60% and the drag-to-resize split, so small windows are unaffected." }

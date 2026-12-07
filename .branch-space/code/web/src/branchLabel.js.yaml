@@ -1,0 +1,30 @@
+description: >
+  What a branch's label in the picture says (its name, the notes after it and the small text under it) and about how much room it takes, so the layout and the PR badges keep other lines and badges off it. The picture draws from these same pieces, so what is measured is what is drawn.
+symbols:
+  labelWidth:
+    description: >
+      About how wide a branch's label is on screen: the wider of its name row and the small text under it, including the note that its PR clashes. Asked for the name row only, it leaves the text under the name out, since an open PR's dashed line runs above that.
+    fingerprint: 77269a4d
+  labelSubTexts:
+    description: >
+      Every line of small text drawn under a branch's name: how a remote branch relates to the one here, "Claude working · …" (its longest version, so the picture doesn't jump), unfinished work, the note that its PR clashes, or that Claude is thinking of ideas.
+    fingerprint: b0795e8d
+  labelSubText:
+    description: The longest of the lines of small text under a branch's name (or nothing), for keeping PR badges off it.
+    fingerprint: 65cd12a2
+  prClashOf:
+    description: >
+      The open PR of a branch that can no longer be accepted as it is, or nothing. Not for a branch here that is only behind GitHub's copy, whose PR may already have been fixed from another copy of the project.
+    fingerprint: 080a7d15
+  prClashText:
+    description: The note under a branch's name saying its PR clashes, such as "PR #12 clashes with main — click for details".
+    fingerprint: c15bc5d0
+  commitCountText:
+    description: The short note next to a branch's name saying how many commits it has (or adds, for branches other than the main line).
+    fingerprint: "93126081"
+  remoteSyncText:
+    description: The note next to a branch's name saying how it compares with the same branch on GitHub, with a longer explanation for its tooltip; nothing when it isn't there.
+    fingerprint: d29b1771
+  remoteSubText:
+    description: The text under a remote branch's name saying how it relates to the branch of the same name here.
+    fingerprint: d771ee30
