@@ -298,8 +298,8 @@ symbols:
     description: "A command set up to run later has ended in its console: its card in the chat says how, and other commands waiting on it are looked at again."
     fingerprint: 930ab25e
   Chats.consolesFor:
-    description: "The chat's consoles (its first one even before it is made), each with its type and what runs in it, for what Claude is told. A command the person typed themselves is named only where they let Claude see that console; elsewhere the console is just busy."
-    fingerprint: 20f49301
+    description: "The chat's consoles (its first one even before it is made), each with its type and what runs in it, for what Claude is told. A command the person typed themselves is named only where they let Claude see that console and it started while they did (and wasn't hidden since); otherwise the console is just busy."
+    fingerprint: eff6e517
   Chats.consoleFor:
     description: "Which of the chat's consoles a command goes to (see Consoles.pickTerminal), and what its card says about it."
     fingerprint: ede2b702

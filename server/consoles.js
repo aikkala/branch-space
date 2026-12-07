@@ -33,8 +33,8 @@ import { blankSecrets } from './secrets.js';
 // branch's folder like the approved ones, but as the person's own, in a shell of theirs that remembers between their
 // commands which folder they moved to and the settings they made (cd, export, activating an environment). Claude's
 // commands never go into it. Claude is told about the person's commands in the consoles where "Let Claude see what I
-// run here" is on (`share`: on by default for a new console, and the person can switch it off; see ownFor), with
-// obvious secrets blanked out of its copy (see secrets.js).
+// run here" is on (`share`: on by default for a new console, and the person can switch it off; see ownFor), and
+// only of those started while it was on (see setShare), with obvious secrets blanked out of its copy (see secrets.js).
 //
 // Real terminals (`terminals` on, where the computer has them: see pty.js and shell.js): each console is then the
 // person's own shell in a real terminal, shown on the page with xterm.js, shared by the person and Claude. The person
@@ -528,6 +528,8 @@ export class Consoles extends EventEmitter {
       const fixed = c.status === 'running'
         ? { ...c, status: 'stopped', stopping: false, note: 'the app stopped while it ran', endedAt: c.endedAt ?? this.now(), password: null }
         : { ...c, password: null };
+      // (The person's own command saved before each noted whether Claude may see it: to be safe, it may not.)
+      if (fixed.kind === 'own') fixed.shared = c.shared === true;
       this.items.set(c.id, fixed);
     }
     // Each run shows in a console of its branch: older ones, from before, in the branch's first.
@@ -631,7 +633,8 @@ export class Consoles extends EventEmitter {
       id, kind, command, branch, chat, runId, laterId, folder, where, mismatch, terminal: home?.id ?? null, type: runType,
       status: 'running', startedAt, endedAt: null, exitCode: null, error: null, note: null, stopping: false,
       output: '', truncated: false, pictures: [], password: null, passwordAsks: 0, passwordCancelled: false,
-      ...(kind === 'own' ? { here: shellWhere(shellPlace(folder, cwd ?? folder)), input: !!input } : {}),
+      // (The person's own: whether Claude may see it, as their console was set the moment it started; see setShare.)
+      ...(kind === 'own' ? { here: shellWhere(shellPlace(folder, cwd ?? folder)), input: !!input, shared: !!home?.share } : {}),
     };
     this.items.set(id, c);
     if (home && home.type !== runType) {
@@ -801,23 +804,28 @@ export class Consoles extends EventEmitter {
 
   /**
    * "Let Claude see what I run here" for console `id` (on by default for a new console): while on, Claude is told the
-   * person's latest commands there and their output, secrets blanked (see ownFor). The console notes each change, so
-   * it is plain when Claude can see.
+   * person's latest commands there and their output, secrets blanked (see ownFor), but only those started since it
+   * was switched on: each of their commands notes as it starts whether it was on (`shared`). Switching it off hides
+   * every command of theirs there from then on, one still running too, and switching it back on reveals none of them.
+   * The console notes each change, so it is plain when Claude can see.
    */
   setShare(id, on) {
     const t = this.mustTerminal(id);
     const want = on === true;
     if (!!t.share === want) return this.terminalView(t);
     t.share = want;
-    this.addNote(t, want ? 'Claude can now see what you run here.' : 'Claude no longer sees what you run here.', 'share');
+    if (!want) {
+      for (const c of this.terminalRuns(t.id)) if (c.kind === 'own' && c.shared) c.shared = false;
+    }
+    this.addNote(t, want ? 'Claude can now see what you run here (from now on).' : 'Claude no longer sees what you run here.', 'share');
     this.save();
     return this.terminalView(t);
   }
 
   /**
    * What Claude may know of the person's own commands in the consoles of `chat` on `branch`: for each console where
-   * Claude may see (see setShare), its name and the latest few of their commands since it was last cleared, oldest
-   * first, each with how it is doing and the end of its output, with obvious secrets (a password after -p,
+   * Claude may see (see setShare), its name and the latest few of their commands since it was last cleared that
+   * started while it could see and haven't been hidden since (`shared`), oldest first, each with how it is doing and the end of its output, with obvious secrets (a password after -p,
    * `token=…`, an Authorization header) blanked out (see blankSecrets). Nothing from consoles where it may not.
    */
   ownFor(branch, { chat = null } = {}) {
@@ -826,7 +834,7 @@ export class Consoles extends EventEmitter {
       .map((t) => ({
         name: t.name,
         runs: this.terminalRuns(t.id)
-          .filter((c) => c.kind === 'own' && (c.startedAt ?? 0) >= (t.clearedAt ?? 0))
+          .filter((c) => c.kind === 'own' && c.shared === true && (c.startedAt ?? 0) >= (t.clearedAt ?? 0))
           .slice(-SHARED_RUNS)
           .map((c) => {
             const out = String(c.output ?? '');
@@ -1422,7 +1430,7 @@ export class Consoles extends EventEmitter {
           folder, where: null, mismatch: null, terminal: tid, type: t?.typeFixed ?? consoleTypeOf(command) ?? 'terminal',
           status: 'running', startedAt: this.now(), endedAt: null, exitCode: null, error: null, note: null, stopping: false,
           output: '', truncated: false, pictures: [], password: null, passwordAsks: 0, passwordCancelled: false,
-          here: shellWhere(shellPlace(folder, shell?.cwd ?? folder)), inTerminal: true,
+          here: shellWhere(shellPlace(folder, shell?.cwd ?? folder)), inTerminal: true, shared: !!t?.share,
         };
         this.items.set(own.id, own);
         this.raws.set(own.id, '');

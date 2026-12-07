@@ -1526,8 +1526,9 @@ export class Chats extends EventEmitter {
     const list = open.length ? open : [{ id: null, name: 'Console' }];
     return list.map((t) => {
       const r = t.id ? this.consoles.busyTerminal(t.id) : null;
-      // (A command the person typed themselves is named only where they let Claude see that console.)
-      const running = r?.kind === 'own' ? (t.share ? { ...r, own: true } : { hidden: true, startedAt: r.startedAt }) : r;
+      // (A command the person typed themselves is named only where they let Claude see that console, and only when it
+      // started while they did and they haven't switched it off since; see Consoles.setShare.)
+      const running = r?.kind === 'own' ? (t.share && r.shared === true ? { ...r, own: true } : { hidden: true, startedAt: r.startedAt }) : r;
       return { name: t.name, type: t.type ?? 'terminal', running };
     });
   }
