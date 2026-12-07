@@ -347,9 +347,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   new, or anything more than running an existing script (such as code typed right into the command), is asked
   about every time. Claude is told to run only scripts that are already there, never to write new ones or change
   files first, and it still can't edit anything itself.
-- **Each chat has its own consoles**: the **Consoles** button at the top of the chat unfolds a panel on its right
+- **Each chat has its own consoles**: the tall **Consoles** button along the chat's right side unfolds a panel on its right
   with that chat's consoles as tabs (on a phone it covers the chat; **Back to chat** switches back). It opens by
-  itself when you approve a command Claude suggested. A console shows, in order, the commands you approved in that
+  itself when you approve a command Claude suggested. A tab says **busy** while
+  something runs there; click the shown tab's name to rename it. A console shows, in order, the commands you approved in that
   chat with their live output and the commands you typed there yourself. **+ New console** opens more (rename them,
   for example "server" and "tests"). A command goes to the tab you are looking at, unless something still runs
   there (a server, say): then to a free tab of the same chat, or a new one, so it never waits or interrupts. Claude

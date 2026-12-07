@@ -1,0 +1,39 @@
+done:
+  - A console is described on one line only (its tab), not again below it
+  - '"free" is gone; a console says "busy" while something runs there'
+  - '"Finished in …" is small grey text in the upper right corner of the command'
+  - The box for typing commands has the same dark background as the chat's, so the turquoise text can be read
+  - Consoles is a tall button with an icon along the right side of the chat panel
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The tab is now the only line about a console; the shown tab's name and type can be changed on it, and Clear/Close sit at the end of the row.
+    done: [1, 2]
+    files: [web/src/Consoles.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: One line per console and "busy", test: server/consoleLook.test.js }
+      - { kind: picture, what: A busy console, file: busy-tab.png }
+      - { kind: picture, what: After renaming a console on its tab, file: renamed.png }
+  - claim: How a command ended is small grey text in its upper right corner (problems and running ones keep their colour).
+    done: [3]
+    files: [web/src/Consoles.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Corner and grey, test: server/consoleLook.test.js }
+      - { kind: picture, what: Finished commands, file: renamed.png }
+  - claim: The boxes you type into in a console have the chat's dark background.
+    done: [4]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: Shared background, test: server/consoleLook.test.js }
+      - { kind: picture, what: The dark command box, file: one-console-final.png }
+  - claim: A tall Consoles button with an icon runs down the chat's right side and opens and folds the consoles; the chat's bottom buttons are a bit tighter to make room.
+    done: [5]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Side button, test: server/consoleLook.test.js }
+      - { kind: picture, what: Consoles open with the side button, file: renamed.png }
+      - { kind: picture, what: On a phone, file: phone.png }
+  - claim: The read-me and code descriptions say how it works now.
+    done: [1, 5]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions are up to date, command: "node bin/branch-space.js map status", expect: All descriptions match }
