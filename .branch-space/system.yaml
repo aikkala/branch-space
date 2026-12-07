@@ -46,7 +46,7 @@ subsystems:
       (in the browser, or as phone alerts through a push service such as ntfy.sh) when Claude has a question, a task
       finished or didn't, autopilot stopped, or the usage limit was used up or reset, for every open project.
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
-      server/chat.js, server/chatRuns.js, server/chatLater.js, server/consoles.js, server/askpass.js, server/pty.js, web/src/Consoles.jsx, web/src/FullTerminal.jsx, web/src/consoles.js, web/src/ConsoleType.jsx, server/suggest.js, server/limits.js, server/modelLimits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/ThinkingWords.jsx, web/src/thinkingWords.js,
+      server/chat.js, server/chatRuns.js, server/chatLater.js, server/consoles.js, server/askpass.js, server/pty.js, web/src/Consoles.jsx, web/src/FullTerminal.jsx, web/src/consoles.js, web/src/ConsoleType.jsx, server/suggest.js, server/limits.js, server/modelLimits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/ConsolesDivider.jsx, web/src/ThinkingWords.jsx, web/src/thinkingWords.js,
       web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js,

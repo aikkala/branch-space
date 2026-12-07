@@ -16,3 +16,9 @@ symbols:
   withConsolesBox:
     description: "Where a chat moved or resized by the person is drawn while its console panel is open: wider by the panel, on its right, kept on screen."
     fingerprint: 7c9e56d1
+  clampConsolesWidth:
+    description: Keeps the width asked for by dragging the line between the chat and its consoles within bounds, so neither side gets too narrow to use.
+  loadConsolesWidth:
+    description: Reads the width the person last chose for the chat's consoles in this browser, or none for the usual width.
+  saveConsolesWidth:
+    description: Remembers the width chosen for the chat's consoles, or forgets it to go back to the usual one.

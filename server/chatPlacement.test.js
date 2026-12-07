@@ -79,3 +79,24 @@ test("a chat moved by the person grows to the right by its console panel, stayin
   assert.deepEqual([narrow.x, narrow.w], [0, 584], 'no wider than the area');
   assert.equal(withConsolesBox({ ...box, w: 900 }, 600).w, 900, 'never narrower than the chat itself');
 });
+
+test('dragging the line between the chat and its consoles keeps both sides usable', async () => {
+  const { clampConsolesWidth, SPLIT_MIN, CONSOLE_GAP } = await import('../web/src/chatPlacement.js');
+  assert.equal(clampConsolesWidth(500, 1000), 500);
+  assert.equal(clampConsolesWidth(20, 1000), SPLIT_MIN, 'the consoles keep a usable width');
+  assert.equal(clampConsolesWidth(5000, 1000), 1000 - CONSOLE_GAP - SPLIT_MIN, 'so does the chat');
+  assert.equal(clampConsolesWidth(600, 414), 200, 'too narrow for both: they share equally');
+});
+
+test('the width chosen for the consoles is remembered, and can be forgotten', async () => {
+  const { loadConsolesWidth, saveConsolesWidth } = await import('../web/src/chatPlacement.js');
+  const data = new Map();
+  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+  assert.equal(loadConsolesWidth(storage), null);
+  saveConsolesWidth(520, storage);
+  assert.equal(loadConsolesWidth(storage), 520);
+  saveConsolesWidth(null, storage);
+  assert.equal(loadConsolesWidth(storage), null);
+  data.set('branch-space:chat-consoles-width', 'wide');
+  assert.equal(loadConsolesWidth(storage), null);
+});
