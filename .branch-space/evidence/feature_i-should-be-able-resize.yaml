@@ -1,0 +1,39 @@
+done:
+  - The line between the chat and its consoles can be dragged to give either side more room
+  - Neither side can be squeezed until it is unusable
+  - The chosen width is remembered, and the chat window itself keeps its size and place
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Dragging the line between the chat and the consoles changes how they share the window; double-click or arrow keys work too.
+    done: [1]
+    files: [web/src/ConsolesDivider.jsx, web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Usual widths, file: usual-widths.png }
+      - { kind: picture, what: Line dragged left (wider consoles), file: wider-consoles.png }
+      - { kind: picture, what: Line dragged right (wider chat), file: wider-chat.png }
+      - kind: table
+        what: Widths measured while dragging in Chrome (chat / consoles, pixels)
+        table: |
+          | step | chat | consoles |
+          | usual | 328 | 460 |
+          | dragged 200 left | 260 | 528 |
+          | dragged 350 right | 528 | 260 |
+          | after reload | 460 | 328 |
+          | double-click | usual 460 again | 460 |
+  - claim: Both sides keep a minimum width, and in narrow cases the buttons wrap onto a second line instead of squeezing.
+    done: [2]
+    files: [web/src/chatPlacement.js, web/src/styles.css, server/chatPlacement.test.js]
+    evidence:
+      - { kind: test, what: Width limits, test: server/chatPlacement.test.js }
+      - { kind: picture, what: Narrowest consoles, file: wider-chat.png }
+  - claim: The width is remembered in the browser, and moving or resizing the chat window afterwards does not make it jump.
+    done: [3]
+    files: [web/src/chatPlacement.js, web/src/ChatPanel.jsx, server/chatPlacement.test.js]
+    evidence:
+      - { kind: test, what: Remembering the width, test: server/chatPlacement.test.js }
+      - { kind: text, what: Checked in Chrome, text: "After a reload the width was kept. Moving the chat by its title kept its 854px width; dragging the line while moved kept the outer width; dragging the right edge by 80px widened it by exactly 80px." }
+  - claim: The code descriptions list the new divider.
+    done: [1]
+    files: [.branch-space/]
+    evidence:
+      - { kind: file, what: Divider description, file: .branch-space/code/web/src/ConsolesDivider.jsx.yaml }
