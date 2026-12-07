@@ -304,8 +304,8 @@ symbols:
     description: "Which of the chat's consoles a command goes to (see Consoles.pickTerminal), and what its card says about it."
     fingerprint: ede2b702
   Chats.fullTerminal:
-    description: "Opens the full terminal of one of a chat's consoles (see Consoles.openFull), or joins the one open there, in the branch's folder as the person's own commands are (the project's folder for the main line) and with the project's environment."
-    fingerprint: 8c803f21
+    description: "Opens the terminal of one of a chat's consoles for the page: the console's own real terminal where consoles are (see consoleShell), else its full terminal, in the branch's folder."
+    fingerprint: bde13e0a
   Chats.consoleChat:
     description: "The chat about a branch that a console opened from the page belongs to (made now if there was none yet, so the console has a chat to belong to)."
     fingerprint: 73dd2bfe
@@ -318,3 +318,9 @@ symbols:
   Chats.tidyConsoles:
     description: "Lets go of the consoles of chats that no longer exist."
     fingerprint: 68435e7a
+  Chats.consoleShell:
+    description: A console's real terminal, opened in the branch's folder (the project's folder for the main line) when it isn't yet; a console of a closed branch shows what it showed last.
+    fingerprint: d1273aea
+  Chats.ownMade:
+    description: Pictures a command the person typed into a console's real terminal made show in the chat that console belongs to.
+    fingerprint: 50c11979

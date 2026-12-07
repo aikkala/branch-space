@@ -7,7 +7,7 @@ import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, changedNote, checkCommand, consolesNote, ownNote, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, takeRuns } from './chatRuns.js';
-import { Consoles, consoleTypeOf } from './consoles.js';
+import { Consoles, consoleTypeOf, endedSession } from './consoles.js';
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
@@ -627,7 +627,7 @@ export class Chats extends EventEmitter {
     // The commands the person approved run in consoles of their own, which outlive the chat that started them.
     this.consoles = consoles ?? new Consoles(dataDir);
     // (The person's own commands belong to no chat: nothing to tell it.)
-    this.consoles.on('ended', (c) => (c.kind === 'own' ? null : c.kind === 'later' ? this.laterEnded(c) : this.runEnded(c)));
+    this.consoles.on('ended', (c) => (c.kind === 'own' ? this.ownMade(c) : c.kind === 'later' ? this.laterEnded(c) : this.runEnded(c)));
     this.issuesOpt = issues;
     this.projectEnvOpt = projectEnv;
     this.settingsOpt = settings;
@@ -1649,6 +1649,21 @@ export class Chats extends EventEmitter {
     return (this.chats.get(branch)?.messages ?? []).filter((m) => m.role === 'run');
   }
 
+  /**
+   * A command the person typed into a console's real terminal ended having made pictures (a plot, say): they show in
+   * the chat the console belongs to (the terminal itself only names them). Claude isn't told of them this way.
+   */
+  ownMade(c) {
+    const images = (c?.pictures ?? []).filter((p) => p.kind === 'image');
+    if (!c?.inTerminal || !images.length || !c.branch) return;
+    const t = this.consoles.terminal(c.terminal);
+    const chat = this.chats.get(c.branch);
+    if (!chat || !t || (t.chat ?? null) !== (chat.id ?? null)) return;
+    chat.messages.push({ role: 'made', id: newId(), at: Date.now(), consoleId: c.id, terminal: t.id, consoleName: t.name, command: c.command, pictures: images });
+    this.save();
+    this.emit('chat', c.branch, this.viewOf(c.branch));
+  }
+
   /** Change the command message `id` in `branch`'s chat; `quiet` leaves telling the page to later. */
   patchRun(branch, id, patch, { quiet = false } = {}) {
     const chat = this.chats.get(branch);
@@ -1871,6 +1886,7 @@ export class Chats extends EventEmitter {
     if (!branch) throw new Error('Which branch is the console for?');
     const t = terminal ? this.consoles.mustTerminal(terminal) : this.consoles.firstTerminal(branch, { chat: this.consoleChat(branch) });
     if (t.branch !== branch) throw new Error('That console belongs to another branch');
+    if (this.consoles.usesShell(t)) return this.consoleShell(branch, t, { cols, rows, defaultBranch });
     const open = this.consoles.fullOf(t.id);
     if (open) return { session: open, fresh: false, terminal: t.id };
     const why = this.consoles.fullUnavailable();
@@ -1884,6 +1900,27 @@ export class Chats extends EventEmitter {
     }
     const opened = this.consoles.openFull({ terminal: t.id, folder, env: { ...process.env, ...this.envFor(folder) }, cols, rows });
     return { ...opened, terminal: t.id };
+  }
+
+  /**
+   * Console `t`'s real terminal (where consoles are real terminals, see Consoles.openShell), opened when it isn't yet:
+   * the person's shell in the branch's folder (the project's folder for the main line), shared with Claude's commands.
+   * A console of a closed branch shows what its terminal showed last. Resolves with { session, fresh, terminal, live }.
+   */
+  async consoleShell(branch, t, { cols, rows, defaultBranch = null } = {}) {
+    const open = this.consoles.shellOf(t.id);
+    if (open) return { session: open, fresh: false, terminal: t.id, live: true };
+    const last = this.consoles.endedShell(t.id);
+    if (t.gone) return { session: endedSession(last), fresh: false, terminal: t.id, live: true };
+    if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
+    let folder;
+    try {
+      folder = await this.runFolder(branch);
+    } catch (err) {
+      throw new Error(`Couldn't open the branch for the console: ${err.message}`);
+    }
+    const opened = this.consoles.openShell({ terminal: t.id, folder, env: { ...process.env, ...this.envFor(folder) }, cols, rows });
+    return { ...opened, terminal: t.id, live: true };
   }
 
   /** Start an approved command in a console of its own; the chat's card follows it there. */

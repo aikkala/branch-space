@@ -17,7 +17,7 @@ import { chatTitle } from './chatBranch.js';
 import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
-import { LaterMessage, RunMessage } from './ChatRun.jsx';
+import { LaterMessage, MadeFiles, RunMessage } from './ChatRun.jsx';
 import ThinkingWords from './ThinkingWords.jsx';
 
 const STARTERS = [
@@ -84,7 +84,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], liveConsoles = false, runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -102,6 +102,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [deletingOld, setDeletingOld] = useState(false); // the closed chats older than a day are being deleted
   const [closingOne, setClosingOne] = useState(null); // the other branch whose chat its × is closing
   const [consolesFor, setConsolesFor] = useState(null); // the chat whose console panel is open (folded away by default)
+  const [page, setPage] = useState(null); // a web page shown beside a chat's consoles: { url, title, chat }
   const [looks, setLooks] = useState({}); // chat -> the console tab on show there (commands from the chat go there first)
   const wanted = useRef(new Set()); // commands approved here: their console tab comes up once they start
   const [consolesWidth, setConsolesWidth] = useState(loadConsolesWidth); // the width chosen for the consoles (null: usual)
@@ -220,6 +221,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     setLooks((l) => ({ ...l, [chatKey]: t.id }));
   };
   const toggleConsoles = () => setConsolesFor((k) => (k === chatKey ? null : chatKey));
+  // A web page a command made (or a server's address): it opens beside this chat's consoles.
+  const openPage = (p) => {
+    setConsolesFor(chatKey);
+    setPage(p ? { ...p, chat: chatKey } : null);
+  };
 
   // Drag the title to move the panel, or an edge/corner (`edge`) to resize it. From its usual place, the panel
   // starts from where it is drawn now.
@@ -520,9 +526,15 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} />
+                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} onPage={openPage} />
               ) : m.role === 'later' ? (
-                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} />
+                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} onPage={openPage} />
+              ) : m.role === 'made' ? (
+                // (Pictures a command the person typed into a console made: shown here, the terminal only names them.)
+                <div key={m.id ?? i} className="msg made">
+                  <span className="msg-run-label">You ran <code>{m.command}</code> in {m.consoleName ?? 'a console'}. It made:</span>
+                  <MadeFiles consoleId={m.consoleId} pictures={m.pictures} onPage={openPage} />
+                </div>
               ) : m.role === 'question' ? (
                 <QuestionMessage
                   key={i}
@@ -704,7 +716,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             <b>Consoles</b>
             <span className="muted small">Commands from this chat run here. You can type your own too.</span>
           </div>
-          <ChatConsoles branch={current} chat={chat?.id ?? null} terminals={terminals} runs={runs} look={look} onLook={lookAt} toast={toast} />
+          <ChatConsoles branch={current} chat={chat?.id ?? null} terminals={terminals} live={liveConsoles} runs={runs} look={look} onLook={lookAt} toast={toast}
+                        page={page?.chat === chatKey ? page : null} onPage={(p) => setPage(p ? { ...p, chat: chatKey } : null)} />
         </div>
       )}
       </div>

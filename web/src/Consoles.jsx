@@ -11,11 +11,15 @@ import {
   terminalRuns, typeOf, withHistory, needsFullTerminal,
 } from './consoles.js';
 
-// (The full terminal, with its terminal drawing, is loaded only when someone opens one.)
+// (The terminals, with their terminal drawing, are loaded only when one is shown.)
 const FullTerminal = lazy(() => import('./FullTerminal.jsx'));
+const LiveTerminal = lazy(() => import('./LiveTerminal.jsx'));
 
 // Consoles: each chat has its own, shown as tabs in a panel inside the chat window (ChatConsoles; see
-// server/consoles.js). A console shows, in order, everything run from its chat: the commands approved there (always in
+// server/consoles.js). Where the computer has real terminals, each console is one (LivePane, drawn by
+// LiveTerminal.jsx): the person's own shell, which they type straight into and which Claude's approved commands are
+// typed into while it is free, with each command line coloured by who ran it and each command's output foldable. Web
+// pages open beside it (BrowserPane); pictures go to the chat. Otherwise a console shows, in order, everything run from its chat: the commands approved there (always in
 // full, with their live output, the pictures and pages they make, Stop, and a password box when sudo asks), notes such
 // as "work from another branch was added here", and the commands the person types into its input line (CommandLine),
 // run in their own shell and drawn in their own colour (OwnEntry). Claude's commands show in Claude's colour as
@@ -577,7 +581,89 @@ function NoteLine({ note }) {
  * along unless the person scrolled up, and its input line. It can show its full terminal instead (kept on show when the
  * person switches tabs and back), and says when that is still open behind the console's view.
  */
-function TerminalPane({ t, runs, toast, onLook }) {
+function TerminalPane({ t, runs, toast, onLook, onPage }) {
+  if (t.live) return <LivePane t={t} runs={runs} toast={toast} onPage={onPage} />;
+  return <RunsPane t={t} runs={runs} toast={toast} onLook={onLook} />;
+}
+
+/**
+ * A console that is a real terminal: the terminal itself, with the console's notes above it ("work from another branch
+ * was added here") and, while a command there asks for a password, a line saying to type it into the terminal.
+ */
+function LivePane({ t, runs, toast, onPage }) {
+  const own = terminalRuns(t, runs);
+  const busy = own.find((r) => r.status === 'running') ?? null;
+  const asking = own.find((r) => r.status === 'running' && r.password) ?? null;
+  const notes = (t.notes ?? []).slice(-3);
+  return (
+    <section className={`term live${t.gone ? ' gone' : ''}`} aria-label={`Console ${t.name}`}>
+      {busy && <TypeNote type={typeOf(t)} when="now" />}
+      {notes.length > 0 && (
+        <div className="liveterm-notes">
+          {notes.map((n) => <NoteLine key={n.id} note={n} />)}
+        </div>
+      )}
+      {asking && (
+        <p className="liveterm-ask small" role="alert">
+          {asking.password.prompt || 'It asks for a password'}: type it into the terminal below and press Enter. It doesn't show as you type, and Claude never sees it.
+        </p>
+      )}
+      <Suspense fallback={<p className="fullterm-note small"><span className="spinner" />Opening the terminal…</p>}>
+        <LiveTerminal t={t} toast={toast} onOpenPage={onPage} />
+      </Suspense>
+    </section>
+  );
+}
+
+/**
+ * A web page beside the console (`page`: { url, title }): one a command made, or a server's address printed in the
+ * terminal, with a way to open it in a tab of its own and back to the console. An address of this computer
+ * (localhost) is shown at the address the app itself was reached at, so it also works from another device.
+ */
+export function BrowserPane({ page, onClose }) {
+  const [round, setRound] = useState(0);
+  const url = reachable(page.url);
+  let same = true;
+  try {
+    same = new URL(url, window.location.href).origin === window.location.origin;
+  } catch {
+    /* kept sandboxed */
+  }
+  return (
+    <div className="browser-pane" role="region" aria-label="Web page">
+      <div className="browser-bar small">
+        <span className="browser-address" title={url}>{page.title ?? url}</span>
+        <span className="term-buttons">
+          <button type="button" className="link small" onClick={() => setRound((n) => n + 1)} title="Load the page again">Reload</button>
+          <a href={url} target="_blank" rel="noreferrer">Open in a new tab</a>
+          <button type="button" className="link small" onClick={onClose}>Back to the console</button>
+        </span>
+      </div>
+      {/* (The app's own pages run sandboxed, so they can't reach Branch Space; another program's server keeps its own.) */}
+      <iframe key={`${url}:${round}`} src={url} title={page.title ?? url}
+              sandbox={same ? 'allow-scripts allow-forms' : 'allow-scripts allow-forms allow-same-origin allow-popups'} />
+    </div>
+  );
+}
+
+/** `url` with "localhost" swapped for the host the app was reached at, when the page isn't on this computer. */
+function reachable(url) {
+  try {
+    const u = new URL(url, window.location.href);
+    const here = window.location.hostname;
+    const local = (h) => h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]';
+    if (local(u.hostname) && !local(here)) u.hostname = here;
+    else if (u.hostname === '0.0.0.0') u.hostname = 'localhost';
+    return u.href;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * A console without a real terminal: its runs in order, its input line, and its full terminal when opened.
+ */
+function RunsPane({ t, runs, toast, onLook }) {
   const fullKey = t.id ?? `first:${t.branch}:${t.chat ?? ''}`;
   const [full, setFull] = useState(() => fullShown.get(fullKey) ?? null);
   useEffect(() => setFull(fullShown.get(fullKey) ?? null), [fullKey]);
@@ -704,8 +790,8 @@ function ConsoleTab({ t, active, busy, onPick, toast }) {
  * each (see ConsoleTab), "+ New console", and Clear and Close for the one on show, which is below. `look`: the console
  * tab on show (new commands from the chat go there first; `onLook(id)` changes it).
  */
-export function ChatConsoles({ branch, chat, terminals = [], runs = [], look = null, onLook, toast }) {
-  const list = chatTerminals(terminals, branch, chat);
+export function ChatConsoles({ branch, chat, terminals = [], live = false, runs = [], look = null, onLook, toast, page = null, onPage }) {
+  const list = chatTerminals(terminals, branch, chat, { live });
   const shown = activeTerminal(list, look);
   const [adding, setAdding] = useState(false);
   const pick = (id) => {
@@ -736,7 +822,10 @@ export function ChatConsoles({ branch, chat, terminals = [], runs = [], look = n
         </div>
         {shown && <TabButtons t={shown} runs={runs} toast={toast} />}
       </div>
-      {shown && <TerminalPane key={shown.id ?? 'first'} t={shown} runs={runs} toast={toast} onLook={pick} />}
+      <div className="chat-consoles-view">
+        {shown && <TerminalPane key={shown.id ?? 'first'} t={shown} runs={runs} toast={toast} onLook={pick} onPage={onPage} />}
+        {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
+      </div>
     </div>
   );
 }
@@ -746,14 +835,14 @@ function TabButtons({ t, runs, toast }) {
   const own = terminalRuns(t, runs);
   const busy = own.some((r) => r.status === 'running');
   const post = (what, body) => api(`/api/terminals${what}`, body).catch((err) => toast?.(err.message, 'error'));
-  const canClear = t.id && (own.some((r) => r.status !== 'running') || t.notes?.length > 0);
+  const canClear = t.id && (t.live || own.some((r) => r.status !== 'running') || t.notes?.length > 0);
   const canClose = !busy && !t.full && !t.first && t.id;
   if (!canClear && !canClose) return null;
   return (
     <span className="term-buttons">
       {canClear && (
         <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
-                title="Take the finished commands and notes out of this console">Clear</button>
+                title={t.live ? 'Clear what the terminal showed before its current prompt, and the notes' : 'Take the finished commands and notes out of this console'}>Clear</button>
       )}
       {canClose && (
         <button type="button" className="link small" onClick={() => post('/close', { id: t.id })} title="Close this console">Close</button>

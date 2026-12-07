@@ -26,7 +26,8 @@ const MAX_ROWS = 200;
 // The helper: `python3 -c PTY_HELPER rows cols program args…`. It opens a terminal of rows × cols, runs the program in
 // it (as the leader of its own session, so the terminal is its controlling one: ssh and sudo ask there), copies what
 // comes on its standard input to the terminal and what the terminal shows to its standard output, and takes new sizes
-// ("rows cols" lines) on file descriptor 3. When its standard input closes (Branch Space ended the terminal, or went
+// ("rows cols" lines) on file descriptor 3, where "sig N" sends signal N to the program running in the foreground (not
+// the shell itself). When its standard input closes (Branch Space ended the terminal, or went
 // away), it hangs up the program as closing a terminal window would. It ends with the program's exit code.
 export const PTY_HELPER = String.raw`
 import os, sys, pty, select, signal, struct, fcntl, termios, errno
@@ -104,8 +105,18 @@ while True:
             ctl += data
             while b"\n" in ctl:
                 line, ctl = ctl.split(b"\n", 1)
+                words = line.split()
+                if len(words) == 2 and words[0] == b"sig":
+                    # (A signal for what runs in the foreground, never the shell itself.)
+                    try:
+                        group = os.tcgetpgrp(fd)
+                        if group > 0 and group != pid:
+                            os.killpg(group, int(words[1]))
+                    except (OSError, ValueError):
+                        pass
+                    continue
                 try:
-                    r, c = [int(x) for x in line.split()]
+                    r, c = [int(x) for x in words]
                     size(r, c)
                 except ValueError:
                     pass
@@ -264,6 +275,21 @@ export class PtySession extends EventEmitter {
     }
   }
 
+  /**
+   * Send `signal` ('KILL', 'TERM', 'INT' or 'HUP') to the program running in the terminal's foreground (never the shell
+   * itself): Force stop for a command that doesn't stop on Ctrl+C.
+   */
+  signalForeground(signal = 'KILL') {
+    const n = { HUP: 1, INT: 2, KILL: 9, TERM: 15 }[signal];
+    if (this.exited || !n) return false;
+    try {
+      this.child.stdio[3].write(`sig ${n}\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** End it as closing a terminal window would (the shell and what runs in it are hung up); forced after a moment. */
   end() {
     if (this.exited) return;
@@ -317,6 +343,7 @@ export function firstCommand(text, max = 8000) {
  * skipped }, then { type: 'output', data } as the terminal shows things and { type: 'exit', code } when it ends.
  * `fresh`: the terminal was opened just now (`run`, a command to type into it, is then typed once its shell is ready;
  * into one already open it is not, as something else may run there: `skipped` says so). `onEnd` ends the terminal.
+ * A console's real terminal (see shell.js) also sends { type: 'reset', replay } when it was cleared.
  */
 export function connectTerminal(ws, session, { fresh = false, run = null, onEnd = () => session.end() } = {}) {
   const send = (msg) => {
@@ -330,8 +357,11 @@ export function connectTerminal(ws, session, { fresh = false, run = null, onEnd 
   }
   const onData = (data) => send({ type: 'output', data });
   const onExit = ({ code }) => send({ type: 'exit', code });
+  // (A console's real terminal that was cleared: the page shows what is left of it afresh.)
+  const onReset = (replay) => send({ type: 'reset', replay });
   session.on('data', onData);
   session.on('exit', onExit);
+  session.on('reset', onReset);
   if (fresh && command) typeWhenSettled(session, command);
   ws.on('message', (raw) => {
     let msg;
@@ -352,6 +382,7 @@ export function connectTerminal(ws, session, { fresh = false, run = null, onEnd 
   ws.on('close', () => {
     session.off('data', onData);
     session.off('exit', onExit);
+    session.off('reset', onReset);
   });
 }
 

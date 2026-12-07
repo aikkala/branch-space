@@ -111,7 +111,8 @@ export async function openProject(repoArg, opts = {}) {
   const jobs = new Jobs(repo, dataDir);
   const suggestions = new Suggestions(repo, dataDir);
   // The commands the person approves in a chat run in consoles: live windows of their own that outlive the chat.
-  const consoles = new Consoles(dataDir);
+  // Each console is a real terminal (the person's shell, shared with Claude's commands) where the computer has them.
+  const consoles = new Consoles(dataDir, { terminals: true });
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
     consoles,
@@ -400,6 +401,8 @@ export async function openProject(repoArg, opts = {}) {
       consoles: consoles.list(),
       // Each branch's consoles (by name), where its commands show, also those of closed branches (see consoles.js).
       terminals: consoles.terminalList(),
+      // Whether a console is a real terminal here (see Consoles.usesShell): the page draws them so.
+      liveConsoles: consoles.usesShell({ type: 'terminal' }),
       chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),
@@ -2584,17 +2587,19 @@ export async function openProject(repoArg, opts = {}) {
       ws.on('close', () => clients.delete(ws));
     },
     /**
-     * A page opened the full terminal of a chat's console (`terminal`, or the first of the chat about `branch`) over WebSocket `ws`,
-     * `cols` × `rows` big, maybe with a command to type into it (`run`): open it (or join the one open there) and
-     * pass what is typed and shown between them (see pty.js).
+     * A page opened the terminal of a chat's console (`terminal`, or the first of the chat about `branch`) over WebSocket `ws`,
+     * `cols` × `rows` big: the console's own real terminal where consoles are real terminals, else its full terminal,
+     * maybe with a command to type into it (`run`). It is opened (or the one open there joined) and what is typed and
+     * shown passes between them (see pty.js).
      */
     async addTerminalClient(ws, { branch, terminal = null, cols, rows, run = null }) {
       try {
-        if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+        // (A console of a closed branch still shows what its terminal showed last.)
+        if (!consoles.terminal(terminal)?.gone && !(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
         const defaultBranch = await repo.defaultBranch(await repo.branches());
-        const { session, fresh, terminal: id } = await chats.fullTerminal(branch, { terminal, cols, rows, defaultBranch });
+        const { session, fresh, terminal: id, live } = await chats.fullTerminal(branch, { terminal, cols, rows, defaultBranch });
         if (ws.readyState !== 1) return;
-        connectTerminal(ws, session, { fresh, run, onEnd: () => consoles.endFull(id) });
+        connectTerminal(ws, session, { fresh, run: live ? null : run, onEnd: () => consoles.endFull(id) });
       } catch (err) {
         if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: err.message }));
         ws.close();
