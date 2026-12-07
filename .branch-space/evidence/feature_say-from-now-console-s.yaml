@@ -1,0 +1,10 @@
+done:
+  - When the console's "Let Claude see what I run here" switch is off, its hover text says that only what is run after ticking it is shared
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The off-switch hover text now ends with "Only what you run after ticking it is shared."
+    done: [1]
+    files: [web/src/consoles.js, server/ownCommandsView.test.js, .branch-space/code/web/src/consoles.js.yaml]
+    evidence:
+      - { kind: test, what: Switch wording test, test: server/ownCommandsView.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1097 tests pass" }
