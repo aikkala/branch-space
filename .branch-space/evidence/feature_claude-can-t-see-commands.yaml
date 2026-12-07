@@ -1,0 +1,42 @@
+done:
+  - Each of the person's own commands records, as it starts, whether "Let Claude see what I run here" was on for its console
+  - Claude is told only about commands that started while sharing was on (the list of the person's commands with their output, the "running …" line about busy consoles, and a running command's latest output)
+  - Switching sharing off hides a still-running command from then on; switching it back on reveals nothing that ran or was hidden while it was off
+  - Old saved commands without the new record count as not shared
+  - The switch on the page stays as it is; the console's note on switching on says "(from now on)"
+  - Tests in server/ cover run while off then switch on, run while on, and switching off mid-command
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each of the person's own commands (typed in the input line or straight into a real terminal) notes whether sharing was on as it started, and Claude is told only about those, both in the list of their commands and in the line saying what runs in each console
+    done: [1, 2]
+    files: [server/consoles.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Run while off then switch on stays hidden; run while on is seen while running and after, test: server/shareFromNow.test.js }
+      - { kind: test, what: Same for commands typed straight into a real terminal, test: server/liveConsoles.test.js }
+  - claim: Switching sharing off hides the person's commands in that console from then on, one still running included, and switching it back on reveals none of them; only later commands are seen
+    done: [3]
+    files: [server/consoles.js]
+    evidence:
+      - { kind: test, what: Switch off mid-command, then back on, test: server/shareFromNow.test.js }
+  - claim: Commands saved before this change, without the new record, count as not shared when the app loads them
+    done: [4]
+    files: [server/consoles.js]
+    evidence:
+      - { kind: test, what: Old saved runs load as not shared, test: server/shareFromNow.test.js }
+  - claim: The switch's note when turned on now reads "Claude can now see what you run here (from now on)."; the page itself is unchanged
+    done: [5]
+    files: [server/consoles.js]
+    evidence:
+      - { kind: test, what: Note text checked, test: [server/shareFromNow.test.js, server/ownCommands.test.js] }
+  - claim: The existing tests that expected the old behaviour now check the new one, and the whole suite and build pass
+    done: [6]
+    files: [server/ownCommands.test.js, server/liveConsoles.test.js, server/shareFromNow.test.js]
+    evidence:
+      - { kind: command, what: New tests, command: "node --test server/shareFromNow.test.js", expect: "fail 0" }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1085 tests, all pass" }
+      - { kind: text, what: Before and after, text: "With the old server/consoles.js and server/chat.js, all 4 tests in server/shareFromNow.test.js fail; with the new code they pass." }
+  - claim: The Code Space descriptions of the changed functions say how sharing now works
+    done: [2, 3]
+    files: [.branch-space/code/server/consoles.js.yaml, .branch-space/code/server/chat.js.yaml]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

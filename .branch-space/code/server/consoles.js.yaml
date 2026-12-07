@@ -4,10 +4,10 @@ symbols:
   Consoles:
     description: "The consoles of one project, running and finished, kept in its data folder until the person closes them (finished ones go by themselves after a week, or when there are too many), with each console's real terminal while it is open. Tells the page whenever one changes."
     notes: "A password goes from the page straight to the waiting sudo helper (see askpass.js), or is typed into the console's real terminal, and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach. What the person's own shell remembers between their commands is kept in memory only (settings may hold secrets), so it starts afresh when the app restarts. Real and full terminals are kept in memory too and end with the app."
-    fingerprint: 186670ae
+    fingerprint: 4df16d46
   Consoles.start:
     description: "Starts a command in one of its chat's consoles (the one given if it is free, else one picked as pickTerminal does), with the chat and branch it came from, and notes where it runs: what the person set the console to, else what Claude said, else a guess from the command; the console then follows it. In a real terminal it is typed into the console's shell (see startInShell); otherwise its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
-    fingerprint: 86f7c3f4
+    fingerprint: 200e65a1
   Consoles.runOwn:
     description: "The person typed a command into a console: it runs there in the branch's folder as their own, in a shell that starts where their last command there left off (the folder it moved to with cd, the settings it made with export or by activating an environment) and that they can type to while it runs. It may run beside one of Claude's in the same console; Claude's next command then goes to a free console."
     fingerprint: ad5fc551
@@ -21,11 +21,11 @@ symbols:
     description: "The person has nothing more to type to their command, like Ctrl+D in a terminal."
     fingerprint: bd5112af
   Consoles.setShare:
-    description: "\"Let Claude see what I run here\" for one console, on by default for a new console: while on, Claude is told the person's latest commands there and their output, secrets blanked. The console notes each change, so it is plain when Claude can see."
-    fingerprint: 1ab19ccb
+    description: "\"Let Claude see what I run here\" for one console, on by default for a new console: Claude is told the person's commands there and their output, secrets blanked, but only those started while it was on (each command notes this as it starts). Switching it off hides every command of theirs there from then on, one still running too, and switching it back on reveals none of them. The console notes each change, so it is plain when Claude can see."
+    fingerprint: 48499d7d
   Consoles.ownFor:
-    description: "What Claude may know of the person's own commands in one chat's consoles: for each console where Claude may see, its name and the latest few commands since it was last cleared, with how they ended and the end of their output, obvious secrets blanked (see blankSecrets). Nothing from consoles where it may not."
-    fingerprint: 4a6d70b6
+    description: "What Claude may know of the person's own commands in one chat's consoles: for each console where Claude may see, its name and the latest few commands since it was last cleared that started while it could see (and weren't hidden since), with how they ended and the end of their output, obvious secrets blanked (see blankSecrets). Nothing from consoles where it may not, and commands saved before this was noted count as not seen."
+    fingerprint: cefe39e2
   Consoles.privateDir:
     description: "A folder only this user can open, where the person's shells note their state for a moment; removed when the app ends."
     fingerprint: eeabdcea
@@ -212,7 +212,7 @@ symbols:
   Consoles.shellHooks:
     description: "How a console's real terminal tells the consoles about its commands: the person's own command becomes a run of theirs as it starts, output is kept (and plain text made from it for Claude), a password question is noticed, and the end gives the exit code and the lines naming the pictures and pages it made."
     notes: Ctrl+C (exit code 130) counts as stopped rather than failed.
-    fingerprint: 42f4af8a
+    fingerprint: 522f4f7d
   Consoles.shellHandle:
     description: "Stop, Force stop and ending for a command in a real terminal: Ctrl+C, the foreground program killed at once, or both a moment apart."
     fingerprint: 4e099d72
