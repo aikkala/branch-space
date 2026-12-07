@@ -25,6 +25,7 @@ import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
+import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, HIDE_LABEL } from './prBadges.js';
@@ -97,6 +98,12 @@ export default function App() {
     setSelectedCommit(null);
     setSelectedForkPr(null);
   }, []);
+  // The first-time hint at the bottom of the picture goes for good once the picture has been used (one flag for all projects).
+  const [hintDone, setHintDone] = useState(() => pictureHintDone());
+  const finishHint = useCallback(() => { markPictureHintDone(); setHintDone(true); }, []);
+  useEffect(() => {
+    if (!hintDone && (selected || selectedCommit)) finishHint();
+  }, [hintDone, selected, selectedCommit, finishHint]);
   const selectCommit = (sha) => {
     setSelectedBranch(null);
     setSelectedCommit(sha);
@@ -703,6 +710,7 @@ export default function App() {
   const createBranch = async ({ from, name, prompt, deps, model }) => {
     const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps, fixes: newBranch?.fixes, model });
     setNewBranch(null);
+    finishHint();
     setSelected(job.branch);
     toast(`Claude started on ${job.branch}`, 'ok');
     refresh();
@@ -1723,8 +1731,8 @@ export default function App() {
             })}
           </g>
         </svg>
-        {named.filter((l) => !l.remote).length === 1 && (
-          <PictureHint>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
+        {!hintDone && named.filter((l) => !l.remote).length === 1 && (
+          <PictureHint onClose={finishHint}>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
         )}
       </div>
       {/* The key to the line colours, floating in the bottom-left corner above the task list's button (and beside the
@@ -2235,7 +2243,7 @@ const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';
  * that would take it too far up (see hintPlace.js). Measured after every render, on resizing and after the boxes
  * slide (their `left` is animated).
  */
-function PictureHint({ children }) {
+function PictureHint({ children, onClose }) {
   const ref = useRef(null);
   const [place, setPlace] = useState({ lift: 0 });
   const measure = useCallback(() => {
@@ -2265,6 +2273,7 @@ function PictureHint({ children }) {
     <div ref={ref} className="hint" style={style} data-lift={place.hidden ? 0 : place.lift || 0} data-hidden={place.hidden ? '1' : undefined}
          aria-hidden={place.hidden ? true : undefined}>
       {children}
+      <button type="button" className="hint-close" title="Hide this tip" aria-label="Hide this tip" onClick={onClose}>×</button>
     </div>
   );
 }

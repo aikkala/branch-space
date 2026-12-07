@@ -1,0 +1,9 @@
+description: >
+  Remembers in this browser, for the whole app, that the person has used the branch picture, so its first-time hint never comes back.
+symbols:
+  pictureHintDone:
+    description: Says whether the first-time hint has already been dealt with (the picture was used or the hint was closed).
+    fingerprint: 6ed2b065
+  markPictureHintDone:
+    description: Records that the hint is not needed any more.
+    fingerprint: 66603d20
