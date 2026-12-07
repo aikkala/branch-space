@@ -20,7 +20,7 @@ import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chat
 export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
-  const [folded, setFolded] = useState(false);
+  const [folded, setFolded] = useState(true);
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -155,7 +155,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage 
 export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
-  const [folded, setFolded] = useState(false);
+  const [folded, setFolded] = useState(true);
   const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(Date.now());
   const running = m.status === 'running';
