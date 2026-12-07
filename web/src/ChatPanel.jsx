@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { ChatConsoles } from './Consoles.jsx';
-import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
+import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark, terminalOfRun } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
-import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
+import { CONSOLE_GAP, CONSOLE_MIN_CHAT, clampBox, moveBox, resizeBox, withConsolesBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
 import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
@@ -205,8 +205,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   } : null;
   // "Open console" on a command's card: its tab in this chat's console panel (or its own chat, for an older one).
   const showRun = (consoleId) => {
-    const run = runs.find((r) => r.id === consoleId);
-    const t = run ? terminals.find((x) => x.id === run.terminal) : null;
+    const t = terminalOfRun(consoleId, runs, terminals);
     if (!t) return toast?.('That command was cleared from its console. Its output is still in the chat.');
     if (t.chat && t.chat !== chat?.id) return onShowConsole?.(t);
     setConsolesFor(chatKey);
@@ -227,7 +226,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     const r = el.getBoundingClientRect();
     const W = parent.clientWidth;
     const H = parent.clientHeight;
-    const start = { x: r.left - pr.left, y: r.top - pr.top, w: r.width, h: r.height };
+    // (With its consoles open the chat is drawn wider; the place kept is the chat's own, without them.)
+    const side = consolesShown ? el.querySelector('.chat-consoles')?.getBoundingClientRect().width ?? 0 : 0;
+    const start = { x: r.left - pr.left, y: r.top - pr.top, w: Math.max(CONSOLE_MIN_CHAT, r.width - (side ? side + CONSOLE_GAP : 0)), h: r.height };
     const sx = e.clientX;
     const sy = e.clientY;
     let moved = !!edge;
@@ -255,7 +256,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
   const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' } : undefined;
+  // A chat moved or resized by the person grows to the right by its console panel while that is open (kept on screen).
+  const drawn = shown && consolesShown && area ? withConsolesBox(shown, area.W) : shown;
+  const style = drawn ? { left: drawn.x, top: drawn.y, width: drawn.w, height: drawn.h, bottom: 'auto' } : undefined;
   const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '') + (consolesShown ? ' with-consoles' : '');
 
   const send = async (e) => {

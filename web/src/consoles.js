@@ -39,24 +39,6 @@ export function consoleState(c, now = Date.now()) {
   }
 }
 
-/**
- * Where the console's command came from, and whether its chat can be gone back to: `{ words, how, chatId }`, `how`
- * being 'open' (it is the chat on show about that branch), 'closed' (among the closed chats: going back reopens it)
- * or 'gone' (that chat was deleted). `chats`: the chats by branch; `archive`: the closed ones.
- */
-export function consoleChat(c, chats = {}, archive = []) {
-  const branch = c?.chat?.branch ?? c?.branch ?? null;
-  const chatId = c?.chat?.id ?? null;
-  const later = c?.kind === 'later';
-  const words = branch
-    ? `${later ? 'Set up in' : 'Started from'} the chat about ${branch}${later ? ' to run by itself' : ''}`
-    : 'Started from a chat';
-  if (!branch) return { words, how: 'gone', chatId, branch };
-  if (!chatId || chats[branch]?.id === chatId) return { words, how: 'open', chatId, branch };
-  if (archive.some((a) => a.id === chatId)) return { words: `${words} (an earlier chat)`, how: 'closed', chatId, branch };
-  return { words: `${words} (that chat was closed for good)`, how: 'gone', chatId, branch };
-}
-
 /** The list with console `c` added or brought up to date (from a live update). */
 export function withConsole(list = [], c) {
   if (!c?.id) return list;
