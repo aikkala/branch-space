@@ -867,7 +867,7 @@ button.link:hover { background: none; }
 .term-seen-mark { font-size: 10.5px; font-weight: normal; padding: 0 5px; border-radius: 4px; color: var(--c-console-label); border: 1px dashed var(--c-console-border); white-space: nowrap; }
 .term-seen-mark.on { color: var(--c-console-seen); background: var(--c-console-seen-soft); border: 1px solid transparent; }
 /* "1 running" by an earlier chat whose consoles still have a program running. */
-.chat-history-running { display: inline-flex; align-items: center; gap: 4px; color: var(--c-console-win-running); font-size: 12px; font-weight: 600; }
+.chat-history-running { display: inline-flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: 4px; color: var(--c-console-win-running); font-size: 12px; font-weight: 600; }
 .chat-history-running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c-console-win-running); }
 /* The branch panel: Claude's steps while building, and a line about programs run there from a chat. */
 .side-consoles-running { margin: 4px 0; }
@@ -1011,8 +1011,8 @@ button.link:hover { background: none; }
 }
 .chat-history-forget { margin: 4px 4px 0 0; }
 .chat-history-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
-.chat-history-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-history-meta .muted { white-space: nowrap; }
+.chat-history-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 3em; }
+.chat-history-meta .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 
@@ -1162,6 +1162,9 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 /* ---- the task list -------------------------------------------------------- */
 .tasks-dock { position: absolute; left: 16px; bottom: 16px; z-index: 8; display: flex; gap: 8px; transition: left 0.25s; }
 .tasks-dock.beside-chat, .tasks.beside-chat { left: 412px; }
+/* Beside a docked chat with its console panel open (wider), the task list's tab moves along and the colour key steps aside. */
+.app:has(.chat.with-consoles:not(.floating):not(.full):not(.phone)) .tasks-dock.beside-chat { left: min(886px, calc(100% - 260px)); }
+.app:has(.chat.with-consoles:not(.floating):not(.full):not(.phone)) .legend-key.beside-chat { display: none; }
 .tasks-pill, .tasks-new { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px; }
 .tasks-pill.autopilot { border-color: var(--c-autopilot); }
 .tasks-pill.asking { border-color: var(--c-question); }

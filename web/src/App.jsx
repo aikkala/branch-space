@@ -136,6 +136,7 @@ export default function App() {
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
   const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
+  const [chatConsolesShown, setChatConsolesShown] = useState(false); // the chat's console panel is open (it is wider then)
   const [consolesOpen, setConsolesOpen] = useState(false); // the overview of running programs (see RunningList)
   // A console the chat is asked to show in its console panel ({ terminal, n }; `n` changes each time it is asked).
   const [consoleFocus, setConsoleFocus] = useState(null);
@@ -223,7 +224,7 @@ export default function App() {
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
-    const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
+    const chatW = chatDocked && W > 700 ? (chatConsolesShown ? 874 : 400) : 0; // the chat sits on the left (wider with its consoles)
     const historyW = graph.history ? 130 : 0; // room for the "earlier commits" label on the left
     const usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
     const usableH = H - 160;
@@ -233,7 +234,7 @@ export default function App() {
     const left = 60 + chatW + historyW;
     const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked]);
+  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked, chatConsolesShown]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
@@ -1909,6 +1910,7 @@ export default function App() {
         terminals={state.terminals ?? []}
         runs={state.consoles ?? []}
         consoleFocus={consoleFocus}
+        onConsolesShown={setChatConsolesShown}
         onShowConsole={showConsole}
         toast={toast}
         onClear={clearChat}

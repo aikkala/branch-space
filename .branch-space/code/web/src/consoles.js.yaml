@@ -1,5 +1,5 @@
 description: >
-  The page's plain-words, list and timeline helpers for consoles (Consoles.jsx): what each branch's consoles show and in which order, how Claude's build steps are folded, whether consoles fit side by side, how the list is grouped, how a command is doing and which chat it came from, how its output is followed from the live updates, and which commands need the full terminal.
+  The page's plain-words, list and timeline helpers for consoles (Consoles.jsx): which consoles belong to a chat and which tab is on show, what a console shows and in which order, how Claude's build steps are folded for the branch panel, how many programs still run in a chat and what is asked before removing it, the overview of running programs, whether Claude can see a console, how a command is doing, how its output is followed from the live updates, and which commands need the full terminal.
 symbols:
   consoleEntries:
     description: "What a console shows, oldest first: the commands from the chat, its notes and Claude's build steps in the order they happened, with runs of reading and searching folded into one quiet line; what came before the console was cleared is left out."
@@ -10,18 +10,6 @@ symbols:
   isQuietStep:
     description: "Whether a step of Claude's only reads, searches or edits, and so is folded with its neighbours."
     fingerprint: 76c6f368
-  branchTerminals:
-    description: "The open consoles of a branch, its first one first; a branch where nothing happened yet still shows one."
-    fingerprint: 85c75adb
-  terminalGroups:
-    description: "The Consoles list's parts: consoles where something runs, free ones, and those of branches merged and closed."
-    fingerprint: 4d7755f4
-  sideBySide:
-    description: "How many consoles fit side by side (one on a phone, at most three)."
-    fingerprint: 85c65e7f
-  consoleLayout:
-    description: "Which consoles to show at once: all side by side when they fit, else as tabs with the chosen one shown."
-    fingerprint: 1a58eff1
   terminalRuns:
     description: "The commands shown in one console, oldest first."
     fingerprint: f65390e1
@@ -29,10 +17,10 @@ symbols:
     description: "The command still running in a console, if any."
     fingerprint: f1aa6abc
   terminalOfRun:
-    description: "The console a command from the chat runs (or ran) in."
+    description: "The console where a command shows, for \"Open console\" on its card in the chat."
     fingerprint: e4ef353e
   runningOn:
-    description: "The commands still running on a branch, asked about before merging into it."
+    description: "The commands still running on a branch, in the consoles of any of its chats, asked about before merging into it."
     fingerprint: dfaccf08
   runningMergeWords:
     description: "The question asked before merging into a branch where a command still runs: merge anyway, or wait until it finishes."
@@ -56,8 +44,8 @@ symbols:
     description: "The prompt in front of the input line: where the person's shell is, then $."
     fingerprint: ab03c9a1
   shareWords:
-    description: "What the \"Let Claude see what I run here\" switch says, on or off, and what it means."
-    fingerprint: 2381c21a
+    description: "What the switch under a console says, on or off: whether Claude is told what the person runs there (on for a new console), and that passwords and things that look secret are blanked in its copy."
+    fingerprint: a7a578c8
   withTerminal:
     description: "The list of consoles with one added or brought up to date from a live update."
     fingerprint: 76cb1843
@@ -70,9 +58,6 @@ symbols:
   consoleState:
     description: "What a command in a console is doing, in plain words, and its colour (running, waiting for the password, finished, failed or stopped)."
     fingerprint: 3c1b6973
-  consoleChat:
-    description: "Which chat a command came from, in plain words, and whether that is the chat on show, a closed one to reopen, or one deleted since."
-    fingerprint: a5ce7cfc
   withConsole:
     description: "The list of commands with one added or brought up to date from a live update."
     fingerprint: 7c8d75b6
@@ -86,8 +71,8 @@ symbols:
     description: "The address of a command's picture or page, which changes when the file does so it is shown afresh."
     fingerprint: 62d17ad7
   consolesButtonText:
-    description: "The words on the Consoles button."
-    fingerprint: e2dfb7ac
+    description: "The top bar's words for the overview of running programs: how many run in every chat's consoles (full terminals count too), or that one needs a password."
+    fingerprint: ec4bcc2f
   runningCount:
     description: "How many commands run in consoles right now."
     fingerprint: 74c25b7b
@@ -109,3 +94,24 @@ symbols:
   fullEndedWords:
     description: "What the full terminal says when it ended."
     fingerprint: 7d5d12a3
+  chatTerminals:
+    description: "The open consoles of one chat about a branch, its first one first; a chat where nothing ran yet still shows a first console, shared with Claude as a new one would be."
+    fingerprint: c6be131e
+  activeTerminal:
+    description: "The console tab on show: the one the person picked, else the chat's first."
+    fingerprint: 61e9713d
+  chatRunning:
+    description: "How many programs still run in one chat's consoles (commands running and full terminals open), for the mark in \"Earlier chats\" and the question before removing it."
+    fingerprint: b3c2f9b5
+  runningMark:
+    description: "The mark by an earlier chat whose consoles still have something running, such as \"1 running\"."
+    fingerprint: c822afb0
+  runningManyQuestion:
+    description: "The question asked before removing several chats at once when programs still run in some of them, or nothing when none do."
+    fingerprint: 90a0571d
+  runningPrograms:
+    description: "The rows of the overview of running programs: every command still running in a chat's console and every full terminal open, oldest first, each with its console and whether its chat is on show, among the earlier ones, or gone."
+    fingerprint: 4f0b158c
+  seenWords:
+    description: "The small mark on every console tab: \"Claude sees\" or \"Private\", with a line explaining it."
+    fingerprint: 718dc9be

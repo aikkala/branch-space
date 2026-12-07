@@ -856,7 +856,7 @@ export function RunningList({ terminals = [], runs = [], chats, archive, onShow,
     <Window className="consoles-list-win" name="consoles" id="consoles-list" title="Running programs" onClose={onClose} flexBody>
       <h2>Running programs</h2>
       <p className="muted small">
-        What still runs in your chats' consoles. Each chat has its own consoles, shown beside the chat: “Show” goes there.
+        What still runs in your chats' consoles. Each chat has its own consoles, shown beside the chat: click a program to go there.
       </p>
       <div className="consoles-list">
         {!rows.length && <p className="muted">Nothing is running right now.</p>}

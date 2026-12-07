@@ -73,7 +73,7 @@ function useArea(ref, open) {
  * right of the chat (folded away until the person opens it, or approves a command; on a phone it covers the chat
  * instead). `terminals` and `runs` are every console and command (see Consoles.jsx); `consoleFocus` ({ terminal, n })
  * asks to show a console of this chat (a password is asked there, or it was picked in the overview of running
- * programs), and `onShowConsole(t)` shows a console of another chat. Once a command ended, its output is in the card
+ * programs), and `onShowConsole(t)` shows a console of another chat; `onConsolesShown(on)` says when the panel opens or folds. Once a command ended, its output is in the card
  * and goes to Claude. "Earlier chats" marks the chats where a program still runs, and removing one asks first. One Claude set up to run by itself once some
  * work has finished is a card the person approves once; Branch Space then runs it at the time, without Claude.
  * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
@@ -82,7 +82,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], runs = [], consoleFocus = null, onShowConsole, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -130,6 +130,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     setLooks((l) => (l[chatKey] === id ? l : { ...l, [chatKey]: id }));
     api('/api/terminals/look', { branch, id }).catch(() => {});
   };
+  // (The page makes room for the wider chat while its consoles are shown.)
+  useEffect(() => {
+    onConsolesShown?.(consolesShown);
+  }, [consolesShown, onConsolesShown]);
   // (A chat the server makes for its first console keeps the panel open under its new id.)
   useEffect(() => {
     if (chat?.id && consolesFor === `branch:${branch}`) setConsolesFor(chat.id);
@@ -672,7 +676,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         )}
         <div className="chat-actions">
           <span className="chat-actions-left">
-            <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Close this conversation and start a new one; the old one is kept under Earlier chats with its consoles (what runs there keeps running)">
+            <button type="button" onClick={() => onClear(current)} disabled={thinking || (!messages.length && !runningHere)} title="Close this conversation and start a new one; the old one is kept under Earlier chats with its consoles (what runs there keeps running)">
               New chat
             </button>
             <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">

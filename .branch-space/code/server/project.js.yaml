@@ -23,7 +23,7 @@ symbols:
       - When Claude finishes work on a branch, check its evidence by itself in the background (never for PRs from other people)
       - Tell the person, once each, when Claude asks a question on a task, a task finishes or doesn't (also when the app stopped while it ran), autopilot stops by itself, or Claude stops at its usage limit (see notify.js)
       - '"Get the newest version from GitHub": bring a branch here that is only behind its copy there up to date, refusing in plain words when it has changes of its own, is open in a folder with unsaved changes, or Claude is busy with it'
-      - Keep each branch's consoles, where the chat's commands run (consoles.js): list them, open, rename, clear and close them, remember which one the person looks at, send their live updates, stop commands, pass a sudo password straight to the command, and serve the pictures and pages they made; after a merge each console of the branch merged into notes it, and a closed branch's consoles say so and stay
+      - Keep each chat's consoles, where its commands run (consoles.js): list them, open, rename, clear and close them, remember which one the person looks at, send their live updates, stop commands, pass a sudo password straight to the command, and serve the pictures and pages they made; after a merge each console of every chat on the branch merged into notes it, and a closed branch's consoles say so and stay; a chat where a program still runs is removed only once the person agreed to stop it
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 8da4d0e5
+    fingerprint: af482b77

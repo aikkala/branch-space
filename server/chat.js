@@ -800,10 +800,11 @@ export class Chats extends EventEmitter {
     });
   }
 
-  /** Put the conversation about `branch` (if it has any messages) among the closed ones. */
+  /** Put the conversation about `branch` (if it has any messages, or a program still runs in its consoles) among the closed ones. */
   close(branch) {
     const chat = this.chats.get(branch);
-    if (!chat?.messages.length) return;
+    // (A chat with no messages is kept too while a program still runs in its consoles, so it can still be found.)
+    if (!chat || (!chat.messages.length && !(chat.id && this.consoles.chatBusy(chat.id).total))) return;
     const { status, activity, ...rest } = chat;
     // (The same id as while it was open, so a console it started still knows it.)
     const id = rest.id && !this.archive.some((c) => c.id === rest.id) ? rest.id : newId();

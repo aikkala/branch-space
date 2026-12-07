@@ -102,6 +102,26 @@ test('each chat has its own consoles: a busy tab gets a new one in the same chat
   }
 });
 
+test('"New chat" keeps a chat without messages among the earlier ones while a program the person started runs in its consoles', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+  const { dir, work, consoles, chats } = await setup();
+  try {
+    const id = chats.consoleChat('main');
+    const own = await consoles.runOwn({ terminal: consoles.firstTerminal('main', { chat: id }).id, command: 'sh wait.sh', folder: work });
+    chats.reset('main');
+    assert.equal(chats.archive.some((c) => c.id === id), true, 'kept, so its running program can still be found');
+    assert.deepEqual(consoles.chatTerminals(id).map((t) => t.chat), [id]);
+    assert.equal(consoles.get(own.id).status, 'running');
+    // An empty chat with nothing running is simply dropped, as before.
+    chats.consoleChat('main');
+    chats.reset('main');
+    assert.equal(chats.archive.length, 1);
+  } finally {
+    fs.writeFileSync(path.join(dir, 'go'), '');
+    consoles.endAll();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a chat where a program still runs is removed only after asking; then the program is stopped and its consoles go', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
   const { dir, work, consoles, chats } = await setup();
   try {
