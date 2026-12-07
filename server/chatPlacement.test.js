@@ -68,3 +68,14 @@ test("each window's place is remembered under its own name, and putting it back 
   data.set('branch-space:window:tasks', 'not json');
   assert.equal(loadBox('tasks', storage), null);
 });
+
+test("a chat moved by the person grows to the right by its console panel, staying on screen", async () => {
+  const { withConsolesBox, CONSOLE_W, CONSOLE_GAP } = await import('../web/src/chatPlacement.js');
+  const box = { x: 100, y: 50, w: 400, h: 500 };
+  assert.deepEqual(withConsolesBox(box, 2000), { x: 100, y: 50, w: 400 + CONSOLE_GAP + CONSOLE_W, h: 500 });
+  const right = withConsolesBox({ ...box, x: 1500 }, 2000);
+  assert.equal(right.x + right.w <= 2000 - 8, true, 'moved left so the panel fits');
+  const narrow = withConsolesBox({ ...box, x: 0 }, 600);
+  assert.deepEqual([narrow.x, narrow.w], [0, 584], 'no wider than the area');
+  assert.equal(withConsolesBox({ ...box, w: 900 }, 600).w, 900, 'never narrower than the chat itself');
+});

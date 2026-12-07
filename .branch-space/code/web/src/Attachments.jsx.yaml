@@ -6,7 +6,7 @@ symbols:
     fingerprint: f0bd5466
   AttachButton:
     description: The Attach button, which opens the computer's file picker.
-    fingerprint: fefb79fc
+    fingerprint: e8ae05c4
   AttachmentList:
     description: The files being attached, with a small preview for pictures, their size and a button to take each off.
     fingerprint: 494dab1e

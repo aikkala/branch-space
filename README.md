@@ -347,27 +347,32 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   new, or anything more than running an existing script (such as code typed right into the command), is asked
   about every time. Claude is told to run only scripts that are already there, never to write new ones or change
   files first, and it still can't edit anything itself.
-- **One console per branch**: every branch (the main line too) has a **Console** in its side panel, a terminal-like
-  view of everything happening there, in order: the commands you approved in that branch's chat, with their live
-  output, and the steps Claude takes while building the branch. Claude's own steps are in a colour of their own, so
-  it is always clear who did what; its real commands (tests, installs) show in full with their output folded under
-  "show output", and runs of reading files and searching fold into one quiet line such as "looked at 12 files".
-  **+ New console** opens more (rename them, for example "server" and "tests"); **Bigger** shows them side by side,
-  two or three on a computer, and tabs beyond that and on a phone. A command goes to the console you are looking at,
-  unless something still runs there (a server, say): then to a free console, or a new one, so it never waits or
-  interrupts. Claude knows the branch's consoles by name, so you can say "run it in the server console". Merging
-  into a branch while something runs in its consoles asks first ("Merge anyway, or wait until it finishes?"), and
-  afterwards each of its consoles notes that work was added (running programs may need a restart). When a branch is
-  merged and closed, its consoles say so and move under **Earlier** in the top bar's **Consoles** list, which shows
-  every console, with what runs where.
+- **Each chat has its own consoles**: the **Consoles** button at the top of the chat unfolds a panel on its right
+  with that chat's consoles as tabs (on a phone it covers the chat; **Back to chat** switches back). It opens by
+  itself when you approve a command Claude suggested. A console shows, in order, the commands you approved in that
+  chat with their live output and the commands you typed there yourself. **+ New console** opens more (rename them,
+  for example "server" and "tests"). A command goes to the tab you are looking at, unless something still runs
+  there (a server, say): then to a free tab of the same chat, or a new one, so it never waits or interrupts. Claude
+  knows the chat's consoles by name, so you can say "run it in the server console". **New chat** leaves the old
+  chat's consoles running with it under **Earlier chats**, which marks chats where something still runs ("1
+  running"); removing such a chat asks first ("A program is still running in this chat. Stop it and remove the
+  chat?"). The top bar's **running** button lists every program still running in any chat and goes to its chat.
+  Merging into a branch while something runs in any of its chats' consoles asks first ("Merge anyway, or wait until
+  it finishes?"), and afterwards each of those consoles notes that work was added (running programs may need a
+  restart). The steps Claude takes while building a branch belong to no chat: they show under **Claude's steps**
+  in the branch's side panel, in a colour of their own; its real commands (tests, installs) show in full with their
+  output folded under "show output", and runs of reading files and searching fold into one quiet line such as
+  "looked at 12 files".
 - **Type your own commands into a console**: each console has an input line at its foot, like a terminal. What you
   type runs in the branch's folder (the project's folder for the main line), with its output live in a colour of its
   own; Claude's commands show beside it in Claude's colour and never go into your shell. Your shell remembers between
   commands where you moved to (`cd`) and what you set (`export`, activating an environment), until the app restarts;
   ↑ and ↓ bring back earlier commands. **Type to it** answers a running program's question (hidden as dots when it
-  asks for a password), and sudo's password box works as for Claude's commands. Claude doesn't see what you run
-  unless you tick **Let Claude see what I run here** for that console; then it is told your latest commands and their
-  output, so "I ran this and it failed, why?" works, and the console says **Claude can see**. On a phone it is a plain
+  asks for a password), and sudo's password box works as for Claude's commands. Claude sees what you run there and
+  what it prints, so "I ran this and it failed, why?" works; each tab says **Claude sees** or **Private**, and the
+  switch under the console turns it off. Passwords typed into sudo's box or hidden as dots never reach Claude, and
+  things that look secret (a database tool's `-p<password>`, `password=…`, `token=…`, `secret=…`, `api_key=…`,
+  `Authorization:` headers) are blanked in Claude's copy; you still see your own text unchanged. On a phone it is a plain
   text box with a **Run** button.
 - **A full terminal for programs that need one**: full-screen programs (vim, nano, top, less, man), ones that ask on
   the keyboard (ssh, su, `git commit` opening an editor) and bare prompts (python, node, psql) need a real terminal.

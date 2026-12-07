@@ -2,7 +2,7 @@
 // The page's plain-words and list helpers for consoles (web/src/consoles.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LONG_MS, consoleChat, consoleFilePath, consoleState, consolesButtonText, followOutput, isLong, withConsole, withoutConsole } from '../web/src/consoles.js';
+import { LONG_MS, consoleFilePath, consoleState, consolesButtonText, followOutput, isLong, withConsole, withoutConsole } from '../web/src/consoles.js';
 
 const now = 1_000_000_000_000;
 
@@ -23,24 +23,12 @@ test('a console says plainly how it is doing', () => {
   assert.match(consoleState({ status: 'stopped', note: 'the app stopped while it ran', startedAt: now - 1000, endedAt: now }, now).state, /app stopped/);
 });
 
-test('the button counts the running consoles and says when one needs the password', () => {
-  assert.equal(consolesButtonText([]), 'Consoles');
-  assert.equal(consolesButtonText([{ status: 'done' }]), 'Consoles');
-  assert.equal(consolesButtonText([{ status: 'running' }, { status: 'running' }, { status: 'done' }]), 'Consoles · 2 running');
-  assert.equal(consolesButtonText([{ status: 'running', password: { attempt: 1 } }]), 'Consoles · password needed');
-});
-
-test('a console knows its chat: the one on show, a closed one to reopen, or one closed for good', () => {
-  const c = { chat: { id: 'chat-1', branch: 'feature/x' }, branch: 'feature/x' };
-  assert.equal(consoleChat(c, { 'feature/x': { id: 'chat-1' } }, []).how, 'open');
-  assert.match(consoleChat(c, { 'feature/x': { id: 'chat-1' } }, []).words, /Started from the chat about feature\/x/);
-  const closed = consoleChat(c, { 'feature/x': { id: 'chat-2' } }, [{ id: 'chat-1', branch: 'feature/x' }]);
-  assert.equal(closed.how, 'closed');
-  assert.equal(closed.chatId, 'chat-1');
-  assert.match(closed.words, /earlier chat/);
-  assert.equal(consoleChat(c, { 'feature/x': { id: 'chat-2' } }, []).how, 'gone');
-  assert.match(consoleChat({ ...c, kind: 'later' }, { 'feature/x': { id: 'chat-1' } }).words, /Set up in the chat about feature\/x to run by itself/);
-  assert.equal(consoleChat({}, {}).how, 'gone');
+test('the top bar counts the running programs and says when one needs the password', () => {
+  assert.equal(consolesButtonText([]), '0 running');
+  assert.equal(consolesButtonText([{ status: 'running' }]), '1 running');
+  assert.equal(consolesButtonText([{ status: 'running' }, { status: 'running' }, { status: 'done' }]), '2 running');
+  assert.equal(consolesButtonText([{ status: 'running' }], 1), '2 running', 'an open full terminal counts too');
+  assert.equal(consolesButtonText([{ status: 'running', password: { attempt: 1 } }]), 'Password needed');
 });
 
 test('live updates keep the list and the whole output up to date', () => {
@@ -69,10 +57,11 @@ test('a picture\'s address names the console and the file, and changes when the 
   assert.equal(consoleFilePath('k 1', { path: 'out/my plot.png', mtime: 42 }), '/api/consoles/k%201/files/out/my%20plot.png?v=42');
 });
 
-// ---- one console per branch -------------------------------------------------------------------------------------
+// ---- each chat's consoles -----------------------------------------------------------------------------------------
 import {
-  FIRST_NAME, branchTerminals, consoleEntries, consoleLayout, isQuietStep, quietSummary, runningMergeWords, runningOn,
-  sideBySide, terminalBusy, terminalGroups, terminalOfRun, withTerminal, withoutTerminal,
+  FIRST_NAME, RUNNING_QUESTION, activeTerminal, chatRunning, chatTerminals, consoleEntries, isQuietStep, quietSummary,
+  runningManyQuestion, runningMark, runningMergeWords, runningOn, runningPrograms, seenWords, terminalBusy, terminalOfRun,
+  withTerminal, withoutTerminal,
 } from '../web/src/consoles.js';
 
 test("a console shows, in order, the commands from the chat, notes and Claude's steps, folded so it isn't a firehose", () => {
@@ -113,54 +102,91 @@ test("a console shows, in order, the commands from the chat, notes and Claude's 
   assert.deepEqual(consoleEntries({}), []);
 });
 
-test("a branch's consoles: its first one even before anything ran, side by side when they fit, else tabs", () => {
+test("a chat's consoles: only its own, its first one first, and one to show even before anything ran", () => {
   const terminals = [
-    { id: 't2', branch: 'main', name: 'server', createdAt: 2 },
-    { id: 't1', branch: 'main', name: FIRST_NAME, first: true, createdAt: 1 },
-    { id: 't3', branch: 'feature/x', name: FIRST_NAME, first: true, createdAt: 3 },
-    { id: 't4', branch: 'main', name: 'old', createdAt: 0, gone: { at: 5, merged: true } },
+    { id: 't2', branch: 'main', chat: 'c1', name: 'server', createdAt: 2 },
+    { id: 't1', branch: 'main', chat: 'c1', name: FIRST_NAME, first: true, createdAt: 1 },
+    { id: 't5', branch: 'main', chat: 'c2', name: FIRST_NAME, first: true, createdAt: 4 },
+    { id: 't3', branch: 'feature/x', chat: 'c3', name: FIRST_NAME, first: true, createdAt: 3 },
+    { id: 't4', branch: 'main', chat: 'c1', name: 'old', createdAt: 0, gone: { at: 5, merged: true } },
   ];
-  assert.deepEqual(branchTerminals(terminals, 'main').map((t) => t.id), ['t1', 't2'], 'first one first, closed ones left out');
-  assert.deepEqual(branchTerminals([], 'feature/y'), [{ id: null, branch: 'feature/y', name: FIRST_NAME, first: true, notes: [], createdAt: 0 }]);
+  assert.deepEqual(chatTerminals(terminals, 'main', 'c1').map((t) => t.id), ['t1', 't2'], 'first one first, closed ones and other chats left out');
+  assert.deepEqual(chatTerminals(terminals, 'main', 'c2').map((t) => t.id), ['t5']);
+  assert.deepEqual(chatTerminals([], 'feature/y', 'c9'), [{ id: null, branch: 'feature/y', chat: 'c9', name: FIRST_NAME, first: true, share: true, notes: [], createdAt: 0 }],
+    'a new chat shows its first console, shared with Claude as a new one would be');
+  assert.equal(chatTerminals(terminals, 'main', null)[0].id, null, 'a chat not made yet has none of its own');
 
-  assert.equal(sideBySide(380, false), 1, 'the branch panel is narrow');
-  assert.equal(sideBySide(1100, false), 3);
-  assert.equal(sideBySide(5000, false), 3, 'at most three');
-  assert.equal(sideBySide(1100, true), 1, 'one at a time on a phone');
-  const list = branchTerminals(terminals, 'main');
-  assert.deepEqual(consoleLayout(list, null, 2), { tabs: false, shown: list, active: 't1' });
-  assert.deepEqual(consoleLayout(list, 't2', 1), { tabs: true, shown: [list[1]], active: 't2' });
-  assert.equal(consoleLayout([...list, { id: 'x' }, { id: 'y' }], 't2', 3).tabs, true, 'beyond three, tabs');
+  const list = chatTerminals(terminals, 'main', 'c1');
+  assert.equal(activeTerminal(list, 't2').id, 't2');
+  assert.equal(activeTerminal(list, 'gone-one').id, 't1', 'the first one when the one picked is gone');
+  assert.equal(activeTerminal([], null), null);
 
   assert.deepEqual(withTerminal([terminals[0]], { ...terminals[0], name: 'web' }).map((t) => t.name), ['web']);
   assert.deepEqual(withTerminal([], terminals[0]).length, 1);
-  assert.deepEqual(withoutTerminal(terminals, 't2').map((t) => t.id), ['t1', 't3', 't4']);
+  assert.deepEqual(withoutTerminal(terminals, 't2').map((t) => t.id), ['t1', 't5', 't3', 't4']);
 });
 
-test('the Consoles list: running ones first, then free ones, and those of closed branches under "Earlier"', () => {
+test('a chat with a running program is marked, and removing it asks first', () => {
   const terminals = [
-    { id: 't1', branch: 'main', name: FIRST_NAME, first: true, createdAt: 1 },
-    { id: 't2', branch: 'main', name: 'server', createdAt: 2 },
-    { id: 't3', branch: 'feature/x', name: FIRST_NAME, first: true, createdAt: 3, gone: { at: 9, merged: true } },
+    { id: 't1', branch: 'main', chat: 'c1', name: FIRST_NAME, first: true },
+    { id: 't2', branch: 'main', chat: 'c1', name: 'server' },
+    { id: 't3', branch: 'main', chat: 'c2', name: FIRST_NAME, first: true, full: { since: 3 } },
+    { id: 't4', branch: 'feature/x', chat: 'c3', name: FIRST_NAME, first: true },
   ];
   const runs = [
     { id: 'a', terminal: 't2', branch: 'main', command: 'npm start', status: 'running', startedAt: 5 },
     { id: 'b', terminal: 't1', branch: 'main', command: 'npm test', status: 'done', startedAt: 4, endedAt: 6 },
-    { id: 'c', terminal: 't3', branch: 'feature/x', command: 'ls', status: 'done', startedAt: 1, endedAt: 2 },
+    { id: 'c', terminal: 't4', branch: 'feature/x', command: 'ls', status: 'done', startedAt: 1, endedAt: 2 },
   ];
-  const g = terminalGroups(terminals, runs);
-  assert.deepEqual(g.running.map((i) => [i.t.id, i.busy.id]), [['t2', 'a']]);
-  assert.deepEqual(g.open.map((i) => i.t.id), ['t1']);
-  assert.deepEqual(g.earlier.map((i) => i.t.id), ['t3']);
+  assert.equal(chatRunning('c1', terminals, runs), 1);
+  assert.equal(chatRunning('c2', terminals, runs), 1, 'an open full terminal counts');
+  assert.equal(chatRunning('c3', terminals, runs), 0);
+  assert.equal(chatRunning(null, terminals, runs), 0);
+  assert.equal(runningMark(1), '1 running');
+  assert.equal(runningMark(0), '');
+  assert.equal(RUNNING_QUESTION, 'A program is still running in this chat. Stop it and remove the chat?');
+  assert.equal(runningManyQuestion(0), null);
+  assert.match(runningManyQuestion(1), /one of these chats/);
+  assert.match(runningManyQuestion(3), /in 3 of these chats/);
+
   assert.equal(terminalBusy(terminals[1], runs).id, 'a');
   assert.equal(terminalBusy(terminals[0], runs), null);
   assert.equal(terminalOfRun('b', runs, terminals).id, 't1');
   assert.equal(terminalOfRun('nope', runs, terminals), null);
+});
 
-  // Merging into a branch where something runs asks first.
-  assert.deepEqual(runningOn('main', runs).map((r) => r.id), ['a']);
+test('the overview of running programs: every chat\'s, oldest first, each knowing its chat', () => {
+  const terminals = [
+    { id: 't1', branch: 'main', chat: 'c1', name: 'server' },
+    { id: 't2', branch: 'main', chat: 'old', name: FIRST_NAME, first: true, full: { since: 1 } },
+    { id: 't3', branch: 'feature/x', chat: 'gone', name: FIRST_NAME, first: true },
+  ];
+  const runs = [
+    { id: 'a', terminal: 't1', branch: 'main', command: 'npm start', status: 'running', startedAt: 5 },
+    { id: 'b', terminal: 't3', branch: 'feature/x', command: 'sleep 100', status: 'running', startedAt: 3 },
+    { id: 'c', terminal: 't1', branch: 'main', command: 'ls', status: 'done', startedAt: 1 },
+  ];
+  const rows = runningPrograms(terminals, runs, { main: { id: 'c1' } }, [{ id: 'old', branch: 'main' }]);
+  assert.deepEqual(rows.map((r) => [r.key, r.chat.how]), [['full-t2', 'closed'], ['run-b', 'none'], ['run-a', 'open']]);
+  assert.equal(rows[2].t.name, 'server');
+  assert.deepEqual(runningPrograms([], []), []);
+});
+
+test('every console tab says whether Claude can see it', () => {
+  assert.deepEqual([seenWords(true).on, seenWords(true).label], [true, 'Claude sees']);
+  assert.deepEqual([seenWords(false).on, seenWords(false).label], [false, 'Private']);
+  assert.match(seenWords(true).title, /blanked/);
+});
+
+test('merging into a branch where something runs, in any chat, asks first', () => {
+  const runs = [
+    { id: 'a', terminal: 't2', branch: 'main', chat: { id: 'c1' }, status: 'running' },
+    { id: 'b', terminal: 't9', branch: 'main', chat: { id: 'c2' }, status: 'running' },
+    { id: 'c', terminal: 't3', branch: 'feature/x', status: 'done' },
+  ];
+  assert.deepEqual(runningOn('main', runs).map((r) => r.id), ['a', 'b'], 'both chats count');
   assert.deepEqual(runningOn('feature/x', runs), []);
-  const words = runningMergeWords('main', 'main', runningOn('main', runs));
+  const words = runningMergeWords('main', 'main', runningOn('main', runs).slice(0, 1));
   assert.equal(words.text, 'A command is still running on the main line. Merge anyway, or wait until it finishes?');
   assert.match(runningMergeWords('feature/y', 'main', [{}, {}]).text, /^2 commands are still running on feature\/y\. Merge anyway, or wait until they finish\?$/);
 });

@@ -13,3 +13,6 @@ symbols:
   saveBox:
     description: Remembers where a window was put, or forgets it when the window is put back in its usual place.
     fingerprint: c774b4bc
+  withConsolesBox:
+    description: "Where a chat moved or resized by the person is drawn while its console panel is open: wider by the panel, on its right, kept on screen."
+    fingerprint: 7c9e56d1

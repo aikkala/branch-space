@@ -16,7 +16,7 @@ symbols:
   makeProject:
     description: Makes a new folder, or an existing one that isn't a project, into a project with a first saved version on main.
     notes: If anything fails, what it added is taken away again, so no half-made project is left behind.
-    fingerprint: f0521648
+    fingerprint: 8257ed19
   putOnGithub:
     description: Makes the project's GitHub copy (private or public) with the GitHub command-line tool, connects it and sends main there. Used by the start screen and by "Put it on GitHub…" in an open project's menu, where it sends the main line even when the folder has another branch open.
     notes: If the copy is made but sending the branch fails, it still counts as done and says to send the branch again later.

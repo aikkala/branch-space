@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { git } from './git.js';
 import { chatEnvNote } from './projectEnv.js';
+import { HIDDEN, blankSecrets } from './secrets.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -247,7 +248,7 @@ export function editedCommand(text) {
  * suggested), or ''.
  */
 export function changedNote(m) {
-  return m?.suggested && m.suggested !== m.command ? ` (the person changed it from your \`${m.suggested}\`)` : '';
+  return m?.suggested && m.suggested !== m.command ? ` (the person changed it from your \`${blankSecrets(m.suggested)}\`)` : '';
 }
 
 /**
@@ -268,12 +269,12 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
-    'Each approved command runs in one of the branch\'s consoles, which the person watches live (with any pictures or',
-    'web pages it makes); the chat stays open meanwhile, so the person may write to you while it runs. A command goes to',
-    'the console the person is looking at, unless something still runs there (a server, say): then to a free console',
-    'or a new one, so it never waits or interrupts. When the person asks for a particular console (for example "run it',
-    'in the server console"), name it on the block\'s first line: ```run console="server"```; a name the branch has no',
-    'console for opens a new console with that name. Each console has a type, shown to the person as a label: terminal',
+    'Each approved command runs in one of this chat\'s own consoles, shown as tabs in a panel beside the chat, which the',
+    'person watches live (with any pictures or web pages it makes); the chat stays open meanwhile, so the person may write',
+    'to you while it runs. A command goes to the console tab the person has open, unless something still runs there (a',
+    'server, say): then to a free tab of this chat or a new one, so it never waits or interrupts. When the person asks',
+    'for a particular console (for example "run it in the server console"), name it on the block\'s first line:',
+    '```run console="server"```; a name this chat has no console for opens a new console with that name. Each console has a type, shown to the person as a label: terminal',
     '(ordinary commands), desktop (a command that opens a window, a plot or a browser on the person\'s own screen) or',
     'container (commands run inside a container). When a command will open something on the person\'s screen, say so in',
     'your sentence ("this will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise',
@@ -340,7 +341,8 @@ export function folderNote(here, branch, sha = null) {
 export function runReport(runs) {
   return runs
     .map((r) => {
-      const cmd = `\`${r.command}\`${changedNote(r)}`;
+      // (Obvious secrets in the command and its output are blanked in Claude's copy, see blankSecrets.)
+      const cmd = `\`${blankSecrets(r.command)}\`${changedNote(r)}`;
       if (r.status === 'skipped') return `The person chose not to run ${cmd}${r.note ? ` (${r.note})` : ''}.`;
       if (r.status === 'failed' && r.exitCode == null) return `${cmd} could not be started: ${r.error ?? 'unknown error'}.`;
       const how = r.status === 'stopped'
@@ -349,6 +351,7 @@ export function runReport(runs) {
       let output = String(r.output ?? '');
       const cut = output.length > MAX_REPORT || r.truncated;
       if (output.length > MAX_REPORT) output = output.slice(-MAX_REPORT);
+      output = blankSecrets(output);
       const shown = output.trim() ? `\n${cut ? '(only the end of its output)\n' : ''}\`\`\`\n${output.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
       const where = r.mismatch ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)` : '';
       const password = r.passwordCancelled ? ' sudo asked for the person\'s password and they cancelled it, so it ran without it.' : '';
@@ -379,9 +382,9 @@ export function runningNote(consoles = [], now = Date.now(), { tail = 3000 } = {
   if (!consoles.length) return '';
   const each = consoles.map((c) => {
     const out = String(c.output ?? c.tail ?? '').trim();
-    const end = out ? `\nThe end of its output so far:\n\`\`\`\n${out.slice(-tail).replace(/```/g, "'''")}\n\`\`\`` : ' It has printed nothing yet.';
+    const end = out ? `\nThe end of its output so far:\n\`\`\`\n${blankSecrets(out.slice(-tail)).replace(/```/g, "'''")}\n\`\`\`` : ' It has printed nothing yet.';
     const waits = c.password ? ' It is waiting for the person to type the password sudo asked for.' : '';
-    return `\`${c.command}\` has been running for ${took(now - (c.startedAt ?? now))}${c.stopping ? ' (the person asked it to stop; it is finishing up)' : ''}.${waits}${picturesNote(c.pictures)}${end}`;
+    return `\`${blankSecrets(c.command)}\` has been running for ${took(now - (c.startedAt ?? now))}${c.stopping ? ' (the person asked it to stop; it is finishing up)' : ''}.${waits}${picturesNote(c.pictures)}${end}`;
   });
   return [
     `(Still running in ${consoles.length === 1 ? 'a console' : 'consoles'}, started from this chat; the person can see ${consoles.length === 1 ? 'it' : 'them'} live and chat with you meanwhile.`,
@@ -391,9 +394,9 @@ export function runningNote(consoles = [], now = Date.now(), { tail = 3000 } = {
 }
 
 /**
- * What Claude is told with a message about the branch's consoles (`terminals`: each { name, running: the run going on
+ * What Claude is told with a message about the chat's consoles (`terminals`: each { name, running: the run going on
  * in it, or null }): their names and what runs in each, so the person can say "run it in the server console". ''
- * when the branch has only its first console and nothing runs there.
+ * when the chat has only its first console and nothing runs there.
  */
 export function consolesNote(terminals = [], now = Date.now()) {
   const typed = (t) => (t.type && t.type !== 'terminal');
@@ -402,17 +405,17 @@ export function consolesNote(terminals = [], now = Date.now()) {
     const r = t.running;
     const kind = t.type === 'desktop' ? ' (a desktop console: its commands use the person\'s screen)' : t.type === 'container' ? ' (a container console: its commands run inside a container)' : '';
     // (The person's own command is named only where they let Claude see that console; else just that it is busy.)
-    const busy = !r ? 'free' : r.hidden ? `busy: the person is running something of their own there (for ${took(now - (r.startedAt ?? now))})` : `running \`${r.command}\` for ${took(now - (r.startedAt ?? now))}${r.own ? ' (the person typed it themselves)' : ''}`;
+    const busy = !r ? 'free' : r.hidden ? `busy: the person is running something of their own there (for ${took(now - (r.startedAt ?? now))})` : `running \`${blankSecrets(r.command)}\` for ${took(now - (r.startedAt ?? now))}${r.own ? ' (the person typed it themselves)' : ''}`;
     return `"${t.name}"${kind}: ${busy}`;
   });
-  return `(The branch's consoles, where approved commands run: ${each.join('; ')}.)\n`;
+  return `(This chat's consoles, where approved commands run: ${each.join('; ')}.)\n`;
 }
 
 /**
- * What Claude is told about the commands the person typed themselves into the branch's consoles, only from those where
- * they switched on "Let Claude see what I run here" (`shared`: each { name, runs }, see Consoles.ownFor): each
- * command, where it ran, how it ended and the end of its output, so "I ran X and it failed, why?" can be answered.
- * '' when there is nothing to tell.
+ * What Claude is told about the commands the person typed themselves into the chat's consoles, only from those where
+ * "Let Claude see what I run here" is on (`shared`: each { name, runs }, see Consoles.ownFor): each command, where it
+ * ran, how it ended and the end of its output (obvious secrets blanked), so "I ran X and it failed, why?" can be
+ * answered. '' when there is nothing to tell.
  */
 export function ownNote(shared = [], now = Date.now()) {
   const withRuns = shared.filter((t) => t.runs?.length);
@@ -427,16 +430,16 @@ export function ownNote(shared = [], now = Date.now()) {
   };
   const each = withRuns.map((t) => {
     const runs = t.runs.map((r) => {
-      const out = String(r.output ?? '').trim();
+      const out = blankSecrets(String(r.output ?? '').trim());
       const shown = out ? `\n\`\`\`\n${r.cut ? '…' : ''}${out.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
-      return `\`${r.command}\`${r.here ? ` (in ${r.here})` : ''}: ${how(r)}.${shown}`;
+      return `\`${blankSecrets(r.command)}\`${r.here ? ` (in ${r.here})` : ''}: ${how(r)}.${shown}`;
     });
     return `In the console "${t.name}", oldest first:\n${runs.join('\n\n')}`;
   });
   return [
-    '(The person typed these commands themselves into the branch\'s consoles, where they let you see what they run.',
+    '(The person typed these commands themselves into this chat\'s consoles, where they let you see what they run.',
     'You did not run them and cannot type into them; if they ask about one (why it failed, say), this is what happened.',
-    `Passwords they typed are never shown here.\n\n${each.join('\n\n')})\n`,
+    `Passwords they typed are never shown here, and obvious secrets are blanked as ${HIDDEN}.\n\n${each.join('\n\n')})\n`,
   ].join(' ');
 }
 

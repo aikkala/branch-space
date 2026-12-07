@@ -40,5 +40,6 @@ test('the prompt, who ran what, and the switch for Claude say it plainly', () =>
   assert.equal(isOwnRun({ kind: 'run' }), false);
   assert.equal(shareWords(false).label, 'Let Claude see what I run here');
   assert.equal(shareWords(true).label, 'Claude can see what you run here');
-  assert.match(shareWords(true).title, /Passwords are never shown/);
+  assert.match(shareWords(true).title, /Passwords never reach it/);
+  assert.match(shareWords(true).title, /blanked/);
 });

@@ -17,7 +17,7 @@ import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { copyName, saveShowForkPrs, saveShowPrLines } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
-import { BranchConsoles } from './Consoles.jsx';
+import { BuildSteps } from './Consoles.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
@@ -42,8 +42,9 @@ function duration(job) {
 const CONSOLE_OPEN_KEY = 'branch-space.console-open';
 
 /**
- * The branch panel's consoles (see Consoles.jsx): open with the branch, the main line too; folding them away is
- * remembered. `consoles`: { look, onLook, onGoToChat, onPopOut, toast } from the page.
+ * Claude's steps while building the branch (see BuildSteps in Consoles.jsx), when Claude worked on it; folding them
+ * away is remembered. What is run from a chat shows in that chat's consoles instead: a line says how many programs run
+ * on the branch, with a way to the overview of running programs (`consoles.onShowRunning()`).
  */
 function ConsoleSection({ branch, state, job, consoles }) {
   const [open, setOpen] = useState(() => localStorage.getItem(CONSOLE_OPEN_KEY) !== '0');
@@ -53,19 +54,24 @@ function ConsoleSection({ branch, state, job, consoles }) {
     localStorage.setItem(CONSOLE_OPEN_KEY, o ? '0' : '1');
     return !o;
   });
+  if (!job?.log && !running) return null;
   return (
     <section className="side-consoles">
-      <h3>
-        <button type="button" className="console-toggle" aria-expanded={open} onClick={toggle}
-                title="Everything happening on this branch: the commands you approve in its chat and the steps Claude takes while building it">
-          <span className="console-arrow">{open ? '▾' : '▸'}</span> Console{running ? ` · ${running} running` : job?.status === 'running' ? ' · Claude is working' : ''}
-        </button>
-      </h3>
-      {open && (
-        <BranchConsoles branch={branch} terminals={state.terminals ?? []} runs={runs} job={job} look={consoles.look?.[branch] ?? null}
-                        onLook={consoles.onLook} chats={state.chats} archive={state.chatArchive} onGoToChat={consoles.onGoToChat}
-                        toast={consoles.toast} onPopOut={consoles.onPopOut} />
+      {job?.log && (
+        <h3>
+          <button type="button" className="console-toggle" aria-expanded={open} onClick={toggle}
+                  title="The steps Claude took while building this branch: the commands it ran and what it read and changed">
+            <span className="console-arrow">{open ? '▾' : '▸'}</span> Claude's steps{job?.status === 'running' ? ' · Claude is working' : ''}
+          </button>
+        </h3>
       )}
+      {running > 0 && (
+        <p className="muted small side-consoles-running">
+          {running === 1 ? 'A program runs' : `${running} programs run`} on this branch, started from a chat.{' '}
+          {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>See them</button>}
+        </p>
+      )}
+      {open && job?.log && <BuildSteps branch={branch} job={job} />}
     </section>
   );
 }
@@ -297,7 +303,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         </section>
       )}
 
-      {/* The branch's consoles: everything happening on it (commands from its chat, Claude's steps) in one place. */}
+      {/* Claude's steps while building the branch (what is run from a chat shows in that chat's consoles). */}
       {local && consoles && <ConsoleSection branch={branch} state={state} job={job} consoles={consoles} />}
 
       {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
