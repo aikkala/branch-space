@@ -1,6 +1,7 @@
 // Run with: npm test
-// The type of a console (terminal, desktop or container): guessed from the command, said by Claude, set by hand, and
-// told to Claude (see server/consoles.js and chatRuns.js).
+// Where a command runs (terminal, desktop or container): guessed from the command or said by Claude on its run block,
+// and shown as a note on the command's card (see server/consoles.js, chatRuns.js and web/src/consoles.js). Consoles
+// themselves have no type.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -63,110 +64,82 @@ test('a run block can say where its command runs', () => {
   assert.deepEqual(runs.map((r) => [r.command, r.type]), [['python plot.py', 'desktop'], ['npm test', null]]);
 });
 
-test('a new console is a terminal, and follows what its latest command is', { skip: !posix }, async () => {
+test('each command has its own type: Claude\'s word beats the guess, and the console keeps none', { skip: !posix }, async () => {
   const { dir, work, data } = setup();
   const consoles = new Consoles(data, { askpass: false });
   try {
     const t = consoles.firstTerminal('main');
-    assert.equal(t.type, 'terminal');
-    assert.equal(t.typeFixed, null);
+    assert.equal('type' in t, false);
+    assert.equal('typeFixed' in t, false);
     const seen = [];
     consoles.on('terminal', (x) => seen.push(x.type));
     // (`xdg-open` isn't there in a test machine, so the command ends at once: only the type matters.)
     const a = await consoles.start({ command: 'xdg-open x.html 2>/dev/null; true', folder: work, branch: 'main', terminal: t.id });
     assert.equal(a.type, 'desktop');
-    assert.equal(consoles.terminal(t.id).type, 'desktop');
     await finished(consoles, a.id);
     const b = await consoles.start({ command: 'echo hi', folder: work, branch: 'main', terminal: t.id });
     assert.equal(b.type, 'terminal');
-    assert.equal(consoles.terminal(t.id).type, 'terminal');
     await finished(consoles, b.id);
-    assert.deepEqual(seen, ['desktop', 'terminal']);
-    // Claude's word beats the guess, for that command only.
     const c = await consoles.start({ command: 'echo hi', folder: work, branch: 'main', terminal: t.id, type: 'container' });
     assert.equal(c.type, 'container');
-    assert.equal(consoles.terminal(t.id).type, 'container');
     await finished(consoles, c.id);
+    assert.equal('type' in consoles.terminal(t.id), false);
+    assert.deepEqual(seen.filter((x) => x !== undefined), []);
+    assert.equal(typeof consoles.setTerminalType, 'undefined');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('the person can set a console\'s type by hand, and it stays until they let it follow its commands again', { skip: !posix }, async () => {
-  const { dir, work, data } = setup();
-  const consoles = new Consoles(data, { askpass: false });
-  try {
-    const t = consoles.firstTerminal('main');
-    const seen = [];
-    consoles.on('terminal', (x) => seen.push(x.type));
-    assert.equal(consoles.setTerminalType(t.id, 'container').type, 'container');
-    const a = await consoles.start({ command: 'echo hi', folder: work, branch: 'main', terminal: t.id });
-    assert.equal(a.type, 'container');
-    await finished(consoles, a.id);
-    // (Even a command that looks like it opens a window, or Claude saying otherwise, doesn't change what they set.)
-    const b = await consoles.start({ command: 'true # firefox', folder: work, branch: 'main', terminal: t.id, type: 'desktop' });
-    assert.equal(b.type, 'container');
-    await finished(consoles, b.id);
-    assert.equal(consoles.terminal(t.id).type, 'container');
-    // Back to following its commands: here its latest ran as a container, so that stays until the next one.
-    const back = consoles.setTerminalType(t.id, 'auto');
-    assert.equal(back.typeFixed, null);
-    const c = await consoles.start({ command: 'echo hi', folder: work, branch: 'main', terminal: t.id });
-    assert.equal(c.type, 'terminal');
-    await finished(consoles, c.id);
-    assert.throws(() => consoles.setTerminalType(t.id, 'spaceship'), /Terminal, Desktop or Container/);
-    assert.throws(() => consoles.setTerminalType('nope', 'desktop'), /isn't there/);
-    assert.ok(seen.includes('container'));
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('the type is kept when the app restarts, and old consoles without one are terminals', () => {
+test('old saved consoles that still have type fields load fine, and the fields are ignored and dropped', () => {
   const { dir, data } = setup();
   try {
     const consoles = new Consoles(data, { askpass: false });
     const t = consoles.firstTerminal('main');
-    consoles.setTerminalType(t.id, 'desktop');
-    const again = new Consoles(data, { askpass: false });
-    assert.equal(again.terminal(t.id).type, 'desktop');
-    assert.equal(again.terminal(t.id).typeFixed, 'desktop');
     const file = path.join(data, 'consoles.json');
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    for (const x of saved.terminals) delete x.type, delete x.typeFixed;
+    for (const x of saved.terminals) Object.assign(x, { type: 'desktop', typeFixed: 'container' });
     fs.writeFileSync(file, JSON.stringify(saved));
     const old = new Consoles(data, { askpass: false });
-    assert.equal(old.terminal(t.id).type, 'terminal');
-    assert.equal(old.terminal(t.id).typeFixed, null);
+    assert.equal(old.terminal(t.id).name, t.name);
+    assert.equal('type' in old.terminal(t.id), false);
+    assert.equal('typeFixed' in old.terminal(t.id), false);
+    assert.equal('type' in old.terminalView(old.terminal(t.id)), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('Claude is told which consoles use the desktop or a container', () => {
-  assert.equal(consolesNote([{ name: 'Console', type: 'terminal', running: null }]), '');
-  const note = consolesNote([{ name: 'Console', type: 'terminal', running: null }, { name: 'plots', type: 'desktop', running: null }, { name: 'box', type: 'container', running: null }]);
-  assert.match(note, /"plots" \(a desktop console: its commands use the person's screen\): free/);
-  assert.match(note, /"box" \(a container console: its commands run inside a container\): free/);
+test('Claude is told which consoles are free or busy, but not any type', () => {
+  assert.equal(consolesNote([{ name: 'Console', running: null }]), '');
+  const note = consolesNote([{ name: 'Console', running: null }, { name: 'plots', type: 'desktop', running: null }, { name: 'box', type: 'container', running: null }]);
+  assert.match(note, /"plots": free/);
+  assert.match(note, /"box": free/);
   assert.match(note, /"Console": free/);
-  // (A lone desktop console is worth telling about, too.)
-  assert.match(consolesNote([{ name: 'Console', type: 'desktop', running: null }]), /desktop console/);
+  assert.doesNotMatch(note, /desktop|container/);
+  // (A lone console that is busy is still listed.)
+  assert.match(consolesNote([{ name: 'Console', running: { command: 'npm run dev', startedAt: 0 } }], 5000), /"Console": running `npm run dev`/);
+});
+
+test('Claude\'s chat setup still tells it to mark run blocks with type="desktop" or type="container"', async () => {
+  const { runHowTo } = await import('./chatRuns.js');
+  const text = runHowTo();
+  assert.match(text, /```run type="desktop"```/);
+  assert.match(text, /type="container"/);
+  assert.doesNotMatch(text, /Each console has a type/);
 });
 
 // ---- the page's words for the types (web/src/consoles.js) ----
 
 test('the page says plainly where a command runs', async () => {
-  const { TYPE_CHOICES, typeNote, typeOf, typeWords } = await import('../web/src/consoles.js');
-  assert.equal(typeOf({ type: 'desktop' }), 'desktop');
-  assert.equal(typeOf({ type: 'container' }), 'container');
-  assert.equal(typeOf({ type: 'whatever' }), 'terminal');
-  assert.equal(typeOf({}), 'terminal');
-  assert.equal(typeOf(null), 'terminal');
-  assert.deepEqual(['terminal', 'desktop', 'container'].map((x) => typeWords(x).label), ['Terminal', 'Desktop', 'Container']);
+  const page = await import('../web/src/consoles.js');
+  const { typeNote } = page;
+  for (const gone of ['TYPE_CHOICES', 'typeOf', 'typeWords']) assert.equal(page[gone], undefined, gone);
   assert.equal(typeNote('desktop', 'now'), 'This is using your desktop: look at your screen.');
   assert.match(typeNote('desktop', 'will'), /will use your desktop/);
   assert.match(typeNote('container', 'now'), /inside a container/);
   assert.equal(typeNote('terminal', 'now'), null);
   assert.equal(typeNote(undefined, 'will'), null);
-  assert.deepEqual(TYPE_CHOICES.map((c) => c.value), ['terminal', 'desktop', 'container', 'auto']);
+  assert.equal(typeNote('container', 'was'), 'This ran inside a container.');
+  assert.equal(typeNote('desktop', 'was'), 'This used your desktop.');
 });

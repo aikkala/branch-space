@@ -1,8 +1,8 @@
-import { typeNote, typeOf, typeWords, TYPE_CHOICES } from './consoles.js';
+import { typeNote } from './consoles.js';
 
-// A console's type (see server/consoles.js): where its commands run. Only labels and hints: Terminal (the default),
-// Desktop (a command uses the computer's screen, so the person should look there; the picture itself is not shown)
-// and Container (the commands run inside a container).
+// Where a command runs (see server/consoles.js): a note on the command, not something a console has. Only hints:
+// Desktop (the command uses the computer's screen, so the person should look there; the picture itself is not shown)
+// and Container (the command runs inside a container). An ordinary command gets no note.
 
 /** The small picture for a type: a prompt, a screen or a box. */
 export function TypeIcon({ type }) {
@@ -19,28 +19,6 @@ export function TypeIcon({ type }) {
   }
   return (
     <svg {...common}><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M4.5 6l2.5 2-2.5 2M8.5 10.5h3" /></svg>
-  );
-}
-
-/**
- * The label on a console: its type, with the icon. With `onPick`, the label also opens the choice (Terminal, Desktop,
- * Container, or "pick by itself", which follows the commands that run there); `fixed` says the person chose it.
- */
-export function TypeBadge({ t, onPick }) {
-  const type = typeOf(t);
-  const words = typeWords(type);
-  const pick = onPick && !t.gone && t.id;
-  return (
-    <span className={`type-badge ${type}${pick ? ' pick' : ''}${t.typeFixed ? ' fixed' : ''}`}
-          title={`${words.title}${pick ? (t.typeFixed ? ' You chose this; pick "By itself" to let it follow the commands.' : ' Click to change it.') : ''}`}>
-      <TypeIcon type={type} />
-      <span>{words.label}</span>
-      {pick && (
-        <select value={t.typeFixed ?? 'auto'} onChange={(e) => onPick(e.target.value)} aria-label={`Type of console ${t.name}: ${words.label}. Change it`}>
-          {TYPE_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.value === 'auto' ? `By itself (now ${words.label})` : c.label}</option>)}
-        </select>
-      )}
-    </span>
   );
 }
 

@@ -56,23 +56,23 @@ symbols:
     description: "The consoles of one chat in the panel inside the chat window: a tab for each, \"+ New console\", Clear and Close for the one on show below, and the web page opened beside them."
     fingerprint: 42b967d1
   ConsoleTab:
-    description: "One console's tab, the only line about it: its name, its type label, \"Claude sees\" or \"Private\", and \"busy\" while something runs there. On the tab on show the name and type can be changed."
-    fingerprint: adb50ea5
+    description: "One console's tab, the only line about it: its name, \"Claude sees\" or \"Private\", and \"busy\" while something runs there. On the tab on show the name can be changed."
+    fingerprint: 5508039a
   BuildSteps:
     description: "Claude's steps while building a branch, in the branch panel: commands each on a line of their own (output folded under \"show output\"), reading and searching folded into one quiet line, and Claude's short messages. This work belongs to no chat."
     fingerprint: d38ba70c
   RunningRow:
     description: "One program in the overview: what runs, in which console, branch and chat (on show, earlier, or removed since), how it is doing, Stop, and a way to its chat's console."
-    fingerprint: 9d4bde8a
+    fingerprint: 22d96052
   RunningList:
     description: "The overview of every program still running in any chat's consoles (and full terminals open), oldest first, each with Stop and a way to its chat and console; a chat among the earlier ones is opened again."
     fingerprint: 9bc35644
   LivePane:
     description: "A console that is a real terminal: the terminal, its notes above it, and while a command asks for a password a line saying to type it into the terminal."
-    fingerprint: 997c4b7c
+    fingerprint: e8662fc2
   RunsPane:
     description: "A console without a real terminal: everything that happened there in order, newest at the bottom, following along unless the person scrolled up, its input line, and its full terminal when opened."
-    fingerprint: 6f60d2b9
+    fingerprint: f60de6ff
   BrowserPane:
     description: A web page beside the consoles (one a command made, or a server's address from the terminal), with Reload, Open in a new tab and Back to the console; an address of this computer is shown at the app's own address so it works from another device too.
     fingerprint: 957a50a3

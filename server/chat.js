@@ -1529,7 +1529,7 @@ export class Chats extends EventEmitter {
       // (A command the person typed themselves is named only where they let Claude see that console, and only when it
       // started while they did and they haven't switched it off since; see Consoles.setShare.)
       const running = r?.kind === 'own' ? (t.share && r.shared === true ? { ...r, own: true } : { hidden: true, startedAt: r.startedAt }) : r;
-      return { name: t.name, type: t.type ?? 'terminal', running };
+      return { name: t.name, running };
     });
   }
 
@@ -1540,7 +1540,7 @@ export class Chats extends EventEmitter {
    */
   consoleFor(branch, named = null) {
     const { terminal, wanted, moved } = this.consoles.pickTerminal(branch, { named, chat: this.get(branch).id });
-    return { terminal, fields: { terminal: terminal.id, consoleName: terminal.name, consoleType: terminal.type ?? 'terminal', ...(moved && wanted ? { busyConsole: wanted.name } : {}) } };
+    return { terminal, fields: { terminal: terminal.id, consoleName: terminal.name, ...(moved && wanted ? { busyConsole: wanted.name } : {}) } };
   }
 
   /** The folder kept for running commands about a branch that isn't open anywhere. */
@@ -1975,7 +1975,7 @@ export class Chats extends EventEmitter {
     }
     // (It may have ended already, for a command that couldn't start: then runEnded has said so.)
     if (this.runs(branch).find((r) => r.id === m.id)?.status === 'approved') {
-      this.patchRun(branch, m.id, { status: 'running', starting: false, consoleId: c.id, startedAt: c.startedAt, folder, where, mismatch, output: '', truncated: false, ...fields, consoleType: c.type ?? fields.consoleType });
+      this.patchRun(branch, m.id, { status: 'running', starting: false, consoleId: c.id, startedAt: c.startedAt, folder, where, mismatch, output: '', truncated: false, ...fields, consoleType: c.type });
       this.save();
     }
   }
