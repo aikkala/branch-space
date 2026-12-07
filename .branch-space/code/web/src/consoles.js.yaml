@@ -45,7 +45,7 @@ symbols:
     fingerprint: ab03c9a1
   shareWords:
     description: "What the switch under a console says, on or off: whether Claude is told what the person runs there (on for a new console), and that passwords and things that look secret are blanked in its copy."
-    fingerprint: a7a578c8
+    fingerprint: 656297dc
   withTerminal:
     description: "The list of consoles with one added or brought up to date from a live update."
     fingerprint: 76cb1843

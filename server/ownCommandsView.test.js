@@ -43,3 +43,7 @@ test('the prompt, who ran what, and the switch for Claude say it plainly', () =>
   assert.match(shareWords(true).title, /Passwords never reach it/);
   assert.match(shareWords(true).title, /blanked/);
 });
+
+test('the switch, when off, says only what is run after ticking it is shared', () => {
+  assert.match(shareWords(false).title, /Only what you run after ticking it is shared\./);
+});
