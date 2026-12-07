@@ -2,8 +2,8 @@ description: >
   The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's copies, which branch is the project's main line, which files and folders not saved with the project are brought along into branch copies (see BringAlong.jsx), notifications (in the browser and as phone alerts), using leftover Claude allowance (autopilot starting by itself in ticked projects, see Leftover.jsx), which Claude model and reasoning level each kind of work uses, how many closed chats are kept and how many days make a chat old, the place to look for a newer version of the app and choose between every change and releases only, and the way to report a problem or idea.
 symbols:
   SettingsDialog:
-    description: The Settings window, split into four tabs (Look, Project when a project is open, Claude, App) and laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switch for other people's suggested changes on the map, the Main line choice, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the "Bring along into branch copies" section, the Notifications section, the "Use leftover Claude allowance" section, the Claude models section, the Chats section, the App updates section when the app can update itself (it can start the update too), the App log button and the "Report an issue" button, whose windows take Settings' place until closed.
-    fingerprint: "34d582b7"
+    description: The Settings window, split into four tabs (Look, Project when a project is open, Claude, App) and laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switches for other people's suggested changes and for open PRs' lines on the map (with a note and "Show them again" when single PR lines are hidden), the Main line choice, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the "Bring along into branch copies" section, the Notifications section, the "Use leftover Claude allowance" section, the Claude models section, the Chats section, the App updates section when the app can update itself (it can start the update too), the App log button and the "Report an issue" button, whose windows take Settings' place until closed.
+    fingerprint: "10b4cacb"
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb
@@ -13,6 +13,9 @@ symbols:
   useShowPrLines:
     description: Gives the picture the choice of whether to draw the dashed lines for open PRs.
     fingerprint: f529b435
+  useHiddenPrLines:
+    description: Gives the picture, side panels and Settings the PR lines hidden one by one in this project, with ways to hide or show one and to show them all again.
+    fingerprint: caad75ce
   MainLineSection:
     description: >
       Settings' "Main line" part: shows which branch is the project's main line and lets the person pick another one, or "Automatic" to let Branch Space work it out.

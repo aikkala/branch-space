@@ -7,15 +7,18 @@ symbols:
   TerminalPane:
     description: "One console of a chat, under its tab: a line saying so while something runs that uses the desktop or a container, everything that happened there in order (following along at the bottom unless the person scrolled up), and the input line at its foot. It can show its full terminal instead (kept on show when the person switches tabs and back), and says when that is still open behind the console's view, with Show it and End it."
     fingerprint: 41f68bfa
-  TabHead:
-    description: "Above the console on show: its name (click to rename), its type label (to change it), whether something runs there, Clear, and Close (not for the chat's first console, nor while something runs or its full terminal is open)."
-    fingerprint: f51da604
+  TabButtons:
+    description: "At the end of the tab row: Clear and Close for the console on show (no Close for the chat's first console, nor while something runs or its full terminal is open)."
+    fingerprint: 2fab686c
+  RunState:
+    description: "How a command is doing, small in its upper right corner: grey once it ended well or was stopped, coloured while it runs, waits for a password or ended with a problem."
+    fingerprint: e891fdd5
   RunEntry:
     description: "A command Claude asked for in the chat and the person approved, always shown in full in Claude's colour and read-only: how it is doing, Stop, the password box, its output followed live, and what it made."
-    fingerprint: 4cea0930
+    fingerprint: 7281bbb0
   OwnEntry:
     description: "A command the person typed into the console, in their own colour like a terminal's prompt and output (with the folder it ran in): how it is doing, Stop, the password box when sudo asks, typing to it while it runs, and what it made."
-    fingerprint: fd1d0d27
+    fingerprint: e2872741
   TypeInto:
     description: "\"Type to it\": answering a question the person's running command asks. When the program seems to ask for a password, or the person ticks Hide, what is typed shows only as dots and never in the output; \"Done typing\" tells it nothing more comes."
     fingerprint: 99e00d55
@@ -50,11 +53,11 @@ symbols:
     description: "The pictures and web pages the command made, updating as they change; pages are shown in a sandbox, so they can't reach Branch Space."
     fingerprint: 55acf11e
   ChatConsoles:
-    description: "One chat's consoles in the panel inside the chat window: a tab for each with \"+ New console\", and the chosen one below with its name to change, Clear and Close. The tab picked is where the chat's next command goes first."
-    fingerprint: 8a32fa6c
+    description: "One chat's consoles in the panel inside the chat window: one row with a tab for each, \"+ New console\", and Clear and Close for the one on show, which is below. The tab picked is where the chat's next command goes first."
+    fingerprint: 88f3584b
   ConsoleTab:
-    description: "One console's tab: its name, its type label, \"Claude sees\" or \"Private\", and a dot while something runs there."
-    fingerprint: 93d26dad
+    description: "One console's tab, the only line about it: its name, its type label, \"Claude sees\" or \"Private\", and \"busy\" while something runs there. On the tab on show the name and type can be changed."
+    fingerprint: adb50ea5
   BuildSteps:
     description: "Claude's steps while building a branch, in the branch panel: commands each on a line of their own (output folded under \"show output\"), reading and searching folded into one quiet line, and Claude's short messages. This work belongs to no chat."
     fingerprint: d38ba70c

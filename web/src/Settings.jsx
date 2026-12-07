@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
@@ -10,7 +10,8 @@ import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { useShowDepLines } from './Linked.jsx';
-import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT } from './forkPrs.js';
+import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT,
+  loadHiddenPrLines, saveHiddenPrLines, setPrLineHidden, HIDDEN_PR_LINES_EVENT } from './forkPrs.js';
 import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
 import { consolesInUse, waitSentence, WAITS_FOR } from './updateWait.js';
 
@@ -55,10 +56,29 @@ export function useShowPrLines() {
   return on;
 }
 
+/**
+ * The PR lines hidden one by one in this page's project (a Set of prLineKey keys), following changes made from the
+ * picture, a side panel or Settings. Returns [hidden, setHidden(link, on), showAll].
+ */
+export function useHiddenPrLines() {
+  const id = projectIdFromPath();
+  const [keys, setKeys] = useState(() => loadHiddenPrLines(id));
+  useEffect(() => {
+    const changed = (e) => e.detail.projectId === id && setKeys(e.detail.keys);
+    window.addEventListener(HIDDEN_PR_LINES_EVENT, changed);
+    return () => window.removeEventListener(HIDDEN_PR_LINES_EVENT, changed);
+  }, [id]);
+  const hidden = useMemo(() => new Set(keys), [keys]);
+  const setHidden = useCallback((link, on) => setPrLineHidden(id, link, on), [id]);
+  const showAll = useCallback(() => saveHiddenPrLines(id, []), [id]);
+  return [hidden, setHidden, showAll];
+}
+
 export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
+  const [hiddenPrLines, , showAllPrLines] = useHiddenPrLines();
   const [showDepLines, setShowDepLines] = useShowDepLines();
   const [reporting, setReporting] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
@@ -108,7 +128,14 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
                          hint="Faint lines rise from the bottom of the picture, one for each open PR on GitHub that comes from someone's own copy of the project." />
           <SettingSwitch checked={showPrLines} onChange={saveShowPrLines}
                          title="Show lines for open PRs"
-                         hint="A dashed line joins each branch with an open PR to the branch it is proposed to go into. When off, the lines are gone from the picture; the branch's side panel still tells about its PR." />
+                         hint="A dashed line joins each branch with an open PR to the branch it is proposed to go into. When off, the lines are gone from the picture; the branch's side panel still tells about its PR. To hide just one, click its line and pick “Hide this line”." />
+          {hiddenPrLines.size > 0 && (
+            <p className="muted small hidden-pr-lines">
+              {hiddenPrLines.size === 1 ? '1 PR line is' : `${hiddenPrLines.size} PR lines are`} hidden in this project.{' '}
+              <button className="link" onClick={showAllPrLines}
+                      title="Draws the lines you hid one by one again (in this project)">Show {hiddenPrLines.size === 1 ? 'it' : 'them'} again</button>
+            </p>
+          )}
         </SettingsSection>
         </>)}
         {tab === 'project' && (<>

@@ -3,6 +3,7 @@
 // where its work started (the same look as the lines for projects this one uses, see linked.js, but from below).
 // The server sends them as `openPrs.forks`: [{ number, title, owner, author, branch, base, sha, from, url }]
 // (server/openPrs.js). PRs from the project's own GitHub copy (`openPrs.own`) only get a "PR #N" tag on their line.
+// Also the choices about the dashed lines of open PRs: all of them on or off, and single ones hidden one by one.
 
 const SHOW_KEY = 'branch-space:show-fork-prs';
 const SHOW_EVENT = 'branch-space-show-fork-prs';
@@ -137,3 +138,54 @@ export function saveShowPrLines(on) {
 }
 
 export { SHOW_PR_LINES_EVENT };
+
+// Single PR lines hidden one by one (clicking a dashed line, then "Hide this line"), kept in this browser per project.
+const HIDDEN_PR_LINES_EVENT = 'branch-space-hidden-pr-lines';
+const hiddenKey = (projectId) => `branch-space:hidden-pr-lines:${projectId ?? ''}`;
+
+/**
+ * What a hidden PR line is remembered by: its PR number (`#12`), so a new PR later made from the same branch is drawn
+ * again; a PR without a number yet by its branch and where it goes (`feature→main`).
+ */
+export function prLineKey(link) {
+  if (!link) return null;
+  return link.number != null ? `#${link.number}` : `${link.branch}→${link.base}`;
+}
+
+/** The PR lines hidden one by one in a project (a list of prLineKey keys). */
+export function loadHiddenPrLines(projectId) {
+  try {
+    const list = JSON.parse(globalThis.localStorage?.getItem(hiddenKey(projectId)) ?? '[]');
+    return Array.isArray(list) ? list.filter((k) => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHiddenPrLines(projectId, keys) {
+  const list = [...new Set(keys ?? [])];
+  try {
+    if (list.length) globalThis.localStorage?.setItem(hiddenKey(projectId), JSON.stringify(list));
+    else globalThis.localStorage?.removeItem(hiddenKey(projectId));
+  } catch {
+    /* private mode etc.: only this page */
+  }
+  globalThis.window?.dispatchEvent(new CustomEvent(HIDDEN_PR_LINES_EVENT, { detail: { projectId, keys: list } }));
+  return list;
+}
+
+/** Hide (`hidden` true) or show again one PR line in a project. Returns the new list. */
+export function setPrLineHidden(projectId, link, hidden) {
+  const key = typeof link === 'string' ? link : prLineKey(link);
+  const now = loadHiddenPrLines(projectId).filter((k) => k !== key);
+  return saveHiddenPrLines(projectId, hidden && key ? [...now, key] : now);
+}
+
+/** The PR lines to draw: all of them but those hidden one by one (`hidden`: a list or Set of prLineKey keys). */
+export function visiblePrLinks(links = [], hidden = []) {
+  const set = hidden instanceof Set ? hidden : new Set(hidden ?? []);
+  if (!set.size) return links;
+  return links.filter((l) => !set.has(prLineKey(l)));
+}
+
+export { HIDDEN_PR_LINES_EVENT };
