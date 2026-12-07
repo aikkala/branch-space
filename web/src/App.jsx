@@ -27,6 +27,7 @@ import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
+import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, HIDE_LABEL } from './prBadges.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx';
@@ -83,6 +84,8 @@ export default function App() {
   // How many of the newest commits the picture shows; older history fades away to the left until clicked.
   const [recent, setRecent] = useState(RECENT_COMMITS);
   const [selected, setSelectedBranch] = useState(null);
+  // The PR whose badge the pointer is over, so its dashed line lights up too.
+  const [hoveredPr, setHoveredPr] = useState(null);
   const [selectedCommit, setSelectedCommit] = useState(null); // sha of the commit being looked at
   // Looking at a branch and looking at a commit share the side panel: picking one closes the other.
   // A PR from someone else's copy of the project (its number), drawn as a faint line from space: it has a side
@@ -1220,6 +1223,13 @@ export default function App() {
   });
   // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
   const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
+  // The badges go on a clear spot of their line, away from branch names and the rest (see prBadges.js).
+  const prPlaces = placePrBadges(proposed, proposed.length ? pictureObstacles({
+    lines, nodes, remoteMarks, releaseMarks, links: proposed,
+    pin: hereNode ? { ...herePinSpace(state), node: hereNode } : null,
+    nameWidth: (l) => labelWidth(l.name, l.remote, state, { nameRow: true }),
+    subText: (l) => labelSubText(l.name, l.remote, state, prClash(l.name)),
+  }) : []);
   const hidePrLine = (p) => {
     setPrLineHidden(p, true);
     toast(`The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
@@ -1546,36 +1556,16 @@ export default function App() {
               </g>
             )}
 
-            {/* proposed merges (open PRs) */}
-            {proposed.map((p) => {
-              const badge = p.number != null ? `PR #${p.number}${p.conflict ? ' · clashes' : ''}` : null;
-              return (
-                <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.line ? 'selected' : ''}`}
-                   onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
-                  <path className="hit" d={p.d} />
-                  <path className="dash" d={p.d} />
-                  {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
-                  {badge && (
-                    <g className="badge" transform={`translate(${p.mid.x},${p.mid.y})`}
-                       onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
-                      <rect x={-textWidth(badge, 10.5) / 2 - 6} y={-9} width={textWidth(badge, 10.5) + 12} height={18} rx={9} />
-                      <text textAnchor="middle" y={3.5}>{badge}</text>
-                      <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
-                    </g>
-                  )}
-                  {/* Clicked (its branch picked): a small button by the line hides just this one. */}
-                  {selected === p.line && (
-                    <g className="hide-line" transform={`translate(${p.mid.x},${p.mid.y + (badge ? 22 : 0)})`}
-                       onClick={(e) => { e.stopPropagation(); hidePrLine(p); }}>
-                      <rect x={-textWidth('✕ Hide this line', 10.5) / 2 - 6} y={-9} width={textWidth('✕ Hide this line', 10.5) + 12} height={18} rx={9} />
-                      <text textAnchor="middle" y={3.5}>✕ Hide this line</text>
-                      <title>Stop drawing this PR's dashed line. The PR itself stays as it is; the branch's panel or Settings can show the line again.</title>
-                    </g>
-                  )}
-                  <title>{prLinkTitle(p, githubCheckedAt)}</title>
-                </g>
-              );
-            })}
+            {/* proposed merges (open PRs); their badges are drawn further down, on top of everything */}
+            {proposed.map((p) => (
+              <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.line ? 'selected' : ''} ${hoveredPr === p.branch ? 'hover' : ''}`}
+                 onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
+                <path className="hit" d={p.d} />
+                <path className="dash" d={p.d} />
+                {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
+                <title>{prLinkTitle(p, githubCheckedAt)}</title>
+              </g>
+            ))}
 
             {/* commits */}
             {[...nodes.values()].map((n) => (
@@ -1698,6 +1688,35 @@ export default function App() {
                       <text className="sub" y={16}>Claude is thinking of ideas…</text>
                     )}
                   </g>
+                </g>
+              );
+            })}
+
+            {/* PR badges, drawn last so nothing covers them even where the picture has no clear spot */}
+            {proposed.map((p) => {
+              const badge = prBadgeText(p);
+              const at = prPlaces.get(p);
+              return (
+                <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''}`}
+                   onMouseEnter={() => setHoveredPr(p.branch)} onMouseLeave={() => setHoveredPr(null)}
+                   onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
+                  {badge && (
+                    <g className="badge" transform={`translate(${at.badge.x},${at.badge.y})`}
+                       onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
+                      <rect x={-pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
+                      <text textAnchor="middle" y={3.5}>{badge}</text>
+                      <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
+                    </g>
+                  )}
+                  {/* Clicked (its branch picked): a small button by the line hides just this one. */}
+                  {selected === p.line && (
+                    <g className="hide-line" transform={`translate(${at.hide.x},${at.hide.y})`}
+                       onClick={(e) => { e.stopPropagation(); hidePrLine(p); }}>
+                      <rect x={-pillWidth(HIDE_LABEL) / 2} y={-9} width={pillWidth(HIDE_LABEL)} height={18} rx={9} />
+                      <text textAnchor="middle" y={3.5}>{HIDE_LABEL}</text>
+                      <title>Stop drawing this PR's dashed line. The PR itself stays as it is; the branch's panel or Settings can show the line again.</title>
+                    </g>
+                  )}
                 </g>
               );
             })}
@@ -2409,6 +2428,20 @@ function labelWidth(name, remote, state, { nameRow = false } = {}) {
   else if (unfinishedWork(job)) sub = `${unfinishedWork(job).text} — click for details`;
   else if (state.suggestions?.[name]?.status === 'thinking') sub = 'Claude is thinking of ideas…';
   return Math.max(main, textWidth(sub, 11.5));
+}
+
+/**
+ * About what the small text under a branch's name says (or null), for keeping PR badges off it. While Claude is
+ * working that text keeps changing, so the longest version stands in, to keep the badges from jumping around.
+ */
+function labelSubText(name, remote, state, clash) {
+  const job = state.jobs?.[name];
+  if (job?.status === 'running') return `Claude working · ${'x'.repeat(48)}`;
+  if (remote) return remoteSubText(name, state);
+  if (unfinishedWork(job)) return `${unfinishedWork(job).text} — click for details`;
+  if (clash) return `PR #${clash.number} clashes with ${clash.against} — click for details`;
+  if (state.suggestions?.[name]?.status === 'thinking') return 'Claude is thinking of ideas…';
+  return null;
 }
 
 function remoteTitle(name) {
