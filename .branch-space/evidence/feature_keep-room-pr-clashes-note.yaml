@@ -1,0 +1,34 @@
+done:
+  - When working out where branch lines go, the room a branch's label needs includes the "PR #N clashes with … — click for details" note under its name
+  - So no other branch line is placed on the same row across that note
+  - The note drawn under the name and the note measured for the layout are the same text (one source), and PR badges still keep off it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A branch's label width now counts every line of small text drawn under its name, including the note that its PR clashes, and the picture places other lines off that row while the note runs.
+    done: [1, 2]
+    files: [web/src/branchLabel.js, server/branchLabel.test.js]
+    evidence:
+      - { kind: test, what: Label width includes the clash note; a following branch moves to another row, test: server/branchLabel.test.js }
+      - kind: command
+        what: The new tests
+        command: node --test server/branchLabel.test.js
+        expect: "fail 0"
+        result: 5 tests pass, including "no other line is placed on top of the PR clashes note under a branch name" (without a clash the two short branches share a row; with one, the later branch goes to another row)
+  - claim: The label measuring moved out of App.jsx into its own small file that the picture draws from, so the clash note's words come from one place for drawing, measuring and keeping PR badges off it.
+    done: [3]
+    files: [web/src/App.jsx, web/src/branchLabel.js, .branch-space/code/web/src/branchLabel.js.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/system.yaml]
+    evidence:
+      - kind: command
+        what: Whole test suite
+        command: npm test
+        expect: "fail 0"
+        result: 1074 tests, all pass
+      - kind: command
+        what: Page still builds
+        command: npx vite build
+        result: built without errors
+      - kind: command
+        what: Code Space descriptions match the code
+        command: node bin/branch-space.js map status
+        expect: All descriptions match the code
+        result: All descriptions match the code
