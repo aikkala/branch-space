@@ -6,7 +6,7 @@ import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, changedNote, checkCommand, consolesNote, ownNote, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, takeRuns } from './chatRuns.js';
+import { AllowedCommands, changedNote, checkCommand, consolesNote, ownNote, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, sawRunning, takeRuns } from './chatRuns.js';
 import { Consoles, consoleTypeOf, endedSession } from './consoles.js';
 import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
@@ -307,7 +307,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
  * The text sent to the side chat for one turn while Claude is still building: the latest state of the work
  * (`live`, see Jobs.liveWork), the conversation so far (`history`, when the side session is new) and the message.
  */
-export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], issues = '', own = '' }) {
+export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], issues = '', own = '', running = '' }) {
   const parts = [`(Claude is still working on branch \`${branch}\`; this is how the work stands right now.)`];
   if (live?.task) parts.push(`The builder was asked to:\n"""\n${clip(String(live.task), MAX_CONTEXT)}\n"""`);
   if (live?.activity) parts.push(`What it is doing now: ${clip(String(live.activity), 600)}`);
@@ -326,6 +326,7 @@ export function duringBuildPrompt({ text, branch, live, history = [], attached =
   const listed = taskListNote(taskList);
   if (listed) parts.push(listed.trim());
   if (issues) parts.push(issues.trim());
+  if (running) parts.push(running.trim());
   if (own) parts.push(own.trim());
   parts.push('---');
   if (attached) parts.push(`(${attached})`);
@@ -1236,7 +1237,8 @@ export class Chats extends EventEmitter {
     // …and the branch's consoles by name, with what runs in each, so the person can say which one to use.
     // …and the commands the person typed themselves, from the consoles where they let Claude see them.
     // (Only this chat's consoles: each chat has its own.)
-    const running = runningNote(this.runningConsoles(branch)) + consolesNote(this.consolesFor(branch)) + ownNote(this.consoles.ownFor(branch, { chat: this.get(branch).id }));
+    const stillRunning = this.runningConsoles(branch);
+    const running = runningNote(stillRunning) + consolesNote(this.consolesFor(branch)) + ownNote(this.consoles.ownFor(branch, { chat: this.get(branch).id }));
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
     // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
     const runWhere = runPlace(branch, defaultBranch, mainFolder, { here: mainFolder ? await folderHead(mainFolder) : null, sha });
@@ -1294,7 +1296,8 @@ export class Chats extends EventEmitter {
       messages: [
         // (Claude hears about these now: with the person's message all that ended, with a follow-up the ones it names.)
         ...chat.messages.map((m) => (m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status) && (!reported || reported.includes(m.id)) ? { ...m, reported: true } : m)),
-        ...(followUp ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}) }]),
+        // (Under the person's message, the page says Claude was shown the output so far of the commands still running.)
+        ...(followUp ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}), ...sawRunning(stillRunning) }]),
       ],
     });
 
@@ -1438,12 +1441,14 @@ export class Chats extends EventEmitter {
     }
     const issueOthers = this.openOthers().map((p) => p.name);
     const others = this.addTask && this.sendTask ? issueOthers : [];
+    // The commands from this chat still running in their consoles (one started before this build, say), with their output so far.
+    const running = this.runningConsoles(branch);
     this.update(branch, {
       status: 'thinking',
       sideTurn: true,
       activity: THINKING,
       error: null,
-      messages: [...chat.messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}) }],
+      messages: [...chat.messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...sawRunning(running) }],
     });
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
     const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
@@ -1466,7 +1471,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, own: ownNote(this.consoles.ownFor(branch, { chat: this.get(branch).id })) });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, own: ownNote(this.consoles.ownFor(branch, { chat: this.get(branch).id })), running: runningNote(running) });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1674,12 +1679,19 @@ export class Chats extends EventEmitter {
     return found;
   }
 
-  /** The consoles still running a command Claude asked for in `branch`'s chat as it is now (not a closed one's). */
+  /**
+   * The consoles still running a command from `branch`'s chat as it is now (not a closed one's): one Claude asked for
+   * and the person approved, or one set up there to run by itself. Their output is as of now (see runningNote).
+   */
   runningConsoles(branch) {
     const chat = this.chats.get(branch);
     if (!chat) return [];
-    const ids = new Set(this.runs(branch).filter((m) => m.status === 'running' && m.consoleId).map((m) => m.consoleId));
-    return this.consoles.runningFor(branch).filter((c) => ids.has(c.id));
+    // (Commands approved in the chat, and those set up in it to run by themselves once some work finished.)
+    const ids = new Set(chat.messages.filter((m) => (m.role === 'run' || m.role === 'later') && m.status === 'running' && m.consoleId).map((m) => m.consoleId));
+    const running = this.consoles.runningFor(branch).filter((c) => ids.has(c.id));
+    // (A command in a real terminal: its output as of now, not as of the page's last update.)
+    for (const c of running) if (c.inTerminal) this.consoles.syncRaw?.(c.id);
+    return running;
   }
 
   /**

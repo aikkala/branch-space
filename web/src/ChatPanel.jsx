@@ -18,6 +18,7 @@ import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, MadeFiles, RunMessage } from './ChatRun.jsx';
+import { sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 
 const STARTERS = [
@@ -621,6 +622,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                   )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />
+                  {m.sawRunning?.length > 0 && (
+                    <span className="msg-saw-running" title="Claude saw the latest output of the commands still running from this chat, as it was when you sent this message">
+                      {sawRunningWords(m.sawRunning)}
+                    </span>
+                  )}
                 </div>
               ),
             )}

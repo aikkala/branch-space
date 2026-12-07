@@ -51,8 +51,14 @@ symbols:
     notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D.
     fingerprint: 89266fb9
   runningNote:
-    description: "What Claude is told with a message about the commands from its chat still running in consoles: which, for how long, whether sudo waits for the password, and the end of their output so far (secrets blanked), so it can talk about them while they run."
-    fingerprint: 5918ee76
+    description: "What Claude is told with a message about the commands from its chat still running in consoles, each marked STILL RUNNING: which, for how long, whether sudo waits for the password, and the latest few hundred lines of their output so far (secrets blanked), so it can say whether a long run looks healthy while it runs."
+    fingerprint: 5861e2f3
+  outputSoFar:
+    description: The latest part of a running command's output that Claude is shown, its last few hundred lines and not too many characters, with how many lines that is and whether earlier output was left out.
+    fingerprint: d93af4de
+  sawRunning:
+    description: What the person's message keeps about the running commands whose output so far went to Claude with it, so the chat can say so under the message.
+    fingerprint: bedbaaad
   consoleAsked:
     description: The console a run block names, such as console="server", if any.
     fingerprint: 361f3605
