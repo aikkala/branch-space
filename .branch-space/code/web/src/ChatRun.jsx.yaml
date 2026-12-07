@@ -3,13 +3,13 @@ description: >
 symbols:
   RunMessage:
     description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". While it runs, the card names the console it runs in (Open console) with Stop and then Force stop; once it ended, it shows the output folded away until opened (also in a bigger window), the pictures it made, the pages it made (opened beside the console), a cancelled password, and the way back to its console."
-    fingerprint: 39b7948a
+    fingerprint: "80992e49"
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
   LaterMessage:
     description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; while it runs in its console the card opens it, with Stop and then Force stop, and once it ended its output shows, folded away until opened."
-    fingerprint: d25536d2
+    fingerprint: 91fcef7f
   CommandText:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 8e9e1132
