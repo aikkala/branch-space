@@ -46,7 +46,7 @@ test('a raised hint meeting a taller box beside it is raised again', () => {
 
 test('the hint is drawn by PictureHint and stays on one line while there is room', () => {
   const app = readFileSync(new URL('../web/src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /<PictureHint>Click a commit dot/);
+  assert.match(app, /<PictureHint[^>]*>Click a commit dot/);
   const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
   const rule = css.match(/\n\.hint \{[^}]*\}/)[0];
   assert.match(rule, /width: max-content/);
