@@ -1,7 +1,7 @@
 # Branch Space's console starts bash with this (bash --rcfile <this> -i): the person's own settings first, then the
 # markers its console reads (see server/shell.js): D (how the last command ended) and the folder before each prompt,
 # A and B around the prompt, E (the command line) and C as a command line starts to run.
-[ -r /etc/bash.bashrc ] && . /etc/bash.bashrc
+# (bash reads the system's own settings, /etc/bash.bashrc where it has them, by itself before this file.)
 [ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc"
 if [ -n "$BRANCH_SPACE_SHELL_NONCE" ] && [ -r "$BRANCH_SPACE_SHELL_DIR/common.sh" ]; then
 . "$BRANCH_SPACE_SHELL_DIR/common.sh"

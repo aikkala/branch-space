@@ -401,6 +401,8 @@ export async function openProject(repoArg, opts = {}) {
       consoles: consoles.list(),
       // Each branch's consoles (by name), where its commands show, also those of closed branches (see consoles.js).
       terminals: consoles.terminalList(),
+      // Whether a console is a real terminal here (see Consoles.usesShell): the page draws them so.
+      liveConsoles: consoles.usesShell({ type: 'terminal' }),
       chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),

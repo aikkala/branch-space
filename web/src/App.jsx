@@ -1956,6 +1956,7 @@ export default function App() {
         onResend={resendChat}
         onRun={chatRun}
         terminals={state.terminals ?? []}
+        liveConsoles={!!state.liveConsoles}
         runs={state.consoles ?? []}
         consoleFocus={consoleFocus}
         onConsolesShown={setChatConsolesShown}

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
+import { apiUrl } from './api.js';
+import { consoleFilePath } from './consoles.js';
 import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
 
 /**
@@ -15,7 +17,7 @@ import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chat
  * command (see CommandText); it then still waits for them. `onRun(action, body)` talks to the server ('approve',
  * 'edit', 'skip', 'stop', 'force', 'forget').
  */
-export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
+export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(false);
@@ -112,7 +114,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
         </div>
       )}
       {running && <InConsole m={m} onConsole={onConsole} buttons={stopButtons('msg-build')} />}
-      {!running && <AfterConsole m={m} onConsole={onConsole} />}
+      {!running && <AfterConsole m={m} onConsole={onConsole} onPage={onPage} />}
       {hasOutput && (
         <div className="msg-run-output">
           <div className="msg-run-output-head">
@@ -150,7 +152,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole }) {
  * `onRun(action, body)` talks to the server ('later-approve', 'later-edit', 'later-cancel', 'later-stop',
  * 'later-force').
  */
-export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
+export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(false);
@@ -215,7 +217,7 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole }) {
         </div>
       )}
       {running && <InConsole m={m} onConsole={onConsole} buttons={laterStop} />}
-      {!running && <AfterConsole m={m} onConsole={onConsole} />}
+      {!running && <AfterConsole m={m} onConsole={onConsole} onPage={onPage} />}
       {hasOutput && (
         <div className="msg-run-output">
           <div className="msg-run-output-head">
@@ -348,20 +350,58 @@ function InConsole({ m, onConsole, buttons }) {
   );
 }
 
-/** An ended command's card: what it made, a cancelled password, and the way to its console. */
-function AfterConsole({ m, onConsole }) {
+/** An ended command's card: what it made (pictures shown here, pages opened beside the console), a cancelled password, and the way to its console. */
+function AfterConsole({ m, onConsole, onPage }) {
   const n = m.pictures?.length ?? 0;
   if (!m.consoleId && !m.passwordCancelled) return null;
   return (
-    <span className="muted small msg-run-after">
-      {m.passwordCancelled && 'You cancelled the password it asked for, so it carried on without it. '}
-      {n > 0 && `It made or changed ${n === 1 ? 'a picture or page' : `${n} pictures or pages`}. `}
-      {m.consoleId && onConsole && (
-        <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show the console it ran in">
-          {n > 0 ? `See them in ${m.consoleName ?? 'its console'}` : m.consoleName ? `Ran in ${m.consoleName}${m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}` : 'Open its console'}
-        </button>
+    <>
+      {n > 0 && m.consoleId && <MadeFiles consoleId={m.consoleId} pictures={m.pictures} onPage={onPage} />}
+      <span className="muted small msg-run-after">
+        {m.passwordCancelled && 'You cancelled the password it asked for, so it carried on without it. '}
+        {m.consoleId && onConsole && (
+          <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show the console it ran in">
+            {m.consoleName ? `Ran in ${m.consoleName}${m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}` : 'Open its console'}
+          </button>
+        )}
+      </span>
+    </>
+  );
+}
+
+/**
+ * The pictures and web pages a command made (`pictures`, of its console run `consoleId`): pictures (plots, say) shown
+ * in the chat, each opening on its own when clicked; pages as buttons that open them beside the console (`onPage`).
+ */
+export function MadeFiles({ consoleId, pictures = [], onPage }) {
+  const images = pictures.filter((p) => p.kind === 'image');
+  const pages = pictures.filter((p) => p.kind === 'page');
+  const url = (p) => apiUrl(consoleFilePath(consoleId, p));
+  if (!images.length && !pages.length) return null;
+  return (
+    <div className="msg-made">
+      {images.length > 0 && (
+        <div className="msg-made-images">
+          {images.map((p) => (
+            <figure key={p.path}>
+              <a href={url(p)} target="_blank" rel="noreferrer" title="Open it on its own">
+                <img src={url(p)} alt={p.path} loading="lazy" />
+              </a>
+              <figcaption className="small muted">{p.path}</figcaption>
+            </figure>
+          ))}
+        </div>
       )}
-    </span>
+      {pages.length > 0 && (
+        <span className="small msg-made-pages">
+          {pages.map((p) => (
+            onPage
+              ? <button key={p.path} type="button" className="link small" onClick={() => onPage({ url: url(p), title: p.path })} title="Open this page beside the console">Open {p.path}</button>
+              : <a key={p.path} href={url(p)} target="_blank" rel="noreferrer">Open {p.path}</a>
+          ))}
+        </span>
+      )}
+    </div>
   );
 }
 
