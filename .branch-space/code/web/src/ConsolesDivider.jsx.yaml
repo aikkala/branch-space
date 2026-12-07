@@ -3,3 +3,4 @@ description: >
 symbols:
   ConsolesDivider:
     description: The draggable line itself; it can also be moved with the arrow keys, and double-clicking it goes back to the usual widths.
+    fingerprint: "39930249"
