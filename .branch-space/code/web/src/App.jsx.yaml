@@ -16,7 +16,7 @@ symbols:
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
       - Draw a flag for each release (such as v1.4) on its commit; clicking a flag shows that commit and its release notes, from where a release can be fixed on a new branch (the new-branch window, started from that release)
-      - Draw the dashed line for each open PR, in red with "clashes" on its badge when the PR clashes with where it goes in; a branch here that is only behind GitHub's copy shows no clash from its older version, and can get the newest version from its panel
+      - Draw the dashed line for each open PR, its badge on a clear spot of the line and on top of everything (prBadges.js), in red with "clashes" on it when the PR clashes with where it goes in; a branch here that is only behind GitHub's copy shows no clash from its older version, and can get the newest version from its panel
       - Hide a single PR's dashed line when it is clicked and "Hide this line" is picked (with Undo), and forget hidden lines whose PR is no longer open
       - Let Claude fix a clashing PR from its review or the remote branch's panel, on its branch here or on one made from the PR
       - For a project on GitHub, one "Check GitHub now" button also gets the latest branches from the shared copy; other shared copies keep their own "Get latest" button

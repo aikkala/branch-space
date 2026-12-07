@@ -1,0 +1,28 @@
+done:
+  - A "PR #N" badge no longer sits behind another branch's name or its "1 new commit" text; it moves to the nearest clear spot on its line
+  - The moved badge stays readable and clickable, and the "Hide this line" button stays with it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each badge goes on the clear spot of its own dashed line nearest the middle (just beside the line if all of it is covered), keeping off branch names, the text under them, dots, flags, the project-folder pin and other badges
+    done: [1]
+    files: [web/src/prBadges.js, web/src/App.jsx, server/prBadges.test.js]
+    evidence:
+      - { kind: test, what: Badge placement tests, test: server/prBadges.test.js, result: all 6 pass }
+      - { kind: picture, what: "Before: the badge is hidden behind a branch name", file: before.png }
+      - { kind: picture, what: "After: the same project, the badge moved up its line", file: after.png }
+  - claim: Badges are drawn on top of everything, so they can be read and clicked, and pointing at one still lights up its dashed line
+    done: [2]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: text, what: Checked in headless Chrome, text: "At the badge's middle a click landed on a branch name before and on the badge after; no branch label overlaps it after. The hover highlight was not tried in a browser." }
+      - { kind: picture, what: The picked line with "Hide this line" beside its badge, file: after-picked.png }
+  - claim: The project's notes about its code describe the new badge placement
+    done: [1]
+    files: [.branch-space/system.yaml, .branch-space/code/]
+    evidence:
+      - { kind: file, what: Description of the new file, file: .branch-space/code/web/src/prBadges.js.yaml }
+  - claim: Nothing else broke
+    done: [2]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: command, what: All tests and the page build, command: "npm install && npm test && npx vite build", result: 1042 tests passed before the evidence file was written; build succeeded }

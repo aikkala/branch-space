@@ -23,7 +23,7 @@ subsystems:
       The main view: branches drawn as flowing lines, the side panel for a branch or commit, and the windows for
       making, merging and removing branches; every window and panel can be moved, resized and folded away (on a phone they show as full-screen or bottom sheets instead, the picture zooms with two fingers, and explanations show on a tap or a press and hold). Also the Settings window and the themes it offers (space, jungle,
       circuit board, sewer).
-    files: [web/src/App.jsx, web/src/layout.js, web/src/Starfield.jsx, web/src/Backdrop.jsx, web/src/themes.js, web/src/Settings.jsx, web/src/youAreHere.js, web/src/SidePanel.jsx, web/src/keepWorking.js,
+    files: [web/src/App.jsx, web/src/layout.js, web/src/prBadges.js, web/src/Starfield.jsx, web/src/Backdrop.jsx, web/src/themes.js, web/src/Settings.jsx, web/src/youAreHere.js, web/src/SidePanel.jsx, web/src/keepWorking.js,
       web/src/Dialogs.jsx, web/src/Releases.jsx, web/src/Window.jsx, web/src/mergeAdvice.js, web/src/unfinished.js, web/src/newPackages.js, web/src/styles.css,
       web/src/TopBarFit.jsx, web/src/topbarFit.js, web/src/touch.js, web/src/TouchTips.jsx, web/src/hintPlace.js]
   - id: git
