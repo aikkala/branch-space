@@ -5,11 +5,11 @@ symbols:
     description: "The top bar's button, shown while a program runs in a chat's console: how many run and, when one waits for it, that a password is needed. It opens the overview of running programs."
     fingerprint: 49175f9b
   TerminalPane:
-    description: "One console of a chat, under its tab: a line saying so while something runs that uses the desktop or a container, everything that happened there in order (following along at the bottom unless the person scrolled up), and the input line at its foot. It can show its full terminal instead (kept on show when the person switches tabs and back), and says when that is still open behind the console's view, with Show it and End it."
-    fingerprint: 41f68bfa
+    description: "One console of a chat under its tab: as a real terminal (LivePane) where consoles are, else its runs in order with its input line (RunsPane)."
+    fingerprint: 991e4eff
   TabButtons:
-    description: "At the end of the tab row: Clear and Close for the console on show (no Close for the chat's first console, nor while something runs or its full terminal is open)."
-    fingerprint: 2fab686c
+    description: "Clear and Close for the console on show (Clear also clears a real terminal's earlier lines)."
+    fingerprint: d5ab4910
   RunState:
     description: "How a command is doing, small in its upper right corner: grey once it ended well or was stopped, coloured while it runs, waits for a password or ended with a problem."
     fingerprint: e891fdd5
@@ -53,8 +53,8 @@ symbols:
     description: "The pictures and web pages the command made, updating as they change; pages are shown in a sandbox, so they can't reach Branch Space."
     fingerprint: 55acf11e
   ChatConsoles:
-    description: "One chat's consoles in the panel inside the chat window: one row with a tab for each, \"+ New console\", and Clear and Close for the one on show, which is below. The tab picked is where the chat's next command goes first."
-    fingerprint: 88f3584b
+    description: "The consoles of one chat in the panel inside the chat window: a tab for each, \"+ New console\", Clear and Close for the one on show below, and the web page opened beside them."
+    fingerprint: 42b967d1
   ConsoleTab:
     description: "One console's tab, the only line about it: its name, its type label, \"Claude sees\" or \"Private\", and \"busy\" while something runs there. On the tab on show the name and type can be changed."
     fingerprint: adb50ea5
@@ -67,3 +67,12 @@ symbols:
   RunningList:
     description: "The overview of every program still running in any chat's consoles (and full terminals open), oldest first, each with Stop and a way to its chat and console; a chat among the earlier ones is opened again."
     fingerprint: 9bc35644
+  LivePane:
+    description: "A console that is a real terminal: the terminal, its notes above it, and while a command asks for a password a line saying to type it into the terminal."
+    fingerprint: 997c4b7c
+  RunsPane:
+    description: "A console without a real terminal: everything that happened there in order, newest at the bottom, following along unless the person scrolled up, its input line, and its full terminal when opened."
+    fingerprint: 6f60d2b9
+  BrowserPane:
+    description: A web page beside the consoles (one a command made, or a server's address from the terminal), with Reload, Open in a new tab and Back to the console; an address of this computer is shown at the app's own address so it works from another device too.
+    fingerprint: 957a50a3

@@ -1,0 +1,87 @@
+# Continues the earlier attempt (feature/make-terminal-consoles-real-terminals); its claims are kept here as they still hold.
+done:
+  - A console of type terminal is a real, interactive terminal (a real shell in a pseudo-terminal, drawn with xterm.js); the panel is still called Console and terminal stays one type next to desktop and container
+  - It behaves like a normal terminal (interactive programs, Ctrl+C, colours, progress bars, Tab, history, full-screen programs, sudo's password typed into it)
+  - Each command line is coloured by who ran it (Claude purple, the person turquoise) with a thin bar in the margin; output keeps its own colours
+  - Shell integration markers (OSC 133 style) tell where each command and its output start and end and how it ended; Claude still gets its approved commands' output and result, sees the person's own commands where allowed, and busy consoles are known
+  - Claude's command is never typed where something runs or where the person has half typed a command line; it goes to another free console of the chat or a new one
+  - Finished command blocks can really be folded to one summary line (command, status, line count) and unfolded; long outputs start folded when a console is reopened; full-screen programs aren't folded
+  - Pictures a command makes go into the chat; web pages and servers are clickable links in the terminal that open a browser pane
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each console is the person's own shell in a real terminal, started with shell-integration markers (bash and zsh; another shell is swapped for bash), kept open between visits and shown again to a page that reconnects.
+    done: [1, 2, 4]
+    files: [server/shell.js, server/shell-integration/, server/pty.js, server/project.js, server/chat.js]
+    workflow: type-own-command
+    evidence:
+      - { kind: test, what: "Markers read (also cut in two), look-alike markers refused, half-typed lines noticed, plain text for Claude, a real bash followed", test: server/shell.test.js }
+      - { kind: test, what: "Through the app: the console's WebSocket opens its real terminal in the branch's folder, a second page joins it, only the app's own page may connect", test: server/fullTerminal.test.js }
+      - { kind: picture, what: "less running full-screen inside the console", file: 7a-less-full-screen.png }
+      - { kind: picture, what: "Ctrl+C stopping sleep 30 at once; Tab and Ctrl+C at the prompt", file: 7b-after-top-ctrl-c.png }
+      - { kind: picture, what: "A progress bar (\\r) and programs' own colours", file: 1-who-ran-what.png }
+      - { kind: picture, what: "The console opened again after a reload: its history is back", file: 9a-reopened-long-output-folded.png }
+  - claim: Claude's approved commands are typed into the console's shell (moved into the branch's folder first when the shell is elsewhere, several lines run as one), and get their output and exit code from the markers; Stop is Ctrl+C, Force stop kills the foreground program, Ctrl+C counts as stopped.
+    done: [1, 4]
+    files: [server/consoles.js]
+    workflow: chat-command-console
+    evidence:
+      - { kind: test, what: "Claude's command typed into the real terminal with its output and exit code; Stop", test: server/liveConsoles.test.js }
+      - { kind: picture, what: "Claude's command (purple) failing with its output, the person's commands around it", file: 1-who-ran-what.png }
+  - claim: The person's own commands typed into the terminal become their runs, which Claude is told of (secrets blanked) where "Claude sees" is on; the folder they cd to is followed; a busy or half-typed console is known.
+    done: [4]
+    files: [server/consoles.js]
+    workflow: type-own-command
+    evidence:
+      - { kind: test, what: "Own commands become runs, shown to Claude only where allowed, cd followed", test: server/liveConsoles.test.js }
+  - claim: Claude's command never goes where something runs or where the person has started typing a command line; it goes to another free console of the chat, or a new one.
+    done: [5]
+    files: [server/consoles.js, server/shell.js]
+    evidence:
+      - { kind: test, what: "Half a line typed and a sleeping command each send Claude's command elsewhere, the typed text untouched", test: server/liveConsoles.test.js }
+      - { kind: picture, what: "echo half typed left alone; Claude's command opened Console 2", file: 3-moved-to-free-console.png }
+  - claim: A password question in the terminal (sudo, ssh, su) is noticed, a note says to type it into the terminal and a notification goes out; the answer from the chat card's box is typed into the terminal and never kept.
+    done: [2]
+    files: [server/consoles.js, web/src/Consoles.jsx]
+    evidence:
+      - { kind: test, what: "A [sudo] password question noticed and answered, not in the output", test: server/liveConsoles.test.js }
+      - { kind: picture, what: "sudo asking in the console, the note above it and the notification", file: 5-password-question.png }
+  - claim: The page draws the console with xterm.js; command lines are coloured by who typed them (Claude purple, the person turquoise) without touching output, with a thin coloured bar beside each block (a red tick when it failed).
+    done: [1, 3]
+    files: [web/src/LiveTerminal.jsx, web/src/termBlocks.js, web/src/Consoles.jsx, web/src/consoles.js, web/src/App.jsx, web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: "Blocks read from the stream; command lines coloured, output untouched", test: server/termBlocks.test.js }
+      - { kind: picture, what: "Turquoise and purple command lines, red error text kept red, bars in the margin", file: 1-who-ran-what.png }
+  - claim: "True folding: each finished block's ▾ button folds its output to one summary line (command · status · lines folded) and ▸ unfolds it, by rebuilding the terminal's view from the kept text with the folded outputs swapped out (xterm.js can't hide lines); Fold all / Unfold all; outputs over 200 lines start folded when a console is reopened; full-screen programs are never folded."
+    done: [6]
+    files: [web/src/termBlocks.js, web/src/LiveTerminal.jsx]
+    evidence:
+      - { kind: test, what: "Folding swaps only the block's output for a summary line; long outputs start folded; trimming", test: server/termBlocks.test.js }
+      - { kind: picture, what: "60 lines before folding", file: 2a-long-output.png }
+      - { kind: picture, what: "Folded to one line, and a command of Claude's after it", file: 2c-folded-and-claude-after.png }
+      - { kind: picture, what: "Reopened: 300 lines start folded", file: 9a-reopened-long-output-folded.png }
+      - { kind: picture, what: "Clear empties the terminal's history", file: 9b-cleared.png }
+  - claim: "Rebuilding the view (folding, unfolding, reopening, clearing) no longer types stray text into the shell: old questions programs such as vim or htop asked the terminal are in the kept text, and the terminal's answers to them are now held back while the view is written again."
+    done: [2, 6]
+    files: [web/src/termBlocks.js, web/src/LiveTerminal.jsx, server/termBlocks.test.js, .branch-space/code/web/src/termBlocks.js.yaml, .branch-space/code/web/src/LiveTerminal.jsx.yaml]
+    evidence:
+      - { kind: test, what: "A real xterm.js terminal answers the old questions on a rebuild; with the gate nothing reaches the shell, and typing still goes through afterwards", test: server/termBlocks.test.js, result: "fails on the earlier code (no gate), passes now" }
+  - claim: Pictures a command makes show in the chat (on Claude's command's card, or as a message for the person's own); web pages it makes and web addresses a program prints are links in the terminal that open a browser pane beside the console (Reload, Open in a new tab, Back to the console).
+    done: [7]
+    files: [server/consoles.js, server/chat.js, web/src/ChatRun.jsx, web/src/ChatPanel.jsx, web/src/Consoles.jsx, web/src/LiveTerminal.jsx]
+    evidence:
+      - { kind: test, what: "Links named under a command; link targets; web addresses found", test: [server/liveConsoles.test.js, server/termBlocks.test.js] }
+      - { kind: picture, what: "A plot made in the console shown in the chat; the page as a link in the terminal", file: 6a-made-a-picture-and-page.png }
+      - { kind: picture, what: "A server's address in the terminal", file: 8a-server-address-is-a-link.png }
+      - { kind: picture, what: "Clicking it opens the page beside the console", file: 8b-browser-pane.png }
+  - claim: Claude is told that consoles are real terminals the person types into too, that pictures go to the chat and that the person types passwords into the console; Code Space descriptions, workflows and the README describe the new consoles.
+    done: [1, 4]
+    files: [server/chatRuns.js, README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Code Space descriptions in step with the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+      - { kind: command, what: The whole test suite, command: "npm test" }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: built }
+  - claim: The evidence files describe the work (the earlier attempt's, on feature/make-terminal-consoles-real-terminals, and this one's).
+    done: []
+    files: [.branch-space/evidence/]
+    evidence:
+      - { kind: text, what: Where the pictures come from, text: "The pictures were taken of the running app by the earlier attempt and copied here; this attempt did not change what they show." }

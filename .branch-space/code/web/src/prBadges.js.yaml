@@ -1,0 +1,17 @@
+description: >
+  Decides where each open PR's "PR #N" badge and "Hide this line" button go on the picture, so they stay readable and clickable.
+symbols:
+  placePrBadges:
+    description: >
+      Puts each PR's badge on the clear spot of its dashed line nearest the middle, or just above or below the line when all of it is covered (failing that, where it covers the least), and its "Hide this line" button right by the badge.
+    fingerprint: b6535202
+  pictureObstacles:
+    description: >
+      Lists what a badge should not sit on: branch names and the small text under them, end-dots, commits, remote markers, release flags, the "Your project folder" pin and the rings where PRs would come in.
+    fingerprint: fe2d8ecb
+  prBadgeText:
+    description: The words on a PR line's badge, saying "clashes" when it does; nothing while the PR has no number.
+    fingerprint: f136858f
+  pillWidth:
+    description: How wide the rounded box around a badge's or button's words is.
+    fingerprint: 8620fc27

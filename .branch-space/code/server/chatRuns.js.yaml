@@ -26,8 +26,8 @@ symbols:
     description: The words that tell Claude the person changed a command it suggested before it ran, and from what.
     fingerprint: 1d4a3655
   runHowTo:
-    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in one of the chat's consoles, shown beside the chat, which the person watches while the chat stays open (the tab they look at, unless it is busy: then a free or new tab), how to name a console when the person asks for one, what the console types (terminal, desktop, container) mean and that it should say so when a command opens something on the person's screen, and that sudo's password is asked for there, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
-    fingerprint: 63001db1
+    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in one of the chat's consoles, real terminals shown beside the chat that the person watches and types into too, while the chat stays open (the tab they look at, unless something runs there or the person is typing there: then a free or new tab), that pictures show in the chat and pages as links, how to name a console when the person asks for one, what the console types (terminal, desktop, container) mean and that it should say so when a command opens something on the person's screen, and that the person types a password into the console, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
+    fingerprint: 28b15d75
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d

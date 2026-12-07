@@ -1,0 +1,27 @@
+description: "A console's real terminal: the person's own shell (bash or zsh) in a pseudo-terminal, shared by the person and Claude's approved commands. Its shell integration makes the shell print invisible markers (as VS Code's terminal does, the OSC 133 convention) at each prompt, command line, command start and end with its exit code, and its folder; they carry a secret of the terminal so a program can't fake them. From them it knows when the shell is free, whether the person has started typing, and each command's output and result, and passes the terminal's text on to the page with plain markers of Branch Space's own."
+symbols:
+  TerminalShell:
+    description: "One console's shell in a real terminal: reads the markers out of what it shows, follows whether it is free, running or being typed in, types Claude's command in only while free, and tells the consoles when each command starts, prints and ends."
+    notes: Claude's command is pasted whole (bracketed paste) where the shell takes pastes, so a command of several lines runs as one.
+    fingerprint: e681eb72
+  TerminalShell.type:
+    description: Types Claude's command into the shell and presses Enter, only if it is free; says whether it did.
+    fingerprint: f6c1f364
+  TerminalShell.free:
+    description: "Whether Claude's command may be typed in now: at the prompt, nothing typed there or on its way."
+    fingerprint: 3c21a9f0
+  TerminalShell.clearHistory:
+    description: Forgets what was shown before the current prompt (the console was cleared); pages showing it get the rest again.
+    fingerprint: 2f5ca7d2
+  MarkReader:
+    description: Splits what the terminal shows into text and the shell's markers (only those with this terminal's secret), holding back a marker cut in two; look-alike markers from programs are taken out.
+    fingerprint: 05c2dbf5
+  LineModel:
+    description: Follows what the person types at the prompt, roughly, to know whether they have started a command line of their own (history and Tab count as started).
+    fingerprint: d94ccd9f
+  plainText:
+    description: "A command's output as plain text for Claude: colours and cursor moves out, progress bars as they ended, full-screen programs' screens left out."
+    fingerprint: a1925ac6
+  shellLaunch:
+    description: "How to start the person's shell with the markers: bash with its own startup file, zsh through its settings folder, another shell swapped for bash."
+    fingerprint: ac7baf42

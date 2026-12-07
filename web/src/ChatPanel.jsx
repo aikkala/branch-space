@@ -5,7 +5,8 @@ import { TypeIcon } from './ConsoleType.jsx';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark, terminalOfRun } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
-import { CONSOLE_GAP, CONSOLE_MIN_CHAT, clampBox, moveBox, resizeBox, withConsolesBox } from './chatPlacement.js';
+import { CONSOLE_GAP, CONSOLE_MIN_CHAT, CONSOLE_W, clampBox, loadConsolesWidth, moveBox, resizeBox, saveConsolesWidth, withConsolesBox } from './chatPlacement.js';
+import { ConsolesDivider } from './ConsolesDivider.jsx';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
 import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
@@ -16,7 +17,7 @@ import { chatTitle } from './chatBranch.js';
 import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
-import { LaterMessage, RunMessage } from './ChatRun.jsx';
+import { LaterMessage, MadeFiles, RunMessage } from './ChatRun.jsx';
 import ThinkingWords from './ThinkingWords.jsx';
 
 const STARTERS = [
@@ -72,7 +73,7 @@ function useArea(ref, open) {
  * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
  * (`onRun(branch, action, body)`), and then runs in one of the chat's own consoles, shown as tabs in a panel on the
  * right of the chat (folded away until the person opens it, or approves a command; on a phone it covers the chat
- * instead). `terminals` and `runs` are every console and command (see Consoles.jsx); `consoleFocus` ({ terminal, n })
+ * instead). The line between the chat and the consoles can be dragged to give either one more room. `terminals` and `runs` are every console and command (see Consoles.jsx); `consoleFocus` ({ terminal, n })
  * asks to show a console of this chat (a password is asked there, or it was picked in the overview of running
  * programs), and `onShowConsole(t)` shows a console of another chat; `onConsolesShown(on)` says when the panel opens or folds. Once a command ended, its output is in the card
  * and goes to Claude. "Earlier chats" marks the chats where a program still runs, and removing one asks first. One Claude set up to run by itself once some
@@ -83,7 +84,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], liveConsoles = false, runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -101,8 +102,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [deletingOld, setDeletingOld] = useState(false); // the closed chats older than a day are being deleted
   const [closingOne, setClosingOne] = useState(null); // the other branch whose chat its × is closing
   const [consolesFor, setConsolesFor] = useState(null); // the chat whose console panel is open (folded away by default)
+  const [page, setPage] = useState(null); // a web page shown beside a chat's consoles: { url, title, chat }
   const [looks, setLooks] = useState({}); // chat -> the console tab on show there (commands from the chat go there first)
   const wanted = useRef(new Set()); // commands approved here: their console tab comes up once they start
+  const [consolesWidth, setConsolesWidth] = useState(loadConsolesWidth); // the width chosen for the consoles (null: usual)
+  const [splitting, setSplitting] = useState(false); // the line between the chat and the consoles is being dragged
   const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
   // On a phone the chat fills the screen: it isn't moved or resized, and its typing box isn't focused by itself (that
@@ -217,6 +221,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     setLooks((l) => ({ ...l, [chatKey]: t.id }));
   };
   const toggleConsoles = () => setConsolesFor((k) => (k === chatKey ? null : chatKey));
+  // A web page a command made (or a server's address): it opens beside this chat's consoles.
+  const openPage = (p) => {
+    setConsolesFor(chatKey);
+    setPage(p ? { ...p, chat: chatKey } : null);
+  };
 
   // Drag the title to move the panel, or an edge/corner (`edge`) to resize it. From its usual place, the panel
   // starts from where it is drawn now.
@@ -231,9 +240,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     const r = el.getBoundingClientRect();
     const W = parent.clientWidth;
     const H = parent.clientHeight;
-    // (With its consoles open the chat is drawn wider; the place kept is the chat's own, without them.)
-    const side = consolesShown ? el.querySelector('.chat-consoles')?.getBoundingClientRect().width ?? 0 : 0;
-    const start = { x: r.left - pr.left, y: r.top - pr.top, w: Math.max(CONSOLE_MIN_CHAT, r.width - (side ? side + CONSOLE_GAP : 0)), h: r.height };
+    // (With its consoles open the chat is drawn wider; the place kept is the chat's own, without them. How the two
+    // share that width, set by the line between them, doesn't change it.)
+    const extra = !consolesShown ? 0 : drawn ? drawn.w - shown.w : CONSOLE_W + CONSOLE_GAP;
+    const start = { x: r.left - pr.left, y: r.top - pr.top, w: Math.max(CONSOLE_MIN_CHAT, r.width - extra), h: r.height };
     const sx = e.clientX;
     const sy = e.clientY;
     let moved = !!edge;
@@ -380,7 +390,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
 
   return (
-    <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={style}>
+    <aside className={`chat${where}${dragging ? ' dragging' : ''}${splitting ? ' splitting' : ''}`} ref={panelRef} style={style}>
       <div
         className="chat-head"
         onPointerDown={(e) => startDrag(e)}
@@ -516,9 +526,15 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} />
+                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} onPage={openPage} />
               ) : m.role === 'later' ? (
-                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} />
+                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} onPage={openPage} />
+              ) : m.role === 'made' ? (
+                // (Pictures a command the person typed into a console made: shown here, the terminal only names them.)
+                <div key={m.id ?? i} className="msg made">
+                  <span className="msg-run-label">You ran <code>{m.command}</code> in {m.consoleName ?? 'a console'}. It made:</span>
+                  <MadeFiles consoleId={m.consoleId} pictures={m.pictures} onPage={openPage} />
+                </div>
               ) : m.role === 'question' ? (
                 <QuestionMessage
                   key={i}
@@ -687,12 +703,21 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       </form>
       </div>
       {consolesShown && (
-        <div className="chat-consoles" aria-label="This chat's consoles">
+        <div className={`chat-consoles${consolesWidth ? ' sized' : ''}`} aria-label="This chat's consoles"
+             style={consolesWidth ? { '--chat-consoles-w': `${consolesWidth}px` } : undefined}>
+          {!phone && (
+            <ConsolesDivider
+              onWidth={setConsolesWidth}
+              onDone={saveConsolesWidth}
+              onDragging={setSplitting}
+            />
+          )}
           <div className="chat-consoles-head">
             <b>Consoles</b>
             <span className="muted small">Commands from this chat run here. You can type your own too.</span>
           </div>
-          <ChatConsoles branch={current} chat={chat?.id ?? null} terminals={terminals} runs={runs} look={look} onLook={lookAt} toast={toast} />
+          <ChatConsoles branch={current} chat={chat?.id ?? null} terminals={terminals} live={liveConsoles} runs={runs} look={look} onLook={lookAt} toast={toast}
+                        page={page?.chat === chatKey ? page : null} onPage={(p) => setPage(p ? { ...p, chat: chatKey } : null)} />
         </div>
       )}
       </div>

@@ -91,6 +91,11 @@
   --c-console-quiet: #8a93b4; /* …Claude's reading and searching, folded into one line */
   --c-console-tab: rgba(255, 255, 255, 0.05); /* …a console's tab */
   --c-console-tab-active: rgba(125, 211, 252, 0.16); /* …the tab on show */
+  --c-term-claude: #c4a5ff; /* a console's real terminal: Claude's command lines, and the bar beside its commands */
+  --c-term-you: #2dd4bf; /* …the person's own command lines (turquoise), and the bar beside them */
+  --c-term-failed: #f87171; /* …the mark beside a command that failed */
+  --c-term-fold-bg: rgba(255, 255, 255, 0.08); /* …the fold button, when pointed at */
+  --c-browser-bg: #ffffff; /* the web page shown beside the consoles */
   --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's and the consoles' */
   --c-fullterm-selection: rgba(125, 211, 252, 0.3); /* …text picked in a console's full terminal (FullTerminal.jsx) */
   --c-fullterm-bar: rgba(125, 211, 252, 0.08); /* …the line above the full terminal */
@@ -502,7 +507,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .pr-link .hit { fill: none; stroke: transparent; stroke-width: 14; }
 .pr-link .dash { fill: none; stroke: var(--c-pr-proposed); stroke-width: 2.5; stroke-dasharray: 10 7; stroke-linecap: round; opacity: 0.85; animation: pr-flow 1.6s linear infinite; pointer-events: none; }
 @keyframes pr-flow { to { stroke-dashoffset: -34; } }
-.pr-link:hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
+.pr-link:hover .dash, .pr-link.hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
 .pr-link .landing { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 2; opacity: 0.9; }
 .pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
 .pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
@@ -678,9 +683,10 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .term-typeinto input[type="text"], .term-typeinto input[type="password"] { flex: 1 1 12em; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
 .term-hide { display: inline-flex; gap: 4px; align-items: center; }
 .term-input-area { border-top: 1px solid var(--c-console-border); padding: 6px 8px; background: var(--c-console-input-bg); display: flex; flex-direction: column; gap: 4px; }
-.term-input { display: flex; gap: 6px; align-items: center; min-width: 0; }
+/* In narrow consoles the buttons move under the typing box rather than squeezing it. */
+.term-input { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .term-input-prompt { color: var(--c-console-you); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.term-input input { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; padding: 5px 8px; color: var(--c-console-you); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 10px; }
+.term-input input { flex: 1 1 150px; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; padding: 5px 8px; color: var(--c-console-you); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 10px; }
 .term-input input:focus, .term-typeinto input:focus, .term-rename input:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
 .term-input .small-button { padding: 4px 12px; }
 .term-input .term-full-button { white-space: nowrap; }
@@ -863,12 +869,52 @@ button.link:hover { background: none; }
 .chat.with-consoles:not(.floating):not(.full):not(.phone) { width: min(854px, calc(100% - 32px)); }
 .chat-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 14px; }
 .chat-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.chat-consoles { flex: 0 0 460px; max-width: 60%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 14px; }
+.chat-consoles { flex: 0 0 460px; max-width: 60%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 14px; position: relative; }
+/* A width the person chose by dragging the line between the chat and the consoles (ConsolesDivider.jsx); neither side
+   gets squeezed away when the window is narrower than it was then. */
+.chat-consoles.sized { flex-basis: var(--chat-consoles-w); max-width: calc(100% - 274px); min-width: min(260px, 50%); }
+.chat-split { position: absolute; top: 0; bottom: 0; left: -8px; width: 15px; z-index: 2; cursor: col-resize; touch-action: none; outline: none; }
+.chat-split::before { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 3px; border-radius: 2px; }
+.chat-split::after { content: ""; position: absolute; top: calc(50% - 20px); left: 5px; width: 5px; height: 40px; border-radius: 3px; background: var(--muted); opacity: 0.6; }
+.chat-split:hover::before, .chat-split:focus-visible::before, .chat.splitting .chat-split::before { background: var(--c-console-you); }
+.chat-split:hover::after, .chat-split:focus-visible::after, .chat.splitting .chat-split::after { background: var(--c-console-you); opacity: 1; }
+/* While dragging: no text gets selected, and web pages shown in a console don't swallow the pointer. */
+.chat.splitting { user-select: none; cursor: col-resize; }
+.chat.splitting iframe { pointer-events: none; }
+@media (pointer: coarse) { .chat-split { left: -13px; width: 25px; } .chat-split::before { left: 11px; } .chat-split::after { left: 10px; } }
 .chat-consoles-head { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 8px; }
 .chat-consoles-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .chat-consoles .term { flex: 1 1 auto; }
 .chat-consoles .term-body { max-height: none; flex: 1 1 auto; }
 .chat-consoles .fullterm-screen { height: auto; flex: 1 1 auto; }
+/* A console as a real terminal (LiveTerminal.jsx): a thin margin with a bar beside each command block, coloured by who
+   ran it, and its fold button; the web page pane over it (BrowserPane). */
+.chat-consoles-view { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.term.live { flex: 1 1 auto; min-height: 220px; }
+.liveterm { flex: 1 1 auto; min-height: 0; }
+.liveterm-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; background: var(--c-console-bg); }
+.liveterm-gutter { position: relative; flex: 0 0 16px; overflow: hidden; }
+.liveterm-screen.fullterm-screen { flex: 1 1 auto; min-width: 0; height: auto; min-height: 180px; padding: 4px 0 4px 2px; }
+.liveterm-block { position: absolute; left: 4px; width: 3px; border-radius: 2px; background: var(--c-term-you); opacity: 0.75; }
+.liveterm-block.claude { background: var(--c-term-claude); }
+.liveterm-block.failed::after { content: ''; position: absolute; left: -3px; bottom: 0; width: 9px; height: 3px; border-radius: 2px; background: var(--c-term-failed); }
+.liveterm-fold { position: absolute; top: 0; left: -4px; width: 15px; padding: 0; margin: 0; border: 0; border-radius: 3px; background: var(--c-console-bg); color: inherit; font-size: 11px; cursor: pointer; }
+.liveterm-block.you .liveterm-fold { color: var(--c-term-you); }
+.liveterm-block.claude .liveterm-fold { color: var(--c-term-claude); }
+.liveterm-fold:hover, .liveterm-fold:focus-visible { background: var(--c-term-fold-bg); }
+.liveterm-tools { margin: 0; padding: 2px 10px; text-align: right; border-top: 1px solid var(--c-console-border); }
+.liveterm-notes { border-bottom: 1px solid var(--c-console-border); padding: 2px 10px; font-size: 12px; }
+.liveterm-ask { margin: 0; padding: 4px 10px; color: var(--c-console-win-asking); background: var(--c-console-win-password); border-bottom: 1px solid var(--c-console-border); }
+.browser-pane { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
+.browser-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; background: var(--c-fullterm-bar); border-bottom: 1px solid var(--c-console-border); }
+.browser-bar a, .msg-made-pages a { color: var(--c-default); }
+.browser-address { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.browser-pane iframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--c-browser-bg); }
+.msg-made { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.msg-made-images { display: flex; flex-wrap: wrap; gap: 8px; }
+.msg-made-images figure { margin: 0; max-width: 100%; }
+.msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
+.msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 /* The tall button along the chat's right side that opens and folds its consoles (like the side button to Code Space,
    but always there, as it also says when something runs). */
 .chat:not(.closed) { padding-right: 34px; }
@@ -973,7 +1019,8 @@ button.link:hover { background: none; }
 }
 .chat-input > textarea { resize: vertical; min-height: 60px; max-height: 70vh; }
 .chat-input textarea:focus,.msg.question textarea.question-answer:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
-.chat-actions { display: flex; justify-content: space-between; margin-top: 8px; }
+.chat-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 6px; margin-top: 8px; }
+.chat-actions button[type="submit"] { margin-left: auto; }
 .chat-actions-left { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .chat-actions button { padding-left: 8px; padding-right: 8px; font-size: 13px; white-space: nowrap; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
@@ -2625,9 +2672,6 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   /* Its consoles cover the chat while open ("Back to chat" switches back). */
   .chat.with-consoles .chat-main { display: none; }
   .chat.with-consoles .chat-consoles { flex: 1 1 auto; max-width: none; border-left: 0; padding-left: 0; }
-  .chat-actions { flex-wrap: wrap; gap: 6px; }
-  .chat-actions-left { flex-wrap: wrap; }
-  .chat-actions button[type="submit"] { margin-left: auto; }
 
   .toasts { width: calc(100vw - 24px); bottom: calc(76px + env(safe-area-inset-bottom)); }
   body:has(.win-dock > .win-tab) .toasts { bottom: calc(130px + env(safe-area-inset-bottom)); }

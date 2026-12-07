@@ -145,13 +145,15 @@ export const withoutTerminal = (list = [], id) => list.filter((t) => t.id !== id
 /**
  * The consoles of the chat `chat` (its id) about `branch`, its first one first. A chat whose first console the server
  * hasn't made yet (nothing ran there) still shows one, which Claude may see as a new console would:
- * `{ id: null, branch, chat, name: 'Console', first: true, share: true }`.
+ * `{ id: null, branch, chat, name: 'Console', first: true, share: true }` (with `live: true` where consoles are real
+ * terminals).
  */
-export function chatTerminals(terminals = [], branch, chat) {
+export function chatTerminals(terminals = [], branch, chat, { live = false } = {}) {
   const open = terminals
     .filter((t) => t.branch === branch && !t.gone && chat && t.chat === chat)
     .sort((a, b) => Number(!!b.first) - Number(!!a.first) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
-  return open.length ? open : [{ id: null, branch, chat: chat ?? null, name: FIRST_NAME, first: true, share: true, notes: [], createdAt: 0 }];
+  // (`live`: consoles are real terminals here, so the one to come is too; see server/consoles.js usesShell.)
+  return open.length ? open : [{ id: null, branch, chat: chat ?? null, name: FIRST_NAME, first: true, share: true, notes: [], createdAt: 0, ...(live ? { live: true } : {}) }];
 }
 
 /** The console tab on show: the one the person picked (`active`), else the chat's first. */

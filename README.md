@@ -336,12 +336,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   starting from the branch the chat is about. The chat shows what was added.
 - **Run scripts from the chat**: say "run position_search.py" and Claude asks to run it: the chat shows the exact
   command with **Run once**, **Always allow this one** and **Skip**, and nothing runs until you choose. Once
-  approved, the command runs in the branch's **console** (see below), showing its output live, with a **Stop**
-  button, and any pictures (PNG, JPG, SVG, GIF) or web pages it makes in the project, updating as they change. The
-  chat says which console it runs in ("Running in *tests*"). The chat stays open meanwhile: you can keep talking, and
-  Claude can see how far the command got. When it finishes, Claude reads the output to explain the result. If
-  sudo asks for your password, its console shows a password box saying which command asks: the password goes only to
-  that command, Claude never sees it and it isn't saved (cancel, and the command carries on without it). Commands
+  approved, the command is typed into one of the chat's **consoles** (see below), a real terminal where you watch it
+  live, with a **Stop** button on its card. Pictures (PNG, JPG, SVG, GIF) it makes in the project show in the chat;
+  web pages it makes are links under it in the console that open beside it. The chat says which console it runs in
+  ("Running in *tests*"). The chat stays open meanwhile: you can keep talking, and Claude can see how far the command
+  got. When it finishes, Claude gets its output and exit code to explain the result. If sudo asks for your password,
+  you type it straight into the console (a note above it says so, and a notification tells you): it goes only to
+  that command, Claude never sees it and it isn't saved. Commands
   with sudo are asked about every time. The main line's chat runs commands in the project folder itself; another
   branch's chat in a copy of that branch. **Always allow** remembers that exact command for the project; anything
   new, or anything more than running an existing script (such as code typed right into the command), is asked
@@ -350,10 +351,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Each chat has its own consoles**: the tall **Consoles** button along the chat's right side unfolds a panel on its right
   with that chat's consoles as tabs (on a phone it covers the chat; **Back to chat** switches back). It opens by
   itself when you approve a command Claude suggested. A tab says **busy** while
-  something runs there; click the shown tab's name to rename it. A console shows, in order, the commands you approved in that
-  chat with their live output and the commands you typed there yourself. **+ New console** opens more (rename them,
+  something runs there; click the shown tab's name to rename it. Each console is a real terminal (see below) showing
+  the commands you approved in that chat and the ones you typed there yourself. **+ New console** opens more (rename them,
   for example "server" and "tests"). A command goes to the tab you are looking at, unless something still runs
-  there (a server, say): then to a free tab of the same chat, or a new one, so it never waits or interrupts. Claude
+  there (a server, say) or you have started typing a command there: then to a free tab of the same chat, or a new
+  one, so it never waits, interrupts or types over yours. Claude
   knows the chat's consoles by name, so you can say "run it in the server console". **New chat** leaves the old
   chat's consoles running with it under **Earlier chats**, which marks chats where something still runs ("1
   running"); removing such a chat asks first ("A program is still running in this chat. Stop it and remove the
@@ -364,25 +366,27 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   in the branch's side panel, in a colour of their own; its real commands (tests, installs) show in full with their
   output folded under "show output", and runs of reading files and searching fold into one quiet line such as
   "looked at 12 files".
-- **Type your own commands into a console**: each console has an input line at its foot, like a terminal. What you
-  type runs in the branch's folder (the project's folder for the main line), with its output live in a colour of its
-  own; Claude's commands show beside it in Claude's colour and never go into your shell. Your shell remembers between
-  commands where you moved to (`cd`) and what you set (`export`, activating an environment), until the app restarts;
-  ↑ and ↓ bring back earlier commands. **Type to it** answers a running program's question (hidden as dots when it
-  asks for a password), and sudo's password box works as for Claude's commands. Claude sees what you run there and
-  what it prints, so "I ran this and it failed, why?" works; each tab says **Claude sees** or **Private**, and the
-  switch under the console turns it off. Passwords typed into sudo's box or hidden as dots never reach Claude, and
-  things that look secret (a database tool's `-p<password>`, `password=…`, `token=…`, `secret=…`, `api_key=…`,
-  `Authorization:` headers) are blanked in Claude's copy; you still see your own text unchanged. On a phone it is a plain
-  text box with a **Run** button.
-- **A full terminal for programs that need one**: full-screen programs (vim, nano, top, less, man), ones that ask on
-  the keyboard (ssh, su, `git commit` opening an editor) and bare prompts (python, node, psql) need a real terminal.
-  Type one into a console's input line and it opens in that console's **Full terminal** instead: your own shell in a
-  real terminal, starting where your input line's shell is; the **Full terminal** button opens it by hand. It keeps
-  running when you go **Back to the console** or close the page (come back to it with **Show it**) until you press
-  **End** or type `exit`. Claude never sees it. On a phone, a row of keys adds Esc, Tab, Ctrl+C, Ctrl+D and the
-  arrows. It uses Python 3's built-in terminal support (on every Mac and Linux with Python 3), so nothing needs
-  compiling; it isn't available on Windows.
+- **Each console is a real terminal**: your own shell in a real terminal, right in the console, shared with Claude.
+  Type straight into it as into any terminal: programs that ask questions, Ctrl+C, their own colours and progress
+  bars, Tab completion, ↑ for earlier commands, full-screen programs (vim, htop, less) and sudo's password all work.
+  It runs in the branch's folder (the project's folder for the main line) and stays open, with what it showed, when
+  you close the page, until you type `exit`. Each command line is coloured by who ran it: Claude's in purple, yours in
+  turquoise; what a command prints keeps its own colours, so red errors stay red. A thin bar in the margin marks each
+  command's block in the same colour (with a red tick when it failed), and its ▾ button folds the command's output
+  into one line (the command, how it ended and how many lines it printed) and ▸ unfolds it; **Fold all** and
+  **Unfold all** do every command, and very long outputs start folded when you come back to a console. Claude's
+  commands are only ever typed in while nothing runs there and you haven't started typing a command line of your
+  own. Web addresses a program prints (a server's `http://localhost:5173`) and pages a command made are links that
+  open the page beside the console (**Open in a new tab** or **Back to the console** from there); pictures go to the
+  chat. Claude sees what you run there and what it prints, so "I ran this and it failed, why?" works; each tab says
+  **Claude sees** or **Private**. Passwords never reach Claude (programs don't show them), and things that look
+  secret (a database tool's `-p<password>`, `password=…`, `token=…`, `secret=…`, `api_key=…`, `Authorization:`
+  headers) are blanked in Claude's copy. Invisible markers your shell prints at each prompt (as VS Code's terminal
+  does) tell Branch Space where each command starts and ends and how it went; this works with bash and zsh (another
+  shell is swapped for bash). On a phone, a row of keys adds Esc, Tab, Ctrl+C, Ctrl+D and the arrows. It uses
+  Python 3's built-in terminal support (on every Mac and Linux with Python 3), so nothing needs compiling. Where that
+  isn't there (Windows), a console instead has an input line at its foot for your own commands and shows each
+  command's output under it.
 - **Run a command once some work has finished**: say "when the render is done, turn the computer off", "when this
   branch's work is finished, push it" or "when everything is done, send me an email". Claude puts a card in the chat
   with the exact command and what it waits for: Claude's work on the branch, the command run from the chat, or
