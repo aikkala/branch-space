@@ -11,7 +11,7 @@ import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
-import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines } from './Settings.jsx';
+import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines, useHiddenPrLines } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
@@ -27,7 +27,7 @@ import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
-import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor } from './forkPrs.js';
+import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
@@ -169,6 +169,7 @@ export default function App() {
   const theme = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
+  const [hiddenPrLines, setPrLineHidden] = useHiddenPrLines();
   const [showDepLines] = useShowDepLines();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
@@ -200,6 +201,13 @@ export default function App() {
     if (result?.overview) githubOverview.set(result.overview);
   };
   const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
+  // Lines hidden one by one whose PR isn't open any more are forgotten (once GitHub's list is known), so a closed PR
+  // doesn't stay counted as hidden in Settings.
+  useEffect(() => {
+    if (!githubPrList || !hiddenPrLines.size) return;
+    const open = new Set(openPrs.map(prLineKey));
+    for (const key of hiddenPrLines) if (!open.has(key)) setPrLineHidden(key, false);
+  }, [openPrs, githubPrList, hiddenPrLines, setPrLineHidden]);
   const graph = useMemo(
     () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }) }) : null),
     [state, recent, openPrs],
@@ -1210,7 +1218,13 @@ export default function App() {
     defaultBranch: state.defaultBranch,
     labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }),
   });
-  const proposed = showPrLines ? proposedAll : [];
+  // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
+  const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
+  const hidePrLine = (p) => {
+    setPrLineHidden(p, true);
+    toast(`The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
+      'info', { label: 'Undo', run: () => setPrLineHidden(p, false) });
+  };
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
   // The branch here the reviewed PR is followed on, for the review view's clash box.
   const reviewBranch = reviewing ? prBranchHere(state.prs, state.branches, reviewing.number) : null;
@@ -1549,6 +1563,15 @@ export default function App() {
                       <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
                     </g>
                   )}
+                  {/* Clicked (its branch picked): a small button by the line hides just this one. */}
+                  {selected === p.line && (
+                    <g className="hide-line" transform={`translate(${p.mid.x},${p.mid.y + (badge ? 22 : 0)})`}
+                       onClick={(e) => { e.stopPropagation(); hidePrLine(p); }}>
+                      <rect x={-textWidth('✕ Hide this line', 10.5) / 2 - 6} y={-9} width={textWidth('✕ Hide this line', 10.5) + 12} height={18} rx={9} />
+                      <text textAnchor="middle" y={3.5}>✕ Hide this line</text>
+                      <title>Stop drawing this PR's dashed line. The PR itself stays as it is; the branch's panel or Settings can show the line again.</title>
+                    </g>
+                  )}
                   <title>{prLinkTitle(p, githubCheckedAt)}</title>
                 </g>
               );
@@ -1697,6 +1720,12 @@ export default function App() {
         state={state}
         status={selected ? statusOf(selected) : null}
         prLink={selected ? proposedAll.find((p) => p.line === selected) ?? null : null}
+        prLine={showPrLines ? {
+          hidden: (link) => hiddenPrLines.has(prLineKey(link)),
+          onHide: hidePrLine,
+          onShow: (link) => setPrLineHidden(link, false),
+          onHideAll: () => saveShowPrLines(false),
+        } : null}
         onClose={() => setSelected(null)}
         onMerge={(source, target) => mergeOrAsk(source, target)}
         consoles={{ onShowRunning: () => (consolesOpen ? showWindow('consoles') : setConsolesOpen(true)) }}
@@ -2166,7 +2195,7 @@ function prLinkTitle(p, checkedAt) {
   if (p.githubSays === 'conflict') parts.push(`GitHub says it clashes${when}.`);
   else if (p.githubSays === 'clean') parts.push(`GitHub found no clashes${when}.`);
   else if (p.githubStale) parts.push(`GitHub's answer${when} is from before the latest changes, so it isn't counted.`);
-  parts.push('Click for details.');
+  parts.push('Click for details, or to hide just this line.');
   return parts.join(' ');
 }
 
@@ -2241,7 +2270,7 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR.">
+        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line to hide just that one.">
           <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}

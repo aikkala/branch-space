@@ -1,0 +1,46 @@
+done:
+  - Clicking one PR's dashed line offers to hide just that line, leaving the other PR lines drawn
+  - A hidden line stays hidden after reloading the page (kept in this browser, per project)
+  - A hidden line can be shown again (Undo, the branch's panel, or Settings)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Clicking a PR's dashed line shows a small "Hide this line" button beside it, which hides only that PR's line (with Undo).
+    done: [1, 3]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: A clicked PR line with its "Hide this line" button, file: 2-clicked-line.png }
+      - { kind: picture, what: PR #7's line gone, PR #8's still drawn, with Undo, file: 3-hidden.png }
+      - kind: text
+        what: Headless Chrome run on a demo project with two open PRs
+        text: "pr lines before 2 → click line → hide button shown → click it → pr lines after 1"
+        result: Only the clicked PR's line disappeared
+  - claim: Which single PR lines are hidden is kept in this browser for each project, by PR number, and only those are left out of the picture.
+    done: [1, 2]
+    files: [web/src/forkPrs.js, server/prLines.test.js]
+    evidence:
+      - { kind: test, what: Hiding, showing and filtering single PR lines, test: server/prLines.test.js }
+      - kind: text
+        what: Same Chrome run, after reloading the page
+        text: "stored {\"branch-space:hidden-pr-lines:repo-…\":\"[\\\"#7\\\"]\"}; pr lines after reload 1"
+        result: The hidden line stayed hidden after reload
+  - claim: A branch's panel offers "Hide this line" or "Show it again" for its PR's line (plus "Hide all PR lines", which was there before), and Settings says how many lines are hidden with a "Show them again" link; lines whose PR has closed are forgotten.
+    done: [3]
+    files: [web/src/SidePanel.jsx, web/src/Settings.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The panel offering "Show it again" for the hidden line, file: 3-hidden.png }
+      - { kind: picture, what: Settings noting the hidden line with "Show it again", file: 4-settings.png }
+      - kind: text
+        what: Same Chrome run, clicking "Show it again" in Settings
+        text: "settings note: 1 PR line is hidden in this project. Show it again → pr lines after show again 2"
+        result: The line came back
+  - claim: Code Space descriptions describe the new functions and behaviour.
+    done: [1, 2, 3]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+  - claim: The whole test suite and the web build still pass.
+    done: [1, 2, 3]
+    files: [server/prLines.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1036 tests, 0 failed" }
+      - { kind: command, what: Web build, command: "npx vite build", result: built }
