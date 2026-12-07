@@ -1,0 +1,8 @@
+done:
+  - Finished command cards (RunMessage, LaterMessage) start with Output folded
+claims:
+  - claim: Both card types now start with their output section folded; each card keeps its own state.
+    done: [1]
+    files: [web/src/ChatRun.jsx, .branch-space/code/web/src/ChatRun.jsx.yaml]
+    evidence:
+      - { kind: command, what: Both states start true, command: "grep -c 'useState(true)' web/src/ChatRun.jsx", expect: "2" }

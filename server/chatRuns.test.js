@@ -291,8 +291,12 @@ test('a skipped command is only mentioned with the next message; while one runs 
     await chats.send('hello? how is it going?', 'main');
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 4');
     assert.match(runsLog(dir)[3], /Still running in a console, started from this chat/);
-    assert.match(runsLog(dir)[3], /`bash slow.sh` has been running for/);
-    assert.match(runsLog(dir)[3], /The end of its output so far:\n```\nstarted/);
+    assert.match(runsLog(dir)[3], /STILL RUNNING: `bash slow.sh` has been running for/);
+    assert.match(runsLog(dir)[3], /All of its output so far \(1 line\), the command still running:\n```\nstarted/);
+    // The person's message says, in the chat, that Claude was shown the output so far.
+    const asked = chats.viewOf('main').messages.find((m) => m.role === 'user' && m.text === 'hello? how is it going?');
+    assert.deepEqual(asked.sawRunning, [{ command: 'bash slow.sh', lines: 1 }]);
+    assert.equal(chats.viewOf('main').messages.find((m) => m.text === 'run slow').sawRunning, undefined, 'nothing ran then');
 
     chats.stopRun('main');
     view = await until(chats, 'main', (v) => lastRun(v).status === 'stopped');

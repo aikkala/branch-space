@@ -375,24 +375,65 @@ const took = (ms) => {
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
 };
 
+/** How many of the latest lines of a running command's output Claude is shown with each message, at most… */
+export const RUNNING_LINES = 300;
+/** …and at most this many characters of them (a few very long lines shouldn't fill Claude's view). */
+export const RUNNING_CHARS = 30_000;
+
+/**
+ * The latest part of a running command's output `text`: its last `lines` lines, and no more than `chars` characters
+ * of them (cut at a line's start where it can be). Returns { text, shown: lines shown, total: lines printed so far
+ * (as kept), cut: whether earlier output was left out }.
+ */
+export function outputSoFar(text, { lines = RUNNING_LINES, chars = RUNNING_CHARS } = {}) {
+  const all = String(text ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
+  if (!all) return { text: '', shown: 0, total: 0, cut: false };
+  const each = all.split('\n');
+  let kept = each.slice(-lines).join('\n');
+  if (kept.length > chars) {
+    const end = kept.slice(-chars);
+    const start = end.indexOf('\n');
+    // (A whole line where there is one; else the end of a single very long line.)
+    kept = start >= 0 && start < end.length - 1 ? end.slice(start + 1) : end;
+  }
+  const shown = kept.split('\n').length;
+  return { text: kept, shown, total: each.length, cut: kept.length < all.length };
+}
+
 /**
  * What Claude is told, with a message, about the commands from this chat still running in their consoles
  * (`consoles`: as Consoles keeps them; `now`: the time): which, for how long, whether sudo waits for the password, and
- * the end of their output so far. Empty when none runs.
+ * the latest part of their output so far (see outputSoFar), clearly marked as still running. Empty when none runs.
  */
-export function runningNote(consoles = [], now = Date.now(), { tail = 3000 } = {}) {
+export function runningNote(consoles = [], now = Date.now(), { lines = RUNNING_LINES, chars = RUNNING_CHARS } = {}) {
   if (!consoles.length) return '';
   const each = consoles.map((c) => {
-    const out = String(c.output ?? c.tail ?? '').trim();
-    const end = out ? `\nThe end of its output so far:\n\`\`\`\n${blankSecrets(out.slice(-tail)).replace(/```/g, "'''")}\n\`\`\`` : ' It has printed nothing yet.';
+    const so = outputSoFar(c.output ?? c.tail, { lines, chars });
+    // (Output older than what the console keeps is gone already: then the line count is only of what is kept.)
+    const earlier = so.cut || c.truncated;
+    const which = !earlier ? `All of its output so far (${so.total} ${so.total === 1 ? 'line' : 'lines'}), the command still running:`
+      : `The latest ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of its output so far (earlier output left out${c.truncated ? '' : `; ${so.total} lines in all`}), the command still running:`;
+    const end = so.text ? `\n${which}\n\`\`\`\n${blankSecrets(so.text).replace(/```/g, "'''")}\n\`\`\`` : ' It has printed nothing yet.';
     const waits = c.password ? ' It is waiting for the person to type the password sudo asked for.' : '';
-    return `\`${blankSecrets(c.command)}\` has been running for ${took(now - (c.startedAt ?? now))}${c.stopping ? ' (the person asked it to stop; it is finishing up)' : ''}.${waits}${picturesNote(c.pictures)}${end}`;
+    const later = c.kind === 'later' ? ' (it was set up in this chat to run by itself)' : '';
+    return `STILL RUNNING: \`${blankSecrets(c.command)}\`${later} has been running for ${took(now - (c.startedAt ?? now))}${c.stopping ? ' (the person asked it to stop; it is finishing up)' : ''}.${waits}${picturesNote(c.pictures)}${end}`;
   });
   return [
     `(Still running in ${consoles.length === 1 ? 'a console' : 'consoles'}, started from this chat; the person can see ${consoles.length === 1 ? 'it' : 'them'} live and chat with you meanwhile.`,
+    'This is its output up to the moment of this message, not its end: if the person asks how it is going, judge from it whether it looks healthy',
+    '(errors, warnings, numbers going wrong, no progress) and say so in plain words.',
     'When one finishes you get its full output and how it ended. Do not ask to run it again while it runs.',
     `${each.join('\n\n')})\n`,
   ].join(' ');
+}
+
+/**
+ * What the person's message keeps about the commands whose output so far Claude was shown with it (`consoles`: as
+ * runningNote takes them), so the chat can say so under it: { sawRunning: [{ command, lines }] }, or {} when none ran.
+ */
+export function sawRunning(consoles = [], { lines = RUNNING_LINES, chars = RUNNING_CHARS } = {}) {
+  if (!consoles.length) return {};
+  return { sawRunning: consoles.map((c) => ({ command: blankSecrets(c.command), lines: outputSoFar(c.output ?? c.tail, { lines, chars }).shown })) };
 }
 
 /**

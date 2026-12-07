@@ -1,0 +1,42 @@
+done:
+  - Each message sent while a command from this chat still runs takes that command's output so far to Claude, trimmed to its latest few hundred lines when long
+  - That output is clearly marked to Claude as from a command still running (not its end), so it can judge whether the run looks healthy
+  - It covers every command from the chat that is running, including one set up there to run by itself, and also the side chat used while Claude is still building
+  - The person can see under their message that Claude was sent the output so far
+  - Claude still only answers when the person writes; nothing watches in the background
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude now gets the latest 300 lines (at most 30,000 characters) of a running command's output with each message, instead of only the last 3,000 characters, and is told how many lines that is and that earlier output was left out.
+    done: [1, 5]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Trimming to the latest lines and the note's wording, test: server/runningOutput.test.js }
+      - { kind: command, what: A 5,000-line run shows only its latest 300 lines, command: "node --test --test-name-pattern='latest output of a running command' server/runningOutput.test.js", expect: "pass 1" }
+  - claim: Each running command is marked "STILL RUNNING" with how long it has run, and Claude is told this is the output up to now, not the end, and to say in plain words whether it looks healthy.
+    done: [2]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Wording Claude gets, test: [server/runningOutput.test.js, server/chatRuns.test.js] }
+  - claim: Commands set up in the chat to run by themselves (after some work finishes) are now included too, a command in a real terminal is read as of the moment the message is sent, and the side chat that answers while Claude is still building is told about running commands as well.
+    done: [3]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: A long run set up to start by itself, asked "how's it going?", test: server/runningOutput.test.js, result: "Claude's input holds the run's latest 300 lines ending with its warning, and not the first lines" }
+      - { kind: test, what: Side chat during a build gets the running output, test: server/runningOutput.test.js }
+  - claim: Under a message sent while a command runs, the chat says in plain words that it was sent with what that command has printed so far.
+    done: [4]
+    files: [web/src/chatRun.js, web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The note's words and what the message keeps, test: [server/runningOutput.test.js, server/chatRuns.test.js] }
+      - { kind: command, what: The page still builds, command: "npx vite build", expect: "built in" }
+      - { kind: text, what: No screenshot, text: "The app was not started from this copy (doing so would open the real project and its autopilot), so there is no picture of the note; it is a small grey line under the person's message, styled like the existing 'Asked while Claude was still working' line." }
+  - claim: The Code Space descriptions say what the chat now sends Claude about running commands.
+    done: [1, 3, 4]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+  - claim: The whole test suite passes with the change.
+    done: [1, 2, 3, 4, 5]
+    files: [server/chatRuns.test.js, server/runningOutput.test.js]
+    evidence:
+      - { kind: command, what: All tests, command: "npm test", result: "1079 tests, 1079 passed" }
