@@ -26,7 +26,8 @@ const MAX_ROWS = 200;
 // The helper: `python3 -c PTY_HELPER rows cols program args…`. It opens a terminal of rows × cols, runs the program in
 // it (as the leader of its own session, so the terminal is its controlling one: ssh and sudo ask there), copies what
 // comes on its standard input to the terminal and what the terminal shows to its standard output, and takes new sizes
-// ("rows cols" lines) on file descriptor 3. When its standard input closes (Branch Space ended the terminal, or went
+// ("rows cols" lines) on file descriptor 3, where "sig N" sends signal N to the program running in the foreground (not
+// the shell itself). When its standard input closes (Branch Space ended the terminal, or went
 // away), it hangs up the program as closing a terminal window would. It ends with the program's exit code.
 export const PTY_HELPER = String.raw`
 import os, sys, pty, select, signal, struct, fcntl, termios, errno
@@ -104,8 +105,18 @@ while True:
             ctl += data
             while b"\n" in ctl:
                 line, ctl = ctl.split(b"\n", 1)
+                words = line.split()
+                if len(words) == 2 and words[0] == b"sig":
+                    # (A signal for what runs in the foreground, never the shell itself.)
+                    try:
+                        group = os.tcgetpgrp(fd)
+                        if group > 0 and group != pid:
+                            os.killpg(group, int(words[1]))
+                    except (OSError, ValueError):
+                        pass
+                    continue
                 try:
-                    r, c = [int(x) for x in line.split()]
+                    r, c = [int(x) for x in words]
                     size(r, c)
                 except ValueError:
                     pass
@@ -261,6 +272,21 @@ export class PtySession extends EventEmitter {
       this.child.stdio[3].write(`${size.rows} ${size.cols}\n`);
     } catch {
       /* ended meanwhile */
+    }
+  }
+
+  /**
+   * Send `signal` ('KILL', 'TERM', 'INT' or 'HUP') to the program running in the terminal's foreground (never the shell
+   * itself): Force stop for a command that doesn't stop on Ctrl+C.
+   */
+  signalForeground(signal = 'KILL') {
+    const n = { HUP: 1, INT: 2, KILL: 9, TERM: 15 }[signal];
+    if (this.exited || !n) return false;
+    try {
+      this.child.stdio[3].write(`sig ${n}\n`);
+      return true;
+    } catch {
+      return false;
     }
   }
 

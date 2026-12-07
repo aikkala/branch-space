@@ -1,0 +1,53 @@
+# Branch Space's console starts bash with this (bash --rcfile <this> -i): the person's own settings first, then the
+# markers its console reads (see server/shell.js): D (how the last command ended) and the folder before each prompt,
+# A and B around the prompt, E (the command line) and C as a command line starts to run.
+[ -r /etc/bash.bashrc ] && . /etc/bash.bashrc
+[ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+if [ -n "$BRANCH_SPACE_SHELL_NONCE" ] && [ -r "$BRANCH_SPACE_SHELL_DIR/common.sh" ]; then
+. "$BRANCH_SPACE_SHELL_DIR/common.sh"
+__bs_ready=
+__bs_ran=
+__bs_hist=
+# (A DEBUG trap set already, by a prompt theme say, still runs.)
+__bs_prev_debug="$(trap -p DEBUG)"
+__bs_prev_debug="${__bs_prev_debug#trap -- \'}"
+__bs_prev_debug="${__bs_prev_debug%\' DEBUG}"
+__bs_prev_debug="${__bs_prev_debug//\'\\\'\'/\'}"
+__bs_prompt() {
+  local code=$?
+  __bs_ready=
+  if [ -n "$__bs_ran" ]; then __bs_mark "D;$code"; fi
+  __bs_ran=
+  __bs_mark "P;Cwd=$(__bs_esc "$PWD")"
+  __bs_hist="$(HISTTIMEFORMAT= builtin history 1)"
+  return $code
+}
+__bs_after() {
+  case "$PS1" in *"$__bs_a"*) ;; *) PS1="\[$__bs_a\]$PS1\[$__bs_b\]" ;; esac
+  __bs_ready=1
+}
+__bs_preexec() {
+  [ -n "$__bs_ready" ] || return 0
+  [ -n "$COMP_LINE" ] && return 0
+  case "$BASH_COMMAND" in __bs_prompt*|__bs_after*) return 0 ;; esac
+  __bs_ready=
+  __bs_ran=1
+  local line
+  line="$(HISTTIMEFORMAT= builtin history 1)"
+  if [ -z "$line" ] || [ "$line" = "$__bs_hist" ]; then line="$BASH_COMMAND"; else line="${line#*[0-9]  }"; fi
+  __bs_mark "E;$(__bs_esc "$line")"
+  __bs_mark C
+}
+__bs_debug() {
+  __bs_preexec
+  if [ -n "$__bs_prev_debug" ]; then eval "$__bs_prev_debug"; fi
+}
+trap '__bs_debug' DEBUG
+if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+  PROMPT_COMMAND=(__bs_prompt "${PROMPT_COMMAND[@]}" __bs_after)
+else
+  PROMPT_COMMAND="__bs_prompt${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND}"$'\n'"__bs_after"
+fi
+builtin bind 'set enable-bracketed-paste on' 2>/dev/null
+builtin bind 'set enable-active-region off' 2>/dev/null
+fi

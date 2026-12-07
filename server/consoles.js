@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addOutput, commandEnv, startCommand } from './chatRuns.js';
-import { MAX_PTYS, PtySession, ptyEnv, ptyUnavailable, userShell } from './pty.js';
+import { MAX_PTYS, PtySession, keepEnd, ptyEnv, ptyUnavailable, userShell } from './pty.js';
+import { MAX_OUTPUT } from './chatRuns.js';
+import { RAW_MAX, TerminalShell, plainText } from './shell.js';
 import { blankSecrets } from './secrets.js';
 
 // Consoles: each chat has its own (shown in a panel inside the chat window), showing everything run from that chat in
@@ -35,10 +37,19 @@ import { blankSecrets } from './secrets.js';
 // run here" is on (`share`: on by default for a new console, and the person can switch it off; see ownFor), with
 // obvious secrets blanked out of its copy (see secrets.js).
 //
-// For programs that need a real terminal (vim, top, ssh asking for a password), a console can also open a full
-// terminal (openFull, see pty.js): the person's own shell in a real terminal, starting where their input line's shell
-// is, shown on the page as a terminal of its own. It goes on while the page is closed, until the person ends it (or
-// types exit), and Claude never sees it.
+// Real terminals (`terminals` on, where the computer has them: see pty.js and shell.js): each console is then the
+// person's own shell in a real terminal, shown on the page with xterm.js, shared by the person and Claude. The person
+// types straight into it (interactive programs, Ctrl+C, Tab, history, vim, sudo's password); Claude's approved commands
+// are typed into it by Branch Space, but only while nothing runs there and the person hasn't started a command line of
+// their own (pickTerminal then picks a free console of the chat, or opens one). The shell's markers (shell.js) say where
+// each command starts and ends and how it went, so each one still becomes a run here: Claude's get their output and
+// exit code, the person's own are told to Claude where they let it see (ownFor), and a busy console is known. Pictures
+// a command makes go to the chat; web pages it makes show as links in the terminal. The terminal goes on while the
+// page is closed, until the person types exit (the next command opens a new one there).
+//
+// Without real terminals (Windows, no Python 3, or `terminals` off), a console shows the runs as before: commands typed
+// into its input line run one by one in the person's own shell (runOwn), and a full terminal can be opened beside it
+// for programs that need one (openFull), which Claude never sees.
 
 const HELPER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'askpass.js');
 
@@ -102,6 +113,16 @@ done
 echo "sudo: command not found" >&2
 exit 127
 `;
+
+/** The console types shown as a real terminal where real terminals are on (every type for now; see usesShell). */
+export const SHELL_TYPES = new Set(['terminal', 'desktop', 'container']);
+/** The size a console's terminal starts at when a command opens it before any page shows it. */
+const SHELL_COLS = 120;
+const SHELL_ROWS = 32;
+/** The last line of a command's output when it asks for a password in the terminal (sudo, ssh, su). */
+const ASKS_PASSWORD = /(\[sudo\][^\n]*|[Pp]assword[^\n]{0,60}|[Pp]assphrase[^\n]{0,60}):\s*$/;
+/** How many of the person's own commands typed into a real terminal are kept per console (Claude gets the latest few). */
+export const MAX_OWN_KEPT = 12;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 /** The key of the consoles of one chat on one branch (null: those no chat has taken yet). */
@@ -389,12 +410,15 @@ function removeOnExit(dir) {
  * it was closed, and 'fullStarted' / 'fullEnded' with a console's id when its full terminal opens and ends.
  *
  * Options: `scanMs` (how often a running command's folder is looked at for new pictures), `askpass` (whether sudo can
- * ask for a password through Branch Space; not on Windows), `now` (for tests), `pty` (makes a full terminal's
- * session, as PtySession does; for tests).
+ * ask for a password through Branch Space; not on Windows), `terminals` (each console is a real terminal, where the
+ * computer has them; the app turns it on), `now` (for tests), `pty` (makes a terminal's session, as PtySession does;
+ * for tests).
  */
 export class Consoles extends EventEmitter {
-  constructor(dataDir, { scanMs = 1500, askpass = process.platform !== 'win32', now = () => Date.now(), pty = null } = {}) {
+  constructor(dataDir, { scanMs = 1500, askpass = process.platform !== 'win32', terminals = false, now = () => Date.now(), pty = null } = {}) {
     super();
+    this.live = !!terminals;
+    this.raws = new Map(); // run id -> what its command showed in a real terminal (for the plain text Claude gets)
     this.makePty = pty ? Object.assign((opts) => pty(opts), { custom: true }) : (opts) => new PtySession(opts);
     this.ptys = new Map(); // console id -> its full terminal (see openFull), while it is open
     this.file = dataDir ? path.join(dataDir, 'consoles.json') : null;
