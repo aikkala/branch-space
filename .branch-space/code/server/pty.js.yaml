@@ -1,9 +1,9 @@
-description: >
-  The full terminal behind a console: a real terminal (a pseudo-terminal) running the person's own shell, so programs that need one work: full-screen ones (vim, top, less) and ones that ask for a password on the keyboard (ssh, su). The terminal comes from Python's standard library through a short helper, so nothing has to be compiled when Branch Space is installed; Windows has no such terminals. Also the WebSocket the page's terminal talks to it over, which only Branch Space's own page may open.
+description: >-
+  Real terminals (pseudo-terminals) for the consoles: a console's own terminal (see shell.js) and, where consoles aren't real terminals, the full terminal for programs that need one (vim, top, ssh asking for a password). The terminal comes from Python's standard library through a short helper, so nothing has to be compiled when Branch Space is installed; Windows has no such terminals. Also the WebSocket the page's terminal talks to it over, which only Branch Space's own page may open.
 symbols:
   PtySession:
-    description: "One full terminal: the shell running in it, what it showed lately (to show again to a page that connects later), typing, resizing and ending it, and how it ended."
-    fingerprint: 3e762f34
+    description: "One real terminal: the program running in it, what it showed lately (to show again to a page that connects later), typing, resizing, signalling what runs in its foreground, and ending it."
+    fingerprint: a1b67c43
   PtySession.end:
     description: "Ends the terminal as closing its window would, forcing it after a moment."
     fingerprint: 0b2c73cc
@@ -35,8 +35,11 @@ symbols:
     description: "The command the page asks to type into a new terminal: one line, not too long."
     fingerprint: ff1b5d62
   connectTerminal:
-    description: "Connects a page to a full terminal: what it shows goes to the page (with its latest output first, for a page that joins later), what the person types and the terminal's size come back, and the page can end it. A command is typed only into a terminal opened just now, never over something already running there."
-    fingerprint: a6c58aa2
+    description: "Connects a page's WebSocket to a terminal: what was shown so far, then what it shows as it comes, and what the page types and its size the other way; a console's real terminal that was cleared is shown afresh."
+    fingerprint: fac5aa09
   routeUpgrade:
     description: "Sends a page's WebSocket to its project's live updates, or to a console's full terminal, refusing both to pages that aren't Branch Space's own."
     fingerprint: 74bfc126
+  PtySession.signalForeground:
+    description: Sends a signal to the program running in the terminal's foreground, never the shell itself (Force stop).
+    fingerprint: 9e9ad0a9

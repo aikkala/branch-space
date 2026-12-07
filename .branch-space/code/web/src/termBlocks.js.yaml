@@ -1,0 +1,20 @@
+description: "Reads a console's real terminal as command blocks, from the markers the server puts in its text: who ran each command (so its command line is coloured, Claude's or the person's, output left in its own colours), where its output starts and ends, how it ended and how many lines it printed. Folding rebuilds the terminal's view with a folded block's output swapped for one summary line, so the terminal's own reader draws every line from real text."
+symbols:
+  Transcript:
+    description: "The terminal's text kept as command blocks: what to write into the terminal as it comes (command lines coloured), and the whole view again with chosen blocks folded."
+    fingerprint: ccaebbba
+  Transcript.longBlocks:
+    description: "The blocks that start folded when a console's terminal is opened again: those that printed many lines."
+    fingerprint: d4f25d2c
+  paint:
+    description: Colours the command lines by who typed them, from where the command line starts to where it runs, and nothing else.
+    fingerprint: 5799f203
+  summaryLine:
+    description: "The one line a folded block shows: its command, how it ended and how many lines are hidden."
+    fingerprint: d79fd393
+  findUrls:
+    description: Web addresses in a line of the terminal (a server's address), to make links of.
+    fingerprint: "02e99844"
+  linkTarget:
+    description: "What a link in the terminal opens: a page a command made, or a web address."
+    fingerprint: 3cf23144

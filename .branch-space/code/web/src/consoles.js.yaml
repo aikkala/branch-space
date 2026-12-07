@@ -95,8 +95,8 @@ symbols:
     description: "What the full terminal says when it ended."
     fingerprint: 7d5d12a3
   chatTerminals:
-    description: "The open consoles of one chat about a branch, its first one first; a chat where nothing ran yet still shows a first console, shared with Claude as a new one would be."
-    fingerprint: c6be131e
+    description: "The consoles of one chat, its first one first; a chat whose first console isn't made yet still shows one (a real terminal where consoles are)."
+    fingerprint: b6617d2e
   activeTerminal:
     description: "The console tab on show: the one the person picked, else the chat's first."
     fingerprint: 61e9713d

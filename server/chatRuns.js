@@ -269,17 +269,19 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
-    'Each approved command runs in one of this chat\'s own consoles, shown as tabs in a panel beside the chat, which the',
-    'person watches live (with any pictures or web pages it makes); the chat stays open meanwhile, so the person may write',
-    'to you while it runs. A command goes to the console tab the person has open, unless something still runs there (a',
-    'server, say): then to a free tab of this chat or a new one, so it never waits or interrupts. When the person asks',
+    'Each approved command runs in one of this chat\'s own consoles, shown as tabs in a panel beside the chat: each is a',
+    'real terminal, which the person watches live and also types their own commands into (the pictures a command makes',
+    'show in the chat, and the web pages it makes or the servers it starts are links there that the person can open); the',
+    'chat stays open meanwhile, so the person may write to you while it runs. A command goes to the console tab the person',
+    'has open, unless something still runs there (a server, say) or the person has started typing a command line there:',
+    'then to a free tab of this chat or a new one, so it never waits, interrupts or types over theirs. When the person asks',
     'for a particular console (for example "run it in the server console"), name it on the block\'s first line:',
     '```run console="server"```; a name this chat has no console for opens a new console with that name. Each console has a type, shown to the person as a label: terminal',
     '(ordinary commands), desktop (a command that opens a window, a plot or a browser on the person\'s own screen) or',
     'container (commands run inside a container). When a command will open something on the person\'s screen, say so in',
     'your sentence ("this will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise',
-    'type="container" for one that runs inside a container. If a command uses sudo and sudo asks for a password, the console',
-    'asks the person for it: never ask for passwords in the chat.',
+    'type="container" for one that runs inside a container. If a command uses sudo (or ssh) and it asks for a password, the',
+    'person types it into the console themselves: never ask for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
 }
@@ -364,7 +366,7 @@ export function runReport(runs) {
 function picturesNote(pictures) {
   if (!pictures?.length) return '';
   const names = pictures.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
-  return ` It made or changed ${pictures.length === 1 ? 'this file, which the person sees' : 'these files, which the person sees'} in its console: ${names}${pictures.length > 8 ? ', …' : ''}.`;
+  return ` It made or changed ${pictures.length === 1 ? 'this file, which the person sees' : 'these files, which the person sees'} (pictures in the chat, pages from its console): ${names}${pictures.length > 8 ? ', …' : ''}.`;
 }
 
 /** How long something took, in words for Claude ("3 min"). */
