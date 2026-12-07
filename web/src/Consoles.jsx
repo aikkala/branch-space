@@ -2,13 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { api, apiUrl, CONSOLE_EVENT } from './api.js';
 import { Window } from './Window.jsx';
 import { OutputBox } from './ChatRun.jsx';
-import { TypeBadge, TypeNote } from './ConsoleType.jsx';
+import { TypeNote } from './ConsoleType.jsx';
 import { outputLines } from './chatRun.js';
 import { applyConsole, emptyConsole, runningStep } from './jobConsole.js';
 import {
   activeTerminal, asksSecret, chatTerminals, consoleEntries, consoleFilePath, consoleState, consolesButtonText, followOutput,
   historyStep, isLong, isOwnRun, MAX_OWN_COMMAND, promptText, quietSummary, runWho, runningPrograms, seenWords, shareWords, terminalBusy,
-  terminalRuns, typeOf, withHistory, needsFullTerminal,
+  terminalRuns, withHistory, needsFullTerminal,
 } from './consoles.js';
 
 // (The terminals, with their terminal drawing, are loaded only when one is shown.)
@@ -597,7 +597,7 @@ function LivePane({ t, runs, toast, onPage }) {
   const notes = (t.notes ?? []).slice(-3);
   return (
     <section className={`term live${t.gone ? ' gone' : ''}`} aria-label={`Console ${t.name}`}>
-      {busy && <TypeNote type={typeOf(t)} when="now" />}
+      {busy && <TypeNote type={busy.type} when="now" />}
       {notes.length > 0 && (
         <div className="liveterm-notes">
           {notes.map((n) => <NoteLine key={n.id} note={n} />)}
@@ -701,7 +701,7 @@ function RunsPane({ t, runs, toast, onLook }) {
   };
   return (
     <section className={`term${t.gone ? ' gone' : ''}`} aria-label={`Console ${t.name}`}>
-      {busy && <TypeNote type={typeOf(t)} when="now" />}
+      {busy && <TypeNote type={busy.type} when="now" />}
       {full && !t.gone ? (
         <>
           {busy && (
@@ -778,7 +778,6 @@ function ConsoleTab({ t, active, busy, onPick, toast }) {
           {active && <span className="term-edit" aria-hidden="true"> ✎</span>}
         </button>
       )}
-      <TypeBadge t={t} onPick={active ? (type) => post('/type', { id: t.id, type }) : undefined} />
       <span className={`term-seen-mark${seen.on ? ' on' : ''}`} title={seen.title}>{seen.label}</span>
       {busy && <span className="term-busy" title={doing}><span className="spinner" />busy</span>}
     </div>
@@ -921,7 +920,7 @@ function RunningRow({ row, now, onShow }) {
       <button className="console-row-main" onClick={() => onShow(row)} disabled={chat.how === 'none'}
               title={chat.how === 'none' ? 'Its chat isn\'t there any more; you can still stop it here' : 'Go to its chat and console'}>
         <span className="console-row-name">
-          <b>{t?.name ?? 'Console'}</b> <span className="muted small">· {chat.branch ?? run?.branch} · {where}</span>{t && <TypeBadge t={t} />}
+          <b>{t?.name ?? 'Console'}</b> <span className="muted small">· {chat.branch ?? run?.branch} · {where}</span>
         </span>
         {run ? <code className="console-row-command">{run.command}</code> : <span className="muted small">A full terminal is open in this console.</span>}
         <span className="console-row-state small">

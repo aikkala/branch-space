@@ -80,6 +80,16 @@ test('the person\'s own commands typed into the terminal become their runs, whic
     assert.equal(done.output.trim().split('\n').at(-1), fs.realpathSync(s.folder));
     s.consoles.setShare(t.id, false);
     assert.deepEqual(s.consoles.ownFor('feature/x', { chat: 'chat-1' }), []);
+    // Typed while it was off: hidden from Claude after it is switched back on too (sharing applies from then on).
+    session.write('echo typed-while-off\r');
+    const quiet = await until(() => s.ended.find((x) => x.kind === 'own' && x.command === 'echo typed-while-off'));
+    assert.equal(quiet.shared, false);
+    s.consoles.setShare(t.id, true);
+    const after = s.consoles.ownFor('feature/x', { chat: 'chat-1' });
+    assert.deepEqual(after[0].runs, [], 'neither it nor what was seen before switching off');
+    session.write('echo typed-while-on\r');
+    await until(() => s.ended.find((x) => x.kind === 'own' && x.command === 'echo typed-while-on'));
+    assert.deepEqual(s.consoles.ownFor('feature/x', { chat: 'chat-1' })[0].runs.map((x) => x.command), ['echo typed-while-on']);
   } finally {
     s.done();
   }

@@ -6,9 +6,10 @@ import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, describeTool } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, changedNote, checkCommand, consolesNote, ownNote, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, runHowTo, runningNote, sameMismatch, runReport, sameCommand, sawRunning, takeRuns } from './chatRuns.js';
+import { AllowedCommands, changedNote, checkCommand, consolesNote, ownNote, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, RUN_BLOCKS, runHowTo, runningNote, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
 import { Consoles, consoleTypeOf, endedSession } from './consoles.js';
-import { SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid, takeLaters } from './chatLater.js';
+import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
+import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
@@ -261,6 +262,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     projectIssueHowTo(github, issueOthers),
     runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env }),
     laterHowTo({ working }),
+    QUOTE_BLOCK_NOTE,
     'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
     'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
     'something done, or asks about a feature, a bug fix, an improvement or a change that could be built, end your reply',
@@ -297,6 +299,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
     laterHowTo({ working: true, building: true }),
+    QUOTE_BLOCK_NOTE,
     'Your own to-do or task tools are not this list: never use them for it. Only add tasks the person asked for or agreed to.',
     'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
     'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see.',
@@ -364,97 +367,105 @@ function takeProjectLine(lines, at) {
 }
 
 /**
- * Take the tasks Claude asked to add (```task blocks: a "Title: …" line, then the description; or JSON with
- * title/description) out of a reply. Returns { text: the reply without them, tasks: [{ title, prompt }] }; a task
- * for another open project (a "Project: …" line among the first lines, or "project" in JSON) also has `project`,
- * the name Claude wrote.
+ * A ```task block Claude wrote (a "Title: …" line, then the description; or JSON with title/description), read into
+ * { title, prompt }, or null when it isn't a usable task. A task for another open project (a "Project: …" line among
+ * the first lines, or "project" in JSON) also has `project`, the name Claude wrote.
+ */
+export function taskBlock({ body }) {
+  let title = '';
+  let prompt = '';
+  let project = '';
+  const json = body.trim().startsWith('{') ? extractObject(body) : null;
+  if (json) {
+    title = String(json.title ?? '').trim();
+    prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
+    project = String(json.project ?? '').trim();
+  } else {
+    const lines = body.split('\n');
+    const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
+    if (at >= 0) {
+      title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
+      lines.splice(at, 1);
+    }
+    project = takeProjectLine(lines, at);
+    prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
+  }
+  if (!prompt) return null; // not a usable task: left in the reply for the person to see
+  return project ? { title, prompt, project } : { title, prompt };
+}
+
+/**
+ * Take the tasks Claude asked to add (```task blocks, see taskBlock) out of a reply. Returns { text: the reply
+ * without them, tasks: [{ title, prompt, project? }] }.
  */
 export function takeTasks(reply) {
-  const tasks = [];
-  const text = String(reply ?? '').replace(/```task[^\n]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
-    let title = '';
-    let prompt = '';
-    let project = '';
-    const json = body.trim().startsWith('{') ? extractObject(body) : null;
-    if (json) {
-      title = String(json.title ?? '').trim();
-      prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
-      project = String(json.project ?? '').trim();
-    } else {
-      const lines = body.split('\n');
-      const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
-      if (at >= 0) {
-        title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
-        lines.splice(at, 1);
-      }
-      project = takeProjectLine(lines, at);
-      prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
-    }
-    if (!prompt) return whole; // not a usable task: leave it in the reply for the person to see
-    tasks.push(project ? { title, prompt, project } : { title, prompt });
-    return '';
-  });
-  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), tasks };
+  const { text, found } = takeBlocks(reply, { task: taskBlock });
+  return { text, tasks: found.map((f) => f.value) };
 }
 
 /**
- * Take the task changes Claude wrote (```task-edit blocks: a "Task: <number>" line, an optional "Title: …" line,
- * then the new description, if any) out of a reply. Returns { text: the reply without them, edits: [{ id, title,
- * prompt }] } (title and prompt '' when left out). Must run before takeTasks, whose blocks start the same way.
+ * A ```task-edit block Claude wrote (a "Task: <number>" line, an optional "Title: …" line, then the new description,
+ * if any), read into { id, title, prompt } (title and prompt '' when left out), or null when it names no task or
+ * changes nothing.
+ */
+export function taskEditBlock({ body }) {
+  const lines = body.split('\n');
+  const idAt = lines.findIndex((l) => /^\s*\**(task|id)\**\s*:\s*\**\s*#?\s*\d+\s*\**\s*$/i.test(l));
+  if (idAt < 0) return null; // no task named: left in the reply for the person to see
+  const id = lines[idAt].match(/(\d+)/)[1];
+  lines.splice(idAt, 1);
+  const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
+  let title = '';
+  if (at >= 0) {
+    title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
+    lines.splice(at, 1);
+  }
+  const prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
+  if (!prompt && !title) return null;
+  return { id, title, prompt };
+}
+
+/**
+ * Take the task changes Claude wrote (```task-edit blocks, see taskEditBlock) out of a reply. Returns { text: the
+ * reply without them, edits: [{ id, title, prompt }] }.
  */
 export function takeTaskEdits(reply) {
-  const edits = [];
-  const text = String(reply ?? '').replace(/```task-edit[^\n]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
-    const lines = body.split('\n');
-    const idAt = lines.findIndex((l) => /^\s*\**(task|id)\**\s*:\s*\**\s*#?\s*\d+\s*\**\s*$/i.test(l));
-    if (idAt < 0) return whole; // no task named: leave it in the reply for the person to see
-    const id = lines[idAt].match(/(\d+)/)[1];
-    lines.splice(idAt, 1);
-    const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
-    let title = '';
-    if (at >= 0) {
-      title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
-      lines.splice(at, 1);
-    }
-    const prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
-    if (!prompt && !title) return whole;
-    edits.push({ id, title, prompt });
-    return '';
-  });
-  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), edits };
+  const { text, found } = takeBlocks(reply, { 'task-edit': taskEditBlock });
+  return { text, edits: found.map((f) => f.value) };
 }
 
 /**
- * Take the ```<name> blocks (a "Title: …" line, then the text) out of a reply. The name comes straight after the
- * backticks, so "issue" never takes a "project-issue" block, nor the other way round.
+ * A titled block (```issue or ```project-issue: a "Title: …" line, then the text), read into { title, body }, or null
+ * when it has neither. With `withProject`, a "Project: …" line next to the title also gives `project`.
  */
-function takeTitledBlocks(reply, name, { project: withProject = false } = {}) {
-  const found = [];
-  const re = new RegExp('```' + name + '[^\\n]*\\n([\\s\\S]*?)(?:```|$)', 'g');
-  const text = String(reply ?? '').replace(re, (whole, inner) => {
-    const lines = inner.split('\n');
-    const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
-    let title = '';
-    if (at >= 0) {
-      title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
-      lines.splice(at, 1);
-    }
-    const project = withProject ? takeProjectLine(lines, at) : '';
-    const body = lines.join('\n').replace(/^\s*(body|description)\s*:\s*/i, '').trim();
-    if (!body && !title) return whole;
-    found.push(project ? { title: title.slice(0, 200), body, project } : { title: title.slice(0, 200), body });
-    return '';
-  });
-  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), found };
+function titledBlock(inner, { project: withProject = false } = {}) {
+  const lines = inner.split('\n');
+  const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
+  let title = '';
+  if (at >= 0) {
+    title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
+    lines.splice(at, 1);
+  }
+  const project = withProject ? takeProjectLine(lines, at) : '';
+  const body = lines.join('\n').replace(/^\s*(body|description)\s*:\s*/i, '').trim();
+  if (!body && !title) return null;
+  return project ? { title: title.slice(0, 200), body, project } : { title: title.slice(0, 200), body };
 }
+
+/** An ```issue block Claude wrote for Branch Space itself, read into { title, body }, or null (see titledBlock). */
+export const issueBlock = ({ body }) => titledBlock(body);
+
+/** A ```project-issue block, read into { title, body, project? }, or null (see titledBlock). */
+export const projectIssueBlock = ({ body }) => titledBlock(body, { project: true });
 
 /**
  * Take the issues for Branch Space Claude wrote (```issue blocks: a "Title: …" line, then the text) out of a reply.
- * Returns { text: the reply without them, issues: [{ title, body }] }.
+ * Returns { text: the reply without them, issues: [{ title, body }] }. The name must match exactly, so it never
+ * takes a ```project-issue block, nor takeProjectIssues an ```issue one.
  */
 export function takeIssues(reply) {
-  const { text, found } = takeTitledBlocks(reply, 'issue');
-  return { text, issues: found };
+  const { text, found } = takeBlocks(reply, { issue: issueBlock });
+  return { text, issues: found.map((f) => f.value) };
 }
 
 /**
@@ -463,8 +474,8 @@ export function takeIssues(reply) {
  * for another open project (a "Project: …" line next to the title) also has `project`, the name Claude wrote.
  */
 export function takeProjectIssues(reply) {
-  const { text, found } = takeTitledBlocks(reply, 'project-issue', { project: true });
-  return { text, issues: found };
+  const { text, found } = takeBlocks(reply, { 'project-issue': projectIssueBlock });
+  return { text, issues: found.map((f) => f.value) };
 }
 
 /**
@@ -511,7 +522,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -1387,13 +1398,23 @@ export class Chats extends EventEmitter {
    * later and (`runs`) commands to run now. Returns { replyText, added: the messages for them, commands }.
    */
   async replyParts(branch, reply, { github = null, issueOthers = [], runs = true } = {}) {
-    const { text: withoutLaters, laters } = takeLaters(reply);
-    const { text: withoutRuns, commands, runs: runBlocks = [] } = runs ? takeRuns(withoutLaters) : { text: withoutLaters, commands: [] };
-    const { text: withoutProjectIssues, issues: projectIssues } = github || issueOthers.length ? takeProjectIssues(withoutRuns) : { text: withoutRuns, issues: [] };
-    const { text: withoutIssues, issues } = takeIssues(withoutProjectIssues);
-    // (Changes first: a task-edit block would otherwise be taken for a new task.)
-    const { text: withoutEdits, edits } = this.editTask ? takeTaskEdits(withoutIssues) : { text: withoutIssues, edits: [] };
-    const { text: replyText, tasks: asked } = this.addTask ? takeTasks(withoutEdits) : { text: withoutEdits, tasks: [] };
+    // (All in one pass, so a block written inside another one, such as a run block quoted in a task, stays its text.)
+    const { text: replyText, found } = takeBlocks(reply, {
+      ...LATER_BLOCKS,
+      ...(runs ? RUN_BLOCKS : {}),
+      ...(github || issueOthers.length ? { 'project-issue': projectIssueBlock } : {}),
+      issue: issueBlock,
+      ...(this.editTask ? { 'task-edit': taskEditBlock } : {}),
+      ...(this.addTask ? { task: taskBlock } : {}),
+    });
+    const of = (...names) => found.filter((f) => names.includes(f.name)).map((f) => f.value);
+    const laters = of(...Object.keys(LATER_BLOCKS));
+    const runBlocks = of(...Object.keys(RUN_BLOCKS));
+    const commands = runBlocks.map((r) => r.command);
+    const projectIssues = of('project-issue');
+    const issues = of('issue');
+    const edits = of('task-edit');
+    const asked = of('task');
     const taskMessages = [
       ...edits.map((e) => this.taskEditMessage(branch, e)),
       ...(await Promise.all(asked.map((t) => this.taskMessage(branch, t)))),
@@ -1526,9 +1547,10 @@ export class Chats extends EventEmitter {
     const list = open.length ? open : [{ id: null, name: 'Console' }];
     return list.map((t) => {
       const r = t.id ? this.consoles.busyTerminal(t.id) : null;
-      // (A command the person typed themselves is named only where they let Claude see that console.)
-      const running = r?.kind === 'own' ? (t.share ? { ...r, own: true } : { hidden: true, startedAt: r.startedAt }) : r;
-      return { name: t.name, type: t.type ?? 'terminal', running };
+      // (A command the person typed themselves is named only where they let Claude see that console, and only when it
+      // started while they did and they haven't switched it off since; see Consoles.setShare.)
+      const running = r?.kind === 'own' ? (t.share && r.shared === true ? { ...r, own: true } : { hidden: true, startedAt: r.startedAt }) : r;
+      return { name: t.name, running };
     });
   }
 
@@ -1539,7 +1561,7 @@ export class Chats extends EventEmitter {
    */
   consoleFor(branch, named = null) {
     const { terminal, wanted, moved } = this.consoles.pickTerminal(branch, { named, chat: this.get(branch).id });
-    return { terminal, fields: { terminal: terminal.id, consoleName: terminal.name, consoleType: terminal.type ?? 'terminal', ...(moved && wanted ? { busyConsole: wanted.name } : {}) } };
+    return { terminal, fields: { terminal: terminal.id, consoleName: terminal.name, ...(moved && wanted ? { busyConsole: wanted.name } : {}) } };
   }
 
   /** The folder kept for running commands about a branch that isn't open anywhere. */
@@ -1974,7 +1996,7 @@ export class Chats extends EventEmitter {
     }
     // (It may have ended already, for a command that couldn't start: then runEnded has said so.)
     if (this.runs(branch).find((r) => r.id === m.id)?.status === 'approved') {
-      this.patchRun(branch, m.id, { status: 'running', starting: false, consoleId: c.id, startedAt: c.startedAt, folder, where, mismatch, output: '', truncated: false, ...fields, consoleType: c.type ?? fields.consoleType });
+      this.patchRun(branch, m.id, { status: 'running', starting: false, consoleId: c.id, startedAt: c.startedAt, folder, where, mismatch, output: '', truncated: false, ...fields, consoleType: c.type });
       this.save();
     }
   }

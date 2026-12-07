@@ -1116,9 +1116,6 @@ export async function openProject(repoArg, opts = {}) {
     const chat = !req.body.id && branch ? chats.consoleChat(branch) : null;
     res.json({ terminal: consoles.clearTerminal(req.body.id ? String(req.body.id) : null, branch, { chat }) });
   }));
-  router.post('/terminals/type', wrap(async (req, res) => {
-    res.json({ terminal: consoles.setTerminalType(String(req.body.id ?? ''), req.body.type == null ? null : String(req.body.type)) });
-  }));
   // The person types a command of their own into a chat's console (`id` left out: the first of the chat about `branch`).
   router.post('/terminals/run', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');

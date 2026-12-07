@@ -1,0 +1,13 @@
+done:
+  - The hint has a "×" button (tooltip "Hide this tip") that hides it and sets a flag
+  - Clicking a commit dot or branch, or starting a new branch, sets the same flag
+  - Once the flag is set the hint never shows in any project; one app-wide flag in localStorage
+  - Without the flag, the one-local-branch rule and hintPlace placement still apply
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The hint is remembered as done in the browser, app-wide, and the hint hides once it is done
+    done: [1, 2, 3, 4]
+    files: [web/src/pictureHint.js, web/src/App.jsx, web/src/styles.css, .branch-space]
+    evidence:
+      - { kind: test, what: Flag storage tests, test: server/pictureHint.test.js }
+      - { kind: command, what: The page still builds, command: npx vite build, result: built }

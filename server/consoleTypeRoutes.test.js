@@ -1,5 +1,5 @@
-// A console's type through the app's own routes: the person sets it by hand, the page's state carries it, and a command
-// that opens a window marks its console as a desktop one. Run with: npm test
+// A console has no type through the app's own routes: the route to set one is gone and the page's state carries none,
+// while a command that opens a window is still marked as a desktop one. Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ import { openProject } from './project.js';
 const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.com'];
 const posix = process.platform !== 'win32';
 
-test('the person sets a console\'s type through the routes, and the state carries it', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+test('there is no route to set a console\'s type, and the state carries none; a command still has its own', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-console-type-routes-')));
   let project;
   let server;
@@ -33,31 +33,21 @@ test('the person sets a console\'s type through the routes, and the state carrie
     const url = (u) => `http://127.0.0.1:${server.address().port}/api${u}`;
     const post = async (u, body) => {
       const res = await fetch(url(u), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      return { status: res.status, data: await res.json() };
+      return { status: res.status, data: await res.json().catch(() => ({})) };
     };
     const terminals = async () => (await (await fetch(url('/state'))).json()).terminals;
 
     const { data: opened } = await post('/terminals', { branch: 'main', name: 'plots' });
-    assert.equal(opened.terminal.type, 'terminal');
-    const set = await post('/terminals/type', { id: opened.terminal.id, type: 'desktop' });
-    assert.equal(set.status, 200);
-    assert.equal(set.data.terminal.type, 'desktop');
-    assert.equal(set.data.terminal.typeFixed, 'desktop');
-    assert.equal((await terminals()).find((t) => t.id === opened.terminal.id).type, 'desktop');
+    assert.equal('type' in opened.terminal, false);
+    assert.equal('typeFixed' in opened.terminal, false);
+    const gone = await post('/terminals/type', { id: opened.terminal.id, type: 'desktop' });
+    assert.equal(gone.status >= 400, true);
 
-    const bad = await post('/terminals/type', { id: opened.terminal.id, type: 'spaceship' });
-    assert.equal(bad.status >= 400, true);
-    assert.match(bad.data.error, /Terminal, Desktop or Container/);
-
-    const back = await post('/terminals/type', { id: opened.terminal.id, type: 'auto' });
-    assert.equal(back.data.terminal.typeFixed, null);
-    assert.equal(back.data.terminal.type, 'terminal');
-
-    // A command that opens a window marks the console it runs in.
+    // A command that opens a window is still marked as a desktop one, but its console isn't.
     const consoles = project.chats.consoles;
     const run = await consoles.start({ command: 'xdg-open nothing.html 2>/dev/null; true', folder: repoDir, branch: 'main', terminal: opened.terminal.id });
     assert.equal(run.type, 'desktop');
-    assert.equal((await terminals()).find((t) => t.id === opened.terminal.id).type, 'desktop');
+    assert.equal('type' in (await terminals()).find((t) => t.id === opened.terminal.id), false);
   } finally {
     server?.close();
     await project?.close?.();

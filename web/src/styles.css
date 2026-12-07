@@ -82,8 +82,7 @@
   --c-console-input-bg: rgba(125, 211, 252, 0.06); /* …the input line the person types commands into */
   --c-console-seen: #f9a8d4; /* …"Claude can see what you run here", when the person switched it on */
   --c-console-seen-soft: rgba(249, 168, 212, 0.12); /* …behind that */
-  --c-type-terminal: #9aa7b5; /* a console's type label: ordinary commands */
-  --c-type-desktop: #fbbf77; /* …commands that use the person's screen (a window, a plot, a browser) */
+  --c-type-desktop: #fbbf77; /* the note on a command that uses the person's screen (a window, a plot, a browser) */
   --c-type-desktop-soft: rgba(251, 191, 119, 0.12); /* …behind the "this is using your desktop" line */
   --c-type-container: #6ee7b7; /* …commands that run inside a container */
   --c-type-container-soft: rgba(110, 231, 183, 0.1); /* …behind the "inside a container" line */
@@ -340,6 +339,11 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
   color: var(--muted); font-size: 13px; background: var(--panel); border: 1px solid var(--border);
   padding: 8px 14px; border-radius: 999px;
 }
+.hint-close {
+  margin-left: 10px; padding: 0 4px; border: 0; background: none; cursor: pointer;
+  color: var(--muted); font-size: 16px; line-height: 1;
+}
+.hint-close:hover { color: var(--text); }
 
 .line path { fill: none; stroke-linecap: var(--line-cap); stroke-linejoin: round; transition: stroke 0.25s, opacity 0.25s; }
 .line .hit { stroke: transparent; stroke-width: 22; cursor: pointer; }
@@ -645,21 +649,11 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .term-tab.active .term-name { cursor: text; }
 .term-edit { color: var(--muted); font-weight: normal; }
 .term-rename input { font: inherit; width: 12em; padding: 0 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 4px; }
-/* A console's type (ConsoleType.jsx): a small label with an icon; the label itself opens the choice. */
-.type-badge { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-size: 11px; line-height: 1.6; white-space: nowrap; flex: 0 0 auto; }
-.type-badge.terminal { color: var(--c-type-terminal); }
-.type-badge.desktop { color: var(--c-type-desktop); }
-.type-badge.container { color: var(--c-type-container); }
-.type-badge svg { width: 12px; height: 12px; flex: 0 0 auto; }
-.type-badge select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
-.type-badge.pick:hover { background: var(--c-console-win-row-hover); }
-.type-badge.fixed::after { content: "·"; opacity: 0.8; }
+/* Where a command runs (ConsoleType.jsx): a note on its card when it uses the person's screen or a container. */
 .type-note { display: flex; gap: 6px; align-items: center; padding: 4px 8px; font-size: 12px; border-radius: 6px; margin: 4px 0; }
 .type-note.desktop { color: var(--c-type-desktop); background: var(--c-type-desktop-soft); }
 .type-note.container { color: var(--c-type-container); background: var(--c-type-container-soft); }
 .type-note svg { width: 14px; height: 14px; flex: 0 0 auto; }
-.console-row-name .type-badge { margin-left: 6px; vertical-align: middle; }
-.term-tab .type-badge { padding: 0 4px; font-size: 10.5px; }
 .term-buttons { flex: 0 0 auto; margin-left: auto; display: inline-flex; gap: 10px; }
 .term-body { overflow: auto; padding: 6px 10px; min-height: 140px; max-height: 460px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--c-console-text); }
 .term-entry { display: block; padding: 4px 0; border-top: 1px solid var(--c-console-border); }

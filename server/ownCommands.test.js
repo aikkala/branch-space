@@ -206,7 +206,7 @@ test('sudo\'s password box works for the person\'s commands too, every time, and
   }
 });
 
-test('Claude sees the person\'s commands in a new console by default, not in one where they switched it off, and the console says so', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+test('Claude sees the person\'s commands in a new console by default, not in one where they switched it off (nor after switching it back on), and the console says so', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
   const { dir, work, data } = setup();
   const consoles = new Consoles(data, { scanMs: 50 });
   try {
@@ -222,7 +222,12 @@ test('Claude sees the person\'s commands in a new console by default, not in one
 
     const on = consoles.setShare(t.id, true);
     assert.equal(on.share, true);
-    assert.match(on.notes.at(-1).text, /Claude can now see what you run here/);
+    assert.match(on.notes.at(-1).text, /Claude can now see what you run here \(from now on\)/);
+    // (What ran while it was off stays hidden: sharing applies only from the moment it is switched on.)
+    assert.equal(ownNote(consoles.ownFor('main')), '');
+    const seen = await consoles.runOwn({ terminal: t.id, command: 'echo "it broke" >&2; exit 2', folder: work });
+    await ended(consoles, seen.id);
+    assert.deepEqual(consoles.ownFor('main')[0].runs.map((x) => x.startedAt), [seen.startedAt], 'only the one run since');
     const told = ownNote(consoles.ownFor('main'));
     assert.match(told, /typed these commands themselves/);
     assert.match(told, /`echo "it broke" >&2; exit 2`: failed with exit code 2/);

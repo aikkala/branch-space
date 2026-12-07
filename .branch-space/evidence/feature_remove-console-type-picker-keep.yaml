@@ -1,0 +1,36 @@
+done:
+  - Consoles no longer show a type badge or picker, and no type icons are shown for consoles (only the note on a command remains)
+  - The server has no per-console type, no route or code to set it by hand (setTerminalType, /terminals/type, typeFixed); old saved consoles with those fields still load
+  - Claude's consoles note lists only names and free/busy, nothing about desktop or container consoles
+  - A command's card still says when it uses the desktop or a container, from the type mark on the run block or a guess from the command; the chat setup still tells Claude to use the mark
+  - Tests, README/docs and .branch-space descriptions match
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The type badge and picker are gone from console tabs and the Consoles list, and so is the page code for them.
+    done: [1]
+    files: [web/src/ConsoleType.jsx, web/src/Consoles.jsx, web/src/consoles.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Page no longer has the picker helpers, notes still read right, test: server/consoleTypes.test.js }
+      - { kind: command, what: The page still builds, command: "npx vite build", result: built }
+  - claim: A console keeps no type; the set-type route and method are removed, and old consoles.json files with type/typeFixed still load, ignoring them.
+    done: [2]
+    files: [server/consoles.js, server/project.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Commands have their own type, consoles none; old fields ignored, test: server/consoleTypes.test.js }
+      - { kind: test, what: The /terminals/type route is gone and the state carries no type, test: server/consoleTypeRoutes.test.js }
+  - claim: Claude is no longer told which consoles are desktop or container ones, but still sees names and free/busy, and is still told to mark run blocks with type="desktop"/"container".
+    done: [3, 4]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: consolesNote and chat setup, test: server/consoleTypes.test.js }
+  - claim: A command's own desktop/container note and its guessing and run-block mark are unchanged.
+    done: [4]
+    files: [server/consoles.js, server/chat.js, web/src/ConsoleType.jsx]
+    evidence:
+      - { kind: test, what: Guessing and typeAsked tests kept, test: server/consoleTypes.test.js }
+      - { kind: command, what: Whole suite, command: "npm test", result: 1085 passed, 0 failed }
+  - claim: Code descriptions match the new code.
+    done: [5]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", expect: All descriptions match the code }

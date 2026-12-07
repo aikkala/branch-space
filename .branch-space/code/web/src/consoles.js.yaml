@@ -76,12 +76,6 @@ symbols:
   runningCount:
     description: "How many commands run in consoles right now."
     fingerprint: 74c25b7b
-  typeOf:
-    description: "A console's type for the page: terminal unless it is desktop or container."
-    fingerprint: 9752ce16
-  typeWords:
-    description: "The label of a console type and what it means, in plain words."
-    fingerprint: 78a2fdb8
   typeNote:
     description: "The line saying where a command runs when that isn't an ordinary terminal (\"This is using your desktop: look at your screen.\"), before, while or after it runs; nothing for a terminal."
     fingerprint: 2e85ea60

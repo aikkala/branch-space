@@ -3,6 +3,7 @@
 // Claude writes a ```when-done block in its reply; the person approves it once, in the chat, and from then on Branch
 // Space alone runs exactly that command when the time comes: no Claude, and nobody needs to be at the computer.
 
+import { takeBlocks } from './chatBlocks.js';
 import { changedNote } from './chatRuns.js';
 
 const MAX_COMMAND = 2000;
@@ -23,40 +24,48 @@ export function waitKind(text) {
 const yes = (text) => /^(yes|y|true|on|1)\b/i.test(String(text ?? '').trim());
 
 /**
- * Take the commands Claude set up to run later (```when-done blocks) out of its reply. Each block has
- * `wait: work | command | everything`, optionally `only if it worked: yes`, and `run: <the command>` (a block without
- * a `run:` line uses its other lines as the command). Returns { text: the reply without them, laters: [{ command,
- * wait, onlyIfOk }] }; `wait` is null when the block didn't say what to wait for in a way the app understands.
+ * A ```when-done block Claude wrote, read into { command, wait, onlyIfOk }, or null when it has no usable command.
+ * Each block has `wait: work | command | everything`, optionally `only if it worked: yes`, and `run: <the command>` (a
+ * block without a `run:` line uses its other lines as the command); `wait` is null when the block didn't say what to
+ * wait for in a way the app understands.
+ */
+export function laterBlock({ info, body }) {
+  if (info.trim()) return null; // (only a bare ```when-done line opens one)
+  let wait = null;
+  let waitGiven = false;
+  let onlyIfOk = false;
+  let command = null;
+  const rest = [];
+  for (const raw of body.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const kv = /^(wait(?: for)?|after|when|only if it worked|only if ok|if it worked|run|command)\s*:\s*(.*)$/i.exec(line);
+    if (!kv) {
+      rest.push(line);
+      continue;
+    }
+    const key = kv[1].toLowerCase();
+    if (key === 'run' || key === 'command') command = kv[2].trim();
+    else if (key.startsWith('wait') || key === 'after' || key === 'when') {
+      waitGiven = true;
+      wait = waitKind(kv[2]);
+    } else onlyIfOk = yes(kv[2]);
+  }
+  command = (command ?? rest.join(' ')).replace(/^\$\s+/, '').trim();
+  if (!command || command.length > MAX_COMMAND) return null;
+  return { command, wait: waitGiven ? wait : null, onlyIfOk };
+}
+
+/** The block names for a command to run later, and how each is read (see takeBlocks in chatBlocks.js). */
+export const LATER_BLOCKS = { 'when-done': laterBlock, later: laterBlock, after: laterBlock };
+
+/**
+ * Take the commands Claude set up to run later (```when-done blocks, see laterBlock) out of its reply. Returns
+ * { text: the reply without them, laters: [{ command, wait, onlyIfOk }] }.
  */
 export function takeLaters(reply) {
-  const laters = [];
-  const text = String(reply ?? '').replace(/```(?:when-done|later|after)[ \t]*\n([\s\S]*?)(?:```|$)/g, (whole, body) => {
-    let wait = null;
-    let waitGiven = false;
-    let onlyIfOk = false;
-    let command = null;
-    const rest = [];
-    for (const raw of body.split('\n')) {
-      const line = raw.trim();
-      if (!line) continue;
-      const kv = /^(wait(?: for)?|after|when|only if it worked|only if ok|if it worked|run|command)\s*:\s*(.*)$/i.exec(line);
-      if (!kv) {
-        rest.push(line);
-        continue;
-      }
-      const key = kv[1].toLowerCase();
-      if (key === 'run' || key === 'command') command = kv[2].trim();
-      else if (key.startsWith('wait') || key === 'after' || key === 'when') {
-        waitGiven = true;
-        wait = waitKind(kv[2]);
-      } else onlyIfOk = yes(kv[2]);
-    }
-    command = (command ?? rest.join(' ')).replace(/^\$\s+/, '').trim();
-    if (!command || command.length > MAX_COMMAND) return whole;
-    laters.push({ command, wait: waitGiven ? wait : null, onlyIfOk });
-    return '';
-  });
-  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), laters };
+  const { text, found } = takeBlocks(reply, LATER_BLOCKS);
+  return { text, laters: found.map((f) => f.value) };
 }
 
 const PLATFORM = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' };

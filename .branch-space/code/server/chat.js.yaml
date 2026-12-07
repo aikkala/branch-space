@@ -35,7 +35,7 @@ symbols:
     fingerprint: 6c3ac3b8
   takeTaskEdits:
     description: Takes the task-edit blocks Claude wrote out of its reply, with the number of the task to change and its new title and description where Claude gave them.
-    fingerprint: 5d43db96
+    fingerprint: 36a59222
   Chats.taskEditMessage:
     description: >
       Changes a task on this project's list as Claude was asked to, keeping its title or description where Claude left one out; the chat message says it was changed, or why it couldn't be, for example because Claude has already started on it.
@@ -43,9 +43,15 @@ symbols:
   Chats.taskList:
     description: This project's task list as Claude in the chat is told about it; empty when the chat can't change tasks.
     fingerprint: 8fd1341b
+  taskBlock:
+    description: Reads one task block Claude wrote into its title and description, and the other open project it is for when Claude named one; a block without a description is not a usable task and stays in the reply.
+    fingerprint: 369abaae
+  taskEditBlock:
+    description: Reads one task-edit block into the number of the task to change and its new title and description where Claude gave them; a block naming no task, or changing nothing, stays in the reply.
+    fingerprint: 936877f0
   takeTasks:
     description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, and the other project it is for when Claude named one next to the title.
-    fingerprint: 250b44ee
+    fingerprint: be1aa795
   Chats.sendDuringBuild:
     description: >
       A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told the commands the person typed into consoles where they let Claude see them, and the output so far of the chat's commands still running. That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished.
@@ -53,7 +59,8 @@ symbols:
     fingerprint: ca9d7f48
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages."
-    fingerprint: 3d1c9709
+    notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself.
+    fingerprint: 01db6e1d
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -66,7 +73,7 @@ symbols:
   duringBuildSystemPrompt:
     description: >
       The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there. Like the main chat prompt, it also says the project's CLAUDE.md rules the code but Branch Space's way wins on branches and pull requests.
-    fingerprint: 9eab7604
+    fingerprint: 24c7fb63
   duringBuildPrompt:
     description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, the task list, the GitHub issues the message mentions, the output so far of the chat's commands still running, and the person's own commands where they let Claude see them), and the chat so far when its conversation is new.
     fingerprint: f3307db5
@@ -85,9 +92,15 @@ symbols:
       Tells Claude in every project's chat that it can write a problem or idea about Branch Space itself as an issue, by putting an issue block in its reply, which the person then checks and sends from the "Report an issue" window. Claude is told never to say it can't create issues, and that an issue about the project's own code uses the separate project-issue block instead.
     notes: Repeated in every message of a chat that continues the session that built the branch, like taskHowTo.
     fingerprint: f9177d34
+  issueBlock:
+    description: Reads one issue block for Branch Space itself into its title and text.
+    fingerprint: 8cea7119
+  projectIssueBlock:
+    description: Reads one project-issue block into its title and text, and the other open project it is for when Claude named one next to the title.
+    fingerprint: 5bf625f5
   takeIssues:
     description: Takes the issue blocks Claude wrote out of its reply, with each one's title and text, so the chat can show them as issues ready to check and send.
-    fingerprint: c7fe472a
+    fingerprint: 661f2392
   projectIssueHowTo:
     description: >
       Tells Claude in the chat to still offer a task first when the person wants something done in the project's code, but to draft an issue with a project-issue block when they ask for an issue for their project. When the project isn't on GitHub, Claude is told to explain that and offer a task instead. When other projects are open, it also says how to draft an issue for one of them (see otherProjectIssueHowTo).
@@ -95,7 +108,7 @@ symbols:
     fingerprint: 9bf0db88
   takeProjectIssues:
     description: Takes the project-issue blocks Claude wrote out of its reply, with each one's title and text, and the other open project it is for when Claude named one next to the title, so the chat can show them as issues ready to check and send. It never takes Branch Space's issue blocks, nor does takeIssues take these.
-    fingerprint: 5596d3c5
+    fingerprint: ff545c81
   otherProjectIssueHowTo:
     description: >
       Tells Claude in the chat which other projects are open and that a "Project:" line in a project-issue block makes the "New issue" window open with that project chosen. Claude is told to do this only when the person says the issue is for that project, never to pick one itself; the person still checks it and sends it.
@@ -221,7 +234,7 @@ symbols:
     fingerprint: "88e71620"
   Chats.startRun:
     description: "Starts an approved command in one of the chat's consoles (see Chats.consoleFor), in the chat's folder and the project's environment as a task would (see Chats.envFor); the chat's card names the console (and the busy one passed over), which knows which chat and branch started the command."
-    fingerprint: d2306c4a
+    fingerprint: c56036bf
   Chats.afterRuns:
     description: "Gives Claude what the commands that ended printed, so it can explain the results, once nothing else from their reply waits or runs. While Claude is replying or building the branch, the results wait their turn; when everything was skipped, they wait for the person's next message."
     fingerprint: 832635da
@@ -298,11 +311,11 @@ symbols:
     description: "A command set up to run later has ended in its console: its card in the chat says how, and other commands waiting on it are looked at again."
     fingerprint: 930ab25e
   Chats.consolesFor:
-    description: "The chat's consoles (its first one even before it is made), each with its type and what runs in it, for what Claude is told. A command the person typed themselves is named only where they let Claude see that console; elsewhere the console is just busy."
-    fingerprint: 20f49301
+    description: "The chat's consoles (its first one even before it is made), each with what runs in it, for what Claude is told. A command the person typed themselves is named only where they let Claude see that console and it started while they did (and wasn't hidden since); otherwise the console is just busy."
+    fingerprint: 807d87b6
   Chats.consoleFor:
     description: "Which of the chat's consoles a command goes to (see Consoles.pickTerminal), and what its card says about it."
-    fingerprint: ede2b702
+    fingerprint: 19d6a074
   Chats.fullTerminal:
     description: "Opens the terminal of one of a chat's consoles for the page: the console's own real terminal where consoles are (see consoleShell), else its full terminal, in the branch's folder."
     fingerprint: bde13e0a
