@@ -276,11 +276,10 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'has open, unless something still runs there (a server, say) or the person has started typing a command line there:',
     'then to a free tab of this chat or a new one, so it never waits, interrupts or types over theirs. When the person asks',
     'for a particular console (for example "run it in the server console"), name it on the block\'s first line:',
-    '```run console="server"```; a name this chat has no console for opens a new console with that name. Each console has a type, shown to the person as a label: terminal',
-    '(ordinary commands), desktop (a command that opens a window, a plot or a browser on the person\'s own screen) or',
-    'container (commands run inside a container). When a command will open something on the person\'s screen, say so in',
-    'your sentence ("this will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise',
-    'type="container" for one that runs inside a container. If a command uses sudo (or ssh) and it asks for a password, the',
+    '```run console="server"```; a name this chat has no console for opens a new console with that name. When a command',
+    'will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this will open',
+    'a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a command that',
+    'runs inside a container. If a command uses sudo (or ssh) and it asks for a password, the',
     'person types it into the console themselves: never ask for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
@@ -442,14 +441,12 @@ export function sawRunning(consoles = [], { lines = RUNNING_LINES, chars = RUNNI
  * when the chat has only its first console and nothing runs there.
  */
 export function consolesNote(terminals = [], now = Date.now()) {
-  const typed = (t) => (t.type && t.type !== 'terminal');
-  if (!terminals.length || (terminals.length === 1 && !terminals[0].running && !typed(terminals[0]))) return '';
+  if (!terminals.length || (terminals.length === 1 && !terminals[0].running)) return '';
   const each = terminals.map((t) => {
     const r = t.running;
-    const kind = t.type === 'desktop' ? ' (a desktop console: its commands use the person\'s screen)' : t.type === 'container' ? ' (a container console: its commands run inside a container)' : '';
     // (The person's own command is named only where they let Claude see that console; else just that it is busy.)
     const busy = !r ? 'free' : r.hidden ? `busy: the person is running something of their own there (for ${took(now - (r.startedAt ?? now))})` : `running \`${blankSecrets(r.command)}\` for ${took(now - (r.startedAt ?? now))}${r.own ? ' (the person typed it themselves)' : ''}`;
-    return `"${t.name}"${kind}: ${busy}`;
+    return `"${t.name}": ${busy}`;
   });
   return `(This chat's consoles, where approved commands run: ${each.join('; ')}.)\n`;
 }

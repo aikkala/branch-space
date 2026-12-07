@@ -221,7 +221,7 @@ symbols:
     fingerprint: "88e71620"
   Chats.startRun:
     description: "Starts an approved command in one of the chat's consoles (see Chats.consoleFor), in the chat's folder and the project's environment as a task would (see Chats.envFor); the chat's card names the console (and the busy one passed over), which knows which chat and branch started the command."
-    fingerprint: d2306c4a
+    fingerprint: c56036bf
   Chats.afterRuns:
     description: "Gives Claude what the commands that ended printed, so it can explain the results, once nothing else from their reply waits or runs. While Claude is replying or building the branch, the results wait their turn; when everything was skipped, they wait for the person's next message."
     fingerprint: 832635da
@@ -298,11 +298,11 @@ symbols:
     description: "A command set up to run later has ended in its console: its card in the chat says how, and other commands waiting on it are looked at again."
     fingerprint: 930ab25e
   Chats.consolesFor:
-    description: "The chat's consoles (its first one even before it is made), each with its type and what runs in it, for what Claude is told. A command the person typed themselves is named only where they let Claude see that console and it started while they did (and wasn't hidden since); otherwise the console is just busy."
-    fingerprint: eff6e517
+    description: "The chat's consoles (its first one even before it is made), each with what runs in it, for what Claude is told. A command the person typed themselves is named only where they let Claude see that console and it started while they did (and wasn't hidden since); otherwise the console is just busy."
+    fingerprint: 807d87b6
   Chats.consoleFor:
     description: "Which of the chat's consoles a command goes to (see Consoles.pickTerminal), and what its card says about it."
-    fingerprint: ede2b702
+    fingerprint: 19d6a074
   Chats.fullTerminal:
     description: "Opens the terminal of one of a chat's consoles for the page: the console's own real terminal where consoles are (see consoleShell), else its full terminal, in the branch's folder."
     fingerprint: bde13e0a

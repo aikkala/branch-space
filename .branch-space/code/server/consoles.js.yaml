@@ -1,13 +1,13 @@
 description: >-
-  Consoles: each chat has its own (the main line's chats too), one to start with and more when the person or Claude opens them, each named (for example "server" or "tests") and each with a type, shown as a label: terminal (the default), desktop (a command uses the computer's screen, so the person should look there) or container (commands run inside a container). Where the computer has real terminals, each console is one: the person's own shell (see shell.js), which they type straight into (interactive programs, Ctrl+C, Tab, history, vim, sudo's password) and which Claude's approved commands are typed into by Branch Space, only while nothing runs there and the person hasn't started a command line of their own; the shell's markers turn each command into a run, so Claude gets its output and exit code and is told the person's own commands where they let it see. Otherwise the older way stays: approved commands run on their own, commands the person types into an input line run in their shell, and a full terminal can be opened for programs that need one, which Claude never sees. Either way a command goes to the console the person looks at, or the one Claude named, unless it is busy, and then to a free console of the same chat or a new one. Starting a new chat leaves the old one's consoles running with it among the earlier chats; removing a chat where something runs stops it, only after the person agreed. A command keeps its output and the pictures and web pages it made or changed in its folder (pictures go to the chat; in a real terminal pages show as links under it). Merges and closed branches leave a note in every chat's consoles on the branch, and the safety checks (merging, replacing a branch's copy, waiting with updates) count every chat's consoles.
+  Consoles: each chat has its own (the main line's chats too), one to start with and more when the person or Claude opens them, each named (for example "server" or "tests") (a console has no type: where a command runs, if it uses the screen or a container, is noted per command). Where the computer has real terminals, each console is one: the person's own shell (see shell.js), which they type straight into (interactive programs, Ctrl+C, Tab, history, vim, sudo's password) and which Claude's approved commands are typed into by Branch Space, only while nothing runs there and the person hasn't started a command line of their own; the shell's markers turn each command into a run, so Claude gets its output and exit code and is told the person's own commands where they let it see. Otherwise the older way stays: approved commands run on their own, commands the person types into an input line run in their shell, and a full terminal can be opened for programs that need one, which Claude never sees. Either way a command goes to the console the person looks at, or the one Claude named, unless it is busy, and then to a free console of the same chat or a new one. Starting a new chat leaves the old one's consoles running with it among the earlier chats; removing a chat where something runs stops it, only after the person agreed. A command keeps its output and the pictures and web pages it made or changed in its folder (pictures go to the chat; in a real terminal pages show as links under it). Merges and closed branches leave a note in every chat's consoles on the branch, and the safety checks (merging, replacing a branch's copy, waiting with updates) count every chat's consoles.
 symbols:
   Consoles:
     description: "The consoles of one project, running and finished, kept in its data folder until the person closes them (finished ones go by themselves after a week, or when there are too many), with each console's real terminal while it is open. Tells the page whenever one changes."
     notes: "A password goes from the page straight to the waiting sudo helper (see askpass.js), or is typed into the console's real terminal, and is never kept, logged or sent anywhere else. Each running console's helper knows it by a secret of its own, through a socket only this user can reach. What the person's own shell remembers between their commands is kept in memory only (settings may hold secrets), so it starts afresh when the app restarts. Real and full terminals are kept in memory too and end with the app."
-    fingerprint: 4df16d46
+    fingerprint: 054ff20b
   Consoles.start:
-    description: "Starts a command in one of its chat's consoles (the one given if it is free, else one picked as pickTerminal does), with the chat and branch it came from, and notes where it runs: what the person set the console to, else what Claude said, else a guess from the command; the console then follows it. In a real terminal it is typed into the console's shell (see startInShell); otherwise its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
-    fingerprint: 200e65a1
+    description: "Starts a command in one of its chat's consoles (the one given if it is free, else one picked as pickTerminal does), with the chat and branch it came from, and notes where it runs: what Claude said on its run block, else a guess from the command (the console itself keeps no type). In a real terminal it is typed into the console's shell (see startInShell); otherwise its command finds a `sudo` of Branch Space's first, which runs the real one so that it asks Branch Space for the password, also when a script the command runs calls sudo."
+    fingerprint: 8fbcf89b
   Consoles.runOwn:
     description: "The person typed a command into a console: it runs there in the branch's folder as their own, in a shell that starts where their last command there left off (the folder it moved to with cd, the settings it made with export or by activating an environment) and that they can type to while it runs. It may run beside one of Claude's in the same console; Claude's next command then goes to a free console."
     fingerprint: ad5fc551
@@ -141,14 +141,11 @@ symbols:
     description: "Whether two console names are the same to the person, case and spaces aside."
     fingerprint: b53ecac4
   asType:
-    description: "Something said about a console's type as one of the three types, or nothing when it is none of them."
+    description: "Something said about where a command runs as one of the three kinds (terminal, desktop, container), or nothing when it is none of them."
     fingerprint: a98daefc
   consoleTypeOf:
-    description: "Guesses from a command alone where it runs: a program that opens a window, a browser or a plot is desktop, one that starts a program inside a container (docker run, docker exec, podman, devcontainer…) is container, anything else nothing. Only a guess; the person and Claude can say otherwise."
+    description: "Guesses from a command alone where it runs: a program that opens a window, a browser or a plot is desktop, one that starts a program inside a container (docker run, docker exec, podman, devcontainer…) is container, anything else nothing. Only a guess; Claude can say otherwise on its run block."
     fingerprint: 8c9cabd6
-  Consoles.setTerminalType:
-    description: "The person says by hand where a console's commands run (it then stays so), or lets it follow its latest command again."
-    fingerprint: 6d77f3bf
   Consoles.openFull:
     description: "Opens a console's full terminal, or finds the one open there: the person's own shell in a real terminal, in the branch's folder, starting where their input line's shell is (its folder and settings), without Branch Space's sudo helper (sudo asks in the terminal itself). It stays open until the person ends it or the shell ends; a project has only so many at once."
     fingerprint: 2c690b5a
@@ -190,13 +187,13 @@ symbols:
     fingerprint: 7793cc08
   Consoles.addTerminal:
     description: "Adds a console to a chat on a branch, with a free name, and tells the page."
-    fingerprint: 380a0023
+    fingerprint: 3ea42e02
   Consoles.freeName:
     description: "A name for a console not used by another console of the same chat (\"server 2\" when \"server\" is taken)."
     fingerprint: e84ea16b
   Consoles.usesShell:
     description: "Whether a console is a real terminal: where the app turns them on and the computer has them (not on Windows, nor without Python 3)."
-    fingerprint: 482f843e
+    fingerprint: 566f40a9
   Consoles.shellOf:
     description: A console's real terminal while it is open.
     fingerprint: 30ffc10f
@@ -212,7 +209,7 @@ symbols:
   Consoles.shellHooks:
     description: "How a console's real terminal tells the consoles about its commands: the person's own command becomes a run of theirs as it starts, output is kept (and plain text made from it for Claude), a password question is noticed, and the end gives the exit code and the lines naming the pictures and pages it made."
     notes: Ctrl+C (exit code 130) counts as stopped rather than failed.
-    fingerprint: 522f4f7d
+    fingerprint: e4622694
   Consoles.shellHandle:
     description: "Stop, Force stop and ending for a command in a real terminal: Ctrl+C, the foreground program killed at once, or both a moment apart."
     fingerprint: 4e099d72

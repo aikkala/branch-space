@@ -113,8 +113,6 @@ echo "sudo: command not found" >&2
 exit 127
 `;
 
-/** The console types shown as a real terminal where real terminals are on (every type for now; see usesShell). */
-export const SHELL_TYPES = new Set(['terminal', 'desktop', 'container']);
 /** The size a console's terminal starts at when a command opens it before any page shows it. */
 const SHELL_COLS = 120;
 const SHELL_ROWS = 32;
@@ -269,14 +267,14 @@ export function consoleFile(c, rel) {
   }
 }
 
-// ---- the type of a console: where its commands run -------------------------------------------------------------
+// ---- where a command runs: a note on each command, not something a console has ----------------------------------
 // Terminal (the default): commands run normally in the branch's folder. Desktop: a command uses the computer's screen
-// (it opens a window, a browser or a plot), so the person should look at their screen; the console doesn't show the
-// picture, it only says so. Container: the commands run inside a container, not directly on the computer. These are
-// labels and hints; they change nothing about how a command runs.
+// (it opens a window, a browser or a plot), so the person should look at their screen; the chat's card only says so.
+// Container: the command runs inside a container, not directly on the computer. These are hints on a command's card;
+// they change nothing about how a command runs.
 export const CONSOLE_TYPES = ['terminal', 'desktop', 'container'];
 
-/** `x` as a console type ('terminal', 'desktop' or 'container'), or null for anything else. */
+/** `x` as a command's type ('terminal', 'desktop' or 'container'), or null for anything else. */
 export function asType(x) {
   const s = String(x ?? '').trim().toLowerCase();
   return CONSOLE_TYPES.includes(s) ? s : null;
@@ -497,7 +495,7 @@ export class Consoles extends EventEmitter {
     this.asks = new Map(); // console id -> the helper's connection, while sudo waits for the password
     this.timers = new Map(); // console id -> pending update while output streams in
     this.helper = null; // the sudo helper's socket and script, once made
-    this.terms = new Map(); // id -> a console of a chat: { id, branch, chat, name, first, createdAt, notes, gone, type, typeFixed, share }
+    this.terms = new Map(); // id -> a console of a chat: { id, branch, chat, name, first, createdAt, notes, gone, share }
     this.looking = new Map(); // a chat (see groupKey) -> the console the person looks at in it (where commands go first)
     // console id -> what the person's own shell there remembers between their commands: { place, set, unset }. Kept in
     // memory only (settings may hold secrets): when the app restarts, each starts afresh, like a new terminal.
@@ -520,7 +518,9 @@ export class Consoles extends EventEmitter {
       if (!t?.id || typeof t.branch !== 'string') continue;
       // (A console saved before consoles were per chat has none: its branch's chat adopts it, see adopt. What the person
       // chose for "Let Claude see" stays as it was.)
-      this.terms.set(t.id, { notes: [], gone: null, ...t, chat: t.chat ?? null, name: cleanName(t.name) || FIRST_NAME, type: asType(t.type) ?? 'terminal', typeFixed: asType(t.typeFixed), share: t.share === true });
+      // (Consoles saved when they still had a type keep loading: `type` and `typeFixed` are dropped, not used.)
+      const { type: _type, typeFixed: _typeFixed, ...kept } = t;
+      this.terms.set(t.id, { notes: [], gone: null, ...kept, chat: t.chat ?? null, name: cleanName(t.name) || FIRST_NAME, share: t.share === true });
     }
     for (const c of runs) {
       if (!c?.id || typeof c.command !== 'string') continue;
@@ -616,7 +616,7 @@ export class Consoles extends EventEmitter {
    * person approved it in the chat) or 'later' (set up to run by itself); `runId` / `laterId`: its message in that chat;
    * `where`, `mismatch`: where it runs, as the chat's card says; `terminal`: the id of the console of `branch` it shows
    * in (by default one of the chat's, picked as pickTerminal does); `type`: where Claude says it runs ('desktop', 'container' or
-   * 'terminal'), else it is guessed from the command (see consoleTypeOf). Resolves with the run.
+   * 'terminal') for this command, else it is guessed from the command (see consoleTypeOf). Resolves with the run.
    * For the person's own commands (kind 'own', see runOwn): `run` is what the shell really runs (the wrapper), `cwd`
    * where it starts, `input` lets the person type to it, and `state` is the file its shell notes its state in.
    */
@@ -627,8 +627,8 @@ export class Consoles extends EventEmitter {
     // (A real terminal that is busy, or that the person is typing in, never gets Claude's command: see pickTerminal.)
     const usable = given?.branch === branch && !given.gone && (kind === 'own' || !this.usesShell(given) || this.freeFor(given));
     const home = branch ? (usable ? given : this.pickTerminal(branch, { chat: given?.branch === branch ? given.chat ?? null : chat?.id ?? null }).terminal) : null;
-    // Where it runs: what the person set the console to, else what Claude said, else a guess from the command.
-    const runType = home?.typeFixed ?? asType(type) ?? consoleTypeOf(command) ?? 'terminal';
+    // Where it runs: what Claude said, else a guess from the command.
+    const runType = asType(type) ?? consoleTypeOf(command) ?? 'terminal';
     const c = {
       id, kind, command, branch, chat, runId, laterId, folder, where, mismatch, terminal: home?.id ?? null, type: runType,
       status: 'running', startedAt, endedAt: null, exitCode: null, error: null, note: null, stopping: false,
@@ -637,10 +637,6 @@ export class Consoles extends EventEmitter {
       ...(kind === 'own' ? { here: shellWhere(shellPlace(folder, cwd ?? folder)), input: !!input, shared: !!home?.share } : {}),
     };
     this.items.set(id, c);
-    if (home && home.type !== runType) {
-      home.type = runType;
-      this.emit('terminal', this.terminalView(home));
-    }
     // (In a real terminal, Claude's command is typed into the console's shell; see startInShell.)
     if (home && kind !== 'own' && this.usesShell(home)) return this.startInShell(c, { folder, env });
     const key = crypto.randomBytes(18).toString('hex');
@@ -1155,7 +1151,7 @@ export class Consoles extends EventEmitter {
 
   addTerminal(branch, name, { first = false, quiet = false, chat = null } = {}) {
     // (Claude may see what is run in a new console, as it may see the chat; the person can switch that off.)
-    const t = { id: `t-${newId()}`, branch, chat: chat ?? null, name: this.freeName(branch, name, { chat }), first, createdAt: this.now(), notes: [], gone: null, type: 'terminal', typeFixed: null, share: true };
+    const t = { id: `t-${newId()}`, branch, chat: chat ?? null, name: this.freeName(branch, name, { chat }), first, createdAt: this.now(), notes: [], gone: null, share: true };
     this.terms.set(t.id, t);
     if (!quiet) {
       this.save();
@@ -1193,27 +1189,6 @@ export class Consoles extends EventEmitter {
     const t = id ? this.mustTerminal(id) : this.firstTerminal(branch, { chat });
     if (!cleanName(name)) throw new Error('Give the console a name');
     t.name = this.freeName(t.branch, name, { except: t.id, chat: t.chat });
-    this.save();
-    this.emit('terminal', this.terminalView(t));
-    return this.terminalView(t);
-  }
-
-  /**
-   * Say where console `id`'s commands run, by hand: 'terminal', 'desktop' or 'container' (it then stays so), or 'auto'
-   * to let it follow its latest command again (a guess from the command, or what Claude said).
-   */
-  setTerminalType(id, type) {
-    const t = this.mustTerminal(id);
-    if (['auto', '', null, undefined].includes(type)) {
-      const last = this.terminalRuns(id).at(-1);
-      t.typeFixed = null;
-      t.type = asType(last?.type) ?? 'terminal';
-    } else {
-      const picked = asType(type);
-      if (!picked) throw new Error('Pick Terminal, Desktop or Container');
-      t.typeFixed = picked;
-      t.type = picked;
-    }
     this.save();
     this.emit('terminal', this.terminalView(t));
     return this.terminalView(t);
@@ -1360,7 +1335,7 @@ export class Consoles extends EventEmitter {
   usesShell(t) {
     if (!this.live || !t) return false;
     if (this.liveOk === undefined) this.liveOk = this.makePty.custom || !ptyUnavailable();
-    return this.liveOk && SHELL_TYPES.has(t.type ?? 'terminal');
+    return this.liveOk;
   }
 
   /** Console `id`'s real terminal while it is open, else null. */
@@ -1427,7 +1402,7 @@ export class Consoles extends EventEmitter {
         const folder = shell?.folder ?? null;
         const own = {
           id: newId(), kind: 'own', command: String(command ?? '').slice(0, MAX_OWN_COMMAND), branch: t?.branch ?? null, chat: null, runId: null, laterId: null,
-          folder, where: null, mismatch: null, terminal: tid, type: t?.typeFixed ?? consoleTypeOf(command) ?? 'terminal',
+          folder, where: null, mismatch: null, terminal: tid, type: consoleTypeOf(command) ?? 'terminal',
           status: 'running', startedAt: this.now(), endedAt: null, exitCode: null, error: null, note: null, stopping: false,
           output: '', truncated: false, pictures: [], password: null, passwordAsks: 0, passwordCancelled: false,
           here: shellWhere(shellPlace(folder, shell?.cwd ?? folder)), inTerminal: true, shared: !!t?.share,
