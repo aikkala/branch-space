@@ -1,0 +1,2 @@
+description: >
+  Checks that the blocks in Claude's chat reply are found in one pass: a run block mentioned mid-sentence or quoted inside a task change, task or issue is never offered as a command, backticks in the middle of a line never open or close a block, longer fences and unclosed blocks work, ordinary code blocks stay in the reply, and normal blocks are read as before.

@@ -5,10 +5,13 @@ symbols:
     description: >
       Turns the words Claude used for what to wait for into one of those kinds, or nothing when it can't be told, so it is never guessed.
     fingerprint: 21b38b6e
+  laterBlock:
+    description: Reads one when-done block into its command, what it waits for and whether it runs only if that work went well; a block without a usable command stays in the reply.
+    fingerprint: 9b439222
   takeLaters:
     description: >
       Takes the when-done blocks Claude wrote out of its reply, with the command, what it waits for and whether it should run only if that work went well.
-    fingerprint: 488fc875
+    fingerprint: 2fd69054
   laterHowTo:
     description: >
       Tells Claude how to set up a command for later, only when the person asks, what each kind of waiting means, and that the command must work on its own because it runs without Claude or anybody at the computer.
