@@ -357,7 +357,7 @@ export function promptText(here) {
 export function shareWords(on) {
   return on
     ? { label: 'Claude can see what you run here', title: 'On: Claude is told the commands you type in this console and what they printed, so you can ask about them in the chat. Passwords never reach it, and things that look secret (such as password=… or a token) are blanked in its copy. Untick to keep this console to yourself.' }
-    : { label: 'Let Claude see what I run here', title: 'Off: Claude doesn\'t know what you type in this console. Tick it so you can ask Claude about it in the chat ("I ran this and it failed, why?").' };
+    : { label: 'Let Claude see what I run here', title: 'Off: Claude doesn\'t know what you type in this console. Tick it so you can ask Claude about it in the chat ("I ran this and it failed, why?"). Only what you run after ticking it is shared.' };
 }
 
 /** The small mark on every console tab saying whether Claude can see what is run there: { on, label, title }. */
