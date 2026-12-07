@@ -43,7 +43,7 @@ export function resizeBox(box, dir, dx, dy, W, H, min = CHAT_MIN) {
 }
 
 /** How wide the chat's console panel is drawn beside it, the gap between them, and the narrowest the chat itself gets. */
-export const CONSOLE_W = 460;
+export const CONSOLE_W = 640;
 export const CONSOLE_GAP = 14;
 export const CONSOLE_MIN_CHAT = MIN_W;
 
