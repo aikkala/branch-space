@@ -276,6 +276,11 @@ function useBuildConsole(branch, job) {
 
 const CUT_NOTE = '(earlier output cut)';
 
+/** How a command is doing, small in its upper right corner (grey once it ended well). */
+function RunState({ state, tone, running }) {
+  return <span className={`console-state term-when ${tone}`}>{running && <span className="spinner" />}{state}</span>;
+}
+
 /**
  * A command Claude asked for in the chat and the person approved (or set up there to run by itself): always shown in
  * full, in Claude's colour, read-only (nothing can be typed to it).
@@ -291,9 +296,9 @@ function RunEntry({ c, now }) {
         <span className="term-who claude" title={runWho(c)}>Claude</span>
         <span className="term-prompt claude">$</span>
         <code className="term-command claude">{c.command}</code>
+        <RunState state={state} tone={tone} running={running} />
       </div>
       <div className="term-meta small">
-        <span className={`console-state ${tone}`}>{running && <span className="spinner" />}{state}</span>
         {isLong(c, now) && <span className="console-long">Running a long time</span>}
         <span className="muted">{runWho(c)}</span>
         <StopButtons c={c} className="small-button" />
@@ -383,12 +388,12 @@ function OwnEntry({ c, now }) {
         {c.here && <span className="term-here">{c.here}</span>}
         <span className="term-prompt you">$</span>
         <code className="term-command you">{c.command}</code>
+        <RunState state={state} tone={tone} running={running} />
       </div>
       {c.password && running && <PasswordBox c={c} />}
       {c.passwordCancelled && !c.password && <p className="muted small">You cancelled the password, so the command carried on without it.</p>}
       {(text || running) && <OutputBox text={text} live={running} className="term-output term-own-output" />}
       <div className="term-meta small">
-        <span className={`console-state ${tone}`}>{running && <span className="spinner" />}{state}</span>
         {isLong(c, now) && <span className="console-long">Running a long time</span>}
         <StopButtons c={c} className="small-button" />
         {c.truncated && <span className="muted">only the end is kept</span>}
@@ -655,26 +660,49 @@ function TerminalPane({ t, runs, toast, onLook }) {
   );
 }
 
-/** One console's tab: its name, its type label, whether Claude can see it, and a dot while something runs there. */
-function ConsoleTab({ t, active, busy, onPick }) {
+/**
+ * One console's tab, the only line about it: its name, its type label, whether Claude can see it, and "busy" while
+ * something runs there. On the tab on show, the name can be clicked to change it and the type label to change the type;
+ * clicking anywhere on another tab goes to it.
+ */
+function ConsoleTab({ t, active, busy, onPick, toast }) {
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(t.name);
   const seen = seenWords(!!t.share);
+  const post = (what, body) => api(`/api/terminals${what}`, body).catch((err) => toast?.(err.message, 'error'));
+  const rename = async (e) => {
+    e.preventDefault();
+    if (name.trim() && name.trim() !== t.name) await post('/rename', { id: t.id, branch: t.branch, name: name.trim() });
+    setRenaming(false);
+  };
+  const doing = busy ? `Running: ${busy.command}` : t.full ? 'Its full terminal is open' : null;
   return (
-    <button type="button" role="tab" aria-selected={active}
-            className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}`} onClick={() => onPick(t.id)}
-            title={busy ? `Running: ${busy.command}` : t.full ? 'Its full terminal is open' : 'Nothing runs here right now'}>
-      {busy && <span className="term-dot" aria-hidden="true" />}
-      <span className="term-tab-name">{t.name}</span>
-      <TypeBadge t={t} />
+    <div className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}`} onClick={active ? undefined : () => onPick(t.id)}
+         title={active ? undefined : doing ?? 'Show this console'}>
+      {renaming && active ? (
+        <form onSubmit={rename} className="term-rename">
+          <input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={rename}
+                 aria-label="The console's name" onKeyDown={(e) => e.key === 'Escape' && setRenaming(false)} />
+        </form>
+      ) : (
+        <button type="button" role="tab" aria-selected={active} className="term-name"
+                onClick={active ? () => { setName(t.name); setRenaming(true); } : undefined}
+                title={active ? 'Rename this console (for example "server" or "tests")' : undefined}>
+          <span className="term-tab-name">{t.name}</span>
+          {active && <span className="term-edit" aria-hidden="true"> ✎</span>}
+        </button>
+      )}
+      <TypeBadge t={t} onPick={active ? (type) => post('/type', { id: t.id, type }) : undefined} />
       <span className={`term-seen-mark${seen.on ? ' on' : ''}`} title={seen.title}>{seen.label}</span>
-    </button>
+      {busy && <span className="term-busy" title={doing}><span className="spinner" />busy</span>}
+    </div>
   );
 }
 
 /**
- * The consoles of one chat (`chat`: its id, about `branch`), in the panel inside the chat window: a tab for each (its
- * name, type label and whether Claude can see it) with "+ New console", and the chosen one below with its name to
- * change, Clear and Close. `look`: the console tab on show (new commands from the chat go there first; `onLook(id)`
- * changes it).
+ * The consoles of one chat (`chat`: its id, about `branch`), in the panel inside the chat window: one row with a tab for
+ * each (see ConsoleTab), "+ New console", and Clear and Close for the one on show, which is below. `look`: the console
+ * tab on show (new commands from the chat go there first; `onLook(id)` changes it).
  */
 export function ChatConsoles({ branch, chat, terminals = [], runs = [], look = null, onLook, toast }) {
   const list = chatTerminals(terminals, branch, chat);
@@ -696,66 +724,41 @@ export function ChatConsoles({ branch, chat, terminals = [], runs = [], look = n
   };
   return (
     <div className="chat-consoles-body">
-      <div className="term-tabs" role="tablist" aria-label="This chat's consoles">
-        {list.map((t) => (
-          <ConsoleTab key={t.id ?? 'first'} t={t} active={t === shown} busy={terminalBusy(t, runs)} onPick={pick} />
-        ))}
-        <button type="button" className="term-add" onClick={add} disabled={adding}
-                title="Open another console in this chat, for example to keep a server running in one and run the tests in another">
-          + New console
-        </button>
+      <div className="term-bar">
+        <div className="term-tabs" role="tablist" aria-label="This chat's consoles">
+          {list.map((t) => (
+            <ConsoleTab key={t.id ?? 'first'} t={t} active={t === shown} busy={terminalBusy(t, runs)} onPick={pick} toast={toast} />
+          ))}
+          <button type="button" className="term-add" onClick={add} disabled={adding}
+                  title="Open another console in this chat, for example to keep a server running in one and run the tests in another">
+            + New console
+          </button>
+        </div>
+        {shown && <TabButtons t={shown} runs={runs} toast={toast} />}
       </div>
-      {shown && <TabHead t={shown} runs={runs} toast={toast} />}
       {shown && <TerminalPane key={shown.id ?? 'first'} t={shown} runs={runs} toast={toast} onLook={pick} />}
     </div>
   );
 }
 
-/** Above the console on show: its name to change, its type to change, Clear and Close. */
-function TabHead({ t, runs, toast }) {
-  const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(t.name);
+/** At the end of the tab row: Clear and Close for the console on show, when there is something to clear or close. */
+function TabButtons({ t, runs, toast }) {
   const own = terminalRuns(t, runs);
   const busy = own.some((r) => r.status === 'running');
-  const post = async (what, body) => {
-    try {
-      await api(`/api/terminals${what}`, body);
-    } catch (err) {
-      toast?.(err.message, 'error');
-    }
-  };
-  const rename = async (e) => {
-    e.preventDefault();
-    if (name.trim() && name.trim() !== t.name) await post('/rename', { id: t.id, branch: t.branch, name: name.trim() });
-    setRenaming(false);
-  };
+  const post = (what, body) => api(`/api/terminals${what}`, body).catch((err) => toast?.(err.message, 'error'));
+  const canClear = t.id && (own.some((r) => r.status !== 'running') || t.notes?.length > 0);
+  const canClose = !busy && !t.full && !t.first && t.id;
+  if (!canClear && !canClose) return null;
   return (
-    <div className="term-head term-tab-head">
-      {renaming ? (
-        <form onSubmit={rename} className="term-rename">
-          <input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={rename}
-                 aria-label="The console's name" onKeyDown={(e) => e.key === 'Escape' && setRenaming(false)} />
-        </form>
-      ) : (
-        <button type="button" className="term-name" onClick={() => { setName(t.name); setRenaming(true); }} disabled={!!t.gone}
-                title='Rename this console (for example "server" or "tests")'>
-          {t.name}<span className="term-edit" aria-hidden="true"> ✎</span>
-        </button>
+    <span className="term-buttons">
+      {canClear && (
+        <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
+                title="Take the finished commands and notes out of this console">Clear</button>
       )}
-      <TypeBadge t={t} onPick={(type) => post('/type', { id: t.id, type })} />
-      <span className="term-status small">
-        {busy ? <span className="console-state running"><span className="spinner" />running</span> : t.full ? <span className="muted">full terminal open</span> : <span className="muted">free</span>}
-      </span>
-      <span className="term-buttons">
-        {(own.some((r) => r.status !== 'running') || t.notes?.length > 0) && t.id && (
-          <button type="button" className="link small" onClick={() => post('/clear', { id: t.id, branch: t.branch })}
-                  title="Take the finished commands and notes out of this console">Clear</button>
-        )}
-        {!busy && !t.full && !t.first && t.id && (
-          <button type="button" className="link small" onClick={() => post('/close', { id: t.id })} title="Close this console">Close</button>
-        )}
-      </span>
-    </div>
+      {canClose && (
+        <button type="button" className="link small" onClick={() => post('/close', { id: t.id })} title="Close this console">Close</button>
+      )}
+    </span>
   );
 }
 

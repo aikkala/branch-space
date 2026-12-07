@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { ChatConsoles } from './Consoles.jsx';
+import { TypeIcon } from './ConsoleType.jsx';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark, terminalOfRun } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
@@ -389,11 +390,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         <span className="win-grip chat-grip" aria-hidden="true" />
         <h2>{chatTitle(branch, defaultBranch)}</h2>
         <div className="chat-head-buttons">
-          <button type="button" className={`chat-consoles-toggle small-button${consolesShown ? ' active' : ''}${runningHere ? ' busy' : ''}`}
-                  onClick={toggleConsoles} aria-expanded={consolesShown}
-                  title={consolesShown ? 'Fold this chat\'s consoles away (what runs there goes on)' : 'Show this chat\'s consoles: the commands you approve here run there, and you can type commands of your own'}>
-            {phone && consolesShown ? 'Back to chat' : `Consoles${runningHere ? ` · ${runningMark(runningHere)}` : ''}`}
-          </button>
           <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">
             <Icon d={ICON_MIN} />
           </button>
@@ -700,6 +696,16 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         </div>
       )}
       </div>
+      {/* The tall button along the right side: the chat's consoles, opened and folded away. */}
+      <button type="button" className={`chat-consoles-edge${consolesShown ? ' active' : ''}${runningHere ? ' busy' : ''}`}
+              onClick={toggleConsoles} aria-expanded={consolesShown}
+              title={consolesShown ? 'Fold this chat\'s consoles away (what runs there goes on)' : 'Show this chat\'s consoles: the commands you approve here run there, and you can type commands of your own'}>
+        <span className="chat-consoles-edge-arrow" aria-hidden="true">{consolesShown ? '‹' : '›'}</span>
+        <TypeIcon type="terminal" />
+        <span className="chat-consoles-edge-label">
+          {phone && consolesShown ? 'Back to chat' : `Consoles${runningHere ? ` · ${runningMark(runningHere)}` : ''}`}
+        </span>
+      </button>
       {!full && !phone && RESIZE_EDGES.map((edge) => (
         <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
       ))}
