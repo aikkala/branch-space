@@ -228,6 +228,32 @@ export function paint(text, state, colours) {
   return out;
 }
 
+/**
+ * Keeps the terminal's own answers out of the shell while the view is rebuilt. Programs ask the terminal things (where
+ * the cursor is, what kind of terminal it is) and xterm.js answers by "typing" the answer; written again from the kept
+ * text, those old questions would be answered again, and the answers would land in the shell as stray text. While
+ * held (`hold()` … `release()`, which may nest), `pass(data)` refuses such answers (they start with ESC); what the
+ * person types still goes through.
+ */
+export class ReplayGate {
+  constructor() {
+    this.held = 0;
+  }
+
+  hold() {
+    this.held += 1;
+  }
+
+  release() {
+    this.held = Math.max(0, this.held - 1);
+  }
+
+  /** Whether `data` from the terminal may go to the shell now. */
+  pass(data) {
+    return this.held === 0 || !String(data ?? '').startsWith('\x1b');
+  }
+}
+
 /** Web addresses in a line of the terminal: [{ url, index }] (a server's "Listening on http://localhost:3000"). */
 export function findUrls(line) {
   const found = [];

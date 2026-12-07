@@ -5,7 +5,7 @@ import '@xterm/xterm/css/xterm.css';
 import { apiUrl, projectIdFromPath } from './api.js';
 import { usePhone } from './Window.jsx';
 import { TERMINAL_KEYS, consoleFilePath, fullEndedWords, fullTerminalUrl } from './consoles.js';
-import { Transcript, endWords, findUrls, linkTarget } from './termBlocks.js';
+import { ReplayGate, Transcript, endWords, findUrls, linkTarget } from './termBlocks.js';
 
 // A console as a real terminal (see server/shell.js): the person's own shell, drawn by xterm.js and shared with
 // Claude's approved commands, which Branch Space types into it while it is free. Loaded only when a console is shown.
@@ -180,6 +180,7 @@ export default function LiveTerminal({ t, toast, onOpenPage }) {
     const ws = new WebSocket(fullTerminalUrl({ project: projectIdFromPath(), t, cols: term.cols, rows: term.rows }));
     socket.current = ws;
     const send = (msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
+    const gate = new ReplayGate();
     let frame = 0;
     const relayout = () => {
       if (frame) return;
@@ -198,7 +199,12 @@ export default function LiveTerminal({ t, toast, onOpenPage }) {
       marks.current = new Map();
       top = null;
       term.reset();
-      term.write(tr.render(folded.current, { cols: term.cols }), relayout);
+      // (Old questions programs asked the terminal are in the kept text: their answers mustn't reach the shell again.)
+      gate.hold();
+      term.write(tr.render(folded.current, { cols: term.cols }), () => {
+        gate.release();
+        relayout();
+      });
     };
     rebuildRef.current = rebuild;
     let over = false;
@@ -231,7 +237,9 @@ export default function LiveTerminal({ t, toast, onOpenPage }) {
     ws.onclose = () => {
       if (!over) setState((s) => (s.phase === 'ended' || s.phase === 'error' ? s : { phase: 'lost' }));
     };
-    const typed = term.onData((data) => send({ type: 'input', data }));
+    const typed = term.onData((data) => {
+      if (gate.pass(data)) send({ type: 'input', data });
+    });
     const resized = term.onResize(({ cols, rows }) => {
       send({ type: 'resize', cols, rows });
       relayout();

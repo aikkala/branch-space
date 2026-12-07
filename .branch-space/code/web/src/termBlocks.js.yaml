@@ -18,3 +18,6 @@ symbols:
   linkTarget:
     description: "What a link in the terminal opens: a page a command made, or a web address."
     fingerprint: 3cf23144
+  ReplayGate:
+    description: "Holds back the terminal's own answers (to old questions programs asked it, such as where the cursor is) while the view is written again, so they never land in the shell as stray text; what the person types still goes through."
+    fingerprint: f59cdba2

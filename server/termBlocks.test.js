@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Transcript, colourCode, countLines, endWords, findUrls, linkTarget, paint, summaryLine } from '../web/src/termBlocks.js';
+import { ReplayGate, Transcript, colourCode, countLines, endWords, findUrls, linkTarget, paint, summaryLine } from '../web/src/termBlocks.js';
 import { CANONICAL } from './shell.js';
 
 // What a console's real terminal shows, as the page gets it (see server/shell.js): the shell's prompts and command
@@ -106,4 +106,49 @@ test('web addresses in the terminal and pages a command made are links', () => {
   assert.deepEqual(linkTarget('bs-file:r1/out/my%20plot.html'), { kind: 'file', run: 'r1', path: 'out/my plot.html' });
   assert.deepEqual(linkTarget('http://localhost:3000'), { kind: 'web', url: 'http://localhost:3000' });
   assert.equal(linkTarget('javascript:alert(1)'), null);
+});
+
+test('rebuilding the view (folding, reopening) never types the terminal\'s answers to old questions into the shell', async () => {
+  const { default: xterm } = await import('@xterm/xterm');
+  // A program that asked the terminal where its cursor is and what kind it is (as vim, htop and some prompts do).
+  const asking = [prompt, ran('you', 'o1', 'vim notes.txt', '\x1b[?1049h\x1b[6n\x1b[c\x1b[Hfull screen\x1b[?1049l', 0), prompt].join('');
+  const t = new Transcript({ colours });
+  t.push(asking);
+  const rebuild = (gate) => new Promise((done) => {
+    const term = new xterm.Terminal({ cols: 80, rows: 24 });
+    const toShell = [];
+    term.onData((data) => {
+      if (!gate || gate.pass(data)) toShell.push(data);
+    });
+    gate?.hold();
+    term.write(t.render(new Set()), () => {
+      gate?.release();
+      done({ term, toShell });
+    });
+  });
+  // Without the gate the terminal answers them again, and the answers would land on the shell's command line.
+  const loose = await rebuild(null);
+  assert.ok(loose.toShell.some((d) => d.startsWith('\x1b[')), 'the real terminal answers the old questions');
+  loose.term.dispose();
+  // With it, nothing reaches the shell; afterwards, what the person types (and new answers) go through again.
+  const gate = new ReplayGate();
+  const held = await rebuild(gate);
+  assert.deepEqual(held.toShell, []);
+  held.term.input('ls');
+  assert.deepEqual(held.toShell, ['ls']);
+  held.term.dispose();
+});
+
+test('while held, the gate refuses only the terminal\'s own answers; holds nest', () => {
+  const gate = new ReplayGate();
+  assert.equal(gate.pass('\x1b[1;1R'), true);
+  gate.hold();
+  gate.hold();
+  assert.equal(gate.pass('\x1b[1;1R'), false);
+  assert.equal(gate.pass('a'), true);
+  gate.release();
+  assert.equal(gate.pass('\x1b[?1;2c'), false);
+  gate.release();
+  gate.release();
+  assert.equal(gate.pass('\x1b[?1;2c'), true);
 });

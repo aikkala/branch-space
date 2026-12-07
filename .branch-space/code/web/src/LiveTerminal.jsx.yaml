@@ -2,5 +2,5 @@ description: "A console as a real terminal on the page, drawn by xterm.js: the p
 symbols:
   LiveTerminal:
     description: Connects to a console's real terminal and shows it, reading its command blocks as they come (see termBlocks.js) to colour command lines, place the margin bars and fold blocks.
-    notes: Folding clears the terminal and writes the kept text again with folded outputs swapped for a summary line; not while a full-screen program shows.
-    fingerprint: 1484dfea
+    notes: Folding clears the terminal and writes the kept text again with folded outputs swapped for a summary line; not while a full-screen program shows. While the view is written again, the terminal's answers to old questions in the kept text are held back (ReplayGate).
+    fingerprint: 7739aa09
