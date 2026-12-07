@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { ChatConsoles } from './Consoles.jsx';
+import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark, terminalOfRun } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
-import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
+import { CONSOLE_GAP, CONSOLE_MIN_CHAT, clampBox, moveBox, resizeBox, withConsolesBox } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
 import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
@@ -66,8 +69,12 @@ function useArea(ref, open) {
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
  * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
- * (`onRun(branch, action, body)`), and then runs in a console of its own (`onConsole(consoleId)` opens it), while the
- * chat stays open; once it ended, its output is in the card and goes to Claude. One Claude set up to run by itself once some
+ * (`onRun(branch, action, body)`), and then runs in one of the chat's own consoles, shown as tabs in a panel on the
+ * right of the chat (folded away until the person opens it, or approves a command; on a phone it covers the chat
+ * instead). `terminals` and `runs` are every console and command (see Consoles.jsx); `consoleFocus` ({ terminal, n })
+ * asks to show a console of this chat (a password is asked there, or it was picked in the overview of running
+ * programs), and `onShowConsole(t)` shows a console of another chat; `onConsolesShown(on)` says when the panel opens or folds. Once a command ended, its output is in the card
+ * and goes to Claude. "Earlier chats" marks the chats where a program still runs, and removing one asks first. One Claude set up to run by itself once some
  * work has finished is a card the person approves once; Branch Space then runs it at the time, without Claude.
  * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
  * (when the project is on GitHub: `github` is its "owner/name"; or with the other open project the person said it is
@@ -75,7 +82,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onRun, onConsole, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -92,6 +99,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [closingOld, setClosingOld] = useState(false); // the chats older than a day are being closed
   const [deletingOld, setDeletingOld] = useState(false); // the closed chats older than a day are being deleted
   const [closingOne, setClosingOne] = useState(null); // the other branch whose chat its × is closing
+  const [consolesFor, setConsolesFor] = useState(null); // the chat whose console panel is open (folded away by default)
+  const [looks, setLooks] = useState({}); // chat -> the console tab on show there (commands from the chat go there first)
+  const wanted = useRef(new Set()); // commands approved here: their console tab comes up once they start
   const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
   // On a phone the chat fills the screen: it isn't moved or resized, and its typing box isn't focused by itself (that
@@ -111,6 +121,43 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const openQuestion = openQuestionIndex(messages, job);
   const names = branches.map((b) => b.name);
   const current = branch;
+  // This chat's consoles: by its id (a chat the server hasn't made yet has none, and shows its first console to come).
+  const chatKey = chat?.id ?? `branch:${branch}`;
+  const consolesShown = open && consolesFor === chatKey;
+  const look = looks[chatKey] ?? null;
+  const runningHere = chatRunning(chat?.id, terminals, runs);
+  const lookAt = (id) => {
+    setLooks((l) => (l[chatKey] === id ? l : { ...l, [chatKey]: id }));
+    api('/api/terminals/look', { branch, id }).catch(() => {});
+  };
+  // (The page makes room for the wider chat while its consoles are shown.)
+  useEffect(() => {
+    onConsolesShown?.(consolesShown);
+  }, [consolesShown, onConsolesShown]);
+  // (A chat the server makes for its first console keeps the panel open under its new id.)
+  useEffect(() => {
+    if (chat?.id && consolesFor === `branch:${branch}`) setConsolesFor(chat.id);
+  }, [chat?.id, consolesFor, branch]);
+  // A command approved here has started: its console tab comes up (the panel opened when it was approved).
+  useEffect(() => {
+    for (const r of runs) {
+      if (!r.runId || !wanted.current.has(r.runId) || !r.terminal) continue;
+      wanted.current.delete(r.runId);
+      const t = terminals.find((x) => x.id === r.terminal);
+      if (t?.chat) setLooks((l) => ({ ...l, [t.chat]: t.id }));
+    }
+  }, [runs, terminals]);
+  // Asked to show one of this chat's consoles (its password box, or picked in the overview of running programs).
+  useEffect(() => {
+    if (!consoleFocus?.terminal) return;
+    const t = terminals.find((x) => x.id === consoleFocus.terminal);
+    if (!t?.chat) return;
+    setConsolesFor(t.chat);
+    setLooks((l) => ({ ...l, [t.chat]: t.id }));
+    setMinimised(false);
+    setShowHistory(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [consoleFocus?.n]);
 
   useEffect(() => {
     if (open && !phone) inputRef.current?.focus();
@@ -152,6 +199,24 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
 
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
+  // The person approved a command Claude suggested: the chat's console panel opens, and its tab comes up once it runs.
+  const runAction = onRun ? (action, body) => {
+    if (action === 'approve' && body?.id) {
+      wanted.current.add(body.id);
+      setConsolesFor(chatKey);
+    }
+    return onRun(current, action, body);
+  } : null;
+  // "Open console" on a command's card: its tab in this chat's console panel (or its own chat, for an older one).
+  const showRun = (consoleId) => {
+    const t = terminalOfRun(consoleId, runs, terminals);
+    if (!t) return toast?.('That command was cleared from its console. Its output is still in the chat.');
+    if (t.chat && t.chat !== chat?.id) return onShowConsole?.(t);
+    setConsolesFor(chatKey);
+    setLooks((l) => ({ ...l, [chatKey]: t.id }));
+  };
+  const toggleConsoles = () => setConsolesFor((k) => (k === chatKey ? null : chatKey));
+
   // Drag the title to move the panel, or an edge/corner (`edge`) to resize it. From its usual place, the panel
   // starts from where it is drawn now.
   const startDrag = (e, edge) => {
@@ -165,7 +230,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     const r = el.getBoundingClientRect();
     const W = parent.clientWidth;
     const H = parent.clientHeight;
-    const start = { x: r.left - pr.left, y: r.top - pr.top, w: r.width, h: r.height };
+    // (With its consoles open the chat is drawn wider; the place kept is the chat's own, without them.)
+    const side = consolesShown ? el.querySelector('.chat-consoles')?.getBoundingClientRect().width ?? 0 : 0;
+    const start = { x: r.left - pr.left, y: r.top - pr.top, w: Math.max(CONSOLE_MIN_CHAT, r.width - (side ? side + CONSOLE_GAP : 0)), h: r.height };
     const sx = e.clientX;
     const sy = e.clientY;
     let moved = !!edge;
@@ -193,8 +260,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
   const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' } : undefined;
-  const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
+  // A chat moved or resized by the person grows to the right by its console panel while that is open (kept on screen).
+  const drawn = shown && consolesShown && area ? withConsolesBox(shown, area.W) : shown;
+  const style = drawn ? { left: drawn.x, top: drawn.y, width: drawn.w, height: drawn.h, bottom: 'auto' } : undefined;
+  const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '') + (consolesShown ? ' with-consoles' : '');
 
   const send = async (e) => {
     e?.preventDefault();
@@ -226,6 +295,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
+  // (How many programs still run in each earlier chat's consoles: marked in the list, and asked about before removing.)
+  const runningIn = (id) => chatRunning(id, terminals, runs);
   // How long unused makes a chat old comes from Settings → Chats ("older than a day", "older than 3 days").
   const olderThan = oldChatMs(chatSettings);
   const ageText = olderThanText(chatSettings);
@@ -246,23 +317,26 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const closeOld = async () => {
     const n = old.length;
-    if (!window.confirm(`Close ${n} chat${n === 1 ? '' : 's'} about other branches for good? ${n === 1 ? 'It is' : 'They are'} deleted, not kept under Closed chats.`)) return;
+    const busy = runningManyQuestion(old.filter((c) => runningIn(c.id)).length);
+    if (!window.confirm(`Close ${n} chat${n === 1 ? '' : 's'} about other branches for good? ${n === 1 ? 'It is' : 'They are'} deleted, not kept under Closed chats.${busy ? `\n\n${busy}` : ''}`)) return;
     setError(null);
     setClosingOld(true);
     try {
-      await onCloseOld(current);
+      await onCloseOld(current, { stop: !!busy });
     } catch (err) {
       setError(err.message);
     } finally {
       setClosingOld(false);
     }
   };
-  // The × by a chat about another branch: that chat is deleted for good.
+  // The × by a chat about another branch: that chat is deleted for good (asked first while a program runs there).
   const closeOne = async (name) => {
+    const busy = runningIn(chats?.[name]?.id) > 0;
+    if (busy && !window.confirm(RUNNING_QUESTION)) return;
     setError(null);
     setClosingOne(name);
     try {
-      await onCloseChat(name);
+      await onCloseChat(name, { stop: busy });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -271,15 +345,27 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const deleteOldClosed = async () => {
     const n = oldClosed.length;
-    if (!window.confirm(`Delete ${n} closed chat${n === 1 ? '' : 's'} for good? You can't get ${n === 1 ? 'it' : 'them'} back.`)) return;
+    const busy = runningManyQuestion(oldClosed.filter((c) => runningIn(c.id)).length);
+    if (!window.confirm(`Delete ${n} closed chat${n === 1 ? '' : 's'} for good? You can't get ${n === 1 ? 'it' : 'them'} back.${busy ? `\n\n${busy}` : ''}`)) return;
     setError(null);
     setDeletingOld(true);
     try {
-      await onForgetOldClosed();
+      await onForgetOldClosed({ stop: !!busy });
     } catch (err) {
       setError(err.message);
     } finally {
       setDeletingOld(false);
+    }
+  };
+  // The × by a closed chat: deleted for good (asked first while a program runs there).
+  const forgetClosed = async (id) => {
+    const busy = runningIn(id) > 0;
+    if (busy && !window.confirm(RUNNING_QUESTION)) return;
+    setError(null);
+    try {
+      await onForgetClosed(id, { stop: busy });
+    } catch (err) {
+      setError(err.message);
     }
   };
   const reopen = async (id) => {
@@ -303,6 +389,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         <span className="win-grip chat-grip" aria-hidden="true" />
         <h2>{chatTitle(branch, defaultBranch)}</h2>
         <div className="chat-head-buttons">
+          <button type="button" className={`chat-consoles-toggle small-button${consolesShown ? ' active' : ''}${runningHere ? ' busy' : ''}`}
+                  onClick={toggleConsoles} aria-expanded={consolesShown}
+                  title={consolesShown ? 'Fold this chat\'s consoles away (what runs there goes on)' : 'Show this chat\'s consoles: the commands you approve here run there, and you can type commands of your own'}>
+            {phone && consolesShown ? 'Back to chat' : `Consoles${runningHere ? ` · ${runningMark(runningHere)}` : ''}`}
+          </button>
           <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">
             <Icon d={ICON_MIN} />
           </button>
@@ -319,6 +410,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
         </div>
       </div>
+      <div className="chat-body">
+      <div className="chat-main">
       <p className="muted small chat-intro">{intro}{tasksHint}</p>
       <label className="chat-branch small muted">
         Branch
@@ -371,10 +464,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                       last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
                       {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
                     </span>
+                    {runningIn(c.id) > 0 && <span className="chat-history-running" title="Something still runs in this chat's consoles">{runningMark(runningIn(c.id))}</span>}
                   </span>
                   <span className="chat-history-preview">{c.preview}</span>
                 </button>
-                <button className="close chat-history-forget" onClick={() => onForgetClosed(c.id)} title="Delete this chat for good" aria-label="Delete this chat">×</button>
+                <button className="close chat-history-forget" onClick={() => forgetClosed(c.id)} title={runningIn(c.id) ? 'Delete this chat for good (it asks first, as a program still runs there)' : 'Delete this chat for good'} aria-label="Delete this chat">×</button>
               </div>
             ))}
             {history.open.length > 0 && (
@@ -398,6 +492,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                   <span className="chat-history-meta">
                     <b>{c.branch}</b>
                     <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
+                    {runningIn(c.id) > 0 && <span className="chat-history-running" title="Something still runs in this chat's consoles">{runningMark(runningIn(c.id))}</span>}
                   </span>
                   <span className="chat-history-preview">{c.preview}</span>
                 </button>
@@ -425,9 +520,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} onConsole={onConsole} />
+                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} />
               ) : m.role === 'later' ? (
-                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={onRun ? (action, body) => onRun(current, action, body) : null} onConsole={onConsole} />
+                <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} />
               ) : m.role === 'question' ? (
                 <QuestionMessage
                   key={i}
@@ -524,6 +619,25 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               </div>
             )}
             {chat?.error && !thinking && <p className="error small">{chat.error}</p>}
+            {chat?.error && !thinking && onResend && messages[messages.length - 1]?.role === 'user' && chat.error !== 'Stopped.' && (
+              <button
+                type="button"
+                className="msg-build"
+                disabled={sending}
+                title="Send your last message to Claude again, for when its reply didn't come (for example the usage limit was used up)"
+                onClick={async () => {
+                  setSending(true);
+                  setError(null);
+                  try {
+                    await onResend(current);
+                  } catch (err) {
+                    setError(err.message);
+                  } finally {
+                    setSending(false);
+                  }
+                }}
+              >Send again</button>
+            )}
             {/* (The server puts the question in the chat; until it has, it is shown from the job.) */}
             {asking && openQuestion < 0 && job.question && (
               <QuestionMessage
@@ -562,7 +676,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         )}
         <div className="chat-actions">
           <span className="chat-actions-left">
-            <button type="button" onClick={() => onClear(current)} disabled={thinking || !messages.length} title="Close this conversation and start a new one; the old one is kept under Earlier chats (a command still running comes along and keeps running)">
+            <button type="button" onClick={() => onClear(current)} disabled={thinking || (!messages.length && !runningHere)} title="Close this conversation and start a new one; the old one is kept under Earlier chats with its consoles (what runs there keeps running)">
               New chat
             </button>
             <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">
@@ -575,6 +689,17 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           </button>
         </div>
       </form>
+      </div>
+      {consolesShown && (
+        <div className="chat-consoles" aria-label="This chat's consoles">
+          <div className="chat-consoles-head">
+            <b>Consoles</b>
+            <span className="muted small">Commands from this chat run here. You can type your own too.</span>
+          </div>
+          <ChatConsoles branch={current} chat={chat?.id ?? null} terminals={terminals} runs={runs} look={look} onLook={lookAt} toast={toast} />
+        </div>
+      )}
+      </div>
       {!full && !phone && RESIZE_EDGES.map((edge) => (
         <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
       ))}

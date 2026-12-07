@@ -1003,6 +1003,15 @@ export async function openProject(repoArg, opts = {}) {
     res.sendFile(found.path, { headers: { 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(found.name)}`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' } });
   });
 
+  // Send the last message again after Claude's reply to it didn't come (a usage limit, say).
+  router.post('/chat/resend', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    refuseWhileUpdating();
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    res.json({ branch, chat: await chats.resend(branch, { defaultBranch }) });
+  }));
+
   router.post('/chat/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     chats.stop(branch);
@@ -1083,25 +1092,31 @@ export async function openProject(repoArg, opts = {}) {
   });
   router.post('/consoles/:id/input-end', wrap(async (req, res) => res.json({ console: consoles.endInput(req.params.id) })));
 
-  // The consoles of each branch: "+ New console", renaming, closing and clearing one, and which one the person
-  // looks at (commands go there first, see Consoles.pickTerminal). `id` left out: the branch's first console.
+  // The consoles of each chat (shown inside the chat window): "+ New console", renaming, closing and clearing one, and
+  // which one the person looks at (commands go there first, see Consoles.pickTerminal). They belong to the chat about
+  // `branch` on show now; `id` left out: that chat's first console.
   router.post('/terminals', wrap(async (req, res) => {
-    res.json({ terminal: consoles.openTerminal(String(req.body.branch ?? ''), String(req.body.name ?? '')) });
+    const branch = String(req.body.branch ?? '');
+    res.json({ terminal: consoles.openTerminal(branch, String(req.body.name ?? ''), { chat: branch ? chats.consoleChat(branch) : null }) });
   }));
   router.post('/terminals/rename', wrap(async (req, res) => {
-    res.json({ terminal: consoles.renameTerminal(req.body.id ? String(req.body.id) : null, String(req.body.name ?? ''), String(req.body.branch ?? '')) });
+    const branch = String(req.body.branch ?? '');
+    const chat = !req.body.id && branch ? chats.consoleChat(branch) : null;
+    res.json({ terminal: consoles.renameTerminal(req.body.id ? String(req.body.id) : null, String(req.body.name ?? ''), branch, { chat }) });
   }));
   router.post('/terminals/close', wrap(async (req, res) => {
     consoles.closeTerminal(String(req.body.id ?? ''));
     res.json({ ok: true });
   }));
   router.post('/terminals/clear', wrap(async (req, res) => {
-    res.json({ terminal: consoles.clearTerminal(req.body.id ? String(req.body.id) : null, String(req.body.branch ?? '')) });
+    const branch = String(req.body.branch ?? '');
+    const chat = !req.body.id && branch ? chats.consoleChat(branch) : null;
+    res.json({ terminal: consoles.clearTerminal(req.body.id ? String(req.body.id) : null, branch, { chat }) });
   }));
   router.post('/terminals/type', wrap(async (req, res) => {
     res.json({ terminal: consoles.setTerminalType(String(req.body.id ?? ''), req.body.type == null ? null : String(req.body.type)) });
   }));
-  // The person types a command of their own into a branch's console (`id` left out: the branch's first).
+  // The person types a command of their own into a chat's console (`id` left out: the first of the chat about `branch`).
   router.post('/terminals/run', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -1112,12 +1127,14 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/terminals/full-end', wrap(async (req, res) => {
     res.json({ ended: consoles.endFull(String(req.body.id ?? '')) });
   }));
-  // "Let Claude see what I run here", per console (off by default).
+  // "Let Claude see what I run here", per console (on by default for a new console).
   router.post('/terminals/share', wrap(async (req, res) => {
     res.json({ terminal: consoles.setShare(String(req.body.id ?? ''), req.body.on === true) });
   }));
   router.post('/terminals/look', wrap(async (req, res) => {
-    consoles.lookAt(String(req.body.branch ?? ''), req.body.id ? String(req.body.id) : null);
+    const branch = String(req.body.branch ?? '');
+    const id = req.body.id ? String(req.body.id) : null;
+    consoles.lookAt(branch, id, { chat: !id && branch ? chats.consoleChat(branch) : null });
     res.json({ ok: true });
   }));
 
@@ -1173,11 +1190,12 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch), archive: chats.archiveView() });
   }));
 
-  // The × by a chat about another branch in "Earlier chats": that chat is deleted for good (not kept among the
-  // closed ones; refused while Claude replies, a command runs or a question waits there).
+  // The × by a chat about another branch in "Earlier chats": that chat is deleted for good with its consoles (not
+  // kept among the closed ones; refused while Claude replies or a question waits there, and while a program runs in
+  // its consoles unless `stop`: the page asks first, see Chats.checkRunning).
   router.post('/chat/close', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    await chats.closeChat(branch);
+    await chats.closeChat(branch, { stop: req.body.stop === true });
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
@@ -1187,19 +1205,20 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/close-old', wrap(async (req, res) => {
     const except = req.body.except ? String(req.body.except) : null;
     const branches = (await repo.branches()).map((b) => b.name);
-    const closed = await chats.closeOlderThan({ except, branches });
+    const closed = await chats.closeOlderThan({ except, branches, stop: req.body.stop === true });
     res.json({ closed, chats: Object.fromEntries(closed.map((b) => [b, chats.viewOf(b)])), archive: chats.archiveView() });
   }));
 
+  // A closed chat deleted for good, with its consoles (a program still running there only with `stop`, after asking).
   router.post('/chat/forget-closed', wrap(async (req, res) => {
-    chats.removeClosed(String(req.body.id ?? ''));
+    chats.removeClosed(String(req.body.id ?? ''), { stop: req.body.stop === true });
     res.json({ archive: chats.archiveView() });
   }));
 
   // "Delete N closed chats older than a day": every closed chat closed longer ago than Settings → Chats says, deleted
-  // for good in one go (the page asks first).
-  router.post('/chat/forget-closed-old', wrap(async (_req, res) => {
-    const deleted = chats.removeClosedOlderThan();
+  // for good in one go (the page asks first; those where a program still runs only with `stop`).
+  router.post('/chat/forget-closed-old', wrap(async (req, res) => {
+    const deleted = chats.removeClosedOlderThan({ stop: req.body?.stop === true });
     res.json({ deleted, archive: chats.archiveView() });
   }));
 
@@ -2419,7 +2438,7 @@ export async function openProject(repoArg, opts = {}) {
     });
   });
   consoles.on('gone', (consoleId) => broadcast({ type: 'runConsoleGone', id: consoleId }));
-  // A branch's console was opened, renamed, cleared or got a note (work merged in, its branch closed), or was closed.
+  // A chat's console was opened, renamed, cleared or got a note (work merged in, its branch closed), or was closed.
   consoles.on('terminal', (terminal) => broadcast({ type: 'terminal', terminal }));
   consoles.on('terminalGone', (terminalId) => broadcast({ type: 'terminalGone', id: terminalId }));
   consoles.on('started', () => onBusyChange());
@@ -2565,7 +2584,7 @@ export async function openProject(repoArg, opts = {}) {
       ws.on('close', () => clients.delete(ws));
     },
     /**
-     * A page opened the full terminal of a branch's console (`terminal`, or the branch's first) over WebSocket `ws`,
+     * A page opened the full terminal of a chat's console (`terminal`, or the first of the chat about `branch`) over WebSocket `ws`,
      * `cols` × `rows` big, maybe with a command to type into it (`run`): open it (or join the one open there) and
      * pass what is typed and shown between them (see pty.js).
      */

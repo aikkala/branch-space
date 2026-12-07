@@ -1,0 +1,62 @@
+done:
+  - Each chat has its own consoles, shown as tabs (name and type label) in a panel on the right of the chat window, folded away by default, opening by itself when a suggested command is approved; add, rename, stop and close still work; on a phone the panel covers the chat
+  - Claude's commands go to the chat's open console tab, or a new tab of the same chat when something still runs there; Claude can still name a tab
+  - Claude's build work stays in the branch panel and is not part of any chat
+  - Earlier chats with running programs are marked ("1 running"), and removing such a chat asks first; others are removed as before
+  - The merge warning, not replacing a busy branch copy, waiting with updates and when-done blocks with wait command count every chat's consoles on the branch; the separate Consoles list became a simple overview of running programs that jumps to the right chat
+  - What the person runs in a chat's console is visible to Claude by default, with a per-console switch to turn it off and an always-visible mark on each tab
+  - Obvious secrets typed on a command line or shown in output are blanked in Claude's copy only; the person sees their text unchanged
+  - Server tests for the secret blanking and the running-program checks across chats; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Consoles belong to a chat on the server; Claude's commands go to the chat's open tab, or a free or new tab of the same chat when that one is busy, or the tab Claude named
+    done: [2]
+    files: [server/consoles.js, server/chat.js, server/chatRuns.js, server/project.js, server/branchConsoles.test.js, server/fullTerminal.test.js, server/ownCommands.test.js, server/ownCommandRoutes.test.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Each chat's own consoles and busy tabs, test: server/chatConsoles.test.js, result: "a busy tab gets a new one in the same chat; New chat starts with fresh ones" }
+      - { kind: command, what: Full test suite, command: "npm test", result: "1028 tests, all pass" }
+  - claim: The chat window has a Consoles button that unfolds a panel on its right with the chat's consoles as tabs (name, type label, Claude sees/Private mark, + New console, rename, clear, close, stop), opening by itself on approving a command; on a phone it covers the chat with "Back to chat"
+    done: [1, 6]
+    files: [web/src/ChatPanel.jsx, web/src/Consoles.jsx, web/src/consoles.js, web/src/chatPlacement.js, web/src/App.jsx, web/src/styles.css, server/consolesView.test.js, server/ownCommandsView.test.js, server/chatPlacement.test.js]
+    evidence:
+      - { kind: picture, what: Chat with its console panel open on the "tests" tab, file: chat-consoles-panel.png, result: "Two tabs, each with Terminal label and Claude sees mark; the person's text shown unchanged" }
+      - { kind: picture, what: Phone view, the panel covering the chat, file: phone-consoles.png }
+      - { kind: test, what: Page helpers for a chat's tabs and the widened chat box, test: [server/consolesView.test.js, server/chatPlacement.test.js] }
+  - claim: Claude's steps while building a branch show only in the branch panel ("Claude's steps"), with a line about programs started from a chat on that branch
+    done: [3]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: "built without errors" }
+  - claim: Earlier chats show "1 running" for chats where a program still runs; removing such a chat (one, or several old ones at once) asks "A program is still running in this chat. Stop it and remove the chat?" and the server refuses without that consent; a chat with no messages but a running program is kept on New chat so it can still be found
+    done: [4]
+    files: [server/chat.js, web/src/ChatPanel.jsx, server/chatConsoles.test.js]
+    evidence:
+      - { kind: picture, what: Earlier chats marking a chat with a running program, file: earlier-chats-running.png }
+      - { kind: test, what: Removing busy chats only after asking, test: server/chatConsoles.test.js, result: "refused with the question unless told to stop; then the program is stopped" }
+  - claim: Merge warning, not replacing a busy branch copy, waiting with updates and when-done wait-for-command all count every chat's consoles on the branch; the top bar's button now opens an overview of running programs that reopens the right chat on the right console
+    done: [5]
+    files: [server/consoles.js, server/chat.js, web/src/Consoles.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Safety checks across chats, test: server/chatConsoles.test.js, result: "runningFor, runningIn, inUse, commandCount and wait-for-command see a program in a closed chat" }
+      - { kind: picture, what: Overview of running programs, file: running-overview.png }
+      - { kind: picture, what: Clicking a program reopened its earlier chat on its console, file: overview-jumps-to-chat.png }
+  - claim: New consoles are shared with Claude by default, with a per-console switch and an always-visible "Claude sees"/"Private" mark on each tab
+    done: [6]
+    files: [server/consoles.js, web/src/consoles.js, web/src/Consoles.jsx]
+    evidence:
+      - { kind: test, what: Share default and wording, test: [server/chatConsoles.test.js, server/ownCommandsView.test.js, server/consolesView.test.js] }
+  - claim: Before console text (commands, output, the person's own commands) goes to Claude, obvious secrets are blanked; the person's own view is unchanged
+    done: [7]
+    files: [server/secrets.js, server/secrets.test.js, server/chatRuns.js, server/consoles.js]
+    evidence:
+      - { kind: test, what: Secret blanking, test: [server/secrets.test.js, server/chatConsoles.test.js] }
+      - kind: command
+        what: Blanking a few typical lines
+        command: "node -e \"import('./server/secrets.js').then(({blankSecrets})=>console.log(blankSecrets('mysql -uroot -pS3cret app\\nAuthorization: Bearer abc\\nexport DB_PASSWORD=hunter2 token=t1\\nmkdir -p build')))\""
+        expect: "-p[hidden]"
+        result: "mysql -uroot -p[hidden] app / Authorization: Bearer [hidden] / DB_PASSWORD=[hidden] token=[hidden] / mkdir -p build left alone"
+  - claim: Code Space descriptions, the system map and the README describe chat consoles; removed entries are gone, and a YAML error in server/chat.js's descriptions (from the base branch) is fixed
+    done: [8]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/feature_move-consoles-into-chat-shared.yaml]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }

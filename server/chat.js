@@ -560,6 +560,9 @@ const guessedType = (command) => consoleTypeOf(command) ?? undefined;
 /** A new id for a chat, a console or a command. */
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+/** What the page asks before removing a chat where a program still runs in a console (and the server's refusal). */
+export const RUNNING_QUESTION = 'A program is still running in this chat. Stop it and remove the chat?';
+
 const emptyChat = (branch) => ({
   id: newId(), // stays with the conversation when it is closed and reopened; a console says which chat started it
   branch,
@@ -609,7 +612,8 @@ const emptyChat = (branch) => ({
  * - `projectEnv()`: how the project's code runs, as tasks go by (see effectiveEnv() in projectEnv.js), or null: the
  *   chat's Claude is told it and the commands run from the chat get its environment, as a task's would (see envFor).
  * - `consoles`: where the commands the person approves run (see consoles.js), shared with the page; by default the
- *   chat makes its own. A command's console lives on when its chat is closed or a new one is started.
+ *   chat makes its own. Each chat has consoles of its own (by its id), which stay with it when it is closed with "New
+ *   chat" (what runs there goes on) and go when it is removed for good (what runs there is stopped, after asking).
  * - `asking(branch)`: `{ question }` while the work on the branch is paused on a question Claude asked, or null.
  *   The question is a message in the chat (see askQuestion); the person may talk it over there, and their messages
  *   never count as the answer (that goes through Jobs.answer, with questionTalk).
@@ -654,6 +658,43 @@ export class Chats extends EventEmitter {
     this.allowed = new AllowedCommands(dataDir); // commands the person chose to "Always allow"
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
+    // Each chat has consoles of its own. Those of chats no longer known (one that never had a message isn't saved)
+    // and those from before consoles were per chat go to their branch's chat.
+    this.consoles.forgetChats(this.knownChatIds(), { adopt: true });
+    for (const [branch, chat] of this.chats) this.consoles.adopt(branch, chat.id);
+  }
+
+  /** The ids of every chat there is, open and closed, whose consoles are kept. */
+  knownChatIds() {
+    return new Set([...[...this.chats.values()].map((c) => c.id), ...this.archive.map((c) => c.id)].filter(Boolean));
+  }
+
+  /** The consoles of chats deleted or trimmed off the closed ones go (those where something still runs stay). */
+  tidyConsoles() {
+    this.consoles.forgetChats(this.knownChatIds());
+  }
+
+  /**
+   * The id of the chat about `branch` whose consoles the page shows, made when there is none yet (the page then hears
+   * of it, so it can show the consoles made for it).
+   */
+  consoleChat(branch) {
+    const fresh = !this.chats.has(branch);
+    const chat = this.get(branch);
+    if (fresh) this.emit('chat', branch, this.viewOf(branch));
+    return chat.id;
+  }
+
+  /**
+   * What still runs in the consoles of the chat `id` (see Consoles.chatBusy): a chat where something runs is removed
+   * only when the person said to stop it (`stop`); else it is refused with the question the page asks.
+   */
+  checkRunning(id, { stop = false } = {}) {
+    const busy = this.consoles.chatBusy(id);
+    if (!busy.total || stop) return busy;
+    const err = new Error(RUNNING_QUESTION);
+    err.running = busy.total;
+    throw err;
   }
 
   load() {
@@ -701,7 +742,8 @@ export class Chats extends EventEmitter {
 
   save() {
     const all = {};
-    for (const [branch, chat] of this.chats) if (chat.messages.length || chat.sessionId) all[branch] = chat;
+    // (A chat with consoles but no message yet is kept too, so its consoles stay its own after a restart.)
+    for (const [branch, chat] of this.chats) if (chat.messages.length || chat.sessionId || this.consoles.chatTerminals(chat.id).length) all[branch] = chat;
     fs.writeFileSync(this.file, JSON.stringify(all, null, 2));
   }
 
@@ -729,6 +771,7 @@ export class Chats extends EventEmitter {
     const gone = this.archive.length - keep;
     this.archive = this.archive.slice(0, keep);
     this.saveArchive();
+    this.tidyConsoles();
     return gone;
   }
 
@@ -757,14 +800,17 @@ export class Chats extends EventEmitter {
     });
   }
 
-  /** Put the conversation about `branch` (if it has any messages) among the closed ones. */
+  /** Put the conversation about `branch` (if it has any messages, or a program still runs in its consoles) among the closed ones. */
   close(branch) {
     const chat = this.chats.get(branch);
-    if (!chat?.messages.length) return;
+    // (A chat with no messages is kept too while a program still runs in its consoles, so it can still be found.)
+    if (!chat || (!chat.messages.length && !(chat.id && this.consoles.chatBusy(chat.id).total))) return;
     const { status, activity, ...rest } = chat;
     // (The same id as while it was open, so a console it started still knows it.)
     const id = rest.id && !this.archive.some((c) => c.id === rest.id) ? rest.id : newId();
     this.archive = [{ ...rest, id, closedAt: Date.now() }, ...this.archive].slice(0, this.settings.keepClosed);
+    // (Its consoles stay with it, by the same id; those of a closed chat trimmed off the list go.)
+    if (id !== rest.id) for (const t of this.consoles.chatTerminals(rest.id)) t.chat = id;
   }
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
@@ -825,7 +871,12 @@ export class Chats extends EventEmitter {
   }
 
   get(branch) {
-    if (!this.chats.has(branch)) this.chats.set(branch, emptyChat(branch));
+    if (!this.chats.has(branch)) {
+      const chat = emptyChat(branch);
+      this.chats.set(branch, chat);
+      // (Consoles of the branch no chat has taken yet become this chat's.)
+      this.consoles.adopt(branch, chat.id);
+    }
     return this.chats.get(branch);
   }
 
@@ -852,6 +903,7 @@ export class Chats extends EventEmitter {
     if (carried.length) this.chats.set(branch, { ...emptyChat(branch), messages: carried });
     this.save();
     this.saveArchive();
+    this.tidyConsoles();
     this.emit('chat', branch, this.viewOf(branch));
   }
 
@@ -877,15 +929,19 @@ export class Chats extends EventEmitter {
 
   /**
    * Close the chat about another branch from "Earlier chats" (its ×): the conversation is deleted for good, not put
-   * among the closed ones (only "New chat" keeps a chat there). The branch then starts with an empty chat. Refused
-   * while the chat is busy (see whyNotClose). Saves and tells the page.
+   * among the closed ones (only "New chat" keeps a chat there), with its consoles. The branch then starts with an
+   * empty chat. Refused while the chat is busy (see whyNotClose), and while a program runs in its consoles unless the
+   * person said to stop it (`stop`; see checkRunning). Saves and tells the page.
    */
-  async closeChat(branch) {
-    if (!this.chats.get(branch)?.messages.length) return;
+  async closeChat(branch, { stop = false } = {}) {
+    const chat = this.chats.get(branch);
+    if (!chat?.messages.length && !this.consoles.chatTerminals(chat?.id).length) return;
     const why = await this.whyNotClose(branch);
     if (why) throw new Error(why);
+    this.checkRunning(chat.id, { stop });
     this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
     this.dropChat(branch);
+    this.consoles.endChat(chat.id);
     this.save();
     this.emit('chat', branch, this.viewOf(branch));
   }
@@ -893,10 +949,11 @@ export class Chats extends EventEmitter {
   /**
    * "Close N chats older than …": delete for good every conversation whose last message is older than `olderThan`
    * (Settings → Chats' "Old chats are older than", a day unless changed there), as closeChat does one. Left alone:
-   * the chat about `except` (the one on show), chats on branches not in `branches` (when given), and busy chats (see
-   * whyNotClose). Saves and tells the page once; returns the branches closed.
+   * the chat about `except` (the one on show), chats on branches not in `branches` (when given), busy chats (see
+   * whyNotClose), and chats where a program still runs in a console unless the person said to stop them (`stop`).
+   * Saves and tells the page once; returns the branches closed.
    */
-  async closeOlderThan({ olderThan = this.oldMs, now = null, except = null, branches = null } = {}) {
+  async closeOlderThan({ olderThan = this.oldMs, now = null, except = null, branches = null, stop = false } = {}) {
     const cutOff = (now ?? Date.now()) - olderThan;
     const known = branches ? new Set(branches) : null;
     const closed = [];
@@ -904,8 +961,10 @@ export class Chats extends EventEmitter {
       if (!chat.messages.length || branch === except || (known && !known.has(branch))) continue;
       if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
       if (await this.whyNotClose(branch)) continue;
+      if (!stop && this.consoles.chatBusy(chat.id).total) continue;
       this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
       this.dropChat(branch);
+      this.consoles.endChat(chat.id);
       closed.push(branch);
     }
     if (!closed.length) return closed;
@@ -942,25 +1001,36 @@ export class Chats extends EventEmitter {
     this.chats.set(branch, chat);
     this.save();
     this.saveArchive();
+    this.tidyConsoles();
     this.emit('chat', branch, this.viewOf(branch));
     return branch;
   }
 
-  /** Delete a closed conversation for good. */
-  removeClosed(id) {
+  /**
+   * Delete a closed conversation for good, with its consoles. While a program still runs in them, only when the
+   * person said to stop it (`stop`; see checkRunning): it is then stopped.
+   */
+  removeClosed(id, { stop = false } = {}) {
+    if (!this.archive.some((c) => c.id === id)) return;
+    this.checkRunning(id, { stop });
     this.archive = this.archive.filter((c) => c.id !== id);
+    this.consoles.endChat(id);
     this.saveArchive();
   }
 
   /**
    * "Delete N closed chats older than …": delete for good, in one go, every closed conversation closed more than
-   * `olderThan` ago (Settings → Chats' "Old chats are older than", see closedOlderThan). Saves and tells the page
-   * once; returns how many went.
+   * `olderThan` ago (Settings → Chats' "Old chats are older than", see closedOlderThan), with its consoles. Those where
+   * a program still runs are left, unless the person said to stop them (`stop`). Saves and tells the page once;
+   * returns how many went.
    */
-  removeClosedOlderThan({ olderThan = this.oldMs, now = null } = {}) {
-    const old = new Set(closedOlderThan(this.archive, { olderThan, now: now ?? Date.now() }).map((c) => c.id));
+  removeClosedOlderThan({ olderThan = this.oldMs, now = null, stop = false } = {}) {
+    const old = new Set(closedOlderThan(this.archive, { olderThan, now: now ?? Date.now() })
+      .filter((c) => stop || !this.consoles.chatBusy(c.id).total)
+      .map((c) => c.id));
     if (!old.size) return 0;
     this.archive = this.archive.filter((c) => !old.has(c.id));
+    for (const id of old) this.consoles.endChat(id);
     this.saveArchive();
     return old.size;
   }
@@ -989,6 +1059,7 @@ export class Chats extends EventEmitter {
       this.emit('chats', Object.fromEntries(dropped.map((b) => [b, this.viewOf(b)])));
     }
     if (closed) this.saveArchive();
+    if (dropped.length || closed) this.tidyConsoles();
     return { chats: dropped, closed };
   }
 
@@ -1120,6 +1191,26 @@ export class Chats extends EventEmitter {
     await this.repo.run(['worktree', 'prune'], { allowFail: true });
   }
 
+  /**
+   * Send the person's last message again, when Claude's reply to it didn't come (a usage limit, a crash): the
+   * unanswered message is taken out and sent afresh, with its pictures and files.
+   */
+  async resend(branch, { defaultBranch } = {}) {
+    const chat = this.chats.get(branch);
+    if (!chat) throw new Error('There is no chat to send again');
+    if (this.isThinking(branch)) throw new Error('Claude is still replying to your last message');
+    const last = chat.messages[chat.messages.length - 1];
+    if (!chat.error || last?.role !== 'user') throw new Error('There is no unanswered message to send again');
+    const { text = '', attachments = [] } = last;
+    chat.messages = chat.messages.slice(0, -1);
+    try {
+      return await this.send(text, branch, { defaultBranch, attachments });
+    } catch (err) {
+      chat.messages = [...chat.messages, last];
+      throw err;
+    }
+  }
+
   /** Send a message about `branch`. Resolves once Claude has started; listen for 'chat' events for the reply. */
   async send(text, branch, { defaultBranch, attachments = [], followUp = false, reported = null } = {}) {
     text = String(text ?? '').trim();
@@ -1144,7 +1235,8 @@ export class Chats extends EventEmitter {
     // The commands from this chat still running in their consoles, with the end of their output so far.
     // …and the branch's consoles by name, with what runs in each, so the person can say which one to use.
     // …and the commands the person typed themselves, from the consoles where they let Claude see them.
-    const running = runningNote(this.runningConsoles(branch)) + consolesNote(this.consolesFor(branch)) + ownNote(this.consoles.ownFor(branch));
+    // (Only this chat's consoles: each chat has its own.)
+    const running = runningNote(this.runningConsoles(branch)) + consolesNote(this.consolesFor(branch)) + ownNote(this.consoles.ownFor(branch, { chat: this.get(branch).id }));
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
     // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
     const runWhere = runPlace(branch, defaultBranch, mainFolder, { here: mainFolder ? await folderHead(mainFolder) : null, sha });
@@ -1374,7 +1466,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, own: ownNote(this.consoles.ownFor(branch)) });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, own: ownNote(this.consoles.ownFor(branch, { chat: this.get(branch).id })) });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1423,9 +1515,9 @@ export class Chats extends EventEmitter {
     return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(console ? { console } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}) };
   }
 
-  /** The consoles of `branch` (its first one even before it is made), each with the run going on in it, for Claude. */
+  /** The consoles of the chat about `branch` (its first one even before it is made), each with what runs in it, for Claude. */
   consolesFor(branch) {
-    const open = this.consoles.terminalsOf(branch);
+    const open = this.consoles.terminalsOf(branch, { chat: this.get(branch).id });
     const list = open.length ? open : [{ id: null, name: 'Console' }];
     return list.map((t) => {
       const r = t.id ? this.consoles.busyTerminal(t.id) : null;
@@ -1436,11 +1528,12 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * The console of `branch` a command goes to (see Consoles.pickTerminal; `named`: the one Claude named), and what
-   * its card says about it: { terminal, fields }.
+   * The console of the chat about `branch` a command goes to (see Consoles.pickTerminal; `named`: the one Claude
+   * named): the chat's console on show, else a free one of the chat or a new one. And what its card says about it:
+   * { terminal, fields }.
    */
   consoleFor(branch, named = null) {
-    const { terminal, wanted, moved } = this.consoles.pickTerminal(branch, { named });
+    const { terminal, wanted, moved } = this.consoles.pickTerminal(branch, { named, chat: this.get(branch).id });
     return { terminal, fields: { terminal: terminal.id, consoleName: terminal.name, consoleType: terminal.type ?? 'terminal', ...(moved && wanted ? { busyConsole: wanted.name } : {}) } };
   }
 
@@ -1748,13 +1841,14 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * The person typed `command` into one of `branch`'s consoles (`terminal`, or its first when left out): run it there
-   * as their own (see Consoles.runOwn), in the branch's folder as the chat's commands are (the project's folder for
-   * the main line, `defaultBranch`). It belongs to no chat, and Claude hears of it only where the person lets it.
+   * The person typed `command` into one of the consoles of the chat about `branch` (`terminal`, or the chat's first
+   * when left out): run it there as their own (see Consoles.runOwn), in the branch's folder as the chat's commands are
+   * (the project's folder for the main line, `defaultBranch`). Claude hears of it unless the person switched that off
+   * for the console.
    */
   async runOwn(branch, { terminal = null, command, defaultBranch = null } = {}) {
     if (!branch) throw new Error('Which branch is the console for?');
-    const t = terminal ? this.consoles.mustTerminal(terminal) : this.consoles.firstTerminal(branch);
+    const t = terminal ? this.consoles.mustTerminal(terminal) : this.consoles.firstTerminal(branch, { chat: this.consoleChat(branch) });
     if (t.branch !== branch) throw new Error('That console belongs to another branch');
     if (!String(command ?? '').trim()) throw new Error('Type a command first');
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
@@ -1769,13 +1863,13 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * Open the full terminal of a console of `branch` (`terminal`, or its first), or find the one open there already
+   * Open the full terminal of a console of `branch` (`terminal`, or its chat's first), or find the one open there already
    * (see Consoles.openFull): the person's shell in a real terminal of `cols` × `rows`, in the branch's folder as their
    * own commands are (the project's folder for the main line). Resolves with { session, fresh, terminal }.
    */
   async fullTerminal(branch, { terminal = null, cols, rows, defaultBranch = null } = {}) {
     if (!branch) throw new Error('Which branch is the console for?');
-    const t = terminal ? this.consoles.mustTerminal(terminal) : this.consoles.firstTerminal(branch);
+    const t = terminal ? this.consoles.mustTerminal(terminal) : this.consoles.firstTerminal(branch, { chat: this.consoleChat(branch) });
     if (t.branch !== branch) throw new Error('That console belongs to another branch');
     const open = this.consoles.fullOf(t.id);
     if (open) return { session: open, fresh: false, terminal: t.id };
@@ -1807,7 +1901,7 @@ export class Chats extends EventEmitter {
     if (!now || now.status !== 'approved') return;
     const where = this.runWhereOf(folder);
     const chat = this.get(branch);
-    // Which of the branch's consoles it shows in: the card names it ("running in tests").
+    // Which of the chat's consoles it shows in: the card names it ("running in tests").
     const { terminal, fields } = this.consoleFor(branch, now.console ?? null);
     let c;
     try {

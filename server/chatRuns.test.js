@@ -332,12 +332,19 @@ test('"New chat" while a command runs: it goes on in its console, the new chat d
     assert.equal(closed.messages.find((m) => m.role === 'run').status, 'running');
     assert.equal(chats.consoles.get(consoleId).status, 'running', 'the console runs on');
 
-    // The new chat can be written in; Claude there isn't told about the other chat's command as its own (only that
-    // the branch's console is busy with it, so a new command goes to another one).
+    // Its console stays with the closed chat (each chat has its own consoles), which counts it as still running.
+    const own = chats.consoles.get(consoleId).terminal;
+    assert.deepEqual(chats.consoles.chatTerminals(chatId).map((t) => t.id), [own]);
+    assert.equal(chats.consoles.chatBusy(chatId).commands, 1);
+    assert.equal(chats.consoles.chatBusy(view.id).total, 0, 'nothing runs in the new chat');
+
+    // The new chat can be written in; Claude there isn't told about the other chat's command: it has consoles of its
+    // own, and a new command goes there.
     await chats.send('something else', 'main');
     view = await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 2');
     assert.doesNotMatch(runsLog(dir)[1], /Still running in/);
-    assert.match(runsLog(dir)[1], /The branch's consoles, where approved commands run: "Console": running `bash wait\.sh`/);
+    assert.doesNotMatch(runsLog(dir)[1], /bash wait\.sh/);
+    assert.notEqual(chats.consoleFor('main').terminal.id, own, 'the new chat\'s commands go to its own console');
 
     // Once it ends, the closed chat says how; nobody is asked to explain it.
     fs.writeFileSync(path.join(dir, 'go'), '');

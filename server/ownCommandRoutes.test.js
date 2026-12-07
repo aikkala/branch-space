@@ -15,7 +15,7 @@ import { consolesNote, ownNote } from './chatRuns.js';
 const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.com'];
 const posix = process.platform !== 'win32';
 
-test('a command typed into the main line\'s console runs in the project folder, takes typing, and Claude sees it only when allowed', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+test('a command typed into the main line chat\'s console runs in the project folder, takes typing, and Claude sees it unless switched off, secrets blanked', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-own-routes-')));
   let project;
   let server;
@@ -44,14 +44,18 @@ test('a command typed into the main line\'s console runs in the project folder, 
       check();
     });
 
-    // No console made yet: the branch's first one is used.
+    // No console made yet: the first one of the main line's chat is used (the chat is made for it).
     const ran = await post('/terminals/run', { branch: 'main', command: 'pwd; cat a.txt' });
     assert.equal(ran.status, 200, JSON.stringify(ran.data));
     assert.equal(ran.data.console.kind, 'own');
     const done = await ended(ran.data.console.id);
     assert.equal(done.output, `${repoDir}\nhello\n`);
-    const first = consoles.firstTerminal('main');
+    const chat = project.chats.get('main').id;
+    const first = consoles.firstTerminal('main', { chat });
     assert.equal(done.terminal, first.id);
+    const state = await (await fetch(url('/state'))).json();
+    assert.equal(state.terminals.find((t) => t.id === first.id).chat, chat, 'the page knows which chat it belongs to');
+    assert.equal(state.chats.main.id, chat);
 
     // Typed to while it runs.
     const asks = await post('/terminals/run', { id: first.id, branch: 'main', command: 'read x; echo "got $x"' });
@@ -63,12 +67,19 @@ test('a command typed into the main line\'s console runs in the project folder, 
     assert.match((await post('/terminals/run', { branch: 'main', command: '' })).data.error, /Type a command/);
     assert.match((await post('/terminals/run', { branch: 'nope', command: 'ls' })).data.error, /no branch called/);
 
-    // What Claude would be told with a message: nothing of it, until the person switches it on.
-    assert.equal(ownNote(consoles.ownFor('main')), '');
-    const shared = await post('/terminals/share', { id: first.id, on: true });
-    assert.equal(shared.data.terminal.share, true);
-    assert.equal((await (await fetch(url('/state'))).json()).terminals.find((t) => t.id === first.id).share, true);
-    assert.match(ownNote(consoles.ownFor('main')), /got yes/);
+    // What Claude would be told with a message: what ran, as the console is shared by default, with secrets blanked;
+    // nothing once the person switches it off.
+    assert.match(ownNote(consoles.ownFor('main', { chat })), /got yes/);
+    const secret = await post('/terminals/run', { id: first.id, branch: 'main', command: 'echo token=abc123' });
+    assert.match((await ended(secret.data.console.id)).output, /token=abc123/, 'the person sees their own text unchanged');
+    const told = ownNote(consoles.ownFor('main', { chat }));
+    assert.match(told, /token=\[hidden\]/);
+    assert.ok(!told.includes('abc123'), 'Claude\'s copy is blanked');
+    const unshared = await post('/terminals/share', { id: first.id, on: false });
+    assert.equal(unshared.data.terminal.share, false);
+    assert.equal((await (await fetch(url('/state'))).json()).terminals.find((t) => t.id === first.id).share, false);
+    assert.equal(ownNote(consoles.ownFor('main', { chat })), '');
+    await post('/terminals/share', { id: first.id, on: true });
 
     // A long one of theirs running: named to Claude only where it may see.
     const long = await post('/terminals/run', { id: first.id, branch: 'main', command: 'sleep 30' });

@@ -1,27 +1,18 @@
 description: >
-  Consoles on the page: one terminal-like view per branch (the main line too), and more when the person opens them, each showing in order everything happening on its branch: the commands approved in its chats with their live output, notes such as work merged in, and, in the branch's first console, the steps Claude took while building it, folded so it isn't a firehose. Each console has an input line where the person types commands of their own, drawn in their own colour; Claude's commands (approved in the chat, or run while building) show in Claude's colour as read-only blocks beside them. A switch per console lets Claude see what the person runs there, off by default. Also the top bar's Consoles button and the list of every console. Works on a phone, where consoles show as tabs. A console can also show its full terminal (FullTerminal.jsx) in place of its own view, for programs that need a real terminal.
+  Consoles on the page: each chat has its own, shown as tabs in a panel inside the chat window, each tab with its name, its type label and a small mark saying whether Claude can see it. A console shows in order everything run from its chat: the commands approved there with their live output, notes such as work merged in, and the commands the person types into its input line, drawn in their own colour; Claude's commands show in Claude's colour as read-only blocks beside them. Claude's steps while building a branch belong to no chat and show in the branch panel. Also the top bar's button and the overview of every program still running in any chat's consoles, which goes to the right chat. A console can also show its full terminal (FullTerminal.jsx) in place of its own view, for programs that need a real terminal.
 symbols:
   ConsolesButton:
-    description: "The top bar's button, saying how many commands run in consoles and, when one waits for it, that a password is needed."
-    fingerprint: 74d05f44
-  ConsolesList:
-    description: "The list of every branch's consoles (it says the person can type commands into them too): those where something runs first (long-running ones marked, with Stop at hand), then the free ones, and those of branches merged and closed folded under \"Earlier\"; each opens its branch's consoles, and finished commands can be cleared at once."
-    fingerprint: e8307335
-  BranchConsoles:
-    description: "A branch's consoles with \"+ New console\": two or three side by side when there is room on a computer, else tabs (always on a phone). The one the person clicks is the one commands go to first."
-    fingerprint: fb67fbf0
-  ConsoleWindow:
-    description: "A branch's consoles in a bigger window of their own, side by side, or one console of a branch merged and closed."
-    fingerprint: 08a30647
+    description: "The top bar's button, shown while a program runs in a chat's console: how many run and, when one waits for it, that a password is needed. It opens the overview of running programs."
+    fingerprint: 49175f9b
   TerminalPane:
-    description: "One console: its name (which can be changed), its type label, \"Claude can see\" when the person let it, the input line at its foot, a line saying so while something runs that uses the desktop or a container, whether something runs in it, Clear and Close, and everything that happened there in order, following along at the bottom unless the person scrolled up. It can show its full terminal instead (kept on show when the person switches tabs and back), and says when that is still open behind the console's view, with Show it and End it."
-    fingerprint: cd70adc7
+    description: "One console of a chat, under its tab: a line saying so while something runs that uses the desktop or a container, everything that happened there in order (following along at the bottom unless the person scrolled up), and the input line at its foot. It can show its full terminal instead (kept on show when the person switches tabs and back), and says when that is still open behind the console's view, with Show it and End it."
+    fingerprint: 41f68bfa
   TabHead:
-    description: "Rename, the type label (to change it), \"Claude can see\" when the person let it, Clear and Close (not while its full terminal is open) for a console shown as a tab."
-    fingerprint: 1469219f
+    description: "Above the console on show: its name (click to rename), its type label (to change it), whether something runs there, Clear, and Close (not for the chat's first console, nor while something runs or its full terminal is open)."
+    fingerprint: f51da604
   RunEntry:
-    description: "A command Claude asked for in the chat and the person approved, always shown in full in Claude's colour and read-only: how it is doing, the chat it came from, Stop, the password box, its output followed live, and what it made."
-    fingerprint: 3051d33d
+    description: "A command Claude asked for in the chat and the person approved, always shown in full in Claude's colour and read-only: how it is doing, Stop, the password box, its output followed live, and what it made."
+    fingerprint: 4cea0930
   OwnEntry:
     description: "A command the person typed into the console, in their own colour like a terminal's prompt and output (with the folder it ran in): how it is doing, Stop, the password box when sudo asks, typing to it while it runs, and what it made."
     fingerprint: fd1d0d27
@@ -29,8 +20,8 @@ symbols:
     description: "\"Type to it\": answering a question the person's running command asks. When the program seems to ask for a password, or the person ticks Hide, what is typed shows only as dots and never in the output; \"Done typing\" tells it nothing more comes."
     fingerprint: 99e00d55
   CommandLine:
-    description: "The input line at a console's foot: where the person's shell is, a text box and Run (Enter on a computer; up and down bring back earlier commands; a plain box with Run on a phone), \"Full terminal\", and below it \"Let Claude see what I run here\", which says plainly when Claude can see. A program that needs a real terminal (vim, top, ssh) opens in the full terminal instead of running here."
-    fingerprint: "40723510"
+    description: "The input line at a console's foot: where the person's shell is, a text box and Run (Enter on a computer; up and down bring back earlier commands; a plain box with Run on a phone), \"Full terminal\", and below it the switch saying whether Claude can see what is run here (on for a new console). A program that needs a real terminal (vim, top, ssh) opens in the full terminal instead of running here."
+    fingerprint: efd167ac
   ClaudeCommand:
     description: "One of Claude's commands while building, in Claude's colour, with its output folded under \"show output\" (and the live output of a long one while it runs)."
     fingerprint: 2ddf4e4a
@@ -43,9 +34,6 @@ symbols:
   NoteLine:
     description: "A note line in a console, such as work from another branch added here or the branch closed."
     fingerprint: 39bca45c
-  TerminalRow:
-    description: "One console in the list, with its name, type label and branch and what runs there."
-    fingerprint: "e2d3016f"
   useRunOutput:
     description: "A command's output: followed live while it runs (fetched in full once), its end once finished until the person asks for the rest."
     fingerprint: ed63ae51
@@ -61,3 +49,18 @@ symbols:
   Pictures:
     description: "The pictures and web pages the command made, updating as they change; pages are shown in a sandbox, so they can't reach Branch Space."
     fingerprint: 55acf11e
+  ChatConsoles:
+    description: "One chat's consoles in the panel inside the chat window: a tab for each with \"+ New console\", and the chosen one below with its name to change, Clear and Close. The tab picked is where the chat's next command goes first."
+    fingerprint: 8a32fa6c
+  ConsoleTab:
+    description: "One console's tab: its name, its type label, \"Claude sees\" or \"Private\", and a dot while something runs there."
+    fingerprint: 93d26dad
+  BuildSteps:
+    description: "Claude's steps while building a branch, in the branch panel: commands each on a line of their own (output folded under \"show output\"), reading and searching folded into one quiet line, and Claude's short messages. This work belongs to no chat."
+    fingerprint: d38ba70c
+  RunningRow:
+    description: "One program in the overview: what runs, in which console, branch and chat (on show, earlier, or removed since), how it is doing, Stop, and a way to its chat's console."
+    fingerprint: 9d4bde8a
+  RunningList:
+    description: "The overview of every program still running in any chat's consoles (and full terminals open), oldest first, each with Stop and a way to its chat and console; a chat among the earlier ones is opened again."
+    fingerprint: 9bc35644

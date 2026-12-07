@@ -1,8 +1,9 @@
-// Consoles on the page: one terminal-like view per branch (the main line too), and more when the person opens them
-// (see server/consoles.js). Each shows, in order, the commands approved in that branch's chats (or set up there to run
-// by itself later) with their live output, notes such as "work from another branch was added here", and, in the
-// branch's first console, the steps Claude took while building the branch, folded so it isn't a firehose. These are
-// the plain-words, list and timeline helpers for Consoles.jsx. ("Runs" are the commands; "terminals" the consoles.)
+// Consoles on the page: each chat has its own, shown as tabs in a panel inside the chat window (see
+// server/consoles.js). Each shows, in order, the commands approved in that chat (or set up there to run by itself
+// later) with their live output, the commands the person typed there, and notes such as "work from another branch was
+// added here". Claude's steps while building a branch belong to no chat: the branch panel shows them, folded so they
+// aren't a firehose. These are the plain-words, list and timeline helpers for Consoles.jsx. ("Runs" are the commands;
+// "terminals" the consoles.)
 import { duration } from './chatRun.js';
 
 /** A running command counts as long-running after this long: the list marks it, with Stop at hand. */
@@ -36,24 +37,6 @@ export function consoleState(c, now = Date.now()) {
     default:
       return { state: '', tone: 'off' };
   }
-}
-
-/**
- * Where the console's command came from, and whether its chat can be gone back to: `{ words, how, chatId }`, `how`
- * being 'open' (it is the chat on show about that branch), 'closed' (among the closed chats: going back reopens it)
- * or 'gone' (that chat was deleted). `chats`: the chats by branch; `archive`: the closed ones.
- */
-export function consoleChat(c, chats = {}, archive = []) {
-  const branch = c?.chat?.branch ?? c?.branch ?? null;
-  const chatId = c?.chat?.id ?? null;
-  const later = c?.kind === 'later';
-  const words = branch
-    ? `${later ? 'Set up in' : 'Started from'} the chat about ${branch}${later ? ' to run by itself' : ''}`
-    : 'Started from a chat';
-  if (!branch) return { words, how: 'gone', chatId, branch };
-  if (!chatId || chats[branch]?.id === chatId) return { words, how: 'open', chatId, branch };
-  if (archive.some((a) => a.id === chatId)) return { words: `${words} (an earlier chat)`, how: 'closed', chatId, branch };
-  return { words: `${words} (that chat was closed for good)`, how: 'gone', chatId, branch };
 }
 
 /** The list with console `c` added or brought up to date (from a live update). */
@@ -131,20 +114,20 @@ export function typeNote(type, when = 'now') {
   return null;
 }
 
-/** The button's words: how many consoles run (and whether one waits for a password). */
-export function consolesButtonText(list = []) {
-  const n = runningCount(list);
-  if (list.some((c) => c.status === 'running' && c.password)) return 'Consoles · password needed';
-  return n ? `Consoles · ${n} running` : 'Consoles';
+/**
+ * The top bar's words for the overview of running programs: how many run in the consoles of every chat (and whether
+ * one waits for a password); `terminals`: full terminals open, which count too.
+ */
+export function consolesButtonText(list = [], terminals = 0) {
+  const n = runningCount(list) + terminals;
+  if (list.some((c) => c.status === 'running' && c.password)) return 'Password needed';
+  return n === 1 ? '1 running' : `${n} running`;
 }
 
-// ---- the consoles of each branch -------------------------------------------------------------------------------
+// ---- the consoles of each chat -------------------------------------------------------------------------------
 
-/** The name of a branch's first console, as the server gives it (see FIRST_NAME in server/consoles.js). */
+/** The name of a chat's first console, as the server gives it (see FIRST_NAME in server/consoles.js). */
 export const FIRST_NAME = 'Console';
-/** A console needs about this much width; on a computer two or three are shown side by side, beyond that tabs. */
-export const PANE_WIDTH = 360;
-export const MAX_SIDE_BY_SIDE = 3;
 
 /** The list of consoles with console `t` added or brought up to date (from a live update). */
 export function withTerminal(list = [], t) {
@@ -160,14 +143,45 @@ export function withTerminal(list = [], t) {
 export const withoutTerminal = (list = [], id) => list.filter((t) => t.id !== id);
 
 /**
- * The open consoles of `branch`, its first one first. A branch whose first console the server hasn't made yet (nothing
- * happened there) still shows one: `{ id: null, branch, name: 'Console', first: true }`.
+ * The consoles of the chat `chat` (its id) about `branch`, its first one first. A chat whose first console the server
+ * hasn't made yet (nothing ran there) still shows one, which Claude may see as a new console would:
+ * `{ id: null, branch, chat, name: 'Console', first: true, share: true }`.
  */
-export function branchTerminals(terminals = [], branch) {
+export function chatTerminals(terminals = [], branch, chat) {
   const open = terminals
-    .filter((t) => t.branch === branch && !t.gone)
+    .filter((t) => t.branch === branch && !t.gone && chat && t.chat === chat)
     .sort((a, b) => Number(!!b.first) - Number(!!a.first) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
-  return open.length ? open : [{ id: null, branch, name: FIRST_NAME, first: true, notes: [], createdAt: 0 }];
+  return open.length ? open : [{ id: null, branch, chat: chat ?? null, name: FIRST_NAME, first: true, share: true, notes: [], createdAt: 0 }];
+}
+
+/** The console tab on show: the one the person picked (`active`), else the chat's first. */
+export function activeTerminal(list = [], active = null) {
+  return list.find((t) => t.id === active) ?? list[0] ?? null;
+}
+
+/**
+ * How many programs still run in the consoles of chat `chat` (its id): commands running, and full terminals open.
+ * "Earlier chats" marks such a chat ("1 running"), and removing it asks first.
+ */
+export function chatRunning(chat, terminals = [], runs = []) {
+  if (!chat) return 0;
+  const own = terminals.filter((t) => t.chat === chat);
+  const ids = new Set(own.map((t) => t.id));
+  return runs.filter((r) => r.status === 'running' && ids.has(r.terminal)).length + own.filter((t) => t.full).length;
+}
+
+/** "1 running", "2 running": the mark by a chat in "Earlier chats" whose consoles still have something running. */
+export const runningMark = (n) => (n > 0 ? `${n} running` : '');
+
+/** What the page asks before removing a chat where a program still runs (see RUNNING_QUESTION in server/chat.js). */
+export const RUNNING_QUESTION = 'A program is still running in this chat. Stop it and remove the chat?';
+
+/** The question before removing several chats at once (`n` of which still have a program running), or null. */
+export function runningManyQuestion(n) {
+  if (!n) return null;
+  return n === 1
+    ? 'A program is still running in one of these chats. Stop it and remove the chats?'
+    : `Programs are still running in ${n} of these chats. Stop them and remove the chats?`;
 }
 
 /** The commands shown in console `t` (oldest first). */
@@ -176,7 +190,7 @@ export const terminalRuns = (t, runs = []) => (t?.id ? runs.filter((r) => r.term
 /** The command still running in console `t`, or null. */
 export const terminalBusy = (t, runs = []) => terminalRuns(t, runs).find((r) => r.status === 'running') ?? null;
 
-/** Whether a command is still running on `branch`, in any of its consoles (asked before merging into it). */
+/** The commands still running on `branch`, in the consoles of any of its chats (asked about before merging into it). */
 export const runningOn = (branch, runs = []) => runs.filter((r) => r.status === 'running' && r.branch === branch);
 
 /** The question asked before merging into a branch where something still runs: { title, text }. */
@@ -190,39 +204,28 @@ export function runningMergeWords(target, defaultBranch, running = []) {
 }
 
 /**
- * The consoles in the Consoles list's three parts: `running` (something runs in them, with what), `open` (idle consoles
- * of branches still here, newest activity first) and `earlier` (consoles of branches merged and closed, or removed).
- * Each item is { t, busy, last } (`last`: when something last happened there).
+ * The overview of running programs (the top bar's button): every command still running in a chat's console, and every
+ * full terminal open, oldest first, each with the console it is in and which chat that is: { key, t, run (null for a
+ * full terminal), chat: { how: 'open' (the chat on show for its branch), 'closed' (among the earlier chats) or 'none',
+ * id, branch } }. `chats`: the chats by branch; `archive`: the closed ones.
  */
-export function terminalGroups(terminals = [], runs = []) {
-  const items = terminals.map((t) => {
-    const own = terminalRuns(t, runs);
-    const busy = own.find((r) => r.status === 'running') ?? null;
-    const last = Math.max(t.createdAt ?? 0, ...own.map((r) => r.endedAt ?? r.startedAt ?? 0), ...(t.notes ?? []).map((n) => n.at ?? 0));
-    return { t, busy, last, count: own.length };
-  });
-  const byLast = (a, b) => b.last - a.last;
-  return {
-    running: items.filter((i) => i.busy).sort((a, b) => (a.busy.startedAt ?? 0) - (b.busy.startedAt ?? 0)),
-    open: items.filter((i) => !i.busy && !i.t.gone).sort(byLast),
-    earlier: items.filter((i) => !i.busy && i.t.gone).sort(byLast),
+export function runningPrograms(terminals = [], runs = [], chats = {}, archive = []) {
+  const byId = new Map(terminals.map((t) => [t.id, t]));
+  const where = (t) => {
+    const id = t?.chat ?? null;
+    const branch = t?.branch ?? null;
+    if (id && chats?.[branch]?.id === id) return { how: 'open', id, branch };
+    if (id && (archive ?? []).some((a) => a.id === id)) return { how: 'closed', id, branch };
+    return { how: 'none', id, branch };
   };
-}
-
-/** How many consoles fit side by side in `width` pixels (one on a phone): 1 to MAX_SIDE_BY_SIDE. */
-export function sideBySide(width, phone = false) {
-  if (phone || !width) return 1;
-  return Math.max(1, Math.min(MAX_SIDE_BY_SIDE, Math.floor(width / PANE_WIDTH)));
-}
-
-/**
- * Which consoles to show at once (`shown`), and whether as tabs: all side by side when they fit (`cols`), else tabs
- * with only the chosen one (`active`, by default the first) shown.
- */
-export function consoleLayout(list = [], active = null, cols = 1) {
-  const pick = list.find((t) => t.id === active) ?? list[0] ?? null;
-  if (list.length <= cols) return { tabs: false, shown: list, active: pick?.id ?? null };
-  return { tabs: true, shown: pick ? [pick] : [], active: pick?.id ?? null };
+  const rows = runs
+    .filter((r) => r.status === 'running')
+    .map((r) => {
+      const t = byId.get(r.terminal) ?? null;
+      return { key: `run-${r.id}`, t, run: r, at: r.startedAt ?? 0, chat: where(t ?? { branch: r.branch, chat: r.chat?.id }) };
+    });
+  for (const t of terminals) if (t.full) rows.push({ key: `full-${t.id}`, t, run: null, at: t.full.since ?? 0, chat: where(t) });
+  return rows.sort((a, b) => a.at - b.at);
 }
 
 // ---- what a console shows, in order --------------------------------------------------------------------------------
@@ -256,9 +259,9 @@ export function quietSummary(steps = []) {
 }
 
 /**
- * What console `t` shows, oldest first: `runs` (commands from the chats, always in full), its notes, and, for a
- * branch's first console, `build` (Claude's steps while building it, see jobConsole.js; `jobStart`: when that work
- * began, for steps whose time isn't known). Claude's steps are folded: commands each on a line of their own (their
+ * What a console shows, oldest first: `runs` (commands from its chat and the person's own, always in full) and its
+ * notes; or, in the branch panel, `build` (Claude's steps while building the branch, see jobConsole.js; `jobStart`:
+ * when that work began, for steps whose time isn't known). Claude's steps are folded: commands each on a line of their own (their
  * output under "show output"), and runs of reading, searching and editing as one quiet line ({ kind: 'quiet', steps }).
  * Entries: { kind: 'run'|'note'|'claude-start'|'said'|'step'|'quiet', id, at, … }. What came before the console was
  * cleared (`clearedAt`) is left out.
@@ -365,11 +368,21 @@ export function promptText(here) {
   return where ? `${where} $` : '$';
 }
 
-/** What "Let Claude see what I run here" says, on or off (see Consoles.setShare in server/consoles.js). */
+/**
+ * What "Let Claude see what I run here" says, on or off (see Consoles.setShare in server/consoles.js). It is on for a
+ * new console.
+ */
 export function shareWords(on) {
   return on
-    ? { label: 'Claude can see what you run here', title: 'Claude is told the commands you type in this console and what they printed, so you can ask about them in the chat. Passwords are never shown to it. Untick to stop.' }
+    ? { label: 'Claude can see what you run here', title: 'On: Claude is told the commands you type in this console and what they printed, so you can ask about them in the chat. Passwords never reach it, and things that look secret (such as password=… or a token) are blanked in its copy. Untick to keep this console to yourself.' }
     : { label: 'Let Claude see what I run here', title: 'Off: Claude doesn\'t know what you type in this console. Tick it so you can ask Claude about it in the chat ("I ran this and it failed, why?").' };
+}
+
+/** The small mark on every console tab saying whether Claude can see what is run there: { on, label, title }. */
+export function seenWords(on) {
+  return on
+    ? { on: true, label: 'Claude sees', title: 'Claude can see what you run in this console and what it prints (passwords and things that look secret are blanked). You can switch this off under the console.' }
+    : { on: false, label: 'Private', title: 'Claude can\'t see what you run in this console. You can switch this on under the console.' };
 }
 
 // ---- the full terminal: a real terminal for programs that need one (see server/pty.js, FullTerminal.jsx) -----------

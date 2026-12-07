@@ -42,6 +42,22 @@ export function resizeBox(box, dir, dx, dy, W, H, min = CHAT_MIN) {
   return clampBox({ x, y, w, h }, W, H, min);
 }
 
+/** How wide the chat's console panel is drawn beside it, the gap between them, and the narrowest the chat itself gets. */
+export const CONSOLE_W = 460;
+export const CONSOLE_GAP = 14;
+export const CONSOLE_MIN_CHAT = MIN_W;
+
+/**
+ * Where a chat moved or resized by the person (`box`) is drawn while its console panel is open: as wide again as the
+ * panel (and the gap) on its right, at most the width of the area `W` (less a small margin), moved left if it would
+ * stick out. Its height and top stay.
+ */
+export function withConsolesBox(box, W, margin = 8) {
+  const w = Math.max(box.w, Math.min(box.w + CONSOLE_GAP + CONSOLE_W, W - 2 * margin));
+  const x = Math.max(Math.min(box.x, W - w - margin), Math.min(margin, box.x));
+  return { ...box, x, w };
+}
+
 /** The placement saved last time (or the usual one). */
 export function loadPlacement(storage = globalThis.localStorage) {
   try {

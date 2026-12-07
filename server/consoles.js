@@ -7,27 +7,33 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addOutput, commandEnv, startCommand } from './chatRuns.js';
 import { MAX_PTYS, PtySession, ptyEnv, ptyUnavailable, userShell } from './pty.js';
+import { blankSecrets } from './secrets.js';
 
-// Consoles: one terminal-like view per branch (the main line too), showing everything that happens there in order:
-// the commands the person approved in that branch's chats (and those set up there to run by itself later), with their
-// live output, notes such as "work from another branch was added here", and, on the page, the steps Claude takes
-// while building the branch (see server/console.js). A branch may have several consoles ("+ New console"), each with a
-// name the person can change (for example "server" or "tests").
+// Consoles: each chat has its own (shown in a panel inside the chat window), showing everything run from that chat in
+// order: the commands the person approved there (and those set up there to run by itself later), with their live
+// output, the commands the person typed into them, and notes such as "work from another branch was added here". A chat
+// may have several consoles ("+ New console"), each with a name the person can change (for example "server" or
+// "tests"). Claude's own steps while building a branch belong to no chat: the branch panel shows them (see
+// server/console.js). The safety checks (merging while something runs, a branch's folder in use, the app's update
+// waiting, `wait: command`) look at every chat's consoles on a branch, not only the one on show.
 //
 // Two layers are kept here:
 // - Runs (`items`): one approved command each, which belongs to no chat: closing a chat, or starting a new one, leaves
 //   it running. Each remembers the chat and branch that started it, so the page can go back there. A run keeps the
 //   command's output, the pictures and web pages it made or changed in its folder while it ran, and, when sudo asks
 //   for the person's password, shows a password box (see askpass.js): the password goes only to sudo and is never kept.
-// - Consoles (`terms`): the views per branch the runs show in. A command goes to the console the person is looking at
-//   (or the one Claude named), unless something still runs there: then to a free console of the branch, or a new one
-//   (see pickTerminal). A console whose branch was merged and closed says so and stays, among the earlier ones.
+// - Consoles (`terms`): the views the runs show in, each belonging to a branch and a chat (`chat`: the chat's id; null
+//   for one no chat has taken yet, such as those from before consoles were per chat, which the branch's chat then
+//   adopts). A command goes to the chat's console the person is looking at (or the one Claude named), unless something
+//   still runs there: then to a free console of the same chat, or a new one (see pickTerminal). A console whose branch
+//   was merged and closed says so and stays until it is tidied away.
 //
 // The person can also type commands of their own into a console, as in a terminal (runOwn): each runs in the
 // branch's folder like the approved ones, but as the person's own, in a shell of theirs that remembers between their
 // commands which folder they moved to and the settings they made (cd, export, activating an environment). Claude's
-// commands never go into it. Claude is told about the person's commands only in the consoles where the person
-// switched on "Let Claude see what I run here" (`share`, off by default; see ownFor).
+// commands never go into it. Claude is told about the person's commands in the consoles where "Let Claude see what I
+// run here" is on (`share`: on by default for a new console, and the person can switch it off; see ownFor), with
+// obvious secrets blanked out of its copy (see secrets.js).
 //
 // For programs that need a real terminal (vim, top, ssh asking for a password), a console can also open a full
 // terminal (openFull, see pty.js): the person's own shell in a real terminal, starting where their input line's shell
@@ -55,9 +61,11 @@ export const TAIL = 2000;
 /** The name of a branch's first console, and the longest name a console may have. */
 export const FIRST_NAME = 'Console';
 export const MAX_NAME = 40;
-/** Notes kept per console (the oldest go first), consoles a branch may have, and consoles of closed branches kept. */
+/** Notes kept per console (the oldest go first), consoles a chat may have, and consoles of closed branches kept. */
 export const MAX_NOTES = 30;
-export const MAX_PER_BRANCH = 8;
+export const MAX_PER_CHAT = 8;
+/** (The same, under its older name: consoles were per branch before they were per chat.) */
+export const MAX_PER_BRANCH = MAX_PER_CHAT;
 export const MAX_GONE = 30;
 /** The longest command the person may type, and the most typed at once to a running program. */
 export const MAX_OWN_COMMAND = 8000;
@@ -96,6 +104,8 @@ exit 127
 `;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** The key of the consoles of one chat on one branch (null: those no chat has taken yet). */
+const groupKey = (branch, chat) => `${branch}\n${chat ?? ''}`;
 const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /**
@@ -397,8 +407,8 @@ export class Consoles extends EventEmitter {
     this.asks = new Map(); // console id -> the helper's connection, while sudo waits for the password
     this.timers = new Map(); // console id -> pending update while output streams in
     this.helper = null; // the sudo helper's socket and script, once made
-    this.terms = new Map(); // id -> a console of a branch: { id, branch, name, first, createdAt, notes, gone, type, typeFixed }
-    this.looking = new Map(); // branch -> the console the person looks at on the page (where commands go first)
+    this.terms = new Map(); // id -> a console of a chat: { id, branch, chat, name, first, createdAt, notes, gone, type, typeFixed, share }
+    this.looking = new Map(); // a chat (see groupKey) -> the console the person looks at in it (where commands go first)
     // console id -> what the person's own shell there remembers between their commands: { place, set, unset }. Kept in
     // memory only (settings may hold secrets): when the app restarts, each starts afresh, like a new terminal.
     this.shells = new Map();
@@ -418,7 +428,9 @@ export class Consoles extends EventEmitter {
     const runs = Array.isArray(saved) ? saved : Array.isArray(saved?.runs) ? saved.runs : [];
     for (const t of Array.isArray(saved?.terminals) ? saved.terminals : []) {
       if (!t?.id || typeof t.branch !== 'string') continue;
-      this.terms.set(t.id, { notes: [], gone: null, ...t, name: cleanName(t.name) || FIRST_NAME, type: asType(t.type) ?? 'terminal', typeFixed: asType(t.typeFixed), share: t.share === true });
+      // (A console saved before consoles were per chat has none: its branch's chat adopts it, see adopt. What the person
+      // chose for "Let Claude see" stays as it was.)
+      this.terms.set(t.id, { notes: [], gone: null, ...t, chat: t.chat ?? null, name: cleanName(t.name) || FIRST_NAME, type: asType(t.type) ?? 'terminal', typeFixed: asType(t.typeFixed), share: t.share === true });
     }
     for (const c of runs) {
       if (!c?.id || typeof c.command !== 'string') continue;
@@ -432,7 +444,7 @@ export class Consoles extends EventEmitter {
     for (const c of this.items.values()) {
       if (c.terminal && this.terms.has(c.terminal)) continue;
       const branch = c.branch ?? c.chat?.branch ?? null;
-      if (branch) c.terminal = this.firstTerminal(branch, { quiet: true }).id;
+      if (branch) c.terminal = this.firstTerminal(branch, { quiet: true, chat: null }).id;
     }
   }
 
@@ -511,7 +523,7 @@ export class Consoles extends EventEmitter {
    * Start `command` in `folder` in a new console. `chat`: { id, branch } of the chat that started it; `kind`: 'run' (the
    * person approved it in the chat) or 'later' (set up to run by itself); `runId` / `laterId`: its message in that chat;
    * `where`, `mismatch`: where it runs, as the chat's card says; `terminal`: the id of the console of `branch` it shows
-   * in (by default one picked as pickTerminal does); `type`: where Claude says it runs ('desktop', 'container' or
+   * in (by default one of the chat's, picked as pickTerminal does); `type`: where Claude says it runs ('desktop', 'container' or
    * 'terminal'), else it is guessed from the command (see consoleTypeOf). Resolves with the run.
    * For the person's own commands (kind 'own', see runOwn): `run` is what the shell really runs (the wrapper), `cwd`
    * where it starts, `input` lets the person type to it, and `state` is the file its shell notes its state in.
@@ -519,7 +531,7 @@ export class Consoles extends EventEmitter {
   async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null, terminal = null, type = null, run: runText = null, cwd = null, input = false, state = null }) {
     const id = newId();
     const startedAt = this.now();
-    const home = branch ? (this.terms.get(terminal)?.branch === branch && !this.terms.get(terminal).gone ? this.terms.get(terminal) : this.pickTerminal(branch).terminal) : null;
+    const home = branch ? (this.terms.get(terminal)?.branch === branch && !this.terms.get(terminal).gone ? this.terms.get(terminal) : this.pickTerminal(branch, { chat: chat?.id ?? null }).terminal) : null;
     // Where it runs: what the person set the console to, else what Claude said, else a guess from the command.
     const runType = home?.typeFixed ?? asType(type) ?? consoleTypeOf(command) ?? 'terminal';
     const c = {
@@ -693,8 +705,9 @@ export class Consoles extends EventEmitter {
   }
 
   /**
-   * "Let Claude see what I run here" for console `id` (off by default): while on, Claude is told the person's latest
-   * commands there and their output (see ownFor). The console notes each change, so it is plain when Claude can see.
+   * "Let Claude see what I run here" for console `id` (on by default for a new console): while on, Claude is told the
+   * person's latest commands there and their output, secrets blanked (see ownFor). The console notes each change, so
+   * it is plain when Claude can see.
    */
   setShare(id, on) {
     const t = this.mustTerminal(id);
@@ -707,12 +720,13 @@ export class Consoles extends EventEmitter {
   }
 
   /**
-   * What Claude may know of the person's own commands on `branch`: for each console of it where the person let Claude
-   * see (see setShare), its name and the latest few of their commands since it was last cleared, oldest first, each
-   * with how it is doing and the end of its output. Nothing from consoles where they didn't.
+   * What Claude may know of the person's own commands in the consoles of `chat` on `branch`: for each console where
+   * Claude may see (see setShare), its name and the latest few of their commands since it was last cleared, oldest
+   * first, each with how it is doing and the end of its output, with obvious secrets (a password after -p,
+   * `token=…`, an Authorization header) blanked out (see blankSecrets). Nothing from consoles where it may not.
    */
-  ownFor(branch) {
-    return this.terminalsOf(branch)
+  ownFor(branch, { chat = null } = {}) {
+    return this.terminalsOf(branch, { chat })
       .filter((t) => t.share)
       .map((t) => ({
         name: t.name,
@@ -722,9 +736,9 @@ export class Consoles extends EventEmitter {
           .map((c) => {
             const out = String(c.output ?? '');
             return {
-              command: c.command, here: c.here ?? '', status: c.status, exitCode: c.exitCode, error: c.error, note: c.note,
+              command: blankSecrets(c.command), here: c.here ?? '', status: c.status, exitCode: c.exitCode, error: c.error, note: c.note,
               startedAt: c.startedAt, endedAt: c.endedAt, waitsForPassword: !!c.password,
-              output: out.length > SHARED_OUTPUT ? out.slice(-SHARED_OUTPUT) : out, cut: out.length > SHARED_OUTPUT || !!c.truncated,
+              output: blankSecrets(out.length > SHARED_OUTPUT ? out.slice(-SHARED_OUTPUT) : out), cut: out.length > SHARED_OUTPUT || !!c.truncated,
             };
           }),
       }));
@@ -780,6 +794,12 @@ export class Consoles extends EventEmitter {
     this.save();
     this.emit('console', this.view(c));
     this.emit('ended', this.view(c));
+    // (A console of a chat removed meanwhile goes once nothing runs in it any more, see endChat.)
+    const t = c.terminal ? this.terms.get(c.terminal) : null;
+    if (t?.dropping && !this.busyTerminal(t.id)) {
+      this.dropTerminal(t.id);
+      this.save();
+    }
   }
 
   /** Stop a running console's command as Ctrl+C would (it may take a while to finish up); force ends it at once. */
@@ -863,7 +883,7 @@ export class Consoles extends EventEmitter {
     });
   }
 
-  // ---- the consoles of each branch ------------------------------------------------------------------------------
+  // ---- the consoles of each chat --------------------------------------------------------------------------------
 
   /** A console as the page sees it. */
   terminalView(t) {
@@ -876,11 +896,99 @@ export class Consoles extends EventEmitter {
     return [...this.terms.values()].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)).map((t) => this.terminalView(t));
   }
 
-  /** The consoles of `branch` still open, its first one first (`gone`: those of a closed branch of that name instead). */
-  terminalsOf(branch, { gone = false } = {}) {
+  /**
+   * The consoles of `branch` still open, the first ones first (`gone`: those of a closed branch of that name instead).
+   * `chat`: only the consoles of that chat (its id; null for those no chat has taken yet); left out, those of every
+   * chat on the branch, as the safety checks need (merging, a branch closed, `wait: command`).
+   */
+  terminalsOf(branch, { gone = false, chat } = {}) {
     return [...this.terms.values()]
-      .filter((t) => t.branch === branch && !!t.gone === gone)
+      .filter((t) => t.branch === branch && !!t.gone === gone && (chat === undefined || (t.chat ?? null) === (chat ?? null)))
       .sort((a, b) => Number(b.first) - Number(a.first) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  }
+
+  /** The consoles of chat `chat` (its id), on whichever branch, also those of a closed branch. */
+  chatTerminals(chat) {
+    if (!chat) return [];
+    return [...this.terms.values()].filter((t) => t.chat === chat);
+  }
+
+  /**
+   * What still runs in the consoles of chat `chat`: { commands: commands running, terminals: full terminals open,
+   * total }. A chat with something running is asked about before it is removed (see endChat).
+   */
+  chatBusy(chat) {
+    let commands = 0;
+    let terminals = 0;
+    for (const t of this.chatTerminals(chat)) {
+      if (this.busyTerminal(t.id)) commands += this.terminalRuns(t.id).filter((c) => c.status === 'running').length;
+      if (this.fullOf(t.id)) terminals++;
+    }
+    return { commands, terminals, total: commands + terminals };
+  }
+
+  /**
+   * Chat `chat` was removed for good: what still runs in its consoles is ended (Ctrl+C, then at once after a moment),
+   * their full terminals too, and the consoles go, those still finishing up once they have. Returns how many went now.
+   */
+  endChat(chat) {
+    let dropped = 0;
+    for (const t of this.chatTerminals(chat)) {
+      t.dropping = true;
+      for (const c of this.terminalRuns(t.id)) {
+        if (c.status !== 'running') continue;
+        c.note = 'its chat was removed';
+        this.handles.get(c.id)?.end();
+      }
+      this.endFull(t.id);
+      if (!this.busyTerminal(t.id)) {
+        this.dropTerminal(t.id);
+        dropped++;
+      }
+    }
+    this.save();
+    return dropped;
+  }
+
+  /**
+   * Consoles of a chat no longer known (`known`: the ids of the chats there are, open and closed): those where nothing
+   * runs go (their chat was deleted or trimmed off the closed ones). `adopt`: they lose their chat instead, so the
+   * branch's chat adopts them (when the app starts: a chat that never had a message isn't saved). Consoles of closed
+   * branches are left to tidy, as undoing a removal brings them back.
+   */
+  forgetChats(known, { adopt = false } = {}) {
+    let changed = 0;
+    for (const t of [...this.terms.values()]) {
+      if (!t.chat || t.gone || known.has(t.chat)) continue;
+      if (adopt) {
+        t.chat = null;
+        changed++;
+      } else if (!this.busyTerminal(t.id) && !this.fullOf(t.id)) {
+        this.dropTerminal(t.id);
+        changed++;
+      }
+    }
+    if (changed) this.save();
+    return changed;
+  }
+
+  /**
+   * Chat `chat` (its id) is the chat of `branch` now: the branch's consoles that no chat has taken yet (from before
+   * consoles were per chat, or from a chat that never had a message) become its own. Returns how many it took.
+   */
+  adopt(branch, chat) {
+    if (!branch || !chat) return 0;
+    const loose = this.terminalsOf(branch, { chat: null });
+    if (!loose.length) return 0;
+    const hasFirst = this.terminalsOf(branch, { chat }).some((t) => t.first);
+    loose.forEach((t, i) => {
+      t.chat = chat;
+      if (hasFirst || i > 0) t.first = false;
+      t.name = this.freeName(branch, t.name, { except: t.id, chat });
+    });
+    this.save();
+    for (const t of loose) this.emit('terminal', this.terminalView(t));
+    return loose.length;
   }
 
   terminal(id) {
@@ -903,16 +1011,17 @@ export class Consoles extends EventEmitter {
     return [...this.items.values()].find((c) => c.terminal === id && c.status === 'running') ?? null;
   }
 
-  /** The first console of `branch`, made when it has none yet (it opens with the branch). */
-  firstTerminal(branch, { quiet = false } = {}) {
-    const open = this.terminalsOf(branch);
+  /** The first console of `chat` on `branch`, made when it has none yet (it opens with the chat). */
+  firstTerminal(branch, { quiet = false, chat = null } = {}) {
+    const open = this.terminalsOf(branch, { chat });
     const first = open.find((t) => t.first) ?? open[0];
     if (first) return first;
-    return this.addTerminal(branch, FIRST_NAME, { first: true, quiet });
+    return this.addTerminal(branch, FIRST_NAME, { first: true, quiet, chat });
   }
 
-  addTerminal(branch, name, { first = false, quiet = false } = {}) {
-    const t = { id: `t-${newId()}`, branch, name: this.freeName(branch, name), first, createdAt: this.now(), notes: [], gone: null, type: 'terminal', typeFixed: null, share: false };
+  addTerminal(branch, name, { first = false, quiet = false, chat = null } = {}) {
+    // (Claude may see what is run in a new console, as it may see the chat; the person can switch that off.)
+    const t = { id: `t-${newId()}`, branch, chat: chat ?? null, name: this.freeName(branch, name, { chat }), first, createdAt: this.now(), notes: [], gone: null, type: 'terminal', typeFixed: null, share: true };
     this.terms.set(t.id, t);
     if (!quiet) {
       this.save();
@@ -921,9 +1030,9 @@ export class Consoles extends EventEmitter {
     return t;
   }
 
-  /** `name` (or "Console 2", "Console 3", … when left out), made different from the names of the branch's other consoles. */
-  freeName(branch, name, { except = null } = {}) {
-    const taken = this.terminalsOf(branch).filter((t) => t.id !== except).map((t) => t.name);
+  /** `name` (or "Console 2", "Console 3", … when left out), made different from the names of the chat's other consoles. */
+  freeName(branch, name, { except = null, chat = null } = {}) {
+    const taken = this.terminalsOf(branch, { chat }).filter((t) => t.id !== except).map((t) => t.name);
     const has = (n) => taken.some((x) => sameName(x, n));
     let base = cleanName(name);
     if (!base) {
@@ -937,19 +1046,19 @@ export class Consoles extends EventEmitter {
     return `${base.slice(0, MAX_NAME - 3)} ${n}`;
   }
 
-  /** "+ New console": another console for `branch` (named `name`, or "Console 2", …). */
-  openTerminal(branch, name = '') {
+  /** "+ New console": another console for `chat` on `branch` (named `name`, or "Console 2", …). */
+  openTerminal(branch, name = '', { chat = null } = {}) {
     if (!branch) throw new Error('Which branch is the console for?');
-    this.firstTerminal(branch);
-    if (this.terminalsOf(branch).length >= MAX_PER_BRANCH) throw new Error(`A branch can have at most ${MAX_PER_BRANCH} consoles. Close one first.`);
-    return this.terminalView(this.addTerminal(branch, name));
+    this.firstTerminal(branch, { chat });
+    if (this.terminalsOf(branch, { chat }).length >= MAX_PER_CHAT) throw new Error(`A chat can have at most ${MAX_PER_CHAT} consoles. Close one first.`);
+    return this.terminalView(this.addTerminal(branch, name, { chat }));
   }
 
-  /** Give console `id` (or, when null, `branch`'s first) a new name. */
-  renameTerminal(id, name, branch = null) {
-    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch);
+  /** Give console `id` (or, when null, the first of `chat` on `branch`) a new name. */
+  renameTerminal(id, name, branch = null, { chat = null } = {}) {
+    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch, { chat });
     if (!cleanName(name)) throw new Error('Give the console a name');
-    t.name = this.freeName(t.branch, name, { except: t.id });
+    t.name = this.freeName(t.branch, name, { except: t.id, chat: t.chat });
     this.save();
     this.emit('terminal', this.terminalView(t));
     return this.terminalView(t);
@@ -977,13 +1086,13 @@ export class Consoles extends EventEmitter {
   }
 
   /**
-   * Close console `id` with the finished runs in it. One where something still runs must be stopped first; a branch's
-   * first console stays as long as the branch does.
+   * Close console `id` with the finished runs in it. One where something still runs must be stopped first; a chat's
+   * first console stays as long as the chat does.
    */
   closeTerminal(id) {
     const t = this.mustTerminal(id);
     if (this.busyTerminal(id)) throw new Error('Something is still running in this console. Stop it first.');
-    if (t.first && !t.gone) throw new Error('The first console stays with its branch. You can clear it instead.');
+    if (t.first && !t.gone) throw new Error('The first console stays with its chat. You can clear it instead.');
     if (this.fullOf(id)) throw new Error('This console\'s full terminal is still open. End it first (or type exit in it).');
     this.dropTerminal(id);
     this.save();
@@ -998,13 +1107,13 @@ export class Consoles extends EventEmitter {
     this.endFull(id);
     this.terms.delete(id);
     this.shells.delete(id);
-    for (const [branch, looked] of this.looking) if (looked === id) this.looking.delete(branch);
+    for (const [key, looked] of this.looking) if (looked === id) this.looking.delete(key);
     this.emit('terminalGone', id);
   }
 
-  /** Take the finished runs and the notes out of console `id` (or `branch`'s first), as `clear` would in a terminal. */
-  clearTerminal(id, branch = null) {
-    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch);
+  /** Take the finished runs and the notes out of console `id` (or the first of `chat` on `branch`), as `clear` would. */
+  clearTerminal(id, branch = null, { chat = null } = {}) {
+    const t = id ? this.mustTerminal(id) : this.firstTerminal(branch, { chat });
     for (const c of this.terminalRuns(t.id)) {
       if (c.status === 'running') continue;
       this.items.delete(c.id);
@@ -1017,43 +1126,48 @@ export class Consoles extends EventEmitter {
     return this.terminalView(t);
   }
 
-  /** The person looks at console `id` of `branch` on the page (null: none in particular): commands go there first. */
-  lookAt(branch, id) {
+  /**
+   * The person looks at console `id` (of `branch`) on the page: commands from its chat go there first. With no `id`,
+   * none in particular of `chat` on `branch`.
+   */
+  lookAt(branch, id, { chat = null } = {}) {
     if (!branch) return;
-    if (id && this.terms.get(id)?.branch === branch) this.looking.set(branch, id);
-    else this.looking.delete(branch);
+    const t = id ? this.terms.get(id) : null;
+    if (t && t.branch === branch) this.looking.set(groupKey(branch, t.chat), id);
+    else this.looking.delete(groupKey(branch, chat));
   }
 
-  lookingAt(branch) {
-    const id = this.looking.get(branch);
+  lookingAt(branch, chat = null) {
+    const id = this.looking.get(groupKey(branch, chat));
     const t = id ? this.terms.get(id) : null;
-    return t && !t.gone ? t : null;
+    return t && !t.gone && (t.chat ?? null) === (chat ?? null) ? t : null;
   }
 
   /**
-   * The console of `branch` a new command goes to: the one Claude named (`named`; a name the branch has no console
-   * for opens a new console with it), else the one the person is looking at, else the branch's first. If something
-   * still runs there (a server, say), it goes to a free console of the branch instead, or a new one is opened, so it
-   * neither waits nor interrupts. Returns { terminal, wanted, moved } (`moved`: the wanted one was busy).
+   * The console of `chat` on `branch` a new command goes to: the one Claude named (`named`; a name the chat has no
+   * console for opens a new console with it), else the one the person is looking at, else the chat's first. If
+   * something still runs there (a server, say), it goes to a free console of the same chat instead, or a new one is
+   * opened there, so it neither waits nor interrupts. Returns { terminal, wanted, moved } (`moved`: the wanted one was
+   * busy).
    */
-  pickTerminal(branch, { named = null } = {}) {
-    const open = this.terminalsOf(branch);
+  pickTerminal(branch, { named = null, chat = null } = {}) {
+    const open = this.terminalsOf(branch, { chat });
     let wanted = null;
     if (cleanName(named)) {
       wanted = open.find((t) => sameName(t.name, named)) ?? null;
       if (!wanted) {
-        if (open.length < MAX_PER_BRANCH) {
-          this.firstTerminal(branch);
-          return { terminal: this.addTerminal(branch, named), wanted: null, moved: false };
+        if (open.length < MAX_PER_CHAT) {
+          this.firstTerminal(branch, { chat });
+          return { terminal: this.addTerminal(branch, named, { chat }), wanted: null, moved: false };
         }
       }
     }
-    wanted ??= this.lookingAt(branch) ?? this.firstTerminal(branch);
+    wanted ??= this.lookingAt(branch, chat) ?? this.firstTerminal(branch, { chat });
     if (!this.busyTerminal(wanted.id)) return { terminal: wanted, wanted, moved: false };
-    const free = this.terminalsOf(branch).find((t) => !this.busyTerminal(t.id));
+    const free = this.terminalsOf(branch, { chat }).find((t) => !this.busyTerminal(t.id));
     if (free) return { terminal: free, wanted, moved: true };
-    if (this.terminalsOf(branch).length >= MAX_PER_BRANCH) return { terminal: wanted, wanted, moved: false };
-    return { terminal: this.addTerminal(branch, ''), wanted, moved: true };
+    if (this.terminalsOf(branch, { chat }).length >= MAX_PER_CHAT) return { terminal: wanted, wanted, moved: false };
+    return { terminal: this.addTerminal(branch, '', { chat }), wanted, moved: true };
   }
 
   /** Add a note line to console `t` (the oldest go once there are too many). */
@@ -1063,12 +1177,11 @@ export class Consoles extends EventEmitter {
   }
 
   /**
-   * Work from `source` was merged into `target`: each of `target`'s consoles says so, and those where something
-   * still runs say that it may need a restart to use it.
+   * Work from `source` was merged into `target`: each of `target`'s consoles, in every chat, says so, and those where
+   * something still runs say that it may need a restart to use it.
    */
   noteMerged(target, source) {
     if (!target) return;
-    this.firstTerminal(target, { quiet: true });
     for (const t of this.terminalsOf(target)) {
       const running = this.busyTerminal(t.id);
       this.addNote(t, `Work from ${source} was added here.${running ? ' Running programs may need a restart to use it.' : ''}`, 'merge');
@@ -1088,7 +1201,7 @@ export class Consoles extends EventEmitter {
       t.gone = { at, merged };
       this.addNote(t, merged ? `${branch} was merged and closed. This console stays here until you close it.` : `${branch} was removed. This console stays here until you close it.`, 'gone');
     }
-    for (const [b] of this.looking) if (b === branch) this.looking.delete(b);
+    for (const [key] of this.looking) if (key.startsWith(`${branch}\n`)) this.looking.delete(key);
     this.save();
   }
 

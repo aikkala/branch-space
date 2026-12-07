@@ -548,17 +548,16 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
 .panel p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
 blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: rgba(143, 180, 255, 0.07); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
-/* Consoles (Consoles.jsx): the list of them, and each command's own window. They float over the page without
-   dimming it, so the chat stays usable. */
-.consoles-list-win, .console-win {
+/* The overview of running programs (RunningList in Consoles.jsx). It floats over the page without dimming it, so the
+   chat stays usable. */
+.consoles-list-win {
   position: absolute; z-index: 12; background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
   padding: 28px 16px 14px; box-shadow: 0 12px 40px var(--c-chat-shadow); display: flex; flex-direction: column; backdrop-filter: blur(8px);
 }
 .consoles-list-win { top: 64px; right: 24px; width: min(520px, calc(100% - 48px)); max-height: calc(100% - 96px); }
-.console-win { top: calc(80px + var(--console-offset, 0px)); right: calc(56px + var(--console-offset, 0px)); width: min(1120px, calc(100% - 96px)); height: min(680px, calc(100% - 120px)); }
-.consoles-list-win.floating, .console-win.floating { z-index: 12; }
-.consoles-list-win.front, .console-win.front { z-index: 13; } /* the one last opened or clicked */
-.consoles-list-win h2, .console-win h2 { margin: 0 0 6px; font-size: 17px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.consoles-list-win.floating { z-index: 12; }
+.consoles-list-win.front { z-index: 13; }
+.consoles-list-win h2 { margin: 0 0 6px; font-size: 17px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .consoles-list-win h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 6px; }
 .consoles-list-win h3 .link { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; color: var(--muted); }
 .consoles-list { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
@@ -584,7 +583,6 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .console-from { margin: 6px 0; }
 .console-output-head { margin: 8px 0 4px; }
 .run-output.console-output { max-height: 50vh; min-height: 140px; }
-.console-win .actions { margin-top: 10px; }
 .console-password { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: var(--c-console-win-password); border-left: 3px solid var(--c-console-win-asking); }
 .console-password-command { white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
 .console-password input { font-size: 15px; }
@@ -619,17 +617,13 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .console-output.live { border-left: 2px solid var(--c-console-live); padding-left: 8px; }
 .console-more { font-size: 11.5px; padding: 0; }
 
-/* A branch's consoles (Consoles.jsx): tabs or panes side by side, each a terminal-like view of everything on the branch. */
+/* A chat's consoles (Consoles.jsx): tabs, each a terminal-like view of everything run from that chat. */
 .side-consoles h3 { margin-bottom: 4px; }
-.branch-consoles { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.branch-consoles.wide { flex: 1 1 auto; }
 .term-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .term-tab { padding: 3px 10px; border-radius: 6px 6px 0 0; border: 1px solid var(--c-console-border); border-bottom: 0; background: var(--c-console-tab); color: var(--text); font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; }
 .term-tab.active { background: var(--c-console-tab-active); font-weight: 600; }
 .term-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-console-win-running); display: inline-block; }
 .term-add { padding: 3px 10px; font-size: 12.5px; }
-.term-popout { margin-left: auto; }
-.term-panes { display: grid; grid-template-columns: repeat(var(--term-cols, 1), minmax(0, 1fr)); gap: 8px; min-height: 0; flex: 1 1 auto; }
 .term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
 .term.active { border-color: var(--c-console-you); }
 .term.gone { opacity: 0.85; }
@@ -656,8 +650,6 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .term-tab .type-badge { padding: 0 4px; font-size: 10.5px; }
 .term-buttons { margin-left: auto; display: inline-flex; gap: 10px; }
 .term-body { overflow: auto; padding: 6px 10px; min-height: 140px; max-height: 460px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--c-console-text); }
-.console-win .term-body { max-height: none; flex: 1 1 auto; }
-.console-win .term { min-height: 260px; }
 .term-entry { display: block; padding: 4px 0; border-top: 1px solid var(--c-console-border); }
 .term-entry:first-child { border-top: 0; }
 .term-line { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
@@ -686,7 +678,6 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .fullterm-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; background: var(--c-fullterm-bar); border-bottom: 1px solid var(--c-console-border); }
 .fullterm-title { color: var(--c-console-you); font-weight: 600; }
 .fullterm-screen { height: 380px; min-height: 160px; padding: 4px 0 4px 6px; background: var(--c-console-bg); overflow: hidden; }
-.console-win .fullterm-screen { height: auto; flex: 1 1 auto; }
 .fullterm-screen .xterm { height: 100%; }
 .fullterm-note { margin: 0; padding: 4px 10px; color: var(--c-console-label); border-top: 1px solid var(--c-console-border); }
 .fullterm-note.error { color: var(--c-console-failed); }
@@ -856,6 +847,31 @@ button.link:hover { background: none; }
 .chat .chat-icon { background: none; border: 0; color: var(--muted); padding: 4px; line-height: 0; border-radius: 6px; }
 .chat .chat-icon:hover { color: var(--text); background: var(--c-chat-icon-hover); }
 .chat .close { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 0 4px; }
+/* The chat's own consoles (ChatConsoles in Consoles.jsx): a panel on the right of the chat, folded away until opened.
+   Docked, the chat grows wider to make room; moved or resized, ChatPanel draws it wider (see withConsolesBox). */
+.chat.with-consoles:not(.floating):not(.full):not(.phone) { width: min(854px, calc(100% - 32px)); }
+.chat-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 14px; }
+.chat-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.chat-consoles { flex: 0 0 460px; max-width: 60%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 14px; }
+.chat-consoles-head { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 8px; }
+.chat-consoles-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.chat-consoles .term { flex: 1 1 auto; }
+.chat-consoles .term-body { max-height: none; flex: 1 1 auto; }
+.chat-consoles .fullterm-screen { height: auto; flex: 1 1 auto; }
+.chat-consoles-toggle { margin-right: 4px; white-space: nowrap; }
+.chat-consoles-toggle.busy { border-color: var(--c-console-win-running); }
+.chat-consoles-toggle.active { background: var(--c-console-tab-active); }
+.term-tab-name { max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-status { display: inline-flex; align-items: center; }
+/* The small mark on every console tab: whether Claude can see what is run there. */
+.term-seen-mark { font-size: 10.5px; font-weight: normal; padding: 0 5px; border-radius: 4px; color: var(--c-console-label); border: 1px dashed var(--c-console-border); white-space: nowrap; }
+.term-seen-mark.on { color: var(--c-console-seen); background: var(--c-console-seen-soft); border: 1px solid transparent; }
+/* "1 running" by an earlier chat whose consoles still have a program running. */
+.chat-history-running { display: inline-flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: 4px; color: var(--c-console-win-running); font-size: 12px; font-weight: 600; }
+.chat-history-running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c-console-win-running); }
+/* The branch panel: Claude's steps while building, and a line about programs run there from a chat. */
+.side-consoles-running { margin: 4px 0; }
+.build-steps { margin-top: 6px; }
 /* Invisible grips along the edges and corners for resizing. */
 .chat-resize { position: absolute; z-index: 1; touch-action: none; }
 .chat-resize.n, .chat-resize.s { left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
@@ -933,7 +949,8 @@ button.link:hover { background: none; }
   display: block; width: 100%; font: inherit; font-size: 14px; color: var(--text);
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; resize: none;
 }
-.chat-input textarea:focus, .msg.question textarea.question-answer:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
+.chat-input > textarea { resize: vertical; min-height: 60px; max-height: 70vh; }
+.chat-input textarea:focus,.msg.question textarea.question-answer:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
 .chat-actions { display: flex; justify-content: space-between; margin-top: 8px; }
 .chat-actions-left { display: flex; gap: 6px; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
@@ -994,8 +1011,8 @@ button.link:hover { background: none; }
 }
 .chat-history-forget { margin: 4px 4px 0 0; }
 .chat-history-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
-.chat-history-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-history-meta .muted { white-space: nowrap; }
+.chat-history-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 3em; }
+.chat-history-meta .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 
@@ -1145,6 +1162,9 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 /* ---- the task list -------------------------------------------------------- */
 .tasks-dock { position: absolute; left: 16px; bottom: 16px; z-index: 8; display: flex; gap: 8px; transition: left 0.25s; }
 .tasks-dock.beside-chat, .tasks.beside-chat { left: 412px; }
+/* Beside a docked chat with its console panel open (wider), the task list's tab moves along and the colour key steps aside. */
+.app:has(.chat.with-consoles:not(.floating):not(.full):not(.phone)) .tasks-dock.beside-chat { left: min(886px, calc(100% - 260px)); }
+.app:has(.chat.with-consoles:not(.floating):not(.full):not(.phone)) .legend-key.beside-chat { display: none; }
 .tasks-pill, .tasks-new { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px; }
 .tasks-pill.autopilot { border-color: var(--c-autopilot); }
 .tasks-pill.asking { border-color: var(--c-question); }
@@ -2526,15 +2546,14 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
     padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   .panel.win { height: 78dvh; max-height: calc(100dvh - 40px - env(safe-area-inset-top)); }
-  /* Consoles: a sheet along the bottom, the newest one on top. */
-  .consoles-list-win.win, .console-win.win {
+  /* The overview of running programs: a sheet along the bottom. */
+  .consoles-list-win.win {
     position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 17;
     border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -12px 40px var(--c-chat-shadow);
     padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   .consoles-list-win.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
-  .console-win.win { height: calc(100dvh - 40px - env(safe-area-inset-top)); }
-  .consoles-list-win.win.front, .console-win.win.front { z-index: 18; }
+  .consoles-list-win.win.front { z-index: 18; }
   .console-page iframe { height: 60dvh; }
   .tasks.win { max-height: min(85dvh, calc(100dvh - 40px - env(safe-area-inset-top))); }
   /* Code Space's panel leaves more of the picture in sight above it. */
@@ -2577,6 +2596,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   }
   .chat.closed { transform: translateY(30px); }
   .chat-grip { display: none; } /* filling the screen, the chat isn't moved */
+  /* Its consoles cover the chat while open ("Back to chat" switches back). */
+  .chat.with-consoles .chat-main { display: none; }
+  .chat.with-consoles .chat-consoles { flex: 1 1 auto; max-width: none; border-left: 0; padding-left: 0; }
   .chat-actions { flex-wrap: wrap; gap: 6px; }
   .chat-actions-left { flex-wrap: wrap; }
   .chat-actions button[type="submit"] { margin-left: auto; }

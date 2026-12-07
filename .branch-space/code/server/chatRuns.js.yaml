@@ -24,10 +24,10 @@ symbols:
     fingerprint: 7576228e
   changedNote:
     description: The words that tell Claude the person changed a command it suggested before it ran, and from what.
-    fingerprint: eefbd3f9
+    fingerprint: 1d4a3655
   runHowTo:
-    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in one of the branch's consoles, which the person watches while the chat stays open (the one they look at, unless it is busy), how to name a console when the person asks for one, what the console types (terminal, desktop, container) mean and that it should say so when a command opens something on the person's screen, and that sudo's password is asked for there, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
-    fingerprint: 2555508d
+    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in one of the chat's consoles, shown beside the chat, which the person watches while the chat stays open (the tab they look at, unless it is busy: then a free or new tab), how to name a console when the person asks for one, what the console types (terminal, desktop, container) mean and that it should say so when a command opens something on the person's screen, and that sudo's password is asked for there, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
+    fingerprint: 63001db1
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -42,7 +42,7 @@ symbols:
     fingerprint: 644c2b4c
   runReport:
     description: "What Claude is told about the commands it asked to run (and what the person changed them from, if they did), with how each ended, the end of its output, the pictures and pages it made, a sudo password the person cancelled, and the branch the folder was on when that wasn't the chat's."
-    fingerprint: efbfa8aa
+    fingerprint: 957e18a8
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36
@@ -51,17 +51,17 @@ symbols:
     notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D.
     fingerprint: 89266fb9
   runningNote:
-    description: "What Claude is told with a message about the commands from its chat still running in consoles: which, for how long, whether sudo waits for the password, and the end of their output so far, so it can talk about them while they run."
-    fingerprint: b1536356
+    description: "What Claude is told with a message about the commands from its chat still running in consoles: which, for how long, whether sudo waits for the password, and the end of their output so far (secrets blanked), so it can talk about them while they run."
+    fingerprint: 5918ee76
   consoleAsked:
     description: The console a run block names, such as console="server", if any.
     fingerprint: 361f3605
   consolesNote:
-    description: "What Claude is told with a message about the branch's consoles: their names, types and what runs in each, so the person can say \"run it in the server console\" and Claude can mention a console that uses the desktop; nothing when there is only one, free and an ordinary terminal. A command the person typed is named only where they let Claude see it; else the console is just said to be busy."
-    fingerprint: "440e7007"
+    description: "What Claude is told with a message about its chat's consoles: their names, types and what runs in each, so the person can say \"run it in the server console\" and Claude can mention a console that uses the desktop; nothing when there is only one, free and an ordinary terminal. A command the person typed is named only where they let Claude see it; else the console is just said to be busy."
+    fingerprint: 290b73e2
   ownNote:
-    description: "What Claude is told about the commands the person typed themselves, only from consoles where they switched on \"Let Claude see what I run here\": each command, where it ran, how it ended and the end of its output, so \"I ran this and it failed, why?\" can be answered."
-    fingerprint: 29bdc136
+    description: "What Claude is told about the commands the person typed themselves in its chat's consoles, from those where Claude may see (the default): each command, where it ran, how it ended and the end of its output, secrets blanked, so \"I ran this and it failed, why?\" can be answered."
+    fingerprint: 39d3c2ff
   commandEnv:
     description: "The settings a console's command runs with: output printed at once (so it shows live) and no colours or terminal tricks a console can't show."
     fingerprint: 3cd46c9e

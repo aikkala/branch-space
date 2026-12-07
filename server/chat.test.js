@@ -648,3 +648,19 @@ echo '{"type":"result","result":"done","session_id":"s1"}'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('resend sends an unanswered message again without repeating it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-resend-'));
+  const repo = new Repo(await makeRepo(dir));
+  const chats = new Chats(repo, path.join(dir, 'data'), { bin: fakeClaude(dir) });
+  fs.writeFileSync(path.join(dir, 'fail'), '');
+  await chats.send('hello', 'main', { defaultBranch: 'main' });
+  const failed = await settle(chats, 'main');
+  assert.ok(failed.error);
+  fs.rmSync(path.join(dir, 'fail'));
+  await chats.resend('main', { defaultBranch: 'main' });
+  const view = await settle(chats, 'main');
+  assert.equal(view.error, null);
+  assert.deepEqual(view.messages.map((m) => m.role + ':' + m.text), ['user:hello', 'claude:reply 2']);
+  await assert.rejects(chats.resend('main', {}), /no unanswered message/);
+});
