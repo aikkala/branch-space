@@ -55,6 +55,17 @@ export function outputLines(text) {
   return `${n} line${n === 1 ? '' : 's'}`;
 }
 
+/**
+ * The note under the person's message when Claude was shown the output so far of commands still running from the
+ * chat (`saw`: the message's sawRunning, each { command, lines }), or '' when it wasn't.
+ */
+export function sawRunningWords(saw) {
+  if (!saw?.length) return '';
+  const lines = (n) => (n ? `its latest ${n} line${n === 1 ? '' : 's'}` : 'it had printed nothing yet');
+  if (saw.length === 1) return `Sent with what ${saw[0].command} has printed so far, while it still runs (${lines(saw[0].lines)}).`;
+  return `Sent with what ${saw.length} commands still running have printed so far.`;
+}
+
 /** What a command set up to run later waits for, in plain words (`afterCommand`: the command it waits for). */
 export function laterWaitWords(m) {
   if (m.wait === 'work') return "Claude's work on this branch has finished";
