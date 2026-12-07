@@ -328,7 +328,7 @@ test('ending a full terminal hangs up what runs in it, as closing a window would
   assert.equal(Date.now() - t0 < 4000, true);
 });
 
-test('through the app: a console\'s full terminal opens over its WebSocket in the branch\'s folder, only for the app\'s own page', { skip: noPty, timeout: 30000 }, async () => {
+test('through the app: a console\'s own real terminal opens over its WebSocket in the branch\'s folder, only for the app\'s own page', { skip: noPty, timeout: 30000 }, async () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-fullterm-routes-')));
   let project;
   let server;
@@ -367,22 +367,29 @@ test('through the app: a console\'s full terminal opens over its WebSocket in th
     });
     assert.equal(refused, 403);
 
-    // The app's page: a real terminal in the project's folder (the main line), with a command typed into it.
-    const a = open({ branch: 'main', cols: '90', rows: '25', run: 'tty; stty size; pwd' });
+    // The app's page: the console is a real terminal in the project's folder (the main line), which the person types
+    // into. (A command asked for along with it isn't typed: the console itself is the terminal.)
+    const a = open({ branch: 'main', cols: '90', rows: '25', run: 'echo not-typed' });
     await until(() => a.got.some((m) => m.type === 'ready'), 'ready');
     assert.equal(a.got[0].fresh, true);
+    await until(() => a.text().includes('\x1b]133;B\x07'), 'its prompt');
+    a.ws.send(JSON.stringify({ type: 'input', data: 'tty; stty size; pwd\r' }));
     await until(() => /25 90/.test(a.text()) && a.text().includes(repoDir), 'the command\'s answers');
     assert.match(a.text(), /\/dev\/(pts\/\d+|ttys\d+)/);
+    assert.doesNotMatch(a.text(), /not-typed/);
     const first = project.chats.consoles.firstTerminal('main', { chat: project.chats.get('main').id });
-    assert.notEqual(project.chats.consoles.fullOf(first.id), null);
+    assert.notEqual(project.chats.consoles.shellOf(first.id), null);
     const state = await (await fetch(`http://${host}/api/state`)).json();
-    assert.notEqual(state.terminals.find((t) => t.id === first.id).full, null);
+    const shown = state.terminals.find((t) => t.id === first.id);
+    assert.equal(shown.live, true);
+    assert.notEqual(shown.shell, null);
+    // (What the person ran there is a run of theirs, as a command typed into the console always was.)
+    await until(() => project.chats.consoles.terminalRuns(first.id).some((c) => c.kind === 'own' && c.status === 'done'), 'their run');
 
     // A second page (or the same one after a reload) joins it and sees what it showed.
-    const b = open({ branch: 'main', id: first.id, cols: '90', rows: '25', run: 'echo not-typed' });
+    const b = open({ branch: 'main', id: first.id, cols: '90', rows: '25' });
     await until(() => b.got.some((m) => m.type === 'ready'), 'the second page ready');
     assert.equal(b.got[0].fresh, false);
-    assert.equal(b.got[0].skipped, 'echo not-typed');
     assert.match(b.got[0].replay, /25 90/);
     b.ws.send(JSON.stringify({ type: 'input', data: 'echo from-b\r' }));
     await until(() => /from-b/.test(a.text()), 'what one page types shows on the other');
@@ -396,7 +403,7 @@ test('through the app: a console\'s full terminal opens over its WebSocket in th
     const res = await fetch(`http://${host}/api/terminals/full-end`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: first.id }) });
     assert.equal((await res.json()).ended, true);
     await until(() => a.got.some((m) => m.type === 'exit') && b.got.some((m) => m.type === 'exit'), 'both pages told it ended');
-    assert.equal(project.chats.consoles.fullOf(first.id), null);
+    assert.equal(project.chats.consoles.shellOf(first.id), null);
   } finally {
     for (const ws of sockets) ws.terminate();
     project?.chats?.consoles?.endAllFull();

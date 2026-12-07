@@ -343,6 +343,7 @@ export function firstCommand(text, max = 8000) {
  * skipped }, then { type: 'output', data } as the terminal shows things and { type: 'exit', code } when it ends.
  * `fresh`: the terminal was opened just now (`run`, a command to type into it, is then typed once its shell is ready;
  * into one already open it is not, as something else may run there: `skipped` says so). `onEnd` ends the terminal.
+ * A console's real terminal (see shell.js) also sends { type: 'reset', replay } when it was cleared.
  */
 export function connectTerminal(ws, session, { fresh = false, run = null, onEnd = () => session.end() } = {}) {
   const send = (msg) => {
@@ -356,8 +357,11 @@ export function connectTerminal(ws, session, { fresh = false, run = null, onEnd 
   }
   const onData = (data) => send({ type: 'output', data });
   const onExit = ({ code }) => send({ type: 'exit', code });
+  // (A console's real terminal that was cleared: the page shows what is left of it afresh.)
+  const onReset = (replay) => send({ type: 'reset', replay });
   session.on('data', onData);
   session.on('exit', onExit);
+  session.on('reset', onReset);
   if (fresh && command) typeWhenSettled(session, command);
   ws.on('message', (raw) => {
     let msg;
@@ -378,6 +382,7 @@ export function connectTerminal(ws, session, { fresh = false, run = null, onEnd 
   ws.on('close', () => {
     session.off('data', onData);
     session.off('exit', onExit);
+    session.off('reset', onReset);
   });
 }
 

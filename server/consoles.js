@@ -5,9 +5,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addOutput, commandEnv, startCommand } from './chatRuns.js';
+import { MAX_OUTPUT, addOutput, commandEnv, startCommand } from './chatRuns.js';
 import { MAX_PTYS, PtySession, keepEnd, ptyEnv, ptyUnavailable, userShell } from './pty.js';
-import { MAX_OUTPUT } from './chatRuns.js';
 import { RAW_MAX, TerminalShell, plainText } from './shell.js';
 import { blankSecrets } from './secrets.js';
 
@@ -128,6 +127,70 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 /** The key of the consoles of one chat on one branch (null: those no chat has taken yet). */
 const groupKey = (branch, chat) => `${branch}\n${chat ?? ''}`;
 const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+/** A folder's inode (to tell a folder made afresh at the same place), or null. */
+function inodeOf(folder) {
+  try {
+    return fs.statSync(folder).ino;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What is typed into a console's real terminal for Claude's command `command`: a command of several lines grouped in
+ * braces (so the shell runs it as one), after `cd` into `cdTo` when the terminal's shell is elsewhere (the person moved,
+ * or the branch's copy was made afresh), so it runs in the branch's folder as an approved command always has.
+ */
+export function commandToType(command, cdTo = null) {
+  let text = String(command ?? '').replace(/\r\n?/g, '\n').trim();
+  if (text.includes('\n')) text = `{\n${text}\n}`;
+  return cdTo ? `cd -- ${shellQuote(cdTo)} && ${text}` : text;
+}
+
+/** Whether Claude's command must move a real terminal's shell into `folder` first (see commandToType). */
+function needsCd(shell, folder) {
+  if (!folder) return false;
+  if (realOr(shell.cwd ?? '') !== realOr(folder)) return true;
+  const ino = inodeOf(folder);
+  return ino != null && shell.cwdIno != null && ino !== shell.cwdIno;
+}
+
+/** Resolves once a real terminal's shell is back at its prompt (at most `ms`), or at once when it's busy or typed in. */
+function waitFree(shell, ms) {
+  if (shell.free || shell.exited || shell.current || shell.typing) return Promise.resolve(shell.free);
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      shell.off('free', done);
+      shell.off('exit', done);
+      resolve(shell.free);
+    };
+    const timer = setTimeout(done, ms);
+    timer.unref?.();
+    shell.on('free', done);
+    shell.on('exit', done);
+  });
+}
+
+/**
+ * The lines a real terminal shows under a command that made pictures or web pages (`c.pictures`), after its output
+ * (`raw`): each a link (OSC 8, `bs-file:<run id>/<path>`) the page opens beside the console (a web page) or that is
+ * shown in the chat (a picture).
+ */
+export function madeLines(c, raw = '') {
+  const made = c?.pictures ?? [];
+  if (!made.length) return '';
+  const safe = (s) => String(s).replace(/[\x00-\x1f\x7f]/g, '');
+  const lines = made.slice(0, 6).map((p) => {
+    const uri = `bs-file:${encodeURIComponent(c.id)}/${p.path.split('/').map(encodeURIComponent).join('/')}`;
+    const what = p.kind === 'page' ? 'web page' : 'picture';
+    const where = p.kind === 'page' ? 'click to open it' : 'shown in the chat';
+    return `\x1b[2m↳ made a ${what}: \x1b[22m\x1b]8;;${uri}\x07\x1b[4m${safe(p.path)}\x1b[24m\x1b]8;;\x07\x1b[2m (${where})\x1b[0m`;
+  });
+  if (made.length > 6) lines.push(`\x1b[2m↳ and ${made.length - 6} more\x1b[0m`);
+  return `${raw && !/\n$/.test(raw) ? '\r\n' : ''}${lines.join('\r\n')}\r\n`;
+}
 
 /**
  * The pictures and web pages in `folder` made or changed since `since` (a time in ms), newest first, at most `limit`:
@@ -418,6 +481,9 @@ export class Consoles extends EventEmitter {
   constructor(dataDir, { scanMs = 1500, askpass = process.platform !== 'win32', terminals = false, now = () => Date.now(), pty = null } = {}) {
     super();
     this.live = !!terminals;
+    this.liveOk = undefined; // whether this computer has real terminals (looked at once, when first needed)
+    this.liveShells = new Map(); // console id -> its real terminal (TerminalShell), while it is open
+    this.endedShells = new Map(); // console id -> what its real terminal showed last, once it ended (kept in memory)
     this.raws = new Map(); // run id -> what its command showed in a real terminal (for the plain text Claude gets)
     this.makePty = pty ? Object.assign((opts) => pty(opts), { custom: true }) : (opts) => new PtySession(opts);
     this.ptys = new Map(); // console id -> its full terminal (see openFull), while it is open
@@ -555,7 +621,10 @@ export class Consoles extends EventEmitter {
   async start({ command, folder, env = process.env, branch = null, chat = null, kind = 'run', runId = null, laterId = null, where = null, mismatch = null, terminal = null, type = null, run: runText = null, cwd = null, input = false, state = null }) {
     const id = newId();
     const startedAt = this.now();
-    const home = branch ? (this.terms.get(terminal)?.branch === branch && !this.terms.get(terminal).gone ? this.terms.get(terminal) : this.pickTerminal(branch, { chat: chat?.id ?? null }).terminal) : null;
+    const given = this.terms.get(terminal);
+    // (A real terminal that is busy, or that the person is typing in, never gets Claude's command: see pickTerminal.)
+    const usable = given?.branch === branch && !given.gone && (kind === 'own' || !this.usesShell(given) || this.freeFor(given));
+    const home = branch ? (usable ? given : this.pickTerminal(branch, { chat: given?.branch === branch ? given.chat ?? null : chat?.id ?? null }).terminal) : null;
     // Where it runs: what the person set the console to, else what Claude said, else a guess from the command.
     const runType = home?.typeFixed ?? asType(type) ?? consoleTypeOf(command) ?? 'terminal';
     const c = {
@@ -569,6 +638,8 @@ export class Consoles extends EventEmitter {
       home.type = runType;
       this.emit('terminal', this.terminalView(home));
     }
+    // (In a real terminal, Claude's command is typed into the console's shell; see startInShell.)
+    if (home && kind !== 'own' && this.usesShell(home)) return this.startInShell(c, { folder, env });
     const key = crypto.randomBytes(18).toString('hex');
     const helper = await this.helperReady();
     const extra = {};
@@ -773,16 +844,28 @@ export class Consoles extends EventEmitter {
     if (this.timers.has(id)) return;
     this.timers.set(id, setTimeout(() => {
       this.timers.delete(id);
+      this.syncRaw(id);
       const c = this.items.get(id);
       if (c) this.emit('console', this.view(c));
     }, 200));
+  }
+
+  /** A command in a real terminal: its plain output (for the chat and Claude) made from what the terminal showed. */
+  syncRaw(id) {
+    const raw = this.raws.get(id);
+    const c = this.items.get(id);
+    if (raw == null || !c) return;
+    const text = plainText(raw).replace(/^\n+/, '');
+    c.output = text.length > MAX_OUTPUT ? text.slice(-MAX_OUTPUT) : text;
+    c.truncated = c.truncated || text.length > MAX_OUTPUT || raw.length >= RAW_MAX;
   }
 
   /** Look in a running console's folder for new pictures and pages (and save its output now and then). */
   look(id) {
     const c = this.items.get(id);
     if (!c) return;
-    const found = findPictures(c.folder, (c.startedAt ?? 0) - 1000);
+    // (A command in a real terminal: what it made is looked for once it ended, see finish.)
+    const found = c.inTerminal ? c.pictures : findPictures(c.folder, (c.startedAt ?? 0) - 1000);
     if (!samePictures(found, c.pictures)) {
       c.pictures = found;
       this.emit('console', this.view(c));
@@ -893,7 +976,19 @@ export class Consoles extends EventEmitter {
   /** Forget finished consoles over the limits: older than a week, or beyond the newest MAX_KEPT. */
   tidy() {
     const now = this.now();
-    const finished = [...this.items.values()].filter((c) => c.status !== 'running').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+    // (The person's own commands in a real terminal that made nothing: only the latest few of each console, as the
+    // terminal itself shows them; they don't push out the others.)
+    const plain = (c) => c.kind === 'own' && c.inTerminal && !c.pictures?.length;
+    const perConsole = new Map();
+    for (const c of [...this.items.values()].filter((x) => x.status !== 'running' && plain(x)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))) {
+      const n = (perConsole.get(c.terminal) ?? 0) + 1;
+      perConsole.set(c.terminal, n);
+      if (n > MAX_OWN_KEPT || now - (c.endedAt ?? now) > KEEP_MS) {
+        this.items.delete(c.id);
+        this.emit('gone', c.id);
+      }
+    }
+    const finished = [...this.items.values()].filter((c) => c.status !== 'running' && !plain(c)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
     finished.forEach((c, i) => {
       if (i >= MAX_KEPT || now - (c.endedAt ?? now) > KEEP_MS) {
         this.items.delete(c.id);
@@ -911,8 +1006,15 @@ export class Consoles extends EventEmitter {
 
   /** A console as the page sees it. */
   terminalView(t) {
-    const full = t ? this.ptys.get(t.id) : null;
-    return t ? { ...t, notes: [...(t.notes ?? [])], share: !!t.share, here: shellWhere(this.shells.get(t.id)?.place), full: full && !full.exited ? { since: full.startedAt } : null } : null;
+    if (!t) return null;
+    const full = this.ptys.get(t.id);
+    const live = this.usesShell(t);
+    const shell = live ? this.shellOf(t.id) : null;
+    return {
+      ...t, notes: [...(t.notes ?? [])], share: !!t.share, here: shellWhere(this.shells.get(t.id)?.place), full: full && !full.exited ? { since: full.startedAt } : null,
+      // (A real terminal: whether its shell is open, and whether the person has a command line of their own started.)
+      live, shell: shell ? { since: shell.startedAt, typing: shell.typing, running: !!shell.current } : null,
+    };
   }
 
   /** Every console of every branch (also those of closed branches), oldest first. */
@@ -1145,6 +1247,9 @@ export class Consoles extends EventEmitter {
     }
     t.notes = [];
     t.clearedAt = this.now();
+    // (A real terminal forgets what it showed before its current prompt.)
+    this.shellOf(t.id)?.clearHistory();
+    this.endedShells.delete(t.id);
     this.save();
     this.emit('terminal', this.terminalView(t));
     return this.terminalView(t);
@@ -1170,8 +1275,8 @@ export class Consoles extends EventEmitter {
   /**
    * The console of `chat` on `branch` a new command goes to: the one Claude named (`named`; a name the chat has no
    * console for opens a new console with it), else the one the person is looking at, else the chat's first. If
-   * something still runs there (a server, say), it goes to a free console of the same chat instead, or a new one is
-   * opened there, so it neither waits nor interrupts. Returns { terminal, wanted, moved } (`moved`: the wanted one was
+   * something still runs there (a server, say), or the person has started typing a command line in its terminal, it
+   * goes to a free console of the same chat instead, or a new one is opened there, so it neither waits nor interrupts. Returns { terminal, wanted, moved } (`moved`: the wanted one was
    * busy).
    */
   pickTerminal(branch, { named = null, chat = null } = {}) {
@@ -1187,8 +1292,8 @@ export class Consoles extends EventEmitter {
       }
     }
     wanted ??= this.lookingAt(branch, chat) ?? this.firstTerminal(branch, { chat });
-    if (!this.busyTerminal(wanted.id)) return { terminal: wanted, wanted, moved: false };
-    const free = this.terminalsOf(branch, { chat }).find((t) => !this.busyTerminal(t.id));
+    if (this.freeFor(wanted)) return { terminal: wanted, wanted, moved: false };
+    const free = this.terminalsOf(branch, { chat }).find((t) => this.freeFor(t));
     if (free) return { terminal: free, wanted, moved: true };
     if (this.terminalsOf(branch, { chat }).length >= MAX_PER_CHAT) return { terminal: wanted, wanted, moved: false };
     return { terminal: this.addTerminal(branch, '', { chat }), wanted, moved: true };
@@ -1241,6 +1346,247 @@ export class Consoles extends EventEmitter {
     this.save();
   }
 
+  // ---- real terminals: each console the person's own shell, shared with Claude (see shell.js) ---------------------
+
+  /** Whether console `t` is a real terminal (where the `terminals` option is on and the computer has them). */
+  usesShell(t) {
+    if (!this.live || !t) return false;
+    if (this.liveOk === undefined) this.liveOk = this.makePty.custom || !ptyUnavailable();
+    return this.liveOk && SHELL_TYPES.has(t.type ?? 'terminal');
+  }
+
+  /** Console `id`'s real terminal while it is open, else null. */
+  shellOf(id) {
+    const s = id ? this.liveShells.get(id) : null;
+    return s && !s.exited ? s : null;
+  }
+
+  /**
+   * Whether a command of Claude's may go to console `t` now: nothing runs there (nor waits to be typed in), and, in a
+   * real terminal, the person hasn't started a command line of their own at its prompt.
+   */
+  freeFor(t) {
+    if (!t || this.busyTerminal(t.id)) return false;
+    const s = this.shellOf(t.id);
+    return !s || s.phase === 'starting' || (!s.typing && !s.current && !s.pending);
+  }
+
+  /**
+   * Open console `terminal`'s real terminal, or find the one open already: the person's shell, with the markers (see
+   * shell.js), in `folder` (the branch's folder) with `env`, of `cols` × `rows`. Returns { session, fresh }. It stays
+   * open while the page is closed, until its shell ends (the person typed exit) or the console goes.
+   */
+  openShell({ terminal, folder, env = process.env, cols = SHELL_COLS, rows = SHELL_ROWS }) {
+    const t = this.mustTerminal(terminal);
+    const open = this.shellOf(t.id);
+    if (open) return { session: open, fresh: false };
+    if (t.gone) throw new Error('This console\'s branch was closed, so nothing more can run here.');
+    let n = 0;
+    for (const s of this.liveShells.values()) if (!s.exited) n++;
+    if (n >= MAX_PTYS) throw new Error(`At most ${MAX_PTYS} consoles can have their terminal open at once. Close a console first (or type exit in one).`);
+    const shell = new TerminalShell({ cwd: folder, env, cols, rows, pty: (opts) => this.makePty(opts), hooks: this.shellHooks(t.id) });
+    shell.folder = folder;
+    shell.cwdIno = inodeOf(folder);
+    this.liveShells.set(t.id, shell);
+    this.endedShells.delete(t.id);
+    shell.on('exit', () => {
+      if (this.liveShells.get(t.id) !== shell) return;
+      this.liveShells.delete(t.id);
+      this.endedShells.set(t.id, { replay: shell.replay, code: shell.exited?.code ?? null, at: this.now() });
+      const now = this.terms.get(t.id);
+      if (now) this.emit('terminal', this.terminalView(now));
+      this.emit('shellEnded', t.id);
+    });
+    this.emit('terminal', this.terminalView(t));
+    return { session: shell, fresh: true };
+  }
+
+  /** What console `id`'s real terminal showed before it ended ({ replay, code, at }), while it is remembered. */
+  endedShell(id) {
+    return this.endedShells.get(id) ?? null;
+  }
+
+  /** How console `tid`'s real terminal tells this list about its commands (see TerminalShell's hooks). */
+  shellHooks(tid) {
+    const shellNow = () => this.liveShells.get(tid);
+    return {
+      started: ({ who, command, id }) => {
+        const mine = id ? this.items.get(id) : null;
+        if (who === 'claude' && mine) return id;
+        // The person's own command, typed into the terminal: a run of theirs, as runOwn's.
+        const t = this.terms.get(tid);
+        const shell = shellNow();
+        const folder = shell?.folder ?? null;
+        const own = {
+          id: newId(), kind: 'own', command: String(command ?? '').slice(0, MAX_OWN_COMMAND), branch: t?.branch ?? null, chat: null, runId: null, laterId: null,
+          folder, where: null, mismatch: null, terminal: tid, type: t?.typeFixed ?? consoleTypeOf(command) ?? 'terminal',
+          status: 'running', startedAt: this.now(), endedAt: null, exitCode: null, error: null, note: null, stopping: false,
+          output: '', truncated: false, pictures: [], password: null, passwordAsks: 0, passwordCancelled: false,
+          here: shellWhere(shellPlace(folder, shell?.cwd ?? folder)), inTerminal: true,
+        };
+        this.items.set(own.id, own);
+        this.raws.set(own.id, '');
+        this.handles.set(own.id, this.shellHandle(own.id));
+        this.tidy();
+        this.save();
+        this.emit('console', this.view(own));
+        this.emit('started', this.view(own));
+        return own.id;
+      },
+      output: (id, text) => {
+        const c = this.items.get(id);
+        if (!c) return;
+        this.raws.set(id, keepEnd((this.raws.get(id) ?? '') + text, RAW_MAX));
+        this.notePasswordAsk(c);
+        this.changed(id);
+      },
+      ended: (id, { code = null, ran = true, gone = false } = {}) => {
+        const c = this.items.get(id);
+        if (!c || c.status !== 'running') return '';
+        this.syncRaw(id);
+        const raw = this.raws.get(id) ?? '';
+        this.raws.delete(id);
+        if (gone) c.note = 'its console\'s terminal ended while it ran';
+        // (Ctrl+C, or Stop: it was stopped rather than failed.)
+        const stopped = ran && (c.stopping || code === 130);
+        this.finish(id, { exitCode: code, error: ran ? null : gone ? null : 'The console\'s shell didn\'t run it (see the console).', stopped: stopped || (gone && !ran) });
+        return madeLines(this.items.get(id), raw);
+      },
+      cwd: (folder) => {
+        const shell = shellNow();
+        if (shell) shell.cwdIno = inodeOf(folder);
+        const t = this.terms.get(tid);
+        if (!t || !shell) return;
+        const was = this.shells.get(tid) ?? { set: {}, unset: [] };
+        this.shells.set(tid, { ...was, place: shellPlace(shell.folder, folder) });
+        this.emit('terminal', this.terminalView(t));
+      },
+      changed: () => {
+        const t = this.terms.get(tid);
+        const s = shellNow();
+        const key = s ? `${s.typing}:${!!s.current}` : '';
+        if (!t || key === (t.shellKey ?? '')) return;
+        Object.defineProperty(t, 'shellKey', { value: key, writable: true, enumerable: false, configurable: true });
+        this.emit('terminal', this.terminalView(t));
+      },
+    };
+  }
+
+  /** How a command in a real terminal is stopped (Stop: Ctrl+C; Force stop: at once; ended: both, a moment apart). */
+  shellHandle(id) {
+    const shellNow = () => {
+      const c = this.items.get(id);
+      return c ? this.shellOf(c.terminal) : null;
+    };
+    const timer = setInterval(() => this.look(id), Math.max(this.scanMs, 10_000));
+    timer.unref?.();
+    return {
+      timer,
+      stop: () => {
+        const s = shellNow();
+        if (s?.current?.id === id) s.interrupt();
+        else if (s?.pending?.id === id) s.interrupt();
+        else this.notTyped(id);
+      },
+      force: () => {
+        const s = shellNow();
+        if (s?.current?.id === id) {
+          s.signal('KILL');
+          s.interrupt();
+        } else this.notTyped(id);
+      },
+      end: () => {
+        const s = shellNow();
+        if (s?.current?.id !== id) return this.notTyped(id);
+        s.interrupt();
+        const later = setTimeout(() => {
+          if (shellNow()?.current?.id === id) shellNow().signal('KILL');
+        }, 3000);
+        later.unref?.();
+      },
+    };
+  }
+
+  /** Claude's command `id` stopped before it was typed into its terminal. */
+  notTyped(id) {
+    const c = this.items.get(id);
+    if (!c || c.status !== 'running' || this.shellOf(c.terminal)?.current?.id === id) return;
+    if (this.shellOf(c.terminal)?.pending?.id === id) return;
+    c.typeCancelled = true;
+    this.finish(id, { stopped: true });
+  }
+
+  /**
+   * A command in a real terminal whose output now ends in a password question (sudo, ssh, su): the console and the
+   * chat say so (and a notification is sent) until something more is shown. The person types it into the terminal.
+   */
+  notePasswordAsk(c) {
+    const raw = this.raws.get(c.id) ?? '';
+    const last = plainText(raw.slice(-400)).split('\n').at(-1) ?? '';
+    const m = ASKS_PASSWORD.exec(last);
+    if (m && !c.password) {
+      c.passwordAsks = (c.passwordAsks ?? 0) + 1;
+      c.password = { prompt: cleanPrompt(m[1]), attempt: c.passwordAsks, since: this.now(), inTerminal: true };
+      this.emit('console', this.view(c));
+      this.emit('password', this.view(c));
+    } else if (!m && c.password && last.trim()) {
+      c.password = null;
+      this.emit('console', this.view(c));
+    } else if (!m && c.password && /\n\s*$/.test(plainText(raw.slice(-40)))) {
+      c.password = null;
+      this.emit('console', this.view(c));
+    }
+  }
+
+  /**
+   * Claude's command `c` (a run just made by start) in its console's real terminal: it is typed in there once the
+   * terminal is ready, nothing runs there and the person hasn't started a command line of their own; otherwise it goes
+   * to another free console of the chat, or a new one (see pickTerminal). Resolves with its view.
+   */
+  startInShell(c, { folder, env }) {
+    c.inTerminal = true;
+    this.raws.set(c.id, '');
+    this.handles.set(c.id, this.shellHandle(c.id));
+    this.tidy();
+    this.save();
+    this.emit('console', this.view(c));
+    this.emit('started', this.view(c));
+    this.typeRun(c.id, { folder, env }).catch((err) => {
+      const now = this.items.get(c.id);
+      if (now?.status === 'running' && this.shellOf(now.terminal)?.current?.id !== c.id) this.finish(c.id, { error: err.message });
+    });
+    return Promise.resolve(this.view(c));
+  }
+
+  async typeRun(id, { folder, env }) {
+    for (let tries = 0; tries < MAX_PER_CHAT + 1; tries++) {
+      const c = this.items.get(id);
+      if (!c || c.status !== 'running') return;
+      const t = this.terms.get(c.terminal);
+      if (!t || t.gone) throw new Error('Its console was closed before it could start.');
+      const { session: shell } = this.openShell({ terminal: t.id, folder, env });
+      await shell.ready();
+      await waitFree(shell, 1500);
+      if (this.items.get(id)?.status !== 'running') return;
+      if (shell.free) {
+        const cd = needsCd(shell, folder);
+        if (shell.type(commandToType(c.command, cd ? folder : null), id)) {
+          if (cd) {
+            shell.cwdIno = inodeOf(folder);
+          }
+          return;
+        }
+      }
+      // (Something runs there, or the person started typing meanwhile: another free console, or a new one.)
+      const { terminal: next } = this.pickTerminal(t.branch, { chat: t.chat });
+      if (!next || next.id === t.id) throw new Error('Every console of this chat is busy, so it couldn\'t start. Close one, or try again once one is free.');
+      c.terminal = next.id;
+      this.save();
+      this.emit('console', this.view(c));
+    }
+    throw new Error('No console of this chat was free for it.');
+  }
+
   // ---- the full terminal: a real terminal for programs that need one ----------------------------------------------
 
   /**
@@ -1281,17 +1627,22 @@ export class Consoles extends EventEmitter {
     return s && !s.exited ? s : null;
   }
 
-  /** End console `id`'s full terminal, as closing a terminal window would (what runs in it is hung up). */
+  /**
+   * End console `id`'s full terminal (and its real terminal, where consoles are real terminals), as closing a terminal
+   * window would (what runs in it is hung up).
+   */
   endFull(id) {
+    const live = this.liveShells.get(id);
+    if (live) live.end();
     const s = this.ptys.get(id);
-    if (!s) return false;
+    if (!s) return !!live;
     s.end();
     return true;
   }
 
   /** End every full terminal (the project is closed). */
   endAllFull() {
-    for (const id of [...this.ptys.keys()]) this.endFull(id);
+    for (const id of new Set([...this.ptys.keys(), ...this.liveShells.keys()])) this.endFull(id);
   }
 
   /** Why a full terminal can't open on this computer, in plain words, or null when it can. */
@@ -1387,7 +1738,12 @@ export class Consoles extends EventEmitter {
   answerPassword(id, password) {
     const c = this.mustGet(id);
     if (typeof password !== 'string' || !password) throw new Error('Type the password first');
-    if (!this.answerHelper(id, password)) throw new Error('The command isn\'t asking for a password any more');
+    if (c.inTerminal) {
+      // (Asked in a real terminal: typed into it, as the person would. The program doesn't show it.)
+      const shell = this.shellOf(c.terminal);
+      if (!c.password || shell?.current?.id !== id) throw new Error('The command isn\'t asking for a password any more');
+      shell.session.write(`${password.replace(/[\r\n]+/g, '')}\r`);
+    } else if (!this.answerHelper(id, password)) throw new Error('The command isn\'t asking for a password any more');
     c.password = null;
     this.emit('console', this.view(c));
     return this.view(c);
@@ -1396,10 +1752,24 @@ export class Consoles extends EventEmitter {
   /** The person doesn't want to give the password: sudo gets none, and the command fails as it would without it. */
   cancelPassword(id) {
     const c = this.mustGet(id);
+    // (In a real terminal: Ctrl+C, so the program stops asking.)
+    if (c.inTerminal && c.password && this.shellOf(c.terminal)?.current?.id === id) this.shellOf(c.terminal).interrupt();
     this.answerHelper(id, null);
     c.password = null;
     c.passwordCancelled = true;
     this.emit('console', this.view(c));
     return this.view(c);
   }
+}
+
+/**
+ * A console's real terminal that has ended, as connectTerminal (pty.js) takes a terminal: it shows what the terminal
+ * showed last (`last`, see Consoles.endedShell) and says it ended; typing into it does nothing.
+ */
+export function endedSession(last = null) {
+  const s = new EventEmitter();
+  return Object.assign(s, {
+    replay: last?.replay ?? '', exited: { code: last?.code ?? null }, cols: SHELL_COLS, rows: SHELL_ROWS,
+    write: () => false, resize: () => {}, end: () => {},
+  });
 }
