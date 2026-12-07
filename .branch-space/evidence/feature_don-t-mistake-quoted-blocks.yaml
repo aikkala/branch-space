@@ -1,0 +1,41 @@
+done:
+  - All block kinds in Claude's chat reply (task, task-edit, issue, project-issue, run/command, when-done) are found in one shared pass over the reply, in order
+  - A block opens only with backticks at the start of a line (up to 3 spaces in) and closes only with a line holding nothing but at least as many backticks; backticks mid-line never open or close one
+  - A block written inside another block is that block's text and is never acted on by itself
+  - Longer fences (four or more backticks) work, so an outer block can hold a quoted three-backtick block
+  - An unclosed block at the end of the reply still counts, closing at the end
+  - Ordinary code blocks (a language name, or none) stay in the reply as they are
+  - Tests cover the real failure (a task-edit mentioning a run block inline, and one holding a whole quoted run block) and show normal blocks are read as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: One shared reader finds every block in the reply in one pass, with line-start fences, closing lines of only backticks, longer fences, nested quoted blocks and unclosed blocks at the end
+    done: [1, 2, 4, 5]
+    files: [server/chatBlocks.js]
+    evidence:
+      - { kind: test, what: Block reading tests, test: server/chatBlocks.test.js, result: "11 tests pass; 10 of them fail on the old code (the 11th, an unclosed block at the end, already worked)" }
+  - claim: The chat takes tasks, task changes, issues, project issues, commands and when-done commands out of Claude's reply in that single pass, so a run block mentioned or quoted inside a task change, task or issue is never offered as a command and the task text stays whole
+    done: [1, 3, 7]
+    files: [server/chat.js, server/chatRuns.js, server/chatLater.js]
+    evidence:
+      - { kind: test, what: The real failure and quoted blocks, test: server/chatBlocks.test.js, result: "The task-edit keeps its full text and no command is offered; on the old code the task text was cut short and the rest offered as a command" }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1096 tests, all pass (existing tests for tasks, task changes, issues, runs and when-done blocks unchanged and passing)" }
+  - claim: Ordinary code blocks stay in the reply untouched, and blocks inside them are left alone
+    done: [6]
+    files: [server/chatBlocks.js]
+    evidence:
+      - { kind: test, what: Ordinary code blocks test, test: server/chatBlocks.test.js }
+  - claim: Normal blocks are read as before; one old slip is fixed on the way (the task reader alone also took a task-edit block for a new task, because it matched names by their start)
+    done: [7]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Several kinds in one reply, test: server/chatBlocks.test.js, result: "Running the same reply through the chat's reply handling gives the same results on the old and new code; only the stand-alone task reader differs, by no longer taking the task-edit block" }
+  - claim: Claude is told to start and end blocks on lines of their own and to use four backticks for a block that shows another block inside it
+    done: [4]
+    files: [server/chat.js]
+    evidence:
+      - { kind: command, what: Prompt includes the note, command: "node -e \"import('./server/chat.js').then(m=>{const p=m.chatSystemPrompt({branch:'main',defaultBranch:'main'});if(!p.includes('four backticks'))process.exit(1);console.log('ok')})\"", expect: ok }
+  - claim: Code Space descriptions cover the new reader and the per-kind block readers
+    done: [1]
+    files: [.branch-space/code/server/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: All descriptions match the code }

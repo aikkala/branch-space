@@ -16,9 +16,12 @@ symbols:
   mayRunUnasked:
     description: Whether a command can run without asking, being always allowed and still a simple run of an existing script.
     fingerprint: 24bacc8e
+  runBlock:
+    description: Reads one run block Claude wrote into the command, the console it named and where it said the command runs; an empty or far too long command stays in the reply.
+    fingerprint: f561007a
   takeRuns:
     description: Takes the commands Claude asked to run out of its reply, with the console it named for each and where it said the command runs (if it did), so the chat can show each one as a card to approve.
-    fingerprint: ca7cc548
+    fingerprint: 09ac35d6
   editedCommand:
     description: A command as the person wrote it when changing one Claude suggested, cleaned up the same way as Claude's own; an empty or far too long one is refused in plain words.
     fingerprint: 7576228e

@@ -1,0 +1,9 @@
+description: >
+  Finds the blocks in Claude's chat reply that the app acts on (tasks, task changes, issues, commands to run now or later) in one pass over the reply, the same way for every kind, so a block mentioned or quoted inside another one is never taken for a block of its own.
+symbols:
+  splitReply:
+    description: Cuts a reply into plain lines and blocks. A block opens only with backticks at the start of a line and closes only with a line holding nothing but at least as many backticks; a named block quoted inside another one stays inside it, and a block left open ends with the reply.
+    fingerprint: "4e264441"
+  takeBlocks:
+    description: Takes the blocks of the given kinds out of a reply, each read by its own reader, in the order they were written. Blocks of other kinds (such as ordinary code shown to the person), blocks inside other blocks, and blocks a reader can't use stay in the reply as written.
+    fingerprint: 837e192f

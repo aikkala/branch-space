@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { git } from './git.js';
 import { chatEnvNote } from './projectEnv.js';
 import { HIDDEN, blankSecrets } from './secrets.js';
+import { takeBlocks } from './chatBlocks.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -202,20 +203,26 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
+ * A ```run (or ```command) block Claude wrote, one command, read into { command, console, type } (the console and
+ * where it runs, from the block's first line, or null), or null when it is empty or far too long.
+ */
+export function runBlock({ info, body }) {
+  const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
+  if (!command || command.length > MAX_COMMAND) return null;
+  return { command, console: consoleAsked(info), type: typeAsked(info) };
+}
+
+/** The block names Claude asks to run a command with, and how each is read (see takeBlocks in chatBlocks.js). */
+export const RUN_BLOCKS = { run: runBlock, command: runBlock };
+
+/**
  * Take the commands Claude asked to run (```run blocks, one command each) out of its reply.
- * Returns { text: the reply without them, commands: [string] }.
+ * Returns { text: the reply without them, commands: [string], runs: [{ command, console, type }] }.
  */
 export function takeRuns(reply) {
-  const commands = [];
-  const runs = [];
-  const text = String(reply ?? '').replace(/```(?:run|command)([ \t][^\n]*)?\n([\s\S]*?)(?:```|$)/g, (whole, info, body) => {
-    const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
-    if (!command || command.length > MAX_COMMAND) return whole;
-    commands.push(command);
-    runs.push({ command, console: consoleAsked(info), type: typeAsked(info) });
-    return '';
-  });
-  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), commands, runs };
+  const { text, found } = takeBlocks(reply, RUN_BLOCKS);
+  const runs = found.map((f) => f.value);
+  return { text, commands: runs.map((r) => r.command), runs };
 }
 
 /** The console a run block names (```run console="server"```, or console=tests), or null. */
