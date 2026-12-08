@@ -38,6 +38,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Earlier attempts** in the side panel. **Start over from** throws the unfinished work away and gives Claude the
   same task again from the branch you pick (the main line to begin with), for when a task was started from the wrong
   branch. You can also open the task on the task list and choose **Put back in the list**.
+- **Progress bar**: early on, Claude writes down its plan as a few steps and ticks each one off as it goes. The
+  branch's side panel shows how many are done and what comes next (click the bar for the whole list), and the
+  picture shows the count and a slim bar under the branch's name. It shows how far along the work is if all goes as
+  Claude expects: when a bug or a surprise turns up, Claude adds or changes steps, so the bar can move back a little.
 - **Stop Claude**: while Claude works on a branch, its side panel has a **Stop Claude** button. Claude stops at once,
   the work done so far is kept on the branch, and the branch counts as unfinished: continue it, or start it over
   from another branch.

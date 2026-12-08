@@ -4,7 +4,7 @@ symbols:
   SidePanel:
     description: Shows a branch's state, what Claude did on it (the task and Claude's closing reply as formatted text, and what happened in the branch's chat since then, and which model built it next to the cost), its PR, Claude's steps while building it (what is run from a chat shows there, or in the Console), and the buttons for what can be done with it next. For the main line it also shows its latest release and offers to mark its newest point as one; for a branch made to fix a release, the steps left to get the fix out. On touch screens a branch that merges cleanly also gets a "Merge into main" button, since dragging its dot is fiddly with a finger. A branch that is only behind its copy on GitHub offers to get that newest version, and its PR then shows no clash or unsent changes from the older version here.
     notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes. A branch with an open PR also gets a line to hide or show again just that PR's dashed line, or to hide all PR lines.
-    fingerprint: "533b88d4"
+    fingerprint: "d0344cf8"
   ReviewButton:
     description: The "Review this work" button. It is greyed out, with a short reason under it, when the branch is already in the main line but no merge shows what it brought in, so the review would be empty.
     fingerprint: 2c30bc63
@@ -23,6 +23,9 @@ symbols:
   ForkPrPanel:
     description: Details for a PR from someone else's copy of the project, with a link to GitHub and Claude's review; it offers no building or merging, since it isn't one of the person's branches.
     fingerprint: "caa58196"
+  PlanProgress:
+    description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.
+    fingerprint: 387df934
   StopTask:
     description: The "Stop Claude" button shown while Claude works on the branch; the work so far is kept.
     fingerprint: 59af2360

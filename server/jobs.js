@@ -15,6 +15,7 @@ import { doneCriteria } from './reviewView.js';
 import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
 import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
+import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
 
 const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -221,6 +222,8 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
   }
   // Long commands also write their output to a log file the panel's console follows live (see server/console.js).
   lines.push(...runFolderPrompt());
+  // A short checklist of Claude's plan, ticked off as it goes: the branch's progress bar (see server/plan.js).
+  lines.push(...planPrompt());
   // The folder is removed after the work: results worth keeping go to the branch's results folder (see outputs.js).
   lines.push(...outputsPrompt(outputs));
   lines.push(...UNFINISHED_RULES);
@@ -275,8 +278,8 @@ export class Jobs extends EventEmitter {
   }
 
   save() {
-    // gotWork only matters while Claude runs (see spawnClaude).
-    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], (key, value) => (key === 'gotWork' ? undefined : value), 2));
+    // gotWork and planSeen only matter while Claude runs (see spawnClaude and notePlan).
+    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], (key, value) => (key === 'gotWork' || key === 'planSeen' ? undefined : value), 2));
   }
 
   list() {
@@ -573,6 +576,7 @@ export class Jobs extends EventEmitter {
       attempts,
       resumeSession: sessionId,
       resumeText: sessionId ? resumeMessage(previous, { reason }) : null,
+      plan: previous.plan,
     });
   }
 
@@ -685,6 +689,7 @@ export class Jobs extends EventEmitter {
       attempts: previous.attempts,
       questions,
       log: previous.log,
+      plan: previous.plan,
       resumeSession: sessionId,
       deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }),
     };
@@ -694,7 +699,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments, otherProjects, model }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments, otherProjects, model, plan }) {
     const env = this.envOf(this.repo?.path);
     const job = {
       id: `${Date.now().toString(36)}`,
@@ -729,6 +734,9 @@ export class Jobs extends EventEmitter {
       endedAt: null,
       activity: 'Starting Claude…',
       summary: null,
+      // Claude's plan as last read from its checklist ({ steps: [{ text, done }], done, total }, see plan.js): the
+      // progress bar. Work carrying on (after a question or an unfinished run) starts from the plan it had.
+      plan: plan ?? undefined,
       // The task's own model and reasoning level ({ model, effort, by, why }, see cleanTaskModel in models.js); none:
       // what Settings has for "Building branches". Kept so continuing or answering a question uses it again.
       model: model ?? undefined,
@@ -800,6 +808,9 @@ export class Jobs extends EventEmitter {
       outputs = null;
     }
     const prompt = systemPrompt(job, { evidence, outputs });
+    // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
+    restorePlan(job.worktree, job.plan);
+    job.planSeen = undefined;
     const args = [
       '-p',
       ...(attached ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
@@ -920,6 +931,17 @@ export class Jobs extends EventEmitter {
     }
   }
 
+  /**
+   * Read Claude's plan again when its checklist changed (see server/plan.js), and keep it on the job for the progress
+   * bar. Called on each event of Claude's stream, so a step ticked off shows soon after.
+   */
+  notePlan(job) {
+    const read = readPlanIfChanged(job.worktree, job.planSeen);
+    if (!read) return;
+    job.planSeen = read.mtimeMs;
+    if (read.plan) this.update(job, { plan: { ...read.plan, updatedAt: Date.now() } });
+  }
+
   onEvent(job, line) {
     let ev;
     try {
@@ -927,6 +949,7 @@ export class Jobs extends EventEmitter {
     } catch {
       return;
     }
+    this.notePlan(job);
     // The console: what Claude ran and its output (tool_result events come in `user` messages).
     const con = this.consoles.get(job.branch);
     if (con?.jobId === job.id) {
@@ -960,6 +983,8 @@ export class Jobs extends EventEmitter {
     // (Normally done when Claude's process closes; this catches a job stopped while starting over.)
     const con = this.consoles.get(job.branch);
     if (con?.jobId === job.id && con.tail) this.unfollowRunFolder(job, con.tail);
+    this.notePlan(job); // the last ticks, before the folder goes
+    job.planSeen = undefined;
     // Conflicts Claude didn't get to: the work is still saved below, but the job counts as unfinished, so the
     // branch isn't merged as if it were done (its leftover conflict markers also block merging, see mergeCheck).
     const { stdout: unmerged } = await git(['diff', '--name-only', '--diff-filter=U'], { cwd: job.worktree, allowFail: true });

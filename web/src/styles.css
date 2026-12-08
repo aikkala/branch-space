@@ -666,6 +666,24 @@ blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-defaul
 .files { font-family: ui-monospace, monospace; font-size: 13px; padding-left: 18px; color: var(--c-conflict); }
 .muted { color: var(--muted); }
 .small { font-size: 12px !important; }
+/* (On every theme block, so a theme's preview uses its own colours.) */
+:root, [data-theme] { --c-progress: var(--c-clean); --c-progress-track: var(--border); }
+/* The progress bar of Claude's plan while it works on a branch (side panel, and slim under the name in the picture). */
+.plan-progress { margin: 8px 0 4px; }
+.plan-progress > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+.plan-progress > summary::-webkit-details-marker { display: none; }
+.plan-bar { display: block; height: 8px; border-radius: 4px; background: var(--c-progress-track); overflow: hidden; }
+.plan-fill { display: block; height: 100%; border-radius: 4px; background: var(--c-progress); transition: width 0.4s ease; }
+.plan-label { font-size: 12.5px; }
+.plan-steps { margin: 8px 0 0; padding-left: 4px; list-style: none; font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
+.plan-steps li { display: flex; gap: 6px; color: var(--muted); }
+.plan-steps li.done { color: var(--muted); text-decoration: line-through; opacity: 0.75; }
+.plan-steps li.now { color: inherit; font-weight: 600; }
+.plan-mark { flex: none; width: 1em; text-align: center; }
+.plan-steps li.done .plan-mark { color: var(--c-progress); }
+.plan-none { margin: 6px 0; }
+.plan-mini-track { fill: var(--c-progress-track); }
+.plan-mini-fill { fill: var(--c-progress); transition: width 0.4s ease; }
 .spinner { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: var(--c-running); animation: pulse 1s infinite; }
 
 /* ---- Claude's ideas ---------------------------------------------------- */
