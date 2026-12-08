@@ -1,0 +1,92 @@
+done:
+  - One shared Console for the whole project opens as a panel to the right of the chat, with jobs from all branches and chats, each job a tab, several running at once
+  - Every run records its branch, its commit and whether the folder had uncommitted changes, runs in its branch's folder (the project's folder for the main line), and says its version in plain words on the tab and on each run in its history
+  - A job card in the chat has "Move to Console"; the job then gets its own tab, and the chat keeps a one-line note ("Moved to the Console, tab 3") that opens that tab
+  - Claude can run a command straight in the Console when the person asks (the run block names the Console)
+  - Re-run (latest version of the job's own branch), Re-run on… another branch, and Edit and re-run; runs stay in the same tab as a history to switch between, and run without the chat's approval step
+  - A "New job" box runs a command of the person's own on the branch they pick (the chat's by default), without approval, and Claude can see it
+  - Running jobs in the Console keep the answer line and Stop button from step 1
+  - Claude in any chat is told the Console's jobs (state, branch and version, latest output) and can read every run's whole saved output, earlier runs in a tab's history too
+  - Finished tabs can be closed and opened again from a history of closed tabs
+  - The old shell consoles are gone (real terminals, "Let Claude see what I run here", full terminal, their code and tests); desktop/container types are kept
+  - The UI says "version", not "commit"; the .branch-space descriptions, system.yaml flows and tests match the new Console
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The shared Console is one panel beside the chat for the whole project, with a tab per job from any branch or chat, several running at once, and a top-bar button while jobs run there.
+    done: [1]
+    workflow: [new-console-job, check-fix-in-console]
+    files: [server/consoleTabs.js, web/src/Console.jsx, web/src/consoleTabs.js, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/api.js, server/project.js, server/index.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Console routes end to end (move, re-run, new job, close, Claude), test: server/consoleRoutes.test.js }
+      - { kind: test, what: Console tabs kept, closed, reopened and across restarts, test: server/consoleTabs.test.js }
+      - { kind: test, what: The Console is a panel beside the chat with tabs, New job and Closed, test: server/consoleLook.test.js }
+      - { kind: picture, what: The Console beside the chat with two tabs, one running, file: console-tab-history.png, result: "Tab 1 (sh check.sh) and tab 2 (a running job of the person's own); the top bar says 'Console · 1 running'" }
+  - claim: Each run is tied to the exact version it ran on (branch, commit, unsaved changes), runs in its branch's folder, and the page says it in plain words such as "main, latest, plus unsaved changes" or "fix-parser, latest".
+    done: [2, 11]
+    workflow: check-fix-in-console
+    files: [server/chatJobs.js, server/chat.js, web/src/consoleTabs.js]
+    evidence:
+      - { kind: test, what: Runs record sha and dirty, and run in the branch's folder, test: server/consoleRoutes.test.js }
+      - { kind: test, what: Version words never say commit, test: [server/consolesView.test.js, server/consoleLook.test.js] }
+      - { kind: picture, what: Run 3 of the tab, on the main line with an unsaved change, file: console-tab-history.png, result: "'On main, latest, plus unsaved changes · you ran it here', output 'parser: half fixed'" }
+      - { kind: picture, what: Run 1 before the fix, file: console-run-1-before-fix.png, result: "'On main, latest · approved in a chat', Failed (exit code 1), output 'parser: broken'" }
+      - { kind: picture, what: Run 2 on the branch with the fix, file: console-run-2-on-fix-branch.png }
+  - claim: '"Move to Console" on a chat card moves the job into its own tab, and the card becomes one line, "Moved to the Console, tab 1", that opens the tab when clicked.'
+    done: [3]
+    workflow: check-fix-in-console
+    files: [web/src/ChatRun.jsx, server/chat.js, server/chatJobs.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: Moving a job and the one-line note, test: [server/consoleRoutes.test.js, server/consolesView.test.js] }
+      - { kind: picture, what: The chat's one-line note next to the Console, file: console-tab-history.png, result: "The chat shows 'Moved to the Console, tab 1  sh check.sh' in place of the card" }
+  - claim: Claude can run a command straight in the Console when asked, by marking its run block ```run console``` (or console="name" to name the tab); once approved it gets its own tab.
+    done: [4]
+    files: [server/chatRuns.js, server/chat.js, server/chatRuns.test.js, server/chatBlocks.test.js, server/chatRunEdit.test.js]
+    evidence:
+      - { kind: test, what: A run console block goes to a named tab once approved, test: server/consoleRoutes.test.js }
+  - claim: A finished tab offers Re-run (latest version of its own branch), Re-run on… another branch and Edit and re-run (command and branch); each run joins the tab's history as run 1, run 2, …, and runs without the approval step.
+    done: [5]
+    workflow: check-fix-in-console
+    files: [web/src/Console.jsx, web/src/consoleTabs.js, server/chat.js, server/consoleTabs.js]
+    evidence:
+      - { kind: test, what: Re-runs on fix-parser and main, edited command, five runs in one tab, test: server/consoleRoutes.test.js }
+      - { kind: test, what: Re-run on… lists the job's own branch first, test: server/consolesView.test.js }
+      - { kind: picture, what: Edit and re-run form, file: console-edit-and-rerun.png }
+  - claim: '"+ New job" runs a command of the person''s own on the branch they pick (the chat''s by default, marked "this chat''s"), without approval, in a tab of its own that Claude sees.'
+    done: [6]
+    workflow: new-console-job
+    files: [web/src/Console.jsx, web/src/consoleTabs.js, server/chat.js, server/project.js, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: New job on a picked branch, person as source, test: server/consoleRoutes.test.js }
+      - { kind: picture, what: The New job form, file: console-new-job.png }
+  - claim: A running job in the Console keeps the answer line and Stop (then Force stop); its output scrolls inside the tab so both stay in sight, and the answer line has the app's dark field look. Force stop now also reaches a job that has only just started.
+    done: [7]
+    files: [web/src/Console.jsx, web/src/styles.css, server/pty.js, server/jobScreen.test.js]
+    evidence:
+      - { kind: picture, what: A running job of the person's own with its answer line and Stop, file: console-running-job.png, result: "Output follows at the bottom; answer line, 'Hide what I type', 'No more input' and Stop stay visible" }
+      - { kind: picture, what: The same job after pressing Stop in the page, file: console-stopped-job.png }
+      - { kind: test, what: Stopping a just-started job (the forced stop that used to be lost under load), test: server/consoleRoutes.test.js, result: "Failed once in the full suite before the fix (timed out waiting for the forced stop); 1022 of 1022 pass after" }
+  - claim: Claude in any chat (also the side chat during a build) is told every Console tab with its runs, the branch and version each ran on, how it went and the end of the latest output, and where each run's whole output is saved so it can compare runs.
+    done: [8]
+    files: [server/consoleTabs.js, server/chat.js, server/runningOutput.test.js, server/chat.test.js]
+    evidence:
+      - { kind: test, what: What Claude is told in another chat, and the saved file it can read, test: [server/consoleRoutes.test.js, server/consoleTabs.test.js] }
+  - claim: Finished tabs can be closed (not while running) and opened again from the "Closed" list, which keeps their output.
+    done: [9]
+    files: [server/consoleTabs.js, web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: Close, reopen, limits and refusing to close a running tab, test: [server/consoleTabs.test.js, server/consoleRoutes.test.js] }
+      - { kind: picture, what: The closed tabs list after Close tab, file: console-closed-tabs.png }
+  - claim: The old shell consoles are removed (real terminals, shell integration, sudo helper, "Let Claude see what I run here", full terminal, xterm, the running-programs list and their tests); desktop/container types and picture finding are kept for jobs; the restart-for-update wait now counts the Console's jobs.
+    done: [10]
+    files: [server/askpass.js, server/shell.js, server/shell-integration/, server/consoles.js, server/pty.js, server/update.js, server/index.js, web/src/Consoles.jsx, web/src/FullTerminal.jsx, web/src/LiveTerminal.jsx, web/src/termBlocks.js, web/src/consoles.js, web/src/updateWait.js, web/src/jobConsole.js, web/src/BuildSteps.jsx, web/src/SidePanel.jsx, web/src/Settings.jsx, package.json, package-lock.json, "server/*Consoles*.test.js", server/consoles.test.js, server/consoleMergeRoutes.test.js, server/consoleTypeRoutes.test.js, server/consoleTypes.test.js, server/fullTerminal.test.js, "server/ownCommand*.test.js", server/shareFromNow.test.js, server/shell.test.js, server/termBlocks.test.js, server/chatCleanup.test.js, server/chatFolderBranch.test.js, server/liveUpdatesOrigin.test.js]
+    evidence:
+      - { kind: test, what: Old terminals gone, no xterm dependency, no switch text, test: server/consoleLook.test.js }
+      - { kind: test, what: Desktop and container types still work for jobs, test: server/consoleTypes.test.js }
+      - { kind: test, what: The restart waits for the Console's jobs, test: server/updateWaitsForConsoles.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1022 tests, 1022 pass" }
+      - { kind: command, what: Page builds, command: "npx vite build", expect: "built in" }
+  - claim: The Code Space descriptions, system.yaml (Claude's work part, its files, and the console flows replaced by "Running a command of your own in the Console" and "Checking a fix by running a job again") and the README describe the shared Console.
+    done: [11]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
