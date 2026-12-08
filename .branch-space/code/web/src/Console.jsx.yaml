@@ -11,10 +11,10 @@ symbols:
     fingerprint: 89b76842
   CommandForm:
     description: A command and the branch to run it on, for "+ New job" and "Edit and re-run".
-    fingerprint: e10198e3
+    fingerprint: 9604c6db
   NewJob:
     description: "\"+ New job\": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step."
-    fingerprint: 2b20acd1
+    fingerprint: 1a1c8595
   ClosedList:
     description: The closed tabs, latest closed first, each with its command, how many runs and the last one's version, and a way to open it again.
     fingerprint: 195525a7

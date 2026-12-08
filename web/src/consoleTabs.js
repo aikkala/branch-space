@@ -94,12 +94,13 @@ export function runWho(j) {
 
 /**
  * The branches a run can be re-run on, for the "Re-run on…" choice: the tab's own branch first, then the others (the
- * main line next), each { name, label }.
+ * main line next), each { name, label }. `ownWord` marks the first one: "its own" for a job's branch, "this chat's"
+ * for a new job's.
  */
-export function rerunChoices(own, branches = [], defaultBranch = null) {
+export function rerunChoices(own, branches = [], defaultBranch = null, { ownWord = 'its own' } = {}) {
   const names = branches.map((b) => b.name);
   const rest = names.filter((n) => n !== own).sort((a, b) => (a === defaultBranch ? -1 : b === defaultBranch ? 1 : a.localeCompare(b)));
-  const label = (n) => `${n}${n === defaultBranch ? ' (main line)' : ''}${n === own ? ' (its own)' : ''}`;
+  const label = (n) => `${n}${n === defaultBranch ? ' (main line)' : ''}${n === own ? ` (${ownWord})` : ''}`;
   return [...(own && names.includes(own) ? [own] : []), ...rest].map((name) => ({ name, label: label(name) }));
 }
 

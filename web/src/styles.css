@@ -112,7 +112,7 @@
   --c-term-failed: #f87171; /* …the mark beside a command that failed */
   --c-term-fold-bg: rgba(255, 255, 255, 0.08); /* …the fold button, when pointed at */
   --c-browser-bg: #ffffff; /* the web page shown beside the consoles */
-  --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's and the consoles' */
+  --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's, a job's answer line and the Console's */
   --c-browser-bar: rgba(125, 211, 252, 0.08); /* …the line above a web page shown beside the Console */
   --c-since-ok: #86efac; /* the branch panel's "Since then, in the chat": a command that worked */
   --c-since-failed: #f87171; /* …a command that failed */
@@ -839,7 +839,9 @@ button.link:hover { background: none; }
 .console-run-head { display: flex; flex-direction: column; gap: 3px; }
 .console-version { color: var(--c-console-label); }
 .console-version b { color: var(--c-console-you); font-weight: 600; }
-.console-job .run-output.big { max-height: none; min-height: 180px; flex: 1 1 auto; }
+/* (The output fills the tab and scrolls inside it, so the answer line and Stop stay in sight below it.) */
+.console-job { flex: 1 1 auto; min-height: 0; }
+.console-job .run-output.big { max-height: none; min-height: 180px; flex: 1 1 0; overflow: auto; }
 .console-buttons { flex-wrap: wrap; align-items: center; }
 .console-rerun-on { font: inherit; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
 .console-form { display: flex; flex-direction: column; gap: 6px; }
@@ -980,7 +982,8 @@ button.link:hover { background: none; }
 .job-output-dropped { display: block; margin-bottom: 4px; }
 .job-input { display: flex; flex-direction: column; gap: 4px; }
 .job-input-row { display: flex; align-items: center; gap: 8px; }
-.job-input-row input[type="text"], .job-input-row input[type="password"] { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.job-input-row input[type="text"], .job-input-row input[type="password"] { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; padding: 5px 8px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
+.job-input-row input:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
 .job-input-row .msg-build { margin-top: 0; }
 .job-input-row label { display: inline-flex; align-items: center; gap: 4px; }
 .job-input.asks input[type="password"] { border-color: var(--c-chat-run-accent); }

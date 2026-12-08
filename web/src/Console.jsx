@@ -228,7 +228,7 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * A command and the branch to run it on, for "+ New job" and "Edit and re-run": `onRun({ command, branch })` runs it
  * (resolving with something when it started, null when it didn't, its error shown by the caller).
  */
-function CommandForm({ command = '', branch, branches, defaultBranch, submit, hint, onRun, onCancel }) {
+function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel }) {
   const [text, setText] = useState(command);
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
   const [sending, setSending] = useState(false);
@@ -275,7 +275,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, submit, hi
       <label className="small console-form-branch">
         On branch{' '}
         <select value={on} onChange={(e) => setOn(e.target.value)}>
-          {rerunChoices(branch, branches, defaultBranch).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+          {rerunChoices(branch, branches, defaultBranch, { ownWord }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
         </select>
       </label>
       <span className="muted small">{hint}</span>
@@ -297,6 +297,7 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
         branch={branch}
         branches={branches}
         defaultBranch={defaultBranch}
+        ownWord="this chat's"
         submit="Run"
         hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a tab of its own. Claude can see it, and you can run it again later."
         onCancel={onCancel}

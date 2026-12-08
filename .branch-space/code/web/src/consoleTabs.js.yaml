@@ -40,8 +40,8 @@ symbols:
     description: "Who started a run, in a few words: the person ran it in the Console, it was approved in a chat, or it was set up there to run by itself."
     fingerprint: 6f1d4c2c
   rerunChoices:
-    description: "The branches a job can be re-run on: its own first, then the main line, then the others."
-    fingerprint: 384c1f4c
+    description: "The branches a job can be run on: its own first, then the main line, then the others; for \"New job\" the chat's branch comes first, marked as such."
+    fingerprint: 443e4f2c
   movedWords:
     description: The one line a command's card in the chat becomes once its job is in the Console, such as "Moved to the Console, tab 3".
     fingerprint: cfb270fe
