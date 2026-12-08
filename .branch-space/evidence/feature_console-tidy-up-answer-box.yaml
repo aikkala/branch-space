@@ -1,50 +1,124 @@
 done:
-  - A running job shows no answer box until it seems to wait for typed input (Linux process check, else an unfinished line plus a quiet moment); a paused progress bar doesn't trigger it when the process check says it isn't reading
+  - A running job shows no answer box until it seems to wait for typed input (Linux process check, else an unfinished line plus a quiet moment); a paused progress bar does not trigger it when the process check says it is not reading
   - When the box appears it shows the question (the last line) and is ready to type in; password prompts still show it, with dots; a quiet "Type to it" link opens the same box at other times
   - '"No more input" and "Hide what I type" are gone from the card'
   - Nothing typed to a job (nor its echo) is kept in its saved output or given to Claude; card and Claude wording say so
   - The output is much taller by default, its bottom edge can be dragged, and "Expand" lets one job's output fill the Console
   - '"Run again" and "Edit and run again" sit in the top bar next to the status and Stop'
   - README and Code Space descriptions updated
-tests: { run: "node --test {files}", setup: "npm install" }
+tests:
+  run: node --test {files}
+  setup: npm install
 claims:
   - claim: The server tells when a running job waits for typed input, asking Linux whether a foreground process is blocked reading its terminal, and otherwise guessing from an unfinished last line with nothing new for 1.5 seconds
-    done: [1]
-    files: [server/pty.js, server/chatJobs.js]
+    done:
+      - 1
+    files:
+      - server/pty.js
+      - server/chatJobs.js
     evidence:
-      - { kind: test, what: Waiting rules, the /proc check on a fake process tree, a real job that waits and a paused progress bar that doesn't, test: server/chatJobs.test.js }
-      - { kind: command, what: Job tests, command: "node --test server/chatJobs.test.js", expect: "fail 0" }
-      - { kind: picture, what: A paused progress bar in the Console shows only the quiet "Type to it" link, file: console-progress-bar.png, result: "No answer box while it printed 'downloading 21%' and slept" }
-  - claim: The card's answer box appears only when needed, shows the question, takes the focus (unless the person is typing elsewhere) and is pulled into sight; a password shows as dots; "Type to it" opens it otherwise; the card's status says "Waiting for your answer below"
-    done: [2, 3]
-    files: [web/src/JobCard.jsx, web/src/chatRun.js, web/src/styles.css]
+      - kind: test
+        what: Waiting rules, the /proc check on a fake process tree, a real job that waits and a paused progress bar that does not
+        test: server/chatJobs.test.js
+      - kind: command
+        what: Job tests
+        command: node --test server/chatJobs.test.js
+        expect: fail 0
+      - kind: picture
+        what: A paused progress bar in the Console shows only the quiet Type to it link
+        file: console-progress-bar.png
+        result: No answer box while it printed downloading 21% and slept
+  - claim: The card's answer box appears only when needed, shows the question, takes the focus (unless the person is typing elsewhere) and is pulled into sight; a password shows as dots; Type to it opens it otherwise; the card's status says Waiting for your answer below
+    done:
+      - 2
+      - 3
+    files:
+      - web/src/JobCard.jsx
+      - web/src/chatRun.js
+      - web/src/styles.css
     evidence:
-      - { kind: picture, what: A job asking "Overwrite the old results? [y/n]" in the Console, file: console-asks.png, result: "Box with the question below the output, focused" }
-      - { kind: picture, what: A sudo-style password prompt, file: console-password.png, result: "Box asks for the password and shows dots" }
-      - { kind: picture, what: '"Type to it" opened on an expanded job', file: console-expanded-type-to-it.png }
-      - { kind: test, what: Card look checks (box only when needed, no Hide/No more input), test: [server/jobCardLook.test.js, server/jobScreen.test.js] }
-  - claim: Everything typed to a job is left out of its saved output and Claude's copy (a short answer's terminal echo once; a password or anything long every time for a few seconds), the "hidden" flag and the Ctrl+D route are gone, and Claude is told it never sees what was typed
-    done: [3, 4]
-    files: [server/chatJobs.js, server/project.js]
+      - kind: picture
+        what: A job asking Overwrite the old results? [y/n] in the Console
+        file: console-asks.png
+        result: Box with the question below the output, focused
+      - kind: picture
+        what: A sudo-style password prompt
+        file: console-password.png
+        result: Box asks for the password and shows dots
+      - kind: picture
+        what: Type to it opened on an expanded job
+        file: console-expanded-type-to-it.png
+      - kind: test
+        what: Card look checks (box only when needed, no Hide or No more input)
+        test:
+          - server/jobCardLook.test.js
+          - server/jobScreen.test.js
+  - claim: Everything typed to a job is left out of its saved output and Claude's copy (a short answer's terminal echo once; a password or anything long every time for a few seconds), the hidden flag and the Ctrl+D route are gone, and Claude is told it never sees what was typed
+    done:
+      - 3
+      - 4
+    files:
+      - server/chatJobs.js
+      - server/project.js
     evidence:
-      - { kind: test, what: Echo and password removal, and nothing typed in the log, text copy or list, test: server/chatJobs.test.js }
-      - { kind: text, what: Saved log after answering "y" from the page, text: "Overwrite the old results? [y/n] \\r\\nYou chose: y\\r\\n", result: "The echoed y is gone; the program's own 'You chose: y' line stays (that is the job's output, not the typing)" }
+      - kind: test
+        what: Echo and password removal, and nothing typed in the log, text copy or list
+        test: server/chatJobs.test.js
+      - kind: text
+        what: Saved log after answering y from the page
+        text: "Overwrite the old results? [y/n] \\r\\nYou chose: y\\r\\n"
+        result: "The echoed y is gone; the program's own You chose: y line stays (that is the job's output, not the typing)"
   - claim: The job output is up to 70% of the window tall, can be resized by dragging its bottom edge (remembered, double-click resets), and the Console's Expand lets it fill the Console
-    done: [5]
-    files: [web/src/JobCard.jsx, web/src/Console.jsx, web/src/styles.css]
+    done:
+      - 5
+    files:
+      - web/src/JobCard.jsx
+      - web/src/Console.jsx
+      - web/src/styles.css
     evidence:
-      - { kind: picture, what: After dragging the edge up 150 px, file: console-dragged-shorter.png, result: "Height went from 294 px to 144 px and was kept" }
-      - { kind: picture, what: Expanded output filling the Console, file: console-expanded-type-to-it.png }
-      - { kind: test, what: Look checks for height, grip and fill, test: [server/jobCardLook.test.js, server/consoleLook.test.js] }
+      - kind: picture
+        what: After dragging the edge up 150 px
+        file: console-dragged-shorter.png
+        result: Height went from 294 px to 144 px and was kept
+      - kind: picture
+        what: Expanded output filling the Console
+        file: console-expanded-type-to-it.png
+      - kind: test
+        what: Look checks for height, grip and fill
+        test:
+          - server/jobCardLook.test.js
+          - server/consoleLook.test.js
   - claim: In the Console, Stop, Run again, Run again on…, Edit and run again, Close tab and Expand sit in one top bar beside the status; on chat cards Stop, Move to Console and Bigger view moved above the output
-    done: [6]
-    files: [web/src/Console.jsx, web/src/ChatRun.jsx, web/src/consoleTabs.js, web/src/styles.css]
+    done:
+      - 6
+    files:
+      - web/src/Console.jsx
+      - web/src/ChatRun.jsx
+      - web/src/consoleTabs.js
+      - web/src/styles.css
     evidence:
-      - { kind: picture, what: A finished Console tab, file: console-finished.png, result: "Run again, Edit and run again…, Close tab and Expand next to 'Finished OK'" }
-      - { kind: test, what: Top bar order checks, test: [server/consoleLook.test.js, server/jobCardLook.test.js] }
+      - kind: picture
+        what: A finished Console tab
+        file: console-finished.png
+        result: Run again, Edit and run again…, Close tab and Expand next to Finished OK
+      - kind: test
+        what: Top bar order checks
+        test:
+          - server/consoleLook.test.js
+          - server/jobCardLook.test.js
   - claim: README and Code Space descriptions describe the new answer box, output size, Expand and top bar
-    done: [7]
-    files: [README.md, .branch-space/]
+    done:
+      - 7
+    files:
+      - README.md
+      - .branch-space/
     evidence:
-      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
-      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1036 passed" }
+      - kind: command
+        what: Descriptions match the code
+        command: node bin/branch-space.js map status
+        expect: All descriptions match the code.
+      - kind: command
+        what: Whole test suite
+        command: npm test
+        expect: fail 0
+        result: 1036 passed
