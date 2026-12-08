@@ -4,20 +4,23 @@ import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { apiUrl } from './api.js';
 import { consoleFilePath } from './consoles.js';
-import { folderWarning, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
+import { folderWarning, jobCard, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
+import { JobInput, JobOutput } from './JobCard.jsx';
 
 /**
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run once" or "Always
  * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. When the project
  * folder is on another branch than the chat, the card warns about it and offers "Run anyway" or "Cancel" instead
- * (an always allowed command then asks too). Once approved it runs in a console of its own (see Consoles.jsx), which
- * `onConsole(consoleId)` opens; the card says so, with a Stop button. Stop works like Ctrl+C in a terminal: the command
- * may take its time to finish up, and a Force stop button then ends it at once. Once it ended, the card shows its
- * output, which can be folded away or opened in a bigger window. Before it runs, "Edit" lets the person change the
- * command (see CommandText); it then still waits for them. `onRun(action, body)` talks to the server ('approve',
+ * (an always allowed command then asks too). Once approved it runs as a job (see server/chatJobs.js): the card then
+ * shows its live output right here, not folded, with how it stands (running, finished OK, failed with its exit code),
+ * a line to type answers to it while it runs (a password too, never shown; see JobInput) and a Stop button. Stop works
+ * like Ctrl+C in a terminal: the command may take its time to finish up, and a Force stop button then ends it at once.
+ * The output can also be opened in a bigger window. (A command from before jobs ran in a console of its own, which
+ * `onConsole(consoleId)` opens.) Before it runs, "Edit" lets the person change the command (see CommandText); it then
+ * still waits for them. `job`: the job as the page has it. `onRun(action, body)` talks to the server ('approve',
  * 'edit', 'skip', 'stop', 'force', 'forget').
  */
-export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage }) {
+export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onConsole, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -31,7 +34,8 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage 
     return () => clearInterval(t);
   }, [running]);
 
-  const card = runCard(m, now);
+  const isJob = !!m.jobId;
+  const card = isJob ? jobCard(m, job, now) : runCard(m, now);
   const act = async (action, body = {}) => {
     setBusy(action + (body.always ? '-always' : ''));
     setError(null);
@@ -47,7 +51,7 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage 
   // The project folder is on another branch than this chat: the card warns, and asks to run it anyway or cancel.
   const warning = m.checking ? '' : folderWarning(m, branch);
   const mismatched = asking && !!m.mismatch;
-  const stopping = running && !!m.stopping;
+  const stopping = running && (!!m.stopping || !!job?.stopping);
   // Stop, then (once pressed) Force stop: the same in the chat and in the bigger window.
   const stopButtons = (className) => running && (
     <>
@@ -65,14 +69,15 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage 
       )}
     </>
   );
-  // (While it runs, its output is in its console; once it ended, the card has it too.)
-  const hasOutput = m.status === 'done' || m.status === 'failed' || m.status === 'stopped';
+  // (A command from before jobs: while it runs, its output is in its console; once it ended, the card has it too.)
+  const hasOutput = !isJob && (m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
 
   return (
     <div className={`msg run ${card.tone}`}>
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
+      {m.jobName && <span className="msg-run-where small">Named <em>{m.jobName}</em></span>}
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {asking && !m.canAlways && m.why && (
@@ -113,8 +118,21 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage 
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy}>Skip</button>
         </div>
       )}
-      {running && <InConsole m={m} onConsole={onConsole} buttons={stopButtons('msg-build')} />}
-      {!running && <AfterConsole m={m} onConsole={onConsole} onPage={onPage} />}
+      {isJob && (
+        <div className="job-card">
+          <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
+          {running && <JobInput job={job} />}
+          <div className="msg-run-output-head">
+            <span className="msg-run-output-buttons">
+              {stopButtons('msg-build')}
+            </span>
+            <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
+          </div>
+          {!running && m.pictures?.length > 0 && <MadeFiles jobId={m.jobId} pictures={m.pictures} onPage={onPage} />}
+        </div>
+      )}
+      {!isJob && running && <InConsole m={m} onConsole={onConsole} buttons={stopButtons('msg-build')} />}
+      {!isJob && !running && <AfterConsole m={m} onConsole={onConsole} onPage={onPage} />}
       {hasOutput && (
         <div className="msg-run-output">
           <div className="msg-run-output-head">
@@ -133,7 +151,8 @@ export function RunMessage({ m, branch, defaultBranch, onRun, onConsole, onPage 
         <Modal onCancel={() => setBig(false)} name="chat-run-output" label="Command output" className="run-output-window" flexBody>
           <h2>{stopping ? 'Stopping' : running ? 'Running' : 'Output of'} <code>{m.command}</code></h2>
           {card.state && <p className="muted small">{card.state}</p>}
-          <OutputBox text={m.output} live={running} big />
+          {isJob ? <JobOutput jobId={m.jobId} running={running} big fallback={m.output} /> : <OutputBox text={m.output} live={running} big />}
+          {isJob && running && <JobInput job={job} />}
           <div className="actions">
             <button className="primary" onClick={() => setBig(false)}>Close</button>
           </div>
@@ -370,13 +389,14 @@ function AfterConsole({ m, onConsole, onPage }) {
 }
 
 /**
- * The pictures and web pages a command made (`pictures`, of its console run `consoleId`): pictures (plots, say) shown
- * in the chat, each opening on its own when clicked; pages as buttons that open them beside the console (`onPage`).
+ * The pictures and web pages a command made (`pictures`, of its console run `consoleId` or of job `jobId`): pictures
+ * (plots, say) shown in the chat, each opening on its own when clicked; pages as buttons that open them beside the
+ * consoles (`onPage`).
  */
-export function MadeFiles({ consoleId, pictures = [], onPage }) {
+export function MadeFiles({ consoleId, jobId = null, pictures = [], onPage }) {
   const images = pictures.filter((p) => p.kind === 'image');
   const pages = pictures.filter((p) => p.kind === 'page');
-  const url = (p) => apiUrl(consoleFilePath(consoleId, p));
+  const url = (p) => apiUrl(jobId ? jobFilePath(jobId, p) : consoleFilePath(consoleId, p));
   if (!images.length && !pages.length) return null;
   return (
     <div className="msg-made">
@@ -425,4 +445,10 @@ export function OutputBox({ text, live, big = false, className = '' }) {
       {text || (live ? 'Nothing yet…' : 'It printed nothing.')}
     </pre>
   );
+}
+
+/** The address of a picture or page job `id` made (see the /chat-jobs/:id/files route in server/project.js). */
+export function jobFilePath(id, file) {
+  const enc = String(file.path).split('/').map(encodeURIComponent).join('/');
+  return `/api/chat-jobs/${encodeURIComponent(id)}/files/${enc}?v=${file.mtime ?? 0}`;
 }

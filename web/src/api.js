@@ -63,6 +63,14 @@ export const attachmentUrl = (a) => apiUrl(`/api/attachments/${encodeURIComponen
 
 /** The window event that carries Claude's steps while building a branch (and their live output) to its console (Consoles.jsx). */
 export const CONSOLE_EVENT = 'branch-space:console';
+/** What a job (a command approved in a chat) printed next: { id, at, data } (see JobOutput in JobCard.jsx). */
+export const JOB_OUTPUT_EVENT = 'branch-space:job-output';
+
+/** The list of jobs `list` with `job` added or changed (newest first). */
+export function withJob(list = [], job) {
+  const rest = list.filter((j) => j.id !== job.id);
+  return [job, ...rest].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+}
 
 /** Repository state, kept live over a WebSocket. */
 export function useLiveState() {
@@ -148,6 +156,11 @@ export function useLiveState() {
         // A console's command started, printed something, made a picture, asked for a password or ended; or it was
         // closed (see Consoles.jsx).
         if (msg.type === 'runConsole') setState((s) => (s ? { ...s, consoles: withConsole(s.consoles, msg.console) } : s));
+        // A job of a chat started, asks for a password, is stopping or ended (its card shows it), or printed more (only
+        // its card listens: it doesn't go into the state).
+        if (msg.type === 'chatJob') setState((s) => (s ? { ...s, chatJobs: withJob(s.chatJobs, msg.job) } : s));
+        if (msg.type === 'chatJobGone') setState((s) => (s ? { ...s, chatJobs: (s.chatJobs ?? []).filter((j) => j.id !== msg.id) } : s));
+        if (msg.type === 'chatJobOutput') window.dispatchEvent(new CustomEvent(JOB_OUTPUT_EVENT, { detail: msg }));
         if (msg.type === 'runConsoleGone') setState((s) => (s ? { ...s, consoles: withoutConsole(s.consoles, msg.id) } : s));
         // A branch's console was opened, renamed, cleared, got a note (work merged in, its branch closed) or was closed.
         if (msg.type === 'terminal') setState((s) => (s ? { ...s, terminals: withTerminal(s.terminals, msg.terminal) } : s));

@@ -1,0 +1,9 @@
+description: >
+  The parts of a job's card in the chat: its output as its terminal showed it, live, and the line where the person types answers to a running job.
+symbols:
+  JobOutput:
+    description: "A job's output with its colours and progress bars, live: it fetches the end of what the job printed, adds what comes next, and follows new lines unless the person scrolled up to read."
+    fingerprint: be124ddf
+  JobInput:
+    description: "The line to type to a running job (a y/n, say). When the job asks for a password, or the person ticks \"Hide what I type\", what is typed shows as dots and is never shown, saved or given to Claude; \"No more input\" is Ctrl+D."
+    fingerprint: a7685c35

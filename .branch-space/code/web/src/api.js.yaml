@@ -7,3 +7,6 @@ symbols:
   uploadAttachment:
     description: Sends a file the person attached to a task or chat message to the server, which keeps it, and gives back its record.
     fingerprint: e030b515
+  withJob:
+    description: "The list of the chats' jobs with one added or changed, newest first, as live updates come."
+    fingerprint: 7c153f89

@@ -1,0 +1,60 @@
+description: >
+  Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat with the command, its live output and how it stands. A job runs in a pseudo-terminal behind the scenes, so progress bars, colours and questions work as in a terminal, and the person can type answers (a password too, never shown, saved or given to Claude). Each job's whole output is saved with its command, branch, folder, times and exit code, and Claude is told every job of its chat with each message the person sends, never woken up by one by itself.
+symbols:
+  ChatJobs:
+    description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it asks for a password, stops it, and keeps finished jobs for a while."
+    fingerprint: fc21c5d2
+  ChatJobs.start:
+    description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it and where it runs."
+    fingerprint: 033fdb78
+  ChatJobs.onOutput:
+    description: "Takes what a job printed: hidden input is taken out first, then it goes to the page, the saved output and Claude's copy a moment later, in batches."
+    fingerprint: 6ecf8d37
+  ChatJobs.flush:
+    description: "Sends a job's newest output on: to its saved output (up to a limit), to what its card is shown when it opens, and to the page, saying where it fits."
+    fingerprint: fcd75dc7
+  ChatJobs.notePassword:
+    description: "Notices when a job's last line asks for a password, so its card hides what is typed and the person is told."
+    fingerprint: 168e2bde
+  ChatJobs.finish:
+    description: "A job ended: whether it finished OK, failed (with its exit code) or was stopped, the pictures it made, and a plain copy of its whole output for Claude."
+    fingerprint: bcc6128b
+  ChatJobs.output:
+    description: "The end of a job's output as its terminal showed it, for its card, with how much it had printed by then so live output can follow on."
+    fingerprint: 6694976e
+  ChatJobs.tailText:
+    description: "The end of a job's output as plain text, as Claude and the chat's card keep it."
+    fingerprint: 53c31e92
+  ChatJobs.writeText:
+    description: "Writes a job's whole output as plain text, obvious secrets blanked, into the folder Claude may read, so it can look at all of it when asked."
+    fingerprint: f5de15e1
+  ChatJobs.send:
+    description: "The person typed an answer to a running job; one typed hidden (a password) is never shown, saved or given to Claude, and is taken out of what the job prints back."
+    fingerprint: "79806475"
+  ChatJobs.stop:
+    description: "Stops a job as Ctrl+C would, letting it finish up; Force stop ends it and what it started at once."
+    fingerprint: 1075c289
+  ChatJobs.endChat:
+    description: "A chat was removed for good: its running jobs are ended and its jobs go, with their saved output, once they have."
+    fingerprint: 5ab64233
+  ChatJobs.tidy:
+    description: "Forgets finished jobs beyond the newest few hundred or older than a month, with their saved output."
+    fingerprint: 1ce573dd
+  scrubStream:
+    description: "Takes what the person typed hidden out of a job's output as it comes, holding back an end that may be the start of it until more comes."
+    fingerprint: f6cf03d7
+  jobsNote:
+    description: "What Claude is told with each message about the chat's jobs: each one's command, how it stands, the end of its output (more of it for one running or new to Claude) and the file with all of it; older jobs a line each."
+    fingerprint: 8fe94e6b
+  jobState:
+    description: "How a job stands, in words for Claude: still running, finished OK, failed with its exit code, stopped, or could not be started."
+    fingerprint: 24f85042
+  jobAside:
+    description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, or it ran in a folder on another branch."
+    fingerprint: c8d665e8
+  jobEnv:
+    description: "The settings a job runs with: those of a real, colourful terminal, without Branch Space's own, with Python printing at once."
+    fingerprint: b2c0e50d
+  jobShell:
+    description: The shell a job's command runs through.
+    fingerprint: b9d1f5f6

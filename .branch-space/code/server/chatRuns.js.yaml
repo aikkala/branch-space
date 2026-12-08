@@ -1,5 +1,5 @@
 description: >
-  Running the project's existing scripts and commands from the chat. Claude never runs anything itself: it writes a run block in its reply, the person approves it (once, or always for that exact command), and the app runs it in a console of its own (see consoles.js) and hands the output back to Claude.
+  Running the project's existing scripts and commands from the chat. Claude never runs anything itself: it writes a run block in its reply, the person approves it (once, or always for that exact command), and the app runs it as a job of its own, shown as a card in the chat (see chatJobs.js); Claude hears how it went with the person's next message.
 symbols:
   commandWords:
     description: Splits a command into its words, and refuses anything that is more than one plain command, such as several commands joined together or output sent into a file.
@@ -17,7 +17,7 @@ symbols:
     description: Whether a command can run without asking, being always allowed and still a simple run of an existing script.
     fingerprint: 24bacc8e
   runBlock:
-    description: Reads one run block Claude wrote into the command, the console it named and where it said the command runs; an empty or far too long command stays in the reply.
+    description: "Reads one run block Claude wrote into the command, the name it gave the job and where it said the command runs; an empty or far too long command stays in the reply."
     fingerprint: f561007a
   takeRuns:
     description: Takes the commands Claude asked to run out of its reply, with the console it named for each and where it said the command runs (if it did), so the chat can show each one as a card to approve.
@@ -29,8 +29,8 @@ symbols:
     description: The words that tell Claude the person changed a command it suggested before it ran, and from what.
     fingerprint: 1d4a3655
   runHowTo:
-    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each command runs in one of the chat's consoles, real terminals shown beside the chat that the person watches and types into too, while the chat stays open (the tab they look at, unless something runs there or the person is typing there: then a free or new tab), that pictures show in the chat and pages as links, how to name a console when the person asks for one, that it should say so, and mark the run block type=\"desktop\" or type=\"container\", when a command opens something on the person's screen or runs in a container, and that the person types a password into the console, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
-    fingerprint: a4ff6597
+    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each approved command runs as a job shown as a card in the chat with its live output, several side by side while the chat stays open; that it is not told when a job finishes but hears every job of the chat with each message and may read a job's whole output; how to give a job a short name; that it should say so, and mark the run block type=\"desktop\" or type=\"container\", when a command opens something on the person's screen or runs in a container; and that the person types answers and passwords into the job's card, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
+    fingerprint: f6fb0ffb
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -44,7 +44,7 @@ symbols:
     description: Tells Claude which branch the folder its commands run in is on right now. When that isn't the chat's branch, it warns that the commands run on other code than Claude reads, to say so to the person and not to suggest pulling or merging as a fix.
     fingerprint: 644c2b4c
   runReport:
-    description: "What Claude is told about the commands it asked to run (and what the person changed them from, if they did), with how each ended, the end of its output, the pictures and pages it made, a sudo password the person cancelled, and the branch the folder was on when that wasn't the chat's."
+    description: "What Claude is told, with the person's next message, about the commands it asked to run that never became jobs (skipped, or their folder couldn't be opened), and how those from before jobs ended with their output; obvious secrets are blanked in Claude's copy."
     fingerprint: 957e18a8
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
@@ -54,7 +54,7 @@ symbols:
     notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D.
     fingerprint: 89266fb9
   runningNote:
-    description: "What Claude is told with a message about the commands from its chat still running in consoles, each marked STILL RUNNING: which, for how long, whether sudo waits for the password, and the latest few hundred lines of their output so far (secrets blanked), so it can say whether a long run looks healthy while it runs."
+    description: "What Claude is told with a message about the commands set up in its chat to run later that still run in consoles, each marked STILL RUNNING: which, for how long, whether sudo waits for the password, and the latest few hundred lines of their output so far (secrets blanked), so it can say whether a long run looks healthy while it runs."
     fingerprint: 5861e2f3
   outputSoFar:
     description: The latest part of a running command's output that Claude is shown, its last few hundred lines and not too many characters, with how many lines that is and whether earlier output was left out.
@@ -63,11 +63,11 @@ symbols:
     description: What the person's message keeps about the running commands whose output so far went to Claude with it, so the chat can say so under the message.
     fingerprint: bedbaaad
   consoleAsked:
-    description: The console a run block names, such as console="server", if any.
-    fingerprint: 361f3605
+    description: "The short name a run block gives its job, such as name=\"server\" (or console=\"server\", as blocks named a console before commands ran as jobs), if any."
+    fingerprint: c8df8c9d
   consolesNote:
     description: "What Claude is told with a message about its chat's consoles: their names and whether each is free or what runs in it, so the person can say \"run it in the server console\"; nothing when there is only one and it is free. A command the person typed is named only where they let Claude see it; else the console is just said to be busy."
-    fingerprint: 3c997e91
+    fingerprint: 19ba2ecd
   ownNote:
     description: "What Claude is told about the commands the person typed themselves in its chat's consoles, from those where Claude may see (the default): each command, where it ran, how it ended and the end of its output, secrets blanked, so \"I ran this and it failed, why?\" can be answered."
     fingerprint: 39d3c2ff

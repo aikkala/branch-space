@@ -247,7 +247,7 @@ printf '%s\\n' '{"type":"result","result":'"$r"',"session_id":"s1"}'
   return fake;
 }
 
-test('in the chat, a command runs in the console Claude named, a busy console is passed over, and the card names the console', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+test('in the chat, an approved command runs as a job (named as Claude named its console), not in a console', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
   const { dir, work, data } = setup();
   const repoDir = path.join(dir, 'repo');
   fs.mkdirSync(repoDir);
@@ -256,7 +256,6 @@ test('in the chat, a command runs in the console Claude named, a busy console is
   await git(['add', '.'], { cwd: repoDir });
   await commit(repoDir, 'first');
   fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Starting the server.\n\n```run console="server"\nsh wait.sh\n```');
-  fs.writeFileSync(path.join(dir, 'reply-3.txt'), 'And the tests.\n\n```run console="server"\nsh wait.sh\n```');
   const chats = new Chats(new Repo(repoDir), data, { bin: fakeClaude(dir), runFolder: () => work });
   const runs = (b) => chats.viewOf(b).messages.filter((m) => m.role === 'run');
   try {
@@ -264,29 +263,20 @@ test('in the chat, a command runs in the console Claude named, a busy console is
     await until(chats, 'chat', () => runs('main')[0] && !runs('main')[0].checking && chats.viewOf('main').status === 'idle');
     await chats.approveRun('main', runs('main')[0].id);
     const first = await until(chats, 'chat', () => runs('main')[0].status === 'running' && runs('main')[0]);
-    assert.equal(first.consoleName, 'server', 'the card names the console');
-    const server = chats.consoles.terminal(first.terminal);
-    assert.equal(server.name, 'server');
-    assert.equal(server.branch, 'main');
-    assert.equal(chats.consoles.get(first.consoleId).terminal, server.id);
+    assert.equal(first.jobName, 'server', 'the card names the job');
+    assert.equal(chats.jobs.get(first.jobId).name, 'server');
+    assert.equal(first.consoleId, undefined, 'it didn\'t go into a console');
+    assert.equal(chats.consoles.list().length, 0, 'no console ran anything');
+    assert.equal(chats.consoles.runningCount, 0);
 
-    // Claude is told the branch's consoles and what runs in each.
+    // Claude is told the job by its name.
     await chats.send('what runs now?', 'main');
     await until(chats, 'chat', () => chats.viewOf('main').status === 'idle' && chats.viewOf('main').messages.at(-1).text === 'reply 2');
-    assert.match(fs.readFileSync(path.join(dir, 'runs.log'), 'utf8'), /"server": running `sh wait\.sh`/);
-
-    // Asked for the busy "server" console again: it runs in a free one instead and the card says why.
-    await chats.send('run it again', 'main');
-    await until(chats, 'chat', () => runs('main')[1] && !runs('main')[1].checking && chats.viewOf('main').status === 'idle');
-    await chats.approveRun('main', runs('main')[1].id);
-    const second = await until(chats, 'chat', () => runs('main')[1].status === 'running' && runs('main')[1]);
-    assert.notEqual(second.terminal, server.id);
-    assert.equal(second.busyConsole, 'server');
-    assert.equal(second.consoleName, FIRST_NAME);
+    assert.match(fs.readFileSync(path.join(dir, 'runs.log'), 'utf8'), /Job 1 \(named "server"\): `sh wait\.sh`, started \d\d:\d\d: STILL RUNNING/);
   } finally {
     fs.writeFileSync(path.join(dir, 'go'), '');
     await new Promise((r) => setTimeout(r, 300));
-    chats.consoles.endAll();
+    chats.jobs.endAll();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

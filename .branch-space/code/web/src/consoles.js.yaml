@@ -95,8 +95,8 @@ symbols:
     description: "The console tab on show: the one the person picked, else the chat's first."
     fingerprint: 61e9713d
   chatRunning:
-    description: "How many programs still run in one chat's consoles (commands running and full terminals open), for the mark in \"Earlier chats\" and the question before removing it."
-    fingerprint: b3c2f9b5
+    description: "How many programs still run from one chat: commands in its consoles, full terminals open there, and its jobs, for the mark in \"Earlier chats\" and the question before removing it."
+    fingerprint: 6e6730d1
   runningMark:
     description: "The mark by an earlier chat whose consoles still have something running, such as \"1 running\"."
     fingerprint: c822afb0

@@ -1,0 +1,3 @@
+description: >
+  Checks how a job's card shows its output (progress bars, colours, split sequences, cleared screens), when it fetches
+  it again, the card's plain words for how a job stands, and that "Earlier chats" counts running jobs.

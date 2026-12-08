@@ -537,9 +537,9 @@ export default function App() {
     else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]), running: runningInto(target) });
   };
 
-  // Something still runs in a console of the branch merged into (a server, say): asked about before merging.
+  // Something still runs on the branch merged into (a server, say, as a chat's job or in a console): asked about before merging.
   const runningInto = (target) => {
-    const running = runningOn(target, state.consoles ?? []);
+    const running = runningOn(target, [...(state.chatJobs ?? []), ...(state.consoles ?? [])]);
     return running.length ? { ...runningMergeWords(target, state.defaultBranch, running), commands: running.map((r) => r.command) } : null;
   };
 
@@ -1079,7 +1079,7 @@ export default function App() {
   // 'stop', 'force' (after Stop: end it at once), or 'forget' ({ command }: ask again next time). One set up to run by
   // itself later: 'later-approve', 'later-edit' ({ id, command }), 'later-cancel', 'later-stop' or 'later-force' ({ id }). Errors are shown in the chat.
   const chatRun = async (branch, action, body = {}) => {
-    // (An approved command opens in the chat's console panel as soon as it starts, see ChatPanel.)
+    // (An approved command runs as a job, shown in its card in the chat, see JobCard.jsx.)
     const res = await api(`/api/chat/run/${action}`, { branch, ...body });
     if (res.chat) setChat(branch, res.chat);
   };
@@ -1112,6 +1112,17 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.consoles, toast]);
+  // A job (a command approved in a chat) asks for a password: its chat opens, where its card has the box for it.
+  useEffect(() => {
+    for (const j of state?.chatJobs ?? []) {
+      const ask = j.status === 'running' && j.password ? `job:${j.id}:${j.passwordAsks}` : null;
+      if (!ask || passwordShown.current.has(ask)) continue;
+      passwordShown.current.add(ask);
+      if (j.branch && state.chats?.[j.branch]?.id === j.chat?.id) openChat(j.branch);
+      toast('A command in the chat is asking for a password. Type it into the box on its card.', 'warn');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.chatJobs, toast]);
   const clearChat = async (branch) => {
     try {
       setChat(branch, (await api('/api/chat/clear', { branch })).chat);
@@ -1964,6 +1975,7 @@ export default function App() {
         onStop={stopChat}
         onResend={resendChat}
         onRun={chatRun}
+        chatJobs={state.chatJobs ?? []}
         terminals={state.terminals ?? []}
         liveConsoles={!!state.liveConsoles}
         runs={state.consoles ?? []}

@@ -47,6 +47,30 @@ export function runCard(m, now = Date.now()) {
   }
 }
 
+/**
+ * The card's heading and how it stands, for a command that runs as a job (`m`, a 'run' message with a jobId; `job`: the
+ * job as the page has it, for what only it knows: stopping, asking for a password; `now`: the time). Returns { label,
+ * state, tone } like runCard: running, finished OK, failed with its exit code, or stopped.
+ */
+export function jobCard(m, job = null, now = Date.now()) {
+  const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
+  switch (m.status) {
+    case 'running':
+      if (job?.stopping || m.stopping) return { label: 'Stopping:', state: `Stopping… it is finishing up (${took}).`, tone: 'running' };
+      if (job?.password) return { label: 'Running:', state: `Waiting for you to type a password below (${took}).`, tone: 'running' };
+      return { label: 'Running:', state: `Running… ${took}`, tone: 'running' };
+    case 'done':
+      return { label: 'Ran:', state: `Finished OK${took ? ` in ${took}` : ''}.`, tone: 'ok' };
+    case 'failed':
+      if (m.exitCode == null) return { label: 'Could not run:', state: m.error || 'It could not be started.', tone: 'failed' };
+      return { label: 'Ran:', state: `Failed (exit code ${m.exitCode})${took ? ` after ${took}` : ''}.`, tone: 'failed' };
+    case 'stopped':
+      return { label: 'Ran:', state: `Stopped${m.note ? `: ${m.note}` : ''}${took ? ` after ${took}` : ''}.`, tone: 'off' };
+    default:
+      return runCard(m, now);
+  }
+}
+
 /** How many lines of output there are, in words. */
 export function outputLines(text) {
   const t = String(text ?? '').replace(/\n$/, '');
