@@ -125,7 +125,12 @@ while True:
                         try:
                             os.killpg(g, int(words[1]))
                         except (OSError, ValueError):
-                            pass
+                            # (Just started, its group not made yet: the program itself still gets it.)
+                            if g == pid:
+                                try:
+                                    os.kill(pid, int(words[1]))
+                                except (OSError, ValueError):
+                                    pass
                     continue
                 try:
                     r, c = [int(x) for x in words]
