@@ -237,8 +237,7 @@ test('one waiting for a chat command runs after it, or not at all when that went
     fs.writeFileSync(path.join(work, 'render.sh'), 'echo rendering\n');
     fs.writeFileSync(path.join(work, 'broken.sh'), 'exit 3\n');
     fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Rendering, then I turn it off.\n```run\nbash render.sh\n```\n```when-done\nwait: command\nrun: echo off > off.txt\n```');
-    fs.writeFileSync(path.join(dir, 'reply-2.txt'), 'It rendered.');
-    fs.writeFileSync(path.join(dir, 'reply-3.txt'), '```run\nbash broken.sh\n```\n```when-done\nwait: command\nonly if it worked: yes\nrun: echo again > again.txt\n```');
+    fs.writeFileSync(path.join(dir, 'reply-2.txt'), '```run\nbash broken.sh\n```\n```when-done\nwait: command\nonly if it worked: yes\nrun: echo again > again.txt\n```');
     const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
     await chats.send('render, then turn off', 'main', { defaultBranch: 'main' });
     let view = await until(chats, 'main', (v) => idle(v) && later(v) && !v.messages.find((x) => x.role === 'run').checking);
@@ -253,7 +252,6 @@ test('one waiting for a chat command runs after it, or not at all when that went
     await chats.checkLater();
     await until(chats, 'main', (v) => later(v).status === 'done');
     assert.equal(fs.readFileSync(path.join(work, 'off.txt'), 'utf8'), 'off\n');
-    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'It rendered.');
 
     await chats.send('again with the broken one', 'main', { defaultBranch: 'main' });
     view = await until(chats, 'main', (v) => idle(v) && later(v)?.command === 'echo again > again.txt' && !v.messages.filter((x) => x.role === 'run').at(-1).checking);
@@ -266,8 +264,6 @@ test('one waiting for a chat command runs after it, or not at all when that went
     assert.equal(m.status, 'cancelled');
     assert.match(m.note, /ended with a problem/);
     assert.equal(fs.existsSync(path.join(work, 'again.txt')), false);
-    // (Claude is given the failed command's output to explain; let that reply finish.)
-    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 4');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

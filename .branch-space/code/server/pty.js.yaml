@@ -3,7 +3,7 @@ description: >-
 symbols:
   PtySession:
     description: "One real terminal: the program running in it, what it showed lately (to show again to a page that connects later), typing, resizing, signalling what runs in its foreground, and ending it."
-    fingerprint: a1b67c43
+    fingerprint: 1e7c37f2
   PtySession.end:
     description: "Ends the terminal as closing its window would, forcing it after a moment."
     fingerprint: 0b2c73cc
@@ -43,3 +43,6 @@ symbols:
   PtySession.signalForeground:
     description: Sends a signal to the program running in the terminal's foreground, never the shell itself (Force stop).
     fingerprint: 9e9ad0a9
+  PtySession.signalAll:
+    description: "Sends a signal to everything in the terminal, the program it was started with as well as what runs in its foreground: how a job that ignores Ctrl+C is ended at once."
+    fingerprint: 52cda94d

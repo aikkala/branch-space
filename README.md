@@ -336,31 +336,34 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   starting from the branch the chat is about. The chat shows what was added.
 - **Run scripts from the chat**: say "run position_search.py" and Claude asks to run it: the chat shows the exact
   command with **Run once**, **Always allow this one** and **Skip**, and nothing runs until you choose. Once
-  approved, the command is typed into one of the chat's **consoles** (see below), a real terminal where you watch it
-  live, with a **Stop** button on its card. Pictures (PNG, JPG, SVG, GIF) it makes in the project show in the chat;
-  web pages it makes are links under it in the console that open beside it. The chat says which console it runs in
-  ("Running in *tests*"). The chat stays open meanwhile: you can keep talking, and Claude can see how far the command
-  got. When it finishes, Claude gets its output and exit code to explain the result. If sudo asks for your password,
-  you type it straight into the console (a note above it says so, and a notification tells you): it goes only to
-  that command, Claude never sees it and it isn't saved. Commands
+  approved, the command runs as a **job**: its card in the chat shows the command, then its live output (not folded
+  away; colours and progress bars show as in a terminal, as each job runs in a terminal of its own behind the scenes),
+  whether it is still running, finished OK or failed (with its exit code), and a **Stop** button. Pictures (PNG, JPG,
+  SVG, GIF) it makes in the project show on its card, and web pages it makes open beside the chat. Several jobs can
+  run side by side, and the chat stays open meanwhile: you can keep talking, and with every message you send Claude is
+  told each of the chat's jobs, how it stands and the end of its output (Claude isn't interrupted when a job finishes:
+  ask it, for example "how did the tests go?"). Each job's whole output is saved with it, so Claude can read all of it
+  when asked, for example to compare two runs. While a job runs, a line on its card takes your answers to its
+  questions ("continue? y/n"). If it asks for a password (sudo, say), that line hides what you type (a notification
+  tells you it asks): the password goes only to that command, isn't shown or saved, and Claude never sees it. Commands
   with sudo are asked about every time. The main line's chat runs commands in the project folder itself; another
   branch's chat in a copy of that branch. **Always allow** remembers that exact command for the project; anything
   new, or anything more than running an existing script (such as code typed right into the command), is asked
   about every time. Claude is told to run only scripts that are already there, never to write new ones or change
   files first, and it still can't edit anything itself.
 - **Each chat has its own consoles**: the tall **Consoles** button along the chat's right side unfolds a panel on its right
-  with that chat's consoles as tabs (on a phone it covers the chat; **Back to chat** switches back). It opens by
-  itself when you approve a command Claude suggested. A tab says **busy** while
+  with that chat's consoles as tabs (on a phone it covers the chat; **Back to chat** switches back). A tab says **busy** while
   something runs there; click the shown tab's name to rename it. Each console is a real terminal (see below) showing
-  the commands you approved in that chat and the ones you typed there yourself. **+ New console** opens more (rename them,
-  for example "server" and "tests"). A command goes to the tab you are looking at, unless something still runs
+  the commands you typed there yourself (and commands set up in the chat to run by themselves later; the commands you
+  approve in the chat run as jobs instead, see above). **+ New console** opens more (rename them,
+  for example "server" and "tests"). A command set up to run later goes to the tab you are looking at, unless something still runs
   there (a server, say) or you have started typing a command there: then to a free tab of the same chat, or a new
   one, so it never waits, interrupts or types over yours. Claude
-  knows the chat's consoles by name, so you can say "run it in the server console". **New chat** leaves the old
+  knows the chat's consoles by name and what runs in each. **New chat** leaves the old
   chat's consoles running with it under **Earlier chats**, which marks chats where something still runs ("1
   running"); removing such a chat asks first ("A program is still running in this chat. Stop it and remove the
-  chat?"). The top bar's **running** button lists every program still running in any chat and goes to its chat.
-  Merging into a branch while something runs in any of its chats' consoles asks first ("Merge anyway, or wait until
+  chat?"). The top bar's **running** button lists every program still running in any chat's consoles and goes to its chat.
+  Merging into a branch while a job of its chats, or something in their consoles, runs there asks first ("Merge anyway, or wait until
   it finishes?"), and afterwards each of those consoles notes that work was added (running programs may need a
   restart). The steps Claude takes while building a branch belong to no chat: they show under **Claude's steps**
   in the branch's side panel, in a colour of their own; its real commands (tests, installs) show in full with their

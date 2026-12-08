@@ -115,6 +115,21 @@ while True:
                     except (OSError, ValueError):
                         pass
                     continue
+                if len(words) == 2 and words[0] == b"all":
+                    # (A signal for everything in the terminal: the program itself and what runs in the foreground.)
+                    groups = set([pid])
+                    try:
+                        group = os.tcgetpgrp(fd)
+                        if group > 0:
+                            groups.add(group)
+                    except OSError:
+                        pass
+                    for g in groups:
+                        try:
+                            os.killpg(g, int(words[1]))
+                        except (OSError, ValueError):
+                            pass
+                    continue
                 try:
                     r, c = [int(x) for x in words]
                     size(r, c)
@@ -284,6 +299,21 @@ export class PtySession extends EventEmitter {
     if (this.exited || !n) return false;
     try {
       this.child.stdio[3].write(`sig ${n}\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Send `signal` ('KILL', 'TERM', 'INT' or 'HUP') to everything in the terminal: the program it was started with and
+   * what runs in its foreground. For a job (see chatJobs.js), whose program is the command itself rather than a shell.
+   */
+  signalAll(signal = 'KILL') {
+    const n = { HUP: 1, INT: 2, KILL: 9, TERM: 15 }[signal];
+    if (this.exited || !n) return false;
+    try {
+      this.child.stdio[3].write(`all ${n}\n`);
       return true;
     } catch {
       return false;

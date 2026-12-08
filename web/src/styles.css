@@ -69,6 +69,23 @@
   --c-console-bg: #0a0d18; /* the branch panel's console: what Claude ran and what it printed */
   --c-console-border: rgba(160, 180, 255, 0.18);
   --c-console-text: #c9d1e8; /* …a command's output */
+  /* The 16 basic colours a job's output may use (bright ones last), as its card shows them (see jobScreen.js). */
+  --c-ansi-0: #1c2233; /* …black */
+  --c-ansi-1: #f2777a; /* …red */
+  --c-ansi-2: #7fd18b; /* …green */
+  --c-ansi-3: #e6c77a; /* …yellow */
+  --c-ansi-4: #7aa6f2; /* …blue */
+  --c-ansi-5: #c49bf2; /* …magenta */
+  --c-ansi-6: #6fd3d8; /* …cyan */
+  --c-ansi-7: #c9d1e8; /* …white */
+  --c-ansi-8: #5b6480; /* …bright black */
+  --c-ansi-9: #ff9da0; /* …bright red */
+  --c-ansi-10: #a6f0b0; /* …bright green */
+  --c-ansi-11: #ffe29a; /* …bright yellow */
+  --c-ansi-12: #a4c4ff; /* …bright blue */
+  --c-ansi-13: #dcbcff; /* …bright magenta */
+  --c-ansi-14: #9cf0f2; /* …bright cyan */
+  --c-ansi-15: #ffffff; /* …bright white */
   --c-console-command: #8fe3b0; /* …what Claude ran */
   --c-console-label: #7c86a8; /* …small notes ("Still running…", "No output") */
   --c-console-said: #b8c4ff; /* …Claude's short messages */
@@ -1049,6 +1066,56 @@ button.link:hover { background: none; }
 .run-output.big { max-height: none; flex: 1; min-height: 50vh; }
 .modal.run-output-window { width: min(1100px, 92vw); }
 .modal.run-output-window h2 code { font-size: 0.8em; word-break: break-all; }
+/* A job's card in the chat: its live output (as its terminal shows it) and the line to type answers to it. */
+.job-card { display: flex; flex-direction: column; gap: 6px; }
+.run-output.job-output { max-height: 320px; color: var(--c-console-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.run-output.job-output.big { max-height: none; }
+.job-output-dropped { display: block; margin-bottom: 4px; }
+.job-input { display: flex; flex-direction: column; gap: 4px; }
+.job-input-row { display: flex; align-items: center; gap: 8px; }
+.job-input-row input[type="text"], .job-input-row input[type="password"] { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.job-input-row .msg-build { margin-top: 0; }
+.job-input-row label { display: inline-flex; align-items: center; gap: 4px; }
+.job-input.asks input[type="password"] { border-color: var(--c-chat-run-accent); }
+.job-input-ask { color: var(--c-console-text); }
+.ansi-bold { font-weight: 700; }
+.ansi-dim { opacity: 0.65; }
+.ansi-italic { font-style: italic; }
+.ansi-underline { text-decoration: underline; }
+.ansi-inverse-fg { color: var(--c-chat-run-output); }
+.ansi-inverse-bg { background: var(--c-console-text); }
+.ansi-fg-0 { color: var(--c-ansi-0); }
+.ansi-fg-1 { color: var(--c-ansi-1); }
+.ansi-fg-2 { color: var(--c-ansi-2); }
+.ansi-fg-3 { color: var(--c-ansi-3); }
+.ansi-fg-4 { color: var(--c-ansi-4); }
+.ansi-fg-5 { color: var(--c-ansi-5); }
+.ansi-fg-6 { color: var(--c-ansi-6); }
+.ansi-fg-7 { color: var(--c-ansi-7); }
+.ansi-fg-8 { color: var(--c-ansi-8); }
+.ansi-fg-9 { color: var(--c-ansi-9); }
+.ansi-fg-10 { color: var(--c-ansi-10); }
+.ansi-fg-11 { color: var(--c-ansi-11); }
+.ansi-fg-12 { color: var(--c-ansi-12); }
+.ansi-fg-13 { color: var(--c-ansi-13); }
+.ansi-fg-14 { color: var(--c-ansi-14); }
+.ansi-fg-15 { color: var(--c-ansi-15); }
+.ansi-bg-0 { background: var(--c-ansi-0); }
+.ansi-bg-1 { background: var(--c-ansi-1); }
+.ansi-bg-2 { background: var(--c-ansi-2); }
+.ansi-bg-3 { background: var(--c-ansi-3); }
+.ansi-bg-4 { background: var(--c-ansi-4); }
+.ansi-bg-5 { background: var(--c-ansi-5); }
+.ansi-bg-6 { background: var(--c-ansi-6); }
+.ansi-bg-7 { background: var(--c-ansi-7); }
+.ansi-bg-8 { background: var(--c-ansi-8); }
+.ansi-bg-9 { background: var(--c-ansi-9); }
+.ansi-bg-10 { background: var(--c-ansi-10); }
+.ansi-bg-11 { background: var(--c-ansi-11); }
+.ansi-bg-12 { background: var(--c-ansi-12); }
+.ansi-bg-13 { background: var(--c-ansi-13); }
+.ansi-bg-14 { background: var(--c-ansi-14); }
+.ansi-bg-15 { background: var(--c-ansi-15); }
 /* A question Claude stopped its work to ask, in the branch's chat, with its own answer box. */
 .msg.question { align-self: stretch; display: flex; flex-direction: column; gap: 4px; background: var(--c-question-bg); border-left: 3px solid var(--c-question); white-space: normal; scroll-margin-top: 8px; }
 .msg.question.open { box-shadow: 0 0 0 1px var(--c-question); }

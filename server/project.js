@@ -9,6 +9,7 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { Consoles, consoleFile } from './consoles.js';
+import { ChatJobs } from './chatJobs.js';
 import { connectTerminal } from './pty.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
@@ -113,9 +114,13 @@ export async function openProject(repoArg, opts = {}) {
   // The commands the person approves in a chat run in consoles: live windows of their own that outlive the chat.
   // Each console is a real terminal (the person's shell, shared with Claude's commands) where the computer has them.
   const consoles = new Consoles(dataDir, { terminals: true });
+  // Each command the person approves in a chat runs as a job: a card in the chat with its live output, in a
+  // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
+  const chatJobs = new ChatJobs(dataDir);
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
     consoles,
+    jobs: chatJobs,
     // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
     buildSession: (branch) => jobs.buildSession(branch),
@@ -399,6 +404,8 @@ export async function openProject(repoArg, opts = {}) {
       chats: chats.view(),
       chatArchive: chats.archiveView(),
       consoles: consoles.list(),
+      // The jobs of every chat (the commands approved there), without their output: each card fetches its own.
+      chatJobs: chatJobs.list(),
       // Each branch's consoles (by name), where its commands show, also those of closed branches (see consoles.js).
       terminals: consoles.terminalList(),
       // Whether a console is a real terminal here (see Consoles.usesShell): the page draws them so.
@@ -1052,6 +1059,30 @@ export async function openProject(repoArg, opts = {}) {
     chats.forceStopRun(branch, req.body.id ? String(req.body.id) : null);
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
+
+  // ---- jobs: each approved command's card in the chat (see chatJobs.js) ----------------------------------------
+  // The end of a job's output as the terminal showed it (the card adds what it prints next, see 'chatJobOutput').
+  router.get('/chat-jobs/:id/output', wrap(async (req, res) => res.json(chatJobs.output(req.params.id))));
+  // The person types to a running job (answering its question); `hidden` for a password, which is never shown, kept
+  // or given to Claude (nor in the error below).
+  router.post('/chat-jobs/:id/input', (req, res) => {
+    try {
+      const text = typeof req.body?.text === 'string' ? req.body.text : '';
+      res.json({ job: chatJobs.send(req.params.id, text, { hidden: req.body?.hidden === true }) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.post('/chat-jobs/:id/input-end', wrap(async (req, res) => res.json({ job: chatJobs.endInput(req.params.id) })));
+  router.post('/chat-jobs/:id/stop', wrap(async (req, res) => res.json({ job: chatJobs.stop(req.params.id) })));
+  router.post('/chat-jobs/:id/force', wrap(async (req, res) => res.json({ job: chatJobs.force(req.params.id) })));
+  // A picture or web page a job made (or a file such a page loads next to itself), as for a console's.
+  router.get('/chat-jobs/:id/files/*', (req, res) => {
+    const j = chatJobs.items.get(req.params.id);
+    const full = j ? consoleFile(j, String(req.params[0] ?? '')) : null;
+    if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
+    res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox allow-scripts', 'Cache-Control': 'no-cache' } });
+  });
 
   // ---- consoles: each approved command's live window (see consoles.js) --------------------------------------
   router.get('/consoles', (_req, res) => res.json({ consoles: consoles.list() }));
@@ -2443,6 +2474,22 @@ export async function openProject(repoArg, opts = {}) {
   consoles.on('terminalGone', (terminalId) => broadcast({ type: 'terminalGone', id: terminalId }));
   consoles.on('started', () => onBusyChange());
   consoles.on('ended', () => onBusyChange());
+  // A job started, asks for a password, is stopping or ended; what it prints goes to its card as it comes.
+  chatJobs.on('job', (job) => broadcast({ type: 'chatJob', job }));
+  chatJobs.on('output', (out) => broadcast({ type: 'chatJobOutput', ...out }));
+  chatJobs.on('gone', (jobId) => broadcast({ type: 'chatJobGone', id: jobId }));
+  chatJobs.on('started', () => onBusyChange());
+  chatJobs.on('ended', () => onBusyChange());
+  // A job asks for a password: tell the person too, in case the page isn't open in front of them.
+  chatJobs.on('password', (job) => {
+    notify({
+      kind: 'password',
+      key: `password:${id}:${job.id}:${job.passwordAsks}`,
+      project: { id, name },
+      what: passwordWhat(job.command),
+      open: job.branch ? { branch: job.branch, place: 'chat' } : null,
+    });
+  });
   // An open full terminal (vim, ssh) keeps the app from restarting for an update until it ends.
   consoles.on('fullStarted', () => onBusyChange());
   consoles.on('fullEnded', () => onBusyChange());

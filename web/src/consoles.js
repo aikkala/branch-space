@@ -142,14 +142,16 @@ export function activeTerminal(list = [], active = null) {
 }
 
 /**
- * How many programs still run in the consoles of chat `chat` (its id): commands running, and full terminals open.
- * "Earlier chats" marks such a chat ("1 running"), and removing it asks first.
+ * How many programs still run from chat `chat` (its id): commands running in its consoles, full terminals open there,
+ * and its jobs (`jobs`, see server/chatJobs.js) still running. "Earlier chats" marks such a chat ("1 running"), and
+ * removing it asks first.
  */
-export function chatRunning(chat, terminals = [], runs = []) {
+export function chatRunning(chat, terminals = [], runs = [], jobs = []) {
   if (!chat) return 0;
   const own = terminals.filter((t) => t.chat === chat);
   const ids = new Set(own.map((t) => t.id));
-  return runs.filter((r) => r.status === 'running' && ids.has(r.terminal)).length + own.filter((t) => t.full).length;
+  return runs.filter((r) => r.status === 'running' && ids.has(r.terminal)).length + own.filter((t) => t.full).length
+    + jobs.filter((j) => j.status === 'running' && j.chat?.id === chat).length;
 }
 
 /** "1 running", "2 running": the mark by a chat in "Earlier chats" whose consoles still have something running. */

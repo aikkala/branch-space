@@ -8,8 +8,8 @@ import { takeBlocks } from './chatBlocks.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
-// in its reply, the app shows it to the person, runs it in the project's folder in a console of its own (see
-// consoles.js) and hands the output back to Claude.
+// in its reply, the app shows it to the person and runs it in the project's folder as a job of its own, shown as a card
+// in the chat (see chatJobs.js); Claude is told how it went, and the end of its output, with the person's next message.
 
 // How much of a command's output the chat keeps (the end of it), and how much of it goes back to Claude.
 export const MAX_OUTPUT = 200_000;
@@ -225,9 +225,12 @@ export function takeRuns(reply) {
   return { text, commands: runs.map((r) => r.command), runs };
 }
 
-/** The console a run block names (```run console="server"```, or console=tests), or null. */
+/**
+ * The name a run block gives its job (```run name="server"```, or console=tests as blocks named consoles before
+ * commands ran as jobs), or null.
+ */
 export function consoleAsked(info) {
-  const m = /\bconsole\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
+  const m = /\b(?:name|console)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
   const name = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
   return name || null;
 }
@@ -276,18 +279,17 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
-    'Each approved command runs in one of this chat\'s own consoles, shown as tabs in a panel beside the chat: each is a',
-    'real terminal, which the person watches live and also types their own commands into (the pictures a command makes',
-    'show in the chat, and the web pages it makes or the servers it starts are links there that the person can open); the',
-    'chat stays open meanwhile, so the person may write to you while it runs. A command goes to the console tab the person',
-    'has open, unless something still runs there (a server, say) or the person has started typing a command line there:',
-    'then to a free tab of this chat or a new one, so it never waits, interrupts or types over theirs. When the person asks',
-    'for a particular console (for example "run it in the server console"), name it on the block\'s first line:',
-    '```run console="server"```; a name this chat has no console for opens a new console with that name. When a command',
-    'will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this will open',
-    'a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a command that',
-    'runs inside a container. If a command uses sudo (or ssh) and it asks for a password, the',
-    'person types it into the console themselves: never ask for passwords in the chat.',
+    'Each approved command runs as a job of its own, shown as a card in the chat with its live output (progress bars and',
+    'colours too; the pictures a command makes show in the chat). Several jobs can run side by side, and the chat stays',
+    'open meanwhile, so the person may write to you while they run. You are not told when a job finishes: with each',
+    'message the person sends you are told every job of this chat, how it stands and the end of its output, and where its',
+    'whole output is saved, which you can read when asked (to compare two runs, say). To give a job a short name the',
+    'person will recognise (for example "server"), put it on the block\'s first line: ```run name="server"```. When a',
+    'command will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this',
+    'will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a',
+    'command that runs inside a container. A running job can take input from its card: when a command asks a question',
+    '(continue? y/n) or sudo asks for a password, the person types the answer into the job\'s card themselves: never ask',
+    'for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
 }
@@ -455,7 +457,7 @@ export function consolesNote(terminals = [], now = Date.now()) {
     const busy = !r ? 'free' : r.hidden ? `busy: the person is running something of their own there (for ${took(now - (r.startedAt ?? now))})` : `running \`${blankSecrets(r.command)}\` for ${took(now - (r.startedAt ?? now))}${r.own ? ' (the person typed it themselves)' : ''}`;
     return `"${t.name}": ${busy}`;
   });
-  return `(This chat's consoles, where approved commands run: ${each.join('; ')}.)\n`;
+  return `(This chat's consoles, where the person types commands of their own and commands set up to run later run: ${each.join('; ')}.)\n`;
 }
 
 /**

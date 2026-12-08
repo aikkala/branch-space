@@ -1,0 +1,67 @@
+done:
+  - An approved command from Claude's run block becomes a job shown as a card in the chat; the command at the top, then its live output, not folded
+  - The card shows the job's state (running, finished OK, failed with the exit code) and has a Stop button while it runs
+  - Each job runs in its own pseudo-terminal behind the scenes, so progress bars (carriage returns) and colours show properly; no shell is shown
+  - A running job has an input line for answers (y/n) and passwords; a password is not echoed in the card, saved in the job's output or sent to Claude (GitHub issue 17)
+  - The person can keep chatting while jobs run; each message tells Claude every job of the chat (command, state, a tail of its output); Claude is not woken up by a job by itself
+  - Each job's full output is saved with the job (command, branch, folder, start and end time, exit code), and Claude can read a job's full output when asked
+  - Run-block options that still make sense (desktop/container type, a name) stay as job properties
+  - The consoles panel stays; approved chat commands no longer go into the consoles
+  - Code Space descriptions and system.yaml flows are updated, and there are tests
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: An approved command runs as a job whose card in the chat shows the command, its live output unfolded, how it stands (running, finished OK, failed with its exit code, stopped) and a Stop button
+    done: [1, 2]
+    workflow: chat-command-job
+    files: [server/chatJobs.js, server/chat.js, server/project.js, web/src/JobCard.jsx, web/src/ChatRun.jsx, web/src/chatRun.js, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/api.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Chat commands run as jobs, their card follows them, Stop and Force stop, test: [server/chatRuns.test.js, server/chatJobs.test.js] }
+      - { kind: test, what: The card's plain words for a job's state, test: server/jobScreen.test.js }
+      - { kind: picture, what: A failed job's card with its exit code and coloured output (real page, throwaway demo project), file: 2-failed-job.png }
+      - { kind: picture, what: A running job with its live progress bar, input line and state, file: 3-running-progress.png }
+      - { kind: picture, what: The same job after Stop, file: 6-stopped.png }
+  - claim: Each job runs in a pseudo-terminal of its own, and its card reads the output as a terminal would, so progress bars redraw in place and colours show
+    done: [3]
+    workflow: chat-command-job
+    files: [server/chatJobs.js, server/pty.js, web/src/jobScreen.js, web/src/JobCard.jsx]
+    evidence:
+      - { kind: test, what: The command sees a terminal; colours and carriage returns come through, test: server/chatJobs.test.js }
+      - { kind: test, what: Progress bars, cursor moves, colours, split sequences, cleared screens on the card, test: server/jobScreen.test.js }
+      - { kind: picture, what: Bold, coloured text and a progress bar on a job's card, file: 4-password-box.png }
+  - claim: A running job takes typed answers from its card; a password typed hidden (automatically when the job asks for one) is never shown, saved in the job's output, put in Claude's copy or kept in the job list
+    done: [4]
+    workflow: chat-command-job
+    files: [server/chatJobs.js, server/project.js, web/src/JobCard.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Answers show, a password typed hidden appears nowhere (also when the program echoes it), test: server/chatJobs.test.js }
+      - { kind: picture, what: The card asks for the password and hides what is typed, file: 4-password-box.png }
+      - { kind: picture, what: After sending it, the output shows the job got it, not the password, file: 5-after-password.png }
+      - { kind: text, what: Demo check of the saved output and the page, text: "password in saved output: false; password on the page: false" }
+  - claim: With every message the person sends, Claude is told each of the chat's jobs (command, how it stands, a sensible tail of its output, more for running or new ones) and where its full output is; it is no longer woken up when a command ends
+    done: [5, 6]
+    workflow: chat-command-job
+    files: [server/chat.js, server/chatJobs.js, server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Claude hears jobs only with the next message, with state, tail and file, test: [server/chatRuns.test.js, server/chatJobs.test.js, server/chatRunEdit.test.js, server/chatFolderBranch.test.js] }
+  - claim: Each job's whole output is saved with its command, branch, folder, start and end time and exit code, kept across restarts, and a plain copy (secrets blanked) sits in a folder Claude is allowed to read
+    done: [6]
+    files: [server/chatJobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Saved output and details, read back after a restart; Claude gets --add-dir for the copies, test: [server/chatJobs.test.js, server/chatRuns.test.js] }
+      - { kind: file, what: A demo job's saved output as its terminal showed it, file: training-job-output.log }
+  - claim: The run block's desktop/container type and a name (name="server", or the older console="server") become the job's properties
+    done: [7]
+    files: [server/chatRuns.js, server/chatJobs.js, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: A named run block names its job and doesn't use a console, test: [server/branchConsoles.test.js, server/chatRuns.test.js] }
+  - claim: The consoles panel stays for the person's own commands and commands set up to run later; approved chat commands go to jobs instead, and the safety checks (removing a chat, merging, closing branches, app updates) count running jobs
+    done: [8]
+    files: [server/chat.js, web/src/consoles.js, web/src/ChatPanel.jsx, web/src/App.jsx, server/*.test.js]
+    evidence:
+      - { kind: test, what: A chat with a running job counts as busy; "Earlier chats" counts jobs; later commands still wait for a job, test: [server/chatRuns.test.js, server/jobScreen.test.js, server/chatLater.test.js] }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0" }
+  - claim: Code Space descriptions, the system.yaml subsystem and flow (now "A chat command as a job") and the README describe jobs
+    done: [9]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md]
+    evidence:
+      - { kind: command, what: Every description matches the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }

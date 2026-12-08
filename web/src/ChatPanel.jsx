@@ -72,12 +72,13 @@ function useArea(ref, open) {
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
  * A command Claude asks to run is a card with the exact command; it runs only once the person approves it
- * (`onRun(branch, action, body)`), and then runs in one of the chat's own consoles, shown as tabs in a panel on the
- * right of the chat (folded away until the person opens it, or approves a command; on a phone it covers the chat
- * instead). The line between the chat and the consoles can be dragged to give either one more room. `terminals` and `runs` are every console and command (see Consoles.jsx); `consoleFocus` ({ terminal, n })
+ * (`onRun(branch, action, body)`), and then runs as a job: the card shows its live output right in the chat, how it
+ * stands and a line to type to it while it runs (see JobCard.jsx); `chatJobs` are the jobs of every chat. The chat's
+ * own consoles, where the person types commands of their own, are tabs in a panel on the right of the chat (folded
+ * away until the person opens it; on a phone it covers the chat instead). The line between the chat and the consoles can be dragged to give either one more room. `terminals` and `runs` are every console and command in them (see Consoles.jsx); `consoleFocus` ({ terminal, n })
  * asks to show a console of this chat (a password is asked there, or it was picked in the overview of running
- * programs), and `onShowConsole(t)` shows a console of another chat; `onConsolesShown(on)` says when the panel opens or folds. Once a command ended, its output is in the card
- * and goes to Claude. "Earlier chats" marks the chats where a program still runs, and removing one asks first. One Claude set up to run by itself once some
+ * programs), and `onShowConsole(t)` shows a console of another chat; `onConsolesShown(on)` says when the panel opens or folds. Claude is told
+ * the chat's jobs, with the end of their output, with each message. "Earlier chats" marks the chats where a program still runs, and removing one asks first. One Claude set up to run by itself once some
  * work has finished is a card the person approves once; Branch Space then runs it at the time, without Claude.
  * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
  * (when the project is on GitHub: `github` is its "owner/name"; or with the other open project the person said it is
@@ -85,7 +86,7 @@ function useArea(ref, open) {
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, terminals = [], liveConsoles = false, runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], terminals = [], liveConsoles = false, runs = [], consoleFocus = null, onShowConsole, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -105,7 +106,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [consolesFor, setConsolesFor] = useState(null); // the chat whose console panel is open (folded away by default)
   const [page, setPage] = useState(null); // a web page shown beside a chat's consoles: { url, title, chat }
   const [looks, setLooks] = useState({}); // chat -> the console tab on show there (commands from the chat go there first)
-  const wanted = useRef(new Set()); // commands approved here: their console tab comes up once they start
   const [consolesWidth, setConsolesWidth] = useState(loadConsolesWidth); // the width chosen for the consoles (null: usual)
   const [splitting, setSplitting] = useState(false); // the line between the chat and the consoles is being dragged
   const attach = useAttachments(); // pictures and files going with the next message
@@ -120,7 +120,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const messages = chat?.messages ?? [];
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
-  // (A command Claude asked to run runs in a console of its own: the chat stays open meanwhile, see Consoles.jsx.)
+  // (A command Claude asked to run runs as a job of its own: the chat stays open meanwhile, see JobCard.jsx.)
   const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later').map((m) => m.status).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
@@ -131,7 +131,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const chatKey = chat?.id ?? `branch:${branch}`;
   const consolesShown = open && consolesFor === chatKey;
   const look = looks[chatKey] ?? null;
-  const runningHere = chatRunning(chat?.id, terminals, runs);
+  const runningHere = chatRunning(chat?.id, terminals, runs, chatJobs);
+  // (The consoles' tab counts only what runs in the consoles: jobs show in their cards.)
+  const runningInConsoles = chatRunning(chat?.id, terminals, runs);
   const lookAt = (id) => {
     setLooks((l) => (l[chatKey] === id ? l : { ...l, [chatKey]: id }));
     api('/api/terminals/look', { branch, id }).catch(() => {});
@@ -144,15 +146,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   useEffect(() => {
     if (chat?.id && consolesFor === `branch:${branch}`) setConsolesFor(chat.id);
   }, [chat?.id, consolesFor, branch]);
-  // A command approved here has started: its console tab comes up (the panel opened when it was approved).
-  useEffect(() => {
-    for (const r of runs) {
-      if (!r.runId || !wanted.current.has(r.runId) || !r.terminal) continue;
-      wanted.current.delete(r.runId);
-      const t = terminals.find((x) => x.id === r.terminal);
-      if (t?.chat) setLooks((l) => ({ ...l, [t.chat]: t.id }));
-    }
-  }, [runs, terminals]);
   // Asked to show one of this chat's consoles (its password box, or picked in the overview of running programs).
   useEffect(() => {
     if (!consoleFocus?.terminal) return;
@@ -205,14 +198,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
 
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
-  // The person approved a command Claude suggested: the chat's console panel opens, and its tab comes up once it runs.
-  const runAction = onRun ? (action, body) => {
-    if (action === 'approve' && body?.id) {
-      wanted.current.add(body.id);
-      setConsolesFor(chatKey);
-    }
-    return onRun(current, action, body);
-  } : null;
+  // (An approved command runs as a job, shown in its card here: the consoles stay as they are.)
+  const runAction = onRun ? (action, body) => onRun(current, action, body) : null;
   // "Open console" on a command's card: its tab in this chat's console panel (or its own chat, for an older one).
   const showRun = (consoleId) => {
     const t = terminalOfRun(consoleId, runs, terminals);
@@ -308,7 +295,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   // (How many programs still run in each earlier chat's consoles: marked in the list, and asked about before removing.)
-  const runningIn = (id) => chatRunning(id, terminals, runs);
+  const runningIn = (id) => chatRunning(id, terminals, runs, chatJobs);
   // How long unused makes a chat old comes from Settings → Chats ("older than a day", "older than 3 days").
   const olderThan = oldChatMs(chatSettings);
   const ageText = olderThanText(chatSettings);
@@ -527,7 +514,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} onPage={openPage} />
+                <RunMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} branch={current} defaultBranch={defaultBranch} onRun={runAction} onConsole={showRun} onPage={openPage} />
               ) : m.role === 'made' ? (
@@ -728,13 +715,13 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       )}
       </div>
       {/* The tall button along the right side: the chat's consoles, opened and folded away. */}
-      <button type="button" className={`chat-consoles-edge${consolesShown ? ' active' : ''}${runningHere ? ' busy' : ''}`}
+      <button type="button" className={`chat-consoles-edge${consolesShown ? ' active' : ''}${runningInConsoles ? ' busy' : ''}`}
               onClick={toggleConsoles} aria-expanded={consolesShown}
-              title={consolesShown ? 'Fold this chat\'s consoles away (what runs there goes on)' : 'Show this chat\'s consoles: the commands you approve here run there, and you can type commands of your own'}>
+              title={consolesShown ? 'Fold this chat\'s consoles away (what runs there goes on)' : 'Show this chat\'s consoles, where you can type commands of your own (the commands you approve here show in their cards in the chat)'}>
         <span className="chat-consoles-edge-arrow" aria-hidden="true">{consolesShown ? '‹' : '›'}</span>
         <TypeIcon type="terminal" />
         <span className="chat-consoles-edge-label">
-          {phone && consolesShown ? 'Back to chat' : `Consoles${runningHere ? ` · ${runningMark(runningHere)}` : ''}`}
+          {phone && consolesShown ? 'Back to chat' : `Consoles${runningInConsoles ? ` · ${runningMark(runningInConsoles)}` : ''}`}
         </span>
       </button>
       {!full && !phone && RESIZE_EDGES.map((edge) => (

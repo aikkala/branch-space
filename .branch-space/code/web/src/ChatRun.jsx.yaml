@@ -2,8 +2,8 @@ description: >
   The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). Before it runs (or is approved to run later) the person can change the command with Edit. One to run now has Run once, Always allow this one, Edit and Skip; once approved it runs in a console of its own (see Consoles.jsx), which the card opens, with a Stop button that works like Ctrl+C in a terminal and, once pressed, a Force stop button. Once it ended, the card shows its output.
 symbols:
   RunMessage:
-    description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". While it runs, the card names the console it runs in (Open console) with Stop and then Force stop; once it ended, it shows the output folded away until opened (also in a bigger window), the pictures it made, the pages it made (opened beside the console), a cancelled password, and the way back to its console."
-    fingerprint: "80992e49"
+    description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". Once approved it runs as a job: the card shows its live output right there, not folded, how it stands (running, finished OK, failed with its exit code, stopped), the name Claude gave it, a line to type answers to it while it runs (see JobInput), Stop and then Force stop, a bigger window for the output and the pictures and pages it made. A command from before jobs still names the console it ran in."
+    fingerprint: 95db2a02
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
@@ -20,5 +20,8 @@ symbols:
     description: "An ended command's card: the pictures it made (shown here) and pages (opened beside the console), a cancelled password, and the way to its console."
     fingerprint: c6666c97
   MadeFiles:
-    description: "The pictures and web pages a command made, in the chat: pictures shown, pages as buttons that open them beside the console."
-    fingerprint: 862a0aa0
+    description: "The pictures and web pages a command (a job, or one from a console) made, in the chat: pictures shown, pages as buttons that open them beside the consoles."
+    fingerprint: 086fdd81
+  jobFilePath:
+    description: "The address of a picture or web page a job made, for the chat to show it."
+    fingerprint: 9a148400
