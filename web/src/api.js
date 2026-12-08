@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { failedRequestMessage } from './appLog.js';
-import { withConsole, withoutConsole, withTerminal, withoutTerminal } from './consoles.js';
+import { withTab, withoutTab } from './consoleTabs.js';
 
 /** The project this page shows (pages for a project are at /p/<id>/), or null on the start screen. */
 export const projectIdFromPath = (pathname = window.location.pathname) => {
@@ -61,7 +61,7 @@ export async function uploadAttachment(file, name = file.name) {
 /** The address to show or open an attached file at. */
 export const attachmentUrl = (a) => apiUrl(`/api/attachments/${encodeURIComponent(a.id)}`);
 
-/** The window event that carries Claude's steps while building a branch (and their live output) to its console (Consoles.jsx). */
+/** The window event that carries Claude's steps while building a branch (and their live output) to the branch panel (BuildSteps.jsx). */
 export const CONSOLE_EVENT = 'branch-space:console';
 /** What a job (a command approved in a chat) printed next: { id, at, data } (see JobOutput in JobCard.jsx). */
 export const JOB_OUTPUT_EVENT = 'branch-space:job-output';
@@ -151,20 +151,16 @@ export function useLiveState() {
             return { ...s, jobs: { ...s.jobs, [msg.job.branch]: msg.job } };
           });
         }
-        // A branch's first console (see Consoles.jsx) listens for Claude's steps itself: they don't go into the state.
+        // The branch panel's steps of Claude's (see BuildSteps.jsx) listen for them themselves: they don't go into the state.
         if (msg.type === 'console') window.dispatchEvent(new CustomEvent(CONSOLE_EVENT, { detail: msg }));
-        // A console's command started, printed something, made a picture, asked for a password or ended; or it was
-        // closed (see Consoles.jsx).
-        if (msg.type === 'runConsole') setState((s) => (s ? { ...s, consoles: withConsole(s.consoles, msg.console) } : s));
-        // A job of a chat started, asks for a password, is stopping or ended (its card shows it), or printed more (only
-        // its card listens: it doesn't go into the state).
+        // A job started, asks for a password, is stopping or ended (its card or Console tab shows it), or printed more
+        // (only its card or tab listens: it doesn't go into the state).
         if (msg.type === 'chatJob') setState((s) => (s ? { ...s, chatJobs: withJob(s.chatJobs, msg.job) } : s));
         if (msg.type === 'chatJobGone') setState((s) => (s ? { ...s, chatJobs: (s.chatJobs ?? []).filter((j) => j.id !== msg.id) } : s));
         if (msg.type === 'chatJobOutput') window.dispatchEvent(new CustomEvent(JOB_OUTPUT_EVENT, { detail: msg }));
-        if (msg.type === 'runConsoleGone') setState((s) => (s ? { ...s, consoles: withoutConsole(s.consoles, msg.id) } : s));
-        // A branch's console was opened, renamed, cleared, got a note (work merged in, its branch closed) or was closed.
-        if (msg.type === 'terminal') setState((s) => (s ? { ...s, terminals: withTerminal(s.terminals, msg.terminal) } : s));
-        if (msg.type === 'terminalGone') setState((s) => (s ? { ...s, terminals: withoutTerminal(s.terminals, msg.id) } : s));
+        // A Console tab was opened, got a new run, was renamed, closed or opened again, or went for good.
+        if (msg.type === 'consoleTab') setState((s) => (s ? { ...s, consoleTabs: withTab(s.consoleTabs, msg.tab) } : s));
+        if (msg.type === 'consoleTabGone') setState((s) => (s ? { ...s, consoleTabs: withoutTab(s.consoleTabs, msg.id) } : s));
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
         if (msg.type === 'chats') setSomeChats(msg.chats);

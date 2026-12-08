@@ -1,72 +1,20 @@
 // Run with: npm test
-// The page's plain-words and list helpers for consoles (web/src/consoles.js).
+// The page's plain-words helpers about running jobs and Claude's build steps (web/src/consoles.js), and about the
+// shared Console's tabs (web/src/consoleTabs.js): the version each run was on, tab titles, runs as a history, and the
+// line a chat card becomes once its job is in the Console.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LONG_MS, consoleFilePath, consoleState, consolesButtonText, followOutput, isLong, withConsole, withoutConsole } from '../web/src/consoles.js';
+import {
+  RUNNING_QUESTION, chatRunning, consoleEntries, isQuietStep, quietSummary, runningManyQuestion, runningMark, runningMergeWords, runningOn,
+} from '../web/src/consoles.js';
+import {
+  closedTabs, consoleRunning, movedWords, openTabs, rerunChoices, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabTitle, versionTitle,
+  versionWords, withTab, withoutTab,
+} from '../web/src/consoleTabs.js';
 
 const now = 1_000_000_000_000;
 
-test('a command counts as long-running after a while, and only while it runs', () => {
-  const running = { id: 'long-run', status: 'running', startedAt: now - LONG_MS - 1 };
-  assert.equal(isLong(running, now), true);
-  assert.equal(isLong({ ...running, startedAt: now - 5000 }, now), false);
-  assert.equal(isLong({ ...running, status: 'done' }, now), false, 'only running ones');
-});
-
-test('a console says plainly how it is doing', () => {
-  assert.deepEqual(consoleState({ status: 'running', startedAt: now - 65_000 }, now), { state: 'Running for 1 min 5 s', tone: 'running' });
-  assert.equal(consoleState({ status: 'running', startedAt: now, password: { prompt: 'x', attempt: 1 } }, now).tone, 'asking');
-  assert.match(consoleState({ status: 'running', startedAt: now - 3000, stopping: true }, now).state, /Stopping/);
-  assert.equal(consoleState({ status: 'done', startedAt: now - 3000, endedAt: now }, now).state, 'Finished in 3 s');
-  assert.match(consoleState({ status: 'failed', exitCode: 2, startedAt: now - 3000, endedAt: now }, now).state, /error code 2/);
-  assert.match(consoleState({ status: 'failed', exitCode: null, error: 'no such folder', startedAt: now, endedAt: now }, now).state, /no such folder/);
-  assert.match(consoleState({ status: 'stopped', note: 'the app stopped while it ran', startedAt: now - 1000, endedAt: now }, now).state, /app stopped/);
-});
-
-test('the top bar counts the running programs and says when one needs the password', () => {
-  assert.equal(consolesButtonText([]), '0 running');
-  assert.equal(consolesButtonText([{ status: 'running' }]), '1 running');
-  assert.equal(consolesButtonText([{ status: 'running' }, { status: 'running' }, { status: 'done' }]), '2 running');
-  assert.equal(consolesButtonText([{ status: 'running' }], 1), '2 running', 'an open full terminal counts too');
-  assert.equal(consolesButtonText([{ status: 'running', password: { attempt: 1 } }]), 'Password needed');
-});
-
-test('live updates keep the list and the whole output up to date', () => {
-  const a = { id: 'a', status: 'running' };
-  const b = { id: 'b', status: 'running' };
-  let list = withConsole([], a);
-  list = withConsole(list, b);
-  assert.deepEqual(list.map((c) => c.id), ['b', 'a'], 'new ones on top');
-  list = withConsole(list, { ...a, status: 'done' });
-  assert.deepEqual(list.map((c) => c.status), ['running', 'done'], 'changed in place');
-  assert.deepEqual(withoutConsole(list, 'b').map((c) => c.id), ['a']);
-  assert.equal(withConsole(list, null), list);
-
-  // The output grows: the new part is taken from the end sent along.
-  assert.equal(followOutput('one\n', { tail: 'one\ntwo\n', outputSize: 8 }), 'one\ntwo\n');
-  assert.equal(followOutput('one\n', { tail: 'ne\ntwo\n', outputSize: 8 }), 'one\ntwo\n', 'only the end of it is sent');
-  assert.equal(followOutput('one\n', { tail: 'one\n', outputSize: 4 }), 'one\n');
-  // It doesn't follow on: fetch it all again.
-  assert.equal(followOutput('one\n', { tail: 'xx', outputSize: 100 }), null, 'too much came at once');
-  assert.equal(followOutput('one\n', { tail: 'o', outputSize: 1 }), null, 'shorter than before');
-  assert.equal(followOutput('one\n', { tail: 'one\ntwo', outputSize: 7, truncated: true }), null, 'its start was cut off');
-  assert.equal(followOutput(null, { tail: '', outputSize: 0 }), null);
-});
-
-test('a picture\'s address names the console and the file, and changes when the file does', () => {
-  assert.equal(consoleFilePath('k 1', { path: 'out/my plot.png', mtime: 42 }), '/api/consoles/k%201/files/out/my%20plot.png?v=42');
-});
-
-// ---- each chat's consoles -----------------------------------------------------------------------------------------
-import {
-  FIRST_NAME, RUNNING_QUESTION, activeTerminal, chatRunning, chatTerminals, consoleEntries, isQuietStep, quietSummary,
-  runningManyQuestion, runningMark, runningMergeWords, runningOn, runningPrograms, seenWords, terminalBusy, terminalOfRun,
-  withTerminal, withoutTerminal,
-} from '../web/src/consoles.js';
-
-test("a console shows, in order, the commands from the chat, notes and Claude's steps, folded so it isn't a firehose", () => {
-  const runs = [{ id: 'r1', command: 'npm start', startedAt: now + 50, status: 'running' }];
-  const notes = [{ id: 'n1', at: now + 80, text: 'Work from feature/x was added here.', kind: 'merge' }];
+test("Claude's steps while building are folded so they aren't a firehose", () => {
   const read = (id, at, file) => ({ id, kind: 'ran', tool: 'Read', title: `Read: ${file}`, at });
   const build = {
     jobId: 'j1',
@@ -78,115 +26,112 @@ test("a console shows, in order, the commands from the chat, notes and Claude's 
       { id: 'g', kind: 'ran', tool: 'Grep', title: 'Search: items', at: now + 13 },
       { id: 'c1', kind: 'ran', tool: 'Bash', command: 'npm test', output: 'ok', at: now + 20 },
       { id: 'e', kind: 'ran', tool: 'Edit', title: 'Edit: a.js', at: now + 60 },
-      read('c', now + 90, 'c.js'),
     ],
   };
-  const entries = consoleEntries({ runs, notes, build, jobStart: now, task: 'Add search' });
-  assert.deepEqual(entries.map((e) => e.kind), ['claude-start', 'said', 'quiet', 'step', 'run', 'quiet', 'note', 'quiet']);
+  const entries = consoleEntries({ build, jobStart: now, task: 'Add search' });
+  assert.deepEqual(entries.map((e) => e.kind), ['claude-start', 'said', 'quiet', 'step', 'quiet']);
   assert.equal(entries[0].task, 'Add search');
   assert.deepEqual(entries[2].steps.map((s) => s.id), ['a', 'b', 'g'], 'reading and searching fold into one line');
   assert.equal(quietSummary(entries[2].steps), 'looked at 2 files, searched once');
   assert.equal(entries[3].step.command, 'npm test', 'real commands each have their own line');
-  assert.equal(entries[4].run.id, 'r1', 'a command from the chat sits where it happened');
-  assert.equal(quietSummary(entries[5].steps), 'changed 1 file');
+  assert.equal(quietSummary(entries[4].steps), 'changed 1 file');
   assert.equal(isQuietStep(build.steps[4]), false);
-  assert.equal(quietSummary([...Array(12)].map((_, i) => read(`r${i}`, 0, i))), 'looked at 12 files');
-
   // Steps rebuilt from a log (no time of their own) follow the start of the work, in order.
-  const rebuilt = consoleEntries({ build: { jobId: 'j', steps: [{ id: 'x', kind: 'ran', tool: 'Bash', command: 'ls' }, { id: 'y', kind: 'said', text: 'done' }] }, jobStart: now, runs: [{ id: 'later', startedAt: now + 1 }] });
-  assert.deepEqual(rebuilt.map((e) => e.kind), ['claude-start', 'step', 'said', 'run']);
-
-  // Clearing leaves out what came before, but never a command still running.
-  const cleared = consoleEntries({ runs: [...runs, { id: 'old', startedAt: now, status: 'done' }], notes, clearedAt: now + 100 });
-  assert.deepEqual(cleared.map((e) => e.id), ['run-r1']);
+  const rebuilt = consoleEntries({ build: { jobId: 'j', steps: [{ id: 'x', kind: 'ran', tool: 'Bash', command: 'ls' }, { id: 'y', kind: 'said', text: 'done' }] }, jobStart: now });
+  assert.deepEqual(rebuilt.map((e) => [e.kind, e.at]), [['claude-start', now], ['step', now], ['said', now]]);
   assert.deepEqual(consoleEntries({}), []);
 });
 
-test("a chat's consoles: only its own, its first one first, and one to show even before anything ran", () => {
-  const terminals = [
-    { id: 't2', branch: 'main', chat: 'c1', name: 'server', createdAt: 2 },
-    { id: 't1', branch: 'main', chat: 'c1', name: FIRST_NAME, first: true, createdAt: 1 },
-    { id: 't5', branch: 'main', chat: 'c2', name: FIRST_NAME, first: true, createdAt: 4 },
-    { id: 't3', branch: 'feature/x', chat: 'c3', name: FIRST_NAME, first: true, createdAt: 3 },
-    { id: 't4', branch: 'main', chat: 'c1', name: 'old', createdAt: 0, gone: { at: 5, merged: true } },
+test('a chat with a running job is marked, and removing it asks first; jobs moved to the Console don\'t count', () => {
+  const jobs = [
+    { id: 'a', chat: { id: 'c1' }, branch: 'main', status: 'running' },
+    { id: 'b', chat: { id: 'c1' }, branch: 'main', status: 'done' },
+    { id: 'c', chat: { id: 'c2' }, branch: 'main', status: 'running', tab: 't1' },
   ];
-  assert.deepEqual(chatTerminals(terminals, 'main', 'c1').map((t) => t.id), ['t1', 't2'], 'first one first, closed ones and other chats left out');
-  assert.deepEqual(chatTerminals(terminals, 'main', 'c2').map((t) => t.id), ['t5']);
-  assert.deepEqual(chatTerminals([], 'feature/y', 'c9'), [{ id: null, branch: 'feature/y', chat: 'c9', name: FIRST_NAME, first: true, share: true, notes: [], createdAt: 0 }],
-    'a new chat shows its first console, shared with Claude as a new one would be');
-  assert.equal(chatTerminals(terminals, 'main', null)[0].id, null, 'a chat not made yet has none of its own');
-
-  const list = chatTerminals(terminals, 'main', 'c1');
-  assert.equal(activeTerminal(list, 't2').id, 't2');
-  assert.equal(activeTerminal(list, 'gone-one').id, 't1', 'the first one when the one picked is gone');
-  assert.equal(activeTerminal([], null), null);
-
-  assert.deepEqual(withTerminal([terminals[0]], { ...terminals[0], name: 'web' }).map((t) => t.name), ['web']);
-  assert.deepEqual(withTerminal([], terminals[0]).length, 1);
-  assert.deepEqual(withoutTerminal(terminals, 't2').map((t) => t.id), ['t1', 't5', 't3', 't4']);
-});
-
-test('a chat with a running program is marked, and removing it asks first', () => {
-  const terminals = [
-    { id: 't1', branch: 'main', chat: 'c1', name: FIRST_NAME, first: true },
-    { id: 't2', branch: 'main', chat: 'c1', name: 'server' },
-    { id: 't3', branch: 'main', chat: 'c2', name: FIRST_NAME, first: true, full: { since: 3 } },
-    { id: 't4', branch: 'feature/x', chat: 'c3', name: FIRST_NAME, first: true },
-  ];
-  const runs = [
-    { id: 'a', terminal: 't2', branch: 'main', command: 'npm start', status: 'running', startedAt: 5 },
-    { id: 'b', terminal: 't1', branch: 'main', command: 'npm test', status: 'done', startedAt: 4, endedAt: 6 },
-    { id: 'c', terminal: 't4', branch: 'feature/x', command: 'ls', status: 'done', startedAt: 1, endedAt: 2 },
-  ];
-  assert.equal(chatRunning('c1', terminals, runs), 1);
-  assert.equal(chatRunning('c2', terminals, runs), 1, 'an open full terminal counts');
-  assert.equal(chatRunning('c3', terminals, runs), 0);
-  assert.equal(chatRunning(null, terminals, runs), 0);
+  assert.equal(chatRunning('c1', jobs), 1);
+  assert.equal(chatRunning('c2', jobs), 0, 'moved to the Console: it no longer belongs to the chat');
+  assert.equal(chatRunning(null, jobs), 0);
   assert.equal(runningMark(1), '1 running');
   assert.equal(runningMark(0), '');
   assert.equal(RUNNING_QUESTION, 'A program is still running in this chat. Stop it and remove the chat?');
   assert.equal(runningManyQuestion(0), null);
   assert.match(runningManyQuestion(1), /one of these chats/);
   assert.match(runningManyQuestion(3), /in 3 of these chats/);
-
-  assert.equal(terminalBusy(terminals[1], runs).id, 'a');
-  assert.equal(terminalBusy(terminals[0], runs), null);
-  assert.equal(terminalOfRun('b', runs, terminals).id, 't1');
-  assert.equal(terminalOfRun('nope', runs, terminals), null);
 });
 
-test('the overview of running programs: every chat\'s, oldest first, each knowing its chat', () => {
-  const terminals = [
-    { id: 't1', branch: 'main', chat: 'c1', name: 'server' },
-    { id: 't2', branch: 'main', chat: 'old', name: FIRST_NAME, first: true, full: { since: 1 } },
-    { id: 't3', branch: 'feature/x', chat: 'gone', name: FIRST_NAME, first: true },
+test('merging into a branch where a job runs, in a chat or the Console, asks first', () => {
+  const jobs = [
+    { id: 'a', branch: 'main', chat: { id: 'c1' }, status: 'running' },
+    { id: 'b', branch: 'main', tab: 't1', status: 'running' },
+    { id: 'c', branch: 'feature/x', status: 'done' },
   ];
-  const runs = [
-    { id: 'a', terminal: 't1', branch: 'main', command: 'npm start', status: 'running', startedAt: 5 },
-    { id: 'b', terminal: 't3', branch: 'feature/x', command: 'sleep 100', status: 'running', startedAt: 3 },
-    { id: 'c', terminal: 't1', branch: 'main', command: 'ls', status: 'done', startedAt: 1 },
-  ];
-  const rows = runningPrograms(terminals, runs, { main: { id: 'c1' } }, [{ id: 'old', branch: 'main' }]);
-  assert.deepEqual(rows.map((r) => [r.key, r.chat.how]), [['full-t2', 'closed'], ['run-b', 'none'], ['run-a', 'open']]);
-  assert.equal(rows[2].t.name, 'server');
-  assert.deepEqual(runningPrograms([], []), []);
-});
-
-test('every console tab says whether Claude can see it', () => {
-  assert.deepEqual([seenWords(true).on, seenWords(true).label], [true, 'Claude sees']);
-  assert.deepEqual([seenWords(false).on, seenWords(false).label], [false, 'Private']);
-  assert.match(seenWords(true).title, /blanked/);
-});
-
-test('merging into a branch where something runs, in any chat, asks first', () => {
-  const runs = [
-    { id: 'a', terminal: 't2', branch: 'main', chat: { id: 'c1' }, status: 'running' },
-    { id: 'b', terminal: 't9', branch: 'main', chat: { id: 'c2' }, status: 'running' },
-    { id: 'c', terminal: 't3', branch: 'feature/x', status: 'done' },
-  ];
-  assert.deepEqual(runningOn('main', runs).map((r) => r.id), ['a', 'b'], 'both chats count');
-  assert.deepEqual(runningOn('feature/x', runs), []);
-  const words = runningMergeWords('main', 'main', runningOn('main', runs).slice(0, 1));
-  assert.equal(words.text, 'A command is still running on the main line. Merge anyway, or wait until it finishes?');
+  assert.deepEqual(runningOn('main', jobs).map((r) => r.id), ['a', 'b']);
+  assert.deepEqual(runningOn('feature/x', jobs), []);
+  assert.equal(runningMergeWords('main', 'main', [{}]).text, 'A command is still running on the main line. Merge anyway, or wait until it finishes?');
   assert.match(runningMergeWords('feature/y', 'main', [{}, {}]).text, /^2 commands are still running on feature\/y\. Merge anyway, or wait until they finish\?$/);
+});
+
+// ---- the shared Console (web/src/consoleTabs.js) -------------------------------------------------------------------
+
+const branches = [{ name: 'main', sha: 'aaaaaaa1111' }, { name: 'fix-parser', sha: 'bbbbbbb2222' }];
+
+test('each run says in plain words the version it ran on: latest or which version, and unsaved changes', () => {
+  assert.equal(versionWords({ branch: 'main', sha: 'aaaaaaa1111' }, branches), 'main, latest');
+  assert.equal(versionWords({ branch: 'main', sha: 'abc1234ffff' }, branches), 'main, version abc1234');
+  assert.equal(versionWords({ branch: 'fix-parser', sha: 'bbbbbbb2222', dirty: true }, branches), 'fix-parser, latest, plus unsaved changes');
+  assert.equal(versionWords({ branch: 'gone', sha: 'ccccccc3333' }, branches), 'gone (removed since), version ccccccc');
+  assert.equal(versionWords({ branch: 'main' }, branches), 'main', 'an old job without a version');
+  assert.equal(versionWords({}, branches), '');
+  for (const words of [versionWords({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches)]) {
+    assert.doesNotMatch(words, /commit/i, 'no git words: "version", not "commit"');
+  }
+  assert.match(versionTitle({ branch: 'main', sha: 'aaaaaaa1111' }, branches), /still the latest version/);
+  assert.match(versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), /newer versions since.*not saved as a version yet/);
+});
+
+test('tabs: their runs as a history, titles, which is on show, and live updates', () => {
+  const jobs = [
+    { id: 'j1', command: 'npm test -- --grep parser', branch: 'main', status: 'failed' },
+    { id: 'j2', command: 'npm test -- --grep parser', branch: 'fix-parser', status: 'running' },
+    { id: 'j3', command: 'python train.py', branch: 'main', status: 'done' },
+  ];
+  const tabs = [
+    { id: 't1', n: 1, name: null, runs: ['j1', 'j2', 'gone'], closed: false },
+    { id: 't2', n: 2, name: 'training', runs: ['j3'], closed: true, closedAt: 5 },
+    { id: 't3', n: 3, name: null, runs: ['j3'], closed: true, closedAt: 9 },
+  ];
+  assert.deepEqual(tabRuns(tabs[0], jobs).map((j) => j.id), ['j1', 'j2'], 'oldest first; runs not kept are left out');
+  assert.equal(tabTitle(tabs[0], jobs), '1 · npm test -- --grep parser');
+  assert.equal(tabTitle(tabs[1], jobs), '2 · training');
+  assert.equal(shortCommand('a'.repeat(50), 10), `${'a'.repeat(9)}…`);
+  assert.equal(shortCommand('first line\nsecond'), 'first line');
+  assert.deepEqual(openTabs(tabs).map((t) => t.id), ['t1']);
+  assert.deepEqual(closedTabs(tabs).map((t) => t.id), ['t3', 't2'], 'the latest closed first');
+  assert.equal(shownTab(tabs, 't1').id, 't1');
+  assert.equal(shownTab(tabs, 't2').id, 't1', 'a closed tab isn\'t on show: the newest open one is');
+  assert.equal(shownTab([], null), null);
+  assert.equal(tabBusy(tabs[0], jobs), true);
+  assert.equal(tabBusy(tabs[1], jobs), false);
+  assert.equal(consoleRunning(tabs, jobs), 1);
+  assert.deepEqual(withTab(tabs, { ...tabs[0], runs: ['j1', 'j2', 'j4'] })[0].runs, ['j1', 'j2', 'j4']);
+  assert.deepEqual(withTab([], tabs[0]).map((t) => t.id), ['t1']);
+  assert.deepEqual(withoutTab(tabs, 't2').map((t) => t.id), ['t1', 't3']);
+  assert.equal(runWho({ source: 'person' }), 'you ran it here');
+  assert.equal(runWho({ runId: 'r' }), 'approved in a chat');
+  assert.equal(runWho({ laterId: 'l' }), 'set up in a chat to run by itself');
+});
+
+test('"Re-run on…" offers the job\'s own branch first, then the main line, then the rest', () => {
+  const all = [{ name: 'zeta' }, { name: 'main' }, { name: 'fix-parser' }, { name: 'alpha' }];
+  assert.deepEqual(rerunChoices('fix-parser', all, 'main').map((c) => c.name), ['fix-parser', 'main', 'alpha', 'zeta']);
+  assert.equal(rerunChoices('fix-parser', all, 'main')[0].label, 'fix-parser (its own)');
+  assert.equal(rerunChoices('fix-parser', all, 'main')[1].label, 'main (main line)');
+  assert.deepEqual(rerunChoices('gone', all, 'main').map((c) => c.name), ['main', 'alpha', 'fix-parser', 'zeta'], 'a branch no longer there isn\'t offered');
+});
+
+test('a chat card whose job is in the Console becomes one line naming its tab', () => {
+  assert.equal(movedWords({ movedTo: 't1', tabN: 3, status: 'running' }), 'Moved to the Console, tab 3');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'running' }), 'Running in the Console, tab 4');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'done' }), 'Ran in the Console, tab 4');
+  assert.equal(movedWords({ status: 'done' }), '');
 });

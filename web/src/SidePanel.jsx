@@ -17,7 +17,7 @@ import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { copyName, saveShowForkPrs } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
-import { BuildSteps } from './Consoles.jsx';
+import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
@@ -42,14 +42,13 @@ function duration(job) {
 const CONSOLE_OPEN_KEY = 'branch-space.console-open';
 
 /**
- * Claude's steps while building the branch (see BuildSteps in Consoles.jsx), when Claude worked on it; folding them
- * away is remembered. What is run from a chat shows in that chat's consoles instead: a line says how many programs run
- * on the branch, with a way to the overview of running programs (`consoles.onShowRunning()`).
+ * Claude's steps while building the branch (see BuildSteps.jsx), when Claude worked on it; folding them away is
+ * remembered. What is run from a chat or the Console shows there instead: a line says how many jobs run on the branch,
+ * with a way to the Console (`consoles.onShowRunning()`).
  */
 function ConsoleSection({ branch, state, job, consoles }) {
   const [open, setOpen] = useState(() => localStorage.getItem(CONSOLE_OPEN_KEY) !== '0');
-  const runs = state.consoles ?? [];
-  const running = runs.filter((r) => r.branch === branch && r.status === 'running').length;
+  const running = (state.chatJobs ?? []).filter((r) => r.branch === branch && r.status === 'running').length;
   const toggle = () => setOpen((o) => {
     localStorage.setItem(CONSOLE_OPEN_KEY, o ? '0' : '1');
     return !o;
@@ -67,8 +66,8 @@ function ConsoleSection({ branch, state, job, consoles }) {
       )}
       {running > 0 && (
         <p className="muted small side-consoles-running">
-          {running === 1 ? 'A program runs' : `${running} programs run`} on this branch, started from a chat.{' '}
-          {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>See them</button>}
+          {running === 1 ? 'A job runs' : `${running} jobs run`} on this branch, from a chat or the Console.{' '}
+          {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>Show the Console</button>}
         </p>
       )}
       {open && job?.log && <BuildSteps branch={branch} job={job} />}

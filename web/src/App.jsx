@@ -46,8 +46,8 @@ import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMergeWords, runningOn } from './consoles.js';
+import { consoleRunning } from './consoleTabs.js';
 import { showWindow, usePhone } from './Window.jsx';
-import { ConsolesButton, RunningList } from './Consoles.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 
@@ -147,9 +147,8 @@ export default function App() {
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
   const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
-  const [chatConsolesShown, setChatConsolesShown] = useState(false); // the chat's console panel is open (it is wider then)
-  const [consolesOpen, setConsolesOpen] = useState(false); // the overview of running programs (see RunningList)
-  // A console the chat is asked to show in its console panel ({ terminal, n }; `n` changes each time it is asked).
+  const [chatConsolesShown, setChatConsolesShown] = useState(false); // the Console's panel beside the chat is open (it is wider then)
+  // The chat is asked to show the Console ({ tab, n }: on tab `tab` when given; `n` changes each time it is asked).
   const [consoleFocus, setConsoleFocus] = useState(null);
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
@@ -537,9 +536,9 @@ export default function App() {
     else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]), running: runningInto(target) });
   };
 
-  // Something still runs on the branch merged into (a server, say, as a chat's job or in a console): asked about before merging.
+  // Something still runs on the branch merged into (a server, say, as a job in a chat or the Console): asked about before merging.
   const runningInto = (target) => {
-    const running = runningOn(target, [...(state.chatJobs ?? []), ...(state.consoles ?? [])]);
+    const running = runningOn(target, state.chatJobs ?? []);
     return running.length ? { ...runningMergeWords(target, state.defaultBranch, running), commands: running.map((r) => r.command) } : null;
   };
 
@@ -1084,40 +1083,23 @@ export default function App() {
     if (res.chat) setChat(branch, res.chat);
   };
 
-  // ---- consoles: each chat has its own, in a panel inside the chat window (see ChatConsoles in Consoles.jsx) ---
-  // Show console `t` in its chat: the chat on show for its branch is opened, or, for one among the earlier chats,
-  // that chat is opened again first. The chat then opens its console panel on that tab.
-  const showConsole = async (t) => {
-    if (!t?.chat) return toast('That console\'s chat isn\'t there any more. You can still stop what runs there from the list of running programs.');
-    try {
-      if (state.chats?.[t.branch]?.id !== t.chat) {
-        if (!state.chatArchive?.some((a) => a.id === t.chat)) return toast('That console\'s chat isn\'t there any more.');
-        await reopenChat(t.chat);
-      }
-      openChat(t.branch);
-      setConsoleFocus((f) => ({ terminal: t.id, n: (f?.n ?? 0) + 1 }));
-    } catch (err) {
-      toast(err.message, 'error');
-    }
+  // ---- the shared Console, beside the chat (see Console.jsx) -----------------------------------------------
+  // Show the Console (on tab `tab`, when given): the chat opens (on its branch, or the main line's) with the Console beside it.
+  const showConsoleTab = (tab) => {
+    if (!chatOpen) openChat(chatBranch ?? state.defaultBranch);
+    setConsoleFocus((f) => ({ tab, n: (f?.n ?? 0) + 1 }));
   };
-  // sudo asks for a command's password: its chat's console opens (or comes back) to show the box.
-  useEffect(() => {
-    for (const c of state?.consoles ?? []) {
-      const ask = c.status === 'running' && c.password ? `${c.id}:${c.password.attempt}` : null;
-      if (!ask || passwordShown.current.has(ask)) continue;
-      passwordShown.current.add(ask);
-      const t = state.terminals?.find((x) => x.id === c.terminal);
-      if (t) showConsole(t);
-      toast('A command is asking for your computer password. Type it in its console, beside the chat.', 'warn');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state?.consoles, toast]);
-  // A job (a command approved in a chat) asks for a password: its chat opens, where its card has the box for it.
+  // A job asks for a password: its card in the chat, or its tab in the Console, opens to show the box for it.
   useEffect(() => {
     for (const j of state?.chatJobs ?? []) {
       const ask = j.status === 'running' && j.password ? `job:${j.id}:${j.passwordAsks}` : null;
       if (!ask || passwordShown.current.has(ask)) continue;
       passwordShown.current.add(ask);
+      if (j.tab) {
+        showConsoleTab(j.tab);
+        toast('A job in the Console is asking for a password. Type it into the box in its tab.', 'warn');
+        continue;
+      }
       if (j.branch && state.chats?.[j.branch]?.id === j.chat?.id) openChat(j.branch);
       toast('A command in the chat is asking for a password. Type it into the box on its card.', 'warn');
     }
@@ -1139,7 +1121,7 @@ export default function App() {
   };
   // Close for good (delete) the chats about other branches not used for a day (or as Settings → Chats says), in one go
   // (errors are shown in the chat).
-  // (`stop`: programs still running in their consoles are stopped; the chat asked first.)
+  // (`stop`: jobs still running from them are stopped; the chat asked first.)
   const closeOldChats = async (except, { stop = false } = {}) => {
     const res = await api('/api/chat/close-old', { except, stop });
     setSomeChats(res.chats);
@@ -1370,10 +1352,12 @@ export default function App() {
           >
             {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
           </button>
-          {/* (Only while something runs in a chat's console: the overview of those programs.) */}
-          {(state.consoles?.some((c) => c.status === 'running') || state.terminals?.some((t) => t.full)) && (
-            <ConsolesButton consoles={state.consoles} terminals={state.terminals} open={consolesOpen}
-                            onClick={() => (consolesOpen ? showWindow('consoles') : setConsolesOpen(true))} />
+          {/* (Only while jobs run in the Console: a way to it.) */}
+          {consoleRunning(state.consoleTabs ?? [], state.chatJobs ?? []) > 0 && (
+            <button className="fit consoles-toggle busy" onClick={() => showConsoleTab(null)}
+                    title="Jobs are running in the Console: show it, beside the chat">
+              Console · {consoleRunning(state.consoleTabs ?? [], state.chatJobs ?? [])} running
+            </button>
           )}
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
@@ -1767,7 +1751,7 @@ export default function App() {
         } : null}
         onClose={() => setSelected(null)}
         onMerge={(source, target) => mergeOrAsk(source, target)}
-        consoles={{ onShowRunning: () => (consolesOpen ? showWindow('consoles') : setConsolesOpen(true)) }}
+        consoles={{ onShowRunning: () => showConsoleTab(null) }}
         onNewBranch={(from) => openNewBranch({ from, label: `branch ${from}` })}
         onKeepWorking={(branch) => openNewBranch({ from: branch, label: `branch ${branch}`, here: true })}
         onNewBranchFromCommit={({ sha, subject, newer }) =>
@@ -1952,11 +1936,6 @@ export default function App() {
         />
       )}
 
-      {consolesOpen && (
-        <RunningList terminals={state.terminals ?? []} runs={state.consoles ?? []} chats={state.chats} archive={state.chatArchive}
-                     onShow={(row) => showConsole(row.t)} onClose={() => setConsolesOpen(false)} />
-      )}
-
       <ChatPanel
         open={chatOpen}
         branch={chatTarget}
@@ -1976,12 +1955,9 @@ export default function App() {
         onResend={resendChat}
         onRun={chatRun}
         chatJobs={state.chatJobs ?? []}
-        terminals={state.terminals ?? []}
-        liveConsoles={!!state.liveConsoles}
-        runs={state.consoles ?? []}
+        consoleTabs={state.consoleTabs ?? []}
         consoleFocus={consoleFocus}
         onConsolesShown={setChatConsolesShown}
-        onShowConsole={showConsole}
         toast={toast}
         onClear={clearChat}
         onReopen={reopenChat}

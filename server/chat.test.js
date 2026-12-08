@@ -541,10 +541,10 @@ test('"Close chats older than a day" closes for good only the other branches\' c
     put('replying', said('Claude replies', now - 5 * day), { status: 'thinking' });
     put('paused', said('work waits on a question', now - 5 * day)); // the job asks (see `asking` above)
     put('question-in-chat', [...said('asked', now - 5 * day), { role: 'question', text: 'Which?', askedAt: now - 5 * day, at: now - 5 * day }]);
-    // A command set up to run later still waits there; one running in a console doesn't hold its chat (see below).
+    // A command set up to run later still waits there; a job running in the Console doesn't hold its chat (see below).
     put('command', [...said('a command waits', now - 5 * day), { role: 'later', id: 'l1', status: 'waiting', at: now - 5 * day }]);
     put('console', said('a command runs in its console', now - 5 * day));
-    chats.consoles.items.set('k1', { id: 'k1', status: 'running', branch: 'console', command: 'sleep 100' });
+    chats.jobs.items.set('k1', { id: 'k1', status: 'running', branch: 'console', command: 'sleep 100', tab: 't1' }); // (a job in the shared Console)
     put('removed', said('branch is gone', now - 5 * day));
     const heard = { archive: 0, chat: 0, chats: [] };
     chats.on('archive', () => heard.archive++);
@@ -554,7 +554,7 @@ test('"Close chats older than a day" closes for good only the other branches\' c
     const branches = ['old-1', 'old-2', 'recent', 'shown', 'replying', 'paused', 'question-in-chat', 'command', 'console'];
     const closed = await chats.closeOlderThan({ now, except: 'shown', branches });
     assert.deepEqual(closed.sort(), ['console', 'old-1', 'old-2']);
-    assert.equal(chats.consoles.items.get('k1').status, 'running', 'the command in its console goes on');
+    assert.equal(chats.jobs.items.get('k1').status, 'running', 'the job in the Console goes on');
     assert.deepEqual(chats.archiveView(), [], 'they are not put among the closed chats');
     assert.deepEqual(chats.viewOf('old-1').messages, [], 'their branch starts with an empty chat');
     for (const b of ['recent', 'shown', 'replying', 'paused', 'question-in-chat', 'command', 'removed']) {
@@ -591,7 +591,7 @@ test('the × by a chat about another branch closes it for good, but not while it
     put('paused', said('work waits', now));
     put('command', [...said('a command waits', now), { role: 'later', id: 'l1', status: 'waiting', at: now }]);
     put('console', said('a command runs in its console', now));
-    chats.consoles.items.set('k1', { id: 'k1', status: 'running', branch: 'console', command: 'sleep 100' });
+    chats.jobs.items.set('k1', { id: 'k1', status: 'running', branch: 'console', command: 'sleep 100', tab: 't1' }); // (a job in the shared Console)
     const heard = [];
     chats.on('chat', (branch, view) => heard.push([branch, view.messages.length]));
     chats.on('archive', () => heard.push(['archive']));
@@ -607,8 +607,8 @@ test('the × by a chat about another branch closes it for good, but not while it
     await assert.rejects(chats.closeChat('command'), /command/);
     for (const b of ['replying', 'paused', 'command']) assert.ok(chats.viewOf(b).messages.length, `${b} is left alone`);
     await chats.closeChat('console');
-    assert.deepEqual(chats.viewOf('console').messages, [], 'a command running in its console does not hold its chat open');
-    assert.equal(chats.consoles.items.get('k1').status, 'running', 'and goes on');
+    assert.deepEqual(chats.viewOf('console').messages, [], 'a job running in the Console does not hold its chat open');
+    assert.equal(chats.jobs.items.get('k1').status, 'running', 'and goes on');
     await chats.closeChat('nothing-here'); // no chat: nothing happens
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

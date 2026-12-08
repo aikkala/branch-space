@@ -134,7 +134,7 @@ test('the person can change a suggested command before running it; the changed o
     assert.equal(lastRun(view).output, 'searched with: --limit 2\n');
     await chats.send('how did it go?', 'main');
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'It searched with 2.');
-    assert.match(runsLog(dir)[1], /Job 1: `bash search.sh --limit 2` \(the person changed it from your `bash search.sh --limit 10`\), started \d\d:\d\d: finished OK \(exit code 0\)/);
+    assert.match(runsLog(dir)[1], /Job 1: `bash search.sh --limit 2` \(the person changed it from your `bash search.sh --limit 10`\) \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: finished OK \(exit code 0\)/);
 
     await assert.rejects(chats.editRun('main', id, 'bash search.sh'), /already dealt with/, 'once it ran, it can\'t be changed');
   } finally {

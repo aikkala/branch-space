@@ -1,0 +1,111 @@
+// The shared Console on the page (see server/consoleTabs.js and Console.jsx): one for the whole project, beside every
+// chat, made of jobs. Each tab is one job with its runs (run 1, run 2, …), each run tied to the exact version of the
+// code it ran on. These are the plain-words and list helpers for Console.jsx; they never say "commit", only "version".
+
+/** A version (a commit) as the person sees it: its first 7 characters. */
+export const shortVersion = (sha) => String(sha ?? '').slice(0, 7);
+
+/**
+ * The version job `j` ran on, in plain words: "main, latest" when its branch is still at that version (`branches`: the
+ * branches as the page has them, each { name, sha }), else "main, version abc1234"; with ", plus unsaved changes" when
+ * its folder had changes not yet saved as a version when it started. A branch no longer there says so.
+ */
+export function versionWords(j, branches = []) {
+  if (!j?.branch) return '';
+  const b = branches.find((x) => x.name === j.branch);
+  const name = b ? j.branch : `${j.branch} (removed since)`;
+  if (!j.sha) return name;
+  const which = b && b.sha === j.sha ? 'latest' : `version ${shortVersion(j.sha)}`;
+  return `${name}, ${which}${j.dirty ? ', plus unsaved changes' : ''}`;
+}
+
+/** The tooltip for a run's version: the full version, and what "latest" and "unsaved changes" mean. */
+export function versionTitle(j, branches = []) {
+  if (!j?.sha) return 'The version it ran on isn\'t known';
+  const b = branches.find((x) => x.name === j.branch);
+  const latest = b && b.sha === j.sha;
+  return [
+    `It ran on version ${j.sha} of ${j.branch}.`,
+    latest ? 'That is still the latest version of the branch.' : b ? 'The branch has newer versions since.' : '',
+    j.dirty ? 'Its folder also had changes that were not saved as a version yet.' : '',
+  ].filter(Boolean).join(' ');
+}
+
+/** The runs of tab `t` (job views, oldest first), from `jobs` (every job the page has). Runs no longer kept are left out. */
+export function tabRuns(t, jobs = []) {
+  const byId = new Map(jobs.map((j) => [j.id, j]));
+  return (t?.runs ?? []).map((id) => byId.get(id)).filter(Boolean);
+}
+
+/** The command of a tab (its latest run's), on one short line. */
+export function shortCommand(command, max = 32) {
+  const line = String(command ?? '').split('\n')[0].trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/** A tab's title: "3 · server" (its name) or "3 · npm test" (its command, shortened). */
+export function tabTitle(t, jobs = []) {
+  const last = tabRuns(t, jobs).at(-1);
+  return `${t.n} · ${t.name || shortCommand(last?.command) || 'job'}`;
+}
+
+/** The Console's open tabs (in the order they were opened) and its closed ones (the latest closed first). */
+export function openTabs(tabs = []) {
+  return tabs.filter((t) => !t.closed).sort((a, b) => a.n - b.n);
+}
+export function closedTabs(tabs = []) {
+  return tabs.filter((t) => t.closed).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
+}
+
+/** The tab on show: `want` when it is open, else the newest open one (or null when none is open). */
+export function shownTab(tabs = [], want = null) {
+  const open = openTabs(tabs);
+  return open.find((t) => t.id === want) ?? open.at(-1) ?? null;
+}
+
+/** The list of tabs with tab `t` added or brought up to date (from a live update). */
+export function withTab(list = [], t) {
+  if (!t?.id) return list;
+  const at = list.findIndex((x) => x.id === t.id);
+  if (at < 0) return [...list, t];
+  const next = list.slice();
+  next[at] = t;
+  return next;
+}
+
+/** The list of tabs without tab `id`. */
+export const withoutTab = (list = [], id) => list.filter((t) => t.id !== id);
+
+/** How many of the Console's jobs run right now. */
+export function consoleRunning(tabs = [], jobs = []) {
+  const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
+  return jobs.filter((j) => ids.has(j.id) && j.status === 'running').length;
+}
+
+/** Whether a run of tab `t` still runs. */
+export const tabBusy = (t, jobs = []) => tabRuns(t, jobs).some((j) => j.status === 'running');
+
+/** Who started a run, in a few words. */
+export function runWho(j) {
+  if (j?.source === 'person') return 'you ran it here';
+  if (j?.laterId) return 'set up in a chat to run by itself';
+  return 'approved in a chat';
+}
+
+/**
+ * The branches a run can be re-run on, for the "Re-run on…" choice: the tab's own branch first, then the others (the
+ * main line next), each { name, label }.
+ */
+export function rerunChoices(own, branches = [], defaultBranch = null) {
+  const names = branches.map((b) => b.name);
+  const rest = names.filter((n) => n !== own).sort((a, b) => (a === defaultBranch ? -1 : b === defaultBranch ? 1 : a.localeCompare(b)));
+  const label = (n) => `${n}${n === defaultBranch ? ' (main line)' : ''}${n === own ? ' (its own)' : ''}`;
+  return [...(own && names.includes(own) ? [own] : []), ...rest].map((name) => ({ name, label: label(name) }));
+}
+
+/** The one line a command's card in the chat becomes once its job is in the Console: "Moved to the Console, tab 3". */
+export function movedWords(m) {
+  if (!m?.movedTo) return '';
+  const where = !m.toConsole ? 'Moved to the Console' : ['running', 'approved', 'asking'].includes(m.status) ? 'Running in the Console' : 'Ran in the Console';
+  return `${where}, tab ${m.tabN ?? '?'}`;
+}

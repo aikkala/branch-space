@@ -1,0 +1,398 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { TypeNote } from './ConsoleType.jsx';
+import { MadeFiles } from './ChatRun.jsx';
+import { JobInput, JobOutput } from './JobCard.jsx';
+import { jobCard } from './chatRun.js';
+import {
+  closedTabs, openTabs, rerunChoices, runWho, shownTab, tabBusy, tabRuns, tabTitle, versionTitle, versionWords,
+} from './consoleTabs.js';
+
+// The shared Console (see server/consoleTabs.js): one for the whole project, shown as a panel beside the chat, made of
+// jobs from all branches and chats. Each tab is one job: its command, its live output and how it ended, as on a chat's
+// card, with the version of the code it ran on ("main, latest", "fix-parser, version abc1234, plus unsaved changes").
+// "Re-run" runs it again on the latest version of its own branch, "Re-run on…" on another branch's (where Claude built
+// a fix, say), and "Edit and re-run" changes the command first; the runs stay in the tab as a history the person can
+// switch between. "+ New job" runs a command of the person's own. Finished tabs can be closed; closed ones are listed
+// under "Closed", from where they can be opened again. Everything run here runs without the chat's approval step, as
+// the person typed or confirmed it themselves, and Claude in every chat can see it.
+
+/** The time now, ticking every second while `on`. */
+function useNow(on) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!on) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [on]);
+  return now;
+}
+
+/**
+ * The Console: a row of tabs (one per job, open ones only), "+ New job" and "Closed", and the tab on show below.
+ * `tabs`: every tab (see server/consoleTabs.js); `jobs`: every job the page has; `branches`, `defaultBranch`: to say
+ * which version each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
+ * `look`: the tab on show (`onLook(id)` changes it); `onPage(page)`: a web page a job made opens beside the Console.
+ */
+export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, toast, page = null, onPage }) {
+  const [view, setView] = useState('tab'); // 'tab', 'new' (the New job form) or 'closed' (the closed tabs)
+  const open = openTabs(tabs);
+  const closed = closedTabs(tabs);
+  const shown = shownTab(tabs, look);
+  // (Asked to show a tab: back from the form or the closed list.)
+  useEffect(() => {
+    if (look) setView('tab');
+  }, [look]);
+  const pick = (id) => {
+    setView('tab');
+    onLook?.(id);
+  };
+  const showing = view === 'tab' && !shown ? 'empty' : view;
+  return (
+    <div className="chat-consoles-body">
+      <div className="term-bar">
+        <div className="term-tabs" role="tablist" aria-label="The Console's jobs">
+          {open.map((t) => {
+            const busy = tabBusy(t, jobs);
+            const active = showing === 'tab' && t === shown;
+            return (
+              <button key={t.id} type="button" role="tab" aria-selected={active} className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}`}
+                      onClick={() => pick(t.id)} title={tabRuns(t, jobs).at(-1)?.command ?? ''}>
+                <span className="term-tab-name">{tabTitle(t, jobs)}</span>
+                {busy && <span className="spinner" aria-label="running" />}
+              </button>
+            );
+          })}
+          <button type="button" className={`term-add${showing === 'new' ? ' active' : ''}`} onClick={() => setView('new')}
+                  title="Run a command of your own, on the branch you choose">+ New job</button>
+          {closed.length > 0 && (
+            <button type="button" className={`term-add${showing === 'closed' ? ' active' : ''}`} onClick={() => setView((v) => (v === 'closed' ? 'tab' : 'closed'))}
+                    title="The tabs you closed: open one again">Closed ({closed.length})</button>
+          )}
+        </div>
+      </div>
+      <div className="chat-consoles-view">
+        {showing === 'new' && (
+          <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch}
+                  onStarted={(tab) => pick(tab.id)} onCancel={open.length ? () => setView('tab') : null} />
+        )}
+        {showing === 'closed' && <ClosedList tabs={closed} jobs={jobs} branches={branches} toast={toast} onOpened={(t) => pick(t.id)} />}
+        {showing === 'empty' && (
+          <div className="console-empty muted small">
+            <p>Nothing in the Console yet.</p>
+            <p>
+              It is one for the whole project, with jobs from every branch and chat. Move a job here from its card in a chat
+              (“Move to Console”), ask Claude to run something in the Console, or start one of your own with “+ New job”.
+              Here you can run a job again, on the latest version of its branch or of another one, and compare the runs.
+            </p>
+            <button type="button" className="msg-build" onClick={() => setView('new')}>New job…</button>
+          </div>
+        )}
+        {showing === 'tab' && shown && (
+          <TabView key={shown.id} tab={shown} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} />
+        )}
+        {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One tab: its runs as a history (run 1, run 2, …, the latest on show unless the person picked another), and for the
+ * run on show its command, the version it ran on, how it stands, its live output, a line to type to it and Stop while it
+ * runs, and what it made. Below: Re-run, Re-run on…, Edit and re-run, and Close once nothing runs.
+ */
+function TabView({ tab, jobs, branches, defaultBranch, onPage }) {
+  const runs = tabRuns(tab, jobs);
+  const latest = runs.at(-1) ?? null;
+  const [picked, setPicked] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  // (A new run shows at once.)
+  const count = runs.length;
+  const seen = useRef(count);
+  useEffect(() => {
+    if (count > seen.current) setPicked(null);
+    seen.current = count;
+  }, [count]);
+  const run = runs.find((j) => j.id === picked) ?? latest;
+  const running = runs.some((j) => j.status === 'running');
+  const now = useNow(run?.status === 'running');
+  if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
+  const at = runs.indexOf(run);
+  const card = jobCard(run, run, now);
+  const act = async (what, path, body = {}) => {
+    setBusy(what);
+    setError(null);
+    try {
+      return await api(path, body);
+    } catch (err) {
+      setError(err.message);
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+  const rerun = (body = {}) => act('rerun', `/api/console/tabs/${encodeURIComponent(tab.id)}/rerun`, body);
+  const stopping = run.status === 'running' && run.stopping;
+  return (
+    <section className="console-tab" aria-label={`Console tab ${tab.n}`}>
+      {runs.length > 1 && (
+        <div className="console-runs" role="tablist" aria-label="Runs of this job">
+          {runs.map((j, i) => (
+            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now).tone}${j === run ? ' active' : ''}`}
+                    onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}`}>
+              Run {i + 1}{j.status === 'running' && <span className="spinner" />}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="console-run-head">
+        <span className="msg-run-label">{runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
+        <code className="msg-run-command">{run.command}</code>
+        <span className="console-version small" title={versionTitle(run, branches)}>
+          On <b>{versionWords(run, branches) || 'an unknown version'}</b> · {runWho(run)}
+        </span>
+        <TypeNote type={run.type} when={run.status === 'running' ? 'now' : 'was'} />
+        {card.state && (
+          <span className={`msg-run-state small${run.status === 'running' ? ' live' : ''}`}>
+            {run.status === 'running' && <span className="spinner" />}
+            {card.state}
+          </span>
+        )}
+      </div>
+      <div className="job-card console-job">
+        <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} big />
+        {run.status === 'running' && <JobInput job={run} />}
+        {run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
+      </div>
+      <div className="msg-task-buttons console-buttons">
+        {run.status === 'running' && !stopping && (
+          <button className="msg-build" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
+                  title="Ask it to stop, as Ctrl+C would. It may take a while to finish up.">{busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
+        )}
+        {stopping && (
+          <button className="msg-build" disabled={!!busy} onClick={() => act('force', `/api/chat-jobs/${encodeURIComponent(run.id)}/force`)}
+                  title="End it right away, without letting it finish up">{busy === 'force' ? 'Ending…' : 'Force stop'}</button>
+        )}
+        {!running && !editing && (
+          <>
+            <button className="msg-build primary" disabled={!!busy} onClick={() => rerun({ branch: latest.branch })}
+                    title={`Run ${latest.command} again, on the latest version of ${latest.branch}`}>
+              {busy === 'rerun' ? 'Starting…' : 'Re-run'}
+            </button>
+            <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} onPick={(b) => rerun({ branch: b })} />
+            <button className="msg-build" disabled={!!busy} onClick={() => setEditing(true)} title="Change the command (and the branch), then run it">Edit and re-run…</button>
+            <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
+                    title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
+          </>
+        )}
+      </div>
+      {editing && !running && (
+        <CommandForm
+          command={latest.command}
+          branch={latest.branch}
+          branches={branches}
+          defaultBranch={defaultBranch}
+          submit="Run"
+          hint="It runs on the latest version of the branch you pick, as the next run in this tab."
+          onCancel={() => setEditing(false)}
+          onRun={async (body) => {
+            const ok = await rerun(body);
+            if (ok) setEditing(false);
+            return ok;
+          }}
+        />
+      )}
+      {error && <span className="error small">{error}</span>}
+    </section>
+  );
+}
+
+/** "Re-run on…": pick another branch, and the job runs on its latest version straight away. */
+function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
+  const choices = rerunChoices(own, branches, defaultBranch).filter((c) => c.name !== own);
+  if (!choices.length) return null;
+  return (
+    <select className="console-rerun-on" value="" disabled={disabled} aria-label="Re-run on another branch"
+            title="Run it again on the latest version of another branch, for example the one where Claude built a fix"
+            onChange={(e) => e.target.value && onPick(e.target.value)}>
+      <option value="">Re-run on…</option>
+      {choices.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+    </select>
+  );
+}
+
+/**
+ * A command and the branch to run it on, for "+ New job" and "Edit and re-run": `onRun({ command, branch })` runs it
+ * (resolving with something when it started, null when it didn't, its error shown by the caller).
+ */
+function CommandForm({ command = '', branch, branches, defaultBranch, submit, hint, onRun, onCancel }) {
+  const [text, setText] = useState(command);
+  const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
+  const [sending, setSending] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
+  }, []);
+  const go = async (e) => {
+    e?.preventDefault();
+    if (!text.trim() || !on || sending) return;
+    setSending(true);
+    try {
+      await onRun({ command: text, branch: on });
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <form className="console-form" onSubmit={go}>
+      <textarea
+        ref={box}
+        className="msg-run-command-edit"
+        value={text}
+        rows={Math.min(6, Math.max(2, text.split('\n').length))}
+        placeholder="The command to run, for example: npm test"
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        aria-label="The command to run"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) go(e);
+          else if (e.key === 'Escape' && onCancel) {
+            e.preventDefault();
+            e.stopPropagation();
+            onCancel();
+          }
+        }}
+      />
+      <label className="small console-form-branch">
+        On branch{' '}
+        <select value={on} onChange={(e) => setOn(e.target.value)}>
+          {rerunChoices(branch, branches, defaultBranch).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+        </select>
+      </label>
+      <span className="muted small">{hint}</span>
+      <div className="msg-task-buttons">
+        <button type="submit" className="msg-build primary" disabled={sending || !text.trim() || !on}>{sending ? 'Starting…' : submit}</button>
+        {onCancel && <button type="button" className="msg-build" onClick={onCancel} disabled={sending}>Cancel</button>}
+      </div>
+    </form>
+  );
+}
+
+/** "+ New job": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own. */
+function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
+  const [error, setError] = useState(null);
+  return (
+    <section className="console-tab console-new" aria-label="New job">
+      <h3 className="small">New job</h3>
+      <CommandForm
+        branch={branch}
+        branches={branches}
+        defaultBranch={defaultBranch}
+        submit="Run"
+        hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a tab of its own. Claude can see it, and you can run it again later."
+        onCancel={onCancel}
+        onRun={async (body) => {
+          setError(null);
+          try {
+            const res = await api('/api/console/jobs', body);
+            onStarted?.(res.tab);
+            return res;
+          } catch (err) {
+            setError(err.message);
+            return null;
+          }
+        }}
+      />
+      {error && <span className="error small">{error}</span>}
+    </section>
+  );
+}
+
+/** The closed tabs, latest closed first, each with its command, how many runs and the last one's version, and "Open again". */
+function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
+  const reopen = async (t) => {
+    try {
+      const res = await api(`/api/console/tabs/${encodeURIComponent(t.id)}/reopen`, {});
+      onOpened?.(res.tab);
+    } catch (err) {
+      toast?.(err.message, 'error');
+    }
+  };
+  return (
+    <section className="console-tab console-closed" aria-label="Closed tabs">
+      <h3 className="small">Closed tabs</h3>
+      <p className="muted small">Their output is kept (and Claude can still read it). Open one again to see it or run it again.</p>
+      <ul className="console-closed-list">
+        {tabs.map((t) => {
+          const runs = tabRuns(t, jobs);
+          const last = runs.at(-1);
+          return (
+            <li key={t.id}>
+              <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">
+                <b>{tabTitle(t, jobs)}</b>
+                <span className="muted small">
+                  {runs.length} {runs.length === 1 ? 'run' : 'runs'}{last ? ` · last on ${versionWords(last, branches)} · ${jobCard(last, last).state}` : ''}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * A web page beside the Console (`page`: { url, title }): one a job made, with a way to open it in a tab of its own
+ * and back to the Console. An address of this computer
+ * (localhost) is shown at the address the app itself was reached at, so it also works from another device.
+ */
+export function BrowserPane({ page, onClose }) {
+  const [round, setRound] = useState(0);
+  const url = reachable(page.url);
+  let same = true;
+  try {
+    same = new URL(url, window.location.href).origin === window.location.origin;
+  } catch {
+    /* kept sandboxed */
+  }
+  return (
+    <div className="browser-pane" role="region" aria-label="Web page">
+      <div className="browser-bar small">
+        <span className="browser-address" title={url}>{page.title ?? url}</span>
+        <span className="term-buttons">
+          <button type="button" className="link small" onClick={() => setRound((n) => n + 1)} title="Load the page again">Reload</button>
+          <a href={url} target="_blank" rel="noreferrer">Open in a new tab</a>
+          <button type="button" className="link small" onClick={onClose}>Back to the Console</button>
+        </span>
+      </div>
+      {/* (The app's own pages run sandboxed, so they can't reach Branch Space; another program's server keeps its own.) */}
+      <iframe key={`${url}:${round}`} src={url} title={page.title ?? url}
+              sandbox={same ? 'allow-scripts allow-forms' : 'allow-scripts allow-forms allow-same-origin allow-popups'} />
+    </div>
+  );
+}
+
+/** `url` with "localhost" swapped for the host the app was reached at, when the page isn't on this computer. */
+function reachable(url) {
+  try {
+    const u = new URL(url, window.location.href);
+    const here = window.location.hostname;
+    const local = (h) => h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]';
+    if (local(u.hostname) && !local(here)) u.hostname = here;
+    else if (u.hostname === '0.0.0.0') u.hostname = 'localhost';
+    return u.href;
+  } catch {
+    return url;
+  }
+}
+

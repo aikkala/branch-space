@@ -230,7 +230,7 @@ test('nothing runs without approval; it then runs as a job whose output shows in
     await chats.send('what did it find?', 'main');
     view = await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude' && v.messages.at(-1).text === 'It found 3 positions.');
     const told = runsLog(dir)[1];
-    assert.match(told, /Job 1: `python3 position_search.py`, started \d\d:\d\d: finished OK \(exit code 0\)/);
+    assert.match(told, /Job 1: `python3 position_search.py` \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: finished OK \(exit code 0\)/);
     assert.match(told, /This is new to you/);
     assert.match(told, /found 3 positions/);
     assert.match(told, /Its full output \(1 line\) is in \S+\.txt/);
@@ -317,7 +317,7 @@ test('a skipped command is only mentioned with the next message; while a job run
     // The chat doesn't lock: Claude is told the job still runs, with its output so far.
     await chats.send('hello? how is it going?', 'main');
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 4');
-    assert.match(runsLog(dir)[3], /Job 1: `bash slow.sh`, started \d\d:\d\d: STILL RUNNING \(for \d+ s\)/);
+    assert.match(runsLog(dir)[3], /Job 1: `bash slow.sh` \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: STILL RUNNING \(for \d+ s\)/);
     assert.match(runsLog(dir)[3], /Its output so far:\n```\nstarted\n```/);
     // The person's message says, in the chat, that Claude was shown the output so far.
     const asked = chats.viewOf('main').messages.find((m) => m.role === 'user' && m.text === 'hello? how is it going?');
@@ -332,7 +332,7 @@ test('a skipped command is only mentioned with the next message; while a job run
     assert.equal(runsLog(dir).length, 4, 'Claude isn\'t woken up when it ends');
     await chats.send('and now?', 'main');
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 5');
-    assert.match(runsLog(dir)[4], /Job 1: `bash slow.sh`, started \d\d:\d\d: was stopped after \d+ s by the person/);
+    assert.match(runsLog(dir)[4], /Job 1: `bash slow.sh` \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: was stopped after \d+ s by the person/);
   } finally {
     chats?.jobs.endAll();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -448,15 +448,15 @@ test('jobs from two replies run side by side; each message tells Claude every jo
     await chats.send('how are they doing?', 'main');
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 3');
     let told = runsLog(dir)[2];
-    assert.match(told, /Job 1 \(named "long"\): `bash wait.sh`, started \d\d:\d\d: STILL RUNNING/);
-    assert.match(told, /Job 2: `python3 position_search.py`, started \d\d:\d\d: finished OK \(exit code 0\) after \d+ s\. \(This is new to you\.\)/);
+    assert.match(told, /Job 1 \(named "long"\): `bash wait.sh` \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: STILL RUNNING/);
+    assert.match(told, /Job 2: `python3 position_search.py` \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: finished OK \(exit code 0\) after \d+ s\. \(This is new to you\.\)/);
 
     fs.writeFileSync(path.join(dir, 'go'), '');
     await until(chats, 'main', (v) => v.messages.find((m) => m.id === first.id).status === 'done');
     await chats.send('and now?', 'main');
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 4');
     told = runsLog(dir)[3];
-    assert.match(told, /Job 1 \(named "long"\): `bash wait.sh`, started \d\d:\d\d: finished OK \(exit code 0\) after \d+ s\. \(This is new to you\.\)/);
+    assert.match(told, /Job 1 \(named "long"\): `bash wait.sh` \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: finished OK \(exit code 0\) after \d+ s\. \(This is new to you\.\)/);
     assert.match(told, /waiting\nwent/);
     assert.equal(told.match(/This is new to you/g).length, 1, 'the quick one was told already');
     assert.equal(runsLog(dir).length, 4);

@@ -9,7 +9,8 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats, duringBuildPrompt } from './chat.js';
-import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, runningNote, sawRunning } from './chatRuns.js';
+import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, sawRunning } from './chatRuns.js';
+import { jobsNote } from './chatJobs.js';
 import { sawRunningWords } from '../web/src/chatRun.js';
 
 const numbered = (n, word = 'step') => Array.from({ length: n }, (_, i) => `${word} ${i + 1}`).join('\n');
@@ -38,25 +39,6 @@ test('the output so far is trimmed to its latest few hundred lines', () => {
   assert.equal(one.text.length, RUNNING_CHARS);
 });
 
-test('Claude is told the latest output of a running command, marked as still running', () => {
-  const now = 10_000_000;
-  const note = runningNote([{ command: 'python simulate.py', output: `${numbered(5000, 'iteration')}\nWARNING: loss is nan\n`, startedAt: now - 2 * 3600_000 }], now);
-  assert.match(note, /STILL RUNNING: `python simulate\.py` has been running for 2 h 0 min/);
-  assert.match(note, new RegExp(`The latest ${RUNNING_LINES} lines of its output so far \\(earlier output left out; 5001 lines in all\\), the command still running:`));
-  assert.match(note, /WARNING: loss is nan\n```/, 'the newest line is there');
-  assert.match(note, /iteration 4999/);
-  assert.doesNotMatch(note, /iteration 100\n/, 'the oldest lines are left out');
-  assert.match(note, /not its end/);
-  assert.match(note, /looks healthy/);
-
-  // Short output is shown whole; one the console already shortened says earlier output was left out.
-  assert.match(runningNote([{ command: 'npm run search', output: 'searching…\n', startedAt: now }], now), /All of its output so far \(1 line\), the command still running:\n```\nsearching…\n```/);
-  assert.match(runningNote([{ command: 'npm run search', output: 'searching…\n', truncated: true, startedAt: now }], now), /The latest 1 line of its output so far \(earlier output left out\)/);
-  assert.match(runningNote([{ command: 'sleep 99', output: '', startedAt: now }], now), /It has printed nothing yet/);
-  assert.match(runningNote([{ command: 'bash nightly.sh', kind: 'later', output: 'go', startedAt: now }], now), /`bash nightly\.sh` \(it was set up in this chat to run by itself\)/);
-  assert.equal(runningNote([], now), '');
-});
-
 test('the person\'s message notes that Claude saw the output so far, in plain words', () => {
   assert.deepEqual(sawRunning([]), {});
   assert.deepEqual(sawRunning([{ command: 'serve --token abc', output: numbered(1000) }]), { sawRunning: [{ command: 'serve --token [hidden]', lines: RUNNING_LINES }] });
@@ -67,9 +49,9 @@ test('the person\'s message notes that Claude saw the output so far, in plain wo
 });
 
 test('the side chat held while Claude still builds is told about running commands too', () => {
-  const running = runningNote([{ command: 'python simulate.py', output: 'epoch 3', startedAt: 0 }], 1000);
+  const running = jobsNote([{ command: 'python simulate.py', status: 'running', text: 'epoch 3', startedAt: 0 }], 1000);
   const turn = duringBuildPrompt({ text: 'How is the simulation doing?', branch: 'b', live: {}, running });
-  assert.match(turn, /STILL RUNNING: `python simulate\.py`[\s\S]*epoch 3[\s\S]*---\n\nHow is the simulation doing\?$/);
+  assert.match(turn, /`python simulate\.py`[\s\S]*STILL RUNNING[\s\S]*epoch 3[\s\S]*---\n\nHow is the simulation doing\?$/);
   assert.doesNotMatch(duringBuildPrompt({ text: 'Hi', branch: 'b', live: {} }), /STILL RUNNING/);
 });
 
@@ -113,7 +95,8 @@ function until(chats, branch, check, ms = 10000) {
     const done = (fn, value) => {
       clearTimeout(timer);
       chats.off('chat', listen);
-      chats.consoles.off('console', listen2);
+      chats.jobs.off('output', listen2);
+      chats.jobs.off('job', listen2);
       fn(value);
     };
     const listen = (b) => {
@@ -122,7 +105,8 @@ function until(chats, branch, check, ms = 10000) {
     const listen2 = () => listen(branch);
     const timer = setTimeout(() => done(reject, new Error(`timed out: ${JSON.stringify(chats.viewOf(branch)).slice(0, 1500)}`)), ms);
     chats.on('chat', listen);
-    chats.consoles.on('console', listen2);
+    chats.jobs.on('output', listen2);
+    chats.jobs.on('job', listen2);
     listen(branch);
   });
 }
@@ -147,22 +131,22 @@ test('a long command set up in the chat to run by itself: asking how it goes sho
     await chats.approveLater('main', later(view).id);
     status = 'done';
     await chats.checkLater();
-    view = await until(chats, 'main', (v) => later(v).status === 'running' && later(v).consoleId);
-    const consoleId = later(view).consoleId;
-    await until(chats, 'main', () => /WARNING/.test(chats.consoles.get(consoleId)?.output ?? ''));
+    view = await until(chats, 'main', (v) => later(v).status === 'running' && later(v).jobId);
+    const jobId = later(view).jobId;
+    await until(chats, 'main', () => /WARNING/.test(chats.jobs.tailText(jobId)));
 
     await chats.send("how's it going?", 'main');
     view = await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 2');
     const told = runsLog(dir)[1];
-    assert.match(told, /STILL RUNNING: `bash sim\.sh` \(it was set up in this chat to run by itself\)/);
-    assert.match(told, new RegExp(`The latest ${RUNNING_LINES} lines of its output so far`));
+    assert.match(told, /`bash sim\.sh`[^\n]*STILL RUNNING/);
+    assert.match(told, new RegExp(`The last ${RUNNING_LINES} lines of its output so far`));
     assert.match(told, /iteration 500\nWARNING: energy drifting\n```/);
     assert.doesNotMatch(told, /iteration 1\n/);
     const asked = view.messages.find((m) => m.role === 'user' && m.text === "how's it going?");
     assert.deepEqual(asked.sawRunning, [{ command: 'bash sim.sh', lines: RUNNING_LINES }]);
     assert.equal(later(view).status, 'running', 'it goes on running');
   } finally {
-    chats?.consoles.endAll();
+    chats?.jobs.endAll();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
