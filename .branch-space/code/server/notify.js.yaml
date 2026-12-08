@@ -2,7 +2,7 @@ description: >
   Notifications, kept for the whole app (Settings → Notifications): which events the person is told about, and sending each event once, to every open page (for the browser's own notifications) and as a phone alert to a push service such as an ntfy.sh topic. A phone alert is one short line: project, task title and what happened.
 symbols:
   cleanNotifySettings:
-    description: The settings with anything missing filled in, by default questions, autopilot and the usage limit ticked and no phone alerts.
+    description: The settings with anything missing filled in, by default questions, autopilot, passwords, answers waited for and the usage limit ticked and no phone alerts.
     fingerprint: f00a32ea
   readNotifySettings:
     description: The notification settings saved for the whole app, or the defaults.
@@ -15,7 +15,10 @@ symbols:
     fingerprint: a6853739
   passwordWhat:
     description: What a console waiting for the sudo password says in a notification, naming the command (kept short).
-    fingerprint: 2109a903
+    fingerprint: 324cb0d7
+  answerWhat:
+    description: What a job that seems to wait for a typed answer (such as "continue? y/n") says in a notification, naming the command (kept short).
+    fingerprint: 501b6723
   alertLine:
     description: The one short line a notification says, "project – task title – what happened", kept on one line and short.
     fingerprint: 6ee4126c

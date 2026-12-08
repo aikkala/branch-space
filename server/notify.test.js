@@ -47,9 +47,9 @@ const settle = () => new Promise((r) => setTimeout(r, 10));
 
 test('by default questions, autopilot stopping and the usage limit are ticked, finished tasks are not', () => {
   const s = cleanNotifySettings(null);
-  assert.deepEqual(s.events, { question: true, done: false, unfinished: false, autopilot: true, password: true, limit: true });
+  assert.deepEqual(s.events, { question: true, done: false, unfinished: false, autopilot: true, password: true, answer: true, limit: true });
   assert.deepEqual(s.phone, { on: false, url: '' });
-  assert.equal(NOTIFY_EVENTS.length, 6);
+  assert.equal(NOTIFY_EVENTS.length, 7);
 });
 
 test('settings are saved for the whole app; a phone address must be a web address', () => {
@@ -190,7 +190,7 @@ test('the routes: settings, a test alert, and the live stream for the pages', as
   const base = `http://127.0.0.1:${server.address().port}/api/notifications`;
   try {
     const got = await (await fetch(base)).json();
-    assert.equal(got.events.length, 6);
+    assert.equal(got.events.length, 7);
     const bad = await fetch(`${base}/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(bad.status, 400);
     const ok = await fetch(`${base}/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: 'https://ntfy.sh/x' }) });
@@ -241,4 +241,11 @@ test('a console waiting for the password has a plain line, with the command kept
   assert.equal(passwordWhat('sudo apt install foo'), 'the command “sudo apt install foo” is waiting for your password');
   assert.match(passwordWhat('sudo ' + 'x'.repeat(200)), /…” is waiting/);
   assert.equal(passwordWhat(''), 'a command is waiting for your password');
+});
+
+test('a job waiting for an answer has a plain line, with the command kept short', async () => {
+  const { answerWhat } = await import('./notify.js');
+  assert.equal(answerWhat('apt upgrade'), 'the command “apt upgrade” seems to be waiting for your answer');
+  assert.match(answerWhat('npx ' + 'x'.repeat(200)), /…” seems to be waiting/);
+  assert.equal(answerWhat('  '), 'a command seems to be waiting for your answer');
 });

@@ -47,6 +47,11 @@ export const HIDE_MS = 5000;
 export const WATCH_MS = 500;
 export const READ_QUIET_MS = 300;
 export const GUESS_QUIET_MS = 1500;
+/**
+ * How long a job must keep waiting for an answer before the person is told (Settings → Notifications), so a quick
+ * question they answer at once, or a pause mistaken for one, sends nothing.
+ */
+export const TELL_WAIT_MS = 15_000;
 /** The last line of a job's output when it asks for a password (sudo, ssh, su): its card then hides what is typed. */
 export const ASKS_PASSWORD = /(\[sudo\][^\n]*|[Pp]assword[^\n]{0,60}|[Pp]assphrase[^\n]{0,60}):\s*$/;
 /** How many of a chat's latest jobs Claude is told about in full with each message (older ones get a line each). */
@@ -63,7 +68,7 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // (`sha`, `dirty`: the version it ran on; `tab`: its Console tab, if any; `source`: who started it, 'chat' (a command
 // approved in a chat, or one set up there to run later: `laterId`) or 'person' (typed or re-run in the Console).)
 const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'type', 'sha', 'dirty', 'tab', 'source',
-  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'dropping'];
+  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping'];
 
 /**
  * Take what the person typed (`secrets`, still looked for) out of a job's output as it comes: `held` is what was held
@@ -235,15 +240,17 @@ export function jobsNote(jobs = [], now = Date.now()) {
  *
  * Emits 'job' with a job's view whenever it changes (it started, asks for a password, is stopping, ended), 'output'
  * with { id, at, data } as it prints (`at`: how much it had printed before, so the page can tell it missed some),
- * 'started' and 'ended' with its view, and 'password' when it asks for a password.
+ * 'started' and 'ended' with its view, 'password' when it asks for a password, and 'waiting' when it has seemed to
+ * wait for an answer for TELL_WAIT_MS (once each time it starts waiting; not while it asks for a password).
  *
- * Options: `now` (for tests), `pty`: makes a job's pseudo-terminal as PtySession does (for tests), or false for plain
+ * Options: `now` (for tests), `tellWaitMs` (how long before 'waiting', for tests), `pty`: makes a job's pseudo-terminal as PtySession does (for tests), or false for plain
  * pipes even where pseudo-terminals work.
  */
 export class ChatJobs extends EventEmitter {
-  constructor(dataDir, { now = () => Date.now(), pty = null } = {}) {
+  constructor(dataDir, { now = () => Date.now(), pty = null, tellWaitMs = TELL_WAIT_MS } = {}) {
     super();
     this.now = now;
+    this.tellWaitMs = tellWaitMs;
     this.dir = dataDir ? path.join(dataDir, 'chat-jobs') : null;
     this.textDir = this.dir ? path.join(this.dir, 'text') : null;
     this.file = dataDir ? path.join(dataDir, 'chat-jobs.json') : null;
@@ -388,7 +395,7 @@ export class ChatJobs extends EventEmitter {
       id, chat, branch, runId, laterId, name: name || null, command, folder, where, mismatch, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
       sha: sha || null, dirty: !!dirty, tab: tab || null, source,
       status: 'running', startedAt: this.now(), endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
-      pictures: [], pty: false, told: false, passwordAsks: 0, stopping: false, password: null, waiting: null,
+      pictures: [], pty: false, told: false, passwordAsks: 0, waitAsks: 0, stopping: false, password: null, waiting: null,
     };
     this.items.set(id, j);
     const live = { handle: null, pending: '', held: '', secrets: [], buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now() };
@@ -521,7 +528,8 @@ export class ChatJobs extends EventEmitter {
 
   /**
    * Whether running job `id` seems to wait for something to be typed now (see seemsWaiting): its card then shows the
-   * answer box with the question (its last line). Looked at every WATCH_MS while it runs.
+   * answer box with the question (its last line). Looked at every WATCH_MS while it runs. Once it has waited
+   * `tellWaitMs` (and isn't asking for a password, told separately), 'waiting' is emitted, once for that wait.
    */
   noteWaiting(id) {
     const j = this.items.get(id);
@@ -538,9 +546,16 @@ export class ChatJobs extends EventEmitter {
     const midLine = !!end && !end.endsWith('\n') && !!end.split('\n').at(-1).trim();
     const waiting = seemsWaiting({ reads, quietMs: this.now() - live.lastAt, midLine });
     const question = waiting ? lastLine(tail) : null;
-    if (!!j.waiting === waiting && (j.waiting?.question ?? null) === question) return;
-    j.waiting = waiting ? { question } : null;
-    this.emit('job', this.view(j));
+    if (waiting && !j.waiting) j.waitAsks = (j.waitAsks ?? 0) + 1;
+    const since = waiting ? j.waiting?.since ?? this.now() : null;
+    const told = !!j.waiting?.told;
+    const changed = !!j.waiting !== waiting || (j.waiting?.question ?? null) !== question;
+    j.waiting = waiting ? { question, since, told } : null;
+    if (changed) this.emit('job', this.view(j));
+    if (waiting && !told && !j.password && this.now() - since >= this.tellWaitMs) {
+      j.waiting.told = true;
+      this.emit('waiting', this.view(j));
+    }
   }
 
   finish(id, { exitCode = null, signal = null, error = null } = {}) {
