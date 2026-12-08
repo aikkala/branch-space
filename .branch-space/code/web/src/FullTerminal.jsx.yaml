@@ -1,6 +1,0 @@
-description: >
-  A console's full terminal on the page: a real terminal, drawn with xterm.js, connected to the person's own shell on the computer (see server/pty.js), for programs that need one, such as vim, top or ssh asking for a password. Loaded only when first opened, so the page stays light.
-symbols:
-  FullTerminal:
-    description: "The full terminal of one console, in the console's colours and fitting its space: it says Claude doesn't see it, has End and Back to the console (it stays open behind), types a waiting command into it when it opens, shows what it showed so far when the page comes back to it, says when it ended or the connection was lost (with Open a new one), and on a phone adds the keys a phone keyboard lacks. Keys typed in it stay with it, so Escape in vim doesn't close a window."
-    fingerprint: 8b41d5ed

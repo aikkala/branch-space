@@ -1,14 +1,15 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PtySession, keepEnd, ptyEnv, ptyUnavailable } from './pty.js';
-import { plainText } from './shell.js';
+import { PtySession, keepEnd, plainText, ptyEnv, ptyUnavailable } from './pty.js';
 import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
 import { asType, consoleTypeOf, findPictures } from './consoles.js';
 
 // Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat (the command,
-// its live output, whether it still runs and how it ended). A job runs in a pseudo-terminal of its own behind the
+// its live output, whether it still runs and how it ended), unless it was moved to the shared Console (or started
+// there: see consoleTabs.js), where it is a tab. Each job remembers the exact version of the code it ran on: its
+// branch, the commit its folder was at and whether that folder had changes not yet committed when it started. A job runs in a pseudo-terminal of its own behind the
 // scenes (see pty.js), so progress bars, colours and programs that ask questions (sudo's password, "continue? y/n")
 // work as in a terminal; the person never sees a shell, only the job's output, and can type to a running job through
 // its card. What they type hidden (a password) is never shown, saved or given to Claude: it goes to the job only, and
@@ -51,8 +52,10 @@ export const SEEN_CHARS = 1500;
 
 const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 // What is kept of a job in chat-jobs.json (the rest lives only while it runs).
-const SAVED = ['id', 'chat', 'branch', 'runId', 'name', 'command', 'folder', 'where', 'mismatch', 'type', 'status', 'startedAt', 'endedAt',
-  'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'dropping'];
+// (`sha`, `dirty`: the version it ran on; `tab`: its Console tab, if any; `source`: who started it, 'chat' (a command
+// approved in a chat, or one set up there to run later: `laterId`) or 'person' (typed or re-run in the Console).)
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'type', 'sha', 'dirty', 'tab', 'source',
+  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'dropping'];
 
 /**
  * Take hidden input (`secrets`: what the person typed hidden, still looked for) out of a job's output as it comes:
@@ -114,6 +117,18 @@ export function jobState(j, now = Date.now()) {
 }
 
 /**
+ * The version of the code job `j` ran on, in words for Claude: "on branch `x` at commit abc1234 plus changes not
+ * committed yet", and whether that is still the branch's latest (`head`: the branch's commit now; left out when not
+ * known). '' when the job doesn't say.
+ */
+export function versionNote(j, head = undefined) {
+  if (!j?.branch) return '';
+  if (!j.sha) return `on branch \`${j.branch}\``;
+  const now = head === undefined ? '' : head === j.sha ? ', still the branch\'s latest' : head ? `; the branch is at ${head.slice(0, 7)} now` : '';
+  return `on branch \`${j.branch}\` at commit ${j.sha.slice(0, 7)}${j.dirty ? ' plus changes not committed yet' : ''}${now}`;
+}
+
+/**
  * What Claude is told about how a job came to run, after its command: the person changed it from what Claude suggested
  * (`suggested`), it ran without asking (`auto`: always allowed), or in a folder on another branch (`mismatch`).
  */
@@ -140,7 +155,8 @@ export function jobsNote(jobs = [], now = Date.now()) {
     const limits = j.status === 'running' ? { lines: RUNNING_LINES, chars: RUNNING_CHARS } : j.fresh ? { lines: FRESH_LINES, chars: FRESH_CHARS } : { lines: SEEN_LINES, chars: SEEN_CHARS };
     const so = outputSoFar(j.text, limits);
     const name = j.name ? ` (named "${j.name}")` : '';
-    const head = `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}, started ${clock(j.startedAt ?? now)}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
+    const version = versionNote(j, j.head);
+    const head = `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}${version ? ` (${version})` : ''}, started ${clock(j.startedAt ?? now)}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
     const file = j.file ? ` Its full output (${so.total} ${so.total === 1 ? 'line' : 'lines'}) is in ${j.file}.` : '';
     if (!so.text) return `${head}${file} ${j.status === 'running' ? 'It has printed nothing yet.' : 'It printed nothing.'}`;
     const which = so.cut ? `The last ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of its output${j.status === 'running' ? ' so far' : ''}:` : `Its output${j.status === 'running' ? ' so far' : ''}:`;
@@ -178,6 +194,8 @@ export class ChatJobs extends EventEmitter {
     this.makePty = pty === false ? null : pty ?? ((opts) => new PtySession(opts));
     this.ptyOk = pty === false ? false : pty ? true : undefined; // (looked at once, when first needed)
     this.items = new Map(); // id -> job
+    // Finished jobs kept however old they are (those in the Console's open tabs, see ConsoleTabs).
+    this.keeps = () => false;
     this.live = new Map(); // id -> what only a running job has: { handle, pending, held, secrets, buffer, timer, heldTimer, fd, logBytes }
     this.load();
   }
@@ -224,15 +242,30 @@ export class ChatJobs extends EventEmitter {
     return [...this.items.values()].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)).map((j) => this.view(j));
   }
 
-  /** The jobs of chat `chatId` (its id), oldest first. */
+  /** The jobs of chat `chatId` (its id), oldest first: those still shown as cards there, not moved to the Console. */
   forChat(chatId) {
     if (!chatId) return [];
-    return [...this.items.values()].filter((j) => j.chat?.id === chatId).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).map((j) => this.view(j));
+    return [...this.items.values()].filter((j) => j.chat?.id === chatId && !j.tab).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).map((j) => this.view(j));
   }
 
   byRun(runId) {
     if (!runId) return null;
     return this.view([...this.items.values()].find((j) => j.runId === runId));
+  }
+
+  /** The job of the command set up to run later `laterId`. */
+  byLater(laterId) {
+    if (!laterId) return null;
+    return this.view([...this.items.values()].find((j) => j.laterId === laterId));
+  }
+
+  /** Job `id` now belongs to Console tab `tab` (it was moved there from its chat's card). */
+  setTab(id, tab) {
+    const j = this.mustGet(id);
+    j.tab = tab;
+    this.save();
+    this.emit('job', this.view(j));
+    return this.view(j);
   }
 
   mustGet(id) {
@@ -268,10 +301,10 @@ export class ChatJobs extends EventEmitter {
     return [...this.items.values()].some((j) => j.status === 'running' && j.folder && path.resolve(j.folder) === want);
   }
 
-  /** How many jobs of chat `chatId` still run. */
+  /** How many jobs of chat `chatId` still run (not counting those moved to the Console: they no longer belong to it). */
   chatBusy(chatId) {
     let n = 0;
-    for (const j of this.items.values()) if (j.status === 'running' && chatId && j.chat?.id === chatId) n++;
+    for (const j of this.items.values()) if (j.status === 'running' && chatId && j.chat?.id === chatId && !j.tab) n++;
     return n;
   }
 
@@ -283,14 +316,16 @@ export class ChatJobs extends EventEmitter {
 
   /**
    * Start `command` as a job in `folder`, with `env`. `chat`: { id, branch } of the chat it was approved in; `runId`:
-   * its card there; `name`: what Claude called it, if anything; `type`: where Claude said it runs ('desktop',
-   * 'container' or 'terminal'), else guessed from the command; `where`, `mismatch`: where it runs, as its card says.
-   * Returns its view.
+   * its card there (`laterId`: that of a command set up to run later); `name`: what Claude called it, if anything;
+   * `type`: where Claude said it runs ('desktop', 'container' or 'terminal'), else guessed from the command; `where`,
+   * `mismatch`: where it runs, as its card says; `sha`, `dirty`: the version it runs on (see Chats.versionOf); `tab`: its
+   * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED). Returns its view.
    */
-  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, name = null, type = null, where = null, mismatch = null }) {
+  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, sha = null, dirty = false, tab = null, source = 'chat' }) {
     const id = newId();
     const j = {
-      id, chat, branch, runId, name: name || null, command, folder, where, mismatch, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
+      id, chat, branch, runId, laterId, name: name || null, command, folder, where, mismatch, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
+      sha: sha || null, dirty: !!dirty, tab: tab || null, source,
       status: 'running', startedAt: this.now(), endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
       pictures: [], pty: false, told: false, passwordAsks: 0, stopping: false, password: null,
     };
@@ -589,11 +624,14 @@ export class ChatJobs extends EventEmitter {
     for (const j of this.items.values()) if (j.status === 'running' && j.branch === branch) this.end(j.id, note);
   }
 
-  /** Chat `chatId` was removed for good: its running jobs are ended, and its jobs go once they have. */
+  /**
+   * Chat `chatId` was removed for good: its running jobs are ended, and its jobs go once they have. Those moved to the
+   * Console stay there.
+   */
   endChat(chatId, note = 'its chat was removed') {
     if (!chatId) return;
     for (const j of [...this.items.values()]) {
-      if (j.chat?.id !== chatId) continue;
+      if (j.chat?.id !== chatId || j.tab) continue;
       if (j.status === 'running') {
         j.dropping = true;
         this.end(j.id, note);
@@ -630,10 +668,13 @@ export class ChatJobs extends EventEmitter {
     this.emit('gone', id);
   }
 
-  /** Forget finished jobs over the limits: older than KEEP_MS, or beyond the newest MAX_KEPT. */
+  /**
+   * Forget finished jobs over the limits: older than KEEP_MS, or beyond the newest MAX_KEPT. Those in the Console's open
+   * tabs stay (see keeps).
+   */
   tidy() {
     const now = this.now();
-    const finished = [...this.items.values()].filter((j) => j.status !== 'running').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+    const finished = [...this.items.values()].filter((j) => j.status !== 'running' && !this.keeps(j)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
     finished.forEach((j, i) => {
       if (i >= MAX_KEPT || now - (j.endedAt ?? now) > KEEP_MS) this.drop(j.id);
     });

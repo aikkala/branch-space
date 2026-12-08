@@ -8,9 +8,8 @@ test('the live-updates connection refuses other web sites but accepts the app\'s
   const added = [];
   const project = { addClient: (ws) => { added.push(ws); ws.send('hello'); } };
   const wss = new WebSocketServer({ noServer: true });
-  const terminalWss = new WebSocketServer({ noServer: true });
   const server = http.createServer();
-  server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => (id === 'p1' ? project : null), wss, terminalWss }));
+  server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => (id === 'p1' ? project : null), wss }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const host = `127.0.0.1:${server.address().port}`;
   const sockets = [];
@@ -32,7 +31,7 @@ test('the live-updates connection refuses other web sites but accepts the app\'s
     }
   } finally {
     for (const ws of sockets) ws.terminate();
-    wss.close(); terminalWss.close();
+    wss.close();
     await new Promise((r) => server.close(r));
   }
 });

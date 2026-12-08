@@ -1,27 +1,27 @@
-description: >
-  The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). Before it runs (or is approved to run later) the person can change the command with Edit. One to run now has Run once, Always allow this one, Edit and Skip; once approved it runs in a console of its own (see Consoles.jsx), which the card opens, with a Stop button that works like Ctrl+C in a terminal and, once pressed, a Force stop button. Once it ended, the card shows its output.
+description: >-
+  The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). Before it runs the person can change the command with Edit. One to run now has Run once, Always allow this one, Edit and Skip; once approved it runs as a job shown right in the card, with Stop (like Ctrl+C) and then Force stop, and "Move to Console", after which the card becomes one line naming the Console tab, which opens it.
 symbols:
   RunMessage:
-    description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". Once approved it runs as a job: the card shows its live output right there, not folded, how it stands (running, finished OK, failed with its exit code, stopped), the name Claude gave it, a line to type answers to it while it runs (see JobInput), Stop and then Force stop, a bigger window for the output and the pictures and pages it made. A command from before jobs still names the console it ran in."
-    fingerprint: 95db2a02
+    description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". Once approved it runs as a job: the card shows its live output, not folded, how it stands, a line to type answers to it, Stop and then Force stop, a bigger window for the output, the pictures and pages it made, and \"Move to Console\". Once in the Console (moved, or run there because Claude marked it so) it is one line, \"Moved to the Console, tab 3\", that opens that tab."
+    fingerprint: "69044e07"
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
   LaterMessage:
-    description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; while it runs in its console the card opens it, with Stop and then Force stop, and once it ended its output shows, folded away until opened."
-    fingerprint: 91fcef7f
+    description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; it runs as a job with its live output in the card, Stop and then Force stop, and can be moved to the Console like any other."
+    fingerprint: 5ea7d004
   CommandText:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 8e9e1132
-  InConsole:
-    description: "What a running command's card shows: which of the branch's consoles it runs in (\"Running in tests\", and which busy one was passed over) while the chat stays open, with Open console and Stop."
-    fingerprint: 1ae85a93
-  AfterConsole:
-    description: "An ended command's card: the pictures it made (shown here) and pages (opened beside the console), a cancelled password, and the way to its console."
-    fingerprint: c6666c97
   MadeFiles:
-    description: "The pictures and web pages a command (a job, or one from a console) made, in the chat: pictures shown, pages as buttons that open them beside the consoles."
-    fingerprint: 086fdd81
+    description: "The pictures and web pages a job made, in the chat or the Console: pictures shown, pages as buttons that open them beside the Console."
+    fingerprint: b14f7164
   jobFilePath:
     description: "The address of a picture or web page a job made, for the chat to show it."
     fingerprint: 9a148400
+  MoveButton:
+    description: "\"Move to Console\" on a job's card."
+    fingerprint: a513f72d
+  MovedLine:
+    description: "What a card becomes once its job is in the Console: one line naming the tab, which opens it."
+    fingerprint: ddaf5a27

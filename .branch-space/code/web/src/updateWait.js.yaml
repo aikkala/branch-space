@@ -1,15 +1,15 @@
-description: >
-  What the app waits for before it restarts for an update (or to switch version or branch), in plain words for the top bar's button, its tooltip and the messages after asking: Claude's work, and what the person still uses in the consoles.
+description: >-
+  What the app waits for before it restarts for an update (or to switch version or branch), in plain words for the top bar's button, its tooltip and the messages after asking: Claude's work, and the jobs still running in the Console.
 symbols:
   consolesInUse:
-    description: Says what is in use in the consoles, such as "a full terminal open and 2 of your commands running".
-    fingerprint: 2109a96d
+    description: Says what runs in the Console, such as "2 jobs running".
+    fingerprint: 4046fb7f
   waitShort:
-    description: The end of the top bar's waiting button, such as "when the consoles are free (a full terminal open)".
-    fingerprint: 5698af38
+    description: The end of the top bar's waiting button, such as "when the Console is free (a job running)".
+    fingerprint: e46ac3fe
   waitSentence:
     description: The end of the message after asking for a restart, saying what it first waits for.
-    fingerprint: 8605eefa
+    fingerprint: 112d96a4
   waitTitle:
-    description: The waiting button's tooltip, explaining why it waits for the consoles and how to end a full terminal.
-    fingerprint: ec8898ec
+    description: The waiting button's tooltip, explaining why it waits for the Console's jobs and that they can be stopped there.
+    fingerprint: 5c10a683

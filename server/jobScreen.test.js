@@ -78,6 +78,8 @@ test('a job\'s card says how it stands in plain words: running, finished OK, fai
 
 test('"Earlier chats" counts a chat\'s running jobs as something still running there', () => {
   const jobs = [{ status: 'running', chat: { id: 'c1' } }, { status: 'done', chat: { id: 'c1' } }, { status: 'running', chat: { id: 'c2' } }];
-  assert.equal(chatRunning('c1', [], [], jobs), 1);
-  assert.equal(chatRunning('c3', [], [], jobs), 0);
+  assert.equal(chatRunning('c1', jobs), 1);
+  assert.equal(chatRunning('c3', jobs), 0);
+  // A job moved to the Console no longer belongs to its chat.
+  assert.equal(chatRunning('c2', [{ status: 'running', chat: { id: 'c2' }, tab: 't-1' }]), 0);
 });

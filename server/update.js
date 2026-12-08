@@ -208,25 +208,23 @@ export function writeBranchFile(file, branch) {
 }
 
 /**
- * What a restart for an update waits for, in the open `projects`: { claude } things Claude is doing, and in the
- * consoles { commands } the person typed that still run and { terminals } full terminals left open (vim, ssh). A
- * restart would end them all, so the app waits until each is done. (A project's busyCount counts the person's
- * commands too: they are taken out of `claude`.)
+ * What a restart for an update waits for, in the open `projects`: { claude } things Claude is doing, and { commands }
+ * the jobs still running in the shared Console. A restart would end them all, so the app waits until each is done. (A
+ * project's busyCount counts those jobs too: they are taken out of `claude`.)
  */
 export function restartWaitsFor(projects) {
-  const out = { claude: 0, commands: 0, terminals: 0 };
+  const out = { claude: 0, commands: 0 };
   for (const p of projects) {
-    const use = p.consolesInUse?.() ?? { commands: 0, terminals: 0 };
+    const use = p.consolesInUse?.() ?? { commands: 0 };
     out.claude += Math.max(0, p.busyCount() - use.commands);
     out.commands += use.commands;
-    out.terminals += use.terminals;
   }
   return out;
 }
 
 /**
  * Restart the app once nothing is busy. `isBusy()` says whether anything a restart would end is going on (Claude's
- * work, and commands or full terminals the person uses in the consoles); call `check()` whenever that may have
+ * work, and jobs running in the Console); call `check()` whenever that may have
  * changed. `waitingFor()` (optional) describes what is still going on; while a restart waits, a change in it emits
  * 'status', so the page can say what the app waits for. `restart(target, action)` is called at most once; `target` is the
  * branch to run from afterwards (null: the same branch, updated); `action` is 'mine' or 'official' to switch between

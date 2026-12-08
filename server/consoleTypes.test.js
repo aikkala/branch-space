@@ -1,14 +1,14 @@
 // Run with: npm test
 // Where a command runs (terminal, desktop or container): guessed from the command or said by Claude on its run block,
-// and shown as a note on the command's card (see server/consoles.js, chatRuns.js and web/src/consoles.js). Consoles
-// themselves have no type.
+// and shown as a note on the command's card or Console tab (see server/consoles.js, chatRuns.js and web/src/consoles.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Consoles, asType, consoleTypeOf } from './consoles.js';
-import { consolesNote, takeRuns, typeAsked } from './chatRuns.js';
+import { asType, consoleTypeOf } from './consoles.js';
+import { ChatJobs } from './chatJobs.js';
+import { takeRuns, typeAsked } from './chatRuns.js';
 
 const posix = process.platform !== 'win32';
 
@@ -19,8 +19,8 @@ function setup() {
   return { dir, work, data: path.join(dir, 'data') };
 }
 
-const finished = (consoles, id) => new Promise((resolve) => {
-  const check = () => (consoles.items.get(id)?.status !== 'running' ? resolve(consoles.items.get(id)) : setTimeout(check, 30));
+const finished = (jobs, id) => new Promise((resolve) => {
+  const check = () => (jobs.get(id)?.status !== 'running' ? resolve(jobs.get(id)) : setTimeout(check, 30));
   check();
 });
 
@@ -64,61 +64,23 @@ test('a run block can say where its command runs', () => {
   assert.deepEqual(runs.map((r) => [r.command, r.type]), [['python plot.py', 'desktop'], ['npm test', null]]);
 });
 
-test('each command has its own type: Claude\'s word beats the guess, and the console keeps none', { skip: !posix }, async () => {
+test('each job has its own type: Claude\'s word beats the guess', { skip: !posix }, async () => {
   const { dir, work, data } = setup();
-  const consoles = new Consoles(data, { askpass: false });
+  const jobs = new ChatJobs(data, { pty: false });
   try {
-    const t = consoles.firstTerminal('main');
-    assert.equal('type' in t, false);
-    assert.equal('typeFixed' in t, false);
-    const seen = [];
-    consoles.on('terminal', (x) => seen.push(x.type));
     // (`xdg-open` isn't there in a test machine, so the command ends at once: only the type matters.)
-    const a = await consoles.start({ command: 'xdg-open x.html 2>/dev/null; true', folder: work, branch: 'main', terminal: t.id });
+    const a = jobs.start({ command: 'xdg-open x.html 2>/dev/null; true', folder: work, branch: 'main' });
     assert.equal(a.type, 'desktop');
-    await finished(consoles, a.id);
-    const b = await consoles.start({ command: 'echo hi', folder: work, branch: 'main', terminal: t.id });
+    await finished(jobs, a.id);
+    const b = jobs.start({ command: 'echo hi', folder: work, branch: 'main' });
     assert.equal(b.type, 'terminal');
-    await finished(consoles, b.id);
-    const c = await consoles.start({ command: 'echo hi', folder: work, branch: 'main', terminal: t.id, type: 'container' });
+    await finished(jobs, b.id);
+    const c = jobs.start({ command: 'echo hi', folder: work, branch: 'main', type: 'container' });
     assert.equal(c.type, 'container');
-    await finished(consoles, c.id);
-    assert.equal('type' in consoles.terminal(t.id), false);
-    assert.deepEqual(seen.filter((x) => x !== undefined), []);
-    assert.equal(typeof consoles.setTerminalType, 'undefined');
+    await finished(jobs, c.id);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('old saved consoles that still have type fields load fine, and the fields are ignored and dropped', () => {
-  const { dir, data } = setup();
-  try {
-    const consoles = new Consoles(data, { askpass: false });
-    const t = consoles.firstTerminal('main');
-    const file = path.join(data, 'consoles.json');
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    for (const x of saved.terminals) Object.assign(x, { type: 'desktop', typeFixed: 'container' });
-    fs.writeFileSync(file, JSON.stringify(saved));
-    const old = new Consoles(data, { askpass: false });
-    assert.equal(old.terminal(t.id).name, t.name);
-    assert.equal('type' in old.terminal(t.id), false);
-    assert.equal('typeFixed' in old.terminal(t.id), false);
-    assert.equal('type' in old.terminalView(old.terminal(t.id)), false);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('Claude is told which consoles are free or busy, but not any type', () => {
-  assert.equal(consolesNote([{ name: 'Console', running: null }]), '');
-  const note = consolesNote([{ name: 'Console', running: null }, { name: 'plots', type: 'desktop', running: null }, { name: 'box', type: 'container', running: null }]);
-  assert.match(note, /"plots": free/);
-  assert.match(note, /"box": free/);
-  assert.match(note, /"Console": free/);
-  assert.doesNotMatch(note, /desktop|container/);
-  // (A lone console that is busy is still listed.)
-  assert.match(consolesNote([{ name: 'Console', running: { command: 'npm run dev', startedAt: 0 } }], 5000), /"Console": running `npm run dev`/);
 });
 
 test('Claude\'s chat setup still tells it to mark run blocks with type="desktop" or type="container"', async () => {

@@ -1,5 +1,5 @@
 description: >
-  The note on a command that opens something on the person's screen or runs inside a container (on its card in the chat and above a console's output while it runs), plus the small terminal icon on the chat's Consoles button. The page never shows the desktop itself; it only tells the person to look at their screen.
+  The note on a command that opens something on the person's screen or runs inside a container (on its card in the chat and on its run in the Console), plus the small terminal icon on the chat's Console button. The page never shows the desktop itself; it only tells the person to look at their screen.
 symbols:
   TypeIcon:
     description: "The small picture for a command's kind: a prompt, a screen or a box."

@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { apiUrl } from './api.js';
-import { consoleFilePath } from './consoles.js';
 import { folderWarning, jobCard, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
+import { movedWords } from './consoleTabs.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 
 /**
@@ -15,12 +15,14 @@ import { JobInput, JobOutput } from './JobCard.jsx';
  * shows its live output right here, not folded, with how it stands (running, finished OK, failed with its exit code),
  * a line to type answers to it while it runs (a password too, never shown; see JobInput) and a Stop button. Stop works
  * like Ctrl+C in a terminal: the command may take its time to finish up, and a Force stop button then ends it at once.
- * The output can also be opened in a bigger window. (A command from before jobs ran in a console of its own, which
- * `onConsole(consoleId)` opens.) Before it runs, "Edit" lets the person change the command (see CommandText); it then
- * still waits for them. `job`: the job as the page has it. `onRun(action, body)` talks to the server ('approve',
- * 'edit', 'skip', 'stop', 'force', 'forget').
+ * The output can also be opened in a bigger window, and "Move to Console" (`onMove(id)`) moves the job into a tab of
+ * the shared Console: the card then becomes one line saying which tab, which opens it (`onShowTab(tabId)`). A command
+ * Claude ran straight in the Console shows the same line. (A command from before jobs shows the output it kept.)
+ * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them. `job`:
+ * the job as the page has it. `onRun(action, body)` talks to the server ('approve', 'edit', 'skip', 'stop', 'force',
+ * 'forget').
  */
-export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onConsole, onPage }) {
+export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove, onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -36,6 +38,8 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onCons
 
   const isJob = !!m.jobId;
   const card = isJob ? jobCard(m, job, now) : runCard(m, now);
+  // (Its job is in the Console now: one line here, which opens its tab.)
+  if (m.movedTo) return <MovedLine m={m} onShowTab={onShowTab} />;
   const act = async (action, body = {}) => {
     setBusy(action + (body.always ? '-always' : ''));
     setError(null);
@@ -125,14 +129,13 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onCons
           <div className="msg-run-output-head">
             <span className="msg-run-output-buttons">
               {stopButtons('msg-build')}
+              {onMove && <MoveButton onMove={() => onMove(m.id)} />}
             </span>
             <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
           </div>
           {!running && m.pictures?.length > 0 && <MadeFiles jobId={m.jobId} pictures={m.pictures} onPage={onPage} />}
         </div>
       )}
-      {!isJob && running && <InConsole m={m} onConsole={onConsole} buttons={stopButtons('msg-build')} />}
-      {!isJob && !running && <AfterConsole m={m} onConsole={onConsole} onPage={onPage} />}
       {hasOutput && (
         <div className="msg-run-output">
           <div className="msg-run-output-head">
@@ -167,11 +170,13 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onCons
  * A command Claude set up to run by itself once some work has finished, as a card in the chat. The person approves it
  * once ("Yes, run it then"); Branch Space then waits and runs exactly that command at the time, with no Claude and
  * nobody needed at the computer. Until then it can be cancelled; once it runs its output shows in the card, with
- * Stop (and then Force stop). Before it is approved, "Edit" lets the person change the command (see CommandText).
- * `onRun(action, body)` talks to the server ('later-approve', 'later-edit', 'later-cancel', 'later-stop',
+ * Stop (and then Force stop). It runs as a job (see server/chatJobs.js): its card shows the live output and takes typed
+ * answers as a command's card does, and it can be moved to the Console (`onMove`, `onShowTab` as for RunMessage).
+ * Before it is approved, "Edit" lets the person change the command (see CommandText). `job`: its job as the page has
+ * it. `onRun(action, body)` talks to the server ('later-approve', 'later-edit', 'later-cancel', 'later-stop',
  * 'later-force').
  */
-export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole, onPage }) {
+export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMove, onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -184,6 +189,7 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole, onPag
     return () => clearInterval(t);
   }, [running]);
   const card = laterCard(m, now);
+  if (m.movedTo) return <MovedLine m={m} onShowTab={onShowTab} />;
   const act = async (action) => {
     setBusy(action);
     setError(null);
@@ -195,7 +201,8 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole, onPag
       setBusy(null);
     }
   };
-  const hasOutput = m.startedAt != null && (m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
+  // (One from before jobs kept only the end of its output; a job's card shows all of it, live.)
+  const hasOutput = !m.jobId && m.startedAt != null && (m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
   const laterStop = running && (!m.stopping ? (
     <button className="msg-build" onClick={() => act('later-stop')} disabled={!!busy}
             title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">Stop</button>
@@ -235,8 +242,20 @@ export function LaterMessage({ m, branch, defaultBranch, onRun, onConsole, onPag
           </button>
         </div>
       )}
-      {running && <InConsole m={m} onConsole={onConsole} buttons={laterStop} />}
-      {!running && <AfterConsole m={m} onConsole={onConsole} onPage={onPage} />}
+      {m.jobId && (
+        <div className="job-card">
+          <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
+          {running && <JobInput job={job} />}
+          <div className="msg-run-output-head">
+            <span className="msg-run-output-buttons">
+              {laterStop}
+              {onMove && <MoveButton onMove={() => onMove(m.id)} />}
+            </span>
+          </div>
+          {!running && m.pictures?.length > 0 && <MadeFiles jobId={m.jobId} pictures={m.pictures} onPage={onPage} />}
+        </div>
+      )}
+      {running && !m.jobId && <span className="muted small"><span className="spinner" />Getting its folder ready…</span>}
       {hasOutput && (
         <div className="msg-run-output">
           <div className="msg-run-output-head">
@@ -345,59 +364,53 @@ function typeWhen(m) {
 }
 
 /**
- * A running command's card: it runs in one of the branch's consoles, named here ("running in tests"), which opens from
- * here, with Stop at hand.
+ * "Move to Console": the job gets a tab of its own in the shared Console, where it can be run again (on another branch
+ * too) and kept; the card becomes one line saying which tab.
  */
-function InConsole({ m, onConsole, buttons }) {
-  return (
-    <div className="msg-run-console">
-      <span className="muted small">
-        {m.consoleId ? (
-          <>
-            Running in <em className="msg-run-where">{m.consoleName ?? 'its console'}</em>
-            {m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}, where you can watch it. You can keep chatting meanwhile.
-          </>
-        ) : 'Opening its console…'}
-      </span>
-      <span className="msg-run-output-buttons">
-        {m.consoleId && onConsole && (
-          <button className="msg-build primary" onClick={() => onConsole(m.consoleId)} title="Show this command's console">Open console</button>
-        )}
-        {buttons}
-      </span>
-    </div>
-  );
-}
-
-/** An ended command's card: what it made (pictures shown here, pages opened beside the console), a cancelled password, and the way to its console. */
-function AfterConsole({ m, onConsole, onPage }) {
-  const n = m.pictures?.length ?? 0;
-  if (!m.consoleId && !m.passwordCancelled) return null;
+function MoveButton({ onMove }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
   return (
     <>
-      {n > 0 && m.consoleId && <MadeFiles consoleId={m.consoleId} pictures={m.pictures} onPage={onPage} />}
-      <span className="muted small msg-run-after">
-        {m.passwordCancelled && 'You cancelled the password it asked for, so it carried on without it. '}
-        {m.consoleId && onConsole && (
-          <button className="link small" onClick={() => onConsole(m.consoleId)} title="Show the console it ran in">
-            {m.consoleName ? `Ran in ${m.consoleName}${m.busyConsole ? ` (${m.busyConsole} was busy)` : ''}` : 'Open its console'}
-          </button>
-        )}
-      </span>
+      <button className="msg-build" disabled={busy} title="Put this job in a tab of the Console beside the chat, where you can run it again (also on another branch) and keep it"
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  await onMove();
+                } catch (err) {
+                  setError(err.message);
+                  setBusy(false);
+                }
+              }}>
+        {busy ? 'Moving…' : 'Move to Console'}
+      </button>
+      {error && <span className="error small">{error}</span>}
     </>
   );
 }
 
+/** What a command's card becomes once its job is in the Console: one line ("Moved to the Console, tab 3") that opens that tab. */
+function MovedLine({ m, onShowTab }) {
+  return (
+    <div className="msg run moved">
+      <button type="button" className="link small" onClick={() => onShowTab?.(m.movedTo)} title="Show this job's tab in the Console">
+        {movedWords(m)}
+      </button>
+      {' '}<code className="msg-run-command-inline">{m.command}</code>
+    </div>
+  );
+}
+
 /**
- * The pictures and web pages a command made (`pictures`, of its console run `consoleId` or of job `jobId`): pictures
- * (plots, say) shown in the chat, each opening on its own when clicked; pages as buttons that open them beside the
- * consoles (`onPage`).
+ * The pictures and web pages job `jobId` made (`pictures`): pictures (plots, say) shown in the chat or the Console,
+ * each opening on its own when clicked; pages as buttons that open them beside the Console (`onPage`).
  */
-export function MadeFiles({ consoleId, jobId = null, pictures = [], onPage }) {
+export function MadeFiles({ jobId, pictures = [], onPage }) {
   const images = pictures.filter((p) => p.kind === 'image');
   const pages = pictures.filter((p) => p.kind === 'page');
-  const url = (p) => apiUrl(jobId ? jobFilePath(jobId, p) : consoleFilePath(consoleId, p));
-  if (!images.length && !pages.length) return null;
+  const url = (p) => apiUrl(jobFilePath(jobId, p));
+  if (!jobId || (!images.length && !pages.length)) return null;
   return (
     <div className="msg-made">
       {images.length > 0 && (
@@ -416,7 +429,7 @@ export function MadeFiles({ consoleId, jobId = null, pictures = [], onPage }) {
         <span className="small msg-made-pages">
           {pages.map((p) => (
             onPage
-              ? <button key={p.path} type="button" className="link small" onClick={() => onPage({ url: url(p), title: p.path })} title="Open this page beside the console">Open {p.path}</button>
+              ? <button key={p.path} type="button" className="link small" onClick={() => onPage({ url: url(p), title: p.path })} title="Open this page beside the Console">Open {p.path}</button>
               : <a key={p.path} href={url(p)} target="_blank" rel="noreferrer">Open {p.path}</a>
           ))}
         </span>

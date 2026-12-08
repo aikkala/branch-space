@@ -1,22 +1,19 @@
 import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
-import fs from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 
-// The full terminal: a real terminal (a pseudo-terminal, "pty") behind a console, so programs that need one work:
-// full-screen ones (vim, top, less), and ones that ask for a password on the keyboard (ssh, su). The page draws it with
-// xterm.js (web/src/FullTerminal.jsx) and talks to it over a WebSocket of its own (see index.js and project.js).
+// A job's pseudo-terminal ("pty"): each command run as a job (see chatJobs.js) runs in a real terminal of its own
+// behind the scenes, so progress bars, colours and programs that ask questions (sudo's password, "continue? y/n") work
+// as in a terminal. The person never sees a shell: the page draws the job's output (web/src/jobScreen.js).
 //
 // The terminal itself comes from Python's standard library (pty), which every Mac and Linux computer with Python 3
-// has: a short helper (PTY_HELPER) opens the terminal, starts the person's shell in it and passes what is typed and
-// shown between it and Branch Space. That way no add-on has to be compiled when Branch Space is installed. (Windows
-// has no such terminals: the full terminal isn't offered there.)
+// has: a short helper (PTY_HELPER) opens the terminal, starts the command in it and passes what is typed and shown
+// between it and Branch Space. That way no add-on has to be compiled when Branch Space is installed. (Windows has no
+// such terminals: jobs run with plain pipes there, see ChatJobs.)
 
-/** How much of a full terminal's latest output is kept, to show again when a page (re)connects. */
+/** How much of a terminal's latest output is kept by default (see keepEnd). */
 export const REPLAY = 256 * 1024;
-/** Full terminals one project may have open at once. */
-export const MAX_PTYS = 12;
-/** The most typed (or pasted) at once into a full terminal. */
+/** The most typed (or pasted) at once into a job's terminal. */
 export const MAX_INPUT = 64 * 1024;
 const MIN_COLS = 10;
 const MIN_ROWS = 3;
@@ -128,7 +125,12 @@ while True:
                         try:
                             os.killpg(g, int(words[1]))
                         except (OSError, ValueError):
-                            pass
+                            # (Just started, its group not made yet: the program itself still gets it.)
+                            if g == pid:
+                                try:
+                                    os.kill(pid, int(words[1]))
+                                except (OSError, ValueError):
+                                    pass
                     continue
                 try:
                     r, c = [int(x) for x in words]
@@ -149,7 +151,7 @@ sys.exit(128 + (os.WTERMSIG(status) if os.WIFSIGNALED(status) else 0))
 let python;
 /**
  * The Python 3 that runs the helper (found once on the app's own PATH, not the project's), or null when there is
- * none (or on Windows): then the full terminal isn't available.
+ * none (or on Windows): then jobs run with plain pipes instead.
  */
 export function ptyPython({ platform = process.platform, candidates = ['python3', '/usr/bin/python3', '/usr/local/bin/python3', '/opt/homebrew/bin/python3'] } = {}) {
   if (platform === 'win32') return null;
@@ -165,19 +167,11 @@ export function ptyPython({ platform = process.platform, candidates = ['python3'
   return python;
 }
 
-/** Why the full terminal can't open here, in plain words, or null when it can. */
+/** Why jobs can't have a pseudo-terminal here, in plain words, or null when they can. */
 export function ptyUnavailable({ platform = process.platform } = {}) {
-  if (platform === 'win32') return 'The full terminal isn\'t available on Windows yet. Commands typed into the console still run.';
-  if (!ptyPython({ platform })) return 'The full terminal needs Python 3 on this computer (it uses Python\'s own terminal support). Install Python 3 and try again.';
+  if (platform === 'win32') return 'Pseudo-terminals aren\'t available on Windows yet: jobs run without one.';
+  if (!ptyPython({ platform })) return 'Pseudo-terminals need Python 3 on this computer (they use Python\'s own terminal support).';
   return null;
-}
-
-/** The person's own shell (their login shell when it can be found), for a full terminal. */
-export function userShell(env = process.env) {
-  for (const s of [env.SHELL, '/bin/bash', '/bin/zsh', '/bin/sh']) {
-    if (s && s.startsWith('/') && fs.existsSync(s)) return s;
-  }
-  return '/bin/sh';
 }
 
 /** A terminal size from the page, kept within sensible bounds: { cols, rows }. */
@@ -187,7 +181,7 @@ export function ptySize(cols, rows) {
 }
 
 /**
- * The settings a full terminal's shell starts with: `env` with what tells programs they're in a real, colourful
+ * The settings a job's terminal starts with: `env` with what tells programs they're in a real, colourful
  * terminal, and without Branch Space's own (sudo's helper and the like: in a real terminal sudo asks there itself).
  */
 export function ptyEnv(env = process.env, { helperBin = null } = {}) {
@@ -229,13 +223,13 @@ export function sameOrigin(headers = {}) {
 }
 
 /**
- * One full terminal: the person's shell (or `argv`) in a real terminal in `cwd`, with `env`. Emits 'data' (text it
- * shows) and 'exit' ({ code }). Keeps the end of what it showed (`replay`) for pages that connect later.
+ * One pseudo-terminal: `argv` in a real terminal in `cwd`, with `env`. Emits 'data' (text it
+ * shows) and 'exit' ({ code }). Keeps the end of what it showed (`replay`).
  */
 export class PtySession extends EventEmitter {
   constructor({ argv, cwd, env, cols = 80, rows = 24, python: exe = ptyPython() }) {
     super();
-    if (!exe) throw new Error(ptyUnavailable() ?? 'The full terminal can\'t open here.');
+    if (!exe) throw new Error(ptyUnavailable() ?? 'A pseudo-terminal can\'t open here.');
     const size = ptySize(cols, rows);
     this.cols = size.cols;
     this.rows = size.rows;
@@ -337,96 +331,15 @@ export class PtySession extends EventEmitter {
 }
 
 /**
- * Type `text` (a command, then Enter) into a full terminal that was just opened, once its shell is ready: when it has
- * shown its prompt and gone quiet for a moment (or after `maxMs` at most), so it isn't typed over the shell starting.
+ * A page asks for a WebSocket: /ws/<project id> for a project's live updates (`wss`). Only Branch Space's own page may
+ * open it (see sameOrigin). `projectOf(id)` finds an open project.
  */
-export function typeWhenSettled(session, text, { quietMs = 150, maxMs = 3000 } = {}) {
-  let timer = null;
-  let typed = false;
-  const type = () => {
-    if (typed) return;
-    typed = true;
-    clearTimeout(timer);
-    clearTimeout(limit);
-    session.off('data', onData);
-    session.write(`${text}\r`);
-  };
-  const onData = () => {
-    clearTimeout(timer);
-    timer = setTimeout(type, quietMs);
-  };
-  const limit = setTimeout(type, maxMs);
-  limit.unref?.();
-  session.on('data', onData);
-  if (session.replay) onData();
-}
-
-/** The command to type into a newly opened full terminal, from the page: one line, not too long, or null. */
-export function firstCommand(text, max = 8000) {
-  const line = String(text ?? '').split(/\r?\n/)[0].trim();
-  return line && line.length <= max ? line : null;
-}
-
-/**
- * Connect a page's WebSocket `ws` to full terminal `session`. The page sends { type: 'input', data } (what is typed),
- * { type: 'resize', cols, rows } and { type: 'end' } (end the terminal); it gets { type: 'ready', fresh, replay,
- * skipped }, then { type: 'output', data } as the terminal shows things and { type: 'exit', code } when it ends.
- * `fresh`: the terminal was opened just now (`run`, a command to type into it, is then typed once its shell is ready;
- * into one already open it is not, as something else may run there: `skipped` says so). `onEnd` ends the terminal.
- * A console's real terminal (see shell.js) also sends { type: 'reset', replay } when it was cleared.
- */
-export function connectTerminal(ws, session, { fresh = false, run = null, onEnd = () => session.end() } = {}) {
-  const send = (msg) => {
-    if (ws.readyState === 1) ws.send(JSON.stringify(msg));
-  };
-  const command = firstCommand(run);
-  send({ type: 'ready', fresh, replay: fresh ? '' : session.replay, skipped: !fresh && command ? command : null, cols: session.cols, rows: session.rows });
-  if (session.exited) {
-    send({ type: 'exit', code: session.exited.code });
-    return;
-  }
-  const onData = (data) => send({ type: 'output', data });
-  const onExit = ({ code }) => send({ type: 'exit', code });
-  // (A console's real terminal that was cleared: the page shows what is left of it afresh.)
-  const onReset = (replay) => send({ type: 'reset', replay });
-  session.on('data', onData);
-  session.on('exit', onExit);
-  session.on('reset', onReset);
-  if (fresh && command) typeWhenSettled(session, command);
-  ws.on('message', (raw) => {
-    let msg;
-    try {
-      msg = JSON.parse(String(raw));
-    } catch {
-      return;
-    }
-    if (msg?.type === 'input' && typeof msg.data === 'string') session.write(msg.data);
-    else if (msg?.type === 'resize') session.resize(msg.cols, msg.rows);
-    else if (msg?.type === 'redraw') {
-      // (A page that came back to a terminal already open: programs in it are asked to draw their screen again.)
-      const { cols, rows } = ptySize(msg.cols, msg.rows);
-      session.resize(cols, Math.max(MIN_ROWS, rows - 1));
-      setTimeout(() => session.resize(cols, rows), 60).unref?.();
-    } else if (msg?.type === 'end') onEnd();
-  });
-  ws.on('close', () => {
-    session.off('data', onData);
-    session.off('exit', onExit);
-    session.off('reset', onReset);
-  });
-}
-
-/**
- * A page asks for a WebSocket: /ws/<project id> for a project's live updates (`wss`), or /ws/<project id>/terminal?
- * branch=…&id=…&cols=…&rows=…&run=… for a console's full terminal (`terminalWss`). Both only Branch Space's own page
- * may open (see sameOrigin). `projectOf(id)` finds an open project.
- */
-export function routeUpgrade(req, socket, head, { projectOf, wss, terminalWss }) {
+export function routeUpgrade(req, socket, head, { projectOf, wss }) {
   const refuse = (status) => {
     socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
     socket.destroy();
   };
-  const match = String(req.url ?? '').match(/^\/ws\/([^/?#]+)(\/terminal)?(?:[?#]|$)/);
+  const match = String(req.url ?? '').match(/^\/ws\/([^/?#]+)(?:[?#]|$)/);
   let id = '';
   try {
     id = decodeURIComponent(match?.[1] ?? '');
@@ -436,9 +349,30 @@ export function routeUpgrade(req, socket, head, { projectOf, wss, terminalWss })
   const project = id ? projectOf(id) : null;
   if (!project) return refuse('404 Not Found');
   if (!sameOrigin(req.headers)) return refuse('403 Forbidden');
-  if (!match[2]) return wss.handleUpgrade(req, socket, head, (ws) => project.addClient(ws));
-  const q = new URL(req.url, 'http://localhost').searchParams;
-  terminalWss.handleUpgrade(req, socket, head, (ws) => project.addTerminalClient(ws, {
-    branch: q.get('branch') ?? '', terminal: q.get('id') || null, cols: q.get('cols'), rows: q.get('rows'), run: q.get('run'),
-  }));
+  wss.handleUpgrade(req, socket, head, (ws) => project.addClient(ws));
+}
+
+/**
+ * What a command printed, as plain text for Claude: the screens of full-screen programs (vim, top) left out, colours
+ * and cursor movements taken out, and a line rewritten with a carriage return (a progress bar) kept as it ended.
+ */
+export function plainText(raw) {
+  let s = String(raw ?? '');
+  s = s.replace(/\x1b\[\?(?:1049|1047|47)h[\s\S]*?(?:\x1b\[\?(?:1049|1047|47)l|$)/g, '\n(a full-screen program ran here)\n');
+  s = s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
+  s = s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  s = s.replace(/\x1b[()*+][A-Za-z0-9]|\x1b[=>78DEHMNOZc]/g, '');
+  s = s.replace(/\r+\n/g, '\n');
+  const lines = s.split('\n').map((line) => {
+    if (!/[\r\b]/.test(line)) return line;
+    const out = [];
+    let col = 0;
+    for (const ch of line) {
+      if (ch === '\r') col = 0;
+      else if (ch === '\b') col = Math.max(0, col - 1);
+      else out[col++] = ch;
+    }
+    return out.join('');
+  });
+  return lines.join('\n').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
 }
