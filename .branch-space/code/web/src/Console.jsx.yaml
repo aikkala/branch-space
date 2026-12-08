@@ -1,0 +1,23 @@
+description: "The shared Console on the page: a panel beside the chat with a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again. Each tab shows its runs as a history, each with the branch and version it ran on in plain words, the live output, a line to type to it and Stop while it runs, and Re-run, Re-run on…, Edit and re-run and Close once it has finished."
+symbols:
+  Console:
+    description: 'The Console: the row of open tabs, "+ New job" and "Closed", and the tab, form or list on show; a web page a job made opens beside it.'
+    fingerprint: 2016c1be
+  TabView:
+    description: "One tab: its runs to switch between (run 1, run 2, …), the run on show with its command, version, state and output, Stop and Force stop while it runs, and once finished Re-run (on the latest version of its own branch), Re-run on… another branch, Edit and re-run, and Close tab."
+    fingerprint: a8300eec
+  RerunOn:
+    description: '"Re-run on…": picks another branch, typically where Claude built a fix, and runs the job again on its latest version straight away.'
+    fingerprint: 89b76842
+  CommandForm:
+    description: A command and the branch to run it on, for "+ New job" and "Edit and re-run".
+    fingerprint: 9604c6db
+  NewJob:
+    description: "\"+ New job\": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step."
+    fingerprint: 1a1c8595
+  ClosedList:
+    description: The closed tabs, latest closed first, each with its command, how many runs and the last one's version, and a way to open it again.
+    fingerprint: 195525a7
+  BrowserPane:
+    description: A web page a job made, shown beside the Console, with a way to open it in a tab of its own and back to the Console.
+    fingerprint: "174e7953"

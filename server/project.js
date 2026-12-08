@@ -8,8 +8,9 @@ import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, mark
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
-import { Consoles, consoleFile } from './consoles.js';
-import { connectTerminal } from './pty.js';
+import { consoleFile } from './consoles.js';
+import { ChatJobs } from './chatJobs.js';
+import { ConsoleTabs } from './consoleTabs.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
 import { autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
@@ -64,8 +65,8 @@ export function projectId(repoPath) {
  * Options:
  * - `dataDir`, `cloneDir`: where to keep its records and (for a remote URL) its clone; defaults under ~/.branch-space.
  * - `refuseWhileUpdating()`: throws if the app is waiting to restart, so no new Claude work is started.
- * - `onBusyChange()`: called when Claude finishes something here, or a command or full terminal in a console starts or
- *   ends (the app may be waiting for that to restart).
+ * - `onBusyChange()`: called when Claude finishes something here, or a job starts or ends (the app may be waiting for
+ *   that to restart).
  * - `appState()`: resolves with what the app adds to the state (app updates, the list of open projects).
  * - `onPrCreated({ branch, runApp, defaultBranch })`: lets the app switch to run from a PR's branch; returns a note.
  * - `openProjectAt(path)`: the open project in that folder, or null (for linked projects, see links.js).
@@ -110,12 +111,15 @@ export async function openProject(repoArg, opts = {}) {
   const dataDir = opts.dataDir || path.join(HOME_STATE, id);
   const jobs = new Jobs(repo, dataDir);
   const suggestions = new Suggestions(repo, dataDir);
-  // The commands the person approves in a chat run in consoles: live windows of their own that outlive the chat.
-  // Each console is a real terminal (the person's shell, shared with Claude's commands) where the computer has them.
-  const consoles = new Consoles(dataDir, { terminals: true });
+  // Each command the person approves in a chat runs as a job: a card in the chat with its live output, in a
+  // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
+  const chatJobs = new ChatJobs(dataDir);
+  // The shared Console, one for the whole project: jobs as tabs, each with its runs (see consoleTabs.js).
+  const consoleTabs = new ConsoleTabs(dataDir, chatJobs);
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
-    consoles,
+    jobs: chatJobs,
+    console: consoleTabs,
     // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
     buildSession: (branch) => jobs.buildSession(branch),
@@ -398,11 +402,10 @@ export async function openProject(repoArg, opts = {}) {
       suggestions: suggestions.list(),
       chats: chats.view(),
       chatArchive: chats.archiveView(),
-      consoles: consoles.list(),
-      // Each branch's consoles (by name), where its commands show, also those of closed branches (see consoles.js).
-      terminals: consoles.terminalList(),
-      // Whether a console is a real terminal here (see Consoles.usesShell): the page draws them so.
-      liveConsoles: consoles.usesShell({ type: 'terminal' }),
+      // Every job (the commands approved in a chat, and the Console's), without their output: each card or tab fetches its own.
+      chatJobs: chatJobs.list(),
+      // The shared Console's tabs, open and closed, each with its runs (job ids, see consoleTabs.js).
+      consoleTabs: consoleTabs.list(),
       chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),
@@ -759,7 +762,7 @@ export async function openProject(repoArg, opts = {}) {
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
     const prompt = originalTask(previous);
     const deps = await choicesFor(cleanChoices(restartChoices(previous, links.list()), links.list()), links.list());
-    const sha = await removeLocal(branch, { keepConsoles: true });
+    const sha = await removeLocal(branch);
     let job;
     try {
       const own = taskModelFor(branch);
@@ -807,12 +810,9 @@ export async function openProject(repoArg, opts = {}) {
     if (suggestions.list()[branch]?.status === 'thinking') return `Claude is still thinking of ideas for '${branch}'`;
     return null;
   };
-  // `merged`: its work is in the main line (its consoles say "merged and closed" rather than "removed").
-  // `keepConsoles`: a branch of the same name follows at once (starting over), so its consoles stay open.
-  const removeLocal = async (branch, { merged = false, keepConsoles = false } = {}) => {
+  const removeLocal = async (branch) => {
     const sha = await repo.removeBranch(branch, { ownWorktrees, beforeRemove: (folder) => keepOutputs(folder, outputsDir(dataDir, branch)) });
     removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
-    if (!keepConsoles) consoles.branchGone(branch, { merged });
     return sha;
   };
   // Put back what was removed with a branch (undo).
@@ -821,7 +821,6 @@ export async function openProject(repoArg, opts = {}) {
     suggestions.restore(saved.ideas);
     prs.restore(saved.pr);
     chats.restore(saved.chat);
-    consoles.branchBack(branch);
   };
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
@@ -829,8 +828,7 @@ export async function openProject(repoArg, opts = {}) {
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
     const busy = busyWith(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
-    const merged = await repo.isAncestor(branch, defaultBranch).catch(() => false);
-    const sha = await removeLocal(branch, { merged });
+    const sha = await removeLocal(branch);
     broadcast({ type: 'graph' });
     res.json({ branch, sha });
   }));
@@ -888,7 +886,7 @@ export async function openProject(repoArg, opts = {}) {
         continue;
       }
       try {
-        await removeLocal(name, { merged: true });
+        await removeLocal(name);
         result.local.push(name);
       } catch (err) {
         result.failed.push({ name, error: err.message });
@@ -1053,100 +1051,54 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
-  // ---- consoles: each approved command's live window (see consoles.js) --------------------------------------
-  router.get('/consoles', (_req, res) => res.json({ consoles: consoles.list() }));
-
-  // One console with all of its output.
-  router.get('/consoles/:id', wrap(async (req, res) => {
-    const c = consoles.get(req.params.id);
-    if (!c) throw new Error('That console isn\'t there any more');
-    res.json({ console: c });
-  }));
-
-  router.post('/consoles/:id/stop', wrap(async (req, res) => res.json({ console: consoles.stop(req.params.id) })));
-  router.post('/consoles/:id/force', wrap(async (req, res) => res.json({ console: consoles.force(req.params.id) })));
-  router.post('/consoles/:id/close', wrap(async (req, res) => {
-    consoles.close(req.params.id);
-    res.json({ ok: true });
-  }));
-  router.post('/consoles/close-finished', wrap(async (_req, res) => res.json({ closed: consoles.closeFinished() })));
-
-  // The password sudo asked for in a console: it goes straight to sudo. It is never logged, kept or sent anywhere
-  // else (the error below never includes it).
-  router.post('/consoles/:id/password', (req, res) => {
-    try {
-      const password = typeof req.body?.password === 'string' ? req.body.password : '';
-      res.json({ console: consoles.answerPassword(req.params.id, password) });
-    } catch (err) {
-      res.status(400).json({ error: err.message });
-    }
-  });
-  router.post('/consoles/:id/password-cancel', wrap(async (req, res) => res.json({ console: consoles.cancelPassword(req.params.id) })));
-
-  // The person types to their own command while it runs (answering its question); `hidden` for a password, which then
-  // shows only as dots and, like the error below, never includes what was typed.
-  router.post('/consoles/:id/input', (req, res) => {
+  // ---- jobs: each approved command's card in the chat (see chatJobs.js) ----------------------------------------
+  // The end of a job's output as the terminal showed it (the card adds what it prints next, see 'chatJobOutput').
+  router.get('/chat-jobs/:id/output', wrap(async (req, res) => res.json(chatJobs.output(req.params.id))));
+  // The person types to a running job (answering its question); `hidden` for a password, which is never shown, kept
+  // or given to Claude (nor in the error below).
+  router.post('/chat-jobs/:id/input', (req, res) => {
     try {
       const text = typeof req.body?.text === 'string' ? req.body.text : '';
-      res.json({ console: consoles.send(req.params.id, text, { hidden: req.body?.hidden === true }) });
+      res.json({ job: chatJobs.send(req.params.id, text, { hidden: req.body?.hidden === true }) });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
   });
-  router.post('/consoles/:id/input-end', wrap(async (req, res) => res.json({ console: consoles.endInput(req.params.id) })));
-
-  // The consoles of each chat (shown inside the chat window): "+ New console", renaming, closing and clearing one, and
-  // which one the person looks at (commands go there first, see Consoles.pickTerminal). They belong to the chat about
-  // `branch` on show now; `id` left out: that chat's first console.
-  router.post('/terminals', wrap(async (req, res) => {
-    const branch = String(req.body.branch ?? '');
-    res.json({ terminal: consoles.openTerminal(branch, String(req.body.name ?? ''), { chat: branch ? chats.consoleChat(branch) : null }) });
-  }));
-  router.post('/terminals/rename', wrap(async (req, res) => {
-    const branch = String(req.body.branch ?? '');
-    const chat = !req.body.id && branch ? chats.consoleChat(branch) : null;
-    res.json({ terminal: consoles.renameTerminal(req.body.id ? String(req.body.id) : null, String(req.body.name ?? ''), branch, { chat }) });
-  }));
-  router.post('/terminals/close', wrap(async (req, res) => {
-    consoles.closeTerminal(String(req.body.id ?? ''));
-    res.json({ ok: true });
-  }));
-  router.post('/terminals/clear', wrap(async (req, res) => {
-    const branch = String(req.body.branch ?? '');
-    const chat = !req.body.id && branch ? chats.consoleChat(branch) : null;
-    res.json({ terminal: consoles.clearTerminal(req.body.id ? String(req.body.id) : null, branch, { chat }) });
-  }));
-  // The person types a command of their own into a chat's console (`id` left out: the first of the chat about `branch`).
-  router.post('/terminals/run', wrap(async (req, res) => {
-    const branch = String(req.body.branch ?? '');
-    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
-    const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json({ console: await chats.runOwn(branch, { terminal: req.body.id ? String(req.body.id) : null, command: String(req.body.command ?? ''), defaultBranch }) });
-  }));
-  // End a console's full terminal, as closing a terminal window would.
-  router.post('/terminals/full-end', wrap(async (req, res) => {
-    res.json({ ended: consoles.endFull(String(req.body.id ?? '')) });
-  }));
-  // "Let Claude see what I run here", per console (on by default for a new console).
-  router.post('/terminals/share', wrap(async (req, res) => {
-    res.json({ terminal: consoles.setShare(String(req.body.id ?? ''), req.body.on === true) });
-  }));
-  router.post('/terminals/look', wrap(async (req, res) => {
-    const branch = String(req.body.branch ?? '');
-    const id = req.body.id ? String(req.body.id) : null;
-    consoles.lookAt(branch, id, { chat: !id && branch ? chats.consoleChat(branch) : null });
-    res.json({ ok: true });
-  }));
-
-  // A picture or web page a console's command made (or a file such a page loads next to itself).
-  // (The file's path is part of the address, so a page's own links to files next to it work too.)
-  router.get('/consoles/:id/files/*', (req, res) => {
-    const c = consoles.items.get(req.params.id);
-    const full = c ? consoleFile(c, String(req.params[0] ?? '')) : null;
+  router.post('/chat-jobs/:id/input-end', wrap(async (req, res) => res.json({ job: chatJobs.endInput(req.params.id) })));
+  router.post('/chat-jobs/:id/stop', wrap(async (req, res) => res.json({ job: chatJobs.stop(req.params.id) })));
+  router.post('/chat-jobs/:id/force', wrap(async (req, res) => res.json({ job: chatJobs.force(req.params.id) })));
+  // A picture or web page a job made (or a file such a page loads next to itself). (A page runs in a sandbox of its
+  // own: it can't reach Branch Space or the person's other pages.)
+  router.get('/chat-jobs/:id/files/*', (req, res) => {
+    const j = chatJobs.items.get(req.params.id);
+    const full = j ? consoleFile(j, String(req.params[0] ?? '')) : null;
     if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
-    // (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.)
     res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox allow-scripts', 'Cache-Control': 'no-cache' } });
   });
+
+  // ---- the shared Console: jobs as tabs, each with its runs (see consoleTabs.js) ---------------------------------
+  // "Move to Console" on a job's card in the chat about `branch` (`id`: the command's card): it gets a tab of its own.
+  router.post('/console/move', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const tab = chats.moveToConsole(branch, String(req.body.id ?? ''));
+    res.json({ tab, chat: chats.viewOf(branch) });
+  }));
+  // "New job": a command the person typed, run on the latest version of `branch` in a tab of its own (no approval needed).
+  router.post('/console/jobs', wrap(async (req, res) => {
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null }));
+  }));
+  // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
+  // default the branch of its latest run), as the tab's next run.
+  router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    const command = req.body.command == null ? null : String(req.body.command);
+    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch }));
+  }));
+  // A finished tab is closed (kept among the closed ones), or a closed one opened again, or renamed.
+  router.post('/console/tabs/:id/close', wrap(async (req, res) => res.json({ tab: consoleTabs.close(req.params.id) })));
+  router.post('/console/tabs/:id/reopen', wrap(async (req, res) => res.json({ tab: consoleTabs.reopen(req.params.id) })));
+  router.post('/console/tabs/:id/rename', wrap(async (req, res) => res.json({ tab: consoleTabs.rename(req.params.id, req.body.name ?? null) })));
 
   // A command set up in the chat to run by itself once some work has finished: the person approves it once (it then
   // waits), or doesn't want it; one that runs can be stopped.
@@ -1190,9 +1142,9 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch), archive: chats.archiveView() });
   }));
 
-  // The × by a chat about another branch in "Earlier chats": that chat is deleted for good with its consoles (not
+  // The × by a chat about another branch in "Earlier chats": that chat is deleted for good with its jobs (not
   // kept among the closed ones; refused while Claude replies or a question waits there, and while a program runs in
-  // its consoles unless `stop`: the page asks first, see Chats.checkRunning).
+  // its jobs unless `stop`: the page asks first, see Chats.checkRunning).
   router.post('/chat/close', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     await chats.closeChat(branch, { stop: req.body.stop === true });
@@ -1209,7 +1161,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ closed, chats: Object.fromEntries(closed.map((b) => [b, chats.viewOf(b)])), archive: chats.archiveView() });
   }));
 
-  // A closed chat deleted for good, with its consoles (a program still running there only with `stop`, after asking).
+  // A closed chat deleted for good, with its jobs (one still running only with `stop`, after asking).
   router.post('/chat/forget-closed', wrap(async (req, res) => {
     chats.removeClosed(String(req.body.id ?? ''), { stop: req.body.stop === true });
     res.json({ archive: chats.archiveView() });
@@ -1313,7 +1265,6 @@ export async function openProject(repoArg, opts = {}) {
       return;
     }
     if (result.status !== 'conflict') {
-      if (result.status === 'clean') consoles.noteMerged(into, task.branch);
       tasks.setGathered(task.id, 'merged', { note: null });
       broadcast({ type: 'graph' });
       return;
@@ -1592,8 +1543,6 @@ export async function openProject(repoArg, opts = {}) {
     }
     const result = await repo.merge(source, target);
     if (result.status !== 'clean') return res.json(result);
-    // Each of the target's consoles notes it (programs running there may need a restart to use the new work).
-    consoles.noteMerged(target, source);
     broadcast({ type: 'graph' });
     res.json({ ...result, ...(await closeIssuesMergedBy(source, target, result)) });
   }));
@@ -2422,30 +2371,25 @@ export async function openProject(repoArg, opts = {}) {
   });
 
   chats.on('archive', (archive) => broadcast({ type: 'chatArchive', archive }));
-  // A console's command started, printed something, made a picture, asked for a password or ended.
-  // (Only the end of its output goes along: an open console window fetches the rest itself, see web/src/consoles.js.
-  // 'console' is the branch panel's own live update, see JobConsole.jsx.)
-  consoles.on('console', (c) => broadcast({ type: 'runConsole', console: consoles.view(c, { full: false }) }));
-  // sudo waits for the password: tell the person too, in case the page isn't open in front of them.
-  consoles.on('password', (c) => {
+  // A Console tab was opened, got a new run, was renamed, closed or opened again; or went for good.
+  consoleTabs.on('tab', (tab) => broadcast({ type: 'consoleTab', tab }));
+  consoleTabs.on('tabGone', (tabId) => broadcast({ type: 'consoleTabGone', id: tabId }));
+  // A job started, asks for a password, is stopping or ended; what it prints goes to its card as it comes.
+  chatJobs.on('job', (job) => broadcast({ type: 'chatJob', job }));
+  chatJobs.on('output', (out) => broadcast({ type: 'chatJobOutput', ...out }));
+  chatJobs.on('gone', (jobId) => broadcast({ type: 'chatJobGone', id: jobId }));
+  chatJobs.on('started', () => onBusyChange());
+  chatJobs.on('ended', () => onBusyChange());
+  // A job asks for a password: tell the person too, in case the page isn't open in front of them.
+  chatJobs.on('password', (job) => {
     notify({
       kind: 'password',
-      key: `password:${id}:${c.id}:${c.passwordAsks}`,
+      key: `password:${id}:${job.id}:${job.passwordAsks}`,
       project: { id, name },
-      what: passwordWhat(c.command),
-      // (A command the person typed into a console has its password box there, in the branch's panel.)
-      open: c.branch ? { branch: c.branch, place: c.kind === 'own' ? 'branch' : 'chat' } : null,
+      what: passwordWhat(job.command),
+      open: job.branch ? { branch: job.branch, place: 'chat' } : null,
     });
   });
-  consoles.on('gone', (consoleId) => broadcast({ type: 'runConsoleGone', id: consoleId }));
-  // A chat's console was opened, renamed, cleared or got a note (work merged in, its branch closed), or was closed.
-  consoles.on('terminal', (terminal) => broadcast({ type: 'terminal', terminal }));
-  consoles.on('terminalGone', (terminalId) => broadcast({ type: 'terminalGone', id: terminalId }));
-  consoles.on('started', () => onBusyChange());
-  consoles.on('ended', () => onBusyChange());
-  // An open full terminal (vim, ssh) keeps the app from restarting for an update until it ends.
-  consoles.on('fullStarted', () => onBusyChange());
-  consoles.on('fullEnded', () => onBusyChange());
   chats.on('chats', (views) => broadcast({ type: 'chats', chats: views }));
 
   let lastChatPush = 0;
@@ -2576,31 +2520,12 @@ export async function openProject(repoArg, opts = {}) {
     downloadFromGithub,
     busyCount,
     workCount,
-    /** What the person uses in this project's consoles right now: { commands, terminals } (see Consoles.inUse). */
-    consolesInUse: () => consoles.inUse,
+    /** What the person runs in this project's Console right now: { commands } (its running jobs). */
+    consolesInUse: () => ({ commands: consoleTabs.runningCount }),
     /** A browser tab showing this project connected. */
     addClient(ws) {
       clients.add(ws);
       ws.on('close', () => clients.delete(ws));
-    },
-    /**
-     * A page opened the terminal of a chat's console (`terminal`, or the first of the chat about `branch`) over WebSocket `ws`,
-     * `cols` × `rows` big: the console's own real terminal where consoles are real terminals, else its full terminal,
-     * maybe with a command to type into it (`run`). It is opened (or the one open there joined) and what is typed and
-     * shown passes between them (see pty.js).
-     */
-    async addTerminalClient(ws, { branch, terminal = null, cols, rows, run = null }) {
-      try {
-        // (A console of a closed branch still shows what its terminal showed last.)
-        if (!consoles.terminal(terminal)?.gone && !(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
-        const defaultBranch = await repo.defaultBranch(await repo.branches());
-        const { session, fresh, terminal: id, live } = await chats.fullTerminal(branch, { terminal, cols, rows, defaultBranch });
-        if (ws.readyState !== 1) return;
-        connectTerminal(ws, session, { fresh, run: live ? null : run, onEnd: () => consoles.endFull(id) });
-      } catch (err) {
-        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: err.message }));
-        ws.close();
-      }
     },
     /** Short description for the project switcher. */
     summary() {
@@ -2609,7 +2534,6 @@ export async function openProject(repoArg, opts = {}) {
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
     close() {
       closed = true;
-      consoles.endAllFull();
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
       broadcast({ type: 'closed' });

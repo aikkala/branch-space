@@ -102,7 +102,7 @@ test('in the main chat with the folder on an old branch: Claude knows, the card 
     assert.deepEqual((await folderHead(repoDir)).branch, 'old-branch');
     assert.equal(await folderHead(dir), null, 'not a git folder');
     fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Running it.\n\n```run\nbash search.sh\n```');
-    fs.writeFileSync(path.join(dir, 'reply-3.txt'), 'Again.\n\n```run\nbash search.sh\n```');
+    fs.writeFileSync(path.join(dir, 'reply-2.txt'), 'Again.\n\n```run\nbash search.sh\n```');
     const data = path.join(dir, 'data');
     const chats = new Chats(new Repo(repoDir), data, { bin: fake });
     await chats.send('run the search', 'main', { defaultBranch: 'main' });
@@ -115,31 +115,30 @@ test('in the main chat with the folder on an old branch: Claude knows, the card 
     assert.equal(run.where, 'project', 'the main chat runs in the project folder');
     assert.equal(runWhere(run, 'main', 'main'), 'Runs in your project folder.');
 
-    // Run anyway, and remember it: it runs in the folder as it is, and Claude hears where it ran.
+    // Run anyway, and remember it: it runs in the folder as it is, and Claude hears where it ran (with the next message).
     await chats.approveRun('main', run.id, { always: true });
     view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
     assert.equal(lastRun(view).output, 'old search\n');
-    view = await until(chats, 'main', (v) => v.status === 'idle' && v.messages.at(-1).text === 'reply 2');
-    assert.match(runsLog(dir)[1], /Ran `bash search.sh` \(in a folder on branch `old-branch`, not on `main`\)/);
+    assert.equal(chats.jobs.get(lastRun(view).jobId).mismatch.folderBranch, 'old-branch', 'the job keeps where it ran');
 
     // Even though it is always allowed now, it asks again while the folder is on the other branch.
     await chats.send('again', 'main');
     view = await until(chats, 'main', (v) => v.status === 'idle' && v.messages.filter((m) => m.role === 'run').length === 2 && !lastRun(v).checking);
     assert.equal(lastRun(view).status, 'asking');
     assert.notEqual(lastRun(view).auto, true);
+    assert.match(runsLog(dir)[1], /Job 1: `bash search.sh` \(it ran in a folder on branch `old-branch`, not on this chat's branch\)/);
     await chats.skipRun('main', lastRun(view).id);
 
     // Back on main: no warning, Claude is told it is the same, and the allowed command runs without asking.
     fs.rmSync(path.join(repoDir, 'search.sh'));
     await git(['checkout', '-q', 'main'], { cwd: repoDir });
-    fs.writeFileSync(path.join(dir, 'reply-4.txt'), '```run\nbash search.sh\n```');
+    fs.writeFileSync(path.join(dir, 'reply-3.txt'), '```run\nbash search.sh\n```');
     await chats.send('and now?', 'main');
     view = await until(chats, 'main', (v) => v.messages.filter((m) => m.role === 'run').length === 3 && lastRun(v).status === 'done');
-    assert.match(runsLog(dir)[3], /on branch `main` right now, the same as this chat/);
+    assert.match(runsLog(dir)[2], /on branch `main` right now, the same as this chat/);
     assert.equal(lastRun(view).auto, true);
     assert.equal(lastRun(view).mismatch, null);
     assert.equal(lastRun(view).output, 'found 3\n');
-    await until(chats, 'main', (v) => v.status === 'idle' && v.messages.at(-1).text === 'reply 5');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -161,7 +160,7 @@ test('when the folder moves to another branch after the card was shown, approvin
     assert.equal(lastRun(view).status, 'asking');
     assert.equal(lastRun(view).mismatch.folderBranch, 'old-branch');
     await chats.approveRun('main', lastRun(view).id); // (now the person saw the warning: run anyway)
-    view = await until(chats, 'main', (v) => v.status === 'idle' && v.messages.at(-1).text === 'reply 2');
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'failed');
     assert.match(lastRun(view).output, /No such file/, 'the old branch has no such script');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -231,7 +230,7 @@ test('a branch\'s own copy isn\'t made afresh under a command of Claude\'s that 
     fs.writeFileSync(path.join(first, 'server.log'), 'still here');
 
     // A command of Claude's runs in that copy while the branch moves on.
-    const c = await chats.consoles.start({ command: 'sleep 30', folder: first, env: process.env, branch: 'feature/z', kind: 'run', runId: 'r1', terminal: chats.consoles.firstTerminal('feature/z').id });
+    const c = chats.jobs.start({ command: 'sleep 30', folder: first, env: process.env, branch: 'feature/z', runId: 'r1' });
     try {
       await git(['checkout', '-q', 'feature/z'], { cwd: repoDir });
       fs.writeFileSync(path.join(repoDir, 'more.txt'), 'more');
@@ -243,12 +242,12 @@ test('a branch\'s own copy isn\'t made afresh under a command of Claude\'s that 
       assert.equal((await git(['rev-parse', 'HEAD'], { cwd: first })).stdout.trim(), before, 'the copy was left as it was');
       assert.equal(fs.readFileSync(path.join(first, 'server.log'), 'utf8'), 'still here');
     } finally {
-      chats.consoles.stop(c.id);
+      chats.jobs.force(c.id);
     }
 
     // Once nothing runs there, the next command gets the copy brought up to date.
-    for (let i = 0; i < 100 && chats.consoles.runningIn(first); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.equal(chats.consoles.runningIn(first), false);
+    for (let i = 0; i < 100 && chats.jobs.runningIn(first); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(chats.jobs.runningIn(first), false);
     assert.equal(await chats.runFolder('feature/z'), first);
     assert.ok(fs.existsSync(path.join(first, 'more.txt')), 'brought up to date once nothing runs there');
   } finally {

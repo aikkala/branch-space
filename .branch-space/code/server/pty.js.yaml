@@ -1,9 +1,9 @@
 description: >-
-  Real terminals (pseudo-terminals) for the consoles: a console's own terminal (see shell.js) and, where consoles aren't real terminals, the full terminal for programs that need one (vim, top, ssh asking for a password). The terminal comes from Python's standard library through a short helper, so nothing has to be compiled when Branch Space is installed; Windows has no such terminals. Also the WebSocket the page's terminal talks to it over, which only Branch Space's own page may open.
+  The pseudo-terminal each job runs in behind the scenes, so progress bars, colours and programs that ask questions work as in a terminal; the person never sees a shell. The terminal comes from Python's standard library through a short helper, so nothing has to be compiled when Branch Space is installed; Windows has no such terminals and jobs run with plain pipes there. Also the live-updates WebSocket, which only Branch Space's own page may open, and how a job's output is turned into plain text for Claude.
 symbols:
   PtySession:
-    description: "One real terminal: the program running in it, what it showed lately (to show again to a page that connects later), typing, resizing, signalling what runs in its foreground, and ending it."
-    fingerprint: a1b67c43
+    description: "One pseudo-terminal: the program running in it, what it showed lately, typing, resizing, signalling what runs in it (also a program that has only just started), and ending it."
+    fingerprint: a16e63ed
   PtySession.end:
     description: "Ends the terminal as closing its window would, forcing it after a moment."
     fingerprint: 0b2c73cc
@@ -11,16 +11,13 @@ symbols:
     description: "The Python 3 the helper runs with, found once on the app's own PATH, or nothing (also on Windows)."
     fingerprint: 56f7750c
   ptyUnavailable:
-    description: "Why the full terminal can't open on this computer, in plain words, or nothing when it can."
-    fingerprint: 16d696f7
-  userShell:
-    description: "The person's own shell for the full terminal (their login shell when it exists)."
-    fingerprint: 5c782d9f
+    description: "Why jobs can't have a pseudo-terminal on this computer (Windows, or no Python 3), in plain words, or nothing when they can."
+    fingerprint: 519c4d1f
   ptySize:
     description: "A terminal size from the page, kept within sensible bounds."
     fingerprint: fabbaad0
   ptyEnv:
-    description: "The settings the full terminal's shell starts with: a real, colourful terminal's, without Branch Space's own (sudo asks in the terminal itself)."
+    description: "The settings a job's pseudo-terminal starts with: a real, colourful terminal's, without Branch Space's own (sudo asks in the terminal itself)."
     fingerprint: d11322e8
   keepEnd:
     description: "The end of a terminal's output kept to show again, cut at a line's start when one is near."
@@ -28,18 +25,15 @@ symbols:
   sameOrigin:
     description: "Whether a WebSocket request comes from Branch Space's own page (as the browser reached it, also through a proxy), so another web site open in the browser can't reach a terminal."
     fingerprint: adee664a
-  typeWhenSettled:
-    description: "Types a command into a newly opened terminal once its shell has shown its prompt and gone quiet."
-    fingerprint: 593d87b5
-  firstCommand:
-    description: "The command the page asks to type into a new terminal: one line, not too long."
-    fingerprint: ff1b5d62
-  connectTerminal:
-    description: "Connects a page's WebSocket to a terminal: what was shown so far, then what it shows as it comes, and what the page types and its size the other way; a console's real terminal that was cleared is shown afresh."
-    fingerprint: fac5aa09
   routeUpgrade:
-    description: "Sends a page's WebSocket to its project's live updates, or to a console's full terminal, refusing both to pages that aren't Branch Space's own."
-    fingerprint: 74bfc126
+    description: "Sends a page's WebSocket to its project's live updates, refusing pages that aren't Branch Space's own."
+    fingerprint: fe998bec
   PtySession.signalForeground:
     description: Sends a signal to the program running in the terminal's foreground, never the shell itself (Force stop).
     fingerprint: 9e9ad0a9
+  PtySession.signalAll:
+    description: "Sends a signal to everything in the terminal, the program it was started with as well as what runs in its foreground: how a job that ignores Ctrl+C is ended at once."
+    fingerprint: 52cda94d
+  plainText:
+    description: "What a command printed as plain text for Claude: full-screen programs' screens left out, colours and cursor movements taken out, and a progress bar kept as it ended."
+    fingerprint: a1925ac6

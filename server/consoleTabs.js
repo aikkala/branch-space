@@ -1,0 +1,289 @@
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { RUNNING_CHARS, RUNNING_LINES, outputSoFar } from './chatRuns.js';
+import { FRESH_CHARS, FRESH_LINES, SEEN_CHARS, SEEN_LINES, jobState, versionNote } from './chatJobs.js';
+import { blankSecrets } from './secrets.js';
+
+// The Console: one for the whole project, shown as a panel beside every chat, made of jobs (see chatJobs.js) from all
+// branches and chats. Each tab is one job: its command, its live output and how it ended, as on a chat's card. A job
+// gets there when the person moves it out of a chat ("Move to Console"), when Claude runs a command straight there
+// (the person asked for it: ```run console```), or when the person types a command of their own ("New job").
+//
+// A tab keeps its runs as a history (run 1, run 2, …): "Re-run" runs the same command again on the latest version of
+// a branch (its own by default, or another, typically where Claude built a fix), and "Edit and re-run" changes the
+// command first. Each run is a job of its own, with the version of the code it ran on (branch, commit, and whether its
+// folder had changes not yet committed), so earlier runs can be compared with later ones. Finished tabs can be
+// closed; closed tabs are kept in a history the person can reopen, until there are too many (MAX_CLOSED).
+//
+// Claude in any chat is told the Console's tabs with each message (see consoleNote), and may read every run's whole
+// saved output.
+
+/** Closed tabs kept to reopen (the oldest go first, with their runs' saved output), and runs kept per tab. */
+export const MAX_CLOSED = 40;
+export const MAX_RUNS = 30;
+/** The longest name a tab may have. */
+export const MAX_NAME = 40;
+/** Closed tabs Claude is told about (a line each), and earlier runs per tab named for Claude. */
+export const NOTE_CLOSED = 10;
+export const NOTE_RUNS = 10;
+
+const newId = () => `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** A tab's name as the person (or Claude) wrote it, made safe: one short line, or null when nothing is left. */
+export function cleanTabName(name) {
+  const s = String(name ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+  return s || null;
+}
+
+/**
+ * The Console's tabs. Each: { id, n (its number, "tab 3", never reused), name (or null), runs: [job ids, oldest
+ * first], closed, openedAt, closedAt, from: { chat, branch } of the chat it came from, or null }.
+ *
+ * Emits 'tab' with a tab's view whenever it changes, and 'tabGone' with its id when it goes for good.
+ */
+export class ConsoleTabs extends EventEmitter {
+  constructor(dataDir, jobs, { now = () => Date.now() } = {}) {
+    super();
+    this.jobs = jobs;
+    this.now = now;
+    this.file = dataDir ? path.join(dataDir, 'console-tabs.json') : null;
+    this.tabs = new Map();
+    this.lastN = 0;
+    this.load();
+    // (The runs of open tabs are kept however old they are; a run that goes leaves its tab.)
+    jobs.keeps = (j) => !!j.tab && this.tabs.get(j.tab)?.closed === false;
+    jobs.on('gone', (id) => this.jobGone(id));
+  }
+
+  load() {
+    if (!this.file) return;
+    let saved = null;
+    try {
+      saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    } catch {
+      return;
+    }
+    this.lastN = Number(saved?.lastN) || 0;
+    for (const t of Array.isArray(saved?.tabs) ? saved.tabs : []) {
+      if (!t?.id) continue;
+      const runs = (Array.isArray(t.runs) ? t.runs : []).filter((id) => this.jobs.items.has(id));
+      if (!runs.length) continue;
+      this.tabs.set(t.id, { id: t.id, n: Number(t.n) || ++this.lastN, name: cleanTabName(t.name), runs, closed: !!t.closed, openedAt: t.openedAt ?? null, closedAt: t.closedAt ?? null, from: t.from ?? null });
+      this.lastN = Math.max(this.lastN, Number(t.n) || 0);
+    }
+  }
+
+  save() {
+    if (!this.file) return;
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify({ lastN: this.lastN, tabs: [...this.tabs.values()] }, null, 1));
+    } catch {
+      /* kept in memory; saved next time */
+    }
+  }
+
+  /** A tab as the page sees it. */
+  view(t) {
+    if (!t) return null;
+    return { id: t.id, n: t.n, name: t.name, runs: [...t.runs], closed: t.closed, openedAt: t.openedAt, closedAt: t.closedAt, from: t.from };
+  }
+
+  /** Every tab, open and closed, in the order they were opened. */
+  list() {
+    return [...this.tabs.values()].sort((a, b) => a.n - b.n).map((t) => this.view(t));
+  }
+
+  get(id) {
+    return this.view(this.tabs.get(id));
+  }
+
+  mustGet(id) {
+    const t = this.tabs.get(id);
+    if (!t) throw new Error('That Console tab isn\'t there any more');
+    return t;
+  }
+
+  /** The tab job `jobId` is a run of, or null. */
+  ofJob(jobId) {
+    return this.view([...this.tabs.values()].find((t) => t.runs.includes(jobId)));
+  }
+
+  /** The latest run of tab `id` (a job's view), or null. */
+  latest(id) {
+    const t = this.tabs.get(id);
+    return t ? this.jobs.get(t.runs.at(-1)) : null;
+  }
+
+  /** Whether a run of tab `t` still runs. */
+  busy(t) {
+    return t.runs.some((id) => this.jobs.items.get(id)?.status === 'running');
+  }
+
+  /** How many of the Console's jobs run right now. */
+  get runningCount() {
+    let n = 0;
+    for (const t of this.tabs.values()) for (const id of t.runs) if (this.jobs.items.get(id)?.status === 'running') n++;
+    return n;
+  }
+
+  /** A new tab's id, for a job to start in (see open). */
+  newId() {
+    return newId();
+  }
+
+  /**
+   * Open a new tab (`id`, see newId, or a new one) for job `jobId`, which then belongs to it (moved there from a chat,
+   * or started there). `name`: the tab's name, if any; `from`: { chat, branch } of the chat it came from. Returns it.
+   */
+  open({ id = null, jobId, name = null, from = null }) {
+    const j = this.jobs.items.get(jobId);
+    if (!j) throw new Error('That job isn\'t there any more');
+    const old = this.ofJob(jobId);
+    if (old) return old;
+    const t = { id: id ?? newId(), n: ++this.lastN, name: cleanTabName(name ?? j.name), runs: [jobId], closed: false, openedAt: this.now(), closedAt: null, from: from ?? null };
+    this.tabs.set(t.id, t);
+    if (j.tab !== t.id) this.jobs.setTab(jobId, t.id);
+    this.save();
+    this.emit('tab', this.view(t));
+    return this.view(t);
+  }
+
+  /** Job `jobId` (started with `tab: id`) is the newest run of tab `id`: a re-run. A closed tab opens again. */
+  addRun(id, jobId) {
+    const t = this.mustGet(id);
+    if (!t.runs.includes(jobId)) t.runs.push(jobId);
+    if (this.jobs.items.get(jobId)?.tab !== id) this.jobs.setTab(jobId, id);
+    t.closed = false;
+    t.closedAt = null;
+    // (A long history keeps its newest runs; the oldest finished ones go, with their saved output.)
+    while (t.runs.length > MAX_RUNS) {
+      const oldest = t.runs.find((r) => this.jobs.items.get(r)?.status !== 'running');
+      if (!oldest) break;
+      t.runs = t.runs.filter((r) => r !== oldest);
+      this.jobs.drop(oldest);
+    }
+    this.save();
+    this.emit('tab', this.view(t));
+    return this.view(t);
+  }
+
+  /** Close tab `id` once nothing runs there: it goes to the history of closed tabs, from where it can be reopened. */
+  close(id) {
+    const t = this.mustGet(id);
+    if (this.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
+    if (t.closed) return this.view(t);
+    t.closed = true;
+    t.closedAt = this.now();
+    this.tidy();
+    this.save();
+    if (this.tabs.has(id)) this.emit('tab', this.view(t));
+    return this.view(t);
+  }
+
+  /** Open closed tab `id` again. */
+  reopen(id) {
+    const t = this.mustGet(id);
+    if (!t.closed) return this.view(t);
+    t.closed = false;
+    t.closedAt = null;
+    this.save();
+    this.emit('tab', this.view(t));
+    return this.view(t);
+  }
+
+  /** Give tab `id` a name (or none). */
+  rename(id, name) {
+    const t = this.mustGet(id);
+    t.name = cleanTabName(name);
+    this.save();
+    this.emit('tab', this.view(t));
+    return this.view(t);
+  }
+
+  /** Forget the closed tabs beyond the newest MAX_CLOSED, with their runs' saved output. */
+  tidy() {
+    const closed = [...this.tabs.values()].filter((t) => t.closed).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
+    for (const t of closed.slice(MAX_CLOSED)) this.drop(t.id);
+  }
+
+  /** Forget tab `id` for good, with its runs (none of them may still run). */
+  drop(id) {
+    const t = this.tabs.get(id);
+    if (!t || this.busy(t)) return;
+    this.tabs.delete(id);
+    for (const r of t.runs) this.jobs.drop(r);
+    this.save();
+    this.emit('tabGone', id);
+  }
+
+  /** Job `id` was forgotten (too old, say): it leaves its tab, and a tab left with no runs goes. */
+  jobGone(id) {
+    for (const t of [...this.tabs.values()]) {
+      if (!t.runs.includes(id)) continue;
+      t.runs = t.runs.filter((r) => r !== id);
+      if (!t.runs.length) {
+        this.tabs.delete(t.id);
+        this.emit('tabGone', t.id);
+      } else this.emit('tab', this.view(t));
+      this.save();
+    }
+  }
+}
+
+/** Who started a Console run, in words for Claude. */
+const whoRan = (j) => (j.source === 'person' ? 'the person ran it themselves' : j.runId ? 'approved in a chat' : j.laterId ? 'set up in a chat to run by itself' : '');
+
+/**
+ * What Claude is told with every message about the Console (`tabs`: its open ones and the latest closed ones, each
+ * { n, name, closed, runs: [job views, oldest first, each with `text`: the end of its output as plain text (only the
+ * latest run of an open tab needs it), `file`: where its whole output is, `fresh`: it ended since Claude last heard,
+ * `head`: its branch's commit now] }): each tab's command and runs, the version each ran on and how it went, with the
+ * end of the latest run's output; and where every run's whole output is saved, so runs can be compared. '' when the
+ * Console is empty.
+ */
+export function consoleNote(tabs = [], now = Date.now()) {
+  const open = tabs.filter((t) => !t.closed && t.runs?.length);
+  const closed = tabs.filter((t) => t.closed && t.runs?.length).slice(-NOTE_CLOSED);
+  if (!open.length && !closed.length) return '';
+  const clock = (t) => {
+    const d = new Date(t);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  const runLine = (j, i, all) => {
+    const version = versionNote(j, j.head);
+    const changed = i > 0 && j.command !== all[i - 1].command ? `, changed to \`${blankSecrets(j.command)}\`` : '';
+    const who = whoRan(j);
+    const file = j.file ? `; its whole output is in ${j.file}` : '';
+    return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
+  };
+  const title = (t) => `Tab ${t.n}${t.name ? ` "${t.name}"` : ''}: \`${blankSecrets(t.runs[0].command)}\``;
+  const eachOpen = open.map((t) => {
+    const runs = t.runs;
+    const shown = runs.slice(-NOTE_RUNS);
+    const skipped = runs.length - shown.length;
+    const lines = shown.map((j, i) => runLine(j, i + skipped, runs));
+    const last = runs.at(-1);
+    const limits = last.status === 'running' ? { lines: RUNNING_LINES, chars: RUNNING_CHARS } : last.fresh ? { lines: FRESH_LINES, chars: FRESH_CHARS } : { lines: SEEN_LINES, chars: SEEN_CHARS };
+    const so = outputSoFar(last.text, limits);
+    const out = so.text
+      ? `\n${so.cut ? `The last ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of the latest run's output${last.status === 'running' ? ' so far' : ''}:` : `The latest run's output${last.status === 'running' ? ' so far' : ''}:`}\n\`\`\`\n${blankSecrets(so.text).replace(/```/g, "'''")}\n\`\`\``
+      : `\n${last.status === 'running' ? 'The latest run has printed nothing yet.' : 'The latest run printed nothing.'}`;
+    return `${title(t)}${skipped ? ` (${skipped} older ${skipped === 1 ? 'run' : 'runs'} not listed)` : ''}\n${lines.join('\n')}${out}`;
+  });
+  const eachClosed = closed.map((t) => {
+    const last = t.runs.at(-1);
+    const files = t.runs.slice(-NOTE_RUNS).map((j, i, all) => `run ${t.runs.length - all.length + i + 1}${j.sha ? ` (commit ${j.sha.slice(0, 7)}${j.dirty ? ' plus changes' : ''})` : ''}${j.file ? `: ${j.file}` : ''}`);
+    return `${title(t)}, ${t.runs.length} ${t.runs.length === 1 ? 'run' : 'runs'}, the latest ${versionNote(last, last.head) || 'on an unknown version'}: ${jobState(last, now)}. Whole outputs: ${files.join('; ')}.`;
+  });
+  return [
+    '(The shared Console: one for the whole project, beside every chat, with jobs from all branches and chats. Each tab',
+    'is one job, with its runs: the person can run it again, on the latest version of its own branch or of another (to',
+    'check a fix, say), and change the command first. Each run says the version of the code it ran on. The person moved',
+    'these jobs there from a chat, typed them there themselves, or you started them there for them. You cannot type to',
+    'them, stop them or run them again yourself, but you can read any run\'s whole output from the file named with the',
+    'Read tool, for example to compare the run before a fix with the run after it. This is how each stands at the moment',
+    `of this message; you are not told when one changes.\n\n${eachOpen.join('\n\n')}${eachClosed.length ? `${eachOpen.length ? '\n\n' : ''}Closed tabs (the person closed them; their output can still be read): ${eachClosed.join(' ')}` : ''})\n`,
+  ].join(' ');
+}

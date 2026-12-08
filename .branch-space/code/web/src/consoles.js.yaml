@@ -1,111 +1,30 @@
-description: >
-  The page's plain-words, list and timeline helpers for consoles (Consoles.jsx): which consoles belong to a chat and which tab is on show, what a console shows and in which order, how Claude's build steps are folded for the branch panel, how many programs still run in a chat and what is asked before removing it, the overview of running programs, whether Claude can see a console, how a command is doing, how its output is followed from the live updates, and which commands need the full terminal.
+description: >-
+  Plain-words helpers about running jobs for the chat and the page: how many still run from a chat and what is asked before removing it or merging into a branch where one runs, the note on a command that uses the screen or a container, and how Claude's build steps are put in order and folded for the branch panel (BuildSteps.jsx).
 symbols:
   consoleEntries:
-    description: "What a console shows, oldest first: the commands from the chat, its notes and Claude's build steps in the order they happened, with runs of reading and searching folded into one quiet line; what came before the console was cleared is left out."
-    fingerprint: e2646c59
+    description: "What the branch panel shows of Claude's build, oldest first: its steps in the order they happened, with runs of reading and searching folded into one quiet line."
+    fingerprint: 02bc75f0
   quietSummary:
     description: "The one quiet line for a run of Claude reading, searching and editing, such as \"looked at 12 files, searched 3 times\"."
     fingerprint: e6446e22
   isQuietStep:
     description: "Whether a step of Claude's only reads, searches or edits, and so is folded with its neighbours."
     fingerprint: 76c6f368
-  terminalRuns:
-    description: "The commands shown in one console, oldest first."
-    fingerprint: f65390e1
-  terminalBusy:
-    description: "The command still running in a console, if any."
-    fingerprint: f1aa6abc
-  terminalOfRun:
-    description: "The console where a command shows, for \"Open console\" on its card in the chat."
-    fingerprint: e4ef353e
   runningOn:
-    description: "The commands still running on a branch, in the consoles of any of its chats, asked about before merging into it."
-    fingerprint: dfaccf08
+    description: "The jobs still running on a branch, from a chat or the Console, asked about before merging into it."
+    fingerprint: a31a7d4a
   runningMergeWords:
     description: "The question asked before merging into a branch where a command still runs: merge anyway, or wait until it finishes."
     fingerprint: 050e3c73
-  runWho:
-    description: "Who started a command, in a few words: the person typed it themselves, or Claude asked for it and the person approved it (or let it run by itself)."
-    fingerprint: 486d88b6
-  isOwnRun:
-    description: "Whether a command is one the person typed into the console themselves."
-    fingerprint: b4abbe2f
-  asksSecret:
-    description: "Whether a program's latest output line asks for a password or something else secret, so what the person types to it is hidden."
-    fingerprint: 7c975d52
-  withHistory:
-    description: "The input line's earlier commands with a new one added, for the up and down keys."
-    fingerprint: b790ff98
-  historyStep:
-    description: "Which earlier command the up and down keys bring back, and what was being typed after the newest."
-    fingerprint: 21e1a085
-  promptText:
-    description: "The prompt in front of the input line: where the person's shell is, then $."
-    fingerprint: ab03c9a1
-  shareWords:
-    description: "What the switch under a console says, on or off: whether Claude is told what the person runs there (on for a new console), and that passwords and things that look secret are blanked in its copy."
-    fingerprint: 656297dc
-  withTerminal:
-    description: "The list of consoles with one added or brought up to date from a live update."
-    fingerprint: 76cb1843
-  withoutTerminal:
-    description: "The list of consoles without one."
-    fingerprint: c66cff3f
-  isLong:
-    description: "Whether a command has been running for a long time."
-    fingerprint: "8598e059"
-  consoleState:
-    description: "What a command in a console is doing, in plain words, and its colour (running, waiting for the password, finished, failed or stopped)."
-    fingerprint: 3c1b6973
-  withConsole:
-    description: "The list of commands with one added or brought up to date from a live update."
-    fingerprint: 7c8d75b6
-  withoutConsole:
-    description: "The list of commands without one."
-    fingerprint: 3724d4f1
-  followOutput:
-    description: "Keeps a command's whole output up to date from live updates that carry only its end; says when it has to be fetched again instead."
-    fingerprint: 1d05275d
-  consoleFilePath:
-    description: "The address of a command's picture or page, which changes when the file does so it is shown afresh."
-    fingerprint: 62d17ad7
-  consolesButtonText:
-    description: "The top bar's words for the overview of running programs: how many run in every chat's consoles (full terminals count too), or that one needs a password."
-    fingerprint: ec4bcc2f
-  runningCount:
-    description: "How many commands run in consoles right now."
-    fingerprint: 74c25b7b
   typeNote:
     description: "The line saying where a command runs when that isn't an ordinary terminal (\"This is using your desktop: look at your screen.\"), before, while or after it runs; nothing for a terminal."
     fingerprint: 2e85ea60
-  needsFullTerminal:
-    description: "Whether a command typed into the input line needs a real terminal to work: a full-screen program (vim, top, less, man), one that asks on the keyboard (ssh, su), a prompt of its own started bare (python, node, psql), an editor git opens, or a container started to type into. Such a command opens in the console's full terminal instead."
-    fingerprint: 7d99d635
-  fullTerminalUrl:
-    description: "The address the page opens a console's full terminal at, with its size and the command to type into it when it opens."
-    fingerprint: "93491954"
-  fullEndedWords:
-    description: "What the full terminal says when it ended."
-    fingerprint: 7d5d12a3
-  chatTerminals:
-    description: "The consoles of one chat, its first one first; a chat whose first console isn't made yet still shows one (a real terminal where consoles are)."
-    fingerprint: b6617d2e
-  activeTerminal:
-    description: "The console tab on show: the one the person picked, else the chat's first."
-    fingerprint: 61e9713d
   chatRunning:
-    description: "How many programs still run in one chat's consoles (commands running and full terminals open), for the mark in \"Earlier chats\" and the question before removing it."
-    fingerprint: b3c2f9b5
+    description: "How many jobs still run from one chat (not counting those moved to the Console), for the mark in \"Earlier chats\" and the question before removing it."
+    fingerprint: 46c16be0
   runningMark:
-    description: "The mark by an earlier chat whose consoles still have something running, such as \"1 running\"."
+    description: "The mark by an earlier chat where a job still runs, such as \"1 running\"."
     fingerprint: c822afb0
   runningManyQuestion:
     description: "The question asked before removing several chats at once when programs still run in some of them, or nothing when none do."
     fingerprint: 90a0571d
-  runningPrograms:
-    description: "The rows of the overview of running programs: every command still running in a chat's console and every full terminal open, oldest first, each with its console and whether its chat is on show, among the earlier ones, or gone."
-    fingerprint: 4f0b158c
-  seenWords:
-    description: "The small mark on every console tab: \"Claude sees\" or \"Private\", with a line explaining it."
-    fingerprint: 718dc9be

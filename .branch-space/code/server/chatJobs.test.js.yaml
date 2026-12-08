@@ -1,0 +1,4 @@
+description: >
+  Checks jobs: hidden input taken out of what they print, what Claude is told about a chat's jobs, colours and progress
+  bars coming through a job's terminal with its whole output saved and kept across restarts, typing answers and a
+  password that is never shown or saved, Stop and Force stop, and jobs without a pseudo-terminal.

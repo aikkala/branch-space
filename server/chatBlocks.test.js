@@ -17,7 +17,7 @@ async function parts(reply) {
     addTask: () => {},
     taskEditMessage: (branch, e) => ({ role: 'task-edit', ...e }),
     taskMessage: async (branch, t) => ({ role: 'task', ...t }),
-    runMessage: (branch, command, turn, console, type) => ({ role: 'run', command, console, type }),
+    runMessage: (branch, command, turn, { name, inConsole, type }) => ({ role: 'run', command, name, inConsole, type }),
     laterMessage: async (branch, later) => ({ role: 'later', ...later }),
     projectIssueMessage: (branch, it) => ({ role: 'project-issue', ...it }),
   };
@@ -134,7 +134,7 @@ test('backticks in the middle of a line never open or close a block', () => {
 
 test('a block closes only with at least as many backticks as opened it, and may be indented', () => {
   const { runs, text } = takeRuns(`Try:\n  ${F}run console="tests"\n  npm test\n  ${F}\nok`);
-  assert.deepEqual(runs, [{ command: 'npm test', console: 'tests', type: null }]);
+  assert.deepEqual(runs, [{ command: 'npm test', name: 'tests', inConsole: true, type: null }]);
   assert.equal(text, 'Try:\n\nok');
   const long = takeTasks(`\`\`\`\`\`task\nTitle: T\nbody\n\`\`\`\`\nmore body\n\`\`\`\`\`\nafter`);
   assert.equal(long.tasks[0].prompt, 'body\n````\nmore body');
@@ -205,7 +205,7 @@ test('several blocks of different kinds in one reply are all found, in order, as
   const all = await parts(reply);
   assert.deepEqual(all.commands, ['npm test']);
   assert.deepEqual(all.added.map((m) => m.role), ['task-edit', 'task', 'run', 'later', 'issue', 'project-issue']);
-  assert.deepEqual(all.added.find((m) => m.role === 'run'), { role: 'run', command: 'npm test', console: 'tests', type: null });
+  assert.deepEqual(all.added.find((m) => m.role === 'run'), { role: 'run', command: 'npm test', name: 'tests', inConsole: true, type: null });
   assert.deepEqual(all.added.find((m) => m.role === 'later'), { role: 'later', command: 'notify-send done', wait: 'command', onlyIfOk: false });
   assert.deepEqual(all.added.find((m) => m.role === 'task-edit'), { role: 'task-edit', id: '2', title: 'Renamed', prompt: '' });
   assert.equal(all.added.find((m) => m.role === 'project-issue').project, 'other');

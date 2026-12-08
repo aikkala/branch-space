@@ -1,0 +1,12 @@
+description: >
+  The progress bar of Claude's work on a branch, worked out from the plan it keeps: how far along it is if all goes as Claude expects.
+symbols:
+  planProgress:
+    description: How many of the planned steps are done, the step that comes next, and the words and tooltip shown with the bar; nothing when Claude hasn't written a plan yet.
+    fingerprint: d2ec4185
+  planCount:
+    description: The short count, such as 3/7, shown under a working branch's name in the picture.
+    fingerprint: 3812b378
+  workingText:
+    description: The small text under a working branch's name - the count and what Claude is doing - kept within the room the picture keeps for it.
+    fingerprint: 5d2b2cfe

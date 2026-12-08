@@ -132,8 +132,9 @@ test('the person can change a suggested command before running it; the changed o
     await chats.approveRun('main', id);
     view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
     assert.equal(lastRun(view).output, 'searched with: --limit 2\n');
+    await chats.send('how did it go?', 'main');
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'It searched with 2.');
-    assert.match(runsLog(dir)[1], /Ran `bash search.sh --limit 2` \(the person changed it from your `bash search.sh --limit 10`\): it finished with exit code 0/);
+    assert.match(runsLog(dir)[1], /Job 1: `bash search.sh --limit 2` \(the person changed it from your `bash search.sh --limit 10`\) \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: finished OK \(exit code 0\)/);
 
     await assert.rejects(chats.editRun('main', id, 'bash search.sh'), /already dealt with/, 'once it ran, it can\'t be changed');
   } finally {
@@ -187,7 +188,6 @@ test('a command set up to run later can be changed before it is approved, and it
     await chats.checkLater();
     await until(chats, 'main', (v) => later(v).status === 'done');
     assert.equal(fs.readFileSync(path.join(work, 'done.txt'), 'utf8'), 'finished\n', 'the changed command is the one that ran');
-    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 2');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

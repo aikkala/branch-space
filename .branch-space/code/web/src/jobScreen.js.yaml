@@ -1,0 +1,18 @@
+description: >
+  How a job's card reads its output as a terminal would, enough for a log to look right: colours and bold, progress bars redrawn in place with carriage returns or cursor moves, erased lines, tabs and backspaces, and output that comes in pieces cut mid-sequence. Clearing the screen starts a fresh one below, so the whole run can still be read back.
+symbols:
+  JobScreen:
+    description: "A job's output read as a terminal shows it, line by line with styled runs of text; lines that change are marked so the card redraws only those, and the oldest go beyond a few thousand."
+    fingerprint: 817f8252
+  applySgr:
+    description: "The colours and text style after a terminal's style sequence (bold, underline, the 16 basic colours, 256 colours and exact ones)."
+    fingerprint: c2dee383
+  colour256:
+    description: "One of a terminal's 256 colours: the 16 basic ones as the theme's own, the rest as exact colours."
+    fingerprint: 3d35fb07
+  styleLook:
+    description: "How a run of text in one style is drawn on the page: the theme's classes for the basic colours and text styles, exact colours as they are."
+    fingerprint: 930bbfb9
+  outputFits:
+    description: "Where a job's new output goes on its card: right after what it has, partly, not at all (it has it), or fetch the end again when some went missing."
+    fingerprint: cd4981f3

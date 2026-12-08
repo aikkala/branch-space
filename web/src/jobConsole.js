@@ -1,4 +1,4 @@
-// Claude's steps while building a branch, as its first console shows them (see Consoles.jsx and server/console.js):
+// Claude's steps while building a branch, as the branch panel shows them (see BuildSteps.jsx and server/console.js):
 // keeping them up to date from the live updates, within limits, and what to show for each step.
 
 /** Like the server: at most this many lines of live output, and this many steps, are kept on the page. */

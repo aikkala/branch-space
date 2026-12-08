@@ -17,10 +17,11 @@ import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { copyName, saveShowForkPrs } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
-import { BuildSteps } from './Consoles.jsx';
+import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
+import { planProgress } from './planProgress.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -42,14 +43,13 @@ function duration(job) {
 const CONSOLE_OPEN_KEY = 'branch-space.console-open';
 
 /**
- * Claude's steps while building the branch (see BuildSteps in Consoles.jsx), when Claude worked on it; folding them
- * away is remembered. What is run from a chat shows in that chat's consoles instead: a line says how many programs run
- * on the branch, with a way to the overview of running programs (`consoles.onShowRunning()`).
+ * Claude's steps while building the branch (see BuildSteps.jsx), when Claude worked on it; folding them away is
+ * remembered. What is run from a chat or the Console shows there instead: a line says how many jobs run on the branch,
+ * with a way to the Console (`consoles.onShowRunning()`).
  */
 function ConsoleSection({ branch, state, job, consoles }) {
   const [open, setOpen] = useState(() => localStorage.getItem(CONSOLE_OPEN_KEY) !== '0');
-  const runs = state.consoles ?? [];
-  const running = runs.filter((r) => r.branch === branch && r.status === 'running').length;
+  const running = (state.chatJobs ?? []).filter((r) => r.branch === branch && r.status === 'running').length;
   const toggle = () => setOpen((o) => {
     localStorage.setItem(CONSOLE_OPEN_KEY, o ? '0' : '1');
     return !o;
@@ -67,8 +67,8 @@ function ConsoleSection({ branch, state, job, consoles }) {
       )}
       {running > 0 && (
         <p className="muted small side-consoles-running">
-          {running === 1 ? 'A program runs' : `${running} programs run`} on this branch, started from a chat.{' '}
-          {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>See them</button>}
+          {running === 1 ? 'A job runs' : `${running} jobs run`} on this branch, from a chat or the Console.{' '}
+          {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>Show the Console</button>}
         </p>
       )}
       {open && job?.log && <BuildSteps branch={branch} job={job} />}
@@ -257,6 +257,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           {job.attempts?.length > 0 && (!job.resumeSession || job.resumed === false) && (
             <p className="muted small">Claude's earlier conversation couldn't be picked up, so it was given the task again and asked to finish what's already here.</p>
           )}
+          {job.status === 'running' && <PlanProgress job={job} />}
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
           {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
           {newPackages(job.summary) && (
@@ -400,6 +401,36 @@ function EarlierTasks({ tasks }) {
         </details>
       ))}
     </div>
+  );
+}
+
+/**
+ * The progress bar of Claude's work while it runs: how many of the steps it planned are done, if all goes as it
+ * expects (it may add steps when something unexpected comes up). Unfolds to the whole list of steps.
+ */
+function PlanProgress({ job }) {
+  const p = planProgress(job);
+  if (!p) return <p className="muted small plan-none">Claude hasn't written down its plan yet, so there is no progress bar for now.</p>;
+  return (
+    <details className="plan-progress">
+      <summary title="Claude's plan: the steps it expects to take. Bugs and surprises can add steps, so this is a guide, not a promise. Click to see them all.">
+        <span className="plan-bar" role="progressbar" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.done} aria-label={p.label}>
+          <span className="plan-fill" style={{ width: `${Math.round(p.fraction * 100)}%` }} />
+        </span>
+        <span className="plan-label">
+          {p.label}
+          {p.current && <span className="muted"> · now: {p.current}</span>}
+        </span>
+      </summary>
+      <ol className="plan-steps">
+        {p.steps.map((s, i) => (
+          <li key={i} className={s.done ? 'done' : s.text === p.current ? 'now' : ''}>
+            <span className="plan-mark">{s.done ? '✓' : s.text === p.current ? '▸' : '○'}</span>
+            {s.text}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

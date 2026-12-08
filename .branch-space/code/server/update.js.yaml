@@ -1,5 +1,5 @@
 description: >
-  How the running app notices a newer version of itself (or, with releases only, a newer release) and restarts to use it once Claude has finished its work and nothing is in use in the consoles (the person's own commands, an open full terminal), and the notes it leaves for whatever starts it again. Also the pieces for trying a branch or a PR with the self-host script: naming what the app runs from, downloading a branch from GitHub, and the warning before trying someone else's code.
+  How the running app notices a newer version of itself (or, with releases only, a newer release) and restarts to use it once Claude has finished its work and no job runs in the Console any more, and the notes it leaves for whatever starts it again. Also the pieces for trying a branch or a PR with the self-host script: naming what the app runs from, downloading a branch from GitHub, and the warning before trying someone else's code.
 symbols:
   describeTried:
     description: Says in words what the app runs from (a branch here, a branch from GitHub, or a PR), for the top bar and side panel.
@@ -14,8 +14,8 @@ symbols:
     description: The plain warning shown before trying someone else's code, suggesting a review by Claude first.
     fingerprint: 9c55f9a5
   restartWaitsFor:
-    description: Adds up what a restart for an update waits for in the open projects, Claude's work apart from the person's own commands and open full terminals in the consoles, so the page can say what it waits for.
-    fingerprint: 25662d13
+    description: "Adds up what a restart for an update waits for in the open projects: Claude's work, and the jobs still running in the Console, so the page can say what it waits for."
+    fingerprint: "70042330"
   Updater:
     description: Restarts the app for an update, a switch of version or a tried branch once nothing a restart would end is going on, and tells the page whenever what it still waits for changes.
     fingerprint: c836cb5d

@@ -118,13 +118,13 @@ const checkUpdate = () =>
   checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null, releasesOnly: releasesOnly() });
 // Whether the restart should download the latest version first (false: it is installed on disk already).
 let downloadOnRestart = true;
-// What a restart for an update waits for in every open project: Claude's work, and what the person uses in the consoles.
+// What a restart for an update waits for in every open project: Claude's work, and the jobs running in the Console.
 const waitingFor = () => restartWaitsFor(projects.values());
 const updater = followBranch
   ? new Updater({
       isBusy: () => {
         const w = waitingFor();
-        return w.claude + w.commands + w.terminals > 0;
+        return w.claude + w.commands > 0;
       },
       waitingFor,
       restart: (target, action) => {
@@ -236,9 +236,9 @@ async function updateState(project) {
     // Self-host: what the app runs from ({ kind, label, branch, number, prState, merged }).
     tried: tried && { ...tried, ...triedNews },
     note: updateNote,
-    // What a restart waits for: Claude's work (`busy`) and what the person uses in the consoles.
+    // What a restart waits for: Claude's work (`busy`) and the jobs running in the Console.
     busy: waiting.claude,
-    consoles: { commands: waiting.commands, terminals: waiting.terminals },
+    consoles: { commands: waiting.commands },
     ...check,
     ...status,
     targetLabel: status.target && status.action !== 'try' ? describeTried(status.target).label : status.target,
@@ -830,9 +830,8 @@ if (fs.existsSync(dist)) {
 
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });
-// A console's full terminal has a WebSocket of its own, only for Branch Space's own page (see routeUpgrade in pty.js).
-const terminalWss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
-server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss, terminalWss }));
+// (Only Branch Space's own page may connect, see routeUpgrade in pty.js.)
+server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss }));
 
 updater?.on('status', () => {
   for (const p of projects.values()) p.broadcast({ type: 'graph' });

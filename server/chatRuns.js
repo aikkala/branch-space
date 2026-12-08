@@ -3,13 +3,13 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { git } from './git.js';
 import { chatEnvNote } from './projectEnv.js';
-import { HIDDEN, blankSecrets } from './secrets.js';
+import { blankSecrets } from './secrets.js';
 import { takeBlocks } from './chatBlocks.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
-// in its reply, the app shows it to the person, runs it in the project's folder in a console of its own (see
-// consoles.js) and hands the output back to Claude.
+// in its reply, the app shows it to the person and runs it in the project's folder as a job of its own, shown as a card
+// in the chat (see chatJobs.js); Claude is told how it went, and the end of its output, with the person's next message.
 
 // How much of a command's output the chat keeps (the end of it), and how much of it goes back to Claude.
 export const MAX_OUTPUT = 200_000;
@@ -203,13 +203,14 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
- * A ```run (or ```command) block Claude wrote, one command, read into { command, console, type } (the console and
- * where it runs, from the block's first line, or null), or null when it is empty or far too long.
+ * A ```run (or ```command) block Claude wrote, one command, read into { command, name, inConsole, type } (its name,
+ * whether it runs straight in the shared Console, and where it runs, from the block's first line), or null when it is
+ * empty or far too long.
  */
 export function runBlock({ info, body }) {
   const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
   if (!command || command.length > MAX_COMMAND) return null;
-  return { command, console: consoleAsked(info), type: typeAsked(info) };
+  return { command, name: consoleAsked(info), inConsole: inConsoleAsked(info), type: typeAsked(info) };
 }
 
 /** The block names Claude asks to run a command with, and how each is read (see takeBlocks in chatBlocks.js). */
@@ -217,7 +218,7 @@ export const RUN_BLOCKS = { run: runBlock, command: runBlock };
 
 /**
  * Take the commands Claude asked to run (```run blocks, one command each) out of its reply.
- * Returns { text: the reply without them, commands: [string], runs: [{ command, console, type }] }.
+ * Returns { text: the reply without them, commands: [string], runs: [{ command, name, inConsole, type }] }.
  */
 export function takeRuns(reply) {
   const { text, found } = takeBlocks(reply, RUN_BLOCKS);
@@ -225,11 +226,22 @@ export function takeRuns(reply) {
   return { text, commands: runs.map((r) => r.command), runs };
 }
 
-/** The console a run block names (```run console="server"```, or console=tests), or null. */
+/**
+ * The name a run block gives its job (```run name="server"```, or ```run console="server"``` for one that runs in the
+ * shared Console, where it names its tab), or null.
+ */
 export function consoleAsked(info) {
-  const m = /\bconsole\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
+  const m = /\b(?:name|console)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
   const name = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
   return name || null;
+}
+
+/**
+ * Whether a run block asks for its command to run straight in the shared Console (```run console``` or
+ * ```run console="server"```) rather than as a card in the chat.
+ */
+export function inConsoleAsked(info) {
+  return /(^|\s)console(\s*=|\s|$)/i.test(String(info ?? ''));
 }
 
 /** Where a run block says the command runs (```run type="desktop"```: 'terminal', 'desktop' or 'container'), or null. */
@@ -276,18 +288,21 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
-    'Each approved command runs in one of this chat\'s own consoles, shown as tabs in a panel beside the chat: each is a',
-    'real terminal, which the person watches live and also types their own commands into (the pictures a command makes',
-    'show in the chat, and the web pages it makes or the servers it starts are links there that the person can open); the',
-    'chat stays open meanwhile, so the person may write to you while it runs. A command goes to the console tab the person',
-    'has open, unless something still runs there (a server, say) or the person has started typing a command line there:',
-    'then to a free tab of this chat or a new one, so it never waits, interrupts or types over theirs. When the person asks',
-    'for a particular console (for example "run it in the server console"), name it on the block\'s first line:',
-    '```run console="server"```; a name this chat has no console for opens a new console with that name. When a command',
-    'will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this will open',
-    'a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a command that',
-    'runs inside a container. If a command uses sudo (or ssh) and it asks for a password, the',
-    'person types it into the console themselves: never ask for passwords in the chat.',
+    'Each approved command runs as a job of its own, shown as a card in the chat with its live output (progress bars and',
+    'colours too; the pictures a command makes show in the chat). Several jobs can run side by side, and the chat stays',
+    'open meanwhile, so the person may write to you while they run. You are not told when a job finishes: with each',
+    'message the person sends you are told every job of this chat, how it stands and the end of its output, and where its',
+    'whole output is saved, which you can read when asked (to compare two runs, say). To give a job a short name the',
+    'person will recognise (for example "server"), put it on the block\'s first line: ```run name="server"```. There is',
+    'also one shared Console for the whole project, beside the chat, where jobs are tabs the person can run again (on',
+    'another branch too) and keep: the person may move a job there from its card. When the person asks you to run a',
+    'command in the Console, mark the block so it goes straight there once approved: ```run console``` (or',
+    '```run console="server"``` to name its tab). You are told the Console\'s jobs with each message too. When a',
+    'command will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this',
+    'will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a',
+    'command that runs inside a container. A running job can take input from its card: when a command asks a question',
+    '(continue? y/n) or sudo asks for a password, the person types the answer into the job\'s card themselves: never ask',
+    'for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
   ].join(' ');
 }
@@ -368,18 +383,12 @@ export function runReport(runs) {
     .join('\n\n');
 }
 
-/** What Claude is told about the pictures and web pages a command made or changed (shown to the person in its console). */
+/** What Claude is told about the pictures and web pages a command made or changed (shown to the person on its card). */
 function picturesNote(pictures) {
   if (!pictures?.length) return '';
   const names = pictures.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
-  return ` It made or changed ${pictures.length === 1 ? 'this file, which the person sees' : 'these files, which the person sees'} (pictures in the chat, pages from its console): ${names}${pictures.length > 8 ? ', …' : ''}.`;
+  return ` It made or changed ${pictures.length === 1 ? 'this file, which the person sees' : 'these files, which the person sees'} (on its card): ${names}${pictures.length > 8 ? ', …' : ''}.`;
 }
-
-/** How long something took, in words for Claude ("3 min"). */
-const took = (ms) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
-};
 
 /** How many of the latest lines of a running command's output Claude is shown with each message, at most… */
 export const RUNNING_LINES = 300;
@@ -407,87 +416,12 @@ export function outputSoFar(text, { lines = RUNNING_LINES, chars = RUNNING_CHARS
 }
 
 /**
- * What Claude is told, with a message, about the commands from this chat still running in their consoles
- * (`consoles`: as Consoles keeps them; `now`: the time): which, for how long, whether sudo waits for the password, and
- * the latest part of their output so far (see outputSoFar), clearly marked as still running. Empty when none runs.
- */
-export function runningNote(consoles = [], now = Date.now(), { lines = RUNNING_LINES, chars = RUNNING_CHARS } = {}) {
-  if (!consoles.length) return '';
-  const each = consoles.map((c) => {
-    const so = outputSoFar(c.output ?? c.tail, { lines, chars });
-    // (Output older than what the console keeps is gone already: then the line count is only of what is kept.)
-    const earlier = so.cut || c.truncated;
-    const which = !earlier ? `All of its output so far (${so.total} ${so.total === 1 ? 'line' : 'lines'}), the command still running:`
-      : `The latest ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of its output so far (earlier output left out${c.truncated ? '' : `; ${so.total} lines in all`}), the command still running:`;
-    const end = so.text ? `\n${which}\n\`\`\`\n${blankSecrets(so.text).replace(/```/g, "'''")}\n\`\`\`` : ' It has printed nothing yet.';
-    const waits = c.password ? ' It is waiting for the person to type the password sudo asked for.' : '';
-    const later = c.kind === 'later' ? ' (it was set up in this chat to run by itself)' : '';
-    return `STILL RUNNING: \`${blankSecrets(c.command)}\`${later} has been running for ${took(now - (c.startedAt ?? now))}${c.stopping ? ' (the person asked it to stop; it is finishing up)' : ''}.${waits}${picturesNote(c.pictures)}${end}`;
-  });
-  return [
-    `(Still running in ${consoles.length === 1 ? 'a console' : 'consoles'}, started from this chat; the person can see ${consoles.length === 1 ? 'it' : 'them'} live and chat with you meanwhile.`,
-    'This is its output up to the moment of this message, not its end: if the person asks how it is going, judge from it whether it looks healthy',
-    '(errors, warnings, numbers going wrong, no progress) and say so in plain words.',
-    'When one finishes you get its full output and how it ended. Do not ask to run it again while it runs.',
-    `${each.join('\n\n')})\n`,
-  ].join(' ');
-}
-
-/**
- * What the person's message keeps about the commands whose output so far Claude was shown with it (`consoles`: as
- * runningNote takes them), so the chat can say so under it: { sawRunning: [{ command, lines }] }, or {} when none ran.
+ * What the person's message keeps about the commands whose output so far Claude was shown with it (`consoles`: each
+ * { command, output }), so the chat can say so under it: { sawRunning: [{ command, lines }] }, or {} when none ran.
  */
 export function sawRunning(consoles = [], { lines = RUNNING_LINES, chars = RUNNING_CHARS } = {}) {
   if (!consoles.length) return {};
   return { sawRunning: consoles.map((c) => ({ command: blankSecrets(c.command), lines: outputSoFar(c.output ?? c.tail, { lines, chars }).shown })) };
-}
-
-/**
- * What Claude is told with a message about the chat's consoles (`terminals`: each { name, running: the run going on
- * in it, or null }): their names and what runs in each, so the person can say "run it in the server console". ''
- * when the chat has only its first console and nothing runs there.
- */
-export function consolesNote(terminals = [], now = Date.now()) {
-  if (!terminals.length || (terminals.length === 1 && !terminals[0].running)) return '';
-  const each = terminals.map((t) => {
-    const r = t.running;
-    // (The person's own command is named only where they let Claude see that console; else just that it is busy.)
-    const busy = !r ? 'free' : r.hidden ? `busy: the person is running something of their own there (for ${took(now - (r.startedAt ?? now))})` : `running \`${blankSecrets(r.command)}\` for ${took(now - (r.startedAt ?? now))}${r.own ? ' (the person typed it themselves)' : ''}`;
-    return `"${t.name}": ${busy}`;
-  });
-  return `(This chat's consoles, where approved commands run: ${each.join('; ')}.)\n`;
-}
-
-/**
- * What Claude is told about the commands the person typed themselves into the chat's consoles, only from those where
- * "Let Claude see what I run here" is on (`shared`: each { name, runs }, see Consoles.ownFor): each command, where it
- * ran, how it ended and the end of its output (obvious secrets blanked), so "I ran X and it failed, why?" can be
- * answered. '' when there is nothing to tell.
- */
-export function ownNote(shared = [], now = Date.now()) {
-  const withRuns = shared.filter((t) => t.runs?.length);
-  if (!withRuns.length) return '';
-  const how = (r) => {
-    const time = took((r.endedAt ?? now) - (r.startedAt ?? now));
-    if (r.status === 'running') return `still running (for ${time})${r.waitsForPassword ? ', waiting for the person to type the password sudo asked for' : ''}`;
-    if (r.status === 'done') return `finished fine after ${time}`;
-    if (r.status === 'stopped') return `was stopped after ${time}${r.note ? ` (${r.note})` : ''}`;
-    if (r.exitCode == null) return `could not run${r.error ? `: ${r.error}` : ''}`;
-    return `failed with exit code ${r.exitCode} after ${time}`;
-  };
-  const each = withRuns.map((t) => {
-    const runs = t.runs.map((r) => {
-      const out = blankSecrets(String(r.output ?? '').trim());
-      const shown = out ? `\n\`\`\`\n${r.cut ? '…' : ''}${out.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
-      return `\`${blankSecrets(r.command)}\`${r.here ? ` (in ${r.here})` : ''}: ${how(r)}.${shown}`;
-    });
-    return `In the console "${t.name}", oldest first:\n${runs.join('\n\n')}`;
-  });
-  return [
-    '(The person typed these commands themselves into this chat\'s consoles, where they let you see what they run.',
-    'You did not run them and cannot type into them; if they ask about one (why it failed, say), this is what happened.',
-    `Passwords they typed are never shown here, and obvious secrets are blanked as ${HIDDEN}.\n\n${each.join('\n\n')})\n`,
-  ].join(' ');
 }
 
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
@@ -602,8 +536,8 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
 }
 
 /**
- * The environment a console's command runs with: `env`, with Python and similar printing their output at once instead
- * of saving it up (so it shows live), and without colours or a terminal's tricks, which a console can't show.
+ * The environment a job's command runs with where it has no pseudo-terminal: `env`, with Python and similar printing their output at once instead
+ * of saving it up (so it shows live), and without colours or a terminal's tricks.
  */
 export function commandEnv(env = process.env) {
   return { ...env, PYTHONUNBUFFERED: '1', FORCE_COLOR: '0', NO_COLOR: '1', TERM: 'dumb' };

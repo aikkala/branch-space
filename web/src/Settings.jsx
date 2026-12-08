@@ -274,7 +274,7 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
 
   let button;
   if (update.restarting || update.pending) {
-    button = <button disabled>{update.restarting ? 'Restarting…' : update.busy > 0 || !consolesInUse(update.consoles) ? 'Waiting for Claude…' : 'Waiting for the consoles…'}</button>;
+    button = <button disabled>{update.restarting ? 'Restarting…' : update.busy > 0 || !consolesInUse(update.consoles) ? 'Waiting for Claude…' : 'Waiting for the Console…'}</button>;
   } else if (canUpdate) {
     button = (
       <button className="primary" onClick={onUpdate}

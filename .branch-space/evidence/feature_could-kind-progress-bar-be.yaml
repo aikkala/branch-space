@@ -1,0 +1,34 @@
+done:
+  - While Claude works on a branch, a progress bar shows how many of its planned steps are done
+  - The bar is shown where the person watches the work (the branch panel, and the picture next to the branch)
+  - It reflects Claude's own plan, which Claude keeps honest when bugs or surprises add or change steps
+  - The progress survives a question or an unfinished run, and nothing about it is committed to the branch
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Every Claude job is told to write a short checklist plan in the git-ignored run folder and tick steps off as it goes, changing it when the work turns out differently
+    done: [3]
+    files: [server/plan.js, server/jobs.js]
+    workflow: plan-progress
+    evidence:
+      - { kind: test, what: Plan instructions are in every job's prompt, test: server/plan.test.js }
+  - claim: While Claude works, the server re-reads the checklist whenever it changes and keeps the plan on the job; it is put back when work carries on after a question, and never committed
+    done: [1, 4]
+    files: [server/plan.js, server/jobs.js]
+    workflow: plan-progress
+    evidence:
+      - { kind: test, what: A stand-in Claude writes and ticks a plan; the job records 2/3, then 3/3 after answering its question, plan file not in the branch, test: server/plan.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1027 tests, all pass" }
+  - claim: The branch panel shows a progress bar ("3 of 6 steps done · now …") that unfolds to the list of steps, and the picture shows a count and a slim bar under the working branch's name
+    done: [1, 2]
+    files: [web/src/planProgress.js, web/src/SidePanel.jsx, web/src/App.jsx, web/src/styles.css]
+    workflow: plan-progress
+    evidence:
+      - { kind: test, what: Progress numbers and the text under the name, test: server/plan.test.js }
+      - { kind: picture, what: Test server with a stand-in Claude mid-way through a 6-step plan - panel and picture, file: panel-progress.png, result: "Bar 3/6 in the panel with the step list; '3/6' and a slim green bar under the branch name" }
+      - { kind: picture, what: The picture before opening the panel, file: picture-progress.png }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+  - claim: Code Space and the README describe the new plan module, the progress helpers, the panel's bar and a workflow for it
+    done: [1]
+    files: [.branch-space/, README.md]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

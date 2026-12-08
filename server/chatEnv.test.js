@@ -121,7 +121,6 @@ test('a command approved in the chat, and Claude itself, run in the project\'s e
     await chats.approveRun('main', lastRun(view).id);
     view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
     assert.equal(lastRun(view).output, `VIRTUAL_ENV=${env.prefix}\nthe venv python\n`, 'the command found the venv\'s python first');
-    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

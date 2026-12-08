@@ -138,7 +138,7 @@ test('chats about branches that are gone are deleted, current and closed, but ne
     put('feature/gone');
     put('feature/replying', { status: 'thinking' });
     put('feature/command');
-    chats.consoles.items.set('k1', { id: 'k1', status: 'running', branch: 'feature/command', command: 'sleep 100' });
+    chats.jobs.items.set('k1', { id: 'k1', status: 'running', branch: 'feature/command', command: 'sleep 100', tab: 't1' });
     put('feature/later', { messages: [...said('later', now), { role: 'later', id: 'l1', status: 'running' }] });
     chats.archive = [
       closedChat('c1', 'feature/gone', now - 10),
