@@ -27,8 +27,8 @@ claims:
       - { kind: picture, what: Test server with a stand-in Claude mid-way through a 6-step plan - panel and picture, file: panel-progress.png, result: "Bar 3/6 in the panel with the step list; '3/6' and a slim green bar under the branch name" }
       - { kind: picture, what: The picture before opening the panel, file: picture-progress.png }
       - { kind: command, what: Page builds, command: "npx vite build" }
-  - claim: Code Space describes the new plan module, the progress helpers, the panel's bar and a workflow for it
+  - claim: Code Space and the README describe the new plan module, the progress helpers, the panel's bar and a workflow for it
     done: [1]
-    files: [.branch-space/]
+    files: [.branch-space/, README.md]
     evidence:
       - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
