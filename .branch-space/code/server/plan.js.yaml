@@ -1,0 +1,21 @@
+description: >
+  Claude's plan for a job, for the branch's progress bar: a short checklist Claude writes in its job's folder (in the part git ignores) and ticks off as it works, read back by the server and kept on the job.
+symbols:
+  parsePlan:
+    description: Turns the checklist's text into the plan - its steps, and how many are done. Lines that aren't checklist steps are ignored, and very long plans are cut short.
+    fingerprint: 2eedfefa
+  planText:
+    description: Writes a kept plan back as the checklist Claude keeps.
+    fingerprint: f6334c83
+  planPath:
+    description: Where the plan's checklist is in a job's folder.
+    fingerprint: 337ab87e
+  readPlanIfChanged:
+    description: Reads the checklist again only when it changed since it was last read, so it can be checked after every step Claude takes.
+    fingerprint: b0b6aeea
+  restorePlan:
+    description: Puts a kept plan back into a new folder when work carries on (after a question or an unfinished run), unless a checklist is already there.
+    fingerprint: f3bab9f0
+  planPrompt:
+    description: What every job is told about keeping its plan - a few plain steps written early, each ticked off when done, and changed honestly when the work turns out differently.
+    fingerprint: 823f2079

@@ -23,7 +23,7 @@ symbols:
       - Keep the top bar on one line, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight; on a phone everything that may fold, Code Space and Settings too, is in "More"
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "a93eda23"
+    fingerprint: "5ae09bdc"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.

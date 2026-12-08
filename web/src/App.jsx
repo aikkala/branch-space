@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { planProgress, workingText } from './planProgress.js';
 import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
@@ -65,6 +66,8 @@ const STATUS_COLOR = {
 };
 
 // One leaf on a vine (the Jungle theme), growing from the line at 0,0 towards +x and up; flipped to grow down.
+/** How wide the slim progress bar under a working branch's name is (px). */
+const PLAN_MINI_WIDTH = 120;
 const LEAF = 'M0,0 C2,-6 7,-10 13,-11 C11,-6 7,-2 0,0 Z';
 
 /** The room the "Your project folder" pin's text takes, so the layout keeps release flags clear of it. */
@@ -1683,7 +1686,14 @@ export default function App() {
                       <title>{l.remote ? remoteTitle(l.name) : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title].filter(Boolean).join('\n')}</title>
                     </text>
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
-                    {job?.status === 'running' && <text className="sub" y={16}>Claude working · {job.activity?.slice(0, 48)}</text>}
+                    {job?.status === 'running' && <text className="sub" y={16}>{workingText(job)}</text>}
+                    {job?.status === 'running' && planProgress(job) && (
+                      <g className="plan-mini" transform="translate(0,22)">
+                        <rect className="plan-mini-track" width={PLAN_MINI_WIDTH} height={3} rx={1.5} />
+                        <rect className="plan-mini-fill" width={PLAN_MINI_WIDTH * planProgress(job).fraction} height={3} rx={1.5} />
+                        <title>{`${planProgress(job).label} (Claude's plan; surprises can add steps)\n${planProgress(job).title}`}</title>
+                      </g>
+                    )}
                     {unfinished && <text className="sub fail" y={16}>{unfinished.text} — click for details<title>{unfinished.long}</title></text>}
                     {job?.status !== 'running' && !unfinished && prClash(l.name) && (
                       <text className="sub fail" y={16}>{prClashText(prClash(l.name))}</text>

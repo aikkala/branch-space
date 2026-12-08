@@ -12,13 +12,14 @@ symbols:
       - Keep the other tasks Claude suggested in its final message, for the task list
       - Let Claude read the files attached to the task, and tell it where they are
       - Tell the chat how the work in progress stands while Claude still works, without disturbing it
+      - Keep Claude's plan (the checklist it ticks off as it works) on the job for the progress bar, and put it back when the work carries on
       - Build a task with its own model and reasoning level when it has one, and use it again when the work is continued, answered or started over; clash fixes use the Settings choice
       - Note which model built the branch, as Claude Code reports it, for the branch panel
       - Note which model's usage limit ran out when Claude's stop message names one, for "Continue with another model…"
       - Keep job records across restarts
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "af644b48"
+    fingerprint: "56441406"
   Jobs.liveWork:
     description: >
       While Claude works on a branch, what the side chat may know about the work in progress: its folder, what it was asked, what it is doing now, its latest steps, the commits so far and the files changed since. It only reads, without taking git's locks, so the running work is never disturbed.
@@ -30,9 +31,12 @@ symbols:
   Jobs.noteOwnFolder:
     description: Counts each command Claude runs that names another project's own folder rather than its copy, so the branch's card can mention it.
     fingerprint: c5ad0bdb
+  Jobs.notePlan:
+    description: Reads Claude's plan again when its checklist changed and keeps it on the job, so the branch's progress bar follows each step ticked off (see server/plan.js).
+    fingerprint: 8a275ca5
   Jobs.onEvent:
     description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, its session and its final result.
-    fingerprint: d603f031
+    fingerprint: d80b1330
   Jobs.followRunFolder:
     description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
     fingerprint: fafa6085
@@ -50,12 +54,12 @@ symbols:
     description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person or didn't finish.
     notes: >
       First takes out the files and folders brought along from the project folder (shared ones only lose their links, see server/bringAlong.js), so they are never saved into the branch nor kept as results. Commits anything Claude left uncommitted so no work is lost, and moves files git doesn't keep (a run's results in an ignored folder, say) to the branch's results folder before the job's folder is removed (see server/outputs.js). A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
-    fingerprint: 1ce96e8d
+    fingerprint: cd9e33f6
   Jobs.answer:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
     notes: The question, its pictures, the chat about it and the answer are kept with the job, so they can be read again later.
-    fingerprint: "7879cde4"
+    fingerprint: "79b9c3ce"
   Jobs.dropDep:
     description: >
       Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.
@@ -85,8 +89,8 @@ symbols:
   systemPrompt:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
     notes: >
-      Every job is told to also send the output of long commands to a log file in a folder git ignores (see server/console.js), so the person can watch it. Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. Every job is told to follow the project's own CLAUDE.md for the code (and actually run the checks it lists) but that Branch Space's instructions win on branches, commits, merging, pushing, pull requests and where to work, mentioning any difference in its summary (see server/projectRules.js). Every job is told which files and folders were brought along from the project folder (copied or shared) and not to commit them (see server/bringAlong.js). Every job is told its folder is temporary and that results of long runs worth keeping go to the branch's results folder outside the project (see server/outputs.js). A plain task may suggest other tasks it noticed along the way (see suggestedTasks), and may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it. Every job is told how the project's code runs, never to install into the person's own environments, and to name the new packages the branch needs in its summary (see server/projectEnv.js).
-    fingerprint: "3771658b"
+      Every job is told to also send the output of long commands to a log file in a folder git ignores (see server/console.js), so the person can watch it. Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. Every job is told to follow the project's own CLAUDE.md for the code (and actually run the checks it lists) but that Branch Space's instructions win on branches, commits, merging, pushing, pull requests and where to work, mentioning any difference in its summary (see server/projectRules.js). Every job is told which files and folders were brought along from the project folder (copied or shared) and not to commit them (see server/bringAlong.js). Every job is told its folder is temporary and that results of long runs worth keeping go to the branch's results folder outside the project (see server/outputs.js). A plain task may suggest other tasks it noticed along the way (see suggestedTasks), and may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it. Every job is told to keep its plan as a checklist it ticks off, for the progress bar (see server/plan.js). Every job is told how the project's code runs, never to install into the person's own environments, and to name the new packages the branch needs in its summary (see server/projectEnv.js).
+    fingerprint: "7df255f4"
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
     fingerprint: "17694265"
