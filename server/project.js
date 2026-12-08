@@ -1054,17 +1054,16 @@ export async function openProject(repoArg, opts = {}) {
   // ---- jobs: each approved command's card in the chat (see chatJobs.js) ----------------------------------------
   // The end of a job's output as the terminal showed it (the card adds what it prints next, see 'chatJobOutput').
   router.get('/chat-jobs/:id/output', wrap(async (req, res) => res.json(chatJobs.output(req.params.id))));
-  // The person types to a running job (answering its question); `hidden` for a password, which is never shown, kept
-  // or given to Claude (nor in the error below).
+  // The person types to a running job (answering its question). What they type is never kept or given to Claude (nor
+  // in the error below).
   router.post('/chat-jobs/:id/input', (req, res) => {
     try {
       const text = typeof req.body?.text === 'string' ? req.body.text : '';
-      res.json({ job: chatJobs.send(req.params.id, text, { hidden: req.body?.hidden === true }) });
+      res.json({ job: chatJobs.send(req.params.id, text) });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
   });
-  router.post('/chat-jobs/:id/input-end', wrap(async (req, res) => res.json({ job: chatJobs.endInput(req.params.id) })));
   router.post('/chat-jobs/:id/stop', wrap(async (req, res) => res.json({ job: chatJobs.stop(req.params.id) })));
   router.post('/chat-jobs/:id/force', wrap(async (req, res) => res.json({ job: chatJobs.force(req.params.id) })));
   // A picture or web page a job made (or a file such a page loads next to itself). (A page runs in a sandbox of its

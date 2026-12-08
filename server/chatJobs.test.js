@@ -1,14 +1,15 @@
 // Run with: npm test
 // Jobs: each command approved in a chat runs as a job of its own (see server/chatJobs.js), in a pseudo-terminal behind
-// the scenes, with its whole output saved; it can be typed to, a password typed hidden is never shown, saved or given
-// to Claude, and Claude is told each of the chat's jobs with every message (jobsNote).
+// the scenes, with its whole output saved; it can be typed to (its card offers an answer box when it seems to wait for
+// one), nothing typed is ever saved or given to Claude, and Claude is told each of the chat's jobs with every message
+// (jobsNote).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ChatJobs, jobsNote, jobState, scrubStream, SEEN_LINES } from './chatJobs.js';
-import { ptyUnavailable } from './pty.js';
+import { ChatJobs, GUESS_QUIET_MS, jobsNote, jobState, lastLine, scrubStream, seemsWaiting, SEEN_LINES } from './chatJobs.js';
+import { ptyUnavailable, readsTerminal } from './pty.js';
 
 const posix = process.platform !== 'win32';
 const noPty = ptyUnavailable();
@@ -42,15 +43,104 @@ function until(jobs, id, check, ms = 10000) {
 }
 
 test('what is typed hidden is taken out of what a job prints, also when it comes in two pieces', () => {
-  assert.deepEqual(scrubStream('', 'Password: hunter22\r\n', ['hunter22']), { out: 'Password: \r\n', held: '' });
+  assert.deepEqual(scrubStream('', 'Password: hunter22\r\n', ['hunter22']), { out: 'Password: \r\n', held: '', used: [] });
   // Split over two pieces: the start is held back until the rest comes.
   const a = scrubStream('', 'Token: hun', ['hunter22']);
-  assert.deepEqual(a, { out: 'Token: ', held: 'hun' });
-  assert.deepEqual(scrubStream(a.held, 'ter22\r\nok\r\n', ['hunter22']), { out: '\r\nok\r\n', held: '' });
+  assert.deepEqual(a, { out: 'Token: ', held: 'hun', used: [] });
+  assert.deepEqual(scrubStream(a.held, 'ter22\r\nok\r\n', ['hunter22']), { out: '\r\nok\r\n', held: '', used: [] });
   // Something that only looks like its start is shown once more comes.
   const b = scrubStream('', 'a hu', ['hunter22']);
-  assert.deepEqual(scrubStream(b.held, 'ge file', ['hunter22']), { out: 'huge file', held: '' });
-  assert.deepEqual(scrubStream('', 'nothing hidden', []), { out: 'nothing hidden', held: '' });
+  assert.deepEqual(scrubStream(b.held, 'ge file', ['hunter22']), { out: 'huge file', held: '', used: [] });
+  assert.deepEqual(scrubStream('', 'nothing hidden', []), { out: 'nothing hidden', held: '', used: [] });
+});
+
+test('a short answer\'s echo is taken out once, without taking the same letters out of the rest of the output', () => {
+  const y = [{ text: 'y', all: false }];
+  // The terminal echoes the answer and the Enter: only that copy goes, the line end stays.
+  assert.deepEqual(scrubStream('', 'y\r\nThank you, yes\r\n', y), { out: '\r\nThank you, yes\r\n', held: '', used: [0] });
+  // Letters inside words are left alone.
+  assert.deepEqual(scrubStream('', 'Thank you', y), { out: 'Thank you', held: '', used: [] });
+  // An echo split over two pieces: held back until its line end comes.
+  const a = scrubStream('', 'ye', [{ text: 'yes', all: false }]);
+  assert.deepEqual(a, { out: '', held: 'ye', used: [] });
+  assert.deepEqual(scrubStream(a.held, 's\r\nok\r\n', [{ text: 'yes', all: false }]), { out: '\r\nok\r\n', held: '', used: [0] });
+});
+
+test('a job seems to wait for an answer: the computer\'s word decides; otherwise an unfinished line and a quiet moment', () => {
+  // The computer says it reads from its terminal (a short quiet first, so a quick read doesn't flash the box).
+  assert.equal(seemsWaiting({ reads: true, quietMs: 1000, midLine: false }), true);
+  assert.equal(seemsWaiting({ reads: true, quietMs: 50, midLine: true }), false);
+  // It says it doesn't: a progress bar that pauses partway through a line never counts.
+  assert.equal(seemsWaiting({ reads: false, quietMs: 60_000, midLine: true }), false);
+  // It can't tell: a line left unfinished with nothing more for a while counts; a finished one never does.
+  assert.equal(seemsWaiting({ reads: null, quietMs: GUESS_QUIET_MS, midLine: true }), true);
+  assert.equal(seemsWaiting({ reads: null, quietMs: GUESS_QUIET_MS - 100, midLine: true }), false);
+  assert.equal(seemsWaiting({ reads: null, quietMs: 60_000, midLine: false }), false);
+  // The question: its last line with something on it, as plain text.
+  assert.equal(lastLine('Building…\r\n\x1b[1mContinue? [y/n]\x1b[0m '), 'Continue? [y/n]');
+  assert.equal(lastLine('Enter your name:\r\n\r\n'), 'Enter your name:');
+});
+
+test('whether a job reads from its terminal is asked of Linux: its foreground processes and the call each waits in', { skip: process.platform === 'win32' && 'needs symbolic links' }, () => {
+  const dir = tmp();
+  try {
+    const proc = path.join(dir, 'proc');
+    // The helper (100) runs bash (101), whose foreground group is 102: python (102) and a pager (103) in it.
+    const mk = (pid, { kids = '', state = 'S', group = 102, syscall = '230 0x0', fd = {} } = {}) => {
+      fs.mkdirSync(path.join(proc, String(pid), 'task', String(pid)), { recursive: true });
+      fs.mkdirSync(path.join(proc, String(pid), 'fd'), { recursive: true });
+      fs.writeFileSync(path.join(proc, String(pid), 'task', String(pid), 'children'), kids);
+      fs.writeFileSync(path.join(proc, String(pid), 'stat'), `${pid} (a (b) c) ${state} 1 ${group} ${group} 34818 102 0 0`);
+      fs.writeFileSync(path.join(proc, String(pid), 'syscall'), syscall);
+      for (const [n, target] of Object.entries(fd)) fs.symlinkSync(target, path.join(proc, String(pid), 'fd', n));
+    };
+    mk(100, { kids: '101 ' });
+    mk(101, { kids: '102 103', group: 101, syscall: '61 0xffffffff' });
+    mk(102, { syscall: '0 0x0 0x5b7c 0x1000', fd: { 0: '/dev/pts/7' } });
+    mk(103, { syscall: '0 0x3 0x5b7c', fd: { 3: 'pipe:[1162050]' } });
+    const opts = { proc, arch: 'x64', platform: 'linux' };
+    assert.equal(readsTerminal(100, opts), true, 'python reads its terminal');
+    // Asleep (a progress bar paused), or reading a pipe only: not waiting for typing.
+    fs.writeFileSync(path.join(proc, '102', 'syscall'), '230 0x0 0x0');
+    assert.equal(readsTerminal(100, opts), false);
+    // (Elsewhere, or where Linux doesn't say, it can't be told.)
+    assert.equal(readsTerminal(100, { ...opts, platform: 'darwin' }), null);
+    assert.equal(readsTerminal(100, { ...opts, arch: 'mips' }), null);
+    for (const p of ['101', '102', '103']) fs.rmSync(path.join(proc, p, 'syscall'));
+    assert.equal(readsTerminal(100, opts), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const linuxPty = process.platform === 'linux' && !noPty && ['x64', 'arm64'].includes(process.arch);
+
+test('a job waiting to be typed to shows it, with its question; a progress bar that pauses partway through a line doesn\'t', { skip: !linuxPty && 'needs Linux with a pseudo-terminal', timeout: 20000 }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(path.join(dir, 'data'));
+    // (The question ends with a line break: only the computer can tell it waits.)
+    const j = jobs.start({ command: 'echo "Your name?"; read n; echo "got ${#n} letters"', folder: dir });
+    const asks = await until(jobs, j.id, (x) => !!x.waiting);
+    assert.equal(asks.waiting.question, 'Your name?');
+    jobs.send(j.id, 'Ada');
+    assert.equal(jobs.get(j.id).waiting, null, 'answered: the box goes');
+    const done = await until(jobs, j.id, (x) => x.status === 'done');
+    assert.equal(jobs.tailText(j.id), 'Your name?\n\ngot 3 letters\n');
+    for (const where of [jobs.output(j.id).text, fs.readFileSync(done.logFile, 'utf8'), fs.readFileSync(jobs.writeText(j.id), 'utf8')]) {
+      assert.doesNotMatch(where, /Ada/, 'what was typed is not kept, not even its echo');
+    }
+
+    const bar = jobs.start({ command: 'printf "50%%"; sleep 2.5; echo " done"', folder: dir });
+    let seen = false;
+    jobs.on('job', (x) => {
+      if (x.id === bar.id && x.waiting) seen = true;
+    });
+    await until(jobs, bar.id, (x) => x.status === 'done');
+    assert.equal(seen, false, 'a paused progress bar is not a question');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('Claude is told each of the chat\'s jobs: command, how it stands, the end of its output and where all of it is', () => {
@@ -121,7 +211,7 @@ test('a job runs in a terminal of its own: colours and progress bars come throug
   }
 });
 
-test('a running job can be typed to: answers show, a password typed hidden is never shown, saved or put in Claude\'s copy', { skip: !posix || noPty ? 'needs a pseudo-terminal' : false, timeout: 20000 }, async () => {
+test('a running job can be typed to: a password is never shown, saved or put in Claude\'s copy, nor an answer\'s echo', { skip: !posix || noPty ? 'needs a pseudo-terminal' : false, timeout: 20000 }, async () => {
   const dir = tmp();
   try {
     const jobs = new ChatJobs(path.join(dir, 'data'));
@@ -132,14 +222,14 @@ test('a running job can be typed to: answers show, a password typed hidden is ne
     await until(jobs, j.id, (x) => !!x.password);
     assert.equal(asked.length, 1, 'the person is told it asks for a password');
     assert.equal(jobs.get(j.id).password.prompt, 'Password');
-    jobs.send(j.id, 'hunter22-secret', { hidden: true });
+    jobs.send(j.id, 'hunter22-secret');
     await until(jobs, j.id, (x) => /Continue\? \[y\/n\]/.test(x.text));
     assert.equal(jobs.get(j.id).password, null);
     jobs.send(j.id, 'y');
     const done = await until(jobs, j.id, (x) => x.status === 'done');
     const text = jobs.tailText(j.id);
     assert.match(text, /got 15 characters/);
-    assert.match(text, /Continue\? \[y\/n\] y\nanswer=y/, 'an answer shows as typed');
+    assert.match(text, /Continue\? \[y\/n\] \nanswer=y/, 'an answer\'s echo is not kept (what the job made of it is)');
     for (const where of [text, jobs.output(j.id).text, fs.readFileSync(done.logFile, 'utf8'), fs.readFileSync(jobs.writeText(j.id), 'utf8'), JSON.stringify(jobs.list()), fs.readFileSync(path.join(dir, 'data', 'chat-jobs.json'), 'utf8')]) {
       assert.doesNotMatch(where, /hunter22/);
     }
@@ -184,18 +274,19 @@ test('Stop is Ctrl+C for the job; Force stop ends one that ignores it; a job tha
   }
 });
 
-test('without a pseudo-terminal a job still runs with live output and can be typed to', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+test('without a pseudo-terminal a job still runs with live output, seems to wait at an unfinished line and can be typed to', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
   const dir = tmp();
   try {
     const jobs = new ChatJobs(path.join(dir, 'data'), { pty: false });
-    const j = jobs.start({ command: 'echo hello; read a; echo "you said $a"; exit 1', folder: dir });
+    const j = jobs.start({ command: 'echo hello; printf "Go on? "; read a; echo "you said $a"; exit 1', folder: dir });
     assert.equal(j.pty, false);
-    await until(jobs, j.id, (x) => /hello/.test(x.text));
+    const asks = await until(jobs, j.id, (x) => !!x.waiting);
+    assert.equal(asks.waiting.question, 'Go on?');
     jobs.send(j.id, 'yes');
     const done = await until(jobs, j.id, (x) => x.status !== 'running');
     assert.equal(done.status, 'failed');
     assert.equal(done.exitCode, 1);
-    assert.equal(jobs.tailText(j.id), 'hello\nyes\nyou said yes\n');
+    assert.equal(jobs.tailText(j.id), 'hello\nGo on? you said yes\n', 'what was typed isn\'t added to its output');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

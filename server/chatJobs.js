@@ -12,8 +12,9 @@ import { asType, consoleTypeOf, findPictures } from './consoles.js';
 // branch, the commit its folder was at and whether that folder had changes not yet committed when it started. A job runs in a pseudo-terminal of its own behind the
 // scenes (see pty.js), so progress bars, colours and programs that ask questions (sudo's password, "continue? y/n")
 // work as in a terminal; the person never sees a shell, only the job's output, and can type to a running job through
-// its card. What they type hidden (a password) is never shown, saved or given to Claude: it goes to the job only, and
-// is taken out of what the job prints back for a few seconds after (see scrubStream).
+// its card, which offers an answer box when the job seems to wait for one (see seemsWaiting). Nothing they type is ever
+// saved or given to Claude: it goes to the job only, and the terminal's echo of it (a password's every copy, for a few
+// seconds) is taken out of what the job prints back (see scrubStream).
 //
 // Each job's full output is saved with it (in the project's data folder, `chat-jobs/<id>.log`, as the terminal showed
 // it), with its command, branch, folder, start and end time and exit code (`chat-jobs.json`). Claude is told each of
@@ -36,9 +37,16 @@ export const MAX_INPUT = 10_000;
 /** Finished jobs kept, and for how long. */
 export const MAX_KEPT = 200;
 export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
-/** How often new output goes to the page at most, and how long hidden input is looked for in what a job prints back. */
+/** How often new output goes to the page at most, and how long what the person typed is looked for in what a job prints back. */
 export const FLUSH_MS = 80;
 export const HIDE_MS = 5000;
+/**
+ * How often a running job is looked at to tell whether it waits for an answer, and how long it must be quiet first: when
+ * the computer says it reads from its terminal, and when that is guessed from an unfinished last line.
+ */
+export const WATCH_MS = 500;
+export const READ_QUIET_MS = 300;
+export const GUESS_QUIET_MS = 1500;
 /** The last line of a job's output when it asks for a password (sudo, ssh, su): its card then hides what is typed. */
 export const ASKS_PASSWORD = /(\[sudo\][^\n]*|[Pp]assword[^\n]{0,60}|[Pp]assphrase[^\n]{0,60}):\s*$/;
 /** How many of a chat's latest jobs Claude is told about in full with each message (older ones get a line each). */
@@ -58,25 +66,72 @@ const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'f
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'dropping'];
 
 /**
- * Take hidden input (`secrets`: what the person typed hidden, still looked for) out of a job's output as it comes:
- * `held` is what was held back from before, `chunk` the new output. Returns { out: what may be shown and saved, held: an
- * end that may be the start of a secret, held back until more comes (or shown as it is a moment later) }.
+ * Take what the person typed (`secrets`, still looked for) out of a job's output as it comes: `held` is what was held
+ * back from before, `chunk` the new output. A secret is a string or { text, all }: with `all` (a password, or anything
+ * long) every copy of it goes; otherwise only the terminal's echo of it (the first copy followed by a line end), so a
+ * short answer such as "y" doesn't take every y out of the output. Returns { out: what may be shown and saved, held: an
+ * end that may be the start of a secret, held back until more comes (or shown as it is a moment later), used: the
+ * indexes of the echo-only secrets that were found (each is taken out once) }.
  */
 export function scrubStream(held, chunk, secrets = []) {
   let text = `${held ?? ''}${chunk ?? ''}`;
-  const list = secrets.filter((s) => typeof s === 'string' && s);
-  if (!list.length) return { out: text, held: '' };
-  for (const s of list) text = text.split(s).join('');
+  const list = secrets.map((s, i) => (typeof s === 'string' ? { text: s, all: true, i } : { ...s, i })).filter((s) => typeof s.text === 'string' && s.text);
+  const used = [];
+  if (!list.length) return { out: text, held: '', used };
+  for (const s of list) {
+    if (s.all) {
+      text = text.split(s.text).join('');
+      continue;
+    }
+    let from = 0;
+    for (;;) {
+      const at = text.indexOf(s.text, from);
+      if (at < 0) break;
+      const next = text[at + s.text.length];
+      if (next === '\r' || next === '\n') {
+        text = text.slice(0, at) + text.slice(at + s.text.length);
+        used.push(s.i);
+        break;
+      }
+      from = at + 1;
+    }
+  }
   let keep = 0;
   for (const s of list) {
-    for (let n = Math.min(s.length - 1, text.length); n > keep; n--) {
-      if (text.endsWith(s.slice(0, n))) {
+    if (!s.all && used.includes(s.i)) continue;
+    // (An echo is only known once its line end comes, so all of it may be held back; a password up to its last character.)
+    for (let n = Math.min(s.all ? s.text.length - 1 : s.text.length, text.length); n > keep; n--) {
+      if (text.endsWith(s.text.slice(0, n))) {
         keep = n;
         break;
       }
     }
   }
-  return { out: text.slice(0, text.length - keep), held: text.slice(text.length - keep) };
+  return { out: text.slice(0, text.length - keep), held: text.slice(text.length - keep), used };
+}
+
+/** From how long the person's typing is taken out wherever it shows up in a job's output (shorter: only its echo). */
+export const SCRUB_ALL_FROM = 8;
+
+/**
+ * The question a job seems to ask: the last line of its output that has something on it, as plain text (`raw`: the end
+ * of its output as the terminal showed it).
+ */
+export function lastLine(raw) {
+  const lines = plainText(String(raw ?? '').slice(-2000)).split('\n').map((l) => l.trim()).filter(Boolean);
+  return (lines.at(-1) ?? '').slice(0, 200);
+}
+
+/**
+ * Whether a job seems to wait for something to be typed: `reads` is what the computer says (see readsTerminal: true,
+ * false, or null when it can't tell); `quietMs` how long nothing has come from it (nor been typed to it); `midLine`
+ * whether its output ended partway through a line. Where the computer can tell, that decides (after a short quiet, so a
+ * quick read doesn't flash the answer box); otherwise a line left unfinished with nothing more for a while counts.
+ */
+export function seemsWaiting({ reads = null, quietMs = 0, midLine = false } = {}) {
+  if (reads === true) return quietMs >= READ_QUIET_MS;
+  if (reads === false) return false;
+  return midLine && quietMs >= GUESS_QUIET_MS;
 }
 
 /** The shell a job's command runs through (bash where there is one, as the chat's commands always did). */
@@ -108,7 +163,7 @@ const clock = (t) => {
 export function jobState(j, now = Date.now()) {
   const time = took((j.endedAt ?? now) - (j.startedAt ?? now));
   if (j.status === 'running') {
-    return `STILL RUNNING (for ${time})${j.stopping ? ', the person asked it to stop and it is finishing up' : ''}${j.password ? ', waiting for the person to type the password it asked for' : ''}`;
+    return `STILL RUNNING (for ${time})${j.stopping ? ', the person asked it to stop and it is finishing up' : ''}${j.password ? ', waiting for the person to type the password it asked for' : j.waiting ? ', and seems to be waiting for the person to type an answer' : ''}`;
   }
   if (j.status === 'done') return `finished OK (exit code 0) after ${time}`;
   if (j.status === 'stopped') return `was stopped after ${time}${j.note ? ` (${j.note})` : ' by the person'}${j.exitCode != null ? `, exit code ${j.exitCode}` : ''}`;
@@ -167,8 +222,9 @@ export function jobsNote(jobs = [], now = Date.now()) {
     '(The jobs of this chat: each command the person approved runs as a job, shown as a card in the chat with its live',
     'output. This is how each stands at the moment of this message, oldest first; you are not told when one changes, only with',
     'the person\'s next message. A running one may still print more, so judge from its output so far whether it looks healthy',
-    '(errors, warnings, numbers going wrong, no progress) when asked. The person can type to a running job from its card; what',
-    'they type as a password is never shown to you. Each job\'s whole output is saved in the file named: read it with the',
+    '(errors, warnings, numbers going wrong, no progress) when asked. The person can type to a running job from its card;',
+    'nothing they type is ever shown to you or kept in its output (not even the terminal\'s echo of it), so an answer they gave',
+    'shows only in what the job did next. Each job\'s whole output is saved in the file named: read it with the',
     'Read tool when you need more than the end shown here, for example to compare two jobs. Do not ask to run a job again',
     `while it still runs.\n\n${older.length ? `Earlier jobs: ${earlier.join('; ')}${older.length > NOTE_OLDER ? '; and older ones' : ''}.\n\n` : ''}${each.join('\n\n')})\n`,
   ].join(' ');
@@ -196,7 +252,9 @@ export class ChatJobs extends EventEmitter {
     this.items = new Map(); // id -> job
     // Finished jobs kept however old they are (those in the Console's open tabs, see ConsoleTabs).
     this.keeps = () => false;
-    this.live = new Map(); // id -> what only a running job has: { handle, pending, held, secrets, buffer, timer, heldTimer, fd, logBytes }
+    // id -> what only a running job has: { handle, pending, held, secrets, buffer, timer, heldTimer, fd, logBytes,
+    // watch: the timer that looks whether it waits for an answer, lastAt: when it last printed or was typed to }
+    this.live = new Map();
     this.load();
   }
 
@@ -230,7 +288,10 @@ export class ChatJobs extends EventEmitter {
   view(j) {
     if (!j) return null;
     const out = Object.fromEntries(SAVED.filter((k) => j[k] !== undefined).map((k) => [k, j[k]]));
-    return { ...out, stopping: !!j.stopping, password: j.password ? { prompt: j.password.prompt } : null, logFile: this.logFile(j.id) };
+    return {
+      ...out, stopping: !!j.stopping, password: j.password ? { prompt: j.password.prompt } : null,
+      waiting: j.waiting && j.status === 'running' ? { question: j.waiting.question } : null, logFile: this.logFile(j.id),
+    };
   }
 
   get(id) {
@@ -327,10 +388,10 @@ export class ChatJobs extends EventEmitter {
       id, chat, branch, runId, laterId, name: name || null, command, folder, where, mismatch, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
       sha: sha || null, dirty: !!dirty, tab: tab || null, source,
       status: 'running', startedAt: this.now(), endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
-      pictures: [], pty: false, told: false, passwordAsks: 0, stopping: false, password: null,
+      pictures: [], pty: false, told: false, passwordAsks: 0, stopping: false, password: null, waiting: null,
     };
     this.items.set(id, j);
-    const live = { handle: null, pending: '', held: '', secrets: [], buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0 };
+    const live = { handle: null, pending: '', held: '', secrets: [], buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now() };
     this.live.set(id, live);
     try {
       fs.mkdirSync(this.dir, { recursive: true });
@@ -345,7 +406,7 @@ export class ChatJobs extends EventEmitter {
         session = this.makePty({ argv: [jobShell(), '-c', command], cwd: folder, env: jobEnv(env), cols: JOB_COLS, rows: JOB_ROWS });
       } catch (err) {
         queueMicrotask(() => this.finish(id, { exitCode: null, error: err.message }));
-        live.handle = { send: () => false, stop() {}, force() {}, end() {}, endInput: () => false };
+        live.handle = { send: () => false, stop() {}, force() {}, end() {}, reads: () => null };
         return this.started(j);
       }
       session.on('data', (data) => this.onOutput(id, data));
@@ -363,8 +424,7 @@ export class ChatJobs extends EventEmitter {
             session.end();
           }, 3000).unref?.();
         },
-        // (Ctrl+D: nothing more to type.)
-        endInput: () => !session.exited && (session.write('\x04'), true),
+        reads: () => session.readsInput?.() ?? null,
       };
     } else {
       const run = startCommand(command, folder, {
@@ -373,8 +433,10 @@ export class ChatJobs extends EventEmitter {
         onOutput: (chunk) => this.onOutput(id, chunk),
         onDone: ({ exitCode, signal, error }) => this.finish(id, { exitCode, signal, error }),
       });
-      live.handle = { send: (text) => run.write(`${text}\n`), stop: run.stop, force: run.force, end: run.end, endInput: run.endInput };
+      live.handle = { send: (text) => run.write(`${text}\n`), stop: run.stop, force: run.force, end: run.end, reads: () => null };
     }
+    live.watch = setInterval(() => this.noteWaiting(id), WATCH_MS);
+    live.watch.unref?.();
     return this.started(j);
   }
 
@@ -386,13 +448,15 @@ export class ChatJobs extends EventEmitter {
     return this.view(j);
   }
 
-  /** New output from job `id`: hidden input is taken out of it, and it goes to the page and the saved output shortly. */
+  /** New output from job `id`: what the person typed is taken out of it, and it goes to the page and the saved output shortly. */
   onOutput(id, data) {
     const live = this.live.get(id);
     if (!live) return;
     const now = this.now();
+    live.lastAt = now;
     live.secrets = live.secrets.filter((s) => s.until > now);
-    const { out, held } = scrubStream(live.held, data, live.secrets.map((s) => s.text));
+    const { out, held, used } = scrubStream(live.held, data, live.secrets);
+    if (used.length) live.secrets = live.secrets.filter((_, i) => !used.includes(i));
     live.held = held;
     live.pending += out;
     clearTimeout(live.heldTimer);
@@ -455,11 +519,37 @@ export class ChatJobs extends EventEmitter {
     }
   }
 
+  /**
+   * Whether running job `id` seems to wait for something to be typed now (see seemsWaiting): its card then shows the
+   * answer box with the question (its last line). Looked at every WATCH_MS while it runs.
+   */
+  noteWaiting(id) {
+    const j = this.items.get(id);
+    const live = this.live.get(id);
+    if (!j || !live || j.status !== 'running' || !live.handle) return;
+    let reads = null;
+    try {
+      reads = live.handle.reads?.() ?? null;
+    } catch {
+      reads = null;
+    }
+    const tail = live.buffer.slice(-2000);
+    const end = plainText(tail);
+    const midLine = !!end && !end.endsWith('\n') && !!end.split('\n').at(-1).trim();
+    const waiting = seemsWaiting({ reads, quietMs: this.now() - live.lastAt, midLine });
+    const question = waiting ? lastLine(tail) : null;
+    if (!!j.waiting === waiting && (j.waiting?.question ?? null) === question) return;
+    j.waiting = waiting ? { question } : null;
+    this.emit('job', this.view(j));
+  }
+
   finish(id, { exitCode = null, signal = null, error = null } = {}) {
     const j = this.items.get(id);
     const live = this.live.get(id);
     if (!j || j.status !== 'running') return;
     if (live) {
+      clearInterval(live.watch);
+      live.watch = null;
       clearTimeout(live.heldTimer);
       live.pending += live.held;
       live.held = '';
@@ -479,6 +569,7 @@ export class ChatJobs extends EventEmitter {
       status,
       stopping: false,
       password: null,
+      waiting: null,
       exitCode: exitCode ?? null,
       error: exitCode == null ? error ?? null : null,
       note: signal && !j.stopping && !j.note ? `it was ended from outside (${signal})` : j.note,
@@ -562,32 +653,31 @@ export class ChatJobs extends EventEmitter {
   }
 
   /**
-   * The person typed `text` to running job `id` (answering its question), as if typed in a terminal and then Enter.
-   * `hidden` (a password): it is never shown, saved or given to Claude, and is taken out of what the job prints back.
+   * The person typed `text` to running job `id` (answering its question), as if typed in a terminal and then Enter. It
+   * goes to the job only: it is never saved or given to Claude, and the terminal's echo of it is taken out of what the
+   * job prints back (every copy of it, for a few seconds, when it is a password or anything long: see scrubStream).
    */
-  send(id, text, { hidden = false } = {}) {
+  send(id, text) {
     const j = this.mustGet(id);
     const live = this.live.get(id);
     if (j.status !== 'running' || !live?.handle) throw new Error('That job has finished.');
     const line = String(text ?? '').replace(/\r\n?/g, '\n');
     if (line.length > MAX_INPUT) throw new Error('That is too much to type at once');
     const typed = j.pty ? line.replace(/\n/g, '\r') : line;
-    if (hidden && line) live.secrets.push({ text: line, until: this.now() + HIDE_MS });
+    const until = this.now() + HIDE_MS;
+    // (Plain pipes echo nothing: there only a password or anything long is looked for.)
+    for (const part of line.split('\n')) {
+      const all = !!j.password || part.length >= SCRUB_ALL_FROM;
+      if (part && (all || j.pty)) live.secrets.push({ text: part, all, until });
+    }
     if (!live.handle.send(typed)) throw new Error('That job isn\'t taking any more typing.');
-    // (With plain pipes nothing is shown back: what was typed shows as a terminal would, a password not at all.)
-    if (!j.pty && !hidden) this.onOutput(id, `${line}\n`);
-    if (j.password) {
+    // (With plain pipes nothing is shown back, and nothing is added: what was typed is never kept.)
+    live.lastAt = this.now();
+    if (j.password || j.waiting) {
       j.password = null;
+      j.waiting = null;
       this.emit('job', this.view(j));
     }
-    return this.view(j);
-  }
-
-  /** The person has nothing more to type to job `id` (Ctrl+D in a terminal). */
-  endInput(id) {
-    const j = this.mustGet(id);
-    if (j.status !== 'running') throw new Error('That job has finished.');
-    this.live.get(id)?.handle?.endInput?.();
     return this.view(j);
   }
 
