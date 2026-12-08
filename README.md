@@ -352,7 +352,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   edge to make it taller or shorter (double-click the edge for the usual height). **Stop** and the other buttons sit
   above the output, so they stay in one place however much it prints. When a running job waits for you to type
   something ("continue? y/n"), an answer box appears on its card with the question, ready to type in; at other times a
-  small **Type to it** link opens the same box, in case a question goes unnoticed. (On Linux, Branch Space asks the
+  small **Type to it** link opens the same box, in case a question goes unnoticed. If it is still waiting after about
+  15 seconds, a notification tells you too (Settings → Notifications: "A command waits for your answer"), so a long
+  job doesn't sit stuck while you are elsewhere. (On Linux, Branch Space asks the
   computer whether the job is really waiting to read what you type, so a progress bar that pauses doesn't bring up the
   box; elsewhere it guesses from a line left unfinished with nothing new for a moment.) Nothing you type to a job is
   ever kept in its saved output or shown to Claude. If it asks for a password (sudo, say), the box shows what you type

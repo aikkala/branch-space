@@ -291,3 +291,37 @@ test('without a pseudo-terminal a job still runs with live output, seems to wait
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a job that keeps waiting for an answer tells the person once per wait; a quick answer or a password prompt doesn\'t', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(path.join(dir, 'data'), { pty: false, tellWaitMs: 1000 });
+    const told = [];
+    jobs.on('waiting', (x) => told.push(x));
+    const j = jobs.start({ command: 'printf "Go on? "; read a; echo; printf "Sure? "; read b; echo "ok $a $b"', folder: dir });
+    await until(jobs, j.id, (x) => !!x.waiting);
+    // Answered at once: nothing is sent.
+    jobs.send(j.id, 'yes');
+    await until(jobs, j.id, (x) => x.waiting?.question === 'Sure?');
+    assert.equal(told.length, 0, 'answered quickly: no one is told');
+    // Left waiting: told once, however long it waits.
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.equal(told.length, 1);
+    assert.equal(told[0].id, j.id);
+    assert.equal(told[0].waitAsks, 2, 'each wait has its own number, so each is told once');
+    assert.deepEqual(told[0].waiting, { question: 'Sure?' });
+    jobs.send(j.id, 'no');
+    await until(jobs, j.id, (x) => x.status === 'done');
+    assert.equal(told.length, 1);
+
+    // A password prompt is told as a password only.
+    const p = jobs.start({ command: 'printf "Password: "; read pw; echo done', folder: dir });
+    await until(jobs, p.id, (x) => !!x.password);
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.equal(told.length, 1, 'a password prompt is not told again as an answer');
+    jobs.send(p.id, 'hunter22');
+    await until(jobs, p.id, (x) => x.status === 'done');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

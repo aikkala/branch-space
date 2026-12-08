@@ -23,6 +23,7 @@ export const NOTIFY_EVENTS = [
   { id: 'unfinished', name: "A task didn't finish", hint: 'Claude failed, was interrupted, said the work is not done, or skipped the task.', on: false },
   { id: 'autopilot', name: 'Autopilot stopped or started by itself', hint: 'The list is done, the tasks left wait on one that didn\'t finish, or something went wrong; or autopilot started by itself to use leftover Claude allowance.', on: true },
   { id: 'password', name: 'A command needs your password', hint: 'A command running in a console is waiting for your sudo password, and stays stuck until you type it.', on: true },
+  { id: 'answer', name: 'A command waits for your answer', hint: 'A command running in a chat or console seems to be waiting for you to type an answer (such as "continue? y/n"), and stays stuck until you do.', on: true },
   { id: 'limit', name: 'Usage limit', hint: "Claude's usage limit is used up, and again when Claude can work again.", on: true },
 ];
 
@@ -88,9 +89,20 @@ export function saveNotifySettings(stateDir = STATE_DIR, changes = {}) {
 
 /** What a console waiting for the password says: the command (short), and that it waits. */
 export function passwordWhat(command) {
-  const line = String(command ?? '').replace(/\s+/g, ' ').trim();
-  const short = line.length > 50 ? `${line.slice(0, 49).trimEnd()}…` : line;
+  const short = shortCommand(command);
   return short ? `the command “${short}” is waiting for your password` : 'a command is waiting for your password';
+}
+
+/** What a job that seems to wait for a typed answer says: the command (short), and that it waits. */
+export function answerWhat(command) {
+  const short = shortCommand(command);
+  return short ? `the command “${short}” seems to be waiting for your answer` : 'a command seems to be waiting for your answer';
+}
+
+/** A command kept short, on one line, for a notification. */
+function shortCommand(command) {
+  const line = String(command ?? '').replace(/\s+/g, ' ').trim();
+  return line.length > 50 ? `${line.slice(0, 49).trimEnd()}…` : line;
 }
 
 /** A task's title kept short, on one line. */

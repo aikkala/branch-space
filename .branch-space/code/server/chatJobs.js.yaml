@@ -2,11 +2,11 @@ description: >
   Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat with the command, its live output and how it stands. A job runs in a pseudo-terminal behind the scenes, so progress bars, colours and questions work as in a terminal, and the person can type answers when it seems to wait for one; nothing they type is ever saved or given to Claude. Each job's whole output is saved with its command, branch, folder, times and exit code, and Claude is told every job of its chat with each message the person sends, never woken up by one by itself.
 symbols:
   ChatJobs:
-    description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password, stops it, and keeps finished jobs for a while."
-    fingerprint: 1f8bfb2f
+    description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while."
+    fingerprint: d0294dd3
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it and where it runs."
-    fingerprint: 5ede5218
+    fingerprint: 0406a96d
   ChatJobs.onOutput:
     description: "Takes what a job printed: what the person typed is taken out first, then it goes to the page, the saved output and Claude's copy a moment later, in batches."
     fingerprint: f6481218
@@ -17,8 +17,8 @@ symbols:
     description: "Notices when a job's last line asks for a password, so its card hides what is typed and the person is told."
     fingerprint: 168e2bde
   ChatJobs.noteWaiting:
-    description: "Looks, every half second while a job runs, whether it seems to wait for something to be typed, and tells its card so, with the question (its last line)."
-    fingerprint: 2a43ca95
+    description: "Looks, every half second while a job runs, whether it seems to wait for something to be typed, and tells its card so, with the question (its last line). When it has kept waiting for a while (not for a password), the person is told once for that wait (Settings → Notifications)."
+    fingerprint: 94c79ceb
   seemsWaiting:
     description: "Whether a job seems to wait for an answer: where the computer can tell that it reads from its terminal, that decides (a paused progress bar never counts); otherwise a line left unfinished with nothing new for a moment."
     fingerprint: 0221666c

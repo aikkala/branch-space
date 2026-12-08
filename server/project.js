@@ -13,7 +13,7 @@ import { ChatJobs } from './chatJobs.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
-import { autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
+import { answerWhat, autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
 import { startedText } from './leftover.js';
 import { canContinue, canRestart, limitedModel, originalTask, restartChoices } from './continue.js';
 import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SETTLE_MS } from './prs.js';
@@ -2386,6 +2386,16 @@ export async function openProject(repoArg, opts = {}) {
       key: `password:${id}:${job.id}:${job.passwordAsks}`,
       project: { id, name },
       what: passwordWhat(job.command),
+      open: job.branch ? { branch: job.branch, place: 'chat' } : null,
+    });
+  });
+  // A job has seemed to wait for a typed answer for a while ("continue? y/n"): tell the person, so it doesn't sit stuck.
+  chatJobs.on('waiting', (job) => {
+    notify({
+      kind: 'answer',
+      key: `answer:${id}:${job.id}:${job.waitAsks}`,
+      project: { id, name },
+      what: answerWhat(job.command),
       open: job.branch ? { branch: job.branch, place: 'chat' } : null,
     });
   });
