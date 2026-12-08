@@ -69,6 +69,7 @@ test('a job\'s card says how it stands in plain words: running, finished OK, fai
   assert.equal(jobCard({ ...m, status: 'running' }, null, t + 5000).state, 'Running… 5 s');
   assert.match(jobCard({ ...m, status: 'running' }, { stopping: true }, t + 5000).state, /^Stopping/);
   assert.match(jobCard({ ...m, status: 'running' }, { password: { prompt: 'Password' } }, t + 5000).state, /Waiting for you to type a password/);
+  assert.match(jobCard({ ...m, status: 'running' }, { waiting: { question: 'Go on? [y/n]' } }, t + 5000).state, /Waiting for your answer below/);
   assert.deepEqual(jobCard({ ...m, status: 'done', endedAt: t + 3000 }), { label: 'Ran:', state: 'Finished OK in 3 s.', tone: 'ok' });
   assert.deepEqual(jobCard({ ...m, status: 'failed', exitCode: 2, endedAt: t + 4000 }), { label: 'Ran:', state: 'Failed (exit code 2) after 4 s.', tone: 'failed' });
   assert.equal(jobCard({ ...m, status: 'failed', exitCode: null, error: 'No such folder' }).state, 'No such folder');

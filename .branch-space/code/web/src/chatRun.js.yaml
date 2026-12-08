@@ -26,5 +26,5 @@ symbols:
     description: The plain-words note under the person's message saying Claude was sent what a still-running command had printed so far.
     fingerprint: 0b36102b
   jobCard:
-    description: "A job's card heading and how it stands in plain words: running (or stopping, or waiting for a password to be typed), finished OK, failed with its exit code, or stopped, with how long it took."
-    fingerprint: a5e80b35
+    description: "A job's card heading and how it stands in plain words: running (or stopping, waiting for a password, or waiting for an answer to be typed), finished OK, failed with its exit code, or stopped, with how long it took."
+    fingerprint: 2375c050

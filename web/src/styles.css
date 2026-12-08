@@ -68,6 +68,8 @@
   --c-switch-knob: #f1f3fb;
   --c-console-bg: #0a0d18; /* the branch panel's console: what Claude ran and what it printed */
   --c-console-border: rgba(160, 180, 255, 0.18);
+  --c-job-grip: rgba(160, 180, 255, 0.28); /* the bar under a job's output, dragged to make it taller or shorter */
+  --c-job-grip-hover: rgba(125, 211, 252, 0.7); /* …when pointed at or dragged */
   --c-console-text: #c9d1e8; /* …a command's output */
   /* The 16 basic colours a job's output may use (bright ones last), as its card shows them (see jobScreen.js). */
   --c-ansi-0: #1c2233; /* …black */
@@ -854,12 +856,22 @@ button.link:hover { background: none; }
 .console-run-pick.off { border-left-color: var(--muted); }
 .console-run-pick.active { background: var(--c-console-tab-active); font-weight: 600; }
 .console-run-pick .spinner { margin: 0; }
+/* (The tab's top bar: how the run stands, then its buttons, in one place however much it printed.) */
+.console-run-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.console-run-top .msg-run-state { margin: 0; }
+.console-run-top .console-buttons { margin-left: auto; }
+.console-run-top .msg-build { margin-top: 0; }
+.console-run-top .msg-build.active { background: var(--c-console-tab-active); }
+.console-expand { padding: 3px 4px; }
 .console-run-head { display: flex; flex-direction: column; gap: 3px; }
 .console-version { color: var(--c-console-label); }
 .console-version b { color: var(--c-console-you); font-weight: 600; }
-/* (The output fills the tab and scrolls inside it, so the answer line and Stop stay in sight below it.) */
-.console-job { flex: 1 1 auto; min-height: 0; }
-.console-job .run-output.big { max-height: none; min-height: 180px; flex: 1 1 0; overflow: auto; }
+/* (The output gives way when the Console is short, so the answer box stays in sight below it; expanded, it fills the
+   Console and scrolls inside it.) */
+.console-job { flex: 0 1 auto; min-height: 0; }
+.console-job .job-output-wrap { flex: 0 1 auto; }
+.console-job .run-output.job-output { flex: 0 1 auto; min-height: 120px; }
+.console-tab.expanded .console-job { flex: 1 1 auto; min-height: 0; }
 .console-buttons { flex-wrap: wrap; align-items: center; }
 .console-rerun-on { font: inherit; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
 .console-form { display: flex; flex-direction: column; gap: 6px; }
@@ -995,15 +1007,23 @@ button.link:hover { background: none; }
 .modal.run-output-window h2 code { font-size: 0.8em; word-break: break-all; }
 /* A job's card in the chat: its live output (as its terminal shows it) and the line to type answers to it. */
 .job-card { display: flex; flex-direction: column; gap: 6px; }
-.run-output.job-output { max-height: 320px; color: var(--c-console-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.run-output.job-output { max-height: min(70vh, 640px); color: var(--c-console-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .run-output.job-output.big { max-height: none; }
+.job-output-wrap { display: flex; flex-direction: column; min-height: 0; }
+.job-output-wrap.fill, .job-output-wrap.big { flex: 1 1 auto; }
+.run-output.job-output.fill { max-height: none; flex: 1 1 0; min-height: 120px; }
+/* (The output's bottom edge: dragged to make it taller or shorter.) */
+.job-output-grip { height: 10px; margin-top: -2px; cursor: ns-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.job-output-grip::after { content: ''; width: 44px; height: 3px; border-radius: 2px; background: var(--c-job-grip); }
+.job-output-grip:hover::after, .job-output-grip:active::after { background: var(--c-job-grip-hover); }
+.job-type-link { align-self: flex-start; opacity: 0.75; }
+.job-type-link:hover { opacity: 1; }
 .job-output-dropped { display: block; margin-bottom: 4px; }
 .job-input { display: flex; flex-direction: column; gap: 4px; }
 .job-input-row { display: flex; align-items: center; gap: 8px; }
 .job-input-row input[type="text"], .job-input-row input[type="password"] { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; padding: 5px 8px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
 .job-input-row input:focus { outline: 2px solid #5c7cfa; outline-offset: 0; }
 .job-input-row .msg-build { margin-top: 0; }
-.job-input-row label { display: inline-flex; align-items: center; gap: 4px; }
 .job-input.asks input[type="password"] { border-color: var(--c-chat-run-accent); }
 .job-input-ask { color: var(--c-console-text); }
 .ansi-bold { font-weight: 700; }

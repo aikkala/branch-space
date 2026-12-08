@@ -2,13 +2,28 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, JOB_OUTPUT_EVENT } from './api.js';
 import { JobScreen, outputFits, styleLook } from './jobScreen.js';
 
+/** How tall a job's output is when the person dragged its bottom edge (see JobOutput), kept for next time. */
+const HEIGHT_KEY = 'branch-space:job-output-height';
+const MIN_HEIGHT = 80;
+
+function keptHeight() {
+  try {
+    const n = Number(window.localStorage.getItem(HEIGHT_KEY));
+    return Number.isFinite(n) && n >= MIN_HEIGHT ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The output of job `jobId` (a command approved in the chat, see server/chatJobs.js), as its terminal showed it: with
  * colours, and progress bars redrawn in place. It fetches the end of what the job printed so far, then adds what it
  * prints next as it comes (JOB_OUTPUT_EVENT); it follows new lines unless the person scrolled up to read. `fallback`:
- * plain text to show when the job's output isn't kept any more.
+ * plain text to show when the job's output isn't kept any more. It is tall by default (growing with what is printed),
+ * and the person can drag its bottom edge to make it taller or shorter (remembered for every job's output); `fill`: it
+ * fills the space it is given instead (the Console's "Expand"), `big`: the same in the bigger window, without the edge.
  */
-export function JobOutput({ jobId, running, big = false, fallback = '' }) {
+export function JobOutput({ jobId, running, big = false, fill = false, fallback = '' }) {
   const screen = useRef(null);
   const end = useRef(null);
   const queue = useRef([]);
@@ -16,6 +31,7 @@ export function JobOutput({ jobId, running, big = false, fallback = '' }) {
   const follow = useRef(true);
   const [, setVersion] = useState(0);
   const [missing, setMissing] = useState(false);
+  const [height, setHeight] = useState(keptHeight);
   const frame = useRef(0);
 
   useEffect(() => {
@@ -73,22 +89,72 @@ export function JobOutput({ jobId, running, big = false, fallback = '' }) {
     const el = box.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
   });
+  const sized = !big && !fill;
+  // (Dragging the bottom edge: the output follows the pointer, and keeps that height.)
+  const drag = (e) => {
+    const el = box.current;
+    if (!el || e.button > 0) return;
+    e.preventDefault();
+    const grip = e.currentTarget;
+    const from = e.clientY;
+    const start = el.getBoundingClientRect().height;
+    let now = start;
+    try {
+      grip.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* (followed without it) */
+    }
+    const move = (ev) => {
+      now = Math.max(MIN_HEIGHT, Math.round(start + ev.clientY - from));
+      setHeight(now);
+    };
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      try {
+        window.localStorage.setItem(HEIGHT_KEY, String(now));
+      } catch {
+        /* kept for this page only */
+      }
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  };
   return (
-    <pre
-      ref={box}
-      className={`run-output job-output${big ? ' big' : ''}`}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-      }}
-    >
-      {s?.dropped > 0 && <span className="muted job-output-dropped">(earlier output is in the job's saved output)</span>}
-      {empty
-        ? (missing && fallback ? fallback : running ? 'Nothing yet…' : missing ? 'Its output isn\'t kept any more.' : 'It printed nothing.')
-        : s.lines.map((l, i) => <ScreenLine key={i + s.dropped} line={l} v={l.v} screen={s} last={i === s.lines.length - 1} />)}
-    </pre>
+    <div className={`job-output-wrap${fill ? ' fill' : ''}${big ? ' big' : ''}`}>
+      <pre
+        ref={box}
+        className={`run-output job-output${big ? ' big' : ''}${fill ? ' fill' : ''}`}
+        style={sized && height ? { height, maxHeight: 'none' } : undefined}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+      >
+        {s?.dropped > 0 && <span className="muted job-output-dropped">(earlier output is in the job's saved output)</span>}
+        {empty
+          ? (missing && fallback ? fallback : running ? 'Nothing yet…' : missing ? 'Its output isn\'t kept any more.' : 'It printed nothing.')
+          : s.lines.map((l, i) => <ScreenLine key={i + s.dropped} line={l} v={l.v} screen={s} last={i === s.lines.length - 1} />)}
+      </pre>
+      {sized && (
+        <div className="job-output-grip" role="separator" aria-orientation="horizontal" aria-label="Drag to make the output taller or shorter"
+             title="Drag to make the output taller or shorter (double-click: back to the usual height)"
+             onPointerDown={drag}
+             onDoubleClick={() => {
+               setHeight(null);
+               try {
+                 window.localStorage.removeItem(HEIGHT_KEY);
+               } catch {
+                 /* nothing kept */
+               }
+             }} />
+      )}
+    </div>
   );
 }
+
 
 /** One line of a job's output (drawn again only when it changed: `v`). */
 const ScreenLine = memo(function ScreenLine({ line, screen, last }) {
@@ -104,24 +170,67 @@ const ScreenLine = memo(function ScreenLine({ line, screen, last }) {
   );
 }, (a, b) => a.line === b.line && a.v === b.v && a.last === b.last);
 
+/** How long the answer box stays after the job stopped waiting, so it doesn't flicker while the job takes the answer. */
+const LINGER_MS = 1500;
+
 /**
- * The line where the person types to a running job (`job`), answering its question: a y/n, or the password sudo asks
- * for. When the job asks for a password (or the person ticks "Hide what I type"), what is typed shows as dots and goes
- * to the job only: it is never shown in the card, kept or given to Claude. "No more input" is Ctrl+D in a terminal.
+ * Whether the person is in the middle of typing somewhere else on the page (a message to Claude, say): the answer box
+ * then doesn't take their typing away (an empty box that merely has the focus doesn't count).
+ */
+function typingElsewhere(own) {
+  const el = document.activeElement;
+  if (!el || el === document.body || own?.contains(el)) return false;
+  if (el.isContentEditable) return !!el.textContent;
+  return ['INPUT', 'TEXTAREA'].includes(el.tagName) && !!el.value;
+}
+
+/**
+ * Typing to a running job (`job`), answering its question: a y/n, a name, or the password sudo asks for. The answer
+ * box shows only when the job seems to wait for something to be typed (see seemsWaiting in server/chatJobs.js) or asks
+ * for a password, with its question (its last line) above it, and is ready to type in (unless the person is typing
+ * somewhere else). Otherwise a quiet "Type to it" link opens the same box, for when that isn't noticed. What is typed
+ * goes to the job only: it is never kept in its output or given to Claude. An answer shows as typed while typing; a
+ * password shows as dots.
  */
 export function JobInput({ job }) {
   const [text, setText] = useState('');
-  const [hide, setHide] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [linger, setLinger] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const form = useRef(null);
   const box = useRef(null);
-  const asks = !!job?.password;
-  const hidden = hide || asks;
-  // (Asked for a password: the box is ready for it.)
+  const running = job?.status === 'running';
+  const asks = running && !!job?.password;
+  const need = running && (asks || !!job?.waiting);
+  const question = asks ? job.password.prompt : job?.waiting?.question ?? '';
+  // (It asks: the box shows and is ready to type in; once it stops asking, it stays a moment longer.)
   useEffect(() => {
-    if (asks) box.current?.focus();
-  }, [asks]);
-  if (!job || job.status !== 'running') return null;
+    if (need) {
+      setLinger(true);
+      // (After this render, once the box is there: brought into sight, and ready to type in.)
+      const t = setTimeout(() => {
+        form.current?.scrollIntoView?.({ block: 'nearest' });
+        if (!typingElsewhere(form.current)) box.current?.focus({ preventScroll: true });
+      }, 0);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => setLinger(false), LINGER_MS);
+    return () => clearTimeout(t);
+  }, [need]);
+  useEffect(() => {
+    if (manual) box.current?.focus();
+  }, [manual]);
+  if (!running) return null;
+  const shown = need || linger || manual || text !== '';
+  if (!shown) {
+    return (
+      <button type="button" className="link small job-type-link" onClick={() => setManual(true)}
+              title="Type something to this command, as if in a terminal (for when it waits for an answer and the box didn't show)">
+        Type to it
+      </button>
+    );
+  }
   const send = async () => {
     if (busy) return;
     setBusy(true);
@@ -129,51 +238,58 @@ export function JobInput({ job }) {
     const typed = text;
     setText('');
     try {
-      await api(`/api/chat-jobs/${encodeURIComponent(job.id)}/input`, { text: typed, hidden });
+      await api(`/api/chat-jobs/${encodeURIComponent(job.id)}/input`, { text: typed });
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
     }
   };
-  const noMore = async () => {
-    setError(null);
-    try {
-      await api(`/api/chat-jobs/${encodeURIComponent(job.id)}/input-end`, {});
-    } catch (err) {
-      setError(err.message);
-    }
-  };
   return (
     <form
+      ref={form}
       className={`job-input${asks ? ' asks' : ''}`}
       onSubmit={(e) => {
         e.preventDefault();
         send();
       }}
     >
-      {asks && <span className="job-input-ask small" role="alert">It asks for {job.password.prompt ? <q>{job.password.prompt}</q> : 'a password'}: type it here. It won't be shown or saved, and Claude never sees it.</span>}
+      <span className="job-input-ask small" role={need ? 'status' : undefined}>
+        {asks
+          ? <>It asks for {question ? <q>{question}</q> : 'a password'}: type it here. It won't be shown or saved, and Claude never sees it.</>
+          : need && question
+            ? <>It seems to wait for an answer: <q>{question}</q></>
+            : need ? 'It seems to wait for an answer.' : 'Type to the command:'}
+      </span>
       <div className="job-input-row">
         <input
           ref={box}
-          type={hidden ? 'password' : 'text'}
+          type={asks ? 'password' : 'text'}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={asks ? 'Password' : 'Type an answer for it, then Enter'}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && manual && !need) {
+              e.preventDefault();
+              setText('');
+              setManual(false);
+            }
+          }}
+          placeholder={asks ? 'Password' : 'Your answer, then Enter'}
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          aria-label={hidden ? 'Hidden answer for the running command' : 'Answer for the running command'}
+          aria-label={asks ? 'Password for the running command' : 'Answer for the running command'}
         />
         <button type="submit" className="msg-build" disabled={busy} title="Send this to the command, as if typed and Enter pressed">Send</button>
+        {manual && !need && (
+          <button type="button" className="link small" onClick={() => {
+            setText('');
+            setManual(false);
+          }} title="Put the box away">Close</button>
+        )}
       </div>
-      <div className="job-input-row small">
-        <label className="muted" title="What you type shows as dots, and is never shown in the chat, saved or given to Claude">
-          <input type="checkbox" checked={hidden} disabled={asks} onChange={(e) => setHide(e.target.checked)} /> Hide what I type
-        </label>
-        <button type="button" className="link small" onClick={noMore} title="Tell the command nothing more will be typed (Ctrl+D in a terminal)">No more input</button>
-      </div>
+      {!asks && <span className="muted small">What you type goes only to this command: it isn't kept in its output, and Claude never sees it.</span>}
       {error && <span className="error small">{error}</span>}
     </form>
   );

@@ -49,7 +49,7 @@ export function runCard(m, now = Date.now()) {
 
 /**
  * The card's heading and how it stands, for a command that runs as a job (`m`, a 'run' message with a jobId; `job`: the
- * job as the page has it, for what only it knows: stopping, asking for a password; `now`: the time). Returns { label,
+ * job as the page has it, for what only it knows: stopping, asking for a password, waiting for an answer; `now`: the time). Returns { label,
  * state, tone } like runCard: running, finished OK, failed with its exit code, or stopped.
  */
 export function jobCard(m, job = null, now = Date.now()) {
@@ -58,6 +58,7 @@ export function jobCard(m, job = null, now = Date.now()) {
     case 'running':
       if (job?.stopping || m.stopping) return { label: 'Stopping:', state: `Stopping… it is finishing up (${took}).`, tone: 'running' };
       if (job?.password) return { label: 'Running:', state: `Waiting for you to type a password below (${took}).`, tone: 'running' };
+      if (job?.waiting) return { label: 'Running:', state: `Waiting for your answer below (${took}).`, tone: 'running' };
       return { label: 'Running:', state: `Running… ${took}`, tone: 'running' };
     case 'done':
       return { label: 'Ran:', state: `Finished OK${took ? ` in ${took}` : ''}.`, tone: 'ok' };

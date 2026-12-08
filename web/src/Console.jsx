@@ -11,8 +11,8 @@ import {
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown as a panel beside the chat, made of
 // jobs from all branches and chats. Each tab is one job: its command, its live output and how it ended, as on a chat's
 // card, with the version of the code it ran on ("main, latest", "fix-parser, version abc1234, plus unsaved changes").
-// "Re-run" runs it again on the latest version of its own branch, "Re-run on…" on another branch's (where Claude built
-// a fix, say), and "Edit and re-run" changes the command first; the runs stay in the tab as a history the person can
+// "Run again" runs it again on the latest version of its own branch, "Run again on…" on another branch's (where Claude
+// built a fix, say), and "Edit and run again" changes the command first (these sit in the tab's top bar, with Stop); the runs stay in the tab as a history the person can
 // switch between. "+ New job" runs a command of the person's own. Finished tabs can be closed; closed ones are listed
 // under "Closed", from where they can be opened again. Everything run here runs without the chat's approval step, as
 // the person typed or confirmed it themselves, and Claude in every chat can see it.
@@ -98,15 +98,17 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
 }
 
 /**
- * One tab: its runs as a history (run 1, run 2, …, the latest on show unless the person picked another), and for the
- * run on show its command, the version it ran on, how it stands, its live output, a line to type to it and Stop while it
- * runs, and what it made. Below: Re-run, Re-run on…, Edit and re-run, and Close once nothing runs.
+ * One tab: a top bar with how the run on show stands and its buttons (Stop while it runs; Run again, Run again on…,
+ * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console), its runs as a history
+ * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
+ * version it ran on, its live output, the answer box when it waits for one (see JobInput) and what it made.
  */
 function TabView({ tab, jobs, branches, defaultBranch, onPage }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // (A new run shows at once.)
@@ -137,57 +139,43 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage }) {
   const rerun = (body = {}) => act('rerun', `/api/console/tabs/${encodeURIComponent(tab.id)}/rerun`, body);
   const stopping = run.status === 'running' && run.stopping;
   return (
-    <section className="console-tab" aria-label={`Console tab ${tab.n}`}>
-      {runs.length > 1 && (
-        <div className="console-runs" role="tablist" aria-label="Runs of this job">
-          {runs.map((j, i) => (
-            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now).tone}${j === run ? ' active' : ''}`}
-                    onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}`}>
-              Run {i + 1}{j.status === 'running' && <span className="spinner" />}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="console-run-head">
+    <section className={`console-tab${expanded ? ' expanded' : ''}`} aria-label={`Console tab ${tab.n}`}>
+      {/* The top bar: how the run on show stands and everything to do with it, in one place however much it printed. */}
+      <div className="console-run-top">
         <span className="msg-run-label">{runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
-        <code className="msg-run-command">{run.command}</code>
-        <span className="console-version small" title={versionTitle(run, branches)}>
-          On <b>{versionWords(run, branches) || 'an unknown version'}</b> · {runWho(run)}
-        </span>
-        <TypeNote type={run.type} when={run.status === 'running' ? 'now' : 'was'} />
         {card.state && (
           <span className={`msg-run-state small${run.status === 'running' ? ' live' : ''}`}>
             {run.status === 'running' && <span className="spinner" />}
             {card.state}
           </span>
         )}
-      </div>
-      <div className="job-card console-job">
-        <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} big />
-        {run.status === 'running' && <JobInput job={run} />}
-        {run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
-      </div>
-      <div className="msg-task-buttons console-buttons">
-        {run.status === 'running' && !stopping && (
-          <button className="msg-build" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
-                  title="Ask it to stop, as Ctrl+C would. It may take a while to finish up.">{busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
-        )}
-        {stopping && (
-          <button className="msg-build" disabled={!!busy} onClick={() => act('force', `/api/chat-jobs/${encodeURIComponent(run.id)}/force`)}
-                  title="End it right away, without letting it finish up">{busy === 'force' ? 'Ending…' : 'Force stop'}</button>
-        )}
-        {!running && !editing && (
-          <>
-            <button className="msg-build primary" disabled={!!busy} onClick={() => rerun({ branch: latest.branch })}
-                    title={`Run ${latest.command} again, on the latest version of ${latest.branch}`}>
-              {busy === 'rerun' ? 'Starting…' : 'Re-run'}
-            </button>
-            <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} onPick={(b) => rerun({ branch: b })} />
-            <button className="msg-build" disabled={!!busy} onClick={() => setEditing(true)} title="Change the command (and the branch), then run it">Edit and re-run…</button>
-            <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
-                    title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
-          </>
-        )}
+        <span className="msg-task-buttons console-buttons">
+          {run.status === 'running' && !stopping && (
+            <button className="msg-build" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
+                    title="Ask it to stop, as Ctrl+C would. It may take a while to finish up.">{busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
+          )}
+          {stopping && (
+            <button className="msg-build" disabled={!!busy} onClick={() => act('force', `/api/chat-jobs/${encodeURIComponent(run.id)}/force`)}
+                    title="End it right away, without letting it finish up">{busy === 'force' ? 'Ending…' : 'Force stop'}</button>
+          )}
+          {!running && (
+            <>
+              <button className="msg-build primary" disabled={!!busy || editing} onClick={() => rerun({ branch: latest.branch })}
+                      title={`Run ${latest.command} again, on the latest version of ${latest.branch}`}>
+                {busy === 'rerun' ? 'Starting…' : 'Run again'}
+              </button>
+              <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy || editing} onPick={(b) => rerun({ branch: b })} />
+              <button className={`msg-build${editing ? ' active' : ''}`} disabled={!!busy} onClick={() => setEditing((e) => !e)} aria-expanded={editing}
+                      title="Change the command (and the branch), then run it">Edit and run again…</button>
+              <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
+                      title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
+            </>
+          )}
+          <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
+                  title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console'}>
+            {expanded ? 'Shrink' : 'Expand'}
+          </button>
+        </span>
       </div>
       {editing && !running && (
         <CommandForm
@@ -206,26 +194,50 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage }) {
         />
       )}
       {error && <span className="error small">{error}</span>}
+      {!expanded && runs.length > 1 && (
+        <div className="console-runs" role="tablist" aria-label="Runs of this job">
+          {runs.map((j, i) => (
+            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now).tone}${j === run ? ' active' : ''}`}
+                    onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}`}>
+              Run {i + 1}{j.status === 'running' && <span className="spinner" />}
+            </button>
+          ))}
+        </div>
+      )}
+      {!expanded && (
+        <div className="console-run-head">
+          <code className="msg-run-command">{run.command}</code>
+          <span className="console-version small" title={versionTitle(run, branches)}>
+            On <b>{versionWords(run, branches) || 'an unknown version'}</b> · {runWho(run)}
+          </span>
+          <TypeNote type={run.type} when={run.status === 'running' ? 'now' : 'was'} />
+        </div>
+      )}
+      <div className="job-card console-job">
+        <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} />
+        {run.status === 'running' && <JobInput job={run} />}
+        {!expanded && run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
+      </div>
     </section>
   );
 }
 
-/** "Re-run on…": pick another branch, and the job runs on its latest version straight away. */
+/** "Run again on…": pick another branch, and the job runs on its latest version straight away. */
 function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
   const choices = rerunChoices(own, branches, defaultBranch).filter((c) => c.name !== own);
   if (!choices.length) return null;
   return (
-    <select className="console-rerun-on" value="" disabled={disabled} aria-label="Re-run on another branch"
+    <select className="console-rerun-on" value="" disabled={disabled} aria-label="Run again on another branch"
             title="Run it again on the latest version of another branch, for example the one where Claude built a fix"
             onChange={(e) => e.target.value && onPick(e.target.value)}>
-      <option value="">Re-run on…</option>
+      <option value="">Run again on…</option>
       {choices.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
     </select>
   );
 }
 
 /**
- * A command and the branch to run it on, for "+ New job" and "Edit and re-run": `onRun({ command, branch })` runs it
+ * A command and the branch to run it on, for "+ New job" and "Edit and run again": `onRun({ command, branch })` runs it
  * (resolving with something when it started, null when it didn't, its error shown by the caller).
  */
 function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel }) {
