@@ -93,7 +93,7 @@ export function runWho(j) {
 }
 
 /**
- * The branches a run can be re-run on, for the "Re-run on…" choice: the tab's own branch first, then the others (the
+ * The branches a run can be re-run on, for the "Run again on…" choice: the tab's own branch first, then the others (the
  * main line next), each { name, label }. `ownWord` marks the first one: "its own" for a job's branch, "this chat's"
  * for a new job's.
  */

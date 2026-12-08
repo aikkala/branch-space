@@ -348,9 +348,15 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   told each of the chat's jobs, how it stands and the end of its output (Claude isn't interrupted when a job finishes:
   ask it, for example "how did the tests go?"). Each job's whole output is saved with it, so Claude can read all of it
   when asked, for example to compare two runs. **Move to Console** on a card moves the job into the shared Console
-  (see below), where it can be run again, also on another branch. While a job runs, a line on its card takes your answers to its
-  questions ("continue? y/n"). If it asks for a password (sudo, say), that line hides what you type (a notification
-  tells you it asks): the password goes only to that command, isn't shown or saved, and Claude never sees it. Commands
+  (see below), where it can be run again, also on another branch. The output is tall, and you can drag its bottom
+  edge to make it taller or shorter (double-click the edge for the usual height). **Stop** and the other buttons sit
+  above the output, so they stay in one place however much it prints. When a running job waits for you to type
+  something ("continue? y/n"), an answer box appears on its card with the question, ready to type in; at other times a
+  small **Type to it** link opens the same box, in case a question goes unnoticed. (On Linux, Branch Space asks the
+  computer whether the job is really waiting to read what you type, so a progress bar that pauses doesn't bring up the
+  box; elsewhere it guesses from a line left unfinished with nothing new for a moment.) Nothing you type to a job is
+  ever kept in its saved output or shown to Claude. If it asks for a password (sudo, say), the box shows what you type
+  as dots (a notification tells you it asks): the password goes only to that command. Commands
   with sudo are asked about every time. The main line's chat runs commands in the project folder itself; another
   branch's chat in a copy of that branch. **Always allow** remembers that exact command for the project; anything
   new, or anything more than running an existing script (such as code typed right into the command), is asked
@@ -370,11 +376,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   Every run says which version of the code it ran on, in plain words: its branch, its version and whether the folder
   had unsaved changes when it started, for example "main, version abc1234" or "fix-parser, latest, plus unsaved
   changes". A job runs in its branch's folder (the project's folder for the main line). Once a job has finished,
-  **Re-run** runs the same command again on the latest version of its own branch; **Re-run on…** picks another
+  **Run again** runs the same command again on the latest version of its own branch; **Run again on…** picks another
   branch instead, typically the one where Claude built a fix, so you can check the fix with the same job; **Edit and
-  re-run…** lets you change the command (and the branch) first. Re-runs stay in the same tab as a history (**Run 1**,
+  run again…** lets you change the command (and the branch) first. These buttons, **Stop** and **Close tab** sit in
+  the tab's top bar beside how the job stands, and **Expand** lets the job's output fill the Console (**Shrink** puts it
+  back). Runs stay in the same tab as a history (**Run 1**,
   **Run 2**, …) that you can switch between, each showing its own branch and version; they run without the approval
-  step, as you chose them yourself. While a job runs, its tab has the same answer line and **Stop** button as a card.
+  step, as you chose them yourself. While a job runs, its tab has the same answer box and **Stop** button as a card.
   **Close tab** puts a finished job away under **Closed**, from where it can be opened again, so tabs don't pile up.
   Claude in any chat is told the Console's jobs with each message (how each stands, the branch and version it ran on,
   the end of its output) and can read the whole saved output of every run, earlier runs in a tab's history too, so

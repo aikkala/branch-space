@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 
 // A job's pseudo-terminal ("pty"): each command run as a job (see chatJobs.js) runs in a real terminal of its own
@@ -204,6 +205,79 @@ export function keepEnd(text, max = REPLAY) {
   return nl >= 0 && nl < 4096 ? cut.slice(nl + 1) : cut;
 }
 
+// The system calls that read (read, pread64, readv, preadv) on the processors whose numbers we know, as Linux shows them
+// in /proc/<pid>/syscall.
+const READ_CALLS = { x64: [0, 17, 19, 295], arm64: [63, 65, 67, 69] };
+
+/**
+ * Whether the program in the foreground of the terminal that `rootPid`'s children run in is waiting, right now, for
+ * something to be typed: one of the processes in the terminal's foreground is blocked reading from a terminal. Asks
+ * Linux (/proc: each process's foreground group, and the system call it is in with the file it reads from). Returns
+ * true or false, or null where that can't be told (not Linux, a processor we don't know, or /proc doesn't say), so a
+ * guess from the output is used instead. `proc`, `arch`, `platform`: for tests.
+ */
+export function readsTerminal(rootPid, { proc = '/proc', arch = process.arch, platform = process.platform } = {}) {
+  const calls = READ_CALLS[arch];
+  if (platform !== 'linux' || !calls || !rootPid) return null;
+  const read = (p) => {
+    try {
+      return readFileSync(`${proc}/${p}`, 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  // (Everything that runs under it, the helper itself left out.)
+  const found = [];
+  const queue = [Number(rootPid)];
+  while (queue.length && found.length < 200) {
+    const pid = queue.shift();
+    const tasks = (() => {
+      try {
+        return readdirSync(`${proc}/${pid}/task`);
+      } catch {
+        return [String(pid)];
+      }
+    })();
+    for (const t of tasks) {
+      for (const kid of (read(`${pid}/task/${t}/children`) ?? '').split(/\s+/).filter(Boolean)) {
+        const n = Number(kid);
+        if (n > 0 && !found.includes(n)) {
+          found.push(n);
+          queue.push(n);
+        }
+      }
+    }
+  }
+  if (!found.length) return null;
+  const stats = new Map();
+  for (const pid of found) {
+    const st = read(`${pid}/stat`);
+    if (!st) continue;
+    // (After the program's name in brackets: state, parent, group, session, terminal, the terminal's foreground group.)
+    const f = st.slice(st.lastIndexOf(')') + 2).split(' ');
+    stats.set(pid, { state: f[0], group: Number(f[2]), foreground: Number(f[5]) });
+  }
+  const first = stats.values().next().value;
+  if (!first || !(first.foreground > 0)) return null;
+  let told = false;
+  for (const [pid, s] of stats) {
+    if (s.group !== first.foreground) continue;
+    const sc = read(`${pid}/syscall`);
+    if (sc == null) continue;
+    told = true;
+    const [nr, fdHex] = sc.trim().split(/\s+/);
+    if (s.state !== 'S' || !calls.includes(Number(nr))) continue;
+    let target = '';
+    try {
+      target = readlinkSync(`${proc}/${pid}/fd/${parseInt(fdHex, 16)}`);
+    } catch {
+      continue;
+    }
+    if (/^\/dev\/(pts\/\d+|tty\w*)$/.test(target)) return true;
+  }
+  return told ? false : null;
+}
+
 /**
  * Whether a WebSocket request comes from Branch Space's own page: a browser always says which page opened it
  * (Origin), and that must be this app's address (as the browser reached it, also through a proxy), so another web
@@ -268,6 +342,15 @@ export class PtySession extends EventEmitter {
     if (this.exited || typeof text !== 'string' || !text) return false;
     if (text.length > MAX_INPUT) text = text.slice(0, MAX_INPUT);
     return this.child.stdin.write(text);
+  }
+
+  /**
+   * Whether what runs in the terminal waits for something to be typed right now (see readsTerminal): true or false, or
+   * null where that can't be told.
+   */
+  readsInput() {
+    if (this.exited || !this.child?.pid) return null;
+    return readsTerminal(this.child.pid);
   }
 
   /** The page's terminal changed size: programs in it redraw for the new size. */

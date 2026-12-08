@@ -188,13 +188,15 @@ workflows:
       - step: server/chatJobs.js#ChatJobs.flush
         text: What it prints is saved with the job, all of it, and sent to the page as it comes.
       - step: web/src/JobCard.jsx#JobOutput
-        text: The command's card in the chat shows the output live, not folded, with how the job stands and a Stop button.
+        text: The command's card in the chat shows the output live, not folded and tall (its bottom edge can be dragged), with how the job stands and a Stop button above it.
       - step: web/src/jobScreen.js#JobScreen
         text: The output is read as a terminal would, so a progress bar redraws in place and colours show.
+      - step: server/chatJobs.js#ChatJobs.noteWaiting
+        text: While it runs, Branch Space keeps looking whether it waits for something to be typed (on Linux, whether it is really reading from its terminal).
       - step: web/src/JobCard.jsx#JobInput
-        text: While it runs, the person can type answers to it on the card; a password shows as dots.
+        text: When it does, an answer box shows on the card with its question; otherwise a small "Type to it" link opens it. A password shows as dots.
       - step: server/chatJobs.js#ChatJobs.send
-        text: What was typed goes to the job only; a password is never shown, saved or given to Claude.
+        text: What was typed goes to the job only; it is never kept in its output or given to Claude, nor is the terminal's echo of it.
       - step: server/chat.js#Chats.jobEnded
         text: When it ends, the card says whether it finished OK or failed with its exit code; Claude isn't woken up.
       - step: server/chat.js#Chats.jobsFor

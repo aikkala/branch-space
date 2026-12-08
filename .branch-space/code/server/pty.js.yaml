@@ -2,8 +2,8 @@ description: >-
   The pseudo-terminal each job runs in behind the scenes, so progress bars, colours and programs that ask questions work as in a terminal; the person never sees a shell. The terminal comes from Python's standard library through a short helper, so nothing has to be compiled when Branch Space is installed; Windows has no such terminals and jobs run with plain pipes there. Also the live-updates WebSocket, which only Branch Space's own page may open, and how a job's output is turned into plain text for Claude.
 symbols:
   PtySession:
-    description: "One pseudo-terminal: the program running in it, what it showed lately, typing, resizing, signalling what runs in it (also a program that has only just started), and ending it."
-    fingerprint: a16e63ed
+    description: "One pseudo-terminal: the program running in it, what it showed lately, typing, whether it waits to be typed to, resizing, signalling what runs in it (also a program that has only just started), and ending it."
+    fingerprint: 5abdef73
   PtySession.end:
     description: "Ends the terminal as closing its window would, forcing it after a moment."
     fingerprint: 0b2c73cc
@@ -34,6 +34,12 @@ symbols:
   PtySession.signalAll:
     description: "Sends a signal to everything in the terminal, the program it was started with as well as what runs in its foreground: how a job that ignores Ctrl+C is ended at once."
     fingerprint: 52cda94d
+  readsTerminal:
+    description: "Whether the program in a terminal's foreground is waiting, right now, for something to be typed: asks Linux whether one of its processes is blocked reading from a terminal. Can't tell (and says so) on other systems."
+    fingerprint: "63517567"
+  PtySession.readsInput:
+    description: "Whether what runs in the terminal waits for something to be typed right now, where the computer can tell."
+    fingerprint: bc9737f4
   plainText:
     description: "What a command printed as plain text for Claude: full-screen programs' screens left out, colours and cursor movements taken out, and a progress bar kept as it ended."
     fingerprint: a1925ac6

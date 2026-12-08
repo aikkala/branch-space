@@ -13,7 +13,8 @@ import { JobInput, JobOutput } from './JobCard.jsx';
  * folder is on another branch than the chat, the card warns about it and offers "Run anyway" or "Cancel" instead
  * (an always allowed command then asks too). Once approved it runs as a job (see server/chatJobs.js): the card then
  * shows its live output right here, not folded, with how it stands (running, finished OK, failed with its exit code),
- * a line to type answers to it while it runs (a password too, never shown; see JobInput) and a Stop button. Stop works
+ * an answer box when it seems to wait for one (a password too, never shown; see JobInput) and a Stop button above the
+ * output. Stop works
  * like Ctrl+C in a terminal: the command may take its time to finish up, and a Force stop button then ends it at once.
  * The output can also be opened in a bigger window, and "Move to Console" (`onMove(id)`) moves the job into a tab of
  * the shared Console: the card then becomes one line saying which tab, which opens it (`onShowTab(tabId)`). A command
@@ -124,8 +125,7 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove
       )}
       {isJob && (
         <div className="job-card">
-          <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
-          {running && <JobInput job={job} />}
+          {/* (The buttons sit above the output, so they stay in one place however much it prints.) */}
           <div className="msg-run-output-head">
             <span className="msg-run-output-buttons">
               {stopButtons('msg-build')}
@@ -133,6 +133,8 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove
             </span>
             <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
           </div>
+          <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
+          {running && <JobInput job={job} />}
           {!running && m.pictures?.length > 0 && <MadeFiles jobId={m.jobId} pictures={m.pictures} onPage={onPage} />}
         </div>
       )}
@@ -244,14 +246,16 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
       )}
       {m.jobId && (
         <div className="job-card">
+          {(laterStop || onMove) && (
+            <div className="msg-run-output-head">
+              <span className="msg-run-output-buttons">
+                {laterStop}
+                {onMove && <MoveButton onMove={() => onMove(m.id)} />}
+              </span>
+            </div>
+          )}
           <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           {running && <JobInput job={job} />}
-          <div className="msg-run-output-head">
-            <span className="msg-run-output-buttons">
-              {laterStop}
-              {onMove && <MoveButton onMove={() => onMove(m.id)} />}
-            </span>
-          </div>
           {!running && m.pictures?.length > 0 && <MadeFiles jobId={m.jobId} pictures={m.pictures} onPage={onPage} />}
         </div>
       )}
