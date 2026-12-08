@@ -1,5 +1,5 @@
 description: >
-  The line between the chat and its consoles that can be dragged to give either side more room.
+  The line between the chat and the Console beside it that can be dragged to give either side more room.
 symbols:
   ConsolesDivider:
     description: The draggable line itself; it can also be moved with the arrow keys, and double-clicking it goes back to the usual widths.

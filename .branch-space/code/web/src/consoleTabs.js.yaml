@@ -1,0 +1,50 @@
+description: "The page's plain-words and list helpers for the shared Console (Console.jsx): how a run's version is said (\"main, latest\", \"fix-parser, version abc1234, plus unsaved changes\"), never saying \"commit\", the tabs' titles and order, which branches a job can be re-run on, and the one line a moved card becomes in the chat."
+symbols:
+  versionWords:
+    description: 'The version a run was on in plain words: its branch, "latest" when the branch is still there, else "version abc1234", and "plus unsaved changes" when its folder had changes not saved yet; a branch removed since says so.'
+    fingerprint: 54595da8
+  versionTitle:
+    description: "The tooltip for a run's version: the full version, and what \"latest\" and \"unsaved changes\" mean."
+    fingerprint: 6066cd81
+  tabRuns:
+    description: A tab's runs as the page has them, oldest first.
+    fingerprint: b0feb402
+  tabTitle:
+    description: "A tab's title: its number and its name, or its command shortened."
+    fingerprint: b0746f59
+  shortCommand:
+    description: A command on one short line.
+    fingerprint: 47fb3063
+  openTabs:
+    description: The Console's open tabs, in the order they were opened.
+    fingerprint: e90318dc
+  closedTabs:
+    description: The closed tabs, latest closed first.
+    fingerprint: 39f51157
+  shownTab:
+    description: "The tab on show: the one asked for when it is open, else the newest open one."
+    fingerprint: 29f32e2d
+  withTab:
+    description: The list of tabs with one added or brought up to date from a live update.
+    fingerprint: f2968813
+  withoutTab:
+    description: The list of tabs without one.
+    fingerprint: 21c5eeb5
+  consoleRunning:
+    description: How many of the Console's jobs run right now, for the top bar and the Console's edge button.
+    fingerprint: 4a3bb596
+  tabBusy:
+    description: Whether a run of a tab still runs.
+    fingerprint: 4836746f
+  runWho:
+    description: "Who started a run, in a few words: the person ran it in the Console, it was approved in a chat, or it was set up there to run by itself."
+    fingerprint: 6f1d4c2c
+  rerunChoices:
+    description: "The branches a job can be re-run on: its own first, then the main line, then the others."
+    fingerprint: 384c1f4c
+  movedWords:
+    description: The one line a command's card in the chat becomes once its job is in the Console, such as "Moved to the Console, tab 3".
+    fingerprint: cfb270fe
+  shortVersion:
+    description: "A version as the person sees it: its first 7 characters."
+    fingerprint: e4a615fa

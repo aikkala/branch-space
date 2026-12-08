@@ -1,2 +1,0 @@
-description: >
-  The small helper sudo runs when a command in a console needs the person's password: it asks Branch Space, which shows the password box in the console, and passes exactly what the person typed on to sudo. It never writes the password anywhere else; when the person cancels, it ends with an error, so sudo fails as it would without a password.

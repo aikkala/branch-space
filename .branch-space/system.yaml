@@ -40,13 +40,13 @@ subsystems:
       working (shown apart on the list and never built until the person accepts them), sending a task
       added to the wrong project to another open one (Claude may point such a task out, and in the chat can put a task
       straight on another open project's list when the person says it is for that project, or change a task still waiting on the list when asked), continuing
-      unfinished work, Claude's questions, each chat's own consoles, shown as tabs in a panel on the right of the chat window (folded away until opened, or until a suggested command is approved; on a phone it covers the chat), each with a name, a mark saying whether Claude can see it, and a note on a command's card when it uses the computer's screen (so the person looks there; the desktop itself is never shown) or runs in a container, each a real terminal (the person's own shell, drawn with xterm.js, where the computer has them) that the person types straight into and that Claude's approved commands are typed into only while nothing runs there and nothing is half typed, with each command line coloured by who ran it (Claude purple, the person turquoise; output keeps its own colours), a bar beside each command block, true folding of finished outputs into one summary line, web addresses and pages a command made as links that open beside the consoles, and pictures sent to the chat; shell markers (as in VS Code's terminal) tell where each command starts and ends and how it went (where there are no real terminals: an input line at its foot, run in their own shell that remembers the folder and settings between commands, with typing to a running program and sudo's password box, and a full terminal for programs that need a real one, which Claude never sees). The commands the person types are ones Claude sees by default unless the person switches it off for that console, with obvious secrets (password=…, tokens, -p<password>, Authorization headers) blanked in Claude's copy; the consoles also show the commands set up in the chat to run later with their live output, with a note when work is merged in or the branch is closed (earlier chats where a program still runs are marked, and removing one asks first; a top-bar overview of running programs goes to the right chat), the steps Claude takes while building a branch in a colour of its own, in the branch panel (real commands in full with their output folded away, reading and searching folded into one quiet line), what happened in the branch's chat since Claude's latest task there finished (shown in the branch panel), the results of runs left in a branch's temporary folder, kept in a results folder that outlasts it (listed in the branch panel, from where they can be moved into the project's folder), files and folders kept out of git on purpose (.env, data folders) brought along into those folders, copied or shared with the real ones as chosen in Settings, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one (and may change the command first), each as a job: a card in the chat with the command, its live output (not folded; colours and progress bars shown as a terminal would, as each job runs in a pseudo-terminal of its own behind the scenes), whether it still runs or finished OK or failed with its exit code, a Stop button, the pictures and web pages it made, and a line to type answers to it while it runs (a password typed there is never shown, saved or given to Claude); each job's whole output is saved with its command, folder, times and exit code, and with every message the person sends Claude is told each of the chat's jobs, how it stands and the end of its output, and may read a job's whole output, but is never woken up by a job by itself, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
+      unfinished work, Claude's questions, the shared Console: one for the whole project, shown as a panel on the right of the chat window (folded away until opened; on a phone it covers the chat), made of jobs from all branches and chats, each a tab: a job moved there from its card in a chat ("Move to Console", which leaves a line in the chat that opens the tab), one Claude runs straight there when the person asks, or one the person types with "New job" on the branch they pick (the chat's by default); every run is tied to the version of the code it ran on (its branch, its version and whether the folder had unsaved changes, said in plain words), a tab's job can be run again on the latest version of its own branch or of another (to check a fix), with its command changed first if wanted, its runs kept as a history to switch between, running jobs keep their input line and Stop button, and finished tabs can be closed and opened again from a history; what the person runs there needs no approval, Claude in every chat is told the Console's jobs with each message and may read every run's whole output (to compare the run before a fix with the one after), and a note on a command shows when it uses the computer's screen (so the person looks there; the desktop itself is never shown) or runs in a container (earlier chats where a job still runs are marked, and removing one asks first; a top-bar button shows how many jobs run in the Console), the steps Claude takes while building a branch in a colour of its own, in the branch panel (real commands in full with their output folded away, reading and searching folded into one quiet line), what happened in the branch's chat since Claude's latest task there finished (shown in the branch panel), the results of runs left in a branch's temporary folder, kept in a results folder that outlasts it (listed in the branch panel, from where they can be moved into the project's folder), files and folders kept out of git on purpose (.env, data folders) brought along into those folders, copied or shared with the real ones as chosen in Settings, chatting about a branch (where Claude can also run the project's existing scripts once the person approves each one (and may change the command first), each as a job: a card in the chat with the command, its live output (not folded; colours and progress bars shown as a terminal would, as each job runs in a pseudo-terminal of its own behind the scenes), whether it still runs or finished OK or failed with its exit code, a Stop button, the pictures and web pages it made, and a line to type answers to it while it runs (a password typed there is never shown, saved or given to Claude); each job's whole output is saved with its command, folder, times and exit code, and with every message the person sends Claude is told each of the chat's jobs, how it stands and the end of its output, and may read a job's whole output, but is never woken up by a job by itself, or set up a command that Branch Space runs by itself once some work has finished; while Claude is still building the branch, a separate read-only Claude answers questions about the work in progress without disturbing it), ideas for what to build, pictures and files
       attached to tasks and chat messages, usage limits (including limits for one model only, which leave the other models working), starting autopilot by itself in ticked projects when Claude allowance would otherwise go unused before it starts over (Settings, off by default), which Claude model and reasoning level each kind of work uses (and each task's own, picked by the person or suggested by Claude when planning or, for one task, straight away when asked),
       which Claude account (a personal or team plan, each signed in separately) each project uses, and notifications
       (in the browser, or as phone alerts through a push service such as ntfy.sh) when Claude has a question, a task
       finished or didn't, autopilot stopped, or the usage limit was used up or reset, for every open project.
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
-      server/chat.js, server/chatBlocks.js, server/chatRuns.js, server/chatJobs.js, server/chatLater.js, server/consoles.js, server/askpass.js, server/pty.js, server/shell.js, server/shell-integration/**, web/src/Consoles.jsx, web/src/FullTerminal.jsx, web/src/LiveTerminal.jsx, web/src/termBlocks.js, web/src/consoles.js, web/src/ConsoleType.jsx, server/suggest.js, server/limits.js, server/modelLimits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/ConsolesDivider.jsx, web/src/ThinkingWords.jsx, web/src/thinkingWords.js,
+      server/chat.js, server/chatBlocks.js, server/chatRuns.js, server/chatJobs.js, server/chatLater.js, server/consoles.js, server/consoleTabs.js, server/pty.js, web/src/Console.jsx, web/src/consoleTabs.js, web/src/BuildSteps.jsx, web/src/consoles.js, web/src/ConsoleType.jsx, server/suggest.js, server/limits.js, server/modelLimits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/ConsolesDivider.jsx, web/src/ThinkingWords.jsx, web/src/thinkingWords.js,
       web/src/Attachments.jsx, web/src/attachments.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/JobCard.jsx, web/src/jobScreen.js, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js,
@@ -107,7 +107,7 @@ subsystems:
 workflows:
   - id: watch-claude-run
     name: Watching what Claude runs
-    description: From Claude running a command during a task to its output in the branch's console.
+    description: From Claude running a command during a task to its output in the branch panel.
     steps:
       - step: server/console.js#runFolderPrompt
         text: Each job is told to also send the output of long commands to a log file in a folder git ignores.
@@ -119,46 +119,46 @@ workflows:
         text: While a long command runs, new lines of its log file are followed, like tail -f.
       - step: web/src/consoles.js#consoleEntries
         text: The steps are put in order with the branch's chat commands, and runs of reading and searching fold into one quiet line.
-      - step: web/src/Consoles.jsx#TerminalPane
-        text: The branch's console shows them in Claude's colour, with each command's output under "show output", following along at the bottom, and its input line for the person's own commands.
-  - id: type-own-command
-    name: Typing a command of your own into a console
-    description: From the person typing a command straight into a console's real terminal to its run, and to Claude when they let it see.
+      - step: web/src/BuildSteps.jsx#BuildSteps
+        text: The branch panel shows them in Claude's colour, with each command's output under "show output", following along at the bottom.
+  - id: new-console-job
+    name: Running a command of your own in the Console
+    description: From the person typing a command into the Console's "New job" box to its run in a tab of its own, tied to the version it ran on, and to Claude.
     steps:
-      - step: web/src/LiveTerminal.jsx#LiveTerminal
-        text: The console is a real terminal on the page; what the person types goes straight to their shell, keys like Ctrl+C, Tab and the arrows too.
-      - step: server/pty.js#connectTerminal
-        text: Typing and the terminal's size go to it over the console's own WebSocket, and what it shows comes back.
-      - step: server/chat.js#Chats.consoleShell
-        text: The console's shell opened in the branch's folder (the project's folder for the main line), with the project's environment, and stays open between visits.
-      - step: server/shell.js#TerminalShell
-        text: The shell's invisible markers say where the command starts and ends, how it ended and the folder it is in; what the person has half typed is followed too.
-      - step: server/consoles.js#Consoles.shellHooks
-        text: The command becomes a run of the person's, with its output as plain text and its exit code; a password question is noticed.
-      - step: web/src/termBlocks.js#Transcript
-        text: On the page the command line is coloured turquoise, a bar marks its block in the margin, and once it ended its output can be folded.
-      - step: server/consoles.js#Consoles.ownFor
-        text: Only in consoles where the person ticked "Let Claude see what I run here", Claude is told their latest commands and output.
-      - step: server/chatRuns.js#ownNote
-        text: That goes to Claude with the person's next message, so "I ran this and it failed, why?" works.
-  - id: full-terminal
-    name: A program that needs a real terminal
-    description: Where consoles aren't real terminals themselves, from the person typing vim, top or ssh into a console (or pressing Full terminal) to it running in a real terminal on the page.
+      - step: web/src/Console.jsx#NewJob
+        text: The person types a command and picks the branch it runs on (the chat's by default).
+      - step: server/chat.js#Chats.consoleRun
+        text: It runs straight away, without the chat's approval step, in the branch's folder (the project's folder for the main line), with the project's environment.
+      - step: server/chat.js#Chats.versionOf
+        text: The version the folder is at, and whether it has unsaved changes, is recorded with the run.
+      - step: server/chatJobs.js#ChatJobs.start
+        text: It runs as a job in a pseudo-terminal of its own behind the scenes, its whole output saved.
+      - step: server/consoleTabs.js#ConsoleTabs.open
+        text: The job gets a tab of its own in the Console, kept across restarts.
+      - step: web/src/Console.jsx#TabView
+        text: The tab shows the command, the branch and version in plain words, the live output, a line to type to it and Stop.
+      - step: server/consoleTabs.js#consoleNote
+        text: With the next message in any chat, Claude is told the job, how it stands and the end of its output, and may read all of it.
+  - id: check-fix-in-console
+    name: Checking a fix by running a job again
+    description: From moving a job out of a chat into the Console to running it again on the branch with the fix and comparing the runs.
     steps:
-      - step: web/src/Consoles.jsx#CommandLine
-        text: The person types a command into the console's input line, or presses Full terminal.
-      - step: web/src/consoles.js#needsFullTerminal
-        text: A program that needs a real terminal (vim, top, less, ssh, a bare python) is told apart, so it opens in the full terminal instead.
-      - step: web/src/FullTerminal.jsx#FullTerminal
-        text: The page draws a real terminal in the console's place and connects to the computer over a WebSocket of its own.
-      - step: server/pty.js#routeUpgrade
-        text: Only Branch Space's own page may connect, not another web site open in the browser.
-      - step: server/chat.js#Chats.fullTerminal
-        text: The terminal opens in the branch's folder (the project's folder for the main line), with the project's environment.
-      - step: server/consoles.js#Consoles.openFull
-        text: The person's own shell starts in a real terminal, where their input line's shell is, or the one open there already is joined.
-      - step: server/pty.js#connectTerminal
-        text: Typing and the terminal's size go to it and what it shows comes back; the command typed into the input line is typed in once the shell is ready.
+      - step: web/src/ChatRun.jsx#MoveButton
+        text: The person presses "Move to Console" on a job's card in the chat.
+      - step: server/chat.js#Chats.moveToConsole
+        text: The job gets a Console tab of its own, going on running there or showing how it ended.
+      - step: web/src/ChatRun.jsx#MovedLine
+        text: In the chat, the card becomes one line, "Moved to the Console, tab 3", that opens the tab.
+      - step: web/src/Console.jsx#RerunOn
+        text: '"Re-run" runs it again on the latest version of its own branch; "Re-run on…" picks another, such as the branch where Claude built a fix ("Edit and re-run" changes the command first).'
+      - step: server/chat.js#Chats.rerun
+        text: It runs without the approval step, in that branch's folder, on its latest version.
+      - step: server/consoleTabs.js#ConsoleTabs.addRun
+        text: The new run joins the same tab's history (run 1, run 2, …), each with the version it ran on.
+      - step: web/src/consoleTabs.js#versionWords
+        text: Each run says its version in plain words, such as "fix-parser, latest" or "main, version abc1234, plus unsaved changes".
+      - step: server/consoleTabs.js#consoleNote
+        text: Claude is told every run with its version and where its whole output is, so it can compare the run before the fix with the one after.
   - id: chat-command-job
     name: A chat command as a job
     description: From Claude suggesting a command in a chat to its job's card there, with live output, and to Claude with the next message.
@@ -167,8 +167,10 @@ workflows:
         text: The commands in Claude's reply are taken out, with the name it gives each, if any.
       - step: server/chatRuns.js#checkCommand
         text: Each is checked against the safety rules before the person is asked to approve it.
+      - step: server/chatRuns.js#inConsoleAsked
+        text: One Claude marked for the Console (the person asked for it there) goes straight to a Console tab once approved, instead of a card.
       - step: server/chat.js#Chats.startRun
-        text: Once approved, it starts as a job of its own in the chat's folder, with the project's environment.
+        text: Once approved, it starts as a job of its own in the chat's folder, with the project's environment, recording the branch and version it runs on.
       - step: server/chatJobs.js#ChatJobs.start
         text: The job runs in a pseudo-terminal of its own behind the scenes, so progress bars, colours and questions work.
       - step: server/chatJobs.js#ChatJobs.flush

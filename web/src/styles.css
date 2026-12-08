@@ -113,8 +113,7 @@
   --c-term-fold-bg: rgba(255, 255, 255, 0.08); /* …the fold button, when pointed at */
   --c-browser-bg: #ffffff; /* the web page shown beside the consoles */
   --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's and the consoles' */
-  --c-fullterm-selection: rgba(125, 211, 252, 0.3); /* …text picked in a console's full terminal (FullTerminal.jsx) */
-  --c-fullterm-bar: rgba(125, 211, 252, 0.08); /* …the line above the full terminal */
+  --c-browser-bar: rgba(125, 211, 252, 0.08); /* …the line above a web page shown beside the Console */
   --c-since-ok: #86efac; /* the branch panel's "Since then, in the chat": a command that worked */
   --c-since-failed: #f87171; /* …a command that failed */
   --c-since-running: #fcd34d; /* …a command still running */
@@ -801,7 +800,7 @@ button.link:hover { background: none; }
 /* The Console's view under its tabs, with the web page pane over it (BrowserPane in Console.jsx). */
 .chat-consoles-view { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .browser-pane { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
-.browser-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; background: var(--c-fullterm-bar); border-bottom: 1px solid var(--c-console-border); }
+.browser-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; background: var(--c-browser-bar); border-bottom: 1px solid var(--c-console-border); }
 .browser-bar a, .msg-made-pages a { color: var(--c-default); }
 .browser-address { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .browser-pane iframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--c-browser-bg); }

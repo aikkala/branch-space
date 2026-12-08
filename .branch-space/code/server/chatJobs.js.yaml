@@ -3,10 +3,10 @@ description: >
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it asks for a password, stops it, and keeps finished jobs for a while."
-    fingerprint: fc21c5d2
+    fingerprint: cce95708
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it and where it runs."
-    fingerprint: 033fdb78
+    fingerprint: 405434b4
   ChatJobs.onOutput:
     description: "Takes what a job printed: hidden input is taken out first, then it goes to the page, the saved output and Claude's copy a moment later, in batches."
     fingerprint: 6ecf8d37
@@ -36,16 +36,16 @@ symbols:
     fingerprint: 1075c289
   ChatJobs.endChat:
     description: "A chat was removed for good: its running jobs are ended and its jobs go, with their saved output, once they have."
-    fingerprint: 5ab64233
+    fingerprint: 73588ca1
   ChatJobs.tidy:
     description: "Forgets finished jobs beyond the newest few hundred or older than a month, with their saved output."
-    fingerprint: 1ce573dd
+    fingerprint: af22546a
   scrubStream:
     description: "Takes what the person typed hidden out of a job's output as it comes, holding back an end that may be the start of it until more comes."
     fingerprint: f6cf03d7
   jobsNote:
     description: "What Claude is told with each message about the chat's jobs: each one's command, how it stands, the end of its output (more of it for one running or new to Claude) and the file with all of it; older jobs a line each."
-    fingerprint: 8fe94e6b
+    fingerprint: 3ae7db5b
   jobState:
     description: "How a job stands, in words for Claude: still running, finished OK, failed with its exit code, stopped, or could not be started."
     fingerprint: 24f85042
@@ -58,3 +58,12 @@ symbols:
   jobShell:
     description: The shell a job's command runs through.
     fingerprint: b9d1f5f6
+  versionNote:
+    description: "The version of the code a job ran on, in words for Claude: its branch, its commit and whether the folder had changes not committed yet, and whether that is still the branch's latest."
+    fingerprint: 07a43a17
+  ChatJobs.setTab:
+    description: A job now belongs to a Console tab (it was moved there from its card in a chat).
+    fingerprint: 1c13b167
+  ChatJobs.byLater:
+    description: The job of a command set up to run later.
+    fingerprint: "21346815"

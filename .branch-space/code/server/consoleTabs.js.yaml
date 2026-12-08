@@ -1,0 +1,27 @@
+description: "The shared Console: one for the whole project, shown beside every chat, made of jobs from all branches and chats. Each tab is one job with its runs as a history (run 1, run 2, …), each run tied to the version of the code it ran on; finished tabs can be closed and opened again from a history of closed tabs. Also what Claude in any chat is told about the Console with each message."
+symbols:
+  ConsoleTabs:
+    description: The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number ("tab 3", never reused), name, runs and the chat it came from. Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes.
+    notes: A tab whose runs have all gone goes too. Only the newest 40 closed tabs and the newest 30 runs of a tab are kept, with their saved output.
+    fingerprint: f3df6d11
+  ConsoleTabs.open:
+    description: "Opens a new tab for a job: one moved there from a chat's card, one Claude ran straight in the Console, or one the person started with \"New job\". Moving a job that already has a tab gives that tab."
+    fingerprint: bccf07b0
+  ConsoleTabs.addRun:
+    description: Adds a re-run as the tab's newest run, opening a closed tab again; past the limit the oldest finished run goes, with its saved output.
+    fingerprint: 9df2d382
+  ConsoleTabs.close:
+    description: Closes a tab once nothing runs in it; it goes to the closed tabs, from where it can be opened again.
+    fingerprint: a3dea0a7
+  ConsoleTabs.reopen:
+    description: Opens a closed tab again.
+    fingerprint: ef2863f6
+  ConsoleTabs.jobGone:
+    description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."
+    fingerprint: a30caf41
+  consoleNote:
+    description: "What Claude is told about the Console with every message: each open tab's command and runs, with the branch and version each ran on (and whether that is still the branch's latest), who started it and how it went, the end of the latest run's output, the latest closed tabs in a line each, and the file with every run's whole output so runs can be compared. Nothing when the Console is empty."
+    fingerprint: 6e62b203
+  cleanTabName:
+    description: "A tab's name made safe: one short line, or nothing."
+    fingerprint: f18acec0

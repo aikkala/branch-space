@@ -18,7 +18,7 @@ symbols:
     fingerprint: 24bacc8e
   runBlock:
     description: "Reads one run block Claude wrote into the command, the name it gave the job and where it said the command runs; an empty or far too long command stays in the reply."
-    fingerprint: f561007a
+    fingerprint: 0853ed9c
   takeRuns:
     description: Takes the commands Claude asked to run out of its reply, with the console it named for each and where it said the command runs (if it did), so the chat can show each one as a card to approve.
     fingerprint: 09ac35d6
@@ -30,7 +30,7 @@ symbols:
     fingerprint: 1d4a3655
   runHowTo:
     description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each approved command runs as a job shown as a card in the chat with its live output, several side by side while the chat stays open; that it is not told when a job finishes but hears every job of the chat with each message and may read a job's whole output; how to give a job a short name; that it should say so, and mark the run block type=\"desktop\" or type=\"container\", when a command opens something on the person's screen or runs in a container; and that the person types answers and passwords into the job's card, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
-    fingerprint: f6fb0ffb
+    fingerprint: 196cce9b
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -53,9 +53,6 @@ symbols:
     description: Runs a command in a folder and passes its output on as it comes. What it returns reaches the command and whatever it started like a terminal does, with Stop sending only Ctrl+C (no timer, so clean-up can take as long as it needs) and Force stop ending it at once; a third way (stop, then force after 3 seconds) is for when the chat is removed and nobody is left to press Force stop.
     notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D.
     fingerprint: 89266fb9
-  runningNote:
-    description: "What Claude is told with a message about the commands set up in its chat to run later that still run in consoles, each marked STILL RUNNING: which, for how long, whether sudo waits for the password, and the latest few hundred lines of their output so far (secrets blanked), so it can say whether a long run looks healthy while it runs."
-    fingerprint: 5861e2f3
   outputSoFar:
     description: The latest part of a running command's output that Claude is shown, its last few hundred lines and not too many characters, with how many lines that is and whether earlier output was left out.
     fingerprint: d93af4de
@@ -65,15 +62,12 @@ symbols:
   consoleAsked:
     description: "The short name a run block gives its job, such as name=\"server\" (or console=\"server\", as blocks named a console before commands ran as jobs), if any."
     fingerprint: c8df8c9d
-  consolesNote:
-    description: "What Claude is told with a message about its chat's consoles: their names and whether each is free or what runs in it, so the person can say \"run it in the server console\"; nothing when there is only one and it is free. A command the person typed is named only where they let Claude see it; else the console is just said to be busy."
-    fingerprint: 19ba2ecd
-  ownNote:
-    description: "What Claude is told about the commands the person typed themselves in its chat's consoles, from those where Claude may see (the default): each command, where it ran, how it ended and the end of its output, secrets blanked, so \"I ran this and it failed, why?\" can be answered."
-    fingerprint: 39d3c2ff
   commandEnv:
     description: "The settings a console's command runs with: output printed at once (so it shows live) and no colours or terminal tricks a console can't show."
     fingerprint: 3cd46c9e
   typeAsked:
     description: "Where a run block says its command runs, such as type=\"desktop\", if it says so."
     fingerprint: 0966c8b3
+  inConsoleAsked:
+    description: Whether a run block asks for its command to go straight to the Console (```run console```, or ```run console="name"``` to name its tab) rather than a card in the chat.
+    fingerprint: 542dad54
