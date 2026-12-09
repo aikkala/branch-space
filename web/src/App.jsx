@@ -29,10 +29,11 @@ import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
-import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, HIDE_LABEL } from './prBadges.js';
+import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBadges.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx';
+import { PrLineMenu } from './PrLineMenu.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
 import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
@@ -120,6 +121,9 @@ export default function App() {
   // A faint line from another project that was clicked: { key, at: { x, y } } (its menu, see DepLineMenu).
   const [depMenu, setDepMenu] = useState(null);
   const closeDepMenu = useCallback(() => setDepMenu(null), []);
+  // A dashed PR line that was clicked: { key (its branch), at: { x, y } } (its menu, see PrLineMenu).
+  const [prMenu, setPrMenu] = useState(null);
+  const closePrMenu = useCallback(() => setPrMenu(null), []);
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
@@ -746,21 +750,25 @@ export default function App() {
     }
   };
 
-  const addTask = async ({ prompt, base, buildNow, deps, focus, useMap, attachments, model }) => {
+  // `buildNow`: also build it at once; `plan` with it: "Plan and build", Claude picks the model first.
+  const addTask = async ({ prompt, base, buildNow, plan, deps, focus, useMap, attachments, model }) => {
     const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments, model }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
-    if (buildNow) await startTask(res.task.id);
+    if (buildNow) await startTask(res.task.id, { plan });
     else toast('Added to the task list', 'ok');
   };
 
 
-  const startTask = async (id, { rethrow = false } = {}) => {
-    const res = await taskApi('/api/tasks/start', { id }, { rethrow });
+  // `plan`: "Plan and build": Claude first picks the model and reasoning level the task needs (the reply comes once
+  // the task has started, after a short wait; the task list shows "Picking a model…" meanwhile).
+  const startTask = async (id, { rethrow = false, plan = false } = {}) => {
+    const res = await taskApi('/api/tasks/start', plan ? { id, plan: true } : { id }, { rethrow });
     if (!res) return;
     setOpenTask(null);
     setSelected(res.task.branch);
     toast(`Claude started on ${res.task.branch}`, 'ok');
+    if (plan && res.task.modelAsk?.status === 'failed') toast('Claude couldn\'t pick a model just now, so it builds with the one in Settings', 'warn');
     refresh();
   };
 
@@ -1566,7 +1574,7 @@ export default function App() {
             {/* proposed merges (open PRs); their badges are drawn further down, on top of everything */}
             {proposed.map((p) => (
               <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.line ? 'selected' : ''} ${hoveredPr === p.branch ? 'hover' : ''}`}
-                 onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
+                 onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
                 <path className="hit" d={p.d} />
                 <path className="dash" d={p.d} />
                 {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
@@ -1713,22 +1721,13 @@ export default function App() {
               return (
                 <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''}`}
                    onMouseEnter={() => setHoveredPr(p.branch)} onMouseLeave={() => setHoveredPr(null)}
-                   onClick={(e) => { e.stopPropagation(); setSelected(p.line); }}>
+                   onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
                   {badge && (
                     <g className="badge" transform={`translate(${at.badge.x},${at.badge.y})`}
                        onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
                       <rect x={-pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
                       <text textAnchor="middle" y={3.5}>{badge}</text>
                       <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
-                    </g>
-                  )}
-                  {/* Clicked (its branch picked): a small button by the line hides just this one. */}
-                  {selected === p.line && (
-                    <g className="hide-line" transform={`translate(${at.hide.x},${at.hide.y})`}
-                       onClick={(e) => { e.stopPropagation(); hidePrLine(p); }}>
-                      <rect x={-pillWidth(HIDE_LABEL) / 2} y={-9} width={pillWidth(HIDE_LABEL)} height={18} rx={9} />
-                      <text textAnchor="middle" y={3.5}>{HIDE_LABEL}</text>
-                      <title>Stop drawing this PR's dashed line. The PR itself stays as it is; the branch's panel or Settings can show the line again.</title>
                     </g>
                   )}
                 </g>
@@ -1925,6 +1924,14 @@ export default function App() {
         <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
       )}
       {envOpen && <EnvironmentDialog project={state.repo.name} onClose={() => setEnvOpen(false)} />}
+      {prMenu && (() => {
+        const p = proposed.find((o) => o.branch === prMenu.key);
+        return p ? (
+          <PrLineMenu key={p.branch} at={prMenu.at} hasNumber={p.number != null} onClose={closePrMenu}
+            title={p.number != null ? `PR #${p.number}: ${p.branch} into ${p.base}` : `The PR of ${p.branch}`}
+            onOpen={() => setReviewing(prLinkReview(p))} onBranch={() => setSelected(p.line)} onHide={() => hidePrLine(p)} />
+        ) : null;
+      })()}
       {depMenu && (() => {
         const d = depDrawn.find((o) => o.key === depMenu.key);
         return d ? <DepLineMenu key={d.key} dep={d.dep} branch={d.branch} openId={d.openId} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} /> : null;
@@ -2047,6 +2054,7 @@ export default function App() {
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onSuggestModel={() => taskApi('/api/tasks/model/suggest', { id: task.id }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
+            onPlanBuild={() => startTask(task.id, { rethrow: true, plan: true })}
             onAccept={async () => {
               await taskApi('/api/tasks/accept', { id: task.id }, { rethrow: true });
               setOpenTask(null);
@@ -2298,7 +2306,7 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line to hide just that one.">
+        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
           <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}

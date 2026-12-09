@@ -129,7 +129,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       <li key={t.id} className={`task ${t.status}${look ? ` pick-${look}` : ''}`}>
         <button className="task-main" aria-pressed={look ? look === 'picked' : undefined} aria-disabled={look === 'off' || undefined}
                 onClick={() => (look ? look !== 'off' && setPicked((p) => togglePicked(p, t.id)) : onClickTask(t))}
-                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
+                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now (or let Claude pick its model first), or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}

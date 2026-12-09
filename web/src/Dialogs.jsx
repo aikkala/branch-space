@@ -5,7 +5,7 @@ import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
-import { canEditTask, canSendTask, suggestedTarget } from './taskActions.js';
+import { canEditTask, canPlanAndBuild, canSendTask, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 import { Markdown } from './Markdown.jsx';
 
@@ -642,6 +642,9 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
   );
 }
 
+// What "Plan and build" does, on hover.
+const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this task needs (a quick question to a small, fast model), then builds it. Your own choice of model, if any, is replaced.';
+
 /**
  * Put a new task on the task list. `branches`: names it can start from.
  * `issue`: { number, url, title } when the task is made from a GitHub issue (its text is in `initialPrompt`).
@@ -675,13 +678,18 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
     return () => { stale = true; };
   }, [base]);
 
-  const submit = async (e, buildNow = false) => {
+  // "Add, plan and build": Claude picks the model and reasoning level first; only while the person picked none here
+  // and Settings lets Claude choose them.
+  const options = useModelOptions();
+  const planBuild = model == null && canPlanAndBuild({ status: 'waiting' }, options);
+  // `buildNow`: build it at once; `plan`: Claude picks the model first.
+  const submit = async (e, buildNow = false, plan = false) => {
     e.preventDefault();
     if (!prompt.trim() || attach.busy) return;
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
+      await onSubmit({ prompt, base, buildNow, plan, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -752,11 +760,14 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           </label>
         )}
         <ModelPick value={model} onChange={setModel} disabled={busy}
-                   note="Left as in Settings, Claude may suggest a model for it when it plans the tasks (✦ Plan tasks, or autopilot). A smaller model is quicker and uses less of your usage limit." />
+                   note="Left as in Settings, Claude may suggest a model for it when it plans the tasks (✦ Plan tasks, autopilot, or “Add, plan and build”). A smaller model is quicker and uses less of your usage limit." />
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
-          <button type="button" onClick={(e) => submit(e, true)} disabled={busy || attach.busy || !prompt.trim()}>Add and build now</button>
+          <button type="button" onClick={(e) => submit(e, true)} disabled={busy || attach.busy || !prompt.trim()} title="Claude builds it now with the model above">Add and build now</button>
+          {planBuild && (
+            <button type="button" onClick={(e) => submit(e, true, true)} disabled={busy || attach.busy || !prompt.trim()} title={PLAN_BUILD_TITLE}>Add, plan and build</button>
+          )}
           <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
             {busy ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
           </button>
@@ -798,9 +809,11 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onSuggestModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onSuggestModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  // "Plan and build": Claude picks the model and reasoning level first (not when Settings has Claude choose none).
+  const planBuild = !!onPlanBuild && canPlanAndBuild(task, useModelOptions());
   const run = (what, fn) => async () => {
     setBusy(what);
     setError(null);
@@ -1029,7 +1042,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           </>
         ) : (
           <>
-            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy}>{busy === 'build' ? 'Starting…' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
+            {planBuild && (
+              <button onClick={run('plan', onPlanBuild)} disabled={!!busy} title={PLAN_BUILD_TITLE}>
+                {busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build'}
+              </button>
+            )}
+            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={resuming ? undefined : 'Claude builds it now with the model shown above'}>{busy === 'build' ? 'Starting…' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
           </>
         )}
       </div>

@@ -1,0 +1,32 @@
+done:
+  - A waiting task's window has both "Build it now" and "Plan and build"
+  - "Plan and build" has Claude pick the model and reasoning level the task needs, then builds the task with them, without ✦ Plan tasks or autopilot
+  - The New task window offers the same two ways ("Add and build now", "Add, plan and build")
+  - It behaves sensibly when Claude can't pick, when Settings doesn't let Claude choose models, and when the task is started or removed meanwhile
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Plan and build asks Claude for the task's model and reasoning level first and then starts the task with them, falling back to the Settings model when Claude can't answer and never starting a task twice
+    done: [2, 4]
+    files: [server/tasks.js, server/project.js, server/planAndBuild.test.js]
+    evidence:
+      - { kind: test, what: Plan and build on the server, test: server/planAndBuild.test.js, result: 8 tests pass }
+      - { kind: command, what: Plan and build tests, command: "node --test server/planAndBuild.test.js server/suggestTaskModel.test.js", expect: "fail 0", result: all pass }
+      - { kind: picture, what: After Plan and build, the branch panel says "built with Haiku · low reasoning", file: task-started-with-picked-model.png }
+  - claim: A waiting task's window shows "✦ Plan and build" next to "Build it now", with "Claude is picking a model…" and "Picking a model…" on the task while Claude picks
+    done: [1, 2]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/taskActions.js, web/src/taskModel.js, web/src/TasksPanel.jsx, server/taskActions.test.js]
+    evidence:
+      - { kind: picture, what: Task window with both buttons, file: task-window-plan-and-build.png }
+      - { kind: picture, what: While Claude picks the model, file: task-window-picking-model.png }
+      - { kind: test, what: When the button is offered, test: server/taskActions.test.js, result: passes }
+  - claim: The New task window has "Add, plan and build" next to "Add and build now" while no model is picked there
+    done: [3]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: New task window with the three ways to add, file: new-task-form.png }
+  - claim: The README and Code Space descriptions explain Plan and build
+    done: [1, 2, 3]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1047 tests, all pass" }
+      - { kind: command, what: Page builds, command: "npx vite build", result: built }

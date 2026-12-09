@@ -1,0 +1,2 @@
+description: >
+  Checks "Plan and build" on one task: Claude picks the model and reasoning level first and the task is then built with them, also when Claude keeps the Settings model or can't answer; it builds straight away when Claude choosing models is off, and never starts a task twice.

@@ -1395,9 +1395,14 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
-  // Build one task now (whatever its place in the queue).
+  // Build one task now (whatever its place in the queue). `plan`: "Plan and build", where Claude first picks the
+  // model and reasoning level the task needs (see Tasks.planAndStart); answers once the task has started.
   router.post('/tasks/start', wrap(async (req, res) => {
-    const task = await tasks.start(String(req.body.id), { startJob: startTaskJob, continueJob: continueTaskJob, taken: await takenNames(), defaultBranch: currentDefault });
+    const id = String(req.body.id);
+    const startOpts = { startJob: startTaskJob, continueJob: continueTaskJob, taken: takenNames, defaultBranch: currentDefault };
+    const task = req.body.plan
+      ? await tasks.planAndStart(id, { buildDefault: readModelChoices().build, ...startOpts })
+      : await tasks.start(id, startOpts);
     res.json({ task, tasks: tasks.view() });
   }));
 
