@@ -133,22 +133,6 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
   const [toasts, setToasts] = useState([]);
-  // Notices at the bottom shrink out of the way while the pointer is close to them.
-  const [toastsNear, setToastsNear] = useState(false);
-  const toastsRef = useRef(null);
-  const hasToasts = toasts.length > 0;
-  useEffect(() => {
-    if (!hasToasts) { setToastsNear(false); return undefined; }
-    const onMove = (e) => {
-      const el = toastsRef.current;
-      if (!el || !el.firstElementChild) return;
-      const r = el.getBoundingClientRect();
-      const m = 60;
-      setToastsNear(e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m);
-    };
-    window.addEventListener('mousemove', onMove);
-    return () => window.removeEventListener('mousemove', onMove);
-  }, [hasToasts]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [chatPing, setChatPing] = useState(0); // counts the times the chat was asked to show itself (see ChatPanel's `ping`)
@@ -202,7 +186,6 @@ export default function App() {
   const toast = useCallback((text, kind = 'info', action = null) => {
     const id = Math.random();
     setToasts((t) => [...t, { id, text, kind, action }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 5000);
   }, []);
   // Code Space glides in from the side: put it in place off-screen first, then move it in on the next frames.
   // A branch other than the main line opens showing what it changes (compared with where it started).
@@ -2272,7 +2255,7 @@ export default function App() {
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
 
-      <div className={`toasts${toastsNear ? ' near' : ''}`} ref={toastsRef}>
+      <div className="toasts">
         {toasts.map((t) => (
           <Toast key={t.id} toast={t} onClose={closeToast} />
         ))}
@@ -2281,10 +2264,33 @@ export default function App() {
   );
 }
 
-/** One notice at the bottom. On a phone it can be swiped sideways to get rid of it. */
+/**
+ * One notice at the bottom. It closes by itself (its own timer, paused while the mouse is over it). A click closes an
+ * ordinary notice; an error stays so its text can be selected, and has a close button. On a phone any kind can be swiped away.
+ */
 function Toast({ toast: t, onClose }) {
   const [dx, setDx] = useState(0);
   const start = useRef(null);
+  const left = useRef(t.action ? 12000 : 5000); // time still to go before it closes by itself
+  const timer = useRef(null);
+  const since = useRef(0);
+  const pause = () => {
+    if (timer.current == null) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    left.current = Math.max(1000, left.current - (Date.now() - since.current));
+  };
+  const resume = () => {
+    if (timer.current != null) return;
+    since.current = Date.now();
+    timer.current = setTimeout(() => onClose(t.id), left.current);
+  };
+  useEffect(() => {
+    resume();
+    return () => { clearTimeout(timer.current); timer.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const isError = t.kind === 'error';
   const onTouchStart = (e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, h: false }; };
   const onTouchMove = (e) => {
     const s = start.current;
@@ -2300,10 +2306,20 @@ function Toast({ toast: t, onClose }) {
   };
   const style = dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.2, 1 - Math.abs(dx) / 200), transition: 'none' } : undefined;
   return (
-    <div className={`toast ${t.kind}`} style={style} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+    <div
+      className={`toast ${t.kind}${isError ? '' : ' closable'}`}
+      style={style}
+      onClick={isError ? undefined : () => onClose(t.id)}
+      onMouseEnter={pause}
+      onMouseLeave={resume}
+      onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
+    >
       {t.text}
       {t.action && (
-        <button className="toast-action" onClick={() => { onClose(t.id); t.action.run(); }}>{t.action.label}</button>
+        <button className="toast-action" onClick={(e) => { e.stopPropagation(); onClose(t.id); t.action.run(); }}>{t.action.label}</button>
+      )}
+      {isError && (
+        <button className="toast-close" title="Close" aria-label="Close" onClick={() => onClose(t.id)}>✕</button>
       )}
     </div>
   );
