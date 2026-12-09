@@ -78,7 +78,7 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove
   const hasOutput = !isJob && (m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
 
   return (
-    <div className={`msg run ${card.tone}`}>
+    <div className={`msg run ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
@@ -213,7 +213,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
             title="End the command right away, without letting it finish up">Force stop</button>
   ));
   return (
-    <div className={`msg run later ${card.tone}`}>
+    <div className={`msg run later ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
@@ -397,7 +397,7 @@ function MoveButton({ onMove }) {
 /** What a command's card becomes once its job is in the Console: one line ("Moved to the Console, tab 3") that opens that tab. */
 function MovedLine({ m, onShowTab }) {
   return (
-    <div className="msg run moved">
+    <div className="msg run moved" data-msg={m.id}>
       <button type="button" className="link small" onClick={() => onShowTab?.(m.movedTo)} title="Show this job's tab in the Console">
         {movedWords(m)}
       </button>

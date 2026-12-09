@@ -1,11 +1,14 @@
-description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again or remove for good. Each tab shows its runs as a history, each with the branch and version it ran on in plain words, the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console."
+description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again or remove for good. Each tab shows its runs as a history, each with the branch and version it ran on in plain words, who started it (for a run that came from a chat, a link that opens that chat at the message holding its command), the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console."
 symbols:
   Console:
     description: 'The Console: the row of open tabs, "+ New job" and "Closed", and the tab, form or list on show (asked for a tab, it leaves the form or list for it); a web page a job made shows over it.'
-    fingerprint: 3143a128
+    fingerprint: 8288a564
   TabView:
-    description: "One tab: a top bar with the run's state and its buttons (Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version and output."
-    fingerprint: 8a3b2e97
+    description: "One tab: a top bar with the run's state and its buttons (Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version, who started it and output."
+    fingerprint: 394738d3
+  RunWho:
+    description: "Who started a run: for one that came from a chat still there, a link that opens that chat at the message with its command (an earlier chat is opened again first); otherwise plain words, such as \"you ran it here\" or \"approved in a chat that was removed\"."
+    fingerprint: 3d170f12
   RerunOn:
     description: '"Run again on…": picks another branch, typically where Claude built a fix, and runs the job again on its latest version straight away.'
     fingerprint: 377d93d2

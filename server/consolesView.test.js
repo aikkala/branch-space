@@ -8,7 +8,7 @@ import {
   RUNNING_QUESTION, chatRunning, consoleEntries, isQuietStep, quietSummary, runningManyQuestion, runningMark, runningMergeWords, runningOn,
 } from '../web/src/consoles.js';
 import {
-  closedTabs, consoleRunning, movedWords, openTabs, rerunChoices, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabTitle, versionTitle,
+  closedTabs, consoleRunning, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabTitle, versionTitle,
   versionWords, withTab, withoutTab,
 } from '../web/src/consoleTabs.js';
 
@@ -119,6 +119,57 @@ test('tabs: their runs as a history, titles, which is on show, and live updates'
   assert.equal(runWho({ source: 'person' }), 'you ran it here');
   assert.equal(runWho({ runId: 'r' }), 'approved in a chat');
   assert.equal(runWho({ laterId: 'l' }), 'set up in a chat to run by itself');
+});
+
+test("a Console run says which chat it came from, and finds the message holding its command", () => {
+  // Open chats by branch (as the page has them) and the closed ones (as Earlier chats lists them).
+  const chats = {
+    'feature/x': { id: 'c-x', messages: [{ role: 'user', id: 'u1' }, { role: 'run', id: 'r1' }, { role: 'later', id: 'l2' }] },
+    main: { id: 'c-main', messages: [{ role: 'run', id: 'r9' }, { role: 'later', id: 'l1' }] },
+  };
+  const archive = [{ id: 'c-old', branch: 'feature/x' }];
+  const approved = { runId: 'r1', chat: { id: 'c-x', branch: 'feature/x' }, branch: 'feature/x' };
+
+  // A command approved in a chat still open: that chat, at its message.
+  assert.deepEqual(runChat(approved, chats, archive), { where: 'open', branch: 'feature/x', chatId: 'c-x', messageId: 'r1' });
+  assert.equal(runWho(approved, chats, archive), 'approved in the chat about feature/x');
+  assert.match(runChatTitle(runChat(approved, chats, archive)), /Open the chat about feature\/x and show the message with this command/);
+
+  // One set up to run later in the main line's chat.
+  const later = { laterId: 'l1', chat: { id: 'c-main', branch: 'main' }, branch: 'main' };
+  assert.deepEqual(runChat(later, chats, archive), { where: 'open', branch: 'main', chatId: 'c-main', messageId: 'l1' });
+  assert.equal(runWho(later, chats, archive), 'set up in the chat about main to run by itself');
+
+  // Its chat was closed with "New chat" while the command still waited: the command moved along into the new chat.
+  const carried = { laterId: 'l2', chat: { id: 'c-old', branch: 'feature/x' }, branch: 'feature/x' };
+  assert.deepEqual(runChat(carried, chats, archive), { where: 'open', branch: 'feature/x', chatId: 'c-x', messageId: 'l2' });
+
+  // Its chat is open but the message isn't in it any more: the chat opens at the bottom.
+  const lost = { runId: 'r-gone', chat: { id: 'c-x', branch: 'feature/x' } };
+  assert.deepEqual(runChat(lost, chats, archive), { where: 'open', branch: 'feature/x', chatId: 'c-x', messageId: null });
+  assert.equal(runWho(lost, chats, archive), 'approved in the chat about feature/x');
+  assert.match(runChatTitle(runChat(lost, chats, archive)), /isn't there any more/);
+
+  // Its chat was closed with "New chat": it can be opened again from Earlier chats, then the message looked for.
+  const closed = { runId: 'r5', chat: { id: 'c-old', branch: 'feature/x' } };
+  assert.deepEqual(runChat(closed, chats, archive), { where: 'closed', branch: 'feature/x', chatId: 'c-old', messageId: 'r5' });
+  assert.equal(runWho(closed, chats, archive), 'approved in an earlier chat about feature/x');
+  assert.equal(runWho({ ...closed, runId: null, laterId: 'l5' }, chats, archive), 'set up in an earlier chat about feature/x to run by itself');
+  assert.match(runChatTitle(runChat(closed, chats, archive)), /Open this earlier chat about feature\/x again/);
+
+  // Its chat was removed (the job stayed in the Console): said plainly, with nothing to open.
+  const removed = { runId: 'r7', chat: { id: 'c-removed', branch: 'feature/y' }, branch: 'feature/y' };
+  assert.deepEqual(runChat(removed, chats, archive), { where: 'gone', branch: 'feature/y', chatId: 'c-removed', messageId: null });
+  assert.equal(runWho(removed, chats, archive), 'approved in a chat that was removed');
+  assert.equal(runWho({ laterId: 'l7', chat: { id: 'c-removed' } }, chats, archive), 'set up to run by itself in a chat that was removed');
+  assert.equal(runChatTitle(runChat(removed, chats, archive)), '');
+
+  // Runs the person started in the Console (typed there, or run again) came from no chat and keep their words.
+  assert.equal(runChat({ source: 'person', branch: 'main' }, chats, archive), null);
+  assert.equal(runWho({ source: 'person', branch: 'main' }, chats, archive), 'you ran it here');
+  assert.equal(runChat({ chat: { id: 'c-x' } }, chats, archive), null, 'nothing to find without its command');
+  // Before the page knows the chats, the plain words as before.
+  assert.equal(runWho(approved), 'approved in a chat');
 });
 
 test('"Re-run on…" offers the job\'s own branch first, then the main line, then the rest', () => {

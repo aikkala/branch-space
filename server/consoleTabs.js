@@ -257,14 +257,49 @@ export class ConsoleTabs extends EventEmitter {
   }
 }
 
-/** Who started a Console run, in words for Claude. */
-const whoRan = (j) => (j.source === 'person' ? 'the person ran it themselves' : j.runId ? 'approved in a chat' : j.laterId ? 'set up in a chat to run by itself' : '');
+/**
+ * Where the chat a Console run `j` came from is now (as runChat in web/src/consoleTabs.js works it out for the page):
+ * { where: 'open' | 'closed' | 'gone', branch }, or null for a run that came from no chat. `chats`: the open chats,
+ * each { id, branch, messages }; `archive`: the closed ones, each { id, branch }. 'open' when an open chat holds the
+ * message with its command (the run's own chat first: one set up to run later moves along into the new chat when its
+ * chat is closed with "New chat") or is the run's chat; 'closed' when its chat was closed with "New chat"; 'gone' when
+ * it was removed.
+ */
+export function runChatWhere(j, chats = [], archive = []) {
+  if (!j || j.source === 'person') return null;
+  const id = j.runId ?? j.laterId ?? null;
+  if (!id) return null;
+  const role = j.runId ? 'run' : 'later';
+  const chatId = j.chat?.id ?? null;
+  const open = [...(chats ?? [])].filter(Boolean);
+  const holds = (c) => (c.messages ?? []).some((m) => m.role === role && m.id === id);
+  const holder = open.find((c) => chatId && c.id === chatId && holds(c)) ?? open.find(holds) ?? (chatId ? open.find((c) => c.id === chatId) : null);
+  if (holder) return { where: 'open', branch: holder.branch };
+  const closed = chatId ? (archive ?? []).find((c) => c.id === chatId) : null;
+  if (closed) return { where: 'closed', branch: closed.branch };
+  return { where: 'gone', branch: j.chat?.branch ?? j.branch ?? null };
+}
+
+/**
+ * Who started a Console run, in words for Claude: the person, or which chat it came from (`j.fromChat`: see runChatWhere;
+ * when not known, just "a chat").
+ */
+export function whoRan(j) {
+  if (j.source === 'person') return 'the person ran it themselves';
+  if (!j.runId && !j.laterId) return '';
+  const later = !j.runId;
+  const at = j.fromChat;
+  if (at?.where === 'gone') return later ? 'set up to run by itself in a chat that was removed since' : 'approved in a chat that was removed since';
+  const chat = at?.branch ? `${at.where === 'closed' ? 'an earlier, closed chat' : 'the chat'} about ${at.branch}` : 'a chat';
+  return later ? `set up in ${chat} to run by itself` : `approved in ${chat}`;
+}
 
 /**
  * What Claude is told with every message about the Console (`tabs`: its open ones and the latest closed ones, each
  * { n, name, closed, runs: [job views, oldest first, each with `text`: the end of its output as plain text (only the
  * latest run of an open tab needs it), `file`: where its whole output is, `fresh`: it ended since Claude last heard,
- * `head`: its branch's commit now] }): each tab's command and runs, the version each ran on and how it went, with the
+ * `head`: its branch's commit now, `fromChat`: where the chat it came from is now, see runChatWhere] }): each tab's
+ * command and runs, the version each ran on, who started it (which chat) and how it went, with the
  * end of the latest run's output; and where every run's whole output is saved, so runs can be compared. '' when the
  * Console is empty.
  */

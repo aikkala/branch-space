@@ -9,7 +9,7 @@ import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from '
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
-import { ConsoleTabs, consoleNote } from './consoleTabs.js';
+import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
@@ -2115,11 +2115,16 @@ export class Chats extends EventEmitter {
         const j = this.jobs.get(id);
         if (!j) continue;
         const latest = !t.closed && i === t.runs.length - 1;
-        runs.push({ ...j, text: latest ? this.jobs.tailText(id) : '', file: this.jobs.writeText(id), fresh: j.status !== 'running' && !j.told && !t.closed, head: await headOf(j.branch) });
+        runs.push({ ...j, text: latest ? this.jobs.tailText(id) : '', file: this.jobs.writeText(id), fresh: j.status !== 'running' && !j.told && !t.closed, head: await headOf(j.branch), fromChat: this.runChatOf(j) });
       }
       if (runs.length) out.push({ ...t, runs });
     }
     return out;
+  }
+
+  /** Where the chat a Console run (job `j`) came from is now: open, closed with "New chat", or removed (see runChatWhere). */
+  runChatOf(j) {
+    return runChatWhere(j, this.chats.values(), this.archive);
   }
 
   /** How a job ended, for its chat message (with the end of its output, as plain text: the job keeps all of it). */

@@ -47,8 +47,9 @@ function measureChat() {
  * changes when the chat is moved, so the Console moves along while it has no place of its own. `look` / `onLook`: the
  * tab on show; `page` / `onPage`: a web page a job made, shown inside the Console. `focus` changes each time something
  * asks for the Console: it unfolds and shows the tab. `onClose` closes the window (what runs there goes on).
+ * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
  */
-export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose }) {
+export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat }) {
   const phone = usePhone();
   const narrow = useNarrow();
   const [chat, setChat] = useState(null);
@@ -82,7 +83,8 @@ export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chat
       </div>
       <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
       <Console tabs={tabs} jobs={jobs} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
-               look={look} onLook={onLook} focus={focus} toast={toast} page={page} onPage={onPage} />
+               look={look} onLook={onLook} focus={focus} toast={toast} page={page} onPage={onPage}
+               chats={chats} archive={archive} onShowChat={onShowChat} />
     </Window>
   );
 }
