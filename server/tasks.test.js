@@ -493,8 +493,8 @@ printf '%s\\n' '${JSON.stringify({ type: 'result', result: reply })}'
       { mode: 0o755 },
     );
     const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    await assert.rejects(list.startPlan({ defaultBranch: 'main' }), /Add a waiting task/);
     list.add({ prompt: 'Add a feature', base: 'main' });
-    await assert.rejects(list.startPlan({ defaultBranch: 'main' }), /at least two/);
     list.add({ prompt: 'Write tests', base: 'main' });
 
     await list.startPlan({ defaultBranch: 'main', branches: ['main'] });

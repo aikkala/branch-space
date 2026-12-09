@@ -1402,7 +1402,7 @@ export async function openProject(repoArg, opts = {}) {
 
   router.post('/tasks/plan', wrap(async (_req, res) => {
     refuseWhileUpdating();
-    await tasks.startPlan(await planContext());
+    await tasks.startPlan({ ...(await planContext()), buildDefault: readModelChoices().build });
     res.json({ tasks: tasks.view() });
   }));
 

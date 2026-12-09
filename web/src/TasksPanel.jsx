@@ -4,7 +4,7 @@ import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
 import { autopilotScope } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
-import { canEditTask } from './taskActions.js';
+import { canEditTask, canPlanOneTask } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
 
 /** "15:00", or "Mon 15:00" when that isn't today. */
@@ -30,6 +30,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const plan = view?.plan ?? {};
   const autopilot = view?.autopilot ?? {};
   const waiting = all.filter((t) => t.status === 'waiting');
+  const planOne = canPlanOneTask(waiting, modelOptions);
   // Saved unfinished by the person: left out of planning and autopilot unless added to the list or picked by hand.
   const drafts = all.filter((t) => t.status === 'draft');
   // Tasks picked earlier may have started meanwhile: only waiting ones can still be picked.
@@ -213,10 +214,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         <button className="primary" onClick={onNew}>＋ New task</button>
         <button
           onClick={onPlan}
-          disabled={thinking || waiting.length < 2}
-          title={waiting.length < 2
-            ? 'Add at least two tasks first'
-            : 'Claude sorts the waiting tasks and suggests a model for each: what needs what first, what would clash, what to do first in case Claude reaches its usage limit, and which Claude model and reasoning level suits each task'}
+          disabled={thinking || !planOne.enabled}
+          title={planOne.why ?? 'Claude sorts the waiting tasks and suggests a model for each: what needs what first, what would clash, what to do first in case Claude reaches its usage limit, and which Claude model and reasoning level suits each task'}
         >
           {thinking ? 'Planning…' : '✦ Plan tasks'}
         </button>

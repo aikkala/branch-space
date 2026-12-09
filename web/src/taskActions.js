@@ -57,3 +57,22 @@ export function canPlanAndBuild(task, options) {
   if (task?.status !== 'waiting' || task.resumeFrom || hasOwnModel(task)) return false;
   return !!options && options.planModels?.suggest !== false;
 }
+
+/**
+ * What the Tasks panel's "✦ Plan tasks" button does with `waiting` tasks: { enabled, why }. Two or more: the full plan.
+ * Exactly one: only Claude's quick model pick for it (no building), when Settings lets Claude choose models and the
+ * task has none of its own yet; `why` explains the button in plain words. None: greyed out. Keep in step with
+ * Tasks.startPlan in server/tasks.js.
+ */
+export function canPlanOneTask(waiting, options) {
+  const n = waiting.length;
+  if (n === 0) return { enabled: false, why: 'Add a task first' };
+  if (n > 1) return { enabled: true, why: null };
+  if (options && options.planModels?.suggest === false) {
+    return { enabled: false, why: "With one task, planning only picks its model; turn on 'Let Claude choose a model for each task' in Settings to use it" };
+  }
+  if (!canPlanAndBuild(waiting[0], options ?? {})) {
+    return { enabled: false, why: waiting[0].resumeFrom ? 'Claude has already started on this task, so it carries on with the model it had' : 'This task already has a model, so there is nothing for Claude to pick' };
+  }
+  return { enabled: true, why: "With one task, Claude only picks the model and reasoning level for it (it doesn't start building)." };
+}
