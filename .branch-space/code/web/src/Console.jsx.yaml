@@ -1,8 +1,8 @@
-description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again. Each tab shows its runs as a history, each with the branch and version it ran on in plain words, the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console."
+description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again or remove for good. Each tab shows its runs as a history, each with the branch and version it ran on in plain words, the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console."
 symbols:
   Console:
     description: 'The Console: the row of open tabs, "+ New job" and "Closed", and the tab, form or list on show (asked for a tab, it leaves the form or list for it); a web page a job made shows over it.'
-    fingerprint: 49ce9752
+    fingerprint: 3143a128
   TabView:
     description: "One tab: a top bar with the run's state and its buttons (Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version and output."
     fingerprint: 8a3b2e97
@@ -16,8 +16,8 @@ symbols:
     description: "\"+ New job\": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step."
     fingerprint: 1a1c8595
   ClosedList:
-    description: The closed tabs, latest closed first, each with its command, how many runs and the last one's version, and a way to open it again.
-    fingerprint: 195525a7
+    description: The closed tabs, latest closed first, each with its command, how many runs and the last one's version, \"Open again\" and \"Remove\"; \"Remove all\" sits at the top. Both removals ask first, saying it can't be undone.
+    fingerprint: a7467a09
   BrowserPane:
     description: A web page a job made, shown inside the Console window over its tabs, with a way to open it in a tab of its own and back to the Console.
     fingerprint: "174e7953"

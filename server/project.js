@@ -1097,6 +1097,9 @@ export async function openProject(repoArg, opts = {}) {
   // A finished tab is closed (kept among the closed ones), or a closed one opened again, or renamed.
   router.post('/console/tabs/:id/close', wrap(async (req, res) => res.json({ tab: consoleTabs.close(req.params.id) })));
   router.post('/console/tabs/:id/reopen', wrap(async (req, res) => res.json({ tab: consoleTabs.reopen(req.params.id) })));
+  // Closed tabs removed for good, with their runs and saved output: one, or all of them (open tabs are refused).
+  router.post('/console/tabs/:id/remove', wrap(async (req, res) => res.json({ removed: [consoleTabs.remove(req.params.id)] })));
+  router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
   router.post('/console/tabs/:id/rename', wrap(async (req, res) => res.json({ tab: consoleTabs.rename(req.params.id, req.body.name ?? null) })));
 
   // A command set up in the chat to run by itself once some work has finished: the person approves it once (it then

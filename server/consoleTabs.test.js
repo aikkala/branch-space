@@ -96,3 +96,60 @@ test('Claude is told each tab with its runs, the version each ran on, and the en
   assert.match(note, /Whole outputs: run 1 \(commit abc1234 plus changes\): \/d\/x\.txt/);
   assert.match(note, /cannot type to\s+them, stop them or run them again yourself/);
 });
+
+test('closed tabs can be removed for good, one or all; open or running tabs are refused', { skip: !posix && 'needs a POSIX shell' }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(dir, { pty: false });
+    const tabs = new ConsoleTabs(dir, jobs);
+    const gone = [];
+    tabs.on('tabGone', (id) => gone.push(id));
+    const make = async (id, command) => {
+      const j = jobs.start({ command, folder: dir, branch: 'main', source: 'person', tab: id });
+      if (!command.startsWith('sleep')) await ended(jobs, j.id);
+      return tabs.open({ id, jobId: j.id });
+    };
+    const a = await make('a', 'echo a');
+    const b = await make('b', 'echo b');
+    const c = await make('c', 'echo c');
+    const live = await make('live', 'sleep 30');
+    const saved = jobs.logFile(a.runs[0]);
+    assert.ok(fs.existsSync(saved), 'the run\'s output is saved');
+
+    // An open tab can't be removed, nor can one that still runs.
+    assert.throws(() => tabs.remove('a'), /Close this tab first/);
+    assert.ok(tabs.get('a'));
+    assert.throws(() => tabs.remove('live'), /Close this tab first/);
+    assert.throws(() => tabs.close('live'), /still running/);
+    assert.throws(() => tabs.remove('nope'), /isn't there/);
+
+    // A closed tab goes with its runs, and the page is told.
+    tabs.close('a');
+    tabs.close('b');
+    tabs.close('c');
+    tabs.remove('a');
+    assert.equal(tabs.get('a'), null);
+    assert.equal(jobs.get(a.runs[0]), null, 'its run goes too');
+    assert.deepEqual(gone, ['a']);
+    assert.ok(tabs.get('b') && tabs.get('c'), 'the others stay');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(fs.existsSync(saved), false, 'its saved output goes too');
+    assert.ok(!tabs.list().some((t) => t.id === 'a'), 'Claude is told the Console\'s tabs from this list, so not that one');
+
+    // A closed tab whose run is somehow still going is refused too.
+    const running = jobs.start({ command: 'sleep 30', folder: dir, branch: 'main', source: 'person', tab: 'b' });
+    tabs.tabs.get('b').runs.push(running.id);
+    assert.throws(() => tabs.remove('b'), /still running/);
+    assert.deepEqual(tabs.removeClosed(), ['c'], 'Remove all skips what still runs');
+    assert.ok(tabs.get('b'));
+    assert.ok(tabs.get('live'), 'open tabs are left alone');
+    jobs.force(running.id);
+    jobs.force(live.runs[0]);
+    await ended(jobs, running.id);
+    assert.deepEqual(tabs.removeClosed(), ['b']);
+    assert.deepEqual(tabs.list().map((t) => t.id), ['live']);
+    assert.deepEqual(tabs.removeClosed(), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

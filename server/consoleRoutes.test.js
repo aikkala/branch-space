@@ -218,6 +218,28 @@ test('jobs move to the shared Console, run again there on other branches and ver
     const again = new ConsoleTabs(dataDir, new ChatJobs(dataDir));
     assert.deepEqual(again.list().map((t) => [t.n, t.runs.length, t.closed]), [[1, 5, false], [2, 1, true], [3, 1, false]]);
     assert.equal(consoleNote([]), '');
+
+    // Closed tabs can be removed for good, with their output; open ones can't. Claude is no longer told about them.
+    assert.equal((await post(`/console/tabs/${tab}/remove`)).status, 400, 'an open tab has to be closed first');
+    assert.ok((await state()).consoleTabs.some((t) => t.id === tab));
+    const scratch = await call('/console/jobs', { command: 'echo scratch-tab', branch: 'main' });
+    await ended(scratch.job.id);
+    assert.equal((await post(`/console/tabs/${scratch.tab.id}/remove`)).status, 400, 'a tab not closed yet is refused');
+    await call(`/console/tabs/${scratch.tab.id}/close`);
+    const removed = await call(`/console/tabs/${scratch.tab.id}/remove`);
+    assert.deepEqual(removed.removed, [scratch.tab.id]);
+    assert.ok(!(await state()).consoleTabs.some((t) => t.id === scratch.tab.id), 'the tab is gone from the list');
+    assert.equal(jobs.get(scratch.job.id), null, 'and its run');
+    assert.equal((await post(`/console/tabs/${scratch.tab.id}/remove`)).status, 400, 'it is not there any more');
+    await call('/chat', { text: 'what is in the console now', branch: 'fix-parser' });
+    await idle('fix-parser');
+    assert.doesNotMatch(runsLog().at(-1), /scratch-tab/);
+    assert.match(runsLog().at(-1), /Tab 2: `sleep 30`/, 'the tabs still there are told');
+    // "Remove all" takes every closed tab and leaves the open ones.
+    assert.deepEqual((await call('/console/closed/remove', {})).removed, [mine.tab.id]);
+    assert.ok((await state()).consoleTabs.every((t) => !t.closed), 'no closed tab is left');
+    assert.equal((await state()).consoleTabs.length, 2, 'open tabs stay');
+    assert.deepEqual((await call('/console/closed/remove', {})).removed, []);
   } finally {
     project?.chats.jobs.endAll();
     project?.close();

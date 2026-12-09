@@ -14,7 +14,7 @@ import {
 // "Run again" runs it again on the latest version of its own branch, "Run again on…" on another branch's (where Claude
 // built a fix, say), and "Edit and run again" changes the command first (these sit in the tab's top bar, with Stop); the runs stay in the tab as a history the person can
 // switch between. "+ New job" runs a command of the person's own. Finished tabs can be closed; closed ones are listed
-// under "Closed", from where they can be opened again. Everything run here runs without the chat's approval step, as
+// under "Closed", from where they can be opened again or removed for good. Everything run here runs without the chat's approval step, as
 // the person typed or confirmed it themselves, and Claude in every chat can see it.
 
 /** The time now, ticking every second while `on`. */
@@ -332,8 +332,13 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
   );
 }
 
-/** The closed tabs, latest closed first, each with its command, how many runs and the last one's version, and "Open again". */
+/**
+ * The closed tabs, latest closed first, each with its command, how many runs and the last one's version, "Open again" and
+ * "Remove" (for good, with its output, after asking); "Remove all" at the top does so for every closed tab. The list
+ * itself updates as the server tells the page a tab is gone.
+ */
 function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
+  const [removing, setRemoving] = useState(false);
   const reopen = async (t) => {
     try {
       const res = await api(`/api/console/tabs/${encodeURIComponent(t.id)}/reopen`, {});
@@ -342,22 +347,56 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
       toast?.(err.message, 'error');
     }
   };
+  const remove = async (t) => {
+    if (!window.confirm('Remove this tab and its output for good? This can\'t be undone.')) return;
+    setRemoving(true);
+    try {
+      await api(`/api/console/tabs/${encodeURIComponent(t.id)}/remove`, {});
+    } catch (err) {
+      toast?.(err.message, 'error');
+    } finally {
+      setRemoving(false);
+    }
+  };
+  const removeAll = async () => {
+    const n = tabs.length;
+    if (!window.confirm(`Remove ${n === 1 ? 'the closed tab' : `all ${n} closed tabs`} and ${n === 1 ? 'its' : 'their'} output for good? This can't be undone.`)) return;
+    setRemoving(true);
+    try {
+      await api('/api/console/closed/remove', {});
+    } catch (err) {
+      toast?.(err.message, 'error');
+    } finally {
+      setRemoving(false);
+    }
+  };
   return (
     <section className="console-tab console-closed" aria-label="Closed tabs">
-      <h3 className="small">Closed tabs</h3>
-      <p className="muted small">Their output is kept (and Claude can still read it). Open one again to see it or run it again.</p>
+      <div className="console-closed-head">
+        <h3 className="small">Closed tabs</h3>
+        {tabs.length > 0 && (
+          <button type="button" className="link small console-closed-remove-all" disabled={removing} onClick={removeAll}
+                  title="Remove every closed tab and its output for good">Remove all</button>
+        )}
+      </div>
+      <p className="muted small">Their output is kept (and Claude can still read it). Open one again to see it or run it again, or remove it for good.</p>
       <ul className="console-closed-list">
         {tabs.map((t) => {
           const runs = tabRuns(t, jobs);
           const last = runs.at(-1);
           return (
-            <li key={t.id}>
-              <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">
+            <li key={t.id} className="console-closed-item">
+              <div className="console-closed-info">
                 <b>{tabTitle(t, jobs)}</b>
                 <span className="muted small">
                   {runs.length} {runs.length === 1 ? 'run' : 'runs'}{last ? ` · last on ${versionWords(last, branches)} · ${jobCard(last, last).state}` : ''}
                 </span>
-              </button>
+              </div>
+              <span className="console-closed-buttons">
+                <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">Open again</button>
+                <button type="button" className="console-closed-remove" disabled={removing} onClick={() => remove(t)}
+                        title="Remove this tab and its output for good">Remove</button>
+              </span>
             </li>
           );
         })}

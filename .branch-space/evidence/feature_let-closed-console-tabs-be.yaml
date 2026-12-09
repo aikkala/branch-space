@@ -1,0 +1,26 @@
+done:
+  - Each closed tab in the Closed list has a "Remove" button next to "Open again" that deletes the tab, its runs and their saved output, using the same code as the automatic pruning.
+  - A "Remove all" button at the top of the Closed list removes every closed tab.
+  - Both ask for confirmation in plain words, saying it can't be undone.
+  - Only closed tabs can be removed; open tabs have no button and the server refuses an open tab or one with a job running.
+  - After removing, the list updates at once and Claude is no longer told about the removed tabs.
+  - Tests cover removing one, removing all, and refusing open or running tabs; Code Space descriptions updated; CLAUDE.md checks run.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server can remove one closed tab or all closed tabs for good, reusing the pruning code, and refuses open or running tabs.
+    done: [1, 2, 4, 5]
+    files: [server/consoleTabs.js, server/project.js]
+    evidence:
+      - { kind: test, what: Tab removal logic (one, all, open, running), test: server/consoleTabs.test.js }
+      - { kind: test, what: Removal over the routes, and Claude no longer told about the tab, test: server/consoleRoutes.test.js }
+  - claim: The Closed list shows Remove and Remove all, each asking first in plain words that it can't be undone, and the list follows the server's updates.
+    done: [1, 2, 3, 5]
+    files: [web/src/Console.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: The page builds, command: "npx vite build", result: builds without errors }
+      - { kind: text, what: Not run in a browser; the buttons and confirmations are plain window.confirm calls like those used elsewhere in the page }
+  - claim: Code Space descriptions match the changed code.
+    done: [6]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Map status, command: "node bin/branch-space.js map status" }
