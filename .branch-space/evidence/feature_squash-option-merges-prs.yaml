@@ -1,0 +1,53 @@
+done:
+  - A per-project setting "How finished branches join the main line" offers "Keep all steps" (default) and "Combine into one step"
+  - Merging into the main line here, and accepting a PR into it, shows the current way on the button with a quiet way to switch it for just that one; merging stays one click
+  - PRs on GitHub are accepted the chosen way first, keeping the old fallback when GitHub refuses that way
+  - A combined step gets one plain summary message (Claude's, or the task title or branch name with a short list of its steps), not a pile of old messages
+  - Autopilot combines each feature as it joins the round; the round itself joins the main line with a normal merge
+  - Branch Space records which branch went in as which combined step and uses it so the branch counts as finished everywhere, and the picture marks that step with the branch's name, with its original steps viewable
+  - No rebase option is added, and the words on the page avoid git jargon
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The project setting is saved per project, defaults to keeping all steps, and the per-merge choice overrides it only for work joining the main line or an autopilot round
+    done: [1, 2]
+    files: [server/squash.js, server/repo.js]
+    evidence:
+      - { kind: test, what: Merge-method choice and saved setting, test: server/squash.test.js }
+      - { kind: command, what: Setting and choice tests, command: "node --test --test-name-pattern=\"how a branch joins|project setting\" server/squash.test.js", expect: "# fail 0" }
+  - claim: Combining makes one new step on the main line with only the old main line as its parent, holding all the branch's changes, also when the main line is open in a folder
+    done: [4]
+    files: [server/repo.js]
+    evidence:
+      - { kind: test, what: Combined merge in a real git repository, test: server/squash.test.js }
+  - claim: The combined step's message is Claude's one summary when it answers, otherwise the task title or branch name with the first lines of its steps, always naming the branch and keeping its release notes
+    done: [4]
+    files: [server/squash.js, server/project.js]
+    evidence:
+      - { kind: test, what: Message from Claude and fallback, test: server/squash.test.js }
+  - claim: Branch Space records each combined step and uses the record so the branch counts as finished in the comparison with the main line, in "Clear merged branches", in task starting points and in its autopilot round; undoing the merge forgets it
+    done: [6]
+    files: [server/squash.js, server/repo.js, server/project.js, server/cleanup.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: Record, landed logic and project routes, test: server/squash.test.js }
+  - claim: Autopilot combines each finished feature into its round with Claude's summary, and the round joins the main line with a normal merge even when combining is asked for
+    done: [5]
+    files: [server/project.js, server/gather.test.js]
+    evidence:
+      - { kind: test, what: Autopilot round end to end with a stand-in for Claude, test: server/gather.test.js }
+  - claim: Accepting a PR on GitHub tries the chosen way first with one plain message, falls back as before when GitHub refuses, and reports the combined step for the record
+    done: [3, 4]
+    files: [server/github.js, server/review.test.js]
+    evidence:
+      - { kind: test, what: PR accept order, message and fallback (with a fake gh), test: server/review.test.js }
+  - claim: The page offers the choice on the merge and PR accept buttons (not for rounds or other branches), shows it in Settings, and marks combined steps on the main line with the branch's name and its original steps in the commit panel
+    done: [1, 2, 6, 7]
+    files: [web/src/joinMethod.js, web/src/JoinMethod.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/Settings.jsx, web/src/SidePanel.jsx, web/src/layout.js, web/src/styles.css, server/joinMethod.test.js]
+    evidence:
+      - { kind: test, what: When the choice is offered, its words, and the picture's labels, test: server/joinMethod.test.js }
+      - { kind: command, what: Rules of hooks lint, command: "npm run lint" }
+      - { kind: text, what: Not seen in a running app, text: "The page was built (npx vite build) and linted, but no screenshots were taken; the look of the switch and the step labels has not been checked by eye." }
+  - claim: The Code Space descriptions cover the new and changed code
+    done: []
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No out-of-date descriptions for the new code, command: "node bin/branch-space.js map status", result: "none of the new or changed entries listed" }

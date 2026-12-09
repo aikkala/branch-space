@@ -1,4 +1,4 @@
-description: The "Waiting on GitHub" view of the project's open PRs and issues, with a way to make a task from an issue, to write a new issue (the "New issue" button, shown only when the project is on GitHub) and to try a PR in the app.
+description: The "Waiting on GitHub" view of the project's open PRs and issues, with a way to make a task from an issue, to write a new issue (the "New issue" button, shown only when the project is on GitHub) and to try a PR in the app. Accepting a PR into the main line says whether its steps are kept or combined into one, and can switch that just for this PR.
 symbols:
   useGithubOverview:
     description: >

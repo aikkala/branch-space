@@ -1,0 +1,12 @@
+description: >
+  The page's side of how finished branches join the main line, keeping all steps or combining them into one, in plain words, and when a merge or PR accept offers the choice.
+symbols:
+  joinChoice:
+    description: The way a branch would join the main line when the person can choose it (the project's setting to start with), or none for merges between other branches and for autopilot rounds.
+    fingerprint: fc9de9a9
+  joinButtonText:
+    description: The merge button's words, with how the branch joins when there is a choice.
+    fingerprint: 2852517d
+  roundBranches:
+    description: The autopilot rounds, from the task list; kept in step with the server's.
+    fingerprint: 9a1bb2c5

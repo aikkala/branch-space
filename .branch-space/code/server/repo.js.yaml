@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "cf14485c"
+    fingerprint: "5965268c"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -43,13 +43,28 @@ symbols:
     description: The working folders of this repository and which branch each has open.
     fingerprint: 15a06122
   Repo.merge:
-    description: Merges one branch into another with a merge commit, and returns where the target was and is now so the merge can be undone.
+    description: Merges one branch into another, either keeping all its steps with a merge commit or, when asked, combining them into one new step (see server/squash.js), and returns where the target was and is now so the merge can be undone.
     notes: >
       The release notes written in the branch's own commits (the ones the target doesn't have yet) are added to the merge's message, each once, or a single "none" when every one said none (see server/releaseNotes.js), so they travel with the history.
-    fingerprint: e52a4474
+    fingerprint: e900c622
   Repo.validBranchName:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2
+  Repo.mergeMethod:
+    description: How finished branches join the main line in this project, "Keep all steps" (the default) or "Combine into one step", kept in the repository's own git settings like the main line.
+    fingerprint: e0508fd0
+  Repo.setMergeMethod:
+    description: Changes how finished branches join the main line in this project.
+    fingerprint: 480d053d
+  Repo.landedIn:
+    description: Whether all of a branch's work is in another line, counting also a branch that went in as one combined step (from Branch Space's own record) and hasn't moved since.
+    fingerprint: d6a6de7d
+  Repo.combinedInto:
+    description: Finds the record of the combined step that brought a branch, as it is now, into a line, if there is one.
+    fingerprint: ee049222
+  Repo.squashMerge:
+    description: Combines a branch's steps into one new step on the target, with one summary message, moving an open folder of the target along with it.
+    fingerprint: 8011154c
   Repo.mergedInto:
     description: Which other branches each branch's work has gone into, for greying out branches merged somewhere other than the main line.
     notes: >

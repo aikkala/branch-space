@@ -12,6 +12,7 @@ symbols:
       - Put a project kept on this computer only on GitHub when asked from the project menu, with the start screen's step
       - Tell the open browser tabs when branches, Claude's work, chats or reviews change
       - Close the GitHub issues behind a branch when it is merged into the main line here (reopened by Undo)
+      - Merge branches, and accept PRs, the way the project's setting or the person's choice for that merge says (keep all steps or combine into one), remember each combined step, and count such branches as finished and in their autopilot round
       - Switch autopilot on by itself when Claude allowance would otherwise go unused (Settings → Use leftover Claude allowance), telling the person
       - Post a new issue on this project's GitHub page or on another open project's, with its linked task on that project's list
       - Follow the open PRs on GitHub, including ones from someone else's copy of the project
@@ -27,4 +28,4 @@ symbols:
       - "Keep the shared Console (consoleTabs.js): move a job there from its chat, start the person's own jobs on the branch they pick, re-run a tab's job on the latest version of a branch (with its command changed, if asked), close and reopen tabs, send their live updates and serve the pictures and pages jobs made; a chat where a job still runs is removed only once the person agreed to stop it"
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: c26e3d71
+    fingerprint: d9b9d31c
