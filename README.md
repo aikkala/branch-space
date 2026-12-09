@@ -254,7 +254,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   first in case Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one
   is built on that task's branch once it is done. Pressing **▶ Autopilot…** asks which tasks it should build: all the
   waiting tasks (and any added later), or only the ones you tick (a ticked task that builds on another one brings
-  that one along); the others stay waiting, marked *not for autopilot*. **■ Stop autopilot** stops it. Autopilot first has Claude plan the tasks (and plans again
+  that one along). While it runs, each waiting task has an **Autopilot: on / off** switch: flip it to leave a task
+  out or add it, without stopping autopilot (a task another switched-on task builds on stays on, *needed by task #N*).
+  Once you switch one off, tasks you add later start off too. **■ Stop autopilot** stops it. Autopilot first has Claude plan the tasks (and plans again
   whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
   waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
   finish, or when Claude hits its usage limit (it then waits for the limit to reset and carries on with the

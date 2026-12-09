@@ -1,0 +1,29 @@
+done:
+  - While autopilot is on, each waiting task card has an "Autopilot: on / off" switch showing whether autopilot will build it
+  - Flipping it changes what autopilot builds right away, without stopping autopilot, and open pages see the change
+  - Switching a task off in an "every task" run turns it into a picked run of the others; tasks added later then start off
+  - Switching a task on in a picked run adds it (and autopilot plans it in if needed)
+  - A task that a switched-on task builds on stays on and can't be switched off, with "needed by task #N"
+  - The line under the autopilot controls stays correct after switching; the old "not for autopilot" text is replaced, and the coloured edge is left alone
+  - When nothing is left switched on, autopilot stops with its "picked tasks are done" note
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server can switch a waiting task on or off for autopilot while it runs, saves it and tells open pages, refusing a task another switched-on task needs
+    done: [2, 3, 4, 5, 7]
+    files: [server/tasks.js, server/project.js, server/autopilotToggle.test.js]
+    evidence:
+      - { kind: test, what: Switching off, on, needed tasks, replanning and the done note, test: server/autopilotToggle.test.js, result: 10 tests pass }
+      - { kind: test, what: Existing autopilot pick tests still pass, test: [server/autopilotPick.test.js, server/autopilotPickList.test.js], result: pass }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1170 tests, 0 failures" }
+  - claim: Waiting task cards show an "Autopilot on / off" switch while autopilot runs, locked with "needed by task #N" when another task builds on it, and the line under the controls counts the waiting tasks still switched on
+    done: [1, 5, 6]
+    files: [web/src/TasksPanel.jsx, web/src/autopilotScope.js, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Task list during a picked autopilot run, file: task-list-autopilot-switches.png, result: "Switches on the four waiting cards; #13 is on and locked with 'needed by task #14'; #15 is off; the line says 3 waiting tasks are switched on" }
+      - { kind: test, what: The page's switch rule and line text agree with the server, test: server/autopilotToggle.test.js }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: no lint errors, build succeeds }
+  - claim: The README and Code Space descriptions explain the switch
+    done: [1]
+    files: [README.md, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions for the new code are confirmed, command: "node bin/branch-space.js map status", result: "neededBy, switchedOnly, setAutopilotTask, autopilotSwitches and pickedLine are not listed as out of date" }

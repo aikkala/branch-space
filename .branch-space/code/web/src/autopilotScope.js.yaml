@@ -1,7 +1,15 @@
 description: >
-  The page's copy of which tasks autopilot works on when the person picked only some, so the task list can mark the ones it leaves alone.
+  The page's copy of which tasks autopilot works on when the person picked only some, so the task list can show each waiting task's "Autopilot: on / off" switch and say how many tasks autopilot still builds.
 symbols:
   autopilotScope:
     description: >
       The picked tasks and every task they build on; nothing picked means autopilot works on every task.
     fingerprint: 4d1d7a50
+  autopilotSwitches:
+    description: >
+      For each waiting task while autopilot runs: whether autopilot builds it, and which task autopilot builds needs it (so its switch stays on and can't be flipped). Same rule as the server's neededBy.
+    fingerprint: d146b598
+  pickedLine:
+    description: >
+      The start of the line under the autopilot controls in a picked run: how many waiting tasks are still switched on, or that autopilot stops once the work in progress is done when none are.
+    fingerprint: ee469f74
