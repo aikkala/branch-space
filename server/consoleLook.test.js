@@ -1,5 +1,5 @@
 // Run with: npm test
-// How the shared Console looks (web/src): one panel beside the chat (not a window of its own) with a tab per job and
+// How the shared Console looks (web/src): a window of its own, apart from the chat, with a tab per job and
 // its runs as a history, "Run again", "Run again on…" and "Edit and run again" in its top bar, "+ New job", closed tabs to reopen; "Move to
 // Console" on a chat's job card; plain words ("version", never "commit"); and the old terminals gone.
 import { test } from 'node:test';
@@ -12,12 +12,41 @@ const chat = read('ChatPanel.jsx');
 const card = read('ChatRun.jsx');
 const css = read('styles.css');
 
-test('the Console is a panel beside the chat, behind the tall button along its right side', () => {
-  assert.match(chat, /<Console tabs=\{consoleTabs\}/);
-  assert.match(chat, /className=\{`chat-consoles-edge[\s\S]{0,600}<TypeIcon type="terminal" \/>/);
-  assert.doesNotMatch(panel, /<Window\b/, 'not a separate window');
-  const at = css.indexOf('.chat button.chat-consoles-edge {');
-  assert.match(css.slice(at, css.indexOf('}', at)), /top: 0; bottom: 0; right: 0/);
+test('the Console is a window of its own, not a panel inside the chat', () => {
+  const win = read('ConsoleWindow.jsx');
+  assert.match(win, /<Window as="aside" className=\{`console-win[^]*id="console"[^]*name="console"/, 'a movable window that remembers its place');
+  assert.match(win, /<Console tabs=\{tabs\}/);
+  assert.match(win, /besideChatBox\(/, 'put beside the chat until moved');
+  assert.match(win, /Back to chat/, 'a way back on a phone or narrow screen');
+  assert.doesNotMatch(panel, /<Window\b/, 'the Console itself is only what goes inside the window');
+  // Nothing of the old panel is left in the chat: no Console, no tall button on its edge, no divider, no wider chat.
+  assert.doesNotMatch(chat, /<Console\b|chat-consoles|ConsolesDivider|withConsolesBox|TypeIcon/);
+  assert.equal(existsSync(new URL('../web/src/ConsolesDivider.jsx', import.meta.url)), false);
+  assert.doesNotMatch(read('chatPlacement.js'), /withConsolesBox|ConsolesWidth/);
+  assert.doesNotMatch(css, /chat-consoles|with-consoles|chat-split/);
+  assert.match(css, /\.console-win \{/);
+});
+
+test('the top bar has a Console button beside "Chat with Claude" that opens and closes the window and says what runs', () => {
+  const app = read('App.jsx');
+  const chatButton = app.indexOf("'Chat with Claude'");
+  const consoleButton = app.indexOf('consoles-toggle');
+  assert.ok(chatButton > 0 && consoleButton > chatButton && consoleButton - chatButton < 600, 'right after the chat button');
+  const button = app.slice(consoleButton, app.indexOf('</button>', consoleButton));
+  assert.match(button, /consoleOpen \? setConsoleOpen\(false\) : showConsoleTab\(null\)/);
+  assert.match(button, /runningMark\(consoleRunningNow\)/);
+  assert.match(app, /<ConsoleWindow[^]*onClose=\{\(\) => setConsoleOpen\(false\)\}/);
+  // Whatever brings up the Console opens its window on the tab, without opening the chat.
+  const show = app.slice(app.indexOf('const showConsoleTab'), app.indexOf('const showConsolePage'));
+  assert.match(show, /setConsoleOpen\(true\)/);
+  assert.match(show, /setConsoleLook\(tab\)/);
+  assert.doesNotMatch(show, /openChat/);
+  assert.match(app, /onShowConsole=\{showConsoleTab\}/);
+  assert.match(app, /onPage=\{showConsolePage\}/);
+  // The chat hands "Move to Console", a job's line and web pages to the page.
+  assert.match(chat, /showTab\(res\.tab\?\.id\)/);
+  assert.match(chat, /const showTab = \(id\) => onShowConsole\?\.\(/);
+  assert.match(chat, /const openPage = \(p\) => onPage\?\.\(/);
 });
 
 test('a tab offers Run again, Run again on…, Edit and run again and Close; runs show as a history; New job and Closed are there', () => {

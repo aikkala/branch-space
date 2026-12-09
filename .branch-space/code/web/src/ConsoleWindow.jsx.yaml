@@ -1,0 +1,6 @@
+description: >
+  The shared Console's own window, apart from the chat: opened and closed with the top bar's "Console" button, or brought up on the right tab by whatever needs it. It moves, resizes, folds away and fills the page like every other window and remembers where it was put; until then it sits beside the open chat, or on the right of the page. On a phone or narrow screen it fills the screen, with "Back to chat".
+symbols:
+  ConsoleWindow:
+    description: The window holding the Console (Console.jsx), placed beside the chat until the person moves it, unfolded and turned to the asked-for tab each time something asks for the Console, and with a button back to the chat or the branches on a phone or narrow screen.
+    fingerprint: 09f6a500

@@ -350,7 +350,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   approved, the command runs as a **job**: its card in the chat shows the command, then its live output (not folded
   away; colours and progress bars show as in a terminal, as each job runs in a terminal of its own behind the scenes),
   whether it is still running, finished OK or failed (with its exit code), and a **Stop** button. Pictures (PNG, JPG,
-  SVG, GIF) it makes in the project show on its card, and web pages it makes open beside the chat. Several jobs can
+  SVG, GIF) it makes in the project show on its card, and web pages it makes open in the Console's window. Several jobs can
   run side by side, and the chat stays open meanwhile: you can keep talking, and with every message you send Claude is
   told each of the chat's jobs, how it stands and the end of its output (Claude isn't interrupted when a job finishes:
   ask it, for example "how did the tests go?"). Each job's whole output is saved with it, so Claude can read all of it
@@ -371,9 +371,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   new, or anything more than running an existing script (such as code typed right into the command), is asked
   about every time. Claude is told to run only scripts that are already there, never to write new ones or change
   files first, and it still can't edit anything itself.
-- **The Console**: one for the whole project, beside every chat. The tall **Console** button along the chat's right
-  side unfolds it as a panel on the chat's right (on a phone it covers the chat; **Back to chat** switches back). It
-  holds jobs from every branch and chat, each in a tab of its own, and several can run at once. A job gets there in
+- **The Console**: one for the whole project, in a window of its own. The **Console** button at the top of the page,
+  next to **Chat with Claude**, opens and closes it, and the Console can be open with the chat closed or the other way
+  round. Like the other windows it can be moved, resized, folded away and made to fill the page, and it remembers where
+  you put it; until then it sits beside the chat when the chat is open, so it doesn't cover it. Clicking a job's line in
+  a chat, **Move to Console**, a job asking for a password and a web page a job made all bring the window up on the
+  right tab. On a phone or a narrow screen it fills the screen, with **Back to chat** to go back. It holds jobs from every branch and chat, each in a tab of its own, and several can run at once. A job gets there in
   three ways:
   - **Move to Console** on a job's card in a chat: the job (still running, or finished) moves into a tab with its
     command, live output and how it ended, and the card becomes one line, "Moved to the Console, tab 3", that opens
@@ -400,7 +403,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 
   **New chat** leaves the old chat's jobs running with it under **Earlier chats**, which marks chats where a job still
   runs ("1 running"); removing such a chat asks first ("A program is still running in this chat. Stop it and remove the
-  chat?"). While jobs run in the Console, the top bar's **Console · 2 running** button opens it. Merging into a branch
+  chat?"). While jobs run in the Console, the top bar's button says so (**Console · 2 running**). Merging into a branch
   while a job runs there, in a chat or the Console, asks first ("Merge anyway, or wait until it finishes?"). The steps
   Claude takes while building a branch belong to no chat: they show under **Claude's steps** in the branch's side
   panel, in a colour of their own; its real commands (tests, installs) show in full with their output folded under

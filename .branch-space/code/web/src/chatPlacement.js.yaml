@@ -1,5 +1,5 @@
 description: >
-  Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser. The same sums move and resize every other window (Window.jsx), each with its own smallest size, and remember where those were put.
+  Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser. The same sums move and resize every other window (Window.jsx), each with its own smallest size, and remember where those were put; also where the Console window goes beside the chat.
 symbols:
   resizeBox:
     description: Works out the panel's new size when an edge or corner is dragged, keeping the opposite edge still and the panel no smaller than its minimum.
@@ -13,15 +13,6 @@ symbols:
   saveBox:
     description: Remembers where a window was put, or forgets it when the window is put back in its usual place.
     fingerprint: c774b4bc
-  withConsolesBox:
-    description: "Where a chat moved or resized by the person is drawn while its console panel is open: wider by the panel, on its right, kept on screen."
-    fingerprint: 7c9e56d1
-  clampConsolesWidth:
-    description: Keeps the width asked for by dragging the line between the chat and the Console within bounds, so neither side gets too narrow to use.
-    fingerprint: 46ca61d7
-  loadConsolesWidth:
-    description: Reads the width the person last chose for the Console beside the chat in this browser, or none for the usual width.
-    fingerprint: cd64f344
-  saveConsolesWidth:
-    description: Remembers the width chosen for the Console beside the chat, or forgets it to go back to the usual one.
-    fingerprint: dcc90967
+  besideChatBox:
+    description: Where the Console window goes while it has no place of its own yet and the chat is open - on the chat's right when there is room, else on its left, as high as the chat and never over it; none when neither side has room, so it keeps its usual place.
+    fingerprint: 8c0f371b

@@ -18,6 +18,7 @@ import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
 import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
+import { ConsoleWindow } from './ConsoleWindow.jsx';
 import { loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { ReviewPanel } from './ReviewPanel.jsx';
@@ -48,7 +49,7 @@ import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
 import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
-import { runningMergeWords, runningOn } from './consoles.js';
+import { runningMark, runningMergeWords, runningOn } from './consoles.js';
 import { consoleRunning } from './consoleTabs.js';
 import { showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM } from './touch.js';
@@ -156,9 +157,11 @@ export default function App() {
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
   const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
-  const [chatConsolesShown, setChatConsolesShown] = useState(false); // the Console's panel beside the chat is open (it is wider then)
-  // The chat is asked to show the Console ({ tab, n }: on tab `tab` when given; `n` changes each time it is asked).
-  const [consoleFocus, setConsoleFocus] = useState(null);
+  // The shared Console, in a window of its own (ConsoleWindow.jsx), open or not whether the chat is open or not.
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [consoleLook, setConsoleLook] = useState(null); // the Console's tab on show
+  const [consolePage, setConsolePage] = useState(null); // a web page a job made, shown in the Console: { url, title }
+  const [consoleFocus, setConsoleFocus] = useState(0); // counts the times the Console was asked to show itself (unfolds it)
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
@@ -251,7 +254,7 @@ export default function App() {
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
-    const chatW = chatDocked && W > 700 ? (chatConsolesShown ? 874 : 400) : 0; // the chat sits on the left (wider with its consoles)
+    const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
     const historyW = graph.history ? 130 : 0; // room for the "earlier changes" label on the left
     const usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
     const usableH = H - 160;
@@ -261,7 +264,7 @@ export default function App() {
     const left = 60 + chatW + historyW;
     const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked, chatConsolesShown]);
+  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
@@ -1122,12 +1125,20 @@ export default function App() {
     if (res.chat) setChat(branch, res.chat);
   };
 
-  // ---- the shared Console, beside the chat (see Console.jsx) -----------------------------------------------
-  // Show the Console (on tab `tab`, when given): the chat opens (on its branch, or the main line's) with the Console beside it.
+  // ---- the shared Console, in its own window (see ConsoleWindow.jsx and Console.jsx) ------------------------
+  // Show the Console window (on tab `tab`, when given): it opens, or unfolds and comes back to the tab if already open.
+  // The chat stays as it is.
   const showConsoleTab = (tab) => {
-    if (!chatOpen) openChat(chatBranch ?? state.defaultBranch);
-    setConsoleFocus((f) => ({ tab, n: (f?.n ?? 0) + 1 }));
+    setConsoleOpen(true);
+    if (tab) setConsoleLook(tab);
+    setConsoleFocus((n) => n + 1);
   };
+  // A web page a job made (from its card in a chat or its tab): shown in the Console window.
+  const showConsolePage = (page) => {
+    setConsolePage(page ?? null);
+    if (page) showConsoleTab(null);
+  };
+  const consoleRunningNow = consoleRunning(state?.consoleTabs ?? [], state?.chatJobs ?? []);
   // A job asks for a password: its card in the chat, or its tab in the Console, opens to show the box for it.
   useEffect(() => {
     for (const j of state?.chatJobs ?? []) {
@@ -1391,13 +1402,17 @@ export default function App() {
           >
             {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
           </button>
-          {/* (Only while jobs run in the Console: a way to it.) */}
-          {consoleRunning(state.consoleTabs ?? [], state.chatJobs ?? []) > 0 && (
-            <button className="fit consoles-toggle busy" onClick={() => showConsoleTab(null)}
-                    title="Jobs are running in the Console: show it, beside the chat">
-              Console · {consoleRunning(state.consoleTabs ?? [], state.chatJobs ?? [])} running
-            </button>
-          )}
+          {/* The shared Console's own window, opened and closed here; it says when jobs run there. */}
+          <button
+            className={`fit consoles-toggle${consoleOpen ? ' active' : ''}${consoleRunningNow ? ' busy' : ''}`}
+            onClick={() => (consoleOpen ? setConsoleOpen(false) : showConsoleTab(null))}
+            aria-pressed={consoleOpen}
+            title={consoleOpen
+              ? 'Close the Console (what runs there goes on)'
+              : `Show the Console: jobs from every branch and chat, to run again or start your own${consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now)` : ''}`}
+          >
+            {consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
+          </button>
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
             going on), and the always-there tools (usage, Settings and, when needed, "More"). Empty groups are hidden
@@ -2003,10 +2018,8 @@ export default function App() {
         onResend={resendChat}
         onRun={chatRun}
         chatJobs={state.chatJobs ?? []}
-        consoleTabs={state.consoleTabs ?? []}
-        consoleFocus={consoleFocus}
-        onConsolesShown={setChatConsolesShown}
-        toast={toast}
+        onShowConsole={showConsoleTab}
+        onPage={showConsolePage}
         onClear={clearChat}
         onReopen={reopenChat}
         onForgetClosed={forgetClosedChat}
@@ -2022,6 +2035,25 @@ export default function App() {
         ping={chatPing}
         draft={chatDraft}
       />
+
+      {consoleOpen && (
+        <ConsoleWindow
+          tabs={state.consoleTabs ?? []}
+          jobs={state.chatJobs ?? []}
+          branches={state.branches}
+          defaultBranch={state.defaultBranch}
+          toast={toast}
+          chatOpen={chatOpen}
+          chatBranch={chatTarget}
+          chatPlace={chatPlace}
+          look={consoleLook}
+          onLook={setConsoleLook}
+          page={consolePage}
+          onPage={(p) => setConsolePage(p ?? null)}
+          focus={consoleFocus}
+          onClose={() => setConsoleOpen(false)}
+        />
+      )}
 
       <TasksPanel
         tasks={state.tasks}

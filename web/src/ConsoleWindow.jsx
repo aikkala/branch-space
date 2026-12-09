@@ -1,0 +1,88 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { Console } from './Console.jsx';
+import { Window, usePhone } from './Window.jsx';
+import { besideChatBox } from './chatPlacement.js';
+
+// The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
+// "Console" button, or brought up on the right tab by whatever needs it (a job's line in a chat, "Move to Console", a job
+// asking for a password, a web page a job made). It can be moved, resized, folded away and made to fill the page like
+// every other window, and remembers where it was put. Until then it sits beside the chat when the chat is open (so it
+// doesn't cover it), or on the right of the page. On a phone or a narrow screen it fills the screen, with a button back.
+
+const NARROW_QUERY = '(max-width: 760px)';
+
+/** Whether the page is narrow right now (the Console then fills it, as on a phone). */
+function useNarrow() {
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(NARROW_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(NARROW_QUERY);
+    if (!mq) return undefined;
+    const update = () => setOn(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+  return on;
+}
+
+/** How far down the page the top bar reaches (it can wrap to two or three rows on a narrow page), or null. */
+function topBarBottom() {
+  const bar = document.querySelector('.branch-topbar');
+  const app = bar?.parentElement;
+  if (!bar || !app) return null;
+  return Math.round(bar.getBoundingClientRect().bottom - app.getBoundingClientRect().top);
+}
+
+/** Where the open chat is drawn now (its box and the area it sits in), or null while it is closed, folded or full. */
+function measureChat() {
+  const el = document.querySelector('aside.chat:not(.closed):not(.minimised):not(.full):not(.phone)');
+  const parent = el?.offsetParent;
+  if (!el || !parent) return null;
+  return { box: { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }, W: parent.clientWidth, H: parent.clientHeight };
+}
+
+/**
+ * The Console window. `tabs`, `jobs`, `branches`, `defaultBranch`, `toast`: as for Console. `chatOpen` and `chatBranch`:
+ * whether the chat is open and on which branch (a new job runs there by default); `chatPlace` (the chat's placement)
+ * changes when the chat is moved, so the Console moves along while it has no place of its own. `look` / `onLook`: the
+ * tab on show; `page` / `onPage`: a web page a job made, shown inside the Console. `focus` changes each time something
+ * asks for the Console: it unfolds and shows the tab. `onClose` closes the window (what runs there goes on).
+ */
+export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose }) {
+  const phone = usePhone();
+  const narrow = useNarrow();
+  const [chat, setChat] = useState(null);
+  const [below, setBelow] = useState(null); // where the top bar ends, for a narrow page
+  // Where the chat is, so the Console can sit beside it (measured again when the chat opens, moves or the page resizes).
+  useLayoutEffect(() => {
+    const measure = () => {
+      setChat(chatOpen ? measureChat() : null);
+      setBelow(topBarBottom());
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [chatOpen, chatPlace, focus]);
+  const beside = !phone && !narrow && chat ? besideChatBox(chat.box, chat.W, chat.H) : null;
+  const small = phone || narrow;
+  // (On a narrow page it fills the page under the top bar, which keeps its buttons, "Console" among them, in sight.)
+  const style = beside ? { left: beside.x, top: beside.y, width: beside.w, height: beside.h, right: 'auto', bottom: 'auto' }
+    : narrow && !phone && below ? { top: below + 8 } : undefined;
+  return (
+    <Window as="aside" className={`console-win${small ? ' narrow' : ''}`} id="console" name="console" restoreKey={focus}
+            title="Console" style={style} onClose={onClose} flexBody aria-label="The Console">
+      <div className="console-win-head">
+        <h2>Console</h2>
+        {small && (
+          <button type="button" className="msg-build console-win-back" onClick={onClose}
+                  title="Close the Console (what runs there goes on)">
+            {chatOpen ? '‹ Back to chat' : '‹ Back to the branches'}
+          </button>
+        )}
+      </div>
+      <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
+      <Console tabs={tabs} jobs={jobs} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
+               look={look} onLook={onLook} focus={focus} toast={toast} page={page} onPage={onPage} />
+    </Window>
+  );
+}

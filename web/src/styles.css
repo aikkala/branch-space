@@ -582,6 +582,27 @@ p.dep-unsaved { margin: 4px 0 0; }
 blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: rgba(143, 180, 255, 0.07); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
 .console-command { display: block; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-run-output); white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
 .consoles-toggle.busy { border-color: var(--c-console-win-running); }
+button.consoles-toggle.active { border-color: var(--c-console-you); color: var(--c-console-you); }
+
+/* The shared Console's own window (ConsoleWindow.jsx). Its usual place is on the right of the page; while the chat is
+   open it is put beside the chat instead (set on the element), until the person moves it. Over a chat filling the
+   page, so something opened from there (a job's tab, a web page) comes on top. */
+.console-win {
+  position: absolute; top: 56px; right: 16px; bottom: 16px; width: min(680px, calc(100% - 32px)); z-index: 10;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  padding: 28px 16px 14px; backdrop-filter: blur(8px); box-shadow: 0 12px 40px var(--c-chat-shadow);
+}
+.console-win.floating { z-index: 10; }
+.app:has(.chat.full) .console-win { z-index: 16; }
+.console-win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.console-win-head h2 { margin: 0; font-size: 17px; }
+.console-win-intro { margin: 2px 0 8px; }
+.console-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+/* A narrow page (not a phone): the Console fills it under the top bar, over the chat, with "Back to chat". */
+@media (max-width: 760px) {
+  .console-win.narrow:not(.floating):not(.full):not(.phone) { left: 12px; right: 12px; bottom: 12px; width: auto; z-index: 17; }
+}
 
 /* The branch panel's console (JobConsole.jsx). */
 .job-console { margin-top: 10px; }
@@ -795,30 +816,9 @@ button.link:hover { background: none; }
 .chat .chat-icon { background: none; border: 0; color: var(--muted); padding: 4px; line-height: 0; border-radius: 6px; }
 .chat .chat-icon:hover { color: var(--text); background: var(--c-chat-icon-hover); }
 .chat .close { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 0 4px; }
-/* The chat's own consoles (ChatConsoles in Consoles.jsx): a panel on the right of the chat, folded away until opened.
-   Docked, the chat grows wider to make room; moved or resized, ChatPanel draws it wider (see withConsolesBox). */
-.chat.with-consoles:not(.floating):not(.full):not(.phone) { width: min(854px, calc(100% - 32px)); }
-.chat-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 14px; }
-.chat-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.chat-consoles { flex: 0 0 640px; max-width: 60%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); padding-left: 14px; position: relative; }
-/* A width the person chose by dragging the line between the chat and the Console (ConsolesDivider.jsx); neither side
-   gets squeezed away when the window is narrower than it was then. */
-.chat-consoles.sized { flex-basis: var(--chat-consoles-w); max-width: calc(100% - 274px); min-width: min(260px, 50%); }
-.chat-split { position: absolute; top: 0; bottom: 0; left: -8px; width: 15px; z-index: 2; cursor: col-resize; touch-action: none; outline: none; }
-.chat-split::before { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 3px; border-radius: 2px; }
-.chat-split::after { content: ""; position: absolute; top: calc(50% - 20px); left: 5px; width: 5px; height: 40px; border-radius: 3px; background: var(--muted); opacity: 0.6; }
-.chat-split:hover::before, .chat-split:focus-visible::before, .chat.splitting .chat-split::before { background: var(--c-console-you); }
-.chat-split:hover::after, .chat-split:focus-visible::after, .chat.splitting .chat-split::after { background: var(--c-console-you); opacity: 1; }
-/* While dragging: no text gets selected, and web pages shown beside the Console don't swallow the pointer. */
-.chat.splitting { user-select: none; cursor: col-resize; }
-.chat.splitting iframe { pointer-events: none; }
-@media (pointer: coarse) { .chat-split { left: -13px; width: 25px; } .chat-split::before { left: 11px; } .chat-split::after { left: 10px; } }
-.chat-consoles-head { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 8px; }
-.chat-consoles-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.chat-consoles .term { flex: 1 1 auto; }
-.chat-consoles .term-body { max-height: none; flex: 1 1 auto; }
+.chat-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* The Console's view under its tabs, with the web page pane over it (BrowserPane in Console.jsx). */
-.chat-consoles-view { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.console-view { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .browser-pane { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
 .browser-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; background: var(--c-browser-bar); border-bottom: 1px solid var(--c-console-border); }
 .browser-bar a, .msg-made-pages a { color: var(--c-default); }
@@ -829,21 +829,6 @@ button.link:hover { background: none; }
 .msg-made-images figure { margin: 0; max-width: 100%; }
 .msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
 .msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-/* The tall button along the chat's right side that opens and folds the Console (like the side button to Code Space,
-   but always there, as it also says when something runs). */
-.chat:not(.closed) { padding-right: 34px; }
-.chat button.chat-consoles-edge {
-  position: absolute; top: 0; bottom: 0; right: 0; width: 26px; padding: 0; margin: 0; overflow: hidden;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  border: 0; border-left: 1px solid var(--border); border-radius: 0 13px 13px 0; background: transparent;
-  color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em;
-}
-.chat button.chat-consoles-edge:hover, .chat button.chat-consoles-edge:focus-visible { color: var(--c-console-you); background: var(--c-console-you-soft); }
-.chat button.chat-consoles-edge.active { color: var(--c-console-you); background: var(--c-console-tab-active); }
-.chat button.chat-consoles-edge.busy { color: var(--c-console-win-running); border-left: 2px solid var(--c-console-win-running); }
-.chat-consoles-edge svg { width: 18px; height: 18px; flex: 0 0 auto; }
-.chat-consoles-edge-arrow { font-size: 22px; line-height: 1; }
-.chat-consoles-edge-label { writing-mode: vertical-rl; white-space: nowrap; }
 .term-tab-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-tab .spinner { margin: 0; }
 .term-add.active { background: var(--c-console-tab-active); }
@@ -1244,9 +1229,6 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 /* ---- the task list -------------------------------------------------------- */
 .tasks-dock { position: absolute; left: 16px; bottom: 16px; z-index: 8; display: flex; gap: 8px; transition: left 0.25s; }
 .tasks-dock.beside-chat, .tasks.beside-chat { left: 412px; }
-/* Beside a docked chat with its console panel open (wider), the task list's tab moves along and the colour key steps aside. */
-.app:has(.chat.with-consoles:not(.floating):not(.full):not(.phone)) .tasks-dock.beside-chat { left: min(886px, calc(100% - 260px)); }
-.app:has(.chat.with-consoles:not(.floating):not(.full):not(.phone)) .legend-key.beside-chat { display: none; }
 .tasks-pill, .tasks-new { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px; }
 .tasks-pill.autopilot { border-color: var(--c-autopilot); }
 .tasks-pill.asking { border-color: var(--c-question); }
@@ -2754,14 +2736,16 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   /* The chat fills the screen; its "×" closes it. */
   .chat, .chat.full, .chat.phone {
     position: fixed; inset: 0; width: auto; height: auto; z-index: 16; border: 0; border-radius: 0;
-    padding: calc(8px + env(safe-area-inset-top)) calc(44px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
-  .chat button.chat-consoles-edge { width: calc(36px + env(safe-area-inset-right)); padding-right: env(safe-area-inset-right); border-radius: 0; }
   .chat.closed { transform: translateY(30px); }
   .chat-grip { display: none; } /* filling the screen, the chat isn't moved */
-  /* Its consoles cover the chat while open ("Back to chat" switches back). */
-  .chat.with-consoles .chat-main { display: none; }
-  .chat.with-consoles .chat-consoles { flex: 1 1 auto; max-width: none; border-left: 0; padding-left: 0; }
+  /* The Console's window fills the screen too, over the chat ("Back to chat" closes it); see .console-win.narrow. */
+  .console-win.win, .console-win.win.full {
+    position: fixed; inset: 0; width: auto; height: auto; z-index: 17; border: 0; border-radius: 0;
+    padding: calc(48px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  }
+  .console-win.win > .win-bar { top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
 
   .toasts { width: calc(100vw - 24px); bottom: calc(76px + env(safe-area-inset-bottom)); }
   body:has(.win-dock > .win-tab) .toasts { bottom: calc(130px + env(safe-area-inset-bottom)); }
