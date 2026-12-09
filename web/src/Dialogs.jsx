@@ -118,7 +118,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
         </p>
         {start.older && (
           <p className="warning small">
-            This is an older point: <b>{start.older.name}</b> has {start.older.newer === 1 ? '1 newer commit' : `${start.older.newer} newer commits`} after
+            This is an older point: <b>{start.older.name}</b> has {start.older.newer === 1 ? '1 newer change' : `${start.older.newer} newer changes`} after
             it, which Claude won't see.{' '}
             <button type="button" className="link" onClick={() => setStart({ from: start.older.name, label: `branch ${start.older.name}`, older: null })}>
               Start from the newest {start.older.name} instead
@@ -200,7 +200,7 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
 
 /**
  * "Clear merged branches": pick which of the branches whose work is already in the main line to remove, here and
- * on the remote. Branches here are ticked to start with; ones on the remote (GitHub) are not, because removing them
+ * on GitHub. Branches here are ticked to start with; ones on GitHub (GitHub) are not, because removing them
  * there changes the project for everyone.
  * `merged`: { defaultBranch, local: [{ name, reason }], remote: [{ name, reason }], skipped: [{ name, why }] }.
  */
@@ -217,7 +217,7 @@ export function ClearMergedDialog({ merged, remoteLabel, remoteRefills, onCancel
     setSet(next);
   };
   const count = local.size + remote.size;
-  // A branch here comes back at the next "Get latest" while its copy is still on the remote.
+  // A branch here comes back at the next "Get latest" while its copy is still on GitHub.
   const comesBack = remoteRefills ? [...local].filter((n) => merged.remote.some((r) => r.branch === n && !remote.has(r.name))) : [];
   const clear = async () => {
     setBusy(true);
@@ -368,7 +368,7 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
       )}
       <p>
         This brings the changes from <b>{source}</b> into <b>{target}</b>
-        {preview?.commits ? ` (${preview.commits === 1 ? '1 commit' : `${preview.commits} commits`}` : ''}
+        {preview?.commits ? ` (${preview.commits === 1 ? '1 change' : `${preview.commits} changes`}` : ''}
         {preview?.commits && changed.length ? `, ${changed.length === 1 ? '1 file' : `${changed.length} files`})` : preview?.commits ? ')' : ''}.
         {' '}<b>{source}</b> itself stays as it is.
       </p>
@@ -391,8 +391,8 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
 }
 
 /**
- * Merging `source` into `target` is refused because they conflict. `unresolved`: they don't clash with each other,
- * but `source` still has conflicts from earlier that were never fully sorted out (for example Claude stopped half
+ * Merging `source` into `target` is refused because they clash. `unresolved`: they don't clash with each other,
+ * but `source` still has clashes from earlier that were never fully sorted out (for example Claude stopped half
  * way), and merging it would carry them into `target`. `unrelated`: the two share no history, so git can't merge them.
  */
 export function ConflictDialog({ source, target, files, unresolved = false, unrelated = false, unfinished = null, onCancel, onResolve }) {
@@ -416,10 +416,10 @@ export function ConflictDialog({ source, target, files, unresolved = false, unre
   }
   return (
     <Modal onCancel={onCancel}>
-      <h2>{unresolved ? "This branch can't be merged yet" : 'These branches conflict'}</h2>
+      <h2>{unresolved ? "This branch can't be merged yet" : 'These branches clash'}</h2>
       {unresolved ? (
         <p>
-          <b>{source}</b> still has conflicts from earlier that were never fully sorted out, in {files.length === 1 ? 'this file' : 'these files'}:
+          <b>{source}</b> still has clashes from earlier that were never fully sorted out, in {files.length === 1 ? 'this file' : 'these files'}:
         </p>
       ) : (
         <p>
@@ -431,7 +431,7 @@ export function ConflictDialog({ source, target, files, unresolved = false, unre
       </ul>
       <p className="muted">
         Merging is blocked until that is fixed. Claude can do the merge on a new branch made from <b>{target}</b> and
-        resolve the conflicts there. When it is done, drag that branch onto <b>{target}</b>.
+        sort out the clashes there. When it is done, drag that branch onto <b>{target}</b>.
       </p>
       {unfinished && <p className="unfinished-warning"><b>{source}</b> is marked unfinished. {unfinished.long}</p>}
       <div className="actions">
@@ -1217,7 +1217,7 @@ function TaskModel({ task, onModel, onSuggest = null, busy }) {
 /**
  * "Roll back?": put `branch` back the way it was at an earlier commit `sha`. Loads what that would undo from the
  * server first. Two ways, chosen here:
- * - 'move': take the newer commits off the branch (not possible once some were sent to GitHub: the next download
+ * - 'move': take the newer changes off the branch (not possible once some were sent to GitHub: the next download
  *   would bring them back);
  * - 'restore': keep them in the history and add one new commit that puts the files back.
  * `onRollback({ mode, expectHead })` does it; it throws with a message to show when the server refuses.
@@ -1253,7 +1253,7 @@ export function RollbackDialog({ branch, sha, subject, defaultBranch, sharedLabe
     }
   };
   const n = preview?.count ?? 0;
-  const commitsWord = (k) => (k === 1 ? '1 commit' : `${k} commits`);
+  const commitsWord = (k) => (k === 1 ? '1 change' : `${k} changes`);
   const changed = preview?.changed ?? [];
   return (
     <Modal onCancel={onCancel}>
@@ -1267,7 +1267,7 @@ export function RollbackDialog({ branch, sha, subject, defaultBranch, sharedLabe
       {preview && (
         <>
           <p>
-            It undoes the {n === 1 ? 'commit' : `${n} commits`} made after it
+            It undoes the {n === 1 ? 'change' : `${n} changes`} made after it
             {changed.length ? `, which changed ${changed.length === 1 ? '1 file' : `${changed.length} files`}` : ''}:
           </p>
           <ul className="commits rollback-commits">

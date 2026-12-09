@@ -26,10 +26,10 @@ import { planProgress } from './planProgress.js';
 const STATUS_TEXT = {
   default: 'Main line',
   clean: 'Merges cleanly',
-  conflict: 'Has conflicts',
+  conflict: 'Has clashes',
   merged: 'Already merged',
   running: 'Claude is working',
-  remote: 'On the remote',
+  remote: 'On GitHub',
   unknown: 'Not checked yet',
 };
 
@@ -204,8 +204,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             <>
               <p>
                 {vs.unresolved
-                  ? <>Can't be merged yet: conflicts from earlier were never fully sorted out in:</>
-                  : <>Conflicts with <b>{state.defaultBranch}</b> in:</>}
+                  ? <>Can't be merged yet: clashes from earlier were never fully sorted out in:</>
+                  : <>Clashes with <b>{state.defaultBranch}</b> in:</>}
               </p>
               <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>
@@ -333,8 +333,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
       {details && (
         <section>
-          <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent commits'}</h3>
-          {details.commits.length === 0 && <p className="muted">No commits yet.</p>}
+          <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h3>
+          {details.commits.length === 0 && <p className="muted">No changes yet.</p>}
           <ul className="commits">
             {details.commits.map((c) => (
               <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
@@ -359,7 +359,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   );
 }
 
-/** Details of a branch as it is on the remote. Read-only: nothing here changes the remote. */
+/** Details of a branch as it is on GitHub. Read-only: nothing here changes the remote. */
 /** The earlier, unfinished attempts at this branch's task (the work went on on the same branch), newest first. */
 function EarlierAttempts({ attempts }) {
   return (
@@ -593,9 +593,9 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
   return (
     <Window as="aside" className="panel" id="side-panel" restoreKey={remote.name} onClose={onClose}>
       <h2 className="branch-name">{remote.name}</h2>
-      <div className="chip remote">On the remote ({remote.remote})</div>
+      <div className="chip remote">On GitHub ({remote.remote})</div>
       <p className="muted small">
-        This is the branch <b>{remote.branch}</b> as it was on the remote (the shared copy) when it was last downloaded.
+        This is the branch <b>{remote.branch}</b> as it was on GitHub when it was last downloaded.
         Nothing you do here changes the remote.
       </p>
 
@@ -617,26 +617,26 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
 
       <section>
         <h3>Compared with your branches here</h3>
-        {!cmp?.local && <p>There is no branch called <b>{remote.branch}</b> here; it exists only on the remote.</p>}
+        {!cmp?.local && <p>There is no branch called <b>{remote.branch}</b> here; it exists only on GitHub.</p>}
         {cmp?.local && !cmp.ahead && !cmp.behind && <p>Exactly the same as <b>{cmp.local}</b> here.</p>}
         {cmp?.local && cmp.ahead > 0 && !cmp.behind && (
           <p>
-            Has {plural(cmp.ahead, 'commit', 'commits')} that <b>{cmp.local}</b> here doesn't have yet.
+            Has {plural(cmp.ahead, 'change', 'changes')} that <b>{cmp.local}</b> here doesn't have yet.
             {behindHere && onGetNewest ? <> <b>{cmp.local}</b> here can simply take them (see above).</> : <> Drag its end-dot onto <b>{cmp.local}</b> to bring them in.</>}
           </p>
         )}
         {cmp?.local && !cmp.ahead && cmp.behind > 0 && (
-          <p><b>{cmp.local}</b> here has {plural(cmp.behind, 'commit', 'commits')} that are not on the remote yet.</p>
+          <p><b>{cmp.local}</b> here has {plural(cmp.behind, 'change', 'changes')} that are not on GitHub yet.</p>
         )}
         {cmp?.local && cmp.ahead > 0 && cmp.behind > 0 && (
-          <p>Both have changed: {plural(cmp.ahead, 'commit', 'commits')} only on the remote, {plural(cmp.behind, 'commit', 'commits')} only in <b>{cmp.local}</b> here.</p>
+          <p>Both have changed: {plural(cmp.ahead, 'change', 'changes')} only on GitHub, {plural(cmp.behind, 'change', 'changes')} only in <b>{cmp.local}</b> here.</p>
         )}
         {vs?.status === 'merged' && <p>Everything in it is already in <b>{def}</b>.</p>}
         {vs?.status === 'clean' && <p>Can be brought into <b>{def}</b> cleanly: drag its end-dot onto <b>{def}</b>.</p>}
         {vs?.status === 'conflict' && vs.unrelated && <p>Can't be brought into <b>{def}</b>: the two have no history in common.</p>}
         {vs?.status === 'conflict' && !vs.unrelated && (
           <>
-            <p>{vs.unresolved ? <>Has conflicts that were never fully sorted out in:</> : <>Would conflict with <b>{def}</b> in:</>}</p>
+            <p>{vs.unresolved ? <>Has clashes that were never fully sorted out in:</> : <>Would clash with <b>{def}</b> in:</>}</p>
             <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
           </>
         )}
@@ -694,7 +694,7 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
 
       {details && (
         <section>
-          <h3>{details.comparedTo ? `Commits not in ${details.comparedTo}` : 'Recent commits'}</h3>
+          <h3>{details.comparedTo ? `Changes not in ${details.comparedTo}` : 'Recent changes'}</h3>
           {details.commits.length === 0 && <p className="muted">None.</p>}
           <ul className="commits">
             {details.commits.map((c) => (
@@ -779,12 +779,12 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
 
           <section>
             <h3>On these branches</h3>
-            {info.branches.length === 0 && <p className="muted">Not on any branch here (only on the remote).</p>}
+            {info.branches.length === 0 && <p className="muted">Not on any branch here (only on GitHub).</p>}
             <ul className="commit-branches">
               {info.branches.map((b) => (
                 <li key={b.name}>
                   <button className="link" onClick={() => onSelectBranch(b.name)}>{b.name}</button>
-                  <span className="muted"> · {b.newer ? `${plural(b.newer, 'newer commit', 'newer commits')} after this` : 'this is its newest commit'}</span>
+                  <span className="muted"> · {b.newer ? `${plural(b.newer, 'newer change', 'newer changes')} after this` : 'this is its newest change'}</span>
                 </li>
               ))}
             </ul>
@@ -801,7 +801,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
             <h3>Build on it</h3>
             {tipOf.length === 0 && nearest && (
               <p className="muted small">
-                This is an older point: <b>{nearest.name}</b> has {plural(nearest.newer, 'newer commit', 'newer commits')}. A new
+                This is an older point: <b>{nearest.name}</b> has {plural(nearest.newer, 'newer change', 'newer changes')}. A new
                 branch from here starts from the code as it was back then. Usually you want to start from{' '}
                 <button className="link" onClick={() => onSelectBranch(nearest.name)}>{nearest.name}</button> instead.
               </p>
