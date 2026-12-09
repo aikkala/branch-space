@@ -2613,6 +2613,25 @@ export async function openProject(repoArg, opts = {}) {
     summary() {
       return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount() };
     },
+    /**
+     * Stop all of Claude's work here (before the project is thrown away, see "Discard this customisation"): autopilot
+     * goes off, running jobs, chat replies, commands and reviews are stopped. Ideas and planning end by themselves
+     * soon; wait for busyCount() to reach 0 before closing.
+     */
+    stopWork() {
+      if (tasks.autopilot.on) tasks.setAutopilot({ on: false });
+      for (const job of Object.values(jobs.list())) {
+        if (job.status !== 'running') continue;
+        try {
+          jobs.stop(job.branch);
+        } catch {
+          /* it ended meanwhile */
+        }
+      }
+      for (const chat of chats.chats.values()) if (chat.status === 'thinking') chats.stop(chat.branch);
+      chatJobs.endAll();
+      for (const entry of reviews.entries.values()) if (entry.status === 'thinking') reviews.stop(entry.number);
+    },
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
     close() {
       closed = true;

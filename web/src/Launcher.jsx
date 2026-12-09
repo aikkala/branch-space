@@ -265,7 +265,11 @@ export default function Launcher() {
       {choice === null && (
         <div className="launcher-cards customise-row">
           <MyVersionNotice />
-          <CustomiseCard customisation={info.customisation} />
+          <CustomiseCard
+            customisation={info.customisation}
+            // Discarded: the card and the list of projects (the copy left it) are shown afresh.
+            onChanged={() => api('/api/launcher').then(setInfo).catch((e) => setError(e.message))}
+          />
         </div>
       )}
     </div>

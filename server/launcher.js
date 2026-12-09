@@ -30,7 +30,9 @@ import { currentCustomisation, forgetCustomisation, startCustomisation } from '.
  * the folder the app runs from, the version it runs and the branch to use when that folder isn't on one.
  * `suggestions` (optional): a Suggestions (see contribute.js) for "Suggest this to Branch Space" (a branch of the
  * customised copy, or its whole main line).
- * `closeFolder(path)` closes a project if it is open (refusing while Claude works in it).
+ * `closeFolder(path, { stopWork })` closes a project if it is open (refusing while Claude works in it; with
+ * `stopWork`, Claude's work there is stopped first).
+ * `forgetRecent(path)` takes a project off the start screen's list of recent projects (replaceable in tests).
  * `runsCustomised()` says whether the app runs the person's customised version right now.
  * `github` (optional): { run, gh } for putting a new project on GitHub (the GitHub command-line tool and how to run
  * it; replaceable in tests).
@@ -42,6 +44,7 @@ export function launcherRouter({
   suggestions = null,
   closeFolder = async () => {},
   runsCustomised = () => false,
+  forgetRecent = forgetRecentProject,
   github = {},
   testCopy = null,
 }) {
@@ -86,7 +89,8 @@ export function launcherRouter({
     };
     if (!current) return { inProgress: false, ...followed };
     const openId = openProjects().find((p) => p.path === current.path)?.id ?? null;
-    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId, ...followed };
+    // `running`: the app runs the customised version (or tries a branch of it), so it can't be discarded now.
+    return { inProgress: true, path: current.path, name: current.name, startedAt: current.startedAt, openId, running: runsCustomised(), ...followed };
   };
 
   router.get('/customise', (_req, res) => res.json({ customisation: customiseInfo() }));
@@ -160,6 +164,45 @@ export function launcherRouter({
     res.json({ customisation: customiseInfo() });
   }));
 
+  // ---- Discard this customisation ----
+  // The one way the customised copy is thrown away: from the start screen's card, the copy's own page, or after a
+  // suggestion was turned down (/suggestion/finish with `discard`). Refused while the app runs the customised version
+  // (or tries a branch of it); Claude's work in the copy is stopped and the project closed first. Only a folder inside
+  // Branch Space's data folder is ever deleted (see forgetCustomisation); the suggestion of the whole version is no
+  // longer followed (it stays on GitHub) and the copy leaves the list of recent projects.
+  const discardCustomisation = async () => {
+    if (runsCustomised()) {
+      throw new Error('Branch Space is running your customised version right now. Go back to the official version first, then discard it.');
+    }
+    const custom = currentCustomisation({ stateDir: customise.stateDir });
+    if (custom) await closeFolder(custom.path, { stopWork: true });
+    const forgotten = forgetCustomisation({ stateDir: customise.stateDir, remove: true });
+    suggestions?.forget();
+    if (forgotten.removed) forgetRecent(forgotten.path);
+    return { customisation: customiseInfo(), keptAt: forgotten.removed ? null : forgotten.path };
+  };
+
+  // What would be lost, for the question asked first: { exists, unsent (changes never suggested), waiting (a
+  // suggestion still waiting for review), suggested (a suggestion was sent: it stays on GitHub), running }.
+  router.get('/customise/discard', wrap(async (_req, res) => {
+    const custom = customise && currentCustomisation({ stateDir: customise.stateDir });
+    if (!custom) return res.json({ exists: false });
+    const mine = (suggestions?.list() ?? []).filter((r) => r.customisationPath === custom.path);
+    res.json({
+      exists: true,
+      unsent: await unsentChanges(custom.path, [custom.fromVersion, ...mine.map((r) => r.sentSha)]),
+      waiting: mine.some((r) => r.state === 'waiting'),
+      suggested: mine.length > 0,
+      running: runsCustomised(),
+    });
+  }));
+
+  router.post('/customise/discard', wrap(async (_req, res) => {
+    if (!customise) throw new Error("This copy of Branch Space can't make a copy of itself for customising.");
+    if (!currentCustomisation({ stateDir: customise.stateDir })) throw new Error('There is no customised copy to discard.');
+    res.json(await discardCustomisation());
+  }));
+
   // What happens after GitHub's answer:
   //   keep     – turned down, but keep the customisation (it can be changed and suggested again)
   //   discard  – throw the customisation away (its folder is deleted)
@@ -175,17 +218,18 @@ export function launcherRouter({
     }
     if (action !== 'discard' && action !== 'new') throw new Error('Unknown choice');
     if (action === 'new' && suggestion?.state !== 'accepted') throw new Error('Your suggestion has not been accepted yet.');
-    if (action === 'discard' && runsCustomised()) {
-      throw new Error('Branch Space is running your customised version right now. Go back to the official version first, then discard it.');
+    if (action === 'discard') {
+      return res.json(await discardCustomisation());
     }
-    let remove = action === 'discard';
-    if (custom && action === 'new') {
+    let remove = false;
+    if (custom) {
       const { stdout } = await git(['rev-parse', '--verify', '-q', `refs/heads/${custom.branch || 'main'}`], { cwd: custom.path, allowFail: true });
       remove = !!suggestion?.sentSha && stdout.trim() === suggestion.sentSha;
     }
     if (custom) await closeFolder(custom.path);
     const forgotten = forgetCustomisation({ stateDir: customise.stateDir, remove });
     suggestions.forget();
+    if (forgotten.removed) forgetRecent(forgotten.path);
     res.json({ customisation: customiseInfo(), keptAt: forgotten.removed ? null : forgotten.path });
   }));
 
@@ -303,4 +347,17 @@ export function launcherRouter({
   }));
 
   return router;
+}
+
+/**
+ * How many changes (commits on any branch) of the customised copy in `dir` were never suggested: not in the official
+ * version (what the copy knows of GitHub), not in the version it started from and not in anything sent (`known`).
+ */
+export async function unsentChanges(dir, known = []) {
+  const there = [];
+  for (const sha of known.filter(Boolean)) {
+    if ((await git(['cat-file', '-e', `${sha}^{commit}`], { cwd: dir, allowFail: true })).code === 0) there.push(sha);
+  }
+  const { code, stdout } = await git(['rev-list', '--count', '--branches', '--not', '--remotes', ...there], { cwd: dir, allowFail: true });
+  return code === 0 ? Number(stdout.trim()) || 0 : 0;
 }

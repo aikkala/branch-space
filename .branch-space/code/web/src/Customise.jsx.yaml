@@ -1,3 +1,9 @@
 description: >
-  "Customise Branch Space" on the start screen: makes a personal copy of Branch Space's own code and opens it as a
-  project, so Claude can change the app like any other project.
+  "Customise Branch Space" on the start screen: makes a personal copy of Branch Space's own code and opens it as a project, so Claude can change the app like any other project. While one exists, it can also be thrown away from here.
+symbols:
+  CustomiseCard:
+    description: The start screen's card for customising Branch Space, with "carry on" and, while a customisation exists, "Discard this customisation".
+    fingerprint: 9281bdcf
+  DiscardDialog:
+    description: Asks before the customised copy is thrown away, saying in plain words what would be lost (changes never suggested, a suggestion still waiting, that a sent suggestion stays on GitHub), then discards it.
+    fingerprint: efe993b9
