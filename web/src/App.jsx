@@ -728,7 +728,7 @@ export default function App() {
     refresh();
   };
 
-  // "Continue work on this branch": the new-branch window, but Claude adds the work to the branch itself.
+  // "Add more work to this branch": the new-branch window, but Claude adds the work to the branch itself.
   const keepWorking = async ({ branch, prompt, deps, model }) => {
     const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps, model });
     setNewBranch(null);

@@ -4,7 +4,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 
 - **Click a commit dot** or **"New branch from here"** on a branch. Describe what the branch should do, and Claude
   starts working on it in the background. While it works, the branch pulses grey.
-- **"Continue work on this branch"** (just below) gives Claude more to do on the branch itself instead of starting
+- **"Add more work to this branch"** (just below) gives Claude more to do on the branch itself instead of starting
   a new one: good for follow-ups and fixes to the same piece of work.
 - **Colours**: when idle, every branch is coloured by whether it merges cleanly into the default branch
   (green), conflicts with it (red), or is already merged (dim). While you **drag a branch's end-dot**, every other
