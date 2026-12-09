@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnClaude, eachLine, describeTool } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
@@ -1444,7 +1444,7 @@ export class Tasks extends EventEmitter {
       }
       if (ev.type === 'assistant') {
         for (const part of ev.message?.content ?? []) {
-          if (part.type === 'tool_use') activity(`Looking around · ${describeTool(part)}`);
+          if (part.type === 'tool_use') activity(plainToolActivity(part));
           else if (part.type === 'text' && part.text.trim() && !/^[[{`]/.test(part.text.trim())) activity(part.text.trim().slice(0, 200));
         }
       } else if (ev.type === 'result') {

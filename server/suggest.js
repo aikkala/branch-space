@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnClaude, eachLine, describeTool } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 
 /** Kinds of suggestion Claude may make, and the branch-name prefix each one gets. */
 export const KINDS = { feature: 'feature', fix: 'fix', test: 'test', cleanup: 'chore', docs: 'docs' };
@@ -225,7 +225,7 @@ export class Suggestions extends EventEmitter {
       }
       if (ev.type === 'assistant') {
         for (const part of ev.message?.content ?? []) {
-          if (part.type === 'tool_use') this.update(entry, { activity: `Looking around · ${describeTool(part)}` });
+          if (part.type === 'tool_use') this.update(entry, { activity: plainToolActivity(part) });
           else if (part.type === 'text' && part.text.trim() && !part.text.trim().startsWith('[')) {
             this.update(entry, { activity: part.text.trim().slice(0, 200) });
           }

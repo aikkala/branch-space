@@ -615,7 +615,7 @@ test('the × by a chat about another branch closes it for good, but not while it
   }
 });
 
-test('"Looking at …" shows while a tool is in use; when its step finishes, the chat is back to thinking', async () => {
+test('a plain sentence about the tool shows while it is in use; when its step finishes, the chat is back to thinking', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-steps-'));
   try {
     const repoDir = await makeRepo(dir);
@@ -640,7 +640,7 @@ echo '{"type":"result","result":"done","session_id":"s1"}'
     assert.equal(started.activity, THINKING, 'no "Starting Claude…" or "reading your message" line');
     const view = await settle(chats, 'main');
     assert.equal(view.error, null);
-    const looking = seen.findIndex((a) => /^Looking at /.test(a ?? ''));
+    const looking = seen.findIndex((a) => a === 'Reading README.md');
     assert.ok(looking >= 0, `the tool step was shown: ${JSON.stringify(seen)}`);
     assert.equal(seen.at(-1), THINKING, 'after the step finished, the chat thinks again');
     assert.ok(seen.slice(looking + 1).includes(THINKING));
