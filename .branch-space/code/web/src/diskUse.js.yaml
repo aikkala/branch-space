@@ -6,7 +6,7 @@ symbols:
     fingerprint: 56c049dc
   cleanupSentence:
     description: What Clean up would free - logs and evidence of finished branches and the saved output of long-closed Console tabs - in one sentence, or nothing when there is nothing to clean.
-    fingerprint: 320d1dae
+    fingerprint: f0761a55
   cleanupDetail:
     description: How many of those branches are already in the main line and how many were removed.
     fingerprint: 36b62ddf
