@@ -750,21 +750,25 @@ export default function App() {
     }
   };
 
-  const addTask = async ({ prompt, base, buildNow, deps, focus, useMap, attachments, model }) => {
+  // `buildNow`: also build it at once; `plan` with it: "Plan and build", Claude picks the model first.
+  const addTask = async ({ prompt, base, buildNow, plan, deps, focus, useMap, attachments, model }) => {
     const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments, model }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
-    if (buildNow) await startTask(res.task.id);
+    if (buildNow) await startTask(res.task.id, { plan });
     else toast('Added to the task list', 'ok');
   };
 
 
-  const startTask = async (id, { rethrow = false } = {}) => {
-    const res = await taskApi('/api/tasks/start', { id }, { rethrow });
+  // `plan`: "Plan and build": Claude first picks the model and reasoning level the task needs (the reply comes once
+  // the task has started, after a short wait; the task list shows "Picking a model…" meanwhile).
+  const startTask = async (id, { rethrow = false, plan = false } = {}) => {
+    const res = await taskApi('/api/tasks/start', plan ? { id, plan: true } : { id }, { rethrow });
     if (!res) return;
     setOpenTask(null);
     setSelected(res.task.branch);
     toast(`Claude started on ${res.task.branch}`, 'ok');
+    if (plan && res.task.modelAsk?.status === 'failed') toast('Claude couldn\'t pick a model just now, so it builds with the one in Settings', 'warn');
     refresh();
   };
 
@@ -2050,6 +2054,7 @@ export default function App() {
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onSuggestModel={() => taskApi('/api/tasks/model/suggest', { id: task.id }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
+            onPlanBuild={() => startTask(task.id, { rethrow: true, plan: true })}
             onAccept={async () => {
               await taskApi('/api/tasks/accept', { id: task.id }, { rethrow: true });
               setOpenTask(null);

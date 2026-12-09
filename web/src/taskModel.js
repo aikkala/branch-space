@@ -50,8 +50,13 @@ export function hasOwnModel(task) {
  * ('person', 'plan', null for Settings), or "Suggesting…" (own: 'asking') while Claude is asked for one.
  */
 export function taskModelTag(task, options) {
-  // "let Claude suggest" is asking Claude right now (see Tasks.suggestModel in server/tasks.js).
-  if (task?.modelAsk?.status === 'thinking') return { text: 'Suggesting…', title: 'Claude is suggesting a model and reasoning level for this task', own: 'asking' };
+  // "let Claude suggest" is asking Claude right now (see Tasks.suggestModel in server/tasks.js); with "Plan and build"
+  // (thenBuild) the task is built as soon as Claude has picked.
+  if (task?.modelAsk?.status === 'thinking') {
+    return task.modelAsk.thenBuild
+      ? { text: 'Picking a model…', title: 'Claude is picking a model and reasoning level for this task, then builds it', own: 'asking' }
+      : { text: 'Suggesting…', title: 'Claude is suggesting a model and reasoning level for this task', own: 'asking' };
+  }
   const run = effective(task?.model, options);
   const text = describeModel(run, options);
   const by = task?.model?.by;

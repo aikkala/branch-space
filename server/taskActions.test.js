@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canEditTask, canContinueTask } from '../web/src/taskActions.js';
+import { canEditTask, canContinueTask, canPlanAndBuild } from '../web/src/taskActions.js';
 import { canContinue } from '../web/src/unfinished.js';
 
 test('only a task Claude has not started on can be edited', () => {
@@ -29,4 +29,19 @@ test('an unfinished task can be continued when its branch and job allow it', () 
   // Only failed tasks.
   assert.equal(canContinueTask({ status: 'waiting' }, opts({ status: 'failed' })), false);
   assert.equal(canContinueTask({ status: 'skipped', branch: 'feature/x' }, opts({ status: 'failed' })), false);
+});
+
+test('"Plan and build" is offered for a waiting task while Claude may choose models', () => {
+  const options = { planModels: { suggest: true } };
+  assert.equal(canPlanAndBuild({ status: 'waiting' }, options), true);
+  assert.equal(canPlanAndBuild({ status: 'waiting', model: { model: 'opus', effort: '', by: 'person' } }, options), true);
+  // Waiting to carry on after a usage limit: it continues with its model instead.
+  assert.equal(canPlanAndBuild({ status: 'waiting', resumeFrom: 'feature/x' }, options), false);
+  for (const status of ['building', 'failed', 'skipped', 'question', 'done', 'suggested']) {
+    assert.equal(canPlanAndBuild({ status }, options), false, status);
+  }
+  // Settings → "Let Claude choose a model for each task" switched off, or the choices still loading.
+  assert.equal(canPlanAndBuild({ status: 'waiting' }, { planModels: { suggest: false } }), false);
+  assert.equal(canPlanAndBuild({ status: 'waiting' }, null), false);
+  assert.equal(canPlanAndBuild({ status: 'waiting' }, {}), true, 'on by default');
 });

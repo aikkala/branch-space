@@ -720,14 +720,24 @@ export class Tasks extends EventEmitter {
    * a small model (SUGGEST_MODEL). The task shows how it goes in `modelAsk`: { status: 'thinking' } while Claude
    * answers; { status: 'failed', error, detail } when it couldn't (the task keeps Settings); { status: 'kept', why }
    * when Claude thinks Settings' model is right. With "Let Claude choose a model for each task" off in Settings it only
-   * goes back to Settings. `buildDefault`: Settings' "Building branches". Throws at once when the task's model can't
-   * be changed; otherwise returns a promise that resolves (never rejects) once Claude has answered.
+   * goes back to Settings. `buildDefault`: Settings' "Building branches". `thenBuild`: asked by "Plan and build"
+   * (see planAndStart), which also waits for a question already being asked. Throws at once when the task's model
+   * can't be changed; otherwise returns a promise that resolves (never rejects) once Claude has answered.
    */
-  suggestModel(id, { buildDefault = null } = {}) {
+  suggestModel(id, { buildDefault = null, thenBuild = false } = {}) {
     const task = this.get(id);
     if (task.status === 'building') throw new Error('Claude is working on this task. The model can be changed once it stops.');
     if (task.status === 'done') throw new Error('This task is done already');
-    if (task.modelAsk?.status === 'thinking') return Promise.resolve(task);
+    this.asks ??= new Map();
+    if (task.modelAsk?.status === 'thinking') {
+      // Already asking: wait for that answer (noting that the task is built once it comes, for "Plan and build").
+      if (!thenBuild) return Promise.resolve(task);
+      if (!task.modelAsk.thenBuild) {
+        task.modelAsk.thenBuild = true;
+        this.changed();
+      }
+      return this.asks.get(task.id) ?? Promise.resolve(task);
+    }
     delete task.model;
     delete task.modelAsk;
     const pm = this.planModels();
@@ -735,10 +745,34 @@ export class Tasks extends EventEmitter {
       this.changed();
       return Promise.resolve(task);
     }
-    const asking = { status: 'thinking', at: Date.now() };
+    // thenBuild: "Plan and build", so the page can say Claude builds it once the model is picked.
+    const asking = { status: 'thinking', at: Date.now(), ...(thenBuild ? { thenBuild: true } : {}) };
     task.modelAsk = asking;
     this.changed();
-    return this.askForModel(task, asking, { buildDefault, pm });
+    const answered = this.askForModel(task, asking, { buildDefault, pm }).finally(() => {
+      if (this.asks.get(task.id) === answered) this.asks.delete(task.id);
+    });
+    this.asks.set(task.id, answered);
+    return answered;
+  }
+
+  /**
+   * "Plan and build" on a waiting task `id`, for building one task by hand without ✦ Plan tasks or autopilot: Claude
+   * first picks the model and reasoning level the task needs (as "let Claude suggest" does, in a quick, cheap run, over
+   * any earlier choice), then the task starts on it (see start; `startOpts` are start's). When Claude can't pick one,
+   * the task is built with the Settings model and keeps the note saying why. With "Let Claude choose a model for each
+   * task" off in Settings it is built straight away, as "Build it now". A task stopped by the usage limit carries on
+   * with "Continue this task" instead. Returns the started task (or the one autopilot started meanwhile).
+   */
+  async planAndStart(id, { buildDefault = null, ...startOpts } = {}) {
+    const task = this.get(id);
+    if (task.status !== 'waiting') throw new Error('This task has already been started');
+    if (task.resumeFrom) throw new Error('Claude has already started on this task. Continue it instead, with the model it had.');
+    if (this.planModels().suggest) await this.suggestModel(id, { buildDefault, thenBuild: true });
+    // Meanwhile it may have been removed (get throws) or started, by autopilot or "Build it now".
+    const now = this.get(id);
+    if (now.status !== 'waiting') return now;
+    return this.start(id, startOpts);
   }
 
   /** The Claude run behind suggestModel, and putting its answer on the task. */
@@ -992,7 +1026,7 @@ export class Tasks extends EventEmitter {
 
   /**
    * Start Claude on a waiting task. `startJob({ branch, base, prompt, deps })` makes the branch and starts Claude
-   * (see Jobs.start); `taken` lists branch names already in use. A task stopped by the usage limit carries on on
+   * (see Jobs.start); `taken` lists branch names already in use (or gives them). A task stopped by the usage limit carries on on
    * its own branch with `continueJob({ branch, reason: 'limit' })` (see Jobs.continueOn), which returns null when
    * that work can't be continued; then it starts a new branch from that work instead. A model Claude suggested
    * whose own usage limit is used up now is swapped for the next best one first (see replaceUsedUp in models.js).
@@ -1043,7 +1077,7 @@ export class Tasks extends EventEmitter {
       this.changed();
       throw err;
     }
-    const branch = branchNameFor('feature', task.title, new Set(taken));
+    const branch = branchNameFor('feature', task.title, new Set(typeof taken === 'function' ? await taken() : taken));
     try {
       await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}) });
     } catch (err) {

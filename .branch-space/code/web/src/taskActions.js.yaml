@@ -1,5 +1,5 @@
 description: >
-  Decides what the task list offers for a clicked task: whether it can still be changed, and whether its unfinished work can be continued on its branch, and which other open projects it can be sent to.
+  Decides what the task list offers for a clicked task: whether it can still be changed, and whether its unfinished work can be continued on its branch, which other open projects it can be sent to, and whether Claude can pick its model just before building it.
 symbols:
   canEditTask:
     description: >
@@ -20,3 +20,7 @@ symbols:
     description: >
       The open project Claude said a skipped task is meant for, so the task window can offer to send it there with one click.
     fingerprint: 134efb9e
+  canPlanAndBuild:
+    description: >
+      Whether a task's window offers "Plan and build" next to "Build it now": only for a waiting task Claude hasn't started on, and only while Settings lets Claude choose a model for each task.
+    fingerprint: 791b9fab
