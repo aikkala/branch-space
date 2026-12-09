@@ -140,7 +140,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       {canKeepWorking(branch, state) && (
         <button className="wide" onClick={() => onKeepWorking(branch)}
                 title="Give Claude more to do on this branch itself: it builds on the work already here, with no new branch">
-          ↻ Continue work on this branch
+          ＋ Add more work to this branch
         </button>
       )}
       {onCodeSpace && (

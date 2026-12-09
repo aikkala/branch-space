@@ -66,7 +66,7 @@ export function Modal({ children, onCancel, className = '', backdropClassName = 
 /**
  * `older` (optional, when starting from a commit): { name, newer } — the branch that has newer work on top of that
  * commit. The dialog then says so and offers to start from that branch's newest version instead.
- * `onKeepWorking` (optional, given when opened from "Continue work on this branch", see keepWorking.js): the dialog
+ * `onKeepWorking` (optional, given when opened from "Add more work to this branch", see keepWorking.js): the dialog
  * then asks what Claude should do next on the branch `from` itself, and Claude adds the work there instead of making
  * a new branch.
  * `fixes` (optional): the release (e.g. v1.4) the new branch starts from to fix it ("Fix this release").
@@ -86,7 +86,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
 
   useEffect(() => ref.current?.focus(), []);
   const effectiveName = nameTouched ? name : slugify(prompt, existing);
-  // Opened from "Continue work on this branch": Claude adds the work to the branch `from` itself.
+  // Opened from "Add more work to this branch": Claude adds the work to the branch `from` itself.
   const here = !!onKeepWorking;
 
   const submit = async (e) => {
