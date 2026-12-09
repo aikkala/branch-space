@@ -384,6 +384,8 @@ export async function openProject(repoArg, opts = {}) {
     const mergedInto = await repo
       .mergedInto(branches, Object.keys(vsDefault).filter((n) => vsDefault[n].status !== 'merged'))
       .catch(() => ({}));
+    // Also the ones combined into one step on another branch (a feature on its autopilot round, see squash.js).
+    await combinedElsewhere(mergedInto, branches, vsDefault).catch(() => {});
     const commitCounts = await repo.commitCounts(branches, defaultBranch);
     // A copy on GitHub means changes usually go in there as PRs; the UI then steers away from merging here.
     const github = await prs.githubRepo();
@@ -458,10 +460,30 @@ export async function openProject(repoArg, opts = {}) {
     for (const [name, r] of Object.entries(there)) remoteVsDefault[name] = { status: 'merged', files: [], combined: r.commit };
   }
 
+  /** A branch's own name: a branch only on GitHub (e.g. origin/feature) goes by the name its copy here shares. */
+  const ownName = async (source) =>
+    (await repo.branchExists(source)) ? source : (await repo.remoteBranches()).find((r) => r.name === source)?.branch ?? source;
+
+  /**
+   * Add to `mergedInto` ({ [branch]: [other branches] }) the branches that went into another branch than the main line
+   * as one combined step (e.g. a feature into its autopilot round) and haven't moved since.
+   */
+  async function combinedElsewhere(mergedInto, branches, vsDefault) {
+    const tips = new Map(branches.map((b) => [b.name, b.sha]));
+    for (const b of branches) {
+      if (vsDefault[b.name]?.status === 'merged') continue;
+      for (const r of squashes.matching(b.name, b.sha)) {
+        const into = r.into && tips.get(r.into);
+        if (!into || r.into === b.name || (mergedInto[b.name] ?? []).includes(r.into)) continue;
+        if (await repo.isAncestor(r.commit, into)) mergedInto[b.name] = [...(mergedInto[b.name] ?? []), r.into];
+      }
+    }
+  }
+
   /** The record of the combined step that brought `source` into `target` already (it hasn't moved since), or null. */
   const combinedAlready = async (source, target) => {
     const sha = await repo.resolve(source).catch(() => null);
-    return sha ? repo.combinedInto(source, sha, `refs/heads/${target}`) : null;
+    return sha ? repo.combinedInto(await ownName(source), sha, `refs/heads/${target}`) : null;
   };
 
   /** How `source` joins `target`: the project's setting, or `choice` for this merge (see mergeMethodFor). */
@@ -492,7 +514,7 @@ export async function openProject(repoArg, opts = {}) {
       const sha = await repo.resolve(`refs/heads/${job.mergeSource}`).catch(() => null);
       if (sha && (await repo.isAncestor(sha, result.head))) also.push({ branch: job.mergeSource, head: sha });
     }
-    return squashes.add({ branch: source, head: result.head, commit: result.after, into: target, base: result.before, steps: lastSquashSteps.get(source) ?? null, also });
+    return squashes.add({ branch: await ownName(source), head: result.head, commit: result.after, into: target, base: result.before, steps: lastSquashSteps.get(source) ?? null, also });
   };
 
   // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one step).

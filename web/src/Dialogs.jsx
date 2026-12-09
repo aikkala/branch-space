@@ -8,6 +8,8 @@ import { taskStartBranch, taskStartNote } from './taskStart.js';
 import { canEditTask, canPlanAndBuild, canSendTask, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 import { Markdown } from './Markdown.jsx';
+import { JOIN_WORDS, joinButtonText } from './joinMethod.js';
+import { JoinSwitch } from './JoinMethod.jsx';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -338,14 +340,16 @@ export function RemoveOldAttemptDialog({ oldBranch, newBranch, onKeep, onRemove 
  * a console of `target` (a server, say): the person is asked to merge anyway or wait until it finishes (not blocked,
  * since a server may run for a long time).
  */
-export function MergeConfirmDialog({ source, target, preview, warnings = [], unfinished = null, running = null, onCancel, onMerge }) {
+export function MergeConfirmDialog({ source, target, preview, warnings = [], unfinished = null, running = null, join = null, onCancel, onMerge }) {
   const [busy, setBusy] = useState(false);
+  // How it joins the main line (see joinMethod.js): the project's usual way, switched just for this merge if wanted.
+  const [method, setMethod] = useState(join);
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
   const changed = preview?.changed ?? [];
   const merge = async () => {
     setBusy(true);
-    await onMerge();
+    await onMerge(method ? { method } : {});
   };
   return (
     <Modal onCancel={onCancel}>
@@ -382,10 +386,12 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
       <p className="muted small">Nothing is sent anywhere. You can undo it for a short while from the message that appears afterwards.</p>
       <div className="actions">
         <button ref={ref} onClick={onCancel} title={running ? 'Merge later, once it has finished' : undefined}>{running ? 'Wait' : 'Cancel'}</button>
-        <button className={unfinished ? 'danger' : 'primary'} onClick={merge} disabled={busy}>
-          {busy ? 'Merging…' : unfinished || running ? `Merge into ${target} anyway` : `Merge into ${target}`}
+        <button className={unfinished ? 'danger' : 'primary'} onClick={merge} disabled={busy}
+                title={method ? JOIN_WORDS[method].hint : undefined}>
+          {busy ? (method === 'squash' ? 'Combining…' : 'Merging…') : joinButtonText('Merge', target, method, { anyway: !!(unfinished || running) })}
         </button>
       </div>
+      {method && <JoinSwitch method={method} onChange={setMethod} disabled={busy} />}
     </Modal>
   );
 }
@@ -446,14 +452,15 @@ export function ConflictDialog({ source, target, files, unresolved = false, unre
  * Asked before merging a branch into the main line here when the project is on GitHub (see mergeAdvice.js).
  * `advice.kind`: 'create' (no PR yet), 'open' (a PR is waiting) or 'accepted' (the PR was accepted already).
  */
-export function MergeHereDialog({ source, target, advice, onCancel, onCreatePr, onMergeHere }) {
+export function MergeHereDialog({ source, target, advice, join = null, onCancel, onCreatePr, onMergeHere }) {
   const [dontAsk, setDontAsk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [method, setMethod] = useState(join); // how it joins the main line, if it is merged here (see joinMethod.js)
   const { kind, pr } = advice;
   const prLink = pr && <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a>;
   const mergeHere = async () => {
     setBusy(true);
-    await onMergeHere({ dontAsk });
+    await onMergeHere({ dontAsk, ...(method ? { method } : {}) });
   };
   return (
     <Modal onCancel={onCancel}>
@@ -486,12 +493,15 @@ export function MergeHereDialog({ source, target, advice, onCancel, onCreatePr, 
       </label>
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>
-        <button onClick={mergeHere} disabled={busy}>{busy ? 'Merging…' : 'Merge here anyway'}</button>
+        <button onClick={mergeHere} disabled={busy} title={method ? JOIN_WORDS[method].hint : undefined}>
+          {busy ? 'Merging…' : method ? `Merge here anyway · ${JOIN_WORDS[method].short}` : 'Merge here anyway'}
+        </button>
         {kind === 'create' && <button className="primary" onClick={onCreatePr}>⇪ Create a PR…</button>}
         {kind === 'open' && (
           <button className="primary" onClick={() => { window.open(pr.url, '_blank', 'noreferrer'); onCancel(); }}>Open the PR on GitHub</button>
         )}
       </div>
+      {method && <JoinSwitch method={method} onChange={setMethod} disabled={busy} />}
     </Modal>
   );
 }

@@ -10,6 +10,7 @@ import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { DiskUseSection } from './DiskUse.jsx';
+import { JOIN_WORDS, normalJoin } from './joinMethod.js';
 import { useShowDepLines } from './Linked.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT,
   loadHiddenPrLines, saveHiddenPrLines, setPrLineHidden, HIDDEN_PR_LINES_EVENT } from './forkPrs.js';
@@ -142,6 +143,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         </>)}
         {tab === 'project' && (<>
         {project?.mainLine && <MainLineSection project={project} onChanged={onChanged} />}
+        {project?.mainLine && <JoinMethodSection project={project} onChanged={onChanged} />}
         {autopilot && onAutopilot && (
           <SettingsSection title="Autopilot" scope="Saved for this project">
             <SettingSwitch checked={autopilot.resumeAfterLimit !== false}
@@ -193,6 +195,50 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         <button className="primary" onClick={onClose}>Done</button>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * "How finished branches join the main line": keep all of a branch's steps (a normal merge, the default) or combine
+ * them into one step (see joinMethod.js and server/squash.js). Each merge can still switch just for itself.
+ */
+export function JoinMethodSection({ project, onChanged }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const current = normalJoin(project.mergeMethod);
+  const choose = async (method) => {
+    if (method === current) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await api('/api/merge-method', { method });
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <SettingsSection title="How finished branches join the main line" scope="Saved for this project">
+      <div className="join-options" role="radiogroup" aria-label="How finished branches join the main line">
+        {['merge', 'squash'].map((m) => (
+          <label key={m} className={`check join-option${current === m ? ' on' : ''}`}>
+            <input type="radio" name="join-method" checked={current === m} disabled={saving} onChange={() => choose(m)} />
+            <span>
+              <strong>{JOIN_WORDS[m].name}</strong>{m === 'merge' && <span className="muted"> (usual)</span>}
+              <br /><span className="muted small">{JOIN_WORDS[m].hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="muted setting-note">
+        Used when you bring a branch into the main line here and when you accept a PR into it; each time, you can switch
+        to the other way just for that one. Autopilot's work joins its round the same way, and the round itself always
+        keeps its steps when it joins the main line, so separate pieces of work are never combined together.
+      </p>
+      {error && <p className="error">{error}</p>}
+    </SettingsSection>
   );
 }
 

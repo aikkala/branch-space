@@ -56,6 +56,7 @@ test('how a branch joins: the setting for the main line, the per-merge choice ov
   assert.equal(mergeMethodFor({ ...base, source: 'feature/x', target: 'feature/y', setting: 'squash', choice: 'squash' }), 'merge');
   // The main line going into a branch is catching up, never combined.
   assert.equal(mergeMethodFor({ ...base, source: 'main', target: 'autopilot/2026-12-09', setting: 'squash' }), 'merge');
+  assert.equal(mergeMethodFor({ ...base, source: 'origin/autopilot/2026-12-09', target: 'main', setting: 'squash' }), 'merge');
   // Lists work as well as sets.
   assert.equal(mergeMethodFor({ source: 'r', target: 'main', defaultBranch: 'main', rounds: ['r'], setting: 'squash' }), 'merge');
 });

@@ -4,6 +4,8 @@ import { Modal } from './Dialogs.jsx';
 import { ReviewLayers, useReviewView } from './ReviewView.jsx';
 import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
 import { reviewClash } from './reviewClash.js';
+import { JOIN_WORDS } from './joinMethod.js';
+import { JoinSwitch } from './JoinMethod.jsx';
 
 /**
  * Reviewing a PR here: the review view step by step (what was asked, what changed in the design, where to look
@@ -238,17 +240,20 @@ function Conversation({ pr, items }) {
 }
 
 /** Write a comment and post it, approve, ask for changes, or accept the PR, each after an "are you sure?". */
-function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
+function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRef }) {
   const [confirm, setConfirm] = useState(null); // the action waiting for "yes"
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
+  // How the PR joins the main line when accepted (see joinMethod.js): the project's usual way, or switched for this one.
+  const [method, setMethod] = useState(join);
+  useEffect(() => setMethod(join), [join]);
   const post = async () => {
     const action = confirm;
     setPosting(true);
     setError(null);
     try {
-      await onPost(action, draft);
+      await onPost(action, draft, action === 'accept' && method ? { method } : {});
       setDone(ACTIONS[action].done);
       if (action !== 'accept') setDraft(''); // accepting doesn't post the text, so keep it
       setConfirm(null);
@@ -277,9 +282,10 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
             {confirm === 'accept' && draft.trim() && ' The text in the box is not posted; post it as a comment first if you want it seen.'}
           </span>
           <button className={confirm === 'changes' ? 'danger' : confirm === 'accept' ? 'warning' : 'primary'} onClick={post} disabled={posting}>
-            {posting ? (confirm === 'accept' ? 'Accepting…' : 'Posting…') : confirm === 'accept' ? 'Yes, accept it' : `Yes, ${ACTIONS[confirm].button.toLowerCase()}`}
+            {posting ? (confirm === 'accept' ? 'Accepting…' : 'Posting…') : confirm === 'accept' ? (method ? `Yes, accept it · ${JOIN_WORDS[method].short}` : 'Yes, accept it') : `Yes, ${ACTIONS[confirm].button.toLowerCase()}`}
           </button>
           <button onClick={() => setConfirm(null)} disabled={posting}>Cancel</button>
+          {confirm === 'accept' && method && <JoinSwitch method={method} onChange={setMethod} disabled={posting} />}
         </div>
       ) : (
         <div className="row rv-reply-actions">
@@ -308,7 +314,7 @@ function Reply({ draft, setDraft, ownPr, open, base, onPost, textRef }) {
  * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
  * lets Claude sort out a clash (resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onSend, parked = false }) {
+export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onSend, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('steps');
@@ -368,12 +374,12 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
   };
   const start = () => api(`/api/prs/${number}/review`, {}).then((r) => setData((d) => (d ? { ...d, claude: r.claude } : d))).catch((err) => setError(err.message));
   const stop = () => api(`/api/prs/${number}/review/stop`, {}).catch(() => {});
-  const postReview = async (action, body) => {
+  const postReview = async (action, body, { method = null } = {}) => {
     const r = action === 'accept'
-      ? await api(`/api/prs/${number}/accept`, {})
+      ? await api(`/api/prs/${number}/accept`, method ? { method } : {})
       : await api(`/api/prs/${number}/post`, { action, body });
     if (r.pr) setData((d) => ({ ...d, pr: r.pr, conversation: r.conversation, viewer: r.viewer ?? d?.viewer }));
-    onPosted?.();
+    onPosted?.(r);
   };
 
   return (
@@ -431,7 +437,7 @@ export function ReviewPanel({ number, hint, liveReview, onClose, onShowBranch, f
         </div>
 
         <Reply draft={draft} setDraft={setDraft} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
-               base={pr.base} onPost={postReview} textRef={textRef} />
+               base={pr.base} join={joinFor?.({ branch: pr.branch ?? hint?.branch, base: pr.base ?? hint?.base }) ?? null} onPost={postReview} textRef={textRef} />
     </Modal>
   );
 }

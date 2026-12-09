@@ -93,3 +93,94 @@ echo '{"type":"result","result":"done"}'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('with "Combine into one step", each feature joins the round as one step, and the round keeps them apart', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-gather-')));
+  const saved = { ...process.env };
+  let project;
+  let server;
+  try {
+    const repoDir = path.join(dir, 'repo');
+    fs.mkdirSync(repoDir);
+    await git(['init', '-q', '-b', 'main'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'a.txt'), 'hello\n');
+    await git(['add', '.'], { cwd: repoDir });
+    await git([...ID, 'commit', '-q', '-m', 'first'], { cwd: repoDir });
+
+    // Stand-in for Claude: each task makes two steps in a file of its own. Asked for a combined step's message, it
+    // answers with one summary (and changes nothing).
+    const fake = path.join(dir, 'fake-claude.sh');
+    fs.writeFileSync(fake, `#!/bin/sh
+prompt=$(cat)
+case "$prompt" in
+  *"ONE combined commit"*)
+    case "$prompt" in *"Task A"*) t="Summary of A" ;; *) t="Summary of B" ;; esac
+    printf '{"type":"result","result":"{\\\\"title\\\\": \\\\"%s\\\\", \\\\"body\\\\": \\\\"What it does.\\\\"}"}\\n' "$t"
+    exit 0 ;;
+  *"Task A"*) f=a1.txt ;;
+  *) f=b1.txt ;;
+esac
+echo one > $f; git add -A && git commit -q -m "$prompt (1)"
+echo two >> $f; git add -A && git commit -q -m "$prompt (2)"
+echo '{"type":"result","result":"done"}'
+`, { mode: 0o755 });
+    Object.assign(process.env, {
+      CLAUDE_BIN: fake,
+      GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com',
+    });
+
+    project = await openProject(repoDir, { dataDir: path.join(dir, 'data'), log: { log() {}, error() {} }, syncSeconds: 0, prCheckSeconds: 0 });
+    const app = express();
+    app.use(express.json());
+    app.use('/api', project.router);
+    server = http.createServer(app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const call = async (url, body) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api${url}`, body === undefined ? undefined : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      assert.equal(res.status, 200, data.error);
+      return data;
+    };
+
+    await call('/merge-method', { method: 'squash' });
+    await call('/tasks', { prompt: 'Task A', base: 'main' });
+    await call('/tasks', { prompt: 'Task B', base: 'main' });
+    const { tasks: view } = await call('/tasks/autopilot', { on: true, maxParallel: 1 });
+    const g = view.autopilot.gatherBranch;
+    await until(() => project.tasks.tasks.every((t) => t.gathered === 'merged'));
+
+    // The round holds one step per feature, each with Claude's summary and only one parent (nothing combined across).
+    const { stdout: log } = await git(['log', '--format=%P|%s', `main..${g}`], { cwd: repoDir });
+    const steps = log.trim().split('\n').map((l) => l.split('|'));
+    assert.deepEqual(steps.map(([, s]) => s).sort(), ['Summary of A', 'Summary of B']);
+    assert.ok(steps.every(([parents]) => parents.split(' ').length === 1), 'each feature is one plain step');
+    // The features count as being in the round.
+    let state = await call('/state');
+    const [a, b] = project.tasks.tasks;
+    assert.deepEqual(state.mergedInto[a.branch], [g]);
+    assert.deepEqual(state.mergedInto[b.branch], [g]);
+
+    // The round itself joins the main line with a normal merge, even with combining switched on.
+    const preview = await call(`/merge-preview?source=${encodeURIComponent(g)}&target=main`);
+    assert.equal(preview.method, 'merge');
+    await until(() => !project.tasks.autopilot.on);
+    const merged = await call('/merge', { source: g, target: 'main', method: 'squash' });
+    assert.equal(merged.method, 'merge');
+    const { stdout: count } = await git(['rev-list', '--count', '--first-parent', `${merged.before}..main`], { cwd: repoDir });
+    assert.equal(count.trim(), '1');
+    // Now the features count as finished in the main line too, through their combined steps.
+    state = await call('/state');
+    assert.equal(state.vsDefault[a.branch].status, 'merged');
+    assert.equal(state.vsDefault[b.branch].status, 'merged');
+    assert.equal(state.vsDefault[g].status, 'merged');
+    assert.equal(state.combined.length, 2);
+  } finally {
+    server?.close();
+    project?.close();
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

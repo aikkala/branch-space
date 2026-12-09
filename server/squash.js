@@ -40,7 +40,9 @@ export function roundBranches(view) {
  * - Otherwise `choice` (picked just for this merge) wins over `setting` (the project's usual way).
  */
 export function mergeMethodFor({ source, target, defaultBranch, setting = 'merge', choice = null, rounds = [] }) {
-  const isRound = (b) => (rounds instanceof Set ? rounds.has(b) : rounds.includes(b));
+  const has = (b) => (rounds instanceof Set ? rounds.has(b) : rounds.includes(b));
+  // GitHub's copy of a round (origin/autopilot/…) is a round too.
+  const isRound = (b) => has(b) || has(String(b).replace(/^[^/]+\/(?=autopilot\/)/, ''));
   if (!source || !target || source === target) return 'merge';
   if (isRound(source) || source === defaultBranch) return 'merge';
   if (target !== defaultBranch && !isRound(target)) return 'merge';
@@ -109,11 +111,13 @@ export function squashPrompt({ branch, target, commits = [], diffstat = '', task
  * finds them. `title`/`task`/`summary`: what is known about the task the branch was built for.
  */
 export async function writeSquashMessage(repo, { source, target, before, title = null, task = null, summary = null, ask = null }) {
-  const range = `${before}..refs/heads/${source}`;
+  // A branch here, or one only on GitHub (e.g. origin/feature).
+  const ref = (await repo.branchExists(source)) ? `refs/heads/${source}` : source;
+  const range = `${before}..${ref}`;
   const [log, stat, notes] = await Promise.all([
     repo.run(['log', '--no-merges', '--reverse', '-n100', '--format=%s%n%b%x1e', range], { allowFail: true }),
-    repo.run(['diff', '--stat=100', `${before}...refs/heads/${source}`], { allowFail: true }),
-    notesBetween(repo, before, `refs/heads/${source}`),
+    repo.run(['diff', '--stat=100', `${before}...${ref}`], { allowFail: true }),
+    notesBetween(repo, before, ref),
   ]);
   const commits = log.stdout.split('\x1e').map((c) => c.trim()).filter(Boolean);
   const { stdout: count } = await repo.run(['rev-list', '--count', range], { allowFail: true });

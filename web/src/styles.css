@@ -400,6 +400,17 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .remote-mark .ring { fill: none; stroke: var(--c-remote); stroke-width: 1.8; stroke-dasharray: 3 3; }
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+/* A whole branch combined into one step on the main line (see joinMethod.js): a ring and the branch's name under it. */
+:root, [data-theme] { --c-combined: var(--c-clean); }
+.combined-mark { cursor: pointer; }
+.combined-mark .ring { fill: none; stroke: var(--c-combined); stroke-width: 2; }
+.combined-mark .stem { stroke: var(--c-combined); stroke-width: 1.2; opacity: 0.6; }
+.combined-mark .name { fill: var(--c-combined); font-size: 11px; font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.combined-mark.selected .ring, .combined-mark:hover .ring { stroke-width: 3; }
+.join-switch { margin: 6px 0 0; text-align: right; }
+.gh-confirm .join-switch, .rv-confirm .join-switch { flex-basis: 100%; text-align: left; margin: 2px 0 0; }
+.join-options { display: flex; flex-direction: column; gap: 8px; }
+.combined-steps { margin: 4px 0 0; }
 /* The "Your project folder" pin: the point the project's own folder has open. */
 /* Releases: a small flag above a commit, with the release's name on it. */
 .release-mark { cursor: pointer; }
