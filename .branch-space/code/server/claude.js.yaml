@@ -16,4 +16,4 @@ symbols:
     fingerprint: 8db73358
   plainToolActivity:
     description: The short plain sentence shown to the person while Claude works in a chat, planning, ideas, a read-only review or a build job (its activity line, Console and the progress given to the chat), such as "Reading Settings.jsx" or "Searching the code for “Check for updates”". Search patterns are made readable (a|b becomes "a" or "b", regex symbols dropped, cut to about 60 characters), and files Claude changes or writes are "Changing a.css" / "Writing a.css", and a tool it does not know is just "Working…", never its internal name.
-    fingerprint: 5bd51193
+    fingerprint: 38f3ca7c
