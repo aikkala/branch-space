@@ -253,9 +253,6 @@ Instead of letting Claude discover the project from scratch, a task's prompt can
 the system summary, the list of subsystems, and the descriptions of the component the task was started from
 and its direct neighbours. Claude still opens whatever files it needs.
 
-Whether this saves tokens must be measured, not assumed: each job already records its usage, so compare
-similar tasks with and without the digest.
-
 As built (stage 4):
 
 - **Which tasks get it:** every new task (from the task list, the New branch form, or New task here) whose starting
@@ -272,13 +269,7 @@ As built (stage 4):
   off). The task keeps it as `focus` (`{ id, kind, name, path }`) and starts from the branch on show (the main line
   for a PR or a branch only on the remote). Even without the digest, the system prompt names where the task started.
 - **With and without:** the New task form has **Give Claude the Code Space summary** (ticked; shown when the branch
-  it starts from has a map). Unticking it is how tasks without the digest come about; nothing is withheld
-  automatically. A job records `map: { digest: true|false }` when its project had a map, and `usage` (input, cache
-  writes, cache reads, output tokens and turns, from Claude's final result) next to the cost it already kept.
-- **The comparison** (`compareUsage`, `GET /api/codespace/usage`; **Does the map save Claude work?** in Code Space's
-  info box): finished plain tasks that ran in one go (no continuing, no questions; not Describe this project), in two
-  groups, each with the median tokens, cost, turns and time per task. It says how much fewer or more tokens the tasks
-  with the digest typically used once each group has at least 3 tasks, and that tasks differ a lot.
+  it starts from has a map). Unticking it starts the task without the digest; nothing is withheld automatically.
 
 ### Describing an existing project
 
@@ -533,9 +524,8 @@ panel.
    symbol's diff in the panel. Along the way the extractor stopped counting the comment above the *next*
    definition as the end of the one before it (`findDefinitions`), so editing a comment doesn't mark its neighbour as
    changed (this changes the fingerprints of such definitions once).
-4. **Working from the map** (built). New task here, the digest in task prompts, Describe this project, and a simple
-   comparison of token usage with and without the digest (see “Starting from the map” and “Describing an existing
-   project” for how each was done).
+4. **Working from the map** (built). New task here, the digest in task prompts, and Describe this project (see
+   “Starting from the map” and “Describing an existing project” for how each was done).
 5. **Calls** (built). Calls between classes and functions for JavaScript/TypeScript and Python, drawn in the space,
    lit up and listed per class or function, in two colours for the two directions (see “Calls between classes and
    functions”).

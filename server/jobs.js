@@ -459,7 +459,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, map, attachments, otherProjects, model }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, attachments, otherProjects, model }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -480,7 +480,7 @@ export class Jobs extends EventEmitter {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
     }
     await this.bringAlongInto(worktree);
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, map, attachments, otherProjects, model });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, attachments, otherProjects, model });
   }
 
   /**
@@ -589,7 +589,6 @@ export class Jobs extends EventEmitter {
       purpose: previous.purpose,
       focus: previous.focus,
       digest: previous.digest,
-      map: previous.map,
       attachments: previous.attachments,
       prompt: continuePrompt(previous, { reason }),
       // The task's own model, as chosen now (it may have been changed in the task's details), or as last time.
@@ -613,7 +612,7 @@ export class Jobs extends EventEmitter {
    * the branch's first task started (or, for a branch Claude never worked on, from where it left `mainBranch`).
    * `deps`: choices for the other projects this one uses; without them, the last job's copies are used again.
    */
-  async workOn({ branch, prompt, mainBranch, deps: choices, focus, digest, map, model } = {}) {
+  async workOn({ branch, prompt, mainBranch, deps: choices, focus, digest, model } = {}) {
     const repo = this.repo;
     if (!prompt?.trim()) throw new Error('Describe what Claude should do on this branch');
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -647,7 +646,7 @@ export class Jobs extends EventEmitter {
     }
     await this.bringAlongInto(worktree);
     return this.launch({
-      branch, base, baseSha: baseSha ?? startSha, startSha, kind: 'task', prompt: prompt.trim(), worktree, deps, focus, digest, map,
+      branch, base, baseSha: baseSha ?? startSha, startSha, kind: 'task', prompt: prompt.trim(), worktree, deps, focus, digest,
       followUp: true, earlier, model,
     });
   }
@@ -704,7 +703,6 @@ export class Jobs extends EventEmitter {
       purpose: previous.purpose,
       focus: previous.focus,
       digest: previous.digest,
-      map: previous.map,
       attachments: previous.attachments,
       model: model !== undefined ? model : previous.model,
       originalPrompt: originalTask(previous),
@@ -725,7 +723,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, map, followUp, earlier, attachments, otherProjects, model, plan }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan }) {
     const env = this.envOf(this.repo?.path);
     const job = {
       id: `${Date.now().toString(36)}`,
@@ -772,13 +770,12 @@ export class Jobs extends EventEmitter {
       modelUsed: undefined,
       costUsd: null,
       usage: null, // the tokens Claude used: { input, cacheWrite, cacheRead, output, turns } (see usageOf)
-      // Code Space (stage 4): the component the task was started from ("New task here"), the map digest given to
-      // Claude, and whether the project had a map when it started ({ digest: true|false }, for compareUsage).
+      // Code Space (stage 4): the component the task was started from ("New task here"), and the map digest given to
+      // Claude.
       // The person's other open projects when it started: Claude may say the task is meant for one (see belongsIn).
       otherProjects: otherProjects?.length ? otherProjects : undefined,
       focus: focus ?? undefined,
       digest: digest ?? undefined,
-      map: map ?? undefined,
       // Files and pictures the person attached to the task: [{ id, name, size, type }] (see attachments.js).
       attachments: attachments?.length ? attachments : undefined,
       worktree,
