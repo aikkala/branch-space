@@ -1,0 +1,8 @@
+done:
+  - The Code Space summary checkbox and the model chooser sit together as one tidy group in the New task window
+claims:
+  - claim: The checkbox and model line are grouped under Start from with even spacing and a thin divider
+    done: [1]
+    files: [web/src/Dialogs.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build" }

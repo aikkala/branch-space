@@ -765,6 +765,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         </label>
         {startNote && <p className="muted small task-start-note">{startNote}</p>}
         {usesOthers && <DepPicker onChange={setDeps} disabled={busy} />}
+        <div className="task-options">
         {hasMap && (
           <label className="check">
             <input type="checkbox" checked={useMap} onChange={(e) => setUseMap(e.target.checked)} />
@@ -778,6 +779,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         )}
         <ModelPick value={model} onChange={setModel} disabled={busy}
                    note="Left as in Settings, Claude may suggest a model for it when it plans the tasks (✦ Plan tasks, autopilot, or “Add and build” → “Plan and build”). A smaller model is quicker and uses less of your usage limit." />
+        </div>
         {error && <div className="error">{error}</div>}
         {/* Not ready to add it yet: talk it over, or keep it as a draft, on a quiet line of their own; below it Cancel,
             "Add and build" (building now folded into one button with a small menu) and "Add to the list". */}

@@ -2086,6 +2086,10 @@ button.cs-review-button { margin-top: 6px; }
 .task-focus { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-cs-1); }
 .task-focus .link { margin-left: auto; }
 .task-map-note { display: block; }
+/* The New task options (Code Space summary, model) sit together as one quiet group under "Start from". */
+.task-options { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.task-options .model-pick, .task-options .model-pick-line { margin: 0; }
+.task-options label.check { margin: 0; }
 .task-start-note { margin: 6px 0 0; }
 
 /* ---- movable windows (Window.jsx) ------------------------------------------
