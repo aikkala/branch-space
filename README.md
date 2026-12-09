@@ -477,7 +477,33 @@ has another branch open, and from then on the page shows GitHub's buttons. The i
 no shared copy (no `origin`).
 
 The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
-away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`).
+away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`,
+`--home`).
+
+### A separate test copy (`--home`)
+
+`branch-space --home <folder>` runs a separate test copy of Branch Space next to your usual one, for example to try
+a new version, or so Claude can start a demo copy while building Branch Space. Setting `BRANCH_SPACE_HOME=<folder>`
+does the same.
+
+```bash
+branch-space --home ~/branch-space-test ~/some-project
+```
+
+- Everything the test copy saves goes in that folder instead of `~/.branch-space`: recent projects, Settings, each
+  project's tasks and records, Claude's working copies, downloaded copies of projects, the app log, and the
+  customisation and "my version" records. Your usual Branch Space's saved things are never touched.
+- It runs on its own: if your usual Branch Space is already running, the test copy starts apart from it on the next
+  free port (and says so). Running `branch-space --home <folder>` again joins the test copy that uses that folder.
+- New Claude accounts added in the test copy get their settings folders inside the test folder, so they never share
+  a sign-in with your real accounts. (The **Default** account is still Claude Code's usual sign-in.)
+- A test copy still runs from the same installed app as your usual Branch Space, so it never changes it: **Update
+  app**, **Use my version**, **Try this branch** and **Go back to the official version** (and `--update`,
+  `--official`) are only available in your main Branch Space. The top bar says **test copy**.
+
+**The projects are still the real ones.** A test copy keeps its own records, but the project folders it opens are the
+same: branches Claude makes and merges in a test copy are real, just as in your usual Branch Space. To experiment
+without that, open a copy of the project (or a throwaway one, such as `npm run demo-repo`).
 
 ### Several projects at once
 
@@ -490,7 +516,8 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
   there under **Open now**.
 - Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
-  the others) instead of starting a second copy.
+  the others) instead of starting a second copy (unless that one keeps its things in another folder, see
+  [`--home`](#a-separate-test-copy---home)).
 - **Close this project** stops showing it. Nothing is deleted, and it can be opened again from the start screen. A
   project can't be closed while Claude is working in it.
 - Claude keeps working in every open project, whichever one you are looking at.
@@ -676,6 +703,7 @@ estimate at API prices, not a charge.
 
 | Variable | Default | |
 |---|---|---|
+| `BRANCH_SPACE_HOME` | `~/.branch-space` | Where Branch Space keeps everything it saves; another folder makes it a separate test copy (the same as `branch-space --home`) |
 | `REPO` | — | Repository to show: a folder or a git remote URL (or pass it as the first argument to `server/index.js`) |
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the copy of a remote `REPO` is kept |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a remote `REPO`; `0` turns automatic fetching off |

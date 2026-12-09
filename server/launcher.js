@@ -42,6 +42,7 @@ export function launcherRouter({
   closeFolder = async () => {},
   runsCustomised = () => false,
   github = {},
+  testCopy = null,
 }) {
   const gh = { run: github.run ?? runCommand, gh: github.gh || process.env.GH_BIN || 'gh' };
   const router = express.Router();
@@ -66,6 +67,8 @@ export function launcherRouter({
       cloneParent: defaultCloneParent(),
       clone,
       customisation: customiseInfo(),
+      // A test copy (started with --home): { home }, the folder it keeps its things in; the start screen says so.
+      testCopy,
     });
   }));
 

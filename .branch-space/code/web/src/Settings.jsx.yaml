@@ -2,8 +2,8 @@ description: >
   The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's copies, which branch is the project's main line, which files and folders not saved with the project are brought along into branch copies (see BringAlong.jsx), notifications (in the browser and as phone alerts), using leftover Claude allowance (autopilot starting by itself in ticked projects, see Leftover.jsx), which Claude model and reasoning level each kind of work uses, how many closed chats are kept and how many days make a chat old, the place to look for a newer version of the app and choose between every change and releases only, and the way to report a problem or idea.
 symbols:
   SettingsDialog:
-    description: The Settings window, split into four tabs (Look, Project when a project is open, Claude, App) and laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switches for other people's suggested changes and for open PRs' lines on the map (with a note and "Show them again" when single PR lines are hidden), the Main line choice, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the "Bring along into branch copies" section, the project's Disk use with Clean up (see DiskUse.jsx), the Notifications section, the "Use leftover Claude allowance" section, the Claude models section, the Chats section, the App updates section when the app can update itself (it can start the update too), the App log button and the "Report an issue" button, whose windows take Settings' place until closed.
-    fingerprint: "8058fe85"
+    description: The Settings window, split into four tabs (Look, Project when a project is open, Claude, App) and laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switches for other people's suggested changes and for open PRs' lines on the map (with a note and "Show them again" when single PR lines are hidden), the Main line choice, the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the "Bring along into branch copies" section, the project's Disk use with Clean up (see DiskUse.jsx), the Notifications section, the "Use leftover Claude allowance" section, the Claude models section, the Chats section, the App updates section when the app can update itself (it can start the update too; in a test copy started with --home it is greyed out, saying these are only available in the main Branch Space), the App log button and the "Report an issue" button, whose windows take Settings' place until closed.
+    fingerprint: "c9b0ceea"
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb
@@ -32,6 +32,9 @@ symbols:
     description: >
       Settings' "Chats" part, kept for all projects: "Closed chats to show" and "Closed Console tabs to keep" (how many closed ones are kept; lowering either deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats.
     fingerprint: 64827d4c
+  TestCopySection:
+    description: Settings' "App updates" part in a test copy (started with --home), greyed out, saying that updating and switching versions are only available in the main Branch Space and that the projects are still the real ones.
+    fingerprint: 5e29e9c0
   UpdateSection:
     description: >
       Settings' "App updates" part: says whether a newer version (or release) of the app has been found, with a "Check for updates" button that turns into "Update now" (or "Restart now") once one is found, and for the installed copy the choice to update to every change or to releases only. While the app restarts its button stays locked on "Restarting…" with a spinner, also while the server is away, until the page reloads on the new version.

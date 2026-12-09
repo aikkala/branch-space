@@ -27,6 +27,7 @@ import { openProject, projectId, projectPath } from './project.js';
 import { routeUpgrade } from './pty.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
+import { isTestCopy, TEST_COPY_NOTE } from './home.js';
 import { currentCustomisation } from './customise.js';
 import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState } from './myversion.js';
 import { fetchPr, prRef } from './review.js';
@@ -90,6 +91,13 @@ let home = null; // the project the server was started with
 // - In the app's own project (self-host): the app runs from that branch; also from a branch only on GitHub or an open
 //   PR (downloaded first), when the script says it can (BRANCH_SPACE_TRIES_REFS). Someone else's code gets a warning
 //   first. When a tried PR is accepted or closed, the page offers to go back to the main line.
+//
+// A test copy (started with `branch-space --home <folder>`, see home.js) does none of this: it shares the installed
+// app with the person's main Branch Space, so it never updates the app, switches its version or tries a branch.
+const testCopy = isTestCopy(STATE_DIR);
+function refuseInTestCopy() {
+  if (testCopy) throw new Error(TEST_COPY_NOTE);
+}
 const updateBranch = process.env.BRANCH_SPACE_UPDATE_BRANCH || null;
 const branchFile = process.env.BRANCH_SPACE_BRANCH_FILE || null;
 const updateNote = process.env.BRANCH_SPACE_UPDATE_NOTE || null;
@@ -101,10 +109,10 @@ const tried = describeTried(updateBranch);
 // Text only a server that knows it is trying a branch of the customisation (and can go back) contains.
 const TRY_MARKER = 'BRANCH_SPACE_TRIES_BRANCHES';
 // The installed copy: { branch, remote } it follows (e.g. main on origin, i.e. GitHub), when it can update itself.
-const installed = !updateBranch && process.env.BRANCH_SPACE_SUPERVISED === '1' && reopenFile
+const installed = !testCopy && !updateBranch && process.env.BRANCH_SPACE_SUPERVISED === '1' && reopenFile
   ? await installedSource(appDir).catch(() => null)
   : null;
-const followBranch = updateBranch ?? installed?.branch ?? null;
+const followBranch = testCopy ? null : updateBranch ?? installed?.branch ?? null;
 // The `branch-space` command can switch the installed copy to the customised version and back.
 const switchesVersions = !!installed && process.env.BRANCH_SPACE_SWITCHES_VERSIONS === '1';
 // The version this server started with. Updates are compared with it, not with the copy on disk: after
@@ -389,6 +397,7 @@ async function tryCustomBranch(project, body, res) {
 
 /** "Try this branch" for `project`, in whichever way this copy of the app can. */
 async function tryHere(project, body, res) { // BRANCH_SPACE_TRIES_BRANCHES
+  refuseInTestCopy();
   if (updater && branchFile && project === home) return trySelfHosted(project, body, res);
   const custom = currentCustomisation();
   if (updater && installed && custom && project.path === custom.path) return tryCustomBranch(project, body, res);
@@ -422,6 +431,7 @@ function addSelfHostRoutes(project) {
 
   // Try another branch (or go back to main): restart now, or as soon as Claude has finished. ("/try" does the same.)
   project.router.post('/run-from', wrap(async (req, res) => {
+    refuseInTestCopy();
     if (!updater || !branchFile) throw new Error('This copy of the app was not started in a way that lets it switch branches (see npm run self-host)');
     await trySelfHosted(project, req.body, res);
   }));
@@ -494,6 +504,8 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         appState: async () => ({
           update: await updateState(project),
           myVersion: myVersion(project),
+          // A test copy (--home): the page says why updating and switching versions aren't there.
+          testCopy: testCopy ? { home: STATE_DIR } : null,
           customisation: await customisationState(project),
           projects: summaries(),
           ...accountState(project),
@@ -590,7 +602,8 @@ function wrap(fn) {
 }
 
 // Lets the `branch-space` command (and the pages) tell that Branch Space runs on this port, and what is open.
-app.get('/api/hello', (_req, res) => res.json({ app: 'branch-space', mode: 'host', projects: summaries() }));
+// home: the folder this Branch Space keeps everything in; the command only opens projects in one with the same folder.
+app.get('/api/hello', (_req, res) => res.json({ app: 'branch-space', mode: 'host', home: STATE_DIR, testCopy, projects: summaries() }));
 
 app.get('/api/projects', (_req, res) => res.json({ projects: summaries() }));
 
@@ -644,6 +657,7 @@ app.use('/api/launcher', launcherRouter({
     if (project) close(project);
   },
   runsCustomised: () => !!installed?.customised,
+  testCopy: testCopy ? { home: STATE_DIR } : null,
 }));
 
 // "Report an issue" in Settings: write an issue for Branch Space's GitHub project, alone or with Claude, and send it.
@@ -717,6 +731,7 @@ app.use('/api/report', reportRouter(new IssueReports({ appDir, version: appVersi
 
 // Update the app to the latest version: restart now, or as soon as Claude has finished what it is doing.
 app.post('/api/update', wrap(async (_req, res) => {
+  refuseInTestCopy();
   if (!updater) {
     throw new Error('This copy of the app was not started in a way that lets it update itself (start it with the branch-space command, or npm run self-host)');
   }
@@ -733,6 +748,7 @@ app.post('/api/update', wrap(async (_req, res) => {
 
 // Settings → App updates: update to every change, or to releases only. Looks for the latest of the new kind at once.
 app.post('/api/update/choice', wrap(async (req, res) => {
+  refuseInTestCopy();
   if (!updater || !installed) throw new Error('Only a copy of the app started with the branch-space command can choose how it updates');
   saveUpdateChoice(undefined, { releasesOnly: !!req.body?.releasesOnly });
   await fetchLatest();
@@ -743,6 +759,7 @@ app.post('/api/update/choice', wrap(async (req, res) => {
 
 // "Check for updates now": ask GitHub straight away instead of waiting for the next regular check.
 app.post('/api/update/check', wrap(async (_req, res) => {
+  refuseInTestCopy();
   if (!updater) throw new Error('This copy of the app cannot update itself');
   const reached = installed ? await fetchLatest() : true;
   await refreshTried();
@@ -757,6 +774,7 @@ app.post('/api/update/check', wrap(async (_req, res) => {
 // "Use my version" (from the customised project): run the app from the customisation's main line, with the same
 // projects open. The `branch-space` command does it once Claude has finished (see bin/branch-space.js).
 app.post('/api/update/my-version', wrap(async (req, res) => {
+  refuseInTestCopy();
   if (!updater || !installed) {
     throw new Error('This copy of the app can only run your version when it was started with the branch-space command.');
   }
@@ -785,6 +803,7 @@ app.post('/api/update/my-version', wrap(async (req, res) => {
 
 // "Go back to the official version": restart on the official version (once Claude has finished).
 app.post('/api/update/official', wrap(async (_req, res) => {
+  refuseInTestCopy();
   if (!updater || !installed) throw new Error('This copy of the app cannot switch versions.');
   if (!installed.customised) throw new Error('The app is already running the official version.');
   if (!switchesVersions) {
@@ -796,10 +815,11 @@ app.post('/api/update/official', wrap(async (_req, res) => {
 
 // For the start screen: whether the app runs a customised version.
 app.get('/api/update/my-version', wrap(async (_req, res) => {
-  res.json({ myVersion: myVersion(null), update: await updateState(null) });
+  res.json({ myVersion: myVersion(null), update: await updateState(null), testCopy: testCopy ? { home: STATE_DIR } : null });
 }));
 
 app.post('/api/update/cancel', wrap(async (_req, res) => {
+  refuseInTestCopy();
   if (!updater) throw new Error('This copy of the app cannot update itself');
   res.json({ update: { ...(await updateState(null)), ...updater.cancel() } });
 }));

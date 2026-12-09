@@ -4,6 +4,7 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { git } from './git.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl } from './remote.js';
+import { homeFrom } from './home.js';
 
 /**
  * Helpers for the start screen: which projects were opened recently, browsing folders, checking that git and
@@ -11,7 +12,9 @@ import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl } from './re
  */
 
 const HOME = os.homedir();
-export const STATE_DIR = process.env.BRANCH_SPACE_HOME || path.join(HOME, '.branch-space');
+// Branch Space's own folder: ~/.branch-space, or the one chosen with `branch-space --home <folder>` (see home.js).
+// Everything the app saves goes in it; other modules take it from here.
+export const STATE_DIR = homeFrom(process.env, HOME);
 const RECENT_FILE = path.join(STATE_DIR, 'recent.json');
 const MIN_GIT = [2, 38];
 

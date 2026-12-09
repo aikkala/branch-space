@@ -1,5 +1,5 @@
 description: >
-  What the start screen needs to find a project: the recently opened ones, browsing folders, checking that git and Claude Code are ready, and downloading a project from GitHub.
+  What the start screen needs to find a project: the recently opened ones, browsing folders, checking that git and Claude Code are ready, and downloading a project from GitHub. Also STATE_DIR, Branch Space's own folder (see home.js), which every other module takes from here.
 symbols:
   rememberProject:
     description: Puts a project at the top of the recently opened list, which keeps the last twelve.
