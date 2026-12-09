@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
-import { spawnClaude, eachLine, describeTool, chosenModel } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused, withLinks, namesOwnFolder } from './deps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
@@ -963,7 +963,7 @@ export class Jobs extends EventEmitter {
           this.update(job, { activity: part.text.trim().slice(0, 400) });
         } else if (part.type === 'tool_use') {
           this.noteOwnFolder(job, part);
-          this.update(job, { activity: describeTool(part) });
+          this.update(job, { activity: plainToolActivity(part) });
         }
       }
     } else if (ev.type === 'system' && ev.subtype === 'init') {
@@ -1157,7 +1157,7 @@ function markedReason(summary, word) {
 
 /**
  * What Claude has done so far in a job's log: its latest steps, oldest first, as plain lines ("Said: …" for what
- * it wrote, the tool and its target for what it did). Only the end of a long log is read; at most `max` steps.
+ * it wrote, a plain sentence like "Changing a.css" for what it did). Only the end of a long log is read; at most `max` steps.
  */
 export function progressFromLog(file, { max = 40, tail = 512 * 1024 } = {}) {
   let text = '';
@@ -1189,7 +1189,7 @@ export function progressFromLog(file, { max = 40, tail = 512 * 1024 } = {}) {
         const said = part.text.trim().replace(/\s+/g, ' ');
         steps.push(`Said: ${said.length > 400 ? `${said.slice(0, 400)}…` : said}`);
       } else if (part.type === 'tool_use') {
-        steps.push(describeTool(part));
+        steps.push(plainToolActivity(part));
       }
     }
   }

@@ -159,7 +159,20 @@ export function plainToolActivity(part) {
       const name = text(input.pattern).split('/').filter((s) => s && s !== '**').pop();
       return name ? `Finding files named ${cut(name)}` : 'Finding files';
     }
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit': {
+      const file = text(input.file_path ?? input.notebook_path ?? input.path).split(/[\\/]/).filter(Boolean).pop();
+      return file ? `Changing ${cut(file)}` : 'Changing a file';
+    }
+    case 'Write': {
+      const file = text(input.file_path ?? input.path).split(/[\\/]/).filter(Boolean).pop();
+      return file ? `Writing ${cut(file)}` : 'Writing a file';
+    }
+    case 'TodoWrite':
+      return 'Updating its to-do list';
     case 'Bash':
+    case 'BashOutput':
       return 'Running a command';
     case 'WebSearch': {
       const query = text(input.query);

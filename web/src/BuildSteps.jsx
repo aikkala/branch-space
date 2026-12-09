@@ -153,7 +153,7 @@ function QuietSteps({ steps, building }) {
       </button>
       {open && (
         <ul className="term-quiet-list">
-          {steps.map((s) => <li key={s.id} className={s.error ? 'failed' : ''}>{s.title ?? s.tool}{s.error ? ' (failed)' : ''}</li>)}
+          {steps.map((s) => <li key={s.id} className={s.error ? 'failed' : ''} title={s.detail}>{s.title ?? s.tool}{s.error ? ' (failed)' : ''}</li>)}
         </ul>
       )}
     </div>

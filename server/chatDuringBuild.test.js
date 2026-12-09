@@ -91,7 +91,7 @@ test("a job's log gives its latest steps", () => {
     const steps = progressFromLog(log);
     assert.equal(steps.length, 40);
     assert.equal(steps.at(-1), 'Said: Now the tests.');
-    assert.equal(steps.at(-2), 'Read: f49.js');
+    assert.equal(steps.at(-2), 'Reading f49.js');
     assert.deepEqual(progressFromLog(path.join(dir, 'missing')), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
