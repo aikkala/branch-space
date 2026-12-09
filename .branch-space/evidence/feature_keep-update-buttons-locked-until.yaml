@@ -1,0 +1,37 @@
+done:
+  - After "Update now", the buttons show "Restarting…" (or "Waiting for Claude…") straight away, from the server's own answer
+  - While the app restarts, "Restarting…" stays shown (locked, with a spinner) even when the server stops answering, until the page reloads on the new version; it never falls back to "Update now"
+  - After "Check for updates", the button stays locked with its spinner until the result ("Update now") is shown, with no flash back to "Check for updates"
+  - The page's state reloads are robust - one already on its way can't release a caller that asked later, and an older answer can't overwrite a newer one
+  - Cancel, my version, official version and try also show the update's state from the server's answer at once
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Reloads of the page's state are numbered, so only a reload started after a caller asked lets it go, an older answer is dropped, and a failed reload leaves the state as it was
+    done: [2, 3, 4]
+    files: [web/src/liveOrder.js, web/src/api.js, server/liveOrder.test.js]
+    evidence:
+      - { kind: test, what: Reload ordering and update merge tests, test: server/liveOrder.test.js, result: "8 pass" }
+      - { kind: command, what: The ordering tests pass, command: "node --test server/liveOrder.test.js", expect: "fail 0" }
+  - claim: The update, check, cancel, version-switch, try and PR "run the app from it" buttons put the update's state from the server's answer into the page at once, and the "Restarting…" buttons in Settings and the top bar show a spinner
+    done: [1, 2, 3, 5]
+    files: [web/src/App.jsx, web/src/Settings.jsx, web/src/Trying.jsx, web/src/MyVersion.jsx]
+    evidence:
+      - kind: table
+        what: Live test - what the buttons showed after the click, sampled every 50 ms (test copies on ports 3471/3472, state reloads slowed in the browser as in the report)
+        table:
+          - [scenario, code, after the click]
+          - ["Check for updates", "before (main)", "31 ms Checking… (locked, spinner); 1338 ms back to 'Check for updates' (unlocked, old state); 1638 ms Update now"]
+          - ["Check for updates", "this branch", "32 ms Update now (top bar: Update app); no flash back"]
+          - ["Update now (server away 6 s)", "before (main)", "50 ms Updating… (locked, spinner); 906 ms back to 'Update now' while the app was restarting; 7478 ms page reloads"]
+          - ["Update now (server away 6 s)", "this branch", "49 ms Restarting… (locked, spinner; top bar 'Restarting with the latest version…'); stays until the page reloads on the new version at 7468 ms"]
+        result: Both problems reproduced on main and gone on this branch
+      - { kind: picture, what: This branch - Settings 3 s into the restart (server away) still shows Restarting… with spinner, file: new-update-3s-server-away.png }
+      - { kind: picture, what: Before (main) - same moment shows Update now again, file: old-update-3s-server-away.png }
+      - { kind: picture, what: This branch - page reloaded on the new version after the restart, file: new-update-after-restart.png }
+      - { kind: picture, what: This branch - 150 ms after Check for updates the button already says Update now, file: new-check-150ms.png }
+      - { kind: text, what: How the live test was run, text: "Scripts kept in the branch's results folder (setup-test-app.sh, run-test-app.sh, reset-test-app.sh, drive.mjs): a separate clone of the app run like self-host on ports 3471/3472 with every BRANCH_SPACE_* variable removed, a restart loop that stays away 6 s, and headless Chrome driven over its debugging protocol." }
+  - claim: Code Space descriptions cover the new module and the changed behaviour
+    done: [4]
+    files: [.branch-space/code/web/src/liveOrder.js.yaml, .branch-space/code/web/src/api.js.yaml, .branch-space/code/web/src/Settings.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/code/web/src/Trying.jsx.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_keep-update-buttons-locked-until.yaml]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1113 pass, 0 fail; npx vite build succeeds" }

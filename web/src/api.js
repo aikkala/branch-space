@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { failedRequestMessage } from './appLog.js';
 import { withTab, withoutTab } from './consoleTabs.js';
+import { reloadOrder, withUpdate } from './liveOrder.js';
 
 /** The project this page shows (pages for a project are at /p/<id>/), or null on the start screen. */
 export const projectIdFromPath = (pathname = window.location.pathname) => {
@@ -80,24 +81,23 @@ export function useLiveState() {
   const timer = useRef(null);
   const reopened = useRef(false);
 
-  // Reloads the state a moment from now. Returns a promise that settles once the new state is shown, so a button
-  // can stay locked until the page really shows what its click did (not just until the server answered).
-  const waiters = useRef([]);
+  // Reloads the state a moment from now. Returns a promise that settles once a state newer than the call is shown,
+  // so a button can stay locked until the page really shows what its click did (not just until the server answered).
+  // Reloads can overlap: one already on its way doesn't let the caller go, and an older answer never replaces a
+  // newer one (see reloadOrder in liveOrder.js).
+  const order = useRef(null);
+  if (!order.current) order.current = reloadOrder();
   const refresh = useCallback(() => {
     clearTimeout(timer.current);
-    const done = new Promise((resolve) => waiters.current.push(resolve));
+    const done = order.current.wait();
     timer.current = setTimeout(() => {
-      const release = () => {
-        const list = waiters.current;
-        waiters.current = [];
-        list.forEach((r) => r());
-      };
+      const n = order.current.start();
       api('/api/state')
         .then((s) => {
+          if (!order.current.answered(n)) return; // a newer state is shown already
           setState(s);
           setError(null);
           setClosed(false);
-          release();
         })
         .catch(async (e) => {
           // The project isn't open (for example the app restarted): open it again, once.
@@ -105,22 +105,34 @@ export function useLiveState() {
             reopened.current = true;
             try {
               await api('/api/projects/reopen', { id: currentProject });
-              refresh(); // the waiting callers are released by this newer reload
+              refresh(); // the waiting callers are let go by this newer reload
               return;
             } catch (err) {
               setError(err.message);
               setClosed(true);
-              release();
+              order.current.failed(n);
               return;
             }
           }
+          // No answer (for example the app is restarting): the state stays as it is, so "Restarting…" stays shown.
           if (e.notOpen) setClosed(true);
           setError(e.message);
-          release();
+          order.current.failed(n);
         });
     }, 60);
     return done;
   }, []);
+
+  // The server answered a request about updating the app (or switching versions) with the update's state: show it at
+  // once (the buttons say "Restarting…" or "Waiting for Claude…" straight away, even if the server goes away for the
+  // restart), then reload the rest. Reloads already on their way can't bring the older state back.
+  const showUpdate = useCallback((reply) => {
+    if (reply?.update) {
+      order.current.shownLocally();
+      setState((s) => withUpdate(s, reply));
+    }
+    return refresh();
+  }, [refresh]);
 
   // Claude's ideas for one branch changed (from the WebSocket or an API reply).
   const setIdeas = useCallback((entry) => {
@@ -207,5 +219,5 @@ export function useLiveState() {
     };
   }, [refresh, setIdeas, setChat, setSomeChats, setChatArchive, setTasks]);
 
-  return { state, error, closed, refresh, setIdeas, setChat, setSomeChats, setChatArchive, setTasks };
+  return { state, error, closed, refresh, showUpdate, setIdeas, setChat, setSomeChats, setChatArchive, setTasks };
 }

@@ -80,7 +80,7 @@ function herePinSpace(state) {
 }
 
 export default function App() {
-  const { state, error, closed, refresh, setChat, setSomeChats, setChatArchive, setTasks } = useLiveState();
+  const { state, error, closed, refresh, showUpdate, setChat, setSomeChats, setChatArchive, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const phone = usePhone(); // phone-sized page: windows become sheets, the top bar is compact
@@ -667,6 +667,8 @@ export default function App() {
   const busyAll = update?.busy ?? busyCount;
 
   // True while the server hasn't answered the update request yet (the buttons show it and can't be clicked again).
+  // Its answer has the update's state ("restarting", or waiting for Claude), which the page shows at once: the server
+  // may stop answering a moment later to restart, so a reload can't be waited for.
   const [updating, setUpdating] = useState(false);
   const startUpdate = async () => {
     if (updating) return;
@@ -676,7 +678,7 @@ export default function App() {
       if (!res.update.restarting) {
         toast(`The app will restart with the latest version ${waitSentence(res.update, busyAll)}.`, 'warn');
       }
-      await refresh(); // keep the button locked until the page shows "restarting" / "waiting"
+      showUpdate(res); // the button says "Restarting…" / "Waiting for Claude…" as it unlocks
     } catch (err) {
       toast(`Couldn't update the app: ${err.message}`, 'error');
     } finally {
@@ -687,7 +689,7 @@ export default function App() {
   // "Try this branch" (or a PR): run the app itself from it, to try out what was built there (see Trying.jsx).
   const trying = useTry({
     toast,
-    refresh,
+    showUpdate,
     busyAll,
     onReview: (number) => setReviewing({ number, hint: {} }),
   });
@@ -707,7 +709,7 @@ export default function App() {
       if (res.update.available) toast(res.update.restartOnly ? 'A new version is installed: restart to use it.' : 'A newer version of the app is available.');
       else if (!res.reached) toast("Couldn't reach GitHub to check for a newer version. Try again later.", 'warn');
       else toast('You have the latest version.');
-      await refresh(); // keep the button locked until the page shows "Update now"
+      showUpdate(res); // the button turns into "Update now" (when there is one) as it unlocks
     } catch (err) {
       toast(`Couldn't check for updates: ${err.message}`, 'error');
     } finally {
@@ -717,9 +719,9 @@ export default function App() {
 
   const cancelUpdate = async () => {
     try {
-      await api('/api/update/cancel', {});
+      const res = await api('/api/update/cancel', {});
       toast(update?.target || update?.action ? 'Switch cancelled' : 'Update cancelled');
-      refresh();
+      showUpdate(res);
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -889,7 +891,7 @@ export default function App() {
     else if (runApp && res.update?.pending && !res.update.restarting) {
       toast(`The app will switch to ${branch} ${waitSentence(res.update, busyAll)}.`, 'warn');
     }
-    refresh();
+    showUpdate(res);
   };
 
   const updatePr = async (branch) => {
@@ -1329,7 +1331,7 @@ export default function App() {
         {syncing ? 'Getting latest…' : 'Get latest'}
       </button>
     ),
-    myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} refresh={refresh} />,
+    myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} showUpdate={showUpdate} />,
     suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
     usage: <UsageLimits limits={state.limits} account={state.account} />,
     // On a phone, Code Space opens from "More": the button sliding in at the right edge needs a mouse near it.
@@ -1422,6 +1424,7 @@ export default function App() {
             {tbItem('update', (
               <>{update?.restarting ? (
                 <button className="fit update" disabled>
+                  <span className="spinner" />
                   {update.action === 'mine' ? 'Switching to your version…'
                     : update.action === 'official' ? 'Going back to the official version…'
                     : update.target ? `Switching the app to ${update.targetLabel ?? update.target}…`
@@ -1944,7 +1947,7 @@ export default function App() {
       {suggest.dialog}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
-                                        project={state} onChanged={refresh} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
+                                        project={state} onChanged={refresh} onUpdateChanged={showUpdate} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
       {puttingOnGithub && (
         <PutOnGithubDialog project={state.repo.name} mainLine={state.defaultBranch} onClose={() => setPuttingOnGithub(false)} onDone={refresh} />
       )}
