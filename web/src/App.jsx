@@ -676,7 +676,7 @@ export default function App() {
       if (!res.update.restarting) {
         toast(`The app will restart with the latest version ${waitSentence(res.update, busyAll)}.`, 'warn');
       }
-      refresh();
+      await refresh(); // keep the button locked until the page shows "restarting" / "waiting"
     } catch (err) {
       toast(`Couldn't update the app: ${err.message}`, 'error');
     } finally {
@@ -707,7 +707,7 @@ export default function App() {
       if (res.update.available) toast(res.update.restartOnly ? 'A new version is installed: restart to use it.' : 'A newer version of the app is available.');
       else if (!res.reached) toast("Couldn't reach GitHub to check for a newer version. Try again later.", 'warn');
       else toast('You have the latest version.');
-      refresh();
+      await refresh(); // keep the button locked until the page shows "Update now"
     } catch (err) {
       toast(`Couldn't check for updates: ${err.message}`, 'error');
     } finally {
