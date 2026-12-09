@@ -1,0 +1,5 @@
+description: The little menu shown when a dashed PR line is clicked.
+symbols:
+  PrLineMenu:
+    description: Offers to open the PR, look at its branch, or hide just that line, in the same style as the menu for lines from other projects.
+    fingerprint: f52d3cf3
