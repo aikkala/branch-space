@@ -1,0 +1,8 @@
+done:
+  - The branch panel's new-request button no longer says "Continue"
+claims:
+  - claim: The button that gives Claude new work on the branch is now "＋ Add more work to this branch"; "↻ Continue this task" is unchanged
+    done: [1]
+    files: [web/src, README.md, server, .branch-space/code]
+    evidence:
+      - { kind: command, what: old wording gone, command: "! grep -rn 'Continue work on' web server README.md" }

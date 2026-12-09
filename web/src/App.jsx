@@ -252,7 +252,7 @@ export default function App() {
     if (!W || !H) return;
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
     const chatW = chatDocked && W > 700 ? (chatConsolesShown ? 874 : 400) : 0; // the chat sits on the left (wider with its consoles)
-    const historyW = graph.history ? 130 : 0; // room for the "earlier commits" label on the left
+    const historyW = graph.history ? 130 : 0; // room for the "earlier changes" label on the left
     const usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
     const usableH = H - 160;
     const minX = graph.minX ?? 0; // the faded-away past, when older history is folded
@@ -305,14 +305,14 @@ export default function App() {
     return () => ro.disconnect();
   }, [fit]);
 
-  // Branches as they are on the remote (e.g. origin/feature), drawn separately from the branches here.
+  // Branches as they are on GitHub (e.g. origin/feature), drawn separately from the branches here.
   const remoteNames = useMemo(() => {
     if (!state) return new Set();
     const local = new Set(state.branches.map((b) => b.name));
     return new Set((state.remoteBranches ?? []).map((r) => r.name).filter((n) => !local.has(n)));
   }, [state]);
 
-  // The graph's name for a PR's branch (here, or on the remote), or null when it isn't in the picture.
+  // The graph's name for a PR's branch (here, or on GitHub), or null when it isn't in the picture.
   const findPrBranch = (name) => {
     if (!name || !state) return null;
     if (state.branches.some((b) => b.name === name)) return name;
@@ -518,7 +518,7 @@ export default function App() {
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
   // Every other drop asks "Merge these branches?" first, so a slip of the mouse never merges anything.
   // Work Claude didn't finish (its job failed or was interrupted) always gets the "Merge unfinished work?" question.
-  // A branch with conflicts is never offered for merging: it goes straight to "These branches conflict".
+  // A branch with conflicts is never offered for merging: it goes straight to "These branches clash".
   const mergeOrAsk = async (source, target, { skipAdvice = false } = {}) => {
     const advice = !skipAdvice && mergeAdvice({ source, target, state, remoteSource: remoteNames.has(source), mergeHereOk: mergeHereOk(state.repo.id) });
     if (advice) {
@@ -597,7 +597,7 @@ export default function App() {
     setConflict(null);
     try {
       const { job } = await api('/api/resolve', { source, target });
-      toast(`Claude is resolving the conflicts on ${job.branch}`, 'ok');
+      toast(`Claude is sorting out the clashes on ${job.branch}`, 'ok');
       setSelected(job.branch);
       refresh();
     } catch (err) {
@@ -728,7 +728,7 @@ export default function App() {
     refresh();
   };
 
-  // "Continue work on this branch": the new-branch window, but Claude adds the work to the branch itself.
+  // "Add more work to this branch": the new-branch window, but Claude adds the work to the branch itself.
   const keepWorking = async ({ branch, prompt, deps, model }) => {
     const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps, model });
     setNewBranch(null);
@@ -1280,7 +1280,7 @@ export default function App() {
   };
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
-  const remoteLabel = state.repo.github ? 'GitHub' : 'the remote';
+  const remoteLabel = state.repo.github ? 'GitHub' : 'the shared copy';
   // Which branch the side button opens Code Space on.
   const edgeBranch = codeSpaceBranch({
     selected,
@@ -1575,11 +1575,11 @@ export default function App() {
                 {/* kept readable however far the picture is zoomed out */}
                 <g transform={`translate(${history.start.x - 10},0) scale(${1 / Math.min(view.k, 1)})`}>
                   <text className="more" y={0} textAnchor="end">
-                    {history.hidden} earlier {history.hidden === 1 ? 'commit' : 'commits'}
+                    {history.hidden} earlier {history.hidden === 1 ? 'change' : 'changes'}
                   </text>
                   <text className="hint" y={14} textAnchor="end">click to show more</text>
                 </g>
-                <title>{`Older history is folded away to keep the picture tidy. Click to show up to ${HISTORY_STEP} earlier commits.`}</title>
+                <title>{`Older history is folded away to keep the picture tidy. Click to show up to ${HISTORY_STEP} earlier changes.`}</title>
               </g>
             )}
             {recent > RECENT_COMMITS && (history || nodes.size > RECENT_COMMITS + 3) && (
@@ -1587,7 +1587,7 @@ export default function App() {
                 <g transform={`translate(${history ? history.start.x - 10 : -16},0) scale(${1 / Math.min(view.k, 1)})`}>
                   <text className="hint" y={history ? 28 : 4} textAnchor="end">fold away older history</text>
                 </g>
-                <title>Hide the older commits again, so the picture shows only recent work.</title>
+                <title>Hide the older changes again, so the picture shows only recent work.</title>
               </g>
             )}
 
@@ -1621,7 +1621,7 @@ export default function App() {
                  onClick={(e) => { e.stopPropagation(); setSelected(m.names[0]); }}>
                 <circle className="ring" r={10} />
                 <text className="name" y={m.labelY} textAnchor="middle">{m.names.join(', ')}</text>
-                <title>{`${m.names.join(', ')}: ${m.names.length === 1 ? 'this branch is' : 'these branches are'} at this point on the remote. Click for details.`}</title>
+                <title>{`${m.names.join(', ')}: ${m.names.length === 1 ? 'this branch is' : 'these branches are'} at this point on GitHub. Click for details.`}</title>
               </g>
             ))}
 
@@ -1692,7 +1692,7 @@ export default function App() {
                   <circle className="handle" r={l.remote ? 9 : 11} onPointerDown={(e) => startDrag(e, l)}>
                     <title>
                       {l.remote
-                        ? 'This branch is on the remote. Drag onto a branch here to bring its changes in · click for details'
+                        ? 'This branch is on GitHub. Drag onto a branch here to bring its changes in · click for details'
                         : 'Drag onto another branch to merge into it · click to see what is on it'}
                     </title>
                   </circle>
@@ -2319,12 +2319,12 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         <span className="legend-caption">Compared with <b>{defaultBranch}</b>:</span>
       )}
       <span><i style={{ background: 'var(--c-clean)' }} />merges cleanly</span>
-      <span><i style={{ background: 'var(--c-conflict)' }} />conflicts</span>
+      <span><i style={{ background: 'var(--c-conflict)' }} />clashes</span>
       <span><i style={{ background: 'var(--c-merged)' }} />{dragging ? 'already contains it' : 'already merged (into any branch)'}</span>
       <span><i className="pulse" style={{ background: 'var(--c-running)' }} />Claude working</span>
       {hasRemote && (
-        <span title="Dashed lines and rings show branches as they are on the remote (the shared copy, e.g. on GitHub). They are never changed from here.">
-          <i className="remote-swatch" />on the remote
+        <span title="Dashed lines and rings show branches as they are on GitHub (the shared copy, e.g. on GitHub). They are never changed from here.">
+          <i className="remote-swatch" />on GitHub
         </span>
       )}
       {hasProposed && (
@@ -2364,8 +2364,8 @@ function mergeWarnings(source, target, state) {
 
 function commitCountTitle(count, name, defaultBranch) {
   if (count == null) return name;
-  if (name === defaultBranch) return `${name} has ${plural(count, 'commit', 'commits')} in total`;
-  return `${name} has ${plural(count, 'commit', 'commits')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
+  if (name === defaultBranch) return `${name} has ${plural(count, 'change', 'changes')} in total`;
+  return `${name} has ${plural(count, 'change', 'changes')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
 }
 
 /**
@@ -2408,7 +2408,7 @@ function syncTitle(remote) {
 }
 
 function remoteTitle(name) {
-  return `${name} is a branch on the remote (the shared copy). It is shown as it was last downloaded and is never changed from here.`;
+  return `${name} is a branch on GitHub. It is shown as it was last downloaded and is never changed from here.`;
 }
 
 // A first guess at a PR's title: the first line of Claude's task, or the branch name in words.

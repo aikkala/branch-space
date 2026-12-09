@@ -26,7 +26,7 @@ export function describeSync({ created, updated, kept, skipped }) {
   if (updated.length) parts.push(`${plural(updated.length, 'branch', 'branches')} updated`);
   if (kept.length) parts.push(`${plural(kept.length, 'branch', 'branches')} kept as they are here (they have changes of their own)`);
   if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with unsaved changes)`);
-  return parts.length ? `From the remote: ${parts.join(', ')}` : 'Already up to date';
+  return parts.length ? `From GitHub: ${parts.join(', ')}` : 'Already up to date';
 }
 
 /** { text, failed, title } for the status next to the button; text is '' before the first try has finished. */

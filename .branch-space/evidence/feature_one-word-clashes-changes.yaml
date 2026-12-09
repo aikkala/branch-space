@@ -1,0 +1,13 @@
+done:
+  - Visible text says "clash" (not "conflict") in the branch panel, merge window and colour key
+  - Visible text counts work as "changes" (not "commits") in labels, lists and windows
+  - Visible text says "GitHub" (not "the remote") for the shared copy
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The panel, merge window, colour key, toasts say "clash"; counts and lists say "changes"; the shared copy is "GitHub"
+    done: [1, 2, 3]
+    files: [web/src/, server/branchLabel.test.js, server/*.test.js, .branch-space/code/web/src/githubCheck.js.yaml]
+    evidence:
+      - { kind: test, what: Label and GitHub-check wording tests, test: server/branchLabel.test.js }
+      - { kind: command, what: Whole test suite passes, command: npm test }
+      - { kind: command, what: No "conflicts" left in the colour key, command: "! grep -n '>conflicts<' web/src/App.jsx" }
