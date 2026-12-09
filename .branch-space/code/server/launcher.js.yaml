@@ -1,7 +1,11 @@
 description: >
-  The start screen's requests: browse to a folder, download a project or start a new one (or make a plain folder a project, after asking), optionally put it on GitHub, and open it next to the ones already open; plus starting a customised Branch Space and suggesting its changes back. Tells the start screen when it is a test copy (--home).
+  The start screen's requests: browse to a folder, download a project or start a new one (or make a plain folder a project, after asking), optionally put it on GitHub, and open it next to the ones already open; plus starting a customised Branch Space, suggesting its changes back and discarding it. Tells the start screen when it is a test copy (--home).
 symbols:
   launcherRouter:
     description: The start screen's routes. A chosen folder that isn't a project gets a question first; a project just made opens straight away, without the question about not being connected to GitHub.
-    notes: If putting a new project on GitHub fails, the project is still opened and the answer carries a plain message saying why.
-    fingerprint: 866d6601
+    notes: >
+      If putting a new project on GitHub fails, the project is still opened and the answer carries a plain message saying why. Discarding the customised copy (its own route, or a turned-down suggestion's "Discard it") goes one way: refused while the app runs the customised version or tries a branch of it; Claude's work there is stopped, the project closed, the folder deleted (only ever inside Branch Space's data folder), the suggestion no longer followed and the copy taken off the list of recent projects.
+    fingerprint: 69d2d185
+  unsentChanges:
+    description: Counts the customised copy's changes that were never suggested (not in the official version, the version it started from or anything sent), for the question asked before discarding it.
+    fingerprint: 51bb4165

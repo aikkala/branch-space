@@ -652,9 +652,18 @@ app.use('/api/launcher', launcherRouter({
   // "Customise Branch Space" copies the code of the version running now (never changing the folder it runs from).
   customise: { appDir, version: appVersion, fallbackBranch: updateBranch ?? 'main' },
   suggestions,
-  closeFolder: async (folder) => {
+  // With `stopWork` (the customised copy is being thrown away), Claude's work there is stopped first.
+  closeFolder: async (folder, { stopWork = false } = {}) => {
     const project = [...projects.values()].find((p) => p.path === path.resolve(folder));
-    if (project) close(project);
+    if (!project) return;
+    if (stopWork && project.busyCount() > 0) {
+      project.stopWork();
+      for (let waited = 0; project.busyCount() > 0 && waited < 20_000; waited += 250) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      if (project.busyCount() > 0) throw new Error(`Claude is still stopping in ${project.name}. Try again in a moment.`);
+    }
+    close(project);
   },
   runsCustomised: () => !!installed?.customised,
   testCopy: testCopy ? { home: STATE_DIR } : null,

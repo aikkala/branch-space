@@ -16,3 +16,6 @@ symbols:
   suggestionsSummary:
     description: The top bar's summary of the branches' suggestions, saying first when one is now included.
     fingerprint: b9d4fec2
+  discardQuestion:
+    description: The plain question asked before the customised copy is thrown away, including what would be lost.
+    fingerprint: 5935ee3b

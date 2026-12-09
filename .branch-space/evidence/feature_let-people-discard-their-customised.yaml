@@ -1,0 +1,44 @@
+done:
+  - The start screen's customise card has a "Discard this customisation" button whenever a customisation exists
+  - The customised copy's own page has the same button (top bar, next to "Suggest all of my version"), and goes back to the start screen afterwards
+  - It asks first in plain words, mentioning changes never suggested, a suggestion still waiting, and that a sent suggestion stays on GitHub
+  - It is refused while Branch Space runs the customised version or tries a branch of it ("go back to the official version first")
+  - Claude's work in the copy is stopped, the copy closed and deleted (only inside Branch Space's data folder), its suggestion no longer followed, and it leaves the start screen's project list
+  - The turned-down suggestion's "Discard it" keeps working, through the same server path
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: One shared discard path on the server, reachable with or without a suggestion, refuses while the customised version runs and cleans up the copy, its suggestion and its list entry
+    done: [4, 5, 6]
+    files: [server/launcher.js, server/index.js, server/project.js]
+    evidence:
+      - { kind: test, what: Discarding with no suggestion, refusing while it runs, folder and list entry gone, test: server/customise-discard.test.js }
+      - { kind: test, what: The turned-down "Discard it" still works, test: server/contribute.test.js }
+      - kind: command
+        what: The discard tests
+        command: node --test server/customise-discard.test.js server/contribute.test.js
+        expect: "fail 0"
+        result: All pass (6 new tests, existing suggestion tests unchanged)
+      - kind: text
+        what: Stopping Claude's work before closing
+        text: closeFolder(path, { stopWork }) in server/index.js calls the project's new stopWork() (autopilot off, jobs, chat replies, commands and reviews stopped) and waits up to 20 seconds before closing; this part needs a running app and is not covered by an automated test.
+  - claim: The question says what would be lost, worked out from the copy's changes and suggestions
+    done: [3]
+    files: [web/src/suggestions.js, server/launcher.js]
+    evidence:
+      - { kind: test, what: The question's wording and the count of unsent changes, test: server/customise-discard.test.js }
+  - claim: The start screen's card and the copy's own page offer "Discard this customisation", with the question, and the page goes back to the start screen afterwards
+    done: [1, 2, 3]
+    files: [web/src/Customise.jsx, web/src/Suggest.jsx, web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - kind: command
+        what: The page builds and passes the hooks check
+        command: npm run lint && npx vite build
+        result: Builds without errors
+      - kind: text
+        what: Not seen in a running app
+        text: No screenshots; the app was not started from this job (starting it here would open the real projects).
+  - claim: Code Space descriptions describe the new discard path, dialog and question
+    done: [5]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: node bin/branch-space.js map status, result: none of the changed files are listed as out of date }
