@@ -19,7 +19,7 @@ symbols:
       - Keep job records across restarts, noting which logs were cleaned up to free space
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "0521abaf"
+    fingerprint: "e54ef8b6"
   Jobs.liveWork:
     description: >
       While Claude works on a branch, what the side chat may know about the work in progress: its folder, what it was asked, what it is doing now, its latest steps, the commits so far and the files changed since. It only reads, without taking git's locks, so the running work is never disturbed.
@@ -39,7 +39,7 @@ symbols:
     fingerprint: 8a275ca5
   Jobs.onEvent:
     description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, its session and its final result.
-    fingerprint: d80b1330
+    fingerprint: 36d0dd23
   Jobs.followRunFolder:
     description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
     fingerprint: fafa6085
@@ -62,7 +62,7 @@ symbols:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
     notes: The question, its pictures, the chat about it and the answer are kept with the job, so they can be read again later.
-    fingerprint: "79b9c3ce"
+    fingerprint: "4d2df6e1"
   Jobs.dropDep:
     description: >
       Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.
@@ -73,7 +73,7 @@ symbols:
       "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there.
     notes: >
       Refuses the main line, a branch Claude is busy with or waiting on, and one open in another folder. The last job's record moves to the new job's earlier tasks, and "changes since" keeps counting from where the branch's work began.
-    fingerprint: 077fbb2a
+    fingerprint: dcce0ca4
   followUpLines:
     description: What Claude is told when it works on a new request on a branch that already has work, including the earlier tasks there.
     fingerprint: 8c50bda9

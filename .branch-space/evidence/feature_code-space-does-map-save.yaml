@@ -1,0 +1,17 @@
+done:
+  - The "Does the map save Claude work?" link and panel are gone from Code Space
+  - The server no longer has the token-usage comparison (endpoint and calculation)
+  - Docs and descriptions no longer mention the comparison; everything else still works
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The comparison panel, its link, its styles, the server endpoint and calculation are removed
+    done: [1, 2]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css, server/codespace.js, server/project.js, server/jobs.js, server/tasks.js]
+    evidence:
+      - { kind: command, what: No leftover references, command: "! grep -rn 'compareUsage\\|UsageBox\\|codespace/usage' server web/src", result: no matches }
+      - { kind: command, what: Page still builds, command: "npx vite build", result: built }
+  - claim: Docs and Code Space descriptions updated
+    done: [3]
+    files: [README.md, docs/code-space.md, .branch-space/code/web/src/CodeSpace.jsx.yaml]
+    evidence:
+      - { kind: test, what: Whole suite passes (1115 tests) after removing the comparison test, test: server/jobs.test.js }

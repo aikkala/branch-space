@@ -547,12 +547,11 @@ test('a job keeps the tokens it used, and a task started from Code Space gets it
   try {
     const done = ended(jobs, 'feature/here');
     const focus = { id: 'src/a.js#run', kind: 'function', name: 'run', path: 'src/a.js' };
-    await jobs.start({ branch: 'feature/here', base: 'main', prompt: 'Make run faster', focus, digest: 'What the project is: A DIGEST TEXT', map: { digest: true } });
+    await jobs.start({ branch: 'feature/here', base: 'main', prompt: 'Make run faster', focus, digest: 'What the project is: A DIGEST TEXT' });
     const job = await done;
     assert.equal(job.status, 'done');
     assert.deepEqual(job.usage, { input: 10, cacheWrite: 200, cacheRead: 3000, output: 40, turns: 7 });
     assert.equal(job.costUsd, 0.5);
-    assert.deepEqual(job.map, { digest: true });
     assert.deepEqual(job.focus, focus);
     const args = runs(dir)[0];
     assert.match(args, /A DIGEST TEXT/);
@@ -560,7 +559,7 @@ test('a job keeps the tokens it used, and a task started from Code Space gets it
 
     // Without the digest, the starting point is still named.
     const done2 = ended(jobs, 'feature/plain');
-    await jobs.start({ branch: 'feature/plain', base: 'main', prompt: 'Something', focus, map: { digest: false } });
+    await jobs.start({ branch: 'feature/plain', base: 'main', prompt: 'Something', focus });
     await done2;
     assert.match(runs(dir)[1], /This task was started from the function `run` in `src\/a\.js`/);
     assert.doesNotMatch(runs(dir)[1], /---- The map ----/);
