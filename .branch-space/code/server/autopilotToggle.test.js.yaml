@@ -1,0 +1,4 @@
+description: >
+  Checks the "Autopilot: on / off" switch on waiting tasks while autopilot runs: switching one off in an "every task"
+  run, switching one on in a picked run, tasks another task builds on staying on, the line under the controls, and
+  autopilot stopping with its "picked tasks are done" note when nothing is left.

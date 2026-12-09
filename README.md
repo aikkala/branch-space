@@ -254,7 +254,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   first in case Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one
   is built on that task's branch once it is done. Pressing **▶ Autopilot…** asks which tasks it should build: all the
   waiting tasks (and any added later), or only the ones you tick (a ticked task that builds on another one brings
-  that one along); the others stay waiting, marked *not for autopilot*. **■ Stop autopilot** stops it. Autopilot first has Claude plan the tasks (and plans again
+  that one along). While it runs, each waiting task has an **Autopilot: on / off** switch: flip it to leave a task
+  out or add it, without stopping autopilot (a task another switched-on task builds on stays on, *needed by task #N*).
+  Once you switch one off, tasks you add later start off too. **■ Stop autopilot** stops it. Autopilot first has Claude plan the tasks (and plans again
   whenever tasks were added since the last plan; if planning fails it keeps the list's order), then builds the
   waiting tasks by itself from the top of the list down, one, two or three at a time. It stops when the list is done, when the tasks left wait for one that didn't
   finish, or when Claude hits its usage limit (it then waits for the limit to reset and carries on with the
@@ -477,7 +479,33 @@ has another branch open, and from then on the page shows GitHub's buttons. The i
 no shared copy (no `origin`).
 
 The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
-away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`).
+away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`,
+`--home`).
+
+### A separate test copy (`--home`)
+
+`branch-space --home <folder>` runs a separate test copy of Branch Space next to your usual one, for example to try
+a new version, or so Claude can start a demo copy while building Branch Space. Setting `BRANCH_SPACE_HOME=<folder>`
+does the same.
+
+```bash
+branch-space --home ~/branch-space-test ~/some-project
+```
+
+- Everything the test copy saves goes in that folder instead of `~/.branch-space`: recent projects, Settings, each
+  project's tasks and records, Claude's working copies, downloaded copies of projects, the app log, and the
+  customisation and "my version" records. Your usual Branch Space's saved things are never touched.
+- It runs on its own: if your usual Branch Space is already running, the test copy starts apart from it on the next
+  free port (and says so). Running `branch-space --home <folder>` again joins the test copy that uses that folder.
+- New Claude accounts added in the test copy get their settings folders inside the test folder, so they never share
+  a sign-in with your real accounts. (The **Default** account is still Claude Code's usual sign-in.)
+- A test copy still runs from the same installed app as your usual Branch Space, so it never changes it: **Update
+  app**, **Use my version**, **Try this branch** and **Go back to the official version** (and `--update`,
+  `--official`) are only available in your main Branch Space. The top bar says **test copy**.
+
+**The projects are still the real ones.** A test copy keeps its own records, but the project folders it opens are the
+same: branches Claude makes and merges in a test copy are real, just as in your usual Branch Space. To experiment
+without that, open a copy of the project (or a throwaway one, such as `npm run demo-repo`).
 
 ### Several projects at once
 
@@ -490,7 +518,8 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
   there under **Open now**.
 - Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
-  the others) instead of starting a second copy.
+  the others) instead of starting a second copy (unless that one keeps its things in another folder, see
+  [`--home`](#a-separate-test-copy---home)).
 - **Close this project** stops showing it. Nothing is deleted, and it can be opened again from the start screen. A
   project can't be closed while Claude is working in it.
 - Claude keeps working in every open project, whichever one you are looking at.
@@ -571,7 +600,20 @@ the customised copy, so you can use them again later.
 
 #### Trying a branch before merging it
 
-In your customised copy, select a branch and press **Try this branch** in the side panel: the installed app switches
+In your customised copy, select a branch: its side panel offers two ways to try it.
+
+- **Try in a test copy** (safe, opens separately): the branch's code runs straight from its own folder (installing
+  what it needs and building its web page first, when needed) as a separate Branch Space, next to yours, on the next
+  free port, and opens in a new browser tab. It keeps everything it saves in a folder of its own,
+  `~/.branch-space/test-copies/<branch>/home` (it runs with `--home`), so your Branch Space keeps running as it is,
+  with its own saved things untouched. The top bar of every project shows each test copy running, with **Stop**:
+  stopping it ends it, and offers to delete its folder too (or to keep it, so the test copy starts again with what it
+  saved). Test copies stop when your Branch Space stops. **Projects you open in a test copy are the real ones:
+  branches it makes and merges there are real.** A branch made from a Branch Space older than `--home` can't run as a
+  test copy.
+- **Switch to this branch** (your Branch Space runs it), described below.
+
+With **Switch to this branch** the installed app switches
 to that branch's code (as it is, before it is merged into the main line) and restarts with the same projects open,
 waiting for Claude to finish first. It works like **Use my version**: if the branch can't be installed the app stays
 as it was, if it stops right after starting the app goes back to what it ran before, and the way back from a terminal
@@ -581,7 +623,7 @@ While a branch is being tried, the tag next to the app's name reads **trying a b
 **Trying feature/x** with **Back to my version** (if you were running your version) and **Back to the official
 version**. Once the branch is merged into your copy's main line (or removed), the top bar offers to go back to your
 version. **Update app** waits while you try a branch: go back first, then update. If the branch gets more changes,
-its side panel offers **Try its latest**.
+its side panel offers **Switch to its latest**.
 
 How it works: your version is kept in the installed copy (`~/.branch-space/app`) on its own branch, `my-version`;
 `~/.branch-space/my-version.json` remembers which branch is the official one (and, while a branch is being tried on the
@@ -676,6 +718,7 @@ estimate at API prices, not a charge.
 
 | Variable | Default | |
 |---|---|---|
+| `BRANCH_SPACE_HOME` | `~/.branch-space` | Where Branch Space keeps everything it saves; another folder makes it a separate test copy (the same as `branch-space --home`) |
 | `REPO` | — | Repository to show: a folder or a git remote URL (or pass it as the first argument to `server/index.js`) |
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the copy of a remote `REPO` is kept |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a remote `REPO`; `0` turns automatic fetching off |

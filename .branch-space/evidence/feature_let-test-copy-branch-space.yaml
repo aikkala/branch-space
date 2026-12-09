@@ -1,0 +1,65 @@
+done:
+  - "`branch-space --home <folder>` and BRANCH_SPACE_HOME put everything the app saves in that folder (recent projects, Settings, project records, Claude's working copies, downloaded copies, customisation and my-version records), through one helper, read before anything else"
+  - /api/hello reports the folder; the command only joins a running Branch Space with the same folder (symlinks followed; an older one without a folder counts as ~/.branch-space), otherwise it starts a separate one on the next free port and says so
+  - New Claude accounts added in a test copy get their settings folders inside the test folder
+  - In a test copy, Update app, Use my version, Try this branch and Go back to the official version are turned off in the page (greyed note) and refused by the server (and --update / --official by the command)
+  - The "already running?" check waits about 4 seconds instead of 0.8
+  - "--help and the README explain it, warning that the projects themselves are still the real ones"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: One helper (server/home.js) decides Branch Space's folder from --home or BRANCH_SPACE_HOME, and every module that saves things, including each project's records and downloaded copies (project.js used to hard-code ~/.branch-space), now takes it from there.
+    done: [1]
+    files: [server/home.js, bin/useHome.js, server/projects.js, server/project.js]
+    evidence:
+      - { kind: test, what: Choosing the folder and reading --home, test: server/home.test.js }
+      - kind: test
+        what: A real server with a separate folder keeps a project's records and recent projects there and writes nothing to ~/.branch-space
+        test: server/home-run.test.js
+      - { kind: command, what: No other hard-coded ~/.branch-space left in the server, command: "! grep -rn \"homedir(), '.branch-space'\" server bin --include=*.js", result: no matches }
+  - claim: The command reads --home first, only joins a running Branch Space using the same folder (following symlinks; an older one that says nothing counts as ~/.branch-space), and otherwise starts a separate one on the next free port, saying so; it no longer passes on settings inherited from another running Branch Space (such as its list of projects to reopen), which made a test copy started from inside a Branch Space job open the real one's projects.
+    done: [2]
+    files: [bin/branch-space.js, server/index.js]
+    evidence:
+      - { kind: test, what: Same-folder check including a symlinked path, test: server/home.test.js }
+      - kind: test
+        what: With a fake "real" Branch Space running, --home and BRANCH_SPACE_HOME each start a separate one, open nothing in the real one, ignore the real one's inherited settings, and a second run through a symlinked folder joins the test copy
+        test: server/home-run.test.js
+      - kind: text
+        what: Found while taking screenshots
+        result: Before the inherited-settings fix, a test copy started from this job also opened the real branch-space and bike-fit projects (only its own temp folder was written to; it was stopped at once). The test above fails without the fix and passes with it.
+  - claim: New Claude accounts added in a test copy get their settings folders inside the test folder.
+    done: [3]
+    files: [server/accounts.js]
+    evidence:
+      - { kind: test, what: Where new accounts' folders go, test: server/home.test.js }
+  - claim: A test copy turns off updating the app, Use my version, Try this branch and Go back to the official version; the server refuses them with "Only available in your main Branch Space", the command refuses --update and --official, and the page shows a "test copy" tag, a greyed-out App updates card in Settings, and a note on the start screen.
+    done: [4]
+    files: [server/index.js, server/launcher.js, bin/branch-space.js, web/src/App.jsx, web/src/MyVersion.jsx, web/src/Settings.jsx, web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Install-changing requests refused in a test copy (server and command), test: server/home-run.test.js }
+      - { kind: picture, what: Top bar of a test copy with the "test copy" tag, file: test-copy-topbar.png }
+      - { kind: picture, what: Settings → App in a test copy, App updates greyed out with the note, file: test-copy-settings.png }
+      - { kind: picture, what: Start screen of a test copy naming its folder, file: test-copy-start-screen.png }
+  - claim: The "already running?" check waits up to 4 seconds, so a Branch Space that answers slowly (over a second, as on a Raspberry Pi) is joined instead of missed.
+    done: [5]
+    files: [bin/branch-space.js]
+    evidence:
+      - kind: test
+        what: A fake Branch Space answering after 1.5 seconds is joined (fails with the old 0.8 second wait)
+        test: server/home-run.test.js
+  - claim: The command's --help and the README explain --home and BRANCH_SPACE_HOME and warn that the projects are still the real ones.
+    done: [6]
+    files: [README.md, bin/branch-space.js]
+    evidence:
+      - { kind: test, what: --help mentions --home and the warning, test: server/home-run.test.js }
+      - { kind: command, what: README section, command: "grep -n 'The projects are still the real ones' README.md", expect: "still the real ones" }
+  - claim: Code Space descriptions cover the new helper, the test-copy behaviour and the changed functions.
+    done: [1, 2, 3, 4]
+    files: [.branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_let-test-copy-branch-space.yaml]
+    evidence:
+      - { kind: command, what: Map status shows none of this work's entries as out of date, command: "node bin/branch-space.js map status" }
+  - claim: The new tests themselves.
+    done: [1, 2, 3, 4, 5, 6]
+    files: [server/home.test.js, server/home-run.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: all tests pass }

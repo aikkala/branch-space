@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { BackToOfficialDialog } from './MyVersion.jsx';
-import { openCustomisation } from './Customise.jsx';
+import { DiscardDialog, RUNNING_NOTE, openCustomisation } from './Customise.jsx';
 import { branchSuggestion, hasNewChanges, includedText, suggestionLabel, suggestionsSummary } from './suggestions.js';
 
 // "Suggest this to Branch Space": offer a branch of the person's customised copy (or the whole of its main line) to
@@ -394,12 +394,13 @@ function SuggestionsDialog({ suggestions, onOpen, onCancel }) {
  * stands, `showAll()` the list. Render `dialog` somewhere.
  */
 export function useSuggest({ customisation, myVersion, busyAll, toast, refresh }) {
-  const [open, setOpen] = useState(null); // { kind: 'send', branch } | { kind: 'status', number, record } | { kind: 'list' }
+  const [open, setOpen] = useState(null); // { kind: 'send', branch } | { kind: 'status', number, record } | { kind: 'list' } | { kind: 'discard' }
   const list = customisation?.suggestions ?? (customisation?.suggestion ? [customisation.suggestion] : []);
   const close = () => setOpen(null);
   const suggestBranch = (branch = null) => setOpen({ kind: 'send', branch });
   const showSuggestion = (record) => setOpen({ kind: 'status', number: record.number, record });
   const showAll = () => setOpen({ kind: 'list' });
+  const discardCustomisation = () => setOpen({ kind: 'discard' });
 
   let dialog = null;
   if (open?.kind === 'send') {
@@ -428,13 +429,17 @@ export function useSuggest({ customisation, myVersion, busyAll, toast, refresh }
     );
   } else if (open?.kind === 'list') {
     dialog = <SuggestionsDialog suggestions={list} onOpen={showSuggestion} onCancel={close} />;
+  } else if (open?.kind === 'discard') {
+    // The copy (this very project) is gone afterwards: back to the start screen.
+    dialog = <DiscardDialog onCancel={close} onDiscarded={() => window.location.assign(projectPage(null))} />;
   }
-  return { suggestBranch, showSuggestion, showAll, dialog };
+  return { suggestBranch, showSuggestion, showAll, discardCustomisation, dialog };
 }
 
 /**
  * The top bar's part: "Suggest all of my version" in the customised copy, how that suggestion stands once sent, a
- * summary of the branches' suggestions, and while a branch is being tried, the way to suggest it.
+ * summary of the branches' suggestions, while a branch is being tried, the way to suggest it, and in the copy,
+ * "Discard this customisation".
  */
 export function SuggestButtons({ customisation, myVersion, update, suggest }) {
   if (!customisation || update?.pending || update?.restarting) return null;
@@ -475,6 +480,16 @@ export function SuggestButtons({ customisation, myVersion, update, suggest }) {
           title={summary.title}
         >
           {summary.text}
+        </button>
+      )}
+      {customisation.isCustomisation && (
+        <button
+          className="fit danger"
+          onClick={() => suggest.discardCustomisation()}
+          disabled={!!(myVersion?.running || myVersion?.trying)}
+          title={myVersion?.running || myVersion?.trying ? RUNNING_NOTE : 'Throw away this customised copy of Branch Space and its changes, and go back to the start screen.'}
+        >
+          Discard this customisation
         </button>
       )}
     </>

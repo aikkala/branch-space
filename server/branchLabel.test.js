@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { layout, textWidth, LABEL_DX } from '../web/src/layout.js';
-import { labelWidth, labelSubText, labelSubTexts, prClashOf, prClashText } from '../web/src/branchLabel.js';
+import { labelWidth, labelSubText, labelSubTexts, prClashOf, prClashText, prOffersClashFix } from '../web/src/branchLabel.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 
@@ -84,4 +84,25 @@ test('no other line is placed on top of the "PR clashes" note under a branch nam
   const bStart = Math.min(...lines.b.points.map((p) => p.x));
   assert.ok(bStart < noteEnd, 'b starts while the note under a is still running');
   assert.notEqual(lines.a.lane, lines.b.lane, 'b is on another row than a and its note');
+});
+
+test('"Resolve with Claude" is replaced by a pointer to the PR only when the PR section offers the clash fix', () => {
+  const gh = { repo: { github: 'o/r' } };
+  const open = { a: { state: 'open' } };
+  const withClash = baseState({ ...gh, prs: open, prVsBase: { a: clash } });
+  assert.equal(prOffersClashFix('a', withClash), true);
+  // No PR, closed or merged PR: keep the button.
+  assert.equal(prOffersClashFix('a', baseState({ ...gh, prs: {}, prVsBase: { a: clash } })), false);
+  assert.equal(prOffersClashFix('a', baseState({ ...gh, prs: { a: { state: 'closed' } }, prVsBase: { a: clash } })), false);
+  assert.equal(prOffersClashFix('a', baseState({ ...gh, prs: { a: { state: 'merged' } }, prVsBase: { a: clash } })), false);
+  // Not on GitHub, or the PR does not clash: keep the button.
+  assert.equal(prOffersClashFix('a', baseState({ prs: open, prVsBase: { a: clash } })), false);
+  assert.equal(prOffersClashFix('a', baseState({ ...gh, prs: open, prVsBase: { a: { ...clash, status: 'clean' } } })), false);
+  // Only behind GitHub's copy: the PR shows no clash fix, so keep the button.
+  const behind = baseState({
+    ...gh, prs: open, prVsBase: { a: clash },
+    remoteBranches: [{ name: 'origin/a', remote: 'origin', branch: 'a', sha: 'x' }],
+    remoteVsLocal: { 'origin/a': { local: 'a', ahead: 1, behind: 0 } },
+  });
+  assert.equal(prOffersClashFix('a', behind), false);
 });

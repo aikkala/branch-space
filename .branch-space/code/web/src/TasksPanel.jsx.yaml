@@ -7,7 +7,9 @@ description: >
   coming along, other tasks are faded, and the start button stays pinned below the list.
   When autopilot started by itself to use leftover Claude allowance, the list and the small Tasks button say so, with
   a Stop autopilot button right there.
-  While autopilot runs, the button stops it and tasks it was not given are marked as left for the person.
+  While autopilot runs, the button stops it, and each waiting task has an "Autopilot: on / off" switch that changes at
+  once whether autopilot builds it, without stopping autopilot; a task another switched-on task builds on stays on,
+  with "needed by task #N". The line under the controls counts the waiting tasks still switched on.
   When autopilot has stopped, its note says why (or that the tasks are done), with the branch it names shown as a link
   and a × that hides the note for good.
   When Claude's plan suggests doing some tasks as one, it asks whether to combine them.

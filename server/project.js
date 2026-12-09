@@ -1,7 +1,6 @@
 import express from 'express';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Repo } from './repo.js';
 import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, releaseDraft, removeRelease } from './releases.js';
@@ -31,7 +30,7 @@ import { Links, linkedCheckout } from './links.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, ownFolder } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
-import { recentProjects, inspectFolder } from './projects.js';
+import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
 import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
@@ -47,7 +46,9 @@ import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, out
  * /api/p/<id>/… and /ws/<id>.
  */
 
-const HOME_STATE = path.join(os.homedir(), '.branch-space');
+// Branch Space's own folder (~/.branch-space, or the one chosen with --home, see home.js): each project's records
+// and downloaded copies go in it.
+const HOME_STATE = STATE_DIR;
 
 /** Where the project in `repoArg` (a folder or a remote URL) lives on this computer. */
 export function projectPath(repoArg, { cloneDir } = {}) {
@@ -64,7 +65,8 @@ export function projectId(repoPath) {
  * Open the project in `repoArg`.
  *
  * Options:
- * - `dataDir`, `cloneDir`: where to keep its records and (for a remote URL) its clone; defaults under ~/.branch-space.
+ * - `dataDir`, `cloneDir`: where to keep its records and (for a remote URL) its clone; defaults under Branch Space's own
+ *   folder (~/.branch-space, or the one chosen with --home).
  * - `refuseWhileUpdating()`: throws if the app is waiting to restart, so no new Claude work is started.
  * - `onBusyChange()`: called when Claude finishes something here, or a job starts or ends (the app may be waiting for
  *   that to restart).
@@ -1426,6 +1428,14 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
+  // "Autopilot: on / off" on a waiting task's card: build it or leave it, without stopping autopilot. The next tick
+  // plans it in if needed, or stops autopilot when nothing is left for it.
+  router.post('/tasks/autopilot/task', wrap(async (req, res) => {
+    tasks.setAutopilotTask(String(req.body.id), !!req.body.on);
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
   // Paused for Claude's usage limit: carry on now instead of waiting for the reset (autopilot also carries on by
   // itself once the reset time has passed: the 30-second tick below).
   // The × on autopilot's note (while it is off): hide the note for good.
@@ -2602,6 +2612,25 @@ export async function openProject(repoArg, opts = {}) {
     /** Short description for the project switcher. */
     summary() {
       return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount() };
+    },
+    /**
+     * Stop all of Claude's work here (before the project is thrown away, see "Discard this customisation"): autopilot
+     * goes off, running jobs, chat replies, commands and reviews are stopped. Ideas and planning end by themselves
+     * soon; wait for busyCount() to reach 0 before closing.
+     */
+    stopWork() {
+      if (tasks.autopilot.on) tasks.setAutopilot({ on: false });
+      for (const job of Object.values(jobs.list())) {
+        if (job.status !== 'running') continue;
+        try {
+          jobs.stop(job.branch);
+        } catch {
+          /* it ended meanwhile */
+        }
+      }
+      for (const chat of chats.chats.values()) if (chat.status === 'thinking') chats.stop(chat.branch);
+      chatJobs.endAll();
+      for (const entry of reviews.entries.values()) if (entry.status === 'thinking') reviews.stop(entry.number);
     },
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
     close() {

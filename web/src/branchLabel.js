@@ -53,6 +53,15 @@ export function prClashOf(name, state) {
   return state?.prVsBase?.[name]?.status === 'conflict' && !newerRemoteCopy(name, state.remoteVsLocal) ? state.prVsBase[name] : null;
 }
 
+/**
+ * Whether the branch's panel already offers to fix a clash through its open PR (so the separate "Resolve with Claude"
+ * under "Into <main>", which makes a branch the PR can't use, should not be offered). Only on GitHub projects, only
+ * for an open PR, and only when the PR section really shows the clash fix.
+ */
+export function prOffersClashFix(name, state) {
+  return !!state?.repo?.github && state.prs?.[name]?.state === 'open' && !!prClashOf(name, state);
+}
+
 /** The small note under a branch's name saying its PR clashes, e.g. "PR #12 clashes with main — click for details". */
 export function prClashText(clash) {
   return `PR #${clash.number} clashes with ${clash.against} — click for details`;

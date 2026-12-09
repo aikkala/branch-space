@@ -1,6 +1,9 @@
 description: >
-  Running the app from the person's customised copy ("Use my version"), going back to the official version, and what to do when an official update clashes with the customisation. While a branch of the copy is being tried, the top bar says so and offers the ways back.
+  Running the app from the person's customised copy ("Use my version"), going back to the official version, and what to do when an official update clashes with the customisation. While a branch of the copy is being tried, the top bar says so and offers the ways back. Also the "test copy" tag shown next to the app's name when Branch Space was started with --home.
 symbols:
+  TestCopyTag:
+    description: The "test copy" tag next to the app's name when Branch Space was started with --home; its tooltip says which folder it keeps its things in and that the projects are still the real ones.
+    fingerprint: 9034f288
   UseMyVersionDialog:
     description: Confirms switching the app to the customised version (or to its newest changes), explaining that the app restarts and how to go back.
     fingerprint: 3ef34332

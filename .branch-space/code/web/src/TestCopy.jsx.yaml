@@ -1,0 +1,15 @@
+description: >
+  "Try in a test copy" on the page: the branch panel's button and how that branch's test copy is doing, the top-bar buttons to open and stop each test copy running (on every project's page), and the question when stopping one about deleting its folder.
+symbols:
+  useTestCopies:
+    description: Starts, opens and stops test copies from anywhere on the page; opens the new tab at once and sends it to the test copy once it is ready.
+    fingerprint: e3da3b1e
+  StopTestCopy:
+    description: Asks whether to stop a test copy (or remove one that stopped or didn't start) and whether to delete its folder too, showing why one didn't start.
+    fingerprint: da429fe8
+  TestCopyChoice:
+    description: In a customised copy's branch panel, "Try in a test copy" with its plain note, or that the test copy is getting ready or running with Open and Stop.
+    fingerprint: 726654ee
+  TestCopiesBar:
+    description: The top bar's buttons for each test copy starting, running or that didn't start.
+    fingerprint: e4df6d65

@@ -76,7 +76,7 @@ export function useHiddenPrLines() {
   return [hidden, setHidden, showAll];
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, onUpdateChanged = null, autopilot = null, onAutopilot = null }) {
+export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, onUpdateChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
@@ -172,7 +172,8 @@ export function SettingsDialog({ onClose, update, checkingUpdate, updating = fal
         </>)}
         {tab === 'app' && (<>
         <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
-        {update && <UpdateSection update={update} checking={checkingUpdate} updating={updating} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onUpdateChanged ?? onChanged} />}
+        {testCopy && <TestCopySection testCopy={testCopy} />}
+        {update && !testCopy && <UpdateSection update={update} checking={checkingUpdate} updating={updating} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onUpdateChanged ?? onChanged} />}
         <SettingsSection title="App log">
           <div className="setting-row">
             <p className="muted">What the app did lately (starting, updating) and anything that went wrong, also from before it last restarted.</p>
@@ -536,6 +537,28 @@ export function ChatsSection() {
 }
 
 /** One part of the Settings window, set apart as its own card; `scope` says where the choice is kept. */
+/**
+ * "App updates" in a test copy (started with --home): greyed out, saying why. A test copy shares the installed app
+ * with the person's main Branch Space, so updating and switching versions are only there.
+ */
+function TestCopySection({ testCopy }) {
+  return (
+    <SettingsSection title="App updates">
+      <p className="muted">
+        This is a test copy of Branch Space. It keeps everything it saves in <code>{testCopy.home}</code>, apart from your
+        main Branch Space. The projects are still the real ones, though: branches Claude makes and merges here are real.
+      </p>
+      <div className="setting-row test-copy-off">
+        <p className="muted">
+          Update app, Use my version, Try this branch and Go back to the official version are only available in your main
+          Branch Space, because this copy runs from the same installed app.
+        </p>
+        <button disabled title="Only available in your main Branch Space">Check for updates now</button>
+      </div>
+    </SettingsSection>
+  );
+}
+
 function SettingsSection({ title, scope = null, children }) {
   return (
     <section className="settings-section">

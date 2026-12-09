@@ -1,0 +1,10 @@
+done:
+  - Each recent project in "Open a project on this computer" has a small x
+  - Pressing it removes the project from the list (and from the saved list) without touching the folder
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A recent project can be removed from the list with a little x, and stays removed
+    done: [1, 2]
+    files: [server/projects.js, server/launcher.js, web/src/Launcher.jsx, web/src/styles.css, server/projects.test.js, .branch-space/code]
+    evidence:
+      - { kind: test, what: Forgetting a recent project, test: server/projects.test.js }

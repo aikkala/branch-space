@@ -66,3 +66,21 @@ export function suggestionsSummary(list = []) {
     title: `${plural(branches.length, 'branch', 'branches')} suggested to the official Branch Space. Click to see how each stands.`,
   };
 }
+
+/**
+ * The question asked before the customised copy is thrown away ("Discard this customisation"). `facts` comes from
+ * the server (GET /api/launcher/customise/discard): { unsent, waiting, suggested }: how many changes were never
+ * suggested, whether a suggestion still waits for review, and whether one was sent at all (it stays on GitHub).
+ */
+export function discardQuestion(facts = {}) {
+  const parts = ['Throw away your customised copy of Branch Space? Its changes will be deleted from this computer.'];
+  const unsent = Number(facts.unsent) || 0;
+  if (unsent > 0) {
+    parts.push(unsent === 1
+      ? 'It has 1 change that was never suggested to the official Branch Space.'
+      : `It has ${unsent} changes that were never suggested to the official Branch Space.`);
+  }
+  if (facts.waiting) parts.push('Your suggestion is still waiting for review.');
+  if (facts.suggested) parts.push('Your suggestion stays on GitHub.');
+  return parts.join(' ');
+}

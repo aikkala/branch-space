@@ -211,6 +211,19 @@ export function MyVersionTag({ myVersion }) {
   );
 }
 
+/** "test copy" next to the app's name when Branch Space was started with --home (a separate folder for its things). */
+export function TestCopyTag({ testCopy }) {
+  if (!testCopy) return null;
+  return (
+    <span className="my-version-tag test-copy"
+          title={`A test copy of Branch Space: it keeps everything it saves in ${testCopy.home}, apart from your main Branch Space. ` +
+            'The projects are still the real ones: branches Claude makes and merges here are real. ' +
+            'Updating the app and switching its version are only available in your main Branch Space.'}>
+      test copy
+    </span>
+  );
+}
+
 /**
  * The top bar's buttons: "Use my version" (in the customised project), "Go back to the official version", and what
  * to do when an official update clashes. Hidden while the app waits to restart (the update button says so then).

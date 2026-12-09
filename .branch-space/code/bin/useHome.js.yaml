@@ -1,0 +1,2 @@
+description: >
+  Imported first by the `branch-space` command: puts the `--home <folder>` it was given into BRANCH_SPACE_HOME before anything works out where Branch Space keeps its things.

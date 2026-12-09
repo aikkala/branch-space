@@ -37,8 +37,9 @@ import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx
 import { PrLineMenu } from './PrLineMenu.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
-import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
+import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
+import { TestCopiesBar, useTestCopies } from './TestCopy.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText } from './branchLabel.js';
@@ -133,22 +134,6 @@ export default function App() {
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
   const [toasts, setToasts] = useState([]);
-  // Notices at the bottom shrink out of the way while the pointer is close to them.
-  const [toastsNear, setToastsNear] = useState(false);
-  const toastsRef = useRef(null);
-  const hasToasts = toasts.length > 0;
-  useEffect(() => {
-    if (!hasToasts) { setToastsNear(false); return undefined; }
-    const onMove = (e) => {
-      const el = toastsRef.current;
-      if (!el || !el.firstElementChild) return;
-      const r = el.getBoundingClientRect();
-      const m = 60;
-      setToastsNear(e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m);
-    };
-    window.addEventListener('mousemove', onMove);
-    return () => window.removeEventListener('mousemove', onMove);
-  }, [hasToasts]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [chatPing, setChatPing] = useState(0); // counts the times the chat was asked to show itself (see ChatPanel's `ping`)
@@ -202,7 +187,6 @@ export default function App() {
   const toast = useCallback((text, kind = 'info', action = null) => {
     const id = Math.random();
     setToasts((t) => [...t, { id, text, kind, action }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 5000);
   }, []);
   // Code Space glides in from the side: put it in place off-screen first, then move it in on the next frames.
   // A branch other than the main line opens showing what it changes (compared with where it started).
@@ -698,6 +682,8 @@ export default function App() {
     onReview: (number) => setReviewing({ number, hint: {} }),
   });
   const tryIt = trying.tryIt;
+  // "Try in a test copy": a branch of the customised copy runs as a separate Branch Space (see TestCopy.jsx).
+  const testCopies = useTestCopies({ toast });
   // "Suggest this to Branch Space" for a branch of the customised copy (or all of it), and how each suggestion stands.
   const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, busyAll, toast, refresh });
   // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
@@ -1236,6 +1222,7 @@ export default function App() {
     suggest: true,
     clear: true,
     trying: true,
+    testcopies: true,
     latest: !state?.repo?.remote?.lastSync?.error,
     github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
     myversion: !(state?.myVersion?.running && state.myVersion.clash),
@@ -1349,6 +1336,7 @@ export default function App() {
       </button>
     ),
     trying: <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />,
+    testcopies: <TestCopiesBar copies={state.testCopies} actions={testCopies} />,
     github: state.repo.github && (
       <GithubCheckButton check={state.githubCheck} remote={state.repo.remote} prsError={githubPrsError}
                          onCheck={checkGithub} checking={checkingGithub} />
@@ -1393,14 +1381,16 @@ export default function App() {
           <div className="title" data-tb="title">
             <span className="logo">⟿</span><span className="title-name"> Branch Space</span>
             <MyVersionTag myVersion={state.myVersion} />
+            <TestCopyTag testCopy={state.testCopy} />
             <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
                              linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
                              onPutOnGithub={() => setPuttingOnGithub(true)} />
           </div>
-          {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
+          {/* Next to the project chooser, on the left: clearing merged branches, the app trying a branch, and test copies running. */}
           <div className="tb-group topbar-left">
             {barItem('clear')}
             {barItem('trying')}
+            {barItem('testcopies')}
           </div>
         </div>
         {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. They never fold. */}
@@ -1849,6 +1839,7 @@ export default function App() {
         onRemove={setRemoving}
         onChat={openChat}
         onTry={tryIt}
+        testCopy={testCopies}
         suggest={suggest}
         onCreatePr={setPrFor}
         onUpdatePr={updatePr}
@@ -1980,9 +1971,10 @@ export default function App() {
         />
       )}
       {trying.dialog}
+      {testCopies.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} testCopy={state?.testCopy ?? null} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
                                         project={state} onChanged={refresh} onUpdateChanged={showUpdate} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
       {puttingOnGithub && (
         <PutOnGithubDialog project={state.repo.name} mainLine={state.defaultBranch} onClose={() => setPuttingOnGithub(false)} onDone={refresh} />
@@ -2094,6 +2086,7 @@ export default function App() {
         onAutopilot={setAutopilot}
         onResume={() => taskApi('/api/tasks/autopilot/resume', {})}
         onHideNote={() => taskApi('/api/tasks/autopilot/hide-note', {})}
+        onAutopilotTask={(id, on) => taskApi('/api/tasks/autopilot/task', { id, on })}
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
         onDismissPlan={() => taskApi('/api/tasks/plan/dismiss', {})}
@@ -2272,7 +2265,7 @@ export default function App() {
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
 
-      <div className={`toasts${toastsNear ? ' near' : ''}`} ref={toastsRef}>
+      <div className="toasts">
         {toasts.map((t) => (
           <Toast key={t.id} toast={t} onClose={closeToast} />
         ))}
@@ -2281,10 +2274,33 @@ export default function App() {
   );
 }
 
-/** One notice at the bottom. On a phone it can be swiped sideways to get rid of it. */
+/**
+ * One notice at the bottom. It closes by itself (its own timer, paused while the mouse is over it). A click closes an
+ * ordinary notice; an error stays so its text can be selected, and has a close button. On a phone any kind can be swiped away.
+ */
 function Toast({ toast: t, onClose }) {
   const [dx, setDx] = useState(0);
   const start = useRef(null);
+  const left = useRef(t.action ? 12000 : 5000); // time still to go before it closes by itself
+  const timer = useRef(null);
+  const since = useRef(0);
+  const pause = () => {
+    if (timer.current == null) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    left.current = Math.max(1000, left.current - (Date.now() - since.current));
+  };
+  const resume = () => {
+    if (timer.current != null) return;
+    since.current = Date.now();
+    timer.current = setTimeout(() => onClose(t.id), left.current);
+  };
+  useEffect(() => {
+    resume();
+    return () => { clearTimeout(timer.current); timer.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const isError = t.kind === 'error';
   const onTouchStart = (e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, h: false }; };
   const onTouchMove = (e) => {
     const s = start.current;
@@ -2300,10 +2316,20 @@ function Toast({ toast: t, onClose }) {
   };
   const style = dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.2, 1 - Math.abs(dx) / 200), transition: 'none' } : undefined;
   return (
-    <div className={`toast ${t.kind}`} style={style} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+    <div
+      className={`toast ${t.kind}${isError ? '' : ' closable'}`}
+      style={style}
+      onClick={isError ? undefined : () => onClose(t.id)}
+      onMouseEnter={pause}
+      onMouseLeave={resume}
+      onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
+    >
       {t.text}
       {t.action && (
-        <button className="toast-action" onClick={() => { onClose(t.id); t.action.run(); }}>{t.action.label}</button>
+        <button className="toast-action" onClick={(e) => { e.stopPropagation(); onClose(t.id); t.action.run(); }}>{t.action.label}</button>
+      )}
+      {isError && (
+        <button className="toast-close" title="Close" aria-label="Close" onClick={() => onClose(t.id)}>✕</button>
       )}
     </div>
   );
@@ -2327,7 +2353,7 @@ function prLinkTitle(p, checkedAt) {
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
 /** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
-const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
+const TOPBAR_MENU_ORDER = ['clear', 'trying', 'testcopies', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';

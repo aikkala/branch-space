@@ -21,6 +21,7 @@ import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
+import { prOffersClashFix } from './branchLabel.js';
 import { planProgress } from './planProgress.js';
 
 const STATUS_TEXT = {
@@ -76,7 +77,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, testCopy = null, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -155,7 +156,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                        busy={job?.status === 'running'} onGetNewest={onGetNewest} />
       )}
 
-      <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} />
+      <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} testCopy={testCopy} />
       <SuggestBranch branch={branch} state={state} running={job?.status === 'running'} suggest={suggest} />
 
       {onGitHub && proposal}
@@ -208,7 +209,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                   : <>Clashes with <b>{state.defaultBranch}</b> in:</>}
               </p>
               <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
-              <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>
+              {prOffersClashFix(branch, state)
+                ? <p className="muted small">Fix this through the PR above, so the PR can be accepted.</p>
+                : <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>}
             </>
           )}
         </section>

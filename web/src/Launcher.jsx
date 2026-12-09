@@ -74,6 +74,17 @@ export default function Launcher() {
                    onChanged={(id) => accountChanged(p.path, id)} className="recent-account" />
   );
 
+  // The x on a recent project: take it off the list (the folder is not touched).
+  const forgetRecent = async (r) => {
+    setError(null);
+    try {
+      await api('/api/launcher/forget-recent', { path: r.path });
+      setInfo((i) => ({ ...i, recent: i.recent.filter((x) => x.path !== r.path) }));
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
   // A project is open: go to its page.
   const goTo = useCallback((opened) => {
     setOpening(opened.name);
@@ -129,6 +140,12 @@ export default function Launcher() {
       <header className="launcher-head">
         <h1><span className="logo">⟿</span> Branch Space</h1>
         <p className="muted">Choose a project to work on.</p>
+        {info.testCopy && (
+          <p className="muted small launcher-test-copy">
+            <span className="my-version-tag test-copy">test copy</span> Keeps everything it saves in <code>{info.testCopy.home}</code>,
+            apart from your main Branch Space. The projects are still the real ones: branches Claude makes and merges here are real.
+          </p>
+        )}
         <ul className="checks">
           {info.checks.map((c) => (
             <li key={c.label} className={c.warn ? 'warn' : c.ok ? 'ok' : 'bad'} title={c.message}>
@@ -221,6 +238,8 @@ export default function Launcher() {
                           <span className="recent-path">{r.exists ? (r.remote ?? 'no remote repository') : 'folder no longer there'}</span>
                         </button>
                         {r.exists && picker(r)}
+                        <button className="recent-forget" aria-label={`Remove ${r.name} from the list`}
+                                title="Remove from this list (the project itself is not deleted)" onClick={() => forgetRecent(r)}>×</button>
                       </li>
                     ))}
                   </ul>
@@ -246,7 +265,11 @@ export default function Launcher() {
       {choice === null && (
         <div className="launcher-cards customise-row">
           <MyVersionNotice />
-          <CustomiseCard customisation={info.customisation} />
+          <CustomiseCard
+            customisation={info.customisation}
+            // Discarded: the card and the list of projects (the copy left it) are shown afresh.
+            onChanged={() => api('/api/launcher').then(setInfo).catch((e) => setError(e.message))}
+          />
         </div>
       )}
     </div>

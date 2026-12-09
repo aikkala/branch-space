@@ -2,11 +2,11 @@ description: >
   "Suggest this to Branch Space": offering a branch of the customisation (or all of it) to the official project as a PR on GitHub, and following how each suggestion stands.
 symbols:
   useSuggest:
-    description: Opens the suggestion windows from anywhere on the page (the side panel, the top bar).
-    fingerprint: 49ed1931
+    description: Opens the suggestion windows from anywhere on the page (the side panel, the top bar), and the question before discarding the customised copy, which goes back to the start screen afterwards.
+    fingerprint: 92df2962
   SuggestButtons:
-    description: The top bar's part, with suggesting all of the version, a summary of the branches' suggestions, and suggesting the branch being tried.
-    fingerprint: cac21166
+    description: The top bar's part, with suggesting all of the version, a summary of the branches' suggestions, suggesting the branch being tried, and in the customised copy, "Discard this customisation".
+    fingerprint: "23011878"
   SuggestBranch:
     description: The side panel's "Suggest this to Branch Space" for a branch of the customised copy, or how its suggestion stands with new changes to add.
     fingerprint: 7bbefad3
