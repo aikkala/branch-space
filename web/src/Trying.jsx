@@ -42,7 +42,7 @@ function OthersCodeDialog({ text, review, onReview, onCancel, onTry }) {
  * { pr }), shows the warning about someone else's code or the server's "are you sure?" first, then says when the app
  * will switch. Render `dialog` somewhere. `onReview(number)` opens a PR's review.
  */
-export function useTry({ toast, refresh, busyAll, onReview }) {
+export function useTry({ toast, showUpdate, busyAll, onReview }) {
   const [warning, setWarning] = useState(null); // { body, label, text, review }
   const send = async (body, label) => {
     try {
@@ -58,7 +58,7 @@ export function useTry({ toast, refresh, busyAll, onReview }) {
       if (res.update && !res.update.restarting) {
         toast(`The app will switch to ${label} ${waitSentence(res.update, busyAll)}.`, 'warn');
       }
-      refresh();
+      showUpdate(res); // "Switching…" / "Restarting…" at once, even if the app restarts straight away
     } catch (err) {
       toast(`Couldn't try ${label}: ${err.message}`, 'error');
     }

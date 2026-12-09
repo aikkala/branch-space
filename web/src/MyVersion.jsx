@@ -215,14 +215,14 @@ export function MyVersionTag({ myVersion }) {
  * The top bar's buttons: "Use my version" (in the customised project), "Go back to the official version", and what
  * to do when an official update clashes. Hidden while the app waits to restart (the update button says so then).
  */
-export function MyVersionButtons({ myVersion, update, busyAll, toast, refresh }) {
+export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate }) {
   const [dialog, setDialog] = useState(null); // 'use' | 'back' | 'mine' | 'clash'
   if (!myVersion) return null;
   const waiting = update?.pending || update?.restarting;
   const done = (res, text) => {
     setDialog(null);
     if (!res.update?.restarting) toast(text, 'warn');
-    refresh();
+    showUpdate(res); // the top bar says so at once, even if the app restarts straight away
   };
   const t = myVersion.trying;
   const dialogs = (

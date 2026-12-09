@@ -76,7 +76,7 @@ export function useHiddenPrLines() {
   return [hidden, setHidden, showAll];
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, onUpdateChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
@@ -172,7 +172,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, updating = fal
         </>)}
         {tab === 'app' && (<>
         <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
-        {update && <UpdateSection update={update} checking={checkingUpdate} updating={updating} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
+        {update && <UpdateSection update={update} checking={checkingUpdate} updating={updating} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onUpdateChanged ?? onChanged} />}
         <SettingsSection title="App log">
           <div className="setting-row">
             <p className="muted">What the app did lately (starting, updating) and anything that went wrong, also from before it last restarted.</p>
@@ -248,8 +248,8 @@ export function UpdateSection({ update, checking, updating = false, onCheck, onU
     setSaving(true);
     setError(null);
     try {
-      await api('/api/update/choice', { releasesOnly });
-      onChanged?.();
+      const res = await api('/api/update/choice', { releasesOnly });
+      onChanged?.(res); // (with the update's state for the new choice, shown at once)
     } catch (e) {
       setError(e.message);
     } finally {
@@ -277,7 +277,13 @@ export function UpdateSection({ update, checking, updating = false, onCheck, onU
 
   let button;
   if (update.restarting || update.pending) {
-    button = <button disabled>{update.restarting ? 'Restarting…' : update.busy > 0 || !consolesInUse(update.consoles) ? 'Waiting for Claude…' : 'Waiting for the Console…'}</button>;
+    // Restarting: locked, with the spinner, until the page reloads on the new version (also while the app is away).
+    button = (
+      <button disabled>
+        {update.restarting && <span className="spinner" />}
+        {update.restarting ? 'Restarting…' : update.busy > 0 || !consolesInUse(update.consoles) ? 'Waiting for Claude…' : 'Waiting for the Console…'}
+      </button>
+    );
   } else if (canUpdate) {
     button = (
       <button className="primary" onClick={onUpdate} disabled={updating}
