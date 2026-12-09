@@ -1362,14 +1362,6 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
-  // "let Claude suggest" on a task: Claude suggests its model and reasoning level straight away, in a quick run (see
-  // Tasks.suggestModel). Answers at once; the suggestion (or why there is none) follows as a tasks update.
-  router.post('/tasks/model/suggest', wrap(async (req, res) => {
-    tasks.suggestModel(String(req.body.id), { buildDefault: readModelChoices().build })
-      .catch((err) => log.error(`branch-space: model suggestion: ${err.message}`));
-    res.json({ tasks: tasks.view() });
-  }));
-
   router.post('/tasks/plan/dismiss', wrap(async (_req, res) => {
     tasks.dismissPlan();
     res.json({ tasks: tasks.view() });

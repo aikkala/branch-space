@@ -1,0 +1,29 @@
+done:
+  - The task window's model line no longer has a "let Claude suggest" / "suggest again" link; "change" and "use Settings" stay, as do the "picking a model", "suggested by Claude/in the chat" and failed/kept notes
+  - "✦ Plan and build" shows only for a task without a model; a task with one (the person's, planning's or the chat's) shows only "Build it now"
+  - The server's Plan and build agrees with the page, building a task that already has a model straight away without asking Claude
+  - What only the link used is removed (page wiring, server route); descriptions, README and tests are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The "let Claude suggest" / "suggest again" link is gone from the task's model line, together with its page wiring and the server route only it used; Tasks.suggestModel stays because Plan and build uses it.
+    done: [1, 4]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/styles.css, web/src/taskModel.js, server/project.js]
+    evidence:
+      - { kind: command, what: Nothing on the page or server calls the link or route any more, command: "! grep -rn 'onSuggestModel\\|model/suggest\\|let Claude suggest' web/src server/project.js", result: no matches }
+      - { kind: command, what: The page still builds, command: "npx vite build", result: built without errors }
+  - claim: '"Plan and build" is offered only for a waiting task without a model of its own; with a model, only "Build it now" shows.'
+    done: [2]
+    files: [web/src/taskActions.js]
+    evidence:
+      - { kind: test, what: canPlanAndBuild is false for tasks with a person's, planning's or chat's model, test: server/taskActions.test.js, result: fails on the old code, passes now }
+  - claim: On the server, Plan and build builds a task that already has a model straight away with that model, without asking Claude, matching the page.
+    done: [3]
+    files: [server/tasks.js, server/models.js]
+    evidence:
+      - { kind: test, what: planAndStart skips the question when the task has a model, test: server/planAndBuild.test.js, result: 3 new cases fail on the old code, all pass now }
+      - { kind: command, what: Whole test suite, command: "npm test", result: 1088 tests, all pass }
+  - claim: Code Space descriptions and the README describe the new behaviour; the old "let Claude suggest" wording is gone.
+    done: [4]
+    files: [.branch-space/code/, README.md, .branch-space/evidence/feature_one-way-ask-claude-task.yaml]
+    evidence:
+      - { kind: command, what: Descriptions of the changed code are confirmed, command: "node bin/branch-space.js map status", result: none of the changed entries listed as out of date }

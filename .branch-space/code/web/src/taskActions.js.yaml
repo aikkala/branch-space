@@ -22,5 +22,5 @@ symbols:
     fingerprint: 134efb9e
   canPlanAndBuild:
     description: >
-      Whether a task's window offers "Plan and build" next to "Build it now": only for a waiting task Claude hasn't started on, and only while Settings lets Claude choose a model for each task.
-    fingerprint: 791b9fab
+      Whether a task's window offers "Plan and build" next to "Build it now": only for a waiting task Claude hasn't started on that has no model yet (one picked by the person or suggested by Claude just has "Build it now"), and only while Settings lets Claude choose a model for each task.
+    fingerprint: 455009f3

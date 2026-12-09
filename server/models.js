@@ -104,7 +104,7 @@ export function cleanPlanModels(raw) {
 
 /**
  * Settings' planModels (see cleanPlanModels) with the models whose own usage limit is used up right now, by Claude's
- * last report `limits` (see limits.js and fullModels in modelLimits.js), so planning and "let Claude suggest" skip them.
+ * last report `limits` (see limits.js and fullModels in modelLimits.js), so planning and "Plan and build" skip them.
  */
 export function withUsedUp(planModels, limits, now = Date.now()) {
   return cleanPlanModels({ ...cleanPlanModels(planModels), full: Object.keys(fullModels(limits, now)) });
@@ -152,10 +152,19 @@ export function mayPlanModel(model, planModels = null) {
 }
 
 /**
- * Whether a task's model is Claude's suggestion (from planning, "let Claude suggest" or the chat), which planning may
+ * Whether a task's model is Claude's suggestion (from planning, "Plan and build" or the chat), which planning may
  * revise, rather than the person's own choice.
  */
 export const isSuggestion = (taskModel) => taskModel?.by === 'plan' || taskModel?.by === 'chat';
+
+/**
+ * Whether a task has a model of its own (the person's pick, or Claude's suggestion from planning or the chat) rather
+ * than plain Settings, so "Plan and build" builds it straight away with that. Same as hasOwnModel in
+ * web/src/taskModel.js.
+ */
+export function hasOwnModel(task) {
+  return !!task?.model && (task.model.by === 'person' || !!task.model.model || !!task.model.effort);
+}
 
 /**
  * Whether a task's model is Claude's own earlier suggestion of a model that is no longer allowed (or whose own usage

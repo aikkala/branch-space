@@ -6,7 +6,7 @@ import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
 import { askClaude } from './prText.js';
-import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion, suggestableModels, replaceUsedUp } from './models.js';
+import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion, suggestableModels, replaceUsedUp, hasOwnModel } from './models.js';
 
 /**
  * The task list: things the person wants built, each as its own new branch made from an existing branch.
@@ -179,7 +179,7 @@ export function resumePrompt(prompt, branch) {
  */
 /**
  * The rules Claude follows when it suggests a model and reasoning level for a task, the same for planning and for
- * one task's "let Claude suggest": what suits which kind of change, what "" means (`buildDefault`: Settings'
+ * one task's "Plan and build": what suits which kind of change, what "" means (`buildDefault`: Settings'
  * "Building branches"), and the models (`pm`, see cleanPlanModels) and reasoning levels it may name. Lines of text.
  */
 export function modelRules(pm, buildDefault = null) {
@@ -308,7 +308,7 @@ export function parsePlan(text, ids, planModels = null) {
 }
 
 /**
- * The request for "let Claude suggest" on one task: the same rules as planning (modelRules), for `task` alone, judged
+ * The request for "Plan and build" on one task: the same rules as planning (modelRules), for `task` alone, judged
  * from its description only (a quick run without tools). `planModels`: see cleanPlanModels.
  */
 export function modelSuggestPrompt({ task, buildDefault = null, planModels = null }) {
@@ -412,7 +412,7 @@ export function canSendTask(task) {
 }
 
 /**
- * The model "let Claude suggest" runs on for one task: small and fast, with little reasoning, so asking uses hardly
+ * The model "Plan and build" asks for one task's model on: small and fast, with little reasoning, so asking uses hardly
  * any of the usage limit (planning, which looks through the code, uses Settings' "Planning and ideas").
  */
 export const SUGGEST_MODEL = { model: 'haiku', effort: 'low' };
@@ -422,7 +422,7 @@ export class Tasks extends EventEmitter {
    * `planModels()` (optional) gives Settings' "Let Claude choose a model for each task" and "Models Claude may use"
    * (see cleanPlanModels in models.js), with the models whose own usage limit is used up now (`full`, see
    * withUsedUp); without it Claude may suggest any model. `askModel(prompt)` (optional)
-   * answers one task's "let Claude suggest" (see suggestModel) instead of a quick Claude run.
+   * answers one task's "Plan and build" (see suggestModel) instead of a quick Claude run.
    */
   constructor(repo, dataDir, { bin, planModels = null, askModel = null } = {}) {
     super();
@@ -430,7 +430,7 @@ export class Tasks extends EventEmitter {
     this.dataDir = dataDir;
     this.bin = bin;
     this.planModels = () => cleanPlanModels(planModels ? planModels() : null);
-    // Answers "let Claude suggest" for one task (see suggestModel); replaceable in tests.
+    // Answers "Plan and build" for one task (see suggestModel); replaceable in tests.
     this.askModel = askModel ?? ((prompt) => askClaude(prompt, {
       cwd: this.repo?.path, bin: this.bin, use: 'plan', project: this.repo?.path ?? null, model: SUGGEST_MODEL,
       timeoutMs: 90_000, tooLong: 'Claude took too long to suggest a model',
@@ -719,7 +719,7 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * "let Claude suggest" on task `id`: forget the person's choice and ask Claude straight away for a model and
+   * Asks Claude for task `id`'s model ("Plan and build", see planAndStart): forget any earlier choice and ask Claude straight away for a model and
    * reasoning level, with the same rules and choices as planning (modelRules), in a quick, cheap run without tools on
    * a small model (SUGGEST_MODEL). The task shows how it goes in `modelAsk`: { status: 'thinking' } while Claude
    * answers; { status: 'failed', error, detail } when it couldn't (the task keeps Settings); { status: 'kept', why }
@@ -762,17 +762,20 @@ export class Tasks extends EventEmitter {
 
   /**
    * "Plan and build" on a waiting task `id`, for building one task by hand without ✦ Plan tasks or autopilot: Claude
-   * first picks the model and reasoning level the task needs (as "let Claude suggest" does, in a quick, cheap run, over
-   * any earlier choice), then the task starts on it (see start; `startOpts` are start's). When Claude can't pick one,
-   * the task is built with the Settings model and keeps the note saying why. With "Let Claude choose a model for each
-   * task" off in Settings it is built straight away, as "Build it now". A task stopped by the usage limit carries on
-   * with "Continue this task" instead. Returns the started task (or the one autopilot started meanwhile).
+   * first picks the model and reasoning level the task needs (see suggestModel: a quick, cheap run), then the task
+   * starts on it (see start; `startOpts` are start's). When Claude can't pick one, the task is built with the Settings
+   * model and keeps the note saying why. A task that already has a model of its own (the person's pick, or Claude's
+   * suggestion from planning or the chat) is built straight away with it, as "Build it now", and so is every task with
+   * "Let Claude choose a model for each task" off in Settings. A task stopped by the usage limit carries on with
+   * "Continue this task" instead. Returns the started task (or the one autopilot started meanwhile).
+   * Keep in step with canPlanAndBuild in web/src/taskActions.js.
    */
   async planAndStart(id, { buildDefault = null, ...startOpts } = {}) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
     if (task.resumeFrom) throw new Error('Claude has already started on this task. Continue it instead, with the model it had.');
-    if (this.planModels().suggest) await this.suggestModel(id, { buildDefault, thenBuild: true });
+    // Claude is asked only while the task has no model yet (one being asked already has none: that answer is awaited).
+    if (this.planModels().suggest && !hasOwnModel(task)) await this.suggestModel(id, { buildDefault, thenBuild: true });
     // Meanwhile it may have been removed (get throws) or started, by autopilot or "Build it now".
     const now = this.get(id);
     if (now.status !== 'waiting') return now;
@@ -1491,13 +1494,13 @@ export class Tasks extends EventEmitter {
       task.why = step.why || null;
       task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
       // Claude's suggested model, never over the person's own choice; a new plan replaces an older suggestion (from
-      // planning, "let Claude suggest" or the chat alike).
+      // planning, "Plan and build" or the chat alike).
       if (pm.suggest && task.model?.by !== 'person') {
         // A model Claude may not use is dropped (keeping a suggested reasoning level), whatever reached here.
         const model = step.model && !mayPlanModel(step.model.model, pm) ? { ...step.model, model: '' } : step.model;
         if (model && (model.model || model.effort)) task.model = model;
         else delete task.model;
-        // An earlier "let Claude suggest" note is replaced by this plan's suggestion (one still being asked stays).
+        // An earlier "Plan and build" note is replaced by this plan's suggestion (one still being asked stays).
         if (task.modelAsk && task.modelAsk.status !== 'thinking') delete task.modelAsk;
       }
     }

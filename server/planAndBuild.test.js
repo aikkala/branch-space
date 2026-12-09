@@ -1,6 +1,6 @@
 // Run with: npm test
 // "Plan and build" on one task, for building it by hand without ✦ Plan tasks or autopilot: Claude first picks the
-// model and reasoning level the task needs (a quick run, as "let Claude suggest"), then the task starts on it.
+// model and reasoning level the task needs (a quick run on a small model), then the task starts on it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,13 +43,33 @@ test('Claude picks the model first, then the task is built with it', async () =>
   assert.equal(after.modelAsk, undefined);
 });
 
-test('Claude\'s pick replaces an earlier choice, as "let Claude suggest" does', async () => {
-  const list = new Tasks(null, tmp(), { askModel: async () => '{"model":"sonnet","effort":"medium","modelWhy":"a normal change"}' });
-  const task = list.add({ prompt: 'Add a button', base: 'main', model: { model: 'fable', effort: 'max' } });
-  const { started, startJob } = recorder();
+for (const [who, model] of [
+  ['the person', { model: 'fable', effort: 'max' }],
+  ['planning', { model: 'fable', effort: 'max', by: 'plan', why: 'a big change' }],
+  ['the chat', { model: 'fable', effort: 'max', by: 'chat', why: 'a big change' }],
+]) {
+  test(`a task that already has a model (from ${who}) is built with it straight away, without asking Claude`, async () => {
+    let asked = 0;
+    const list = new Tasks(null, tmp(), { askModel: async () => { asked += 1; return '{"model":"sonnet","effort":"medium","modelWhy":"a normal change"}'; } });
+    const task = list.add({ prompt: 'Add a button', base: 'main' });
+    list.get(task.id).model = model;
+    const { started, startJob } = recorder();
+    const after = await list.planAndStart(task.id, { startJob, taken: [] });
+    assert.equal(asked, 0);
+    assert.equal(after.status, 'building');
+    assert.equal(started[0].model.model, 'fable');
+    assert.equal(started[0].model.effort, 'max');
+  });
+}
+
+test('the person picking "as in Settings" counts as a model of its own too', async () => {
+  let asked = 0;
+  const list = new Tasks(null, tmp(), { askModel: async () => { asked += 1; return '{}'; } });
+  const task = list.add({ prompt: 'Add a button', base: 'main' });
+  list.setModel(task.id, { model: '', effort: '' });
+  const { startJob } = recorder();
   await list.planAndStart(task.id, { startJob, taken: [] });
-  assert.equal(started[0].model.model, 'sonnet');
-  assert.equal(started[0].model.effort, 'medium');
+  assert.equal(asked, 0);
 });
 
 test('when Claude says the Settings model is right, it is built with that', async () => {
@@ -102,7 +122,7 @@ test('a task started or removed while Claude picks is not started twice', async 
   assert.equal(started.length, 1);
 });
 
-test('"Plan and build" while "let Claude suggest" is already asking waits for that answer', async () => {
+test('"Plan and build" while Claude is already being asked for the model waits for that answer', async () => {
   let answer;
   let asked = 0;
   const list = new Tasks(null, tmp(), { askModel: () => { asked += 1; return new Promise((r) => { answer = r; }); } });

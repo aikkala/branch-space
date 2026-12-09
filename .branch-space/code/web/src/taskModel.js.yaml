@@ -4,7 +4,7 @@ symbols:
   taskModelTag:
     description: >
       The small tag on each task in the list - the model it is built with, and whether the person chose it, Claude suggested it (when planning, when asked for that one task, or in the chat that added it: "Suggested in the chat" with its reason), or it comes from Settings; "Suggesting…" while Claude is being asked, or "Picking a model…" when the task is built once Claude has picked.
-    fingerprint: d60f6681
+    fingerprint: fdbf6210
   builtWith:
     description: The branch panel's "built with …" note, from the model Claude Code said it used and the reasoning level it was started with.
     fingerprint: 4295d42b
