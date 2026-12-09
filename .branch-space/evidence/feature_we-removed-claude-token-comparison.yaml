@@ -1,0 +1,18 @@
+done:
+  - The New task form's Code Space summary checkbox stays, but its description no longer mentions comparing how much Claude used with and without it
+  - The page still builds, lints and passes all existing tests
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The New task form's summary checkbox no longer describes the removed usage comparison
+    done: [1]
+    files: [web/src/Dialogs.jsx, .branch-space/code/web/src/Dialogs.jsx.yaml]
+    evidence:
+      - { kind: command, what: The old comparison sentence is gone from the page code, command: "test $(grep -c 'compares how much' web/src/Dialogs.jsx) -eq 0" }
+      - { kind: command, what: The checkbox still has its summary wording, command: "grep -q 'Give Claude the Code Space summary' web/src/Dialogs.jsx" }
+  - claim: The page still builds and the existing checks pass after the wording change
+    done: [2]
+    files: [web/src/Dialogs.jsx]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Build, command: "npx vite build" }
+      - { kind: test, what: Full test suite, test: server/*.test.js }

@@ -1,0 +1,11 @@
+done:
+  - In the Console, a finished job's pictures never overlap the output box; they appear below it (the tab scrolls when short).
+  - The page still builds and all checks and tests pass.
+claims:
+  - claim: The Console's output box now keeps at least its own least height, so pictures a job made are shown under it instead of on top of it.
+    done: [1, 2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Same layout in a short Console with the old styles, picture covers the output box, file: before.png }
+      - { kind: picture, what: Same layout with the new styles, output box clear and the tab scrolls, file: after.png }
+      - { kind: text, what: Lint, vite build and npm test (1145 tests), result: all pass }

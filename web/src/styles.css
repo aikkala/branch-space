@@ -861,10 +861,11 @@ button.link:hover { background: none; }
   0%, 55% { box-shadow: 0 0 0 2px var(--c-msg-found); background-color: var(--c-msg-found-soft); }
   100% { box-shadow: 0 0 0 2px transparent; }
 }
-/* (The output gives way when the Console is short, so the answer box stays in sight below it; expanded, it fills the
+/* (The output gives way when the Console is short, so the answer box stays in sight below it, but never below its own
+   least height, so the pictures under it never overlap it: the tab scrolls instead. Expanded, the output fills the
    Console and scrolls inside it.) */
-.console-job { flex: 0 1 auto; min-height: 0; }
-.console-job .job-output-wrap { flex: 0 1 auto; }
+.console-job { flex: 0 1 auto; min-height: auto; }
+.console-job .job-output-wrap { flex: 0 1 auto; min-height: auto; }
 .console-job .run-output.job-output { flex: 0 1 auto; min-height: 120px; }
 .console-tab.expanded .console-job { flex: 1 1 auto; min-height: 0; }
 .console-buttons { flex-wrap: wrap; align-items: center; }
