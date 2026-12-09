@@ -642,6 +642,9 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
   );
 }
 
+// What "Talk it over first" does, on hover.
+const TALK_TITLE = 'Not sure yet? Discuss it with Claude in the chat first. Nothing gets built. What you wrote goes into the chat, unsent, so you can add what you are unsure about.';
+
 // What "Plan and build" does, on hover.
 const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this task needs (a quick question to a small, fast model), then builds it. Your own choice of model, if any, is replaced.';
 
@@ -653,9 +656,11 @@ const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this 
  * The "New task" form. `focus`: the part of the code it was started from in Code Space ("New task here"):
  * { id, kind, name, path, label }; it can be taken off. When the branch it starts from has a Code Space map, the
  * form offers to give Claude the map's summary (on by default; turning it off lets the usage of tasks with and
- * without it be compared).
+ * without it be compared). "Talk it over first" hands the text and files so far to the chat about the branch it
+ * would start from (`onTalk({ prompt, base, focus, attachments })`), unsent; the form stays open with an error if
+ * that fails.
  */
-export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit }) {
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit, onTalk = null }) {
   const [deps, setDeps] = useState(null);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(taskStartBranch({ picked: initialBase, branches, defaultBranch }));
@@ -692,6 +697,19 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
       await onSubmit({ prompt, base, buildNow, plan, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
     } catch (err) {
       setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  // "Talk it over first": the draft goes to the chat instead (the window closes once it is there).
+  const talk = async () => {
+    if (!prompt.trim() || attach.busy || busy) return;
+    setBusy('talk');
+    setError(null);
+    try {
+      await onTalk({ prompt, base, focus, attachments: attach.ready });
+    } catch (err) {
+      setError(`Couldn't move this to the chat: ${err.message}`);
       setBusy(false);
     }
   };
@@ -764,12 +782,15 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>
+          {onTalk && (
+            <button type="button" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
+          )}
           <button type="button" onClick={(e) => submit(e, true)} disabled={busy || attach.busy || !prompt.trim()} title="Claude builds it now with the model above">Add and build now</button>
           {planBuild && (
             <button type="button" onClick={(e) => submit(e, true, true)} disabled={busy || attach.busy || !prompt.trim()} title={PLAN_BUILD_TITLE}>Add, plan and build</button>
           )}
           <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
-            {busy ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
+            {busy && busy !== 'talk' ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
           </button>
         </div>
       </form>

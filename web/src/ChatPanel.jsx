@@ -14,6 +14,7 @@ import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
+import { addToTyped } from './talkItOver.js';
 import { chatTitle } from './chatBranch.js';
 import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
@@ -87,8 +88,11 @@ function useArea(ref, open) {
  * for already chosen there); `onIssueCreated(result)` hears about one sent.
  * `ping` changes when the page asks for the chat to be shown (e.g. a question was clicked): it unfolds and shows the
  * question Claude waits on.
+ * `draft` ({ branch, text, attachments, n }, a new `n` each time) is a message handed over to this chat unsent, such as
+ * the New task form's "Talk it over first": it goes into the message box (after anything already typed there) with
+ * its files attached, for the person to add to and send.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], consoleTabs = [], consoleFocus = null, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0 }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], consoleTabs = [], consoleFocus = null, onConsolesShown, toast, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -155,6 +159,26 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   useEffect(() => clearAttached(), [branch, clearAttached]);
   useEffect(() => setMinimised(false), [branch, open]);
   useEffect(() => setShowHistory(false), [branch, open]);
+
+  // A message handed over unsent (the New task form's "Talk it over first"): into the message box, once, when the
+  // chat is on its branch. (After the effect above, so the files aren't cleared again on the branch change.)
+  const draftTaken = useRef(0);
+  const putAttached = attach.put;
+  useEffect(() => {
+    if (!draft?.n || draft.n === draftTaken.current || draft.branch !== branch) return;
+    draftTaken.current = draft.n;
+    setText((t) => addToTyped(t, draft.text));
+    putAttached(draft.attachments);
+    setError(null);
+    setShowHistory(false);
+    setMinimised(false);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el || phone) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }, [draft, branch, putAttached, phone]);
 
   // Asked to show the chat (a question was clicked): unfold it and bring the question Claude waits on into view.
   useEffect(() => {
