@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnClaude, mcpOptions, setAccountLookup, setModelChoices } from './claude.js';
+import { spawnClaude, mcpOptions, setAccountLookup, setModelChoices, plainToolActivity } from './claude.js';
 import { projectAccount } from './accounts.js';
 import { readModelChoices } from './models.js';
 
@@ -55,4 +55,43 @@ test('mcpOptions names the options only for the kinds of work that go without co
   assert.deepEqual(mcpOptions('chat'), { args: ['--strict-mcp-config'], env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
   assert.deepEqual(mcpOptions('build'), { args: [], env: {} });
   assert.deepEqual(mcpOptions(null), { args: [], env: {} });
+});
+
+const say = (name, input) => plainToolActivity({ type: 'tool_use', name, input });
+
+test('plainToolActivity says one plain sentence per kind of tool', () => {
+  assert.equal(say('Read', { file_path: '/home/me/project/web/src/Settings.jsx' }), 'Reading Settings.jsx');
+  assert.equal(say('Read', {}), 'Reading a file');
+  assert.equal(say('Glob', { pattern: 'server/**/*.test.js' }), 'Finding files named *.test.js');
+  assert.equal(say('Glob', { pattern: '**/' }), 'Finding files');
+  assert.equal(say('Bash', { command: 'rm -rf node_modules' }), 'Running a command');
+  assert.equal(say('WebSearch', { query: 'node test runner  options' }), 'Searching the web for node test runner options');
+  assert.equal(say('WebFetch', { url: 'https://example.com' }), 'Opening a web page');
+});
+
+test('plainToolActivity never shows a tool\'s internal name', () => {
+  for (const name of ['Edit', 'mcp__slack__post', 'TodoWrite', undefined]) {
+    assert.equal(say(name, { file_path: 'a.js' }), 'Working…');
+  }
+  assert.equal(plainToolActivity({}), 'Working…');
+  assert.equal(plainToolActivity(null), 'Working…');
+});
+
+test('plainToolActivity makes search patterns readable', () => {
+  assert.equal(say('Grep', { pattern: 'Check for updates|Update now' }), 'Searching the code for “Check for updates” or “Update now”');
+  assert.equal(say('Grep', { pattern: 'describeTool' }), 'Searching the code for “describeTool”');
+  assert.equal(say('Grep', { pattern: 'foo\\s+bar.*baz' }), 'Searching the code for “foo bar baz”');
+  assert.equal(say('Grep', { pattern: '(?i)Looking\\ at\\.' }), 'Searching the code for “Looking at.”');
+  assert.equal(say('Grep', { pattern: 'function\\s+\\w+\\(' }), 'Searching the code for “function”');
+});
+
+test('plainToolActivity keeps search texts short and falls back when a pattern is unreadable', () => {
+  const long = say('Grep', { pattern: 'x'.repeat(200) });
+  assert.match(long, /^Searching the code for “x+…”$/);
+  assert.ok(long.length < 90);
+  assert.ok(say('Grep', { pattern: 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda' }).endsWith(' …'));
+  for (const pattern of ['^\\s*$', '.*', '[a-z]+\\d{3}', '\\W+', '', undefined]) {
+    assert.equal(say('Grep', { pattern }), 'Searching the code', String(pattern));
+  }
+  assert.equal(say('WebSearch', { query: 'q'.repeat(100) }).length, 'Searching the web for '.length + 60);
 });

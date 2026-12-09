@@ -103,6 +103,75 @@ export function describeTool(part) {
   return `${part.name}${short ? `: ${short}` : ''}`;
 }
 
+const PLAIN_MAX = 60;
+const cut = (text, max = PLAIN_MAX) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/** A search pattern made readable: regex symbols dropped, "a|b" turned into the separate words. Empty when nothing readable is left. */
+function readableAlternatives(pattern) {
+  const out = [];
+  for (const alt of String(pattern ?? '').split('|')) {
+    const plain = alt
+      .replace(/\\(?:[sSwWdDbBnrt]|\d)[+*]?/g, ' ') // \s+ \w \b …: a gap
+      .replace(/\\(.)/g, '$1') // \. \( …: the character itself
+      .replace(/\(\?[a-zA-Z]*[:=!<>]?/g, '(') // (?i) (?: (?= …
+      .replace(/\[[^\]]*\]/g, ' ') // [A-Z] character sets
+      .replace(/\.[*+?]/g, ' ') // .* .+ .?
+      .replace(/[()[\]{}^$*+?]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const letters = (plain.match(/[\p{L}\p{N}]/gu) ?? []).length;
+    if (letters >= 2 && letters / plain.length >= 0.6 && !out.includes(plain)) out.push(plain);
+  }
+  return out;
+}
+
+/** "“a” or “b”" for the words of a search, as many as fit in about 60 characters. */
+function quotedAlternatives(alts) {
+  const shown = [];
+  let length = 0;
+  for (const alt of alts) {
+    const word = cut(alt);
+    if (shown.length && length + word.length > PLAIN_MAX) break;
+    shown.push(word);
+    length += word.length + 4;
+  }
+  return `${shown.map((w) => `“${w}”`).join(' or ')}${shown.length < alts.length ? ' …' : ''}`;
+}
+
+/**
+ * A short plain sentence about what a tool call is doing, for the line the person sees while Claude works
+ * ("Reading Settings.jsx", "Searching the code for “Check for updates”"). Never shows the tool's internal name or
+ * raw input: a tool it does not know is just "Working…".
+ */
+export function plainToolActivity(part) {
+  const input = part?.input && typeof part.input === 'object' ? part.input : {};
+  const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+  switch (part?.name) {
+    case 'Read': {
+      const file = text(input.file_path ?? input.path).split(/[\\/]/).filter(Boolean).pop();
+      return file ? `Reading ${cut(file)}` : 'Reading a file';
+    }
+    case 'Grep': {
+      const alts = readableAlternatives(input.pattern);
+      return alts.length ? `Searching the code for ${quotedAlternatives(alts)}` : 'Searching the code';
+    }
+    case 'Glob': {
+      const name = text(input.pattern).split('/').filter((s) => s && s !== '**').pop();
+      return name ? `Finding files named ${cut(name)}` : 'Finding files';
+    }
+    case 'Bash':
+      return 'Running a command';
+    case 'WebSearch': {
+      const query = text(input.query);
+      return query ? `Searching the web for ${cut(query)}` : 'Searching the web';
+    }
+    case 'WebFetch':
+      return 'Opening a web page';
+    default:
+      return 'Working…';
+  }
+}
+
 /**
  * Run Claude read-only (it may look at files in `cwd`, and in the folders `addDirs`, but not change anything) on `prompt`,
  * with the Claude account of the project in the folder `project` (see spawnClaude).
@@ -140,7 +209,7 @@ export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, too
       }
       if (ev.type === 'assistant') {
         for (const part of ev.message?.content ?? []) {
-          if (part.type === 'tool_use') onActivity(`Looking around · ${describeTool(part)}`);
+          if (part.type === 'tool_use') onActivity(plainToolActivity(part));
           else if (part.type === 'text' && part.text.trim() && !/^[[{`]/.test(part.text.trim())) onActivity(part.text.trim().slice(0, 200));
         }
       } else if (ev.type === 'result') {

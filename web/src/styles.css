@@ -707,6 +707,10 @@ button {
 button:hover { background: rgba(255, 255, 255, 0.12); }
 button.primary { background: var(--c-primary); border-color: var(--c-primary-border); }
 button.primary:hover { background: var(--c-primary-hover); }
+/* The pulsing dot inside a busy button (Settings → App updates, "Update app"): before the text, and light on the main buttons so it shows in every theme. */
+button .spinner { display: inline-block; vertical-align: middle; margin: 0 7px 0 0; }
+button.primary .spinner { background: var(--c-primary-dot); }
+:root, [data-theme] { --c-primary-dot: var(--text); }
 button:disabled, button.is-disabled { opacity: 0.5; cursor: default; }
 button.sync-error { border-color: var(--c-conflict); color: var(--c-conflict); }
 .github-check { display: inline-flex; align-items: center; gap: 8px; }
