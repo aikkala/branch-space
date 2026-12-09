@@ -1,0 +1,32 @@
+description: >
+  Branch Space's own folder ("home"), normally ~/.branch-space, where everything the app saves goes. `branch-space --home <folder>` (or BRANCH_SPACE_HOME) picks another folder, making a separate test copy that runs next to the usual Branch Space without touching its saved things.
+notes: The folder in use is projects.js's STATE_DIR, worked out once as that module loads, so `--home` is read first thing by the command (bin/useHome.js).
+symbols:
+  defaultHome:
+    description: The usual folder, ~/.branch-space.
+    fingerprint: a4bf1377
+  homeFrom:
+    description: The folder in use, from BRANCH_SPACE_HOME (made absolute, a leading ~ meaning the home folder), else the usual one.
+    fingerprint: 76ea91ac
+  homeOption:
+    description: Reads the `--home <folder>` option among the command's words, saying when the folder is missing.
+    fingerprint: 0027299f
+  applyHomeOption:
+    description: Puts the `--home` folder into BRANCH_SPACE_HOME, so the rest of the command and the server it starts use it.
+    fingerprint: 4985f462
+  realFolder:
+    description: A folder as it really is on the disk, following links (symlinks), also for a folder that isn't there yet.
+    fingerprint: 103ad857
+  sameFolder:
+    description: Whether two folders are the same one, also when one is reached through a link.
+    fingerprint: 26a57290
+  runningHome:
+    description: The folder a running Branch Space says it uses; an older one that doesn't say uses ~/.branch-space.
+    fingerprint: 2e5d2606
+  sameHome:
+    description: Whether a running Branch Space uses the same folder, so the command opens projects there instead of starting a separate one.
+    fingerprint: e0ccd03b
+  isTestCopy:
+    description: Whether a folder makes Branch Space a test copy (anything but the usual ~/.branch-space).
+    notes: A test copy shares the installed app with the main Branch Space, so it never updates it or switches its version.
+    fingerprint: 4df421fa

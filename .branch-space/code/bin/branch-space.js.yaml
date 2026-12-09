@@ -1,16 +1,16 @@
 description: >
-  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy.
+  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy. With `--home <folder>` it runs a separate test copy that keeps its things in that folder, joining only a running Branch Space that uses the same folder and otherwise starting apart on the next free port.
 symbols:
   selfUpdate:
-    description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use (not while a branch is being tried)."
-    fingerprint: 94ed2e94
+    description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use (not while a branch is being tried, nor in a test copy started with --home)."
+    fingerprint: 79edc1db
   resolveProject:
     description: Checks what was typed after the command. A web address is passed on as it is, a folder must exist and be a git project.
     fingerprint: 1be6a3ae
   runServer:
     description: Starts the server once as a child process and resolves with how it exited.
-    notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting.
-    fingerprint: 46933a90
+    notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting. Settings meant for another run of the server (such as the projects to reopen, inherited when started from inside another Branch Space) are never passed on.
+    fingerprint: 890df72a
   serve:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
     responsibilities: What git and npm print while updating or switching goes to the app log, where the page shows it once the app runs again.

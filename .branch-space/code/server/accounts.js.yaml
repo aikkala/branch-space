@@ -5,10 +5,13 @@ symbols:
     description: Every account to choose from, the default account first (under its own name if renamed); accounts still waiting for their sign-in are left out unless asked for.
     notes: Kept in accounts.json in Branch Space's own folder (~/.branch-space), together with each project's choice.
     fingerprint: f03791e8
+  accountsHome:
+    description: Where new accounts' settings folders go; in a test copy of Branch Space (started with --home) that is inside its own folder, so it never shares a sign-in with the real accounts.
+    fingerprint: 889537ed
   addAccount:
-    description: Saves a new account under the name the person gave, picking its settings folder (~/.claude-<name>); names must be different from each other.
+    description: Saves a new account under the name the person gave, picking its settings folder (~/.claude-<name>, or inside a test copy's folder); names must be different from each other.
     notes: A new account waits for its sign-in and can't be chosen for a project until the sign-in has worked, so a failed sign-in never leaves an unusable account behind.
-    fingerprint: 049f1d7f
+    fingerprint: 1bfae3da
   removeAccount:
     description: Forgets an account (its folder and sign-in stay on the computer); projects that used it go back to the default account. The default account itself can't be removed.
     fingerprint: c869e566

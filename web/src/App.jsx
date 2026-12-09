@@ -37,7 +37,7 @@ import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx
 import { PrLineMenu } from './PrLineMenu.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
-import { MyVersionButtons, MyVersionTag } from './MyVersion.jsx';
+import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
@@ -1376,6 +1376,7 @@ export default function App() {
           <div className="title" data-tb="title">
             <span className="logo">⟿</span><span className="title-name"> Branch Space</span>
             <MyVersionTag myVersion={state.myVersion} />
+            <TestCopyTag testCopy={state.testCopy} />
             <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
                              linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
                              onPutOnGithub={() => setPuttingOnGithub(true)} />
@@ -1965,7 +1966,7 @@ export default function App() {
       {trying.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} testCopy={state?.testCopy ?? null} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
                                         project={state} onChanged={refresh} onUpdateChanged={showUpdate} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
       {puttingOnGithub && (
         <PutOnGithubDialog project={state.repo.name} mainLine={state.defaultBranch} onClose={() => setPuttingOnGithub(false)} onDone={refresh} />

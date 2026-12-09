@@ -6,15 +6,19 @@
 //
 // It runs the Branch Space server (server/index.js) as a child process. One server keeps several projects open at
 // once, each in its own browser tab. If Branch Space is already running, the project is opened there (next to the
-// ones already open) instead of starting a second copy.
+// ones already open) instead of starting a second copy, unless that one keeps its things in another folder (--home):
+// then this one starts apart from it, on the next free port.
 
+// First: --home must be in BRANCH_SPACE_HOME before the modules below work out where Branch Space keeps its things.
+import './useHome.js';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectFolder, rememberProject } from '../server/projects.js';
+import { inspectFolder, rememberProject, STATE_DIR } from '../server/projects.js';
+import { homeOption, isTestCopy, runningHome, sameHome, TEST_COPY_NOTE } from '../server/home.js';
 import { isRemoteUrl } from '../server/remote.js';
 import {
   TRYING_UPDATE_NOTE,
@@ -49,6 +53,14 @@ is opened there, next to the others.
 Options:
   --port <n>     Port to use (default 3001, or the next free one)
   --no-open      Don't open the browser
+  --home <folder>
+                 Run a separate test copy of Branch Space that keeps everything it saves in <folder> instead of
+                 ~/.branch-space: recent projects, settings, each project's tasks and records, Claude's working
+                 copies, downloaded projects and new Claude accounts. It runs next to your usual Branch Space (on the
+                 next free port) without touching its saved things. Setting BRANCH_SPACE_HOME=<folder> does the same.
+                 The projects themselves are still the real ones: branches Claude makes and merges there are real.
+                 A test copy shares the installed app with your usual one, so it can't update the app or switch
+                 its version (Update app, Use my version, Try this branch, --update, --official).
   --update       Get the latest version of Branch Space and install it
   --official     Go back to the official version of Branch Space (after "Use my version" or "Try this branch")
   -h, --help     Show this help
@@ -62,6 +74,13 @@ if (argv[0] === 'map') {
   const { runMapCommand } = await import('../server/codespace.js');
   process.exit(await runMapCommand(argv.slice(1)));
 }
+const homeError = homeOption(argv).error;
+if (homeError) {
+  console.error(homeError);
+  process.exit(2);
+}
+// A test copy (--home or BRANCH_SPACE_HOME): it runs from the same installed app as the person's main Branch Space.
+const testCopy = isTestCopy(STATE_DIR);
 let project = null;
 let preferredPort = Number(process.env.PORT || 3001);
 let openBrowser = process.env.BRANCH_SPACE_NO_OPEN !== '1';
@@ -83,6 +102,10 @@ for (let i = 0; i < argv.length; i++) {
     backToOfficial();
   } else if (a === '--no-open') {
     openBrowser = false;
+  } else if (a === '--home') {
+    i++; // the folder: already in BRANCH_SPACE_HOME (see useHome.js)
+  } else if (a.startsWith('--home=')) {
+    /* already in BRANCH_SPACE_HOME */
   } else if (a.startsWith('-')) {
     console.error(`Unknown option ${a}\n\n${HELP}`);
     process.exit(2);
@@ -102,6 +125,7 @@ if (!fs.existsSync(path.join(distDir, 'index.html'))) {
 
 // ---- updating Branch Space itself ------------------------------------------------------------------------------
 function selfUpdate() {
+  refuseInTestCopy();
   const checked = checkCopy(appDir);
   if (checked.error) {
     console.error(checked.error);
@@ -145,6 +169,7 @@ function intoLog(step) {
 
 /** `branch-space --official`: go back to the official version, for when a customised version broke the app. */
 function backToOfficial() {
+  refuseInTestCopy();
   if (!runsCustomised(appDir)) {
     useOfficialVersion(appDir); // tidies up what is left of an earlier switch, if anything
     console.log('Branch Space is already running the official version.');
@@ -160,13 +185,22 @@ function backToOfficial() {
   process.exit(broken || note ? 1 : 0);
 }
 
+/** A test copy never changes the installed app it shares with the main Branch Space. */
+function refuseInTestCopy() {
+  if (!testCopy) return;
+  console.error(`branch-space: ${TEST_COPY_NOTE} Run it without --home (and without BRANCH_SPACE_HOME) instead.`);
+  process.exit(1);
+}
+
 // ---- helpers ----------------------------------------------------------------------------------------------------
 const urlFor = (port) => `http://127.0.0.1:${port}`;
 const pageFor = (port, id) => (id ? `${urlFor(port)}/p/${encodeURIComponent(id)}/` : `${urlFor(port)}/`);
 
+// Generous: on a slow computer (a Raspberry Pi) the first answer alone can take over a second, and a Branch Space
+// that isn't recognised in time is passed over, starting a second one next to it.
 async function hello(port) {
   try {
-    const res = await fetch(`${urlFor(port)}/api/hello`, { signal: AbortSignal.timeout(800) });
+    const res = await fetch(`${urlFor(port)}/api/hello`, { signal: AbortSignal.timeout(4000) });
     const data = await res.json();
     return data?.app === 'branch-space' ? data : null;
   } catch {
@@ -182,12 +216,18 @@ function portIsFree(port) {
   });
 }
 
-/** The first port from `preferred` on that is free, or one where Branch Space is already running. */
+/**
+ * The first port from `preferred` on that is free, or one where Branch Space is already running with the same folder
+ * (STATE_DIR). One that keeps its things in another folder (a test copy, or the main one when this is a test copy)
+ * is passed over, so the two stay apart; `others` lists those as { port, home }.
+ */
 async function findPort(preferred) {
+  const others = [];
   for (let port = preferred; port < preferred + 20; port++) {
     const running = await hello(port);
-    if (running) return { port, running };
-    if (await portIsFree(port)) return { port, running: null };
+    if (running && sameHome(running, STATE_DIR)) return { port, running, others };
+    if (running) others.push({ port, home: runningHome(running) });
+    else if (await portIsFree(port)) return { port, running: null, others };
   }
   throw new Error(`No free port between ${preferred} and ${preferred + 19}. Choose one with --port.`);
 }
@@ -238,6 +278,21 @@ async function openThere(port, target) {
   return data.opened;
 }
 
+// Settings handed to one run of the server only, by this command or scripts/self-host.sh. A `branch-space` started
+// from inside another Branch Space (say, Claude starting a test copy while building Branch Space) inherits that one's,
+// so they are never passed on: the server would open that one's projects, or think it was self-hosted. The project
+// goes to the server as an argument, not in REPO.
+const ONE_RUN = ['BRANCH_SPACE_ALSO_OPEN', 'BRANCH_SPACE_UPDATE_NOTE', 'BRANCH_SPACE_UPDATE_BRANCH', 'BRANCH_SPACE_BRANCH_FILE', 'BRANCH_SPACE_TRIES_REFS', 'REPO'];
+// A test copy keeps every project's records and downloaded copies in its own folder, whatever else was set.
+const TEST_COPY_DROPS = ['DATA_DIR', 'CLONE_DIR'];
+
+/** The environment for the server: this one, without settings meant for another run (or, in a test copy, another folder). */
+function serverEnv(env, { testCopy: isTest = false } = {}) {
+  const out = { ...env };
+  for (const name of [...ONE_RUN, ...(isTest ? TEST_COPY_DROPS : [])]) delete out[name];
+  return out;
+}
+
 let child = null;
 // The server writes the projects that are open here before it restarts for an update (see server/index.js).
 const reopenFile = path.join(os.tmpdir(), `branch-space-reopen-${process.pid}.json`);
@@ -246,7 +301,7 @@ function runServer(target, port, { also = [], note = null } = {}) {
     // BRANCH_SPACE_SWITCHES_VERSIONS: this command knows how to switch to the customised version and back (myversion.js).
     // BRANCH_SPACE_LOG_BY_PARENT: this command writes what the server prints to the app log (see server/appLog.js).
     const env = {
-      ...process.env,
+      ...serverEnv(process.env, { testCopy }),
       BRANCH_SPACE_LOG_BY_PARENT: '1',
       PORT: String(port),
       BRANCH_SPACE_SUPERVISED: '1',
@@ -360,8 +415,12 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 // ---- main -------------------------------------------------------------------------------------------------------
 try {
   const target = project ? await resolveProject(project) : null;
-  const { port, running } = await findPort(preferredPort);
+  const { port, running, others } = await findPort(preferredPort);
   const url = urlFor(port);
+  if (testCopy) console.log(`This is a test copy of Branch Space: it keeps everything it saves in ${STATE_DIR}.`);
+  for (const other of others) {
+    console.log(`Another Branch Space runs at ${urlFor(other.port)}, keeping its things in ${other.home}; ${running ? 'not using it' : `starting a separate one at ${url}`}.`);
+  }
 
   if (running && running.mode !== 'host') {
     // An older Branch Space that shows one project at a time.

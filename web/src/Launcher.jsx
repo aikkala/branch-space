@@ -129,6 +129,12 @@ export default function Launcher() {
       <header className="launcher-head">
         <h1><span className="logo">⟿</span> Branch Space</h1>
         <p className="muted">Choose a project to work on.</p>
+        {info.testCopy && (
+          <p className="muted small launcher-test-copy">
+            <span className="my-version-tag test-copy">test copy</span> Keeps everything it saves in <code>{info.testCopy.home}</code>,
+            apart from your main Branch Space. The projects are still the real ones: branches Claude makes and merges here are real.
+          </p>
+        )}
         <ul className="checks">
           {info.checks.map((c) => (
             <li key={c.label} className={c.warn ? 'warn' : c.ok ? 'ok' : 'bad'} title={c.message}>

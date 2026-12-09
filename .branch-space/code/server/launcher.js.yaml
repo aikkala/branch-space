@@ -1,7 +1,7 @@
 description: >
-  The start screen's requests: browse to a folder, download a project or start a new one (or make a plain folder a project, after asking), optionally put it on GitHub, and open it next to the ones already open; plus starting a customised Branch Space and suggesting its changes back.
+  The start screen's requests: browse to a folder, download a project or start a new one (or make a plain folder a project, after asking), optionally put it on GitHub, and open it next to the ones already open; plus starting a customised Branch Space and suggesting its changes back. Tells the start screen when it is a test copy (--home).
 symbols:
   launcherRouter:
     description: The start screen's routes. A chosen folder that isn't a project gets a question first; a project just made opens straight away, without the question about not being connected to GitHub.
     notes: If putting a new project on GitHub fails, the project is still opened and the answer carries a plain message saying why.
-    fingerprint: c9ed229f
+    fingerprint: 866d6601

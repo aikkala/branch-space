@@ -1,0 +1,112 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+/**
+ * Branch Space's own folder ("home"): where it keeps everything it saves (recent projects, Settings, each project's
+ * tasks and records, Claude's working copies, downloaded projects, the customisation and "my version" records, the
+ * app log). Normally ~/.branch-space. `branch-space --home <folder>` (or BRANCH_SPACE_HOME) keeps all of it in another
+ * folder instead: a test copy of Branch Space, which runs apart from the usual one and never touches its data.
+ *
+ * The folder in use is projects.js's STATE_DIR, worked out once as that module loads, so `--home` must be in
+ * BRANCH_SPACE_HOME before anything imports it (bin/useHome.js, imported first by the `branch-space` command).
+ */
+
+/** The usual home: ~/.branch-space. */
+export function defaultHome(homedir = os.homedir()) {
+  return path.join(homedir, '.branch-space');
+}
+
+/** `folder` made absolute, with a leading ~ meaning the person's home folder. */
+function absolute(folder, homedir) {
+  const expanded = folder === '~' ? homedir : folder.startsWith('~/') ? path.join(homedir, folder.slice(2)) : folder;
+  return path.resolve(expanded);
+}
+
+/** The home in use: BRANCH_SPACE_HOME when set (made absolute), else ~/.branch-space. */
+export function homeFrom(env = process.env, homedir = os.homedir()) {
+  const chosen = String(env.BRANCH_SPACE_HOME ?? '').trim();
+  return chosen ? absolute(chosen, homedir) : defaultHome(homedir);
+}
+
+/**
+ * The folder given with `--home <folder>` or `--home=<folder>` among the command's arguments: { folder } (null when
+ * the option isn't there), or { error } when it has no folder.
+ */
+export function homeOption(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--home') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('-')) return { error: '--home needs a folder, for example: branch-space --home ~/branch-space-test' };
+      return { folder: next };
+    }
+    if (a.startsWith('--home=')) {
+      const value = a.slice('--home='.length);
+      return value ? { folder: value } : { error: '--home needs a folder, for example: branch-space --home ~/branch-space-test' };
+    }
+  }
+  return { folder: null };
+}
+
+/**
+ * Put the `--home` folder from `argv` into `env.BRANCH_SPACE_HOME` (made absolute), so the modules that read it, and
+ * the server the command starts, use it. Returns the error for a `--home` without a folder, else null.
+ */
+export function applyHomeOption(argv, env = process.env, homedir = os.homedir()) {
+  if (argv[0] === 'map') return null; // `branch-space map …` only works on a project's own files
+  const { folder, error } = homeOption(argv);
+  if (error) return error;
+  if (folder) env.BRANCH_SPACE_HOME = absolute(folder, homedir);
+  return null;
+}
+
+/**
+ * `folder` as it really is on the disk: absolute, with links (symlinks) followed. For a folder that isn't there yet,
+ * the links in the part that is there are followed.
+ */
+export function realFolder(folder) {
+  let rest = '';
+  let at = path.resolve(folder);
+  for (;;) {
+    try {
+      return rest ? path.join(fs.realpathSync(at), rest) : fs.realpathSync(at);
+    } catch {
+      const up = path.dirname(at);
+      if (up === at) return path.resolve(folder);
+      rest = rest ? path.join(path.basename(at), rest) : path.basename(at);
+      at = up;
+    }
+  }
+}
+
+/** Whether two homes are the same folder (also when one is reached through a link). */
+export function sameFolder(a, b) {
+  return realFolder(a) === realFolder(b);
+}
+
+/**
+ * The home a running Branch Space uses, from its /api/hello answer. One too old to say keeps its things in the usual
+ * folder, ~/.branch-space.
+ */
+export function runningHome(hello, homedir = os.homedir()) {
+  return typeof hello?.home === 'string' && hello.home ? hello.home : defaultHome(homedir);
+}
+
+/** Whether the Branch Space that answered `hello` on a port uses the home `home`, so a project can be opened there. */
+export function sameHome(hello, home, homedir = os.homedir()) {
+  return sameFolder(runningHome(hello, homedir), home);
+}
+
+/**
+ * Whether Branch Space keeping its things in `home` is a test copy: any folder but the usual ~/.branch-space. A test
+ * copy still runs from the shared installed app, so it never changes that (see TEST_COPY_NOTE).
+ */
+export function isTestCopy(home, homedir = os.homedir()) {
+  return !sameFolder(home, defaultHome(homedir));
+}
+
+/** Why a test copy refuses to update the app or switch its version. */
+export const TEST_COPY_NOTE =
+  'Only available in your main Branch Space. This is a test copy (started with --home), which shares the installed app ' +
+  'with your main Branch Space, so it never updates the app or switches its version.';

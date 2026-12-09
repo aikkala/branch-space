@@ -139,6 +139,8 @@
   --c-my-version-clash: #f87171;
   --c-trying: #fcd34d;
   --c-trying-bg: rgba(252, 211, 77, 0.12);
+  --c-test-copy: #67e8f9; /* "test copy" next to the name: started with --home */
+  --c-test-copy-bg: rgba(103, 232, 249, 0.12);
   --c-suggest: #fde68a;
   --c-suggest-rule-bg: rgba(251, 191, 36, 0.1);
   --c-suggestion-waiting: #fbbf24;
@@ -1670,6 +1672,9 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
   color: var(--c-my-version); background: var(--c-my-version-bg); border: 1px solid var(--c-my-version);
 }
 .my-version-tag.trying { color: var(--c-trying); background: var(--c-trying-bg); border-color: var(--c-trying); }
+.my-version-tag.test-copy { color: var(--c-test-copy); background: var(--c-test-copy-bg); border-color: var(--c-test-copy); }
+.test-copy-off { opacity: 0.6; }
+.launcher-test-copy .my-version-tag { margin: 0 6px 0 0; }
 .trying-label {
   align-self: center; font-size: 13px; padding: 3px 8px; border-radius: 6px; white-space: nowrap;
   color: var(--c-trying); background: var(--c-trying-bg); border: 1px solid var(--c-trying);

@@ -15,9 +15,11 @@ subsystems:
       phone's home screen, from where it opens full-screen on the page it was added from. Also the app log: what the app
       did lately and what went wrong (starting, updating, crashes), kept across restarts and shown in Settings → App.
       Also how much room the project's Branch Space data takes (Settings → Project → Disk use), with "Clean up" for the
-      logs and evidence of finished or removed branches, only when the person presses it.
+      logs and evidence of finished or removed branches, only when the person presses it. Also the folder where
+      everything the app saves goes (~/.branch-space), and `--home <folder>` for a separate test copy that runs next to
+      the usual one with its own folder and never updates or switches the shared installed app.
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/launcherChoice.js,
-      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/newProject.js, server/homeScreen.js,
+      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/newProject.js, server/homeScreen.js,
       server/appLog.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js]
   - id: picture
     name: Branch picture
