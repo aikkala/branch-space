@@ -1,0 +1,18 @@
+done:
+  - A hooks checker (ESLint with React's rules-of-hooks) runs over the page's code via `npm run lint`
+  - It is part of the checks listed in CLAUDE.md
+  - Existing code passes it (any real violation fixed)
+  - A test proves a hook after an early return is caught
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The page's code is checked for broken hooks, and the checker is in the documented pre-commit checks and in the test suite
+    done: [1, 2, 4]
+    files: [eslint.config.js, package.json, package-lock.json, CLAUDE.md, server/hooksLint.test.js]
+    evidence:
+      - { kind: test, what: Lint passes on web/src and a hook after an early return is reported, test: server/hooksLint.test.js }
+      - { kind: command, what: Run the checker, command: "npm run lint", result: exits 0 }
+  - claim: The one real violation found (a hook called conditionally in the task dialog) is fixed
+    done: [3]
+    files: [web/src/Dialogs.jsx]
+    evidence:
+      - { kind: command, what: Lint is clean after the fix, command: "npm run lint" }
