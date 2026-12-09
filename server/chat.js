@@ -17,6 +17,7 @@ import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSetting
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { envProcess, withoutEnvFolder } from './projectEnv.js';
+import { withoutInternalEnv } from './internalEnv.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -1697,7 +1698,7 @@ export class Chats extends EventEmitter {
    */
   envFor(folder) {
     const own = !!folder && !!this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path);
-    return envProcess(this.projectEnv(), process.env, { ownFolder: own });
+    return envProcess(this.projectEnv(), withoutInternalEnv(), { ownFolder: own });
   }
 
   async runFolder(branch) {
@@ -2009,7 +2010,7 @@ export class Chats extends EventEmitter {
     const j = this.jobs.start({
       command: now.command,
       folder,
-      env: { ...process.env, ...this.envFor(folder) },
+      env: { ...withoutInternalEnv(), ...this.envFor(folder) },
       branch,
       chat: { id: chat.id, branch },
       runId: m.id,
@@ -2070,7 +2071,7 @@ export class Chats extends EventEmitter {
     const j = this.jobs.start({
       command: text,
       folder,
-      env: { ...process.env, ...this.envFor(folder) },
+      env: { ...withoutInternalEnv(), ...this.envFor(folder) },
       branch,
       where: this.runWhereOf(folder),
       mismatch,
@@ -2460,7 +2461,7 @@ export class Chats extends EventEmitter {
     const j = this.jobs.start({
       command: m.command,
       folder,
-      env: { ...process.env, ...this.envFor(folder) },
+      env: { ...withoutInternalEnv(), ...this.envFor(folder) },
       branch,
       chat: { id: this.get(branch).id, branch },
       laterId: id,

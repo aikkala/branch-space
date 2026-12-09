@@ -1,0 +1,5 @@
+description: >
+  Takes Branch Space's own internal settings (the projects to reopen, the restart file, which branch it runs from, its port) out of the environment handed to Claude's jobs and Console commands, so nothing they run can act on the real Branch Space by mistake.
+symbols:
+  withoutInternalEnv:
+    description: A copy of an environment without Branch Space's internal settings; where its files are kept and the API-key choice stay.
