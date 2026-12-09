@@ -239,11 +239,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main
   line yet. Click a waiting task to **Build it now**, **✦ Plan and build** or **Remove task** (the New task form has
   the same choices: **Add and build now** and **Add, plan and build**). **Plan and build** is for building one task by
-  hand, without **✦ Plan tasks** or autopilot: Claude first picks the model and reasoning level the task needs (the
-  same quick question as **let Claude suggest**, below; the task shows *Picking a model…* for a few seconds), then
+  hand, without **✦ Plan tasks** or autopilot: Claude first picks the model and reasoning level the task needs (a
+  quick question to a small, fast model, Haiku, that only reads the task's description, so it uses hardly any
+  allowance; the task shows *Picking a model…* for a few seconds), then
   builds it with them, while **Build it now** builds it at once with the model the task shows. If Claude can't pick
-  one, the task is built with the Settings model and a note says so. It isn't offered while **Let Claude choose a
-  model for each task** is off in Settings, nor in the New task form once you picked a model there; the ↑ ↓ arrows change the order
+  one, the task is built with the Settings model and a note says so. It is only offered for a task that has no model yet: once
+  it has one (picked by you, suggested by Claude while planning, or suggested in the chat), only **Build it now**
+  shows, which builds it with that model. It isn't offered while **Let Claude choose a
+  model for each task** is off in Settings either, nor in the New task form once you picked a model there; the ↑ ↓ arrows change the order
   by hand. **✦ Plan tasks** lets Claude look at the project (reading only), re-arrange the waiting tasks and suggest
   a model for each: what needs what first, what would clash if built side by side, and the most valuable, quick tasks
   first in case Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one
@@ -279,12 +282,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   ticked. This only limits Claude's own choices: you can still pick any model for a task, and the task's model
   picker marks the unticked ones *Claude won't pick this*; the Settings models for each kind of work are not
   affected either. Every task in the list shows its model, and clicking a task shows where the choice came from
-  with **change** to pick another, or **let Claude suggest**: Claude suggests a model and reasoning level for that one
-  task straight away, with the same rules, choices and kind of short reason as planning. It is a quick question to a
-  small, fast model (Haiku) that only reads the task's description, so it uses hardly any allowance; the task shows
-  *Suggesting…* meanwhile, and if it doesn't work out the task keeps the Settings model with a short message saying
-  so. With **Let Claude choose a model for each task** off, the link is **use Settings** instead and just goes back to
-  the Settings model. The task's model is used again
+  with **change** to pick another (and, for a model you picked, **use Settings** to go back to the Settings
+  model). To have Claude pick one task's model, use **✦ Plan and build** on a task without a model: Claude picks it
+  with the same rules, choices and kind of short reason as planning, and if it doesn't work out the task keeps the
+  Settings model with a short message saying so. The task's model is used again
   when it is continued, when Claude carries on after your answer to its question, and when it is put back in the
   list; **Continue with another model…** on a task that stopped part-way picks a new one and carries on with it in
   one step. Claude sorting out clashes always uses the Settings choice. Tasks added from a chat or from a GitHub issue

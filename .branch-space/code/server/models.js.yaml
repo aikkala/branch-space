@@ -51,5 +51,8 @@ symbols:
     description: When a model Claude suggested for a task (when planning or in the chat) has its own usage limit used up, the next best model Claude may use instead, keeping the reasoning level. A model the person picked is never changed.
     fingerprint: 4a2b41a2
   isSuggestion:
-    description: Whether a task's model is Claude's suggestion (from planning, "let Claude suggest" or the chat), which planning may revise, rather than the person's own choice.
+    description: Whether a task's model is Claude's suggestion (from planning, "Plan and build" or the chat), which planning may revise, rather than the person's own choice.
     fingerprint: f25d5fdf
+  hasOwnModel:
+    description: Whether a task has a model of its own (the person's pick, or Claude's suggestion from planning or the chat) rather than plain Settings, so "Plan and build" builds it with that without asking Claude. The server's copy of the page's check of the same name.
+    fingerprint: e2260da5

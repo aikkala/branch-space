@@ -1,2 +1,2 @@
 description: >
-  Checks "let Claude suggest" on one task: the request uses planning's model rules, the answer lands on the task with its reason, "Suggesting…" shows meanwhile, failures keep the Settings model with a plain message, and it only goes back to Settings when Claude choosing models is switched off.
+  Checks asking Claude for one task's model (behind "Plan and build"): the request uses planning's model rules, the answer lands on the task with its reason, "Suggesting…" shows meanwhile, failures keep the Settings model with a plain message, and it only goes back to Settings when Claude choosing models is switched off.

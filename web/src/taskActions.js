@@ -1,4 +1,5 @@
 // What the task list offers for a task once it is clicked. Pure, so it can be tested without the page.
+import { hasOwnModel } from './taskModel.js';
 
 /**
  * Can the person still change what this task asks for? Only while Claude hasn't started on it: a waiting task that
@@ -47,10 +48,12 @@ export function suggestedTarget(task, targets = []) {
 /**
  * Does the task window offer "Plan and build" (Claude picks the model and reasoning level the task needs, then builds
  * it) next to "Build it now"? Only for a waiting task Claude hasn't started on (one waiting to carry on after a usage
- * limit keeps its model and continues), and only while Settings lets Claude choose a model for each task
- * (`options`: what /api/models gives, null while it loads). Keep in step with Tasks.planAndStart in server/tasks.js.
+ * limit keeps its model and continues) that has no model of its own yet (one the person picked, or Claude suggested
+ * while planning or in the chat, is simply built with "Build it now"), and only while Settings lets Claude choose a
+ * model for each task (`options`: what /api/models gives, null while it loads). Keep in step with Tasks.planAndStart
+ * in server/tasks.js.
  */
 export function canPlanAndBuild(task, options) {
-  if (task?.status !== 'waiting' || task.resumeFrom) return false;
+  if (task?.status !== 'waiting' || task.resumeFrom || hasOwnModel(task)) return false;
   return !!options && options.planModels?.suggest !== false;
 }

@@ -31,10 +31,16 @@ test('an unfinished task can be continued when its branch and job allow it', () 
   assert.equal(canContinueTask({ status: 'skipped', branch: 'feature/x' }, opts({ status: 'failed' })), false);
 });
 
-test('"Plan and build" is offered for a waiting task while Claude may choose models', () => {
+test('"Plan and build" is offered for a waiting task without a model while Claude may choose models', () => {
   const options = { planModels: { suggest: true } };
   assert.equal(canPlanAndBuild({ status: 'waiting' }, options), true);
-  assert.equal(canPlanAndBuild({ status: 'waiting', model: { model: 'opus', effort: '', by: 'person' } }, options), true);
+  // A task that already has a model (the person's, or Claude's from planning or the chat) just has "Build it now".
+  assert.equal(canPlanAndBuild({ status: 'waiting', model: { model: 'opus', effort: '', by: 'person' } }, options), false);
+  assert.equal(canPlanAndBuild({ status: 'waiting', model: { model: '', effort: '', by: 'person' } }, options), false, 'the person picked "as in Settings"');
+  assert.equal(canPlanAndBuild({ status: 'waiting', model: { model: 'haiku', effort: 'low', by: 'plan', why: 'small' } }, options), false);
+  assert.equal(canPlanAndBuild({ status: 'waiting', model: { model: 'sonnet', effort: '', by: 'chat' } }, options), false);
+  // Claude kept the Settings model, or couldn't pick one: still no model of its own.
+  assert.equal(canPlanAndBuild({ status: 'waiting', modelAsk: { status: 'kept' } }, options), true);
   // Waiting to carry on after a usage limit: it continues with its model instead.
   assert.equal(canPlanAndBuild({ status: 'waiting', resumeFrom: 'feature/x' }, options), false);
   for (const status of ['building', 'failed', 'skipped', 'question', 'done', 'suggested']) {

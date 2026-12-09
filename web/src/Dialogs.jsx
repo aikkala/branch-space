@@ -892,7 +892,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onSuggestModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Plan and build": Claude picks the model and reasoning level first (not when Settings has Claude choose none).
@@ -1130,8 +1130,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       )}
       {!failed && !skipped && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
       {task.sentFrom && <p className="muted small">Sent here from <b>{task.sentFrom}</b>.</p>}
-      {onModel && <TaskModel task={task} onModel={(choice) => run('model', async () => { await onModel(choice); setBusy(null); })()}
-                             onSuggest={onSuggestModel && (() => run('model', async () => { await onSuggestModel(); setBusy(null); })())} busy={!!busy} />}
+      {onModel && <TaskModel task={task} onModel={(choice) => run('model', async () => { await onModel(choice); setBusy(null); })()} busy={!!busy} />}
       {sendable && !suggested && <SendElsewhere targets={sendTargets} busy={busy} onSend={send} />}
       {failed && onContinue && <ContinueWithModel current={task.model ?? null} limited={limitedModel} disabled={!!busy} onContinue={(model) => onContinue(model)} />}
       {error && <div className="error">{error}</div>}
@@ -1169,19 +1168,16 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
 
 /**
  * A task's model in its details: what Claude builds it with and why (the person's choice, Claude's suggestion, or
- * Settings), with "change" to pick another (`onModel({ model, effort })`, kept as the person's choice) and "let Claude
- * suggest" (`onSuggest()`): Claude suggests a model straight away, in a quick run, showing "Suggesting…" meanwhile
- * and a short message if it couldn't. With "Let Claude choose a model for each task" off in Settings, the person's
- * own choice has "use Settings" instead (`onModel(null)`).
+ * Settings), with "change" to pick another (`onModel({ model, effort })`, kept as the person's choice) and, for the
+ * person's own choice, "use Settings" (`onModel(null)`). While "Plan and build" has Claude picking a model it says so,
+ * and afterwards a short note when Claude couldn't pick one or kept the Settings model.
  */
-function TaskModel({ task, onModel, onSuggest = null, busy }) {
+function TaskModel({ task, onModel, busy }) {
   const options = useModelOptions();
   const [open, setOpen] = useState(false);
   const tag = taskModelTag(task, options);
   const mine = task.model?.by === 'person';
   const asking = tag.own === 'asking';
-  // Settings → Claude models → "Let Claude choose a model for each task" (on until switched off).
-  const claudeChooses = options?.planModels?.suggest !== false;
   const ask = task.modelAsk;
   if (open) {
     return (
@@ -1192,7 +1188,6 @@ function TaskModel({ task, onModel, onSuggest = null, busy }) {
       </div>
     );
   }
-  const suggestLabel = tag.own === 'plan' || tag.own === 'chat' ? 'suggest again' : 'let Claude suggest';
   return (
     <>
       <p className="muted small task-model-line">
@@ -1204,9 +1199,7 @@ function TaskModel({ task, onModel, onSuggest = null, busy }) {
         {!asking && <>
           {' '}
           <button type="button" className="link" onClick={() => setOpen(true)} disabled={busy} title="Pick the Claude model and reasoning level for this task">change</button>
-          {claudeChooses && onSuggest
-            ? <>{' · '}<button type="button" className="link" onClick={onSuggest} disabled={busy} title="Claude suggests a model and reasoning level for this task now (a quick question to a small, fast model)">{suggestLabel}</button></>
-            : mine && <>{' · '}<button type="button" className="link" onClick={() => onModel(null)} disabled={busy} title="Use the model in Settings again">use Settings</button></>}
+          {mine && <>{' · '}<button type="button" className="link" onClick={() => onModel(null)} disabled={busy} title="Use the model in Settings again">use Settings</button></>}
         </>}
       </p>
       {!asking && ask?.status === 'failed' && <p className="error small task-model-note" title={ask.detail || undefined}>{ask.error}</p>}
