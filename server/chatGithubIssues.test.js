@@ -35,7 +35,7 @@ function fakeGh({ list = [], details = {}, fail = null, missing = [] } = {}) {
   const run = async (_cmd, args) => {
     calls.push(args);
     if (fail) return fail;
-    if (args[0] === 'pr') return { code: 0, stdout: '[]', stderr: '' };
+    if (args[0] === 'pr' && args[1] === 'list') return { code: 0, stdout: '[]', stderr: '' };
     if (args[1] === 'list') return { code: 0, stdout: JSON.stringify(list), stderr: '' };
     const n = Number(args[2]);
     if (missing.includes(n) || !details[n]) return { code: 1, stdout: '', stderr: `GraphQL: Could not resolve to an issue or pull request with the number of ${n}.` };
@@ -94,10 +94,10 @@ test('GithubOverview reads the mentioned issues and the open ones, and changes n
   const note = await overview.issueNote('Can you look at #17 and issue 99?');
   assert.match(note, /Issue #17: Title 17/);
   assert.match(note, /cy: Same here/);
-  assert.match(note, /Issue #99 couldn't be read: GitHub has no issue with that number/);
+  assert.match(note, /Issue #99 couldn't be read: GitHub has no issue or PR with that number/);
   assert.match(note, /- #5: Slow checkout\n- #17: Broken cart/);
   const verbs = gh.calls.map((a) => `${a[0]} ${a[1]}`);
-  assert.ok(verbs.every((v) => ['pr list', 'issue list', 'issue view'].includes(v)), `only reads: ${verbs}`);
+  assert.ok(verbs.every((v) => ['pr list', 'issue list', 'issue view', 'pr view'].includes(v)), `only reads: ${verbs}`);
   // With nothing mentioned, the list alone is given and no issue is fetched.
   gh.calls.length = 0;
   const plain = await new GithubOverview(fakeRepo(), { run: gh.run }).issueNote('is there an issue about the cart?');

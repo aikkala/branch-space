@@ -590,7 +590,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  * - `asking`: the question the work is paused on ({ question }), if any: the first message then says the person
  *   wants to talk it over before answering (the standing instructions say the rest, see askingNote).
  * - `github`: the project's "owner/name" on GitHub, or null (see projectIssueHowTo).
- * - `issues`: what Claude is told about the project's GitHub issues with this message (see GithubOverview.issueNote), or ''.
+ * - `issues`: what Claude is told about the project's GitHub issues and pull requests (PRs) with this message (see GithubOverview.issueNote), or ''.
  * - `sideTalk`: what was said in the side chat while Claude was still building ([{ role, text }]), which the
  *   session continued here never saw (see sideTalkNote).
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
@@ -709,7 +709,7 @@ const emptyChat = (branch) => ({
  * - `runFolder(branch, defaultBranch)`: where the chat's commands run (see Chats.runFolder); for tests.
  * - `github()`: the project's "owner/name" on GitHub, or null when it isn't there; Claude may draft issues for the
  *   project's own code only when it is (see projectIssueHowTo).
- * - `issues(text)`: what Claude is told about the project's GitHub issues with a message (the ones it mentions in
+ * - `issues(text)`: what Claude is told about the project's GitHub issues and PRs with a message (the ones it mentions in
  *   full, the open ones by title; see GithubOverview.issueNote), or ''. Read only; never needed for the chat to work.
  * - `workStatus(branch)`: the status of Claude's work on the branch (running, question, done, failed, stopped, …), or
  *   null; a command set up to run once that work has finished waits on it (see checkLater).
@@ -1369,7 +1369,7 @@ export class Chats extends EventEmitter {
     } catch {
       /* treat as not asking */
     }
-    // What Claude is told about the project's GitHub issues with this message (it can't open private ones itself).
+    // What Claude is told about the project's GitHub issues and PRs with this message (it can't open private ones itself).
     const issues = await this.issueNote(text);
     // Whether Claude may draft issues for the project's own code (only when the project is on GitHub).
     let github = null;
@@ -2516,7 +2516,7 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * What Claude in the chat is told about the project's GitHub issues with a message (see GithubOverview.issueNote):
+   * What Claude in the chat is told about the project's GitHub issues and PRs with a message (see GithubOverview.issueNote):
    * '' when that isn't set up or can't be found out, so the chat works as before.
    */
   async issueNote(text) {
