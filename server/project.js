@@ -141,11 +141,15 @@ export async function openProject(repoArg, opts = {}) {
     // mentions (and lists the open ones) through the person's own GitHub sign-in, read only.
     issues: (text) => githubOverview.issueNote(text),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
-    addTask: ({ title, prompt, base, attachments }) => {
-      const task = tasks.add({ title, prompt, base, attachments });
+    // Claude's suggested model from the task block (by: 'chat') goes with it, like a planning suggestion.
+    addTask: ({ title, prompt, base, attachments, model }) => {
+      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null });
       autopilotTick();
       return task;
     },
+    // With "Let Claude choose a model for each task" on in Settings, Claude in the chat may suggest one for a task it
+    // adds, from the same models as planning (not those whose usage limit is used up).
+    taskModels: () => ({ planModels: tasks.planModels(), buildDefault: readModelChoices().build }),
     // Claude in the chat is told what is on the task list, and may change a waiting task when the person asks.
     listTasks: () => tasks.tasks,
     editTask: (taskId, changes) => {

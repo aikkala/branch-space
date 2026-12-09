@@ -523,9 +523,10 @@ export class Tasks extends EventEmitter {
       attachments: Array.isArray(attachments) && attachments.length ? attachments : undefined,
       // Sent here from another project's task list (it was added there by mistake): that project's name.
       sentFrom: sentFrom ? String(sentFrom) : undefined,
-      // The model and reasoning level Claude builds it with: { model, effort, by: 'person' | 'plan', why } (see
-      // cleanTaskModel); none: what Settings has for "Building branches", until planning suggests one.
-      model: cleanTaskModel(model) ?? undefined,
+      // The model and reasoning level Claude builds it with: { model, effort, by: 'person' | 'plan' | 'chat', why } (see
+      // cleanTaskModel); none: what Settings has for "Building branches", until planning suggests one. 'chat': Claude
+      // suggested it when adding the task from the chat (unknown values dropped); planning may still revise it.
+      model: (model?.by === 'chat' ? cleanTaskModel(model, { by: 'chat', strict: false }) : cleanTaskModel(model)) ?? undefined,
       dependsOn: null,
       why: null,
       // 'draft': saved unfinished; nobody plans or builds it (autopilot included) until it is put on the list or picked.
@@ -1489,7 +1490,8 @@ export class Tasks extends EventEmitter {
       if (!task || !still.has(task.id)) continue;
       task.why = step.why || null;
       task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
-      // Claude's suggested model, never over the person's own choice; a new plan replaces an older suggestion.
+      // Claude's suggested model, never over the person's own choice; a new plan replaces an older suggestion (from
+      // planning, "let Claude suggest" or the chat alike).
       if (pm.suggest && task.model?.by !== 'person') {
         // A model Claude may not use is dropped (keeping a suggested reasoning level), whatever reached here.
         const model = step.model && !mayPlanModel(step.model.model, pm) ? { ...step.model, model: '' } : step.model;

@@ -152,13 +152,19 @@ export function mayPlanModel(model, planModels = null) {
 }
 
 /**
+ * Whether a task's model is Claude's suggestion (from planning, "let Claude suggest" or the chat), which planning may
+ * revise, rather than the person's own choice.
+ */
+export const isSuggestion = (taskModel) => taskModel?.by === 'plan' || taskModel?.by === 'chat';
+
+/**
  * Whether a task's model is Claude's own earlier suggestion of a model that is no longer allowed (or whose own usage
  * limit is used up now), so planning should suggest another one. A model the person picked is never ruled out. Only
  * while Claude may suggest models at all.
  */
 export function ruledOutSuggestion(taskModel, planModels = null) {
   const p = cleanPlanModels(planModels);
-  return !!(p.suggest && taskModel?.by === 'plan' && taskModel.model && !suggestableModels(p).includes(taskModel.model));
+  return !!(p.suggest && isSuggestion(taskModel) && taskModel.model && !suggestableModels(p).includes(taskModel.model));
 }
 
 /**
@@ -168,7 +174,7 @@ export function ruledOutSuggestion(taskModel, planModels = null) {
  */
 export function replaceUsedUp(taskModel, planModels = null) {
   const p = cleanPlanModels(planModels);
-  if (!p.suggest || taskModel?.by !== 'plan' || !taskModel.model || !p.full?.includes(taskModel.model)) return null;
+  if (!p.suggest || !isSuggestion(taskModel) || !taskModel.model || !p.full?.includes(taskModel.model)) return null;
   const next = nextModel(taskModel.model, p.allowed, p.full);
   const label = modelLabel(taskModel.model);
   return {
@@ -200,7 +206,8 @@ export function effectiveModel(use, choices = readModelChoices(), override = nul
 
 /**
  * One task's own model and reasoning level (New task / New branch, or the task's details), or Claude's suggestion
- * from planning: { model, effort, by: 'person' | 'plan', why? }. Unknown models or levels are refused (throws);
+ * from planning or the chat: { model, effort, by: 'person' | 'plan' | 'chat', why? } ('chat': Claude suggested it in
+ * the task block that added the task from the chat; planning treats it like its own suggestion). Unknown models or levels are refused (throws);
  * nothing given (or both left to Settings by planning) gives null, so the task uses what Settings says.
  * A person's choice of "same as Settings" for both is kept (by: 'person'), so planning leaves it alone.
  */
@@ -217,8 +224,9 @@ export function cleanTaskModel(raw, { by = 'person', strict = true } = {}) {
     effort = '';
   }
   if (by !== 'person' && !model && !effort) return null;
-  const why = by === 'plan' ? String(raw.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-  return { model, effort, by: by === 'plan' ? 'plan' : 'person', ...(why ? { why } : {}) };
+  const claude = by === 'plan' || by === 'chat';
+  const why = claude ? String(raw.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  return { model, effort, by: claude ? by : 'person', ...(why ? { why } : {}) };
 }
 
 /**

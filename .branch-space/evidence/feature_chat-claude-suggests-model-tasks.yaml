@@ -1,0 +1,38 @@
+done:
+  - When Settings lets Claude choose a model for each task, the chat's task instructions offer optional Model / Reasoning / Why lines with planning's rules and allowed models (used-up ones included); otherwise they aren't mentioned
+  - Task blocks have those lines (or model / effort / why in JSON) taken out of the description; only allowed models and levels are kept, others dropped quietly
+  - The task is stored with the suggestion as by 'chat'; planning may revise it like its own, the person's pick always wins
+  - A task for another project (Project line) never keeps a model
+  - The task window says "suggested in the chat" with the why; the chat shows the model under the added task and the start button's tooltip says it builds with it
+  - Code Space descriptions updated; tests in server/chat.test.js cover reading, leaving out, dropping a disallowed model and when the instructions appear
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat tells Claude about the optional Model, Reasoning and Why lines only while Settings lets Claude choose a model for each task, with the same rules and allowed models as planning.
+    done: [1]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Instructions only when suggestions are allowed, test: server/chat.test.js }
+      - { kind: command, what: Chat tests, command: "node --test server/chat.test.js", expect: "fail 0" }
+  - claim: Task blocks are read with their Model, Reasoning and Why lines kept out of the task text; disallowed or unknown values are dropped, and a task for another project keeps no model.
+    done: [2, 4]
+    files: [server/chat.js, server/chatBlocks.test.js]
+    evidence:
+      - { kind: test, what: Reading the lines, with and without a Project line, leaving them out, dropping a disallowed model, test: server/chat.test.js }
+  - claim: A chat-added task stores Claude's suggestion as by 'chat', which planning treats like its own suggestion and never puts over the person's choice.
+    done: [3]
+    files: [server/models.js, server/tasks.js, server/project.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Storing and planning revision, test: server/planModels.test.js }
+      - { kind: test, what: End-to-end chat reply adds a task with the model, test: server/chat.test.js }
+  - claim: The page shows a chat suggestion as "Suggested in the chat" with its reason, and under the task in the chat as e.g. "Opus · high reasoning", with the start button's tooltip naming the model.
+    done: [5]
+    files: [web/src/taskModel.js, web/src/ChatPanel.jsx, web/src/Dialogs.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Wording of the tag and the chat line, test: server/taskModelPage.test.js }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+      - { kind: text, what: Not seen in a running app, text: "No screenshot: the app was not started from this job (it would open the real project). The wording is covered by tests." }
+  - claim: Code Space descriptions cover the new and changed functions.
+    done: [6]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "Only entries in files this work did not touch are listed as possibly out of date" }

@@ -977,6 +977,7 @@ button.link:hover { background: none; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
+.msg-task-model { display: block; margin-top: 4px; }
 .msg-task-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg-task-buttons .msg-build { display: inline-block; }
 .msg.run { align-self: stretch; display: flex; flex-direction: column; gap: 4px; background: var(--c-chat-run); border-left: 3px solid var(--c-chat-run-accent); white-space: normal; }
@@ -2829,8 +2830,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .task-model-pick { margin: 6px 0 10px; }
 .task-model-line { margin: 6px 0; }
 .task-model { color: var(--muted); white-space: nowrap; }
-.task-model.own-person, .task-model.own-plan { color: var(--text); }
-.task-model.own-plan { font-style: italic; }
+.task-model.own-person, .task-model.own-plan, .task-model.own-chat { color: var(--text); }
+.task-model.own-plan, .task-model.own-chat { font-style: italic; }
 /* "Suggesting…" while Claude is asked for a task's model (let Claude suggest). */
 .task-model.own-asking { font-style: italic; }
 .task-model-note { margin: -2px 0 8px; }
