@@ -202,6 +202,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     } else el.scrollTop = el.scrollHeight;
   }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep]);
 
+  // In its usual place the chat starts under the top bar's real height, so a wrapped bar keeps its buttons in sight.
+  // (Measured before the closed chat returns early: a hook must run on every render.)
+  const belowBar = useTopBarBottom();
+
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
   // (An approved command runs as a job, shown in its card here.)
@@ -257,8 +261,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
   const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  // In its usual place the chat starts under the top bar's real height, so a wrapped bar keeps its buttons in sight.
-  const belowBar = useTopBarBottom();
   const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' }
     : !phone && !full && belowBar && belowBar + 8 > 56 ? { top: belowBar + 8 } : undefined;
   const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
