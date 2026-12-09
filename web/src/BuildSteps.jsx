@@ -72,7 +72,10 @@ export function BuildSteps({ branch, job }) {
   return (
     <section className="term build-steps" aria-label="Claude's steps while building">
       <div className="term-body" ref={box} onScroll={onScroll}>
-        {!entries.length && <div className="term-label">{build ? 'No steps yet.' : 'Loading…'}</div>}
+        {build?.cleaned && (
+          <div className="term-label">This log was cleaned up to free space (Settings → Project → Disk use). The work itself is still on the branch.</div>
+        )}
+        {!entries.length && !build?.cleaned && <div className="term-label">{build ? 'No steps yet.' : 'Loading…'}</div>}
         {entries.map((e) => {
           switch (e.kind) {
             case 'claude-start':

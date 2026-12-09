@@ -20,7 +20,7 @@ import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
-import { sawRunningWords } from './chatRun.js';
+import { autoReplyWords, sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
@@ -625,6 +625,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                 <div key={i} className={`msg ${m.role}${m.duringBuild ? ' during-build' : ''}`}>
                   {duringBuildStart(messages, i) && (
                     <span className="msg-during-build">Asked while Claude was still working; a separate Claude answered</span>
+                  )}
+                  {m.autoReply && (
+                    <span className="msg-auto-reply" title="Claude wrote this by itself, without a message from you, because a command you let run in this chat finished within a minute">
+                      {autoReplyWords(m.autoReply)}
+                    </span>
                   )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />

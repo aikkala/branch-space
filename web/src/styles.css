@@ -926,6 +926,7 @@ button.link:hover { background: none; }
 @media (prefers-reduced-motion: reduce) { .thinking-word { animation: none; } }
 .msg.claude.during-build { border-left-style: dashed; }
 .msg-during-build { display: block; font-size: 11px; opacity: 0.7; margin-bottom: 3px; white-space: normal; }
+.msg-auto-reply { display: block; font-size: 11px; opacity: 0.7; margin-bottom: 3px; white-space: normal; font-style: italic; }
 .msg-saw-running { display: block; font-size: 11px; opacity: 0.7; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; }
 .msg code { font-size: 12.5px; color: var(--c-default); }
 /* Claude's replies, formatted from Markdown. */
@@ -2399,6 +2400,19 @@ button.cs-review-button { margin-top: 6px; }
 @media (max-width: 520px) { .settings .setting-row { flex-wrap: wrap; } }
 .settings .setting-row .plain-select { width: 190px; min-width: 0; margin-top: 0; flex: none; }
 .settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
+:root, [data-theme] { --c-disk-bar: var(--c-progress); --c-disk-track: var(--c-progress-track); }
+/* Settings → Project → Disk use (DiskUse.jsx): the total, a row with a bar per group, and Clean up's question. */
+.disk-use-total { font-size: 15px; margin-bottom: 6px; }
+.disk-use-groups { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.disk-use-groups li { display: grid; grid-template-columns: minmax(130px, 1.2fr) 2fr 70px; align-items: center; gap: 10px; font-size: 13px; }
+.disk-use-bar { height: 6px; border-radius: 3px; background: var(--c-disk-track); overflow: hidden; }
+.disk-use-bar > span { display: block; height: 100%; background: var(--c-disk-bar); }
+.disk-use-size { text-align: right; font-variant-numeric: tabular-nums; }
+.disk-use-done { margin: 6px 0; font-size: 13px; }
+.disk-use-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--c-warning-bg); }
+.disk-use-confirm p { margin: 0 0 6px; }
+.disk-use-which { margin: 4px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; }
+.disk-use-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 /* Settings → Bring along into branch copies: the chosen files and folders, each copied or shared. */
 .bring-along-list { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .settings .bring-along-item .setting-row { gap: 10px; }

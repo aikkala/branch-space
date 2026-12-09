@@ -91,6 +91,15 @@ export function sawRunningWords(saw) {
   return `Sent with what ${saw.length} commands still running have printed so far.`;
 }
 
+/**
+ * The small note above a reply Claude gave by itself after commands the person let run finished (`auto`: the message's
+ * autoReply, { commands: how many }), or '' when it wasn't one.
+ */
+export function autoReplyWords(auto) {
+  if (!auto) return '';
+  return auto.commands > 1 ? `After the ${auto.commands} commands finished` : 'After the command finished';
+}
+
 /** What a command set up to run later waits for, in plain words (`afterCommand`: the command it waits for). */
 export function laterWaitWords(m) {
   if (m.wait === 'work') return "Claude's work on this branch has finished";

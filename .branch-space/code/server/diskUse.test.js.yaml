@@ -1,0 +1,2 @@
+description: >
+  Checks picking what Clean up removes (finished and removed branches go; the main line, open branches, running jobs and questions Claude waits on stay), measuring the data folder in its groups, cleaning only inside the logs and evidence folders, past jobs whose log was cleaned saying so, and the plain words the page shows.

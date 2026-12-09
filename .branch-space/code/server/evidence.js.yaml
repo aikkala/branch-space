@@ -27,8 +27,8 @@ symbols:
     fingerprint: 039ed067
   evidenceView:
     description: >
-      The review view's Evidence step: each claim with its evidence and the workflows it supports, marked "Claude says", checked by Branch Space or failed its check, the done-conditions with no evidence (gaps), and changed files no claim accounts for (unexplained changes).
-    fingerprint: 9e3ac5af
+      The review view's Evidence step: each claim with its evidence and the workflows it supports, marked "Claude says", checked by Branch Space or failed its check, the done-conditions with no evidence (gaps), and changed files no claim accounts for (unexplained changes). Pictures and files of a branch whose evidence was cleaned up to free space are marked so.
+    fingerprint: 8c3c30aa
   evidencePrompt:
     description: What a task's Claude is told about evidence, with the task's done-conditions numbered and where pictures go.
     fingerprint: c1571d9b
