@@ -1,5 +1,5 @@
 description: >
-  "Try this branch" on the page: the side panel's button, the warning before trying someone else's code, and the self-hosted app's top-bar button saying what it tries with the way back to the main line.
+  "Try this branch" on the page: the side panel's button (in a customised copy, "Switch to this branch" next to "Try in a test copy", each with a plain note), the warning before trying someone else's code, and the self-hosted app's top-bar button saying what it tries with the way back to the main line.
 symbols:
   useTry:
     description: Tries a branch or a PR from anywhere on the page, showing the warning or the server's question first and saying when the app will switch.
@@ -8,8 +8,8 @@ symbols:
     description: Warns plainly that someone else's code would run on this computer with access to the person's files and sign-ins, and offers a review by Claude first.
     fingerprint: 5602e3b2
   TryButton:
-    description: The side panel's "Try this branch" for the installed app's customised copy or the self-hosted app, or what is going on with trying that branch.
-    fingerprint: 2ff2a6d6
+    description: The side panel's ways to try a branch. In the customised copy, "Try in a test copy" (safe, opens separately) next to "Switch to this branch" (the installed app runs it), with plain notes and the warning that projects in a test copy are real; in the self-hosted app, "Try this branch". Or what is going on with trying that branch.
+    fingerprint: "72534952"
   triedText:
     description: What the self-hosted app's top bar says about what it tries, including when a tried PR was accepted or closed.
     fingerprint: d321e9a1

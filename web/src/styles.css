@@ -2928,3 +2928,15 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 /* On a phone the console's input line is a plain text box with Run beside it; text at 16px so the phone doesn't zoom in. */
 @media (pointer: coarse) {
 }
+
+/* "Try in a test copy" next to "Switch to this branch" in a customised copy's branch panel, and test copies running
+   (see TestCopy.jsx). */
+.try-choices { margin-top: 4px; }
+.try-choices .try-note { margin: 3px 0 8px; }
+.try-choices .try-warning { color: var(--c-warning); }
+.try-choices .try-row { display: flex; gap: 6px; margin-top: 4px; }
+.try-choices .try-row button { flex: 1; }
+.test-copy-pair { display: inline-flex; gap: 4px; }
+button.test-copy-bar { color: var(--c-test-copy); border-color: var(--c-test-copy); background: var(--c-test-copy-bg); }
+button.test-copy-bar.failed { color: var(--c-warning); border-color: var(--c-warning); background: var(--c-warning-bg); }
+.test-copy-error { white-space: pre-wrap; max-height: 240px; overflow: auto; font-size: 12px; }
