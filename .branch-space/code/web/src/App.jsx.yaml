@@ -14,7 +14,7 @@ symbols:
       - Move a task being written to the chat with the New task form's "Talk it over first": it opens the chat about the branch the task would start from (a fresh chat if that one already holds a conversation and Claude isn't replying there) with the text and files put in its message box, unsent
       - Open and close the shared Console's own window with the top bar's "Console" button beside "Chat with Claude" (saying how many jobs run there), apart from the chat; bring it up on the right tab when a job's line in a chat is clicked, a job is moved there, a job in it asks for a password or a job made a web page; a job's card in the chat comes forward by itself when it asks for a password; merging into a branch where a job still runs asks first
       - Follow a Console run's link back to the chat its command came from: the chat opens (an earlier chat is opened again first) at that message, which lights up for a moment; on a phone or narrow page the Console steps aside
-      - Show short messages about what just happened
+      - Show short messages about what just happened (see Toast)
       - Draw the lines, background and (in the Jungle theme) leaves in the theme chosen in Settings
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
       - Draw a flag for each release (such as v1.4) on its commit; clicking a flag shows that commit and its release notes, from where a release can be fixed on a new branch (the new-branch window, started from that release)
@@ -25,7 +25,7 @@ symbols:
       - Keep the top bar on one line, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight; on a phone everything that may fold, Code Space and Settings too, is in "More"
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "b5f3ab07"
+    fingerprint: "7f00877a"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.
@@ -42,3 +42,6 @@ symbols:
   prLinkTitle:
     description: The hover text of a PR's dashed line, saying where it goes, whether it clashes, and when GitHub last checked it, and when it is drawn from GitHub's newer copy because the branch here is behind it; clicking it gives details or a way to hide just that line.
     fingerprint: 696df804
+  Toast:
+    description: One notice at the bottom of the page, with its own timer that stops while the mouse is over it. A click closes an ordinary notice; an error stays (so its text can be copied) and has a Close button; on a phone any notice can be swiped away.
+    fingerprint: 4238bcd5

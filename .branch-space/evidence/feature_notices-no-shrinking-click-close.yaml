@@ -1,0 +1,14 @@
+done:
+  - Notices no longer shrink or fade near the mouse
+  - Ordinary notices close on a click anywhere (pointer cursor); the action button runs and closes without also counting as a notice click
+  - Error notices do not close on a click and have a Close button
+  - The auto-close countdown pauses while the mouse is over a notice
+  - Swipe-to-close still works for all kinds
+claims:
+  - claim: Notices have their own pausable timer, close on click (errors excepted, which get a Close button), and no longer shrink near the mouse.
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/App.jsx, web/src/styles.css, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: command, what: Lint passes, command: npm run lint }
+      - { kind: command, what: Build passes, command: npx vite build }
+      - { kind: text, what: Not tried in a browser, result: Checked by lint, build and reading the code only. }
