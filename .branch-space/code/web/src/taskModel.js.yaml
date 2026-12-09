@@ -2,8 +2,9 @@ description: >
   Plain words on the page for a task's own Claude model and reasoning level, and for the model that built a branch.
 symbols:
   taskModelTag:
-    description: The small tag on each task in the list - the model it is built with, and whether the person chose it, Claude suggested it (when planning or when asked for that one task), or it comes from Settings; "Suggesting…" while Claude is being asked, or "Picking a model…" when the task is built once Claude has picked.
-    fingerprint: dbf4b40d
+    description: >
+      The small tag on each task in the list - the model it is built with, and whether the person chose it, Claude suggested it (when planning, when asked for that one task, or in the chat that added it: "Suggested in the chat" with its reason), or it comes from Settings; "Suggesting…" while Claude is being asked, or "Picking a model…" when the task is built once Claude has picked.
+    fingerprint: d60f6681
   builtWith:
     description: The branch panel's "built with …" note, from the model Claude Code said it used and the reasoning level it was started with.
     fingerprint: 4295d42b
@@ -19,3 +20,6 @@ symbols:
   continueChoice:
     description: The model "Continue with another model…" starts on - the task's current choice, unless that would run on the model whose limit ran out, then the next model down, skipping models whose own limit is used up too while another is left.
     fingerprint: ad4faaab
+  chatTaskModel:
+    description: The model shown under a task Claude added in the chat, as the task list has it now (planning or the person may have changed it), or nothing when the task builds with Settings.
+    fingerprint: 4992977d

@@ -4,7 +4,8 @@ import path from 'node:path';
 import { git } from './git.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
-import { extractObject } from './tasks.js';
+import { extractObject, modelRules } from './tasks.js';
+import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
@@ -64,9 +65,11 @@ export function chatPreview(messages = []) {
 /**
  * How Claude puts a task on Branch Space's task list from the chat: a ```task block in its reply, which the app
  * takes out and adds (see takeTasks). `others` are the names of the other projects open in the app: when the person
- * says a task is for one of them, a "Project:" line in the block puts it on that project's list instead.
+ * says a task is for one of them, a "Project:" line in the block puts it on that project's list instead. `models`
+ * ({ planModels, buildDefault }, see taskModelHowTo): when Settings lets Claude choose a model for each task, it may
+ * also suggest the model and reasoning level in the block.
  */
-export function taskHowTo(branch, others = []) {
+export function taskHowTo(branch, others = [], models = null) {
   return [
     'Branch Space has a task list: each task is later built by a separate Claude session, on a new branch made from',
     `\`${branch}\`, and that session will NOT see this chat. When the person asks you to create, start or add a task (or`,
@@ -76,8 +79,30 @@ export function taskHowTo(branch, others = []) {
     'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
     'This works in every chat, about any branch, even though you cannot change files here.',
+    ...(chatSuggestsModels(models) ? [taskModelHowTo(models)] : []),
     ...(others.length ? [otherProjectHowTo(others)] : []),
     taskEditHowTo(),
+  ].join(' ');
+}
+
+/** Whether Claude in the chat may suggest a task's model (`models`: { planModels }, see taskModelHowTo). */
+const chatSuggestsModels = (models) => !!models && cleanPlanModels(models.planModels).suggest;
+
+/**
+ * How Claude in the chat suggests the model and reasoning level a task is built with: optional "Model:" and
+ * "Reasoning:" lines (and a "Why:" line) straight after the Title line of the task block, read by taskBlock. The same
+ * rules and choices as planning (modelRules in tasks.js): `models.planModels` (see cleanPlanModels, with the models
+ * whose usage limit is used up) and `models.buildDefault` (Settings' "Building branches"). Only used while Settings
+ * lets Claude choose a model for each task.
+ */
+export function taskModelHowTo({ planModels = null, buildDefault = null } = {}) {
+  const pm = cleanPlanModels(planModels);
+  return [
+    'You have just talked the task through, so you can also say which Claude model and reasoning level should build it,',
+    'with two optional lines straight after the Title line: "Model: <model id>" and "Reasoning: <level>". You may add',
+    '"Why: <one plain sentence on why>" after them. The rules:',
+    ...modelRules(pm, buildDefault).map((l) => l.trim().replace(/^Use "" to keep/, 'Leave the line out to keep').replace(/use "" for the model/, 'leave the Model line out')),
+    'For example:\n```task\nTitle: Fix the typo on the start screen\nModel: <a model id from the list>\nReasoning: low\nWhy: a one-word text fix\n<the task>\n```\n',
   ].join(' ');
 }
 
@@ -251,7 +276,7 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
  * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, models = null }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -260,7 +285,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
     PROJECT_FILE_CHAT_RULE,
-    taskHowTo(branch, others),
+    taskHowTo(branch, others, models),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
     runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env }),
@@ -284,7 +309,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
  * that answers questions about the work in progress (the builder's folder is `folder`). It can't change anything,
  * can't run commands, and can't pass messages to the builder.
  */
-export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others }) {
+export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others, models = null }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     `feature on its own branch. Right now another Claude (the builder) is still working on branch \`${branch}\`: the work`,
@@ -298,7 +323,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     'Never say the work is done or that something definitely works: say what you see so far, and that it may still change.',
     'When the work finishes, this conversation is shown to the builder as background for the next chat message.',
     PROJECT_FILE_CHAT_RULE,
-    taskHowTo(branch, others),
+    taskHowTo(branch, others, models),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
     laterHowTo({ working: true, building: true }),
@@ -360,28 +385,72 @@ export function sideTalkNote(talk) {
  * further down stays whole.
  */
 function takeProjectLine(lines, at) {
-  const near = at >= 0 ? [at, at - 1] : [lines.findIndex((l) => l.trim())];
-  const pat = near.find((i) => i >= 0 && /^\s*\**project\**\s*:/i.test(lines[i] ?? ''));
-  if (pat === undefined) return '';
-  const project = lines[pat].replace(/^\s*\**project\**\s*:\s*/i, '').replace(/\*\*/g, '').trim().replace(/^["'`]|["'`]$/g, '').trim();
-  lines.splice(pat, 1);
-  return project;
+  return takeHeaderLines(lines, at, ['project']).project ?? '';
+}
+
+/**
+ * Take the "<name>: <value>" lines (`names`, lower case) that sit together right next to the title out of a block's
+ * `lines` (in place), as takeProjectLine does for one: { name: value } for those found, each name once. `at` is where
+ * the title line was (-1 without one: then they are the first lines). A line further down stays in the text.
+ */
+function takeHeaderLines(lines, at, names) {
+  const pat = new RegExp(`^\\s*\\**(${names.join('|')})\\**\\s*:\\s*`, 'i');
+  const found = {};
+  let pos = at >= 0 ? at : lines.findIndex((l) => l.trim());
+  const nameOf = (i) => (i >= 0 && i < lines.length ? pat.exec(lines[i] ?? '')?.[1]?.toLowerCase() : undefined);
+  for (;;) {
+    const i = (at >= 0 ? [pos, pos - 1] : [pos]).find((j) => nameOf(j) && !(nameOf(j) in found));
+    if (i === undefined) break;
+    found[nameOf(i)] = lines[i].replace(pat, '').replace(/\*\*/g, '').trim().replace(/^["'`]|["'`]$/g, '').trim();
+    lines.splice(i, 1);
+    if (i < pos) pos -= 1;
+  }
+  return found;
+}
+
+/** The id in `list` (MODELS or EFFORTS) that Claude's words name ("opus", "Opus", "extra high", "High reasoning"), or ''. */
+function idNamed(list, words) {
+  const w = String(words ?? '').toLowerCase().replace(/\breasoning\b/g, '').replace(/[.\s]+$/, '').trim();
+  if (!w) return '';
+  const exact = list.find((x) => x.id && (x.id === w || x.name.toLowerCase() === w || x.name.toLowerCase().split(' (')[0] === w));
+  if (exact) return exact.id;
+  const tokens = w.split(/[^a-z]+/);
+  return list.find((x) => x.id && tokens.includes(x.id))?.id ?? '';
+}
+
+/**
+ * Claude's suggested model and reasoning level for a task from the chat ({ model, effort, why } as Claude wrote them),
+ * kept only as allowed right now by `planModels` (see cleanPlanModels; null: Claude may not suggest at all): a model
+ * Claude may not use, or an unknown level, is dropped quietly. { model, effort, by: 'chat', why? }, or null.
+ */
+function chatTaskModel({ model, effort, why }, planModels) {
+  if (!planModels) return null;
+  const pm = cleanPlanModels(planModels);
+  if (!pm.suggest) return null;
+  const m = idNamed(MODELS, model);
+  return cleanTaskModel({ model: mayPlanModel(m, pm) ? m : '', effort: idNamed(EFFORTS, effort), why: String(why ?? '') }, { by: 'chat', strict: false });
 }
 
 /**
  * A ```task block Claude wrote (a "Title: …" line, then the description; or JSON with title/description), read into
  * { title, prompt }, or null when it isn't a usable task. A task for another open project (a "Project: …" line among
  * the first lines, or "project" in JSON) also has `project`, the name Claude wrote.
+ * "Model: …", "Reasoning: …" and "Why: …" lines next to the title (or model / effort / why in JSON) are Claude's
+ * suggestion of how to build it: always taken out of the description, and kept as `model` ({ model, effort,
+ * by: 'chat', why? }) only when `planModels` (see cleanPlanModels; null: not at all) allows them right now; a model or
+ * level that isn't allowed is dropped quietly. A task for another project never keeps one (its settings may differ).
  */
-export function taskBlock({ body }) {
+export function taskBlock({ body }, { planModels = null } = {}) {
   let title = '';
   let prompt = '';
   let project = '';
+  let wanted = {};
   const json = body.trim().startsWith('{') ? extractObject(body) : null;
   if (json) {
     title = String(json.title ?? '').trim();
     prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
     project = String(json.project ?? '').trim();
+    wanted = { model: json.model, effort: json.effort ?? json.reasoning, why: json.why ?? json.modelWhy };
   } else {
     const lines = body.split('\n');
     const at = lines.findIndex((l) => /^\s*\**title\**\s*:/i.test(l));
@@ -389,19 +458,24 @@ export function taskBlock({ body }) {
       title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
       lines.splice(at, 1);
     }
-    project = takeProjectLine(lines, at);
+    const head = takeHeaderLines(lines, at, ['project', 'model', 'reasoning', 'effort', 'why']);
+    project = head.project ?? '';
+    wanted = { model: head.model, effort: head.reasoning ?? head.effort, why: head.why };
     prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
   }
   if (!prompt) return null; // not a usable task: left in the reply for the person to see
-  return project ? { title, prompt, project } : { title, prompt };
+  if (project) return { title, prompt, project };
+  const model = chatTaskModel(wanted, planModels);
+  return model ? { title, prompt, model } : { title, prompt };
 }
 
 /**
  * Take the tasks Claude asked to add (```task blocks, see taskBlock) out of a reply. Returns { text: the reply
- * without them, tasks: [{ title, prompt, project? }] }.
+ * without them, tasks: [{ title, prompt, project?, model? }] }. `planModels`: which models Claude may suggest (see
+ * taskBlock; null: none).
  */
-export function takeTasks(reply) {
-  const { text, found } = takeBlocks(reply, { task: taskBlock });
+export function takeTasks(reply, { planModels = null } = {}) {
+  const { text, found } = takeBlocks(reply, { task: (block) => taskBlock(block, { planModels }) });
   return { text, tasks: found.map((f) => f.value) };
 }
 
@@ -508,8 +582,9 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
+ * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null, issues = '', running = '' }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null, issues = '', running = '', models = null }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -524,7 +599,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })} ${QUOTE_BLOCK_NOTE})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -603,7 +678,11 @@ const emptyChat = (branch) => ({
  *   (`{ folder, task, activity, steps, commits, changed }`, see Jobs.liveWork), else null. Messages then go to a
  *   separate read-only Claude (see sendDuringBuild), never to the builder; once it has finished, the next message
  *   continues the builder's conversation and is given what was said meanwhile.
- * - `addTask({ title, prompt, base })`: put a task Claude was asked to add on the task list; returns the task.
+ * - `addTask({ title, prompt, base, model? })`: put a task Claude was asked to add on the task list; returns the task.
+ *   `model` is Claude's suggestion from the task block ({ model, effort, by: 'chat', why? }, see taskBlock).
+ * - `taskModels()`: { planModels, buildDefault } (Settings' "Let Claude choose a model for each task", the models it
+ *   may use and those used up right now, and "Building branches"), so Claude may suggest a task's model in the task
+ *   block (see taskModelHowTo); null (the default) when it may not.
  * - `listTasks()`: the tasks on this project's list now, as Tasks keeps them; each message tells Claude about them
  *   (see taskListNote).
  * - `editTask(id, { title, prompt })`: change a waiting task Claude was asked to change (see Tasks.edit); returns
@@ -642,7 +721,7 @@ const emptyChat = (branch) => ({
 const runningJobs = (jobs) => jobs.filter((j) => j.status === 'running').map((j) => ({ command: j.command, output: j.text }));
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null } = {}) {
     super();
     // Each command the person approves runs as a job of its own, shown as a card in the chat (see chatJobs.js); so does
     // one set up to run later, when its time comes.
@@ -663,6 +742,7 @@ export class Chats extends EventEmitter {
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.building = building;
     this.addTask = addTask;
+    this.taskModelsOpt = taskModels;
     this.listTasks = listTasks;
     this.editTask = editTask;
     this.otherProjects = otherProjects;
@@ -1324,13 +1404,13 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, models: this.taskModels() }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
-      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env, issues, running });
+      const input = turnPrompt({ text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env, issues, running, models: this.taskModels() });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1394,7 +1474,7 @@ export class Chats extends EventEmitter {
       ...(github || issueOthers.length ? { 'project-issue': projectIssueBlock } : {}),
       issue: issueBlock,
       ...(this.editTask ? { 'task-edit': taskEditBlock } : {}),
-      ...(this.addTask ? { task: taskBlock } : {}),
+      ...(this.addTask ? { task: (block) => taskBlock(block, { planModels: this.taskModels()?.planModels ?? null }) } : {}),
     });
     const of = (...names) => found.filter((f) => names.includes(f.name)).map((f) => f.value);
     const laters = of(...Object.keys(LATER_BLOCKS));
@@ -1483,7 +1563,7 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers }),
+        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels() }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) });
@@ -2310,6 +2390,20 @@ export class Chats extends EventEmitter {
     }
   }
 
+  /**
+   * Whether Claude in the chat may suggest a task's model right now, and from which: { planModels, buildDefault } (see
+   * taskModelHowTo), or null when it may not (suggesting off in Settings, no task list, or it can't be read).
+   */
+  taskModels() {
+    if (!this.addTask) return null;
+    try {
+      const m = this.taskModelsOpt() ?? null;
+      return m && cleanPlanModels(m.planModels).suggest ? { planModels: cleanPlanModels(m.planModels), buildDefault: m.buildDefault ?? null } : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** This project's task list as Claude in the chat is told about it (none when it can't be read or edited). */
   taskList() {
     if (!this.editTask) return [];
@@ -2341,7 +2435,7 @@ export class Chats extends EventEmitter {
    * Put a task Claude was asked to add on the task list, or on another open project's list when Claude named one
    * (`project`, as the person asked); the chat message that says how it went, and where it went.
    */
-  async taskMessage(branch, { title, prompt, project = '' }) {
+  async taskMessage(branch, { title, prompt, project = '', model = null }) {
     const wanted = String(project ?? '').trim();
     const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
     let to = null;
@@ -2355,8 +2449,9 @@ export class Chats extends EventEmitter {
         const project = { id: to.id, name: to.name };
         return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, project, text: `Added the task "${task.title}" to ${to.name}'s task list`, branch, at: Date.now() };
       }
-      const task = this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}) });
-      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
+      // (Claude's suggested model goes only with a task for this project: another project's settings may differ.)
+      const task = this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}), ...(model ? { model } : {}) });
+      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, ...(task.model?.by === 'chat' ? { model: task.model } : {}), text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
     } catch (err) {
       const where = to ? ` to ${to.name}'s task list` : '';
       return { role: 'task', error: err.message, title, prompt, ...(to ? { project: { id: to.id, name: to.name } } : {}), text: `Could not add the task "${title || 'Task'}"${where}: ${err.message}`, branch, at: Date.now() };

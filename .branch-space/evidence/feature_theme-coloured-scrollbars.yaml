@@ -1,0 +1,21 @@
+done:
+  - Every theme (space, jungle, circuit, sewer) has its own scrollbar colours (thumb, thumb on hover, track) as CSS variables next to its other colours
+  - The thumb is a soft, see-through version of the theme's button border colour, brighter on hover, and easy to see on the background; the track is nearly invisible
+  - One set of rules styles every scrolling box in the app, in Firefox and in Chrome/Edge/Safari, slimmer than the default (about 9px) with a rounded thumb
+  - Scrollbars hidden on purpose (tab rows on small screens, Settings tabs) stay hidden
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each theme block now sets --c-scroll-thumb, --c-scroll-thumb-hover and --c-scroll-track, made from its --c-primary-border colour, keyed on data-theme like the other theme colours
+    done: [1, 2]
+    files: [web/src/styles.css, server/scrollbars.test.js]
+    evidence:
+      - { kind: test, what: Scrollbar colour and contrast tests, test: server/scrollbars.test.js, result: 4 of 4 pass; thumb contrast checked against --bg, --bg2 and the dialog background in every theme }
+  - claim: Every scrolling box gets the themed, slim, rounded scrollbar from one place, while bars hidden on purpose stay hidden
+    done: [3, 4]
+    files: [web/src/styles.css, server/scrollbars.test.js]
+    evidence:
+      - { kind: test, what: Rules and hidden-bar tests, test: server/scrollbars.test.js }
+      - { kind: picture, what: Scrolling boxes in the four themes with the new bars (Chrome, built stylesheet), file: scrollbars-after.png }
+      - { kind: picture, what: The same boxes before the change, with grey default bars, file: scrollbars-before.png }
+      - { kind: command, what: Whole test suite, command: npm test, result: 1077 tests pass }
+      - { kind: command, what: Page builds, command: npx vite build, result: built without errors }

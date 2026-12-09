@@ -977,6 +977,7 @@ button.link:hover { background: none; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
+.msg-task-model { display: block; margin-top: 4px; }
 .msg-task-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg-task-buttons .msg-build { display: inline-block; }
 .msg.run { align-self: stretch; display: flex; flex-direction: column; gap: 4px; background: var(--c-chat-run); border-left: 3px solid var(--c-chat-run-accent); white-space: normal; }
@@ -2171,6 +2172,9 @@ button.cs-review-button { margin-top: 6px; }
   --c-primary: #3b5bdb; /* the main (blue-by-default) buttons */
   --c-primary-border: #5c7cfa;
   --c-primary-hover: #4c6ef5;
+  --c-scroll-thumb: rgba(92, 124, 250, 0.55); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(92, 124, 250, 0.8);
+  --c-scroll-track: transparent;
   --c-focus: #5c7cfa; /* the ring around a selected field */
   --c-switch-on: #4c6ef5;
   --c-clean: #4ade80;
@@ -2209,6 +2213,9 @@ button.cs-review-button { margin-top: 6px; }
   --c-primary: #3f7d1f; /* the main (blue-by-default) buttons */
   --c-primary-border: #84cc16;
   --c-primary-hover: #4d9425;
+  --c-scroll-thumb: rgba(132, 204, 22, 0.45); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(132, 204, 22, 0.7);
+  --c-scroll-track: transparent;
   --c-focus: #84cc16; /* the ring around a selected field */
   --c-switch-on: #65a30d;
   --c-clean: #2dd4bf;
@@ -2247,6 +2254,9 @@ button.cs-review-button { margin-top: 6px; }
   --c-primary: #8a5a1c; /* the main (blue-by-default) buttons */
   --c-primary-border: #e0a458;
   --c-primary-hover: #a06a22;
+  --c-scroll-thumb: rgba(224, 164, 88, 0.45); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(224, 164, 88, 0.7);
+  --c-scroll-track: transparent;
   --c-focus: #e0a458; /* the ring around a selected field */
   --c-switch-on: #c58a3a;
   --c-clean: #4ade80;
@@ -2285,6 +2295,9 @@ button.cs-review-button { margin-top: 6px; }
   --c-primary: #4a6a70; /* the main (blue-by-default) buttons */
   --c-primary-border: #9fb3b8;
   --c-primary-hover: #5a7d84;
+  --c-scroll-thumb: rgba(159, 179, 184, 0.45); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(159, 179, 184, 0.7);
+  --c-scroll-track: transparent;
   --c-focus: #9fb3b8; /* the ring around a selected field */
   --c-switch-on: #6b8f96;
   --c-clean: #84cc16;
@@ -2309,6 +2322,18 @@ button.cs-review-button { margin-top: 6px; }
   --line-flow-speed: 2.4s;
   --commit-ring: 3px;
 }
+/* Scrollbars in the theme's colours, for every scrolling box at once (chat, side panel, Settings, Console,
+   dialogs…). Firefox uses the standard properties; Chrome, Edge and Safari the ::-webkit-scrollbar ones, which
+   also give a rounded thumb that brightens on hover. (Chrome ignores the ::-webkit ones wherever the standard
+   properties are set, so those are only given to browsers without them.) Boxes that hide their bar on purpose
+   (scrollbar-width: none) keep it hidden. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--c-scroll-thumb) var(--c-scroll-track); }
+}
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--c-scroll-track); }
+::-webkit-scrollbar-thumb { background: var(--c-scroll-thumb); border-radius: 9px; border: 1px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--c-scroll-thumb-hover); background-clip: padding-box; }
 .backdrop-jungle .frond { fill: #133a1e; opacity: 0.35; }
 .backdrop-jungle .firefly { fill: var(--c-star); filter: drop-shadow(0 0 3px var(--c-star)); animation: firefly 4s ease-in-out infinite; }
 @keyframes firefly { 0%, 100% { opacity: 0.1; } 50% { opacity: 0.85; } }
@@ -2769,6 +2794,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 
   /* Settings: the tabs share the width; a setting's choice goes under its words when both don't fit side by side. */
   .settings-tabs { scrollbar-width: none; }
+  .settings-tabs::-webkit-scrollbar, .win-dock::-webkit-scrollbar { display: none; } /* hidden on purpose, also in Safari */
   .settings-tabs button { flex: 1 0 auto; padding: 8px 10px; }
   .settings-section { padding: 12px; }
   .settings-section > header { flex-wrap: wrap; gap: 4px 12px; }
@@ -2829,8 +2855,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .task-model-pick { margin: 6px 0 10px; }
 .task-model-line { margin: 6px 0; }
 .task-model { color: var(--muted); white-space: nowrap; }
-.task-model.own-person, .task-model.own-plan { color: var(--text); }
-.task-model.own-plan { font-style: italic; }
+.task-model.own-person, .task-model.own-plan, .task-model.own-chat { color: var(--text); }
+.task-model.own-plan, .task-model.own-chat { font-style: italic; }
 /* "Suggesting…" while Claude is asked for a task's model (let Claude suggest). */
 .task-model.own-asking { font-style: italic; }
 .task-model-note { margin: -2px 0 8px; }
