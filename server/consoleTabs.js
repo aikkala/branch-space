@@ -218,6 +218,26 @@ export class ConsoleTabs extends EventEmitter {
     this.emit('tabGone', id);
   }
 
+  /** Remove closed tab `id` for good, with its runs and their saved output. Open tabs and tabs with a run going are refused. */
+  remove(id) {
+    const t = this.mustGet(id);
+    if (!t.closed) throw new Error('Close this tab first; only closed tabs can be removed.');
+    if (this.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
+    this.drop(id);
+    return id;
+  }
+
+  /** Remove every closed tab for good (those with a run going stay). Returns the ids removed. */
+  removeClosed() {
+    const gone = [];
+    for (const t of [...this.tabs.values()]) {
+      if (!t.closed || this.busy(t)) continue;
+      this.drop(t.id);
+      if (!this.tabs.has(t.id)) gone.push(t.id);
+    }
+    return gone;
+  }
+
   /** Job `id` was forgotten (too old, say): it leaves its tab, and a tab left with no runs goes. */
   jobGone(id) {
     for (const t of [...this.tabs.values()]) {

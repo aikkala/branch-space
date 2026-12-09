@@ -865,7 +865,12 @@ button.link:hover { background: none; }
 .console-empty { padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .console-empty p { margin: 0; }
 .console-closed-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.console-closed-open { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 8px; border-radius: 8px; }
+.console-closed-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.console-closed-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.console-closed-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 160px; overflow-wrap: anywhere; }
+.console-closed-buttons { display: flex; gap: 6px; flex-shrink: 0; }
+.console-closed-open, .console-closed-remove { padding: 3px 10px; border-radius: 8px; font-size: 12.5px; }
+.console-closed-remove, .console-closed-remove-all { color: var(--c-danger); }
 /* A command's card once its job is in the Console: one line that opens its tab. */
 .msg.run.moved { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding-top: 6px; padding-bottom: 6px; }
 .msg-run-command-inline { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
