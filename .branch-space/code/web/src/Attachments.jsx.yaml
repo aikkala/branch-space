@@ -2,8 +2,8 @@ description: >
   The pieces for attaching pictures and files, shared by the New task form and the chat: the Attach button, the files waiting to go with a message, and attached files shown in a message or task.
 symbols:
   useAttachments:
-    description: Keeps the files being attached and sends each to the server as soon as it is picked, pasted or dropped onto the text box, so sending the task or message is quick.
-    fingerprint: f0bd5466
+    description: Keeps the files being attached and sends each to the server as soon as it is picked, pasted or dropped onto the text box, so sending the task or message is quick. It can also take files already sent, such as those a task brings along to the chat with "Talk it over first".
+    fingerprint: 898b0555
   AttachButton:
     description: The Attach button, which opens the computer's file picker.
     fingerprint: e8ae05c4

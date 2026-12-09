@@ -46,6 +46,7 @@ import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
 import { useTopBarFit, MoreMenu } from './TopBarFit.jsx';
 import { chatBranchFor } from './chatBranch.js';
+import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMergeWords, runningOn } from './consoles.js';
 import { consoleRunning } from './consoleTabs.js';
@@ -150,6 +151,7 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [chatPing, setChatPing] = useState(0); // counts the times the chat was asked to show itself (see ChatPanel's `ping`)
+  const [chatDraft, setChatDraft] = useState(null); // a message handed to the chat unsent (see ChatPanel's `draft`)
   // Where the chat sits: its usual place on the left, moved/resized (`box`), or filling the window (`full`).
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
@@ -1060,6 +1062,19 @@ export default function App() {
     setChatBranch(branch);
     setChatOpen(true);
     setChatPing((n) => n + 1); // unfold it, and show the question Claude waits on there, if any
+  };
+
+  // "Talk it over first" in the New task form: the task written so far goes, unsent, into the chat about the branch
+  // it would start from, so the person can discuss it with Claude first. A chat holding an earlier conversation is
+  // closed first, as its own "New chat" does (kept under Earlier chats), unless Claude is still replying there; then
+  // the draft goes under that conversation. Errors are thrown back to the form, which stays open with its text.
+  const talkItOver = async ({ prompt, base, focus, attachments }) => {
+    const how = chatForDraft(state.chats?.[base]);
+    if (how === 'new') setChat(base, (await api('/api/chat/clear', { branch: base })).chat);
+    setChatDraft((d) => ({ branch: base, text: talkItOverText(prompt, focus), attachments, n: (d?.n ?? 0) + 1 }));
+    openChat(base);
+    setNewTask(null);
+    if (how === 'busy') toast('Claude is still replying in that chat, so no new chat was started: your draft is in its message box, under that conversation. Send it once Claude has finished.', 'warn');
   };
 
   // A place asked for by the address or a notification: { branch, place: 'chat' | 'branch' | 'tasks' }.
@@ -1989,6 +2004,7 @@ export default function App() {
         github={state.repo.github ?? null}
         onIssueCreated={issueCreated}
         ping={chatPing}
+        draft={chatDraft}
       />
 
       <TasksPanel
@@ -2028,6 +2044,7 @@ export default function App() {
           usesOthers={(state.links?.length ?? 0) > 0}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}
+          onTalk={talkItOver}
         />
       )}
       {openTask && (() => {

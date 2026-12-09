@@ -53,7 +53,7 @@ subsystems:
       server/console.js, server/plan.js, web/src/planProgress.js, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js,
       server/outputs.js, web/src/KeptOutputs.jsx, web/src/keptOutputs.js, server/bringAlong.js, web/src/BringAlong.jsx, web/src/bringAlong.js,
       server/notify.js, web/src/Notifications.jsx, web/src/notifications.js, server/leftover.js, web/src/Leftover.jsx,
-      web/src/ModelPick.jsx, web/src/taskModel.js]
+      web/src/ModelPick.jsx, web/src/taskModel.js, web/src/talkItOver.js]
   - id: github
     name: GitHub and PRs
     description: >

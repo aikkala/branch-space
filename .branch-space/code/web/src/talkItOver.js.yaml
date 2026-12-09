@@ -1,0 +1,15 @@
+description: >
+  "Talk it over first" in the New task form: how the task written so far becomes an unsent message in the chat, so the person can discuss it with Claude before anything is built.
+symbols:
+  focusNote:
+    description: A short plain note about the part of the code a task was started from in Code Space, such as "This is about the function Modal() in web/src/Dialogs.jsx.", so that context isn't lost in the chat.
+    fingerprint: 96d8a974
+  talkItOverText:
+    description: The message drafted in the chat, the note about the part of the code (if any) followed by the text written so far.
+    fingerprint: 6d638d2c
+  addToTyped:
+    description: Puts the draft after anything already typed in the chat's message box, so nothing typed there is lost.
+    fingerprint: 3d285bd9
+  chatForDraft:
+    description: Whether the branch's chat starts afresh for the draft (it already holds an earlier conversation), is used as it is (nothing said yet), or is kept because Claude is still replying there.
+    fingerprint: fd49e565

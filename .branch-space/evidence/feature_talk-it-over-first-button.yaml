@@ -1,0 +1,56 @@
+done:
+  - The New task window has a "Talk it over first" button next to Cancel and the Add buttons, with a plain tooltip, disabled while the text is empty or files are still uploading
+  - Clicking it opens the chat about the branch chosen under "Start from"
+  - The text written so far goes into the chat's message box unsent, with the attached files as the message's attachments
+  - A task started from Code Space ("New task here") adds a short note about that part of the code to the draft
+  - The New task window closes once the draft is in the chat; if moving it fails, the window stays open with its text and shows the error
+  - If that branch's chat already holds a conversation, a fresh chat is started (the old one kept under Earlier chats); text already typed in the chat's message box is never overwritten
+  - Code Space descriptions are updated for the changes
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The New task window has a "Talk it over first" button between Cancel and the Add buttons, disabled like them, with a plain tooltip, that keeps the window open with an error if moving the draft fails.
+    done: [1, 5]
+    files: [web/src/Dialogs.jsx]
+    evidence:
+      - { kind: test, what: Button present, disabled like the others, tooltip text, test: server/talkItOver.test.js }
+      - { kind: picture, what: The New task window with the new button and an attached picture, file: 1-new-task-window.png }
+      - { kind: picture, what: Moving the draft failed (server made to refuse), the window stays with its text and the error, file: 3-move-failed.png }
+      - kind: table
+        what: Checked in a running test copy of the app (headless Chrome), script drive.mjs, output drive.log
+        table:
+          - [check, result]
+          - [button order, "Cancel, Talk it over first, Add and build now, Add, plan and build, Add to the list"]
+          - [disabled with empty text, "yes"]
+          - [move fails, "window stays open, text kept, error: Couldn't move this to the chat: The server could not be reached"]
+        result: All as expected
+  - claim: The drafted message is the text written so far, after a short plain note about the part of the code when the task came from Code Space, and it is added after anything already typed in the chat's box.
+    done: [3, 4, 6]
+    files: [web/src/talkItOver.js]
+    evidence:
+      - { kind: test, what: Draft text, Code Space note, keeping typed text, test: server/talkItOver.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/talkItOver.test.js", expect: "fail 0" }
+  - claim: Clicking the button opens the chat on the "Start from" branch, starting a fresh chat there when it holds an earlier conversation (unless Claude is still replying there, which is then said), puts the draft and its files in the message box unsent, and closes the New task window.
+    done: [2, 3, 5, 6]
+    files: [web/src/App.jsx, web/src/ChatPanel.jsx, web/src/Attachments.jsx]
+    evidence:
+      - { kind: test, what: The page hands the draft over and the chat keeps typed text, test: server/talkItOver.test.js }
+      - { kind: picture, what: The main line's chat afterwards, fresh, with the draft and the picture in its message box, file: 2-chat-with-draft.png }
+      - kind: table
+        what: Checked in a running test copy of the app (both chats seeded with an earlier conversation)
+        table:
+          - [step, result]
+          - [Talk it over from main with a picture, "window closed; chat 'Chat' opened with the text and menu-sketch.png in the box, nothing sent; old chat 'What colour is the logo?' now under Earlier chats"]
+          - [Again from main while the box still held the first draft, "both drafts in the box, the first one kept"]
+          - [From feature/bigger-menu, "chat 'Chat about feature/bigger-menu' opened fresh; its old chat moved to Earlier chats"]
+        result: All as expected (see drive.log)
+  - claim: The Code Space descriptions say what the new button, the draft hand-over and the new helper file do.
+    done: [7]
+    files: [.branch-space/code/web/src/*.yaml, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Only the pre-existing Legend entry is reported as possibly out of date, command: "node bin/branch-space.js map status", expect: "Legend" }
+  - claim: The whole test suite and the page build still pass.
+    done: [1, 2, 3, 4, 5, 6]
+    files: [server/talkItOver.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1054 tests, 0 failed" }
+      - { kind: command, what: Page build, command: "npx vite build", expect: "built in" }

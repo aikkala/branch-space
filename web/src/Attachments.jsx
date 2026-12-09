@@ -4,7 +4,7 @@ import { checkFiles, formatSize, isImage, pastedName } from './attachments.js';
 
 /**
  * The files being attached to a task or chat message. `add(files)` sends them to the server straight away (so
- * sending the task or message later is quick); `ready` are the records to send along, `busy` is true while any
+ * sending the task or message later is quick), `put(records)` takes files already sent; `ready` are the records to send along, `busy` is true while any
  * is still on its way, `problems` says what couldn't be attached.
  */
 export function useAttachments() {
@@ -32,6 +32,14 @@ export function useAttachments() {
       );
     }
   }, [setItems]);
+  // Files already sent to the server (records, as in `ready`), such as those handed over from the New task form.
+  const put = useCallback((attachments) => {
+    const records = [...(attachments ?? [])];
+    if (!records.length) return;
+    const { ok, problems: left } = checkFiles(records, current.current.filter((it) => it.status !== 'failed').length);
+    setProblems(left);
+    setItems((list) => [...list, ...ok.map((a) => ({ key: `f${count.current++}`, name: a.name, size: a.size, type: a.type, status: 'ready', attachment: a }))]);
+  }, [setItems]);
   const remove = useCallback((key) => {
     setItems((list) => list.filter((it) => it.key !== key));
     setProblems([]);
@@ -45,6 +53,7 @@ export function useAttachments() {
     items,
     problems,
     add,
+    put,
     remove,
     clear,
     busy: items.some((it) => it.status === 'sending'),
