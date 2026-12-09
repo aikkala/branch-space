@@ -1,0 +1,48 @@
+done:
+  - In the customised copy's branch panel, "Try in a test copy" sits next to the existing way of switching the app to the branch (now labelled "Switch to this branch"), each with a plain note saying how they differ
+  - The test copy runs the branch's code straight from its own working copy, installing what it needs and building its web page first when needed
+  - It runs as a separate Branch Space with its own folder (--home, inside the real folder, made for this branch) on the next free port, never on 3001
+  - It opens in a new browser tab while the person's real Branch Space keeps running unchanged
+  - The real Branch Space shows each test copy running, with a way to stop it; stopping ends its process and offers to delete its folder too
+  - The page says that projects opened in a test copy are the real ones (branches and merges there are real)
+  - Tests cover starting and stopping a test copy and keeping its saved things out of the real folder
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A branch's code is started as a separate Branch Space from its own working copy, with its own folder inside the real one and on the next free port (never 3001), after installing and building only when needed; code too old to keep its things apart is refused.
+    done: [2, 3]
+    files: [server/testCopy.js, server/index.js]
+    evidence:
+      - { kind: test, what: Starting the real server as a test copy, preparing it, ports, old code refused, test: server/testCopy.test.js }
+      - { kind: command, what: The test copy tests pass, command: "node --test server/testCopy.test.js", expect: "fail 0" }
+      - { kind: picture, what: The test copy's own tab, saying it is a test copy and which folder it keeps its things in, file: 4-test-copy-tab.png }
+  - claim: Everything the test copy saves, including the records of projects opened in it, goes into its own folder; the real folder's saved things are left exactly as they were, and none of the real server's own settings reach it.
+    done: [3, 4, 7]
+    files: [server/testCopy.js]
+    evidence:
+      - { kind: test, what: "'starting and stopping a test copy of the real code; the real folder is left as it was' and the settings test", test: server/testCopy.test.js }
+  - claim: Stopping a test copy ends its process; the question that comes with it offers to delete its folder too, or to keep it so it starts again with what it saved. A test copy that doesn't start is stopped and says why.
+    done: [5, 7]
+    files: [server/testCopy.js, server/index.js, web/src/TestCopy.jsx]
+    evidence:
+      - { kind: test, what: Stopping, deleting the folder, failing to start, test: server/testCopy.test.js }
+      - { kind: picture, what: The question when stopping, file: 5-stop-question.png }
+      - { kind: picture, what: Stopped and its folder deleted, file: 6-stopped.png }
+  - claim: The branch panel of the customised copy offers "Try in a test copy" (safe, opens separately) next to "Switch to this branch" (your Branch Space runs it), each with a plain note, plus the warning that projects in a test copy are real; while the test copy gets ready the panel says what it is doing, then offers Open and Stop.
+    done: [1, 4, 6]
+    files: [web/src/Trying.jsx, web/src/TestCopy.jsx, web/src/testCopy.js, web/src/SidePanel.jsx, web/src/styles.css, server/testCopyPage.test.js]
+    evidence:
+      - { kind: picture, what: Both choices with their notes and the warning (app as if installed), file: 0-both-choices.png }
+      - { kind: picture, what: Getting the test copy ready, file: 2-getting-ready.png }
+      - { kind: test, what: What the page says about test copies, test: server/testCopyPage.test.js }
+      - { kind: text, what: Browser walkthrough, text: "In a throwaway setup (made-up home folder, demo server on port 4501, a customised copy with a branch feature/new-look) a real mouse click on Try in a test copy opened a new tab, installed and built the branch's working copy, and the tab showed the test copy on port 4502 with its own folder. Stop with delete ended it (port 4502 no longer answered) and removed test-copies/feature_new-look." }
+  - claim: The top bar of every open project shows each test copy that is starting, running or didn't start, with Open (in a new tab) and Stop; it folds into More like the other buttons when space is short.
+    done: [5]
+    files: [web/src/App.jsx, web/src/TopBarFit.jsx, web/src/topbarFit.js, server/touch.test.js]
+    evidence:
+      - { kind: picture, what: "Test copy: feature/new-look with Stop in the top bar, and Open/Stop in the panel", file: 3-running.png }
+      - { kind: test, what: The new button folds on a phone like the others, test: server/touch.test.js }
+  - claim: The README and the Code Space descriptions explain the two ways to try a branch and the new files.
+    done: [1, 6]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_try-customised-branch-test-copy.yaml]
+    evidence:
+      - { kind: command, what: The new descriptions are current, command: "node bin/branch-space.js map status", result: "no entries for testCopy.js, TestCopy.jsx, testCopy.js or TryButton listed as out of date" }

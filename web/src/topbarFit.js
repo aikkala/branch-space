@@ -2,7 +2,7 @@
 // App.jsx measures the buttons and the room each side of the bar has; this works out the rest, without the page.
 
 /** The order buttons fold in when the bar runs out of room: the first folds first. */
-export const FOLD_ORDER = ['suggest', 'latest', 'github', 'clear', 'myversion', 'usage', 'trying'];
+export const FOLD_ORDER = ['suggest', 'latest', 'github', 'clear', 'myversion', 'usage', 'trying', 'testcopies'];
 
 /** The key of the "More ▾" button in the layout; it counts only while something is folded into it. */
 export const MORE = 'more';

@@ -39,6 +39,7 @@ import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
 import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
+import { TestCopiesBar, useTestCopies } from './TestCopy.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText } from './branchLabel.js';
@@ -681,6 +682,8 @@ export default function App() {
     onReview: (number) => setReviewing({ number, hint: {} }),
   });
   const tryIt = trying.tryIt;
+  // "Try in a test copy": a branch of the customised copy runs as a separate Branch Space (see TestCopy.jsx).
+  const testCopies = useTestCopies({ toast });
   // "Suggest this to Branch Space" for a branch of the customised copy (or all of it), and how each suggestion stands.
   const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, busyAll, toast, refresh });
   // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
@@ -1219,6 +1222,7 @@ export default function App() {
     suggest: true,
     clear: true,
     trying: true,
+    testcopies: true,
     latest: !state?.repo?.remote?.lastSync?.error,
     github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
     myversion: !(state?.myVersion?.running && state.myVersion.clash),
@@ -1332,6 +1336,7 @@ export default function App() {
       </button>
     ),
     trying: <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />,
+    testcopies: <TestCopiesBar copies={state.testCopies} actions={testCopies} />,
     github: state.repo.github && (
       <GithubCheckButton check={state.githubCheck} remote={state.repo.remote} prsError={githubPrsError}
                          onCheck={checkGithub} checking={checkingGithub} />
@@ -1381,10 +1386,11 @@ export default function App() {
                              linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
                              onPutOnGithub={() => setPuttingOnGithub(true)} />
           </div>
-          {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
+          {/* Next to the project chooser, on the left: clearing merged branches, the app trying a branch, and test copies running. */}
           <div className="tb-group topbar-left">
             {barItem('clear')}
             {barItem('trying')}
+            {barItem('testcopies')}
           </div>
         </div>
         {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. They never fold. */}
@@ -1833,6 +1839,7 @@ export default function App() {
         onRemove={setRemoving}
         onChat={openChat}
         onTry={tryIt}
+        testCopy={testCopies}
         suggest={suggest}
         onCreatePr={setPrFor}
         onUpdatePr={updatePr}
@@ -1964,6 +1971,7 @@ export default function App() {
         />
       )}
       {trying.dialog}
+      {testCopies.dialog}
       {suggest.dialog}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} testCopy={state?.testCopy ?? null} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
@@ -2345,7 +2353,7 @@ function prLinkTitle(p, checkedAt) {
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
 /** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
-const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
+const TOPBAR_MENU_ORDER = ['clear', 'trying', 'testcopies', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';

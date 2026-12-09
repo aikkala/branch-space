@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { waitSentence } from './updateWait.js';
+import { TestCopyChoice } from './TestCopy.jsx';
+import { REAL_PROJECTS_NOTE, SWITCH_NOTE } from './testCopy.js';
 
 // "Try this branch": running the app itself from a branch (or a PR) to try it before it is merged. One feature in two
 // setups (see "trying a branch or a PR" in server/index.js):
@@ -83,7 +85,7 @@ export function useTry({ toast, showUpdate, busyAll, onReview }) {
  * The side panel's "Try this branch" (for a branch here, or one only on GitHub such as "origin/feature-x"), or what
  * is going on with it. Nothing when this copy of the app can't try it.
  */
-export function TryButton({ branch, state, running, remote = false, onTry }) {
+export function TryButton({ branch, state, running, remote = false, onTry, testCopy = null }) {
   const update = state.update;
   const mv = state.myVersion;
   const waiting = update?.pending || update?.restarting;
@@ -92,28 +94,43 @@ export function TryButton({ branch, state, running, remote = false, onTry }) {
     : 'Restart Branch Space using the code on this branch, with the same projects open, so you can try it before it is merged. ' +
       'If Claude is working, it waits until Claude has finished. You can go back at any time from the top of the page.';
 
-  // The installed app, in the customised copy: try one of its branches (its main line is "Use my version").
-  if (mv?.isCustomisation && mv.canSwitch && !remote) {
-    if (branch === state.defaultBranch) return null;
-    if (update?.pending && update.action === 'try' && update.target === branch) {
-      return <p className="run-from-here">Branch Space will switch to this branch when Claude has finished.</p>;
-    }
-    if (mv.trying?.branch === branch) {
-      return (
+  // In the customised copy: try one of its branches in a separate test copy (see TestCopy.jsx), or, in the installed
+  // app, switch the app itself to it (its main line is "Use my version").
+  if (!remote && (state.customisation?.isCustomisation || mv?.isCustomisation)) {
+    const canSwitch = mv?.isCustomisation && mv.canSwitch && branch !== state.defaultBranch;
+    let switching = null;
+    if (!canSwitch) {
+      /* only a test copy here */
+    } else if (update?.pending && update.action === 'try' && update.target === branch) {
+      switching = <p className="run-from-here">Branch Space will switch to this branch when Claude has finished.</p>;
+    } else if (mv.trying?.branch === branch) {
+      switching = (
         <>
-          <p className="run-from-here">Branch Space is trying this branch now.</p>
+          <p className="run-from-here">Your Branch Space is running this branch now.</p>
           {mv.trying.newer > 0 && (
             <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running} title={title}>
-              Try its latest ({plural(mv.trying.newer, 'new change', 'new changes')})
+              Switch to its latest ({plural(mv.trying.newer, 'new change', 'new changes')})
             </button>
           )}
         </>
       );
+    } else {
+      switching = (
+        <>
+          <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running} title={title}>
+            Switch to this branch
+          </button>
+          <p className="muted small try-note">{SWITCH_NOTE}</p>
+        </>
+      );
     }
+    if (!testCopy && !switching) return null;
     return (
-      <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running} title={title}>
-        Try this branch
-      </button>
+      <div className="try-choices">
+        {testCopy && <TestCopyChoice branch={branch} state={state} running={running} actions={testCopy} />}
+        {switching}
+        {testCopy && <p className="small try-note try-warning">{REAL_PROJECTS_NOTE}</p>}
+      </div>
     );
   }
 

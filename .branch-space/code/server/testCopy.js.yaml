@@ -1,0 +1,45 @@
+description: >
+  "Try in a test copy": runs a branch of the customised copy of Branch Space as a separate Branch Space, straight from the branch's own working copy, with a folder of its own (--home, inside the real folder under test-copies/<branch>) on the next free port, so the person's real Branch Space keeps running untouched.
+notes: >
+  Never starts on port 3001 (the person's own Branch Space). Code from before --home is refused, as it would use the real folder. A project opened in a test copy is still the real one.
+symbols:
+  testCopyFolder:
+    description: Where everything about the test copy of a branch goes, inside the real Branch Space's folder.
+    fingerprint: 349753c9
+  homeIn:
+    description: The test copy's own folder (its --home) inside its branch's folder.
+    fingerprint: f8f48904
+  cantRunAsTestCopy:
+    description: Says why a branch's code can't run as a test copy (no Branch Space code, or too old to keep its things apart), or nothing when it can.
+    fingerprint: d0dd15d1
+  needsInstall:
+    description: Whether the branch's working copy needs `npm install` first (nothing installed yet, or its package files changed since).
+    fingerprint: a13ccdca
+  needsBuild:
+    description: Whether the branch's web page needs building first (never built, or its files changed since).
+    fingerprint: 24b7c75a
+  nextFreePort:
+    description: The first free port from a given one on, skipping the main Branch Space's port.
+    fingerprint: e3554857
+  branchFolder:
+    description: The folder where a branch is checked out, making a working copy for it (where Claude's work on it goes) when there is none.
+    fingerprint: ab0a1f74
+  testCopyEnv:
+    description: The environment a test copy starts with, its own folder and port, without the real server's own settings.
+    fingerprint: 4d327b98
+  TestCopies:
+    description: The test copies the real Branch Space started and the folders of stopped ones; starts one (installing and building first when needed), waits until it answers, notices when it stops, and stops it.
+    notes: Emits 'change' whenever one starts, is ready, fails or stops. They end when the real server ends.
+    fingerprint: ebebb67a
+  TestCopies.start:
+    description: Gets the branch's working copy ready and starts it as a test copy, resolving once it answers from its own folder, or stopping it and saying why (with the last lines it printed).
+    fingerprint: 1a87191f
+  TestCopies.stop:
+    description: Ends the test copy's process and, when asked, deletes its folder.
+    fingerprint: 65f7f208
+  TestCopies.list:
+    description: Every test copy as the page sees it (starting, running, failed), and the folders of stopped ones.
+    fingerprint: 42028d71
+  TestCopies.removeData:
+    description: Deletes a stopped test copy's folder, only ever one inside test-copies.
+    fingerprint: e0ed43ee
