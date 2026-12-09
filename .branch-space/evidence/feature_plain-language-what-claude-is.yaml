@@ -1,0 +1,23 @@
+done:
+  - Chat, planning, ideas and read-only reviews show a plain sentence per tool (Reading file name, Searching the code for “…”, Finding files named …, Running a command, Searching the web for …, Opening a web page, otherwise Working…)
+  - Search patterns are made readable and short, with "Searching the code" as the fallback
+  - One shared helper is used everywhere; the "Looking at …" / "Looking around · …" prefixes are gone
+  - Tests are updated and added; the Code Space description is updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A shared helper turns each tool call into a short plain sentence, never showing the tool's internal name
+    done: [1, 3]
+    files: [server/claude.js]
+    evidence:
+      - { kind: test, what: Sentence per tool and unknown tools, test: server/claude.test.js, result: passes }
+  - claim: Search patterns with regex symbols become readable, cut to about 60 characters, with a fallback when unreadable
+    done: [2]
+    files: [server/claude.js]
+    evidence:
+      - { kind: test, what: Pattern clean-up, shortening and fallback, test: server/claude.test.js, result: passes }
+  - claim: Chat, planning, ideas and read-only reviews use the helper and drop the old prefixes
+    done: [3, 4]
+    files: [server/chat.js, server/tasks.js, server/suggest.js, server/chat.test.js, .branch-space/code/server/chat.js.yaml, .branch-space/code/server/claude.js.yaml]
+    evidence:
+      - { kind: test, what: A chat run with a Read step shows "Reading README.md" then thinking again, test: server/chat.test.js, result: passes }
+      - { kind: command, what: Full test suite, command: npm test, result: 1073 pass, 0 fail }

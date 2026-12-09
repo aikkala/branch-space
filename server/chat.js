@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
-import { spawnClaude, eachLine, describeTool } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { extractObject } from './tasks.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
@@ -33,7 +33,7 @@ const MAX_CONTEXT = 6000;
 
 // What the chat shows while Claude replies. While it thinks (no tool in use) the activity is THINKING, and the chat
 // view shows changing "thinking" words of its own (web/src/thinkingWords.js); while a tool is in use it says which
-// ("Looking at …", see run). Only a reply to a command's output says so, so the person knows what Claude reacts to.
+// (a plain sentence like "Reading Settings.jsx", see plainToolActivity). Only a reply to a command's output says so, so the person knows what Claude reacts to.
 export const THINKING = null;
 
 /**
@@ -2395,7 +2395,7 @@ export class Chats extends EventEmitter {
       if (ev.session_id) sessionId = ev.session_id;
       if (ev.type === 'assistant') {
         for (const part of ev.message?.content ?? []) {
-          if (part.type === 'tool_use' && this.chats.has(branch)) this.update(branch, { activity: `Looking at ${describeTool(part)}` });
+          if (part.type === 'tool_use' && this.chats.has(branch)) this.update(branch, { activity: plainToolActivity(part) });
         }
       } else if (ev.type === 'user') {
         // A step finished (its result came back): Claude thinks again, so the chat shows its thinking words.
