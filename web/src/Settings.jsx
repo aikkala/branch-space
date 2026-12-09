@@ -488,6 +488,11 @@ export function ChatsSection() {
       setDraft(({ [key]: _gone, ...rest }) => rest);
       return;
     }
+    if (key === 'keepClosedTabs' && value < data.settings.keepClosedTabs
+        && !window.confirm(`Keep only the newest ${value} closed Console tabs? Older ones beyond that are removed with their output, in every project.`)) {
+      setDraft(({ [key]: _gone, ...rest }) => rest);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -520,6 +525,8 @@ export function ChatsSection() {
       {!data && !error && <p className="muted">Loading…</p>}
       {data && field('keepClosed', 'Closed chats to show',
         `How many closed chats “Earlier chats” keeps (at least ${data.limits.keepClosed.min}). When there are more, the oldest are deleted.`, null)}
+      {data && field('keepClosedTabs', 'Closed Console tabs to keep',
+        `How many closed tabs the Console keeps to open again (${data.limits.keepClosedTabs.min} to ${data.limits.keepClosedTabs.max}). Older closed tabs are removed with their output.`, null)}
       {data && field('oldDays', 'Old chats are older than',
         'How long a chat goes unused before the buttons in “Earlier chats” offer to close it, or to delete it once closed.',
         Number(draft.oldDays ?? data.settings.oldDays) === 1 ? 'day' : 'days')}

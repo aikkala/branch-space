@@ -30,7 +30,7 @@ symbols:
     fingerprint: 0f2c92ec
   ChatsSection:
     description: >
-      Settings' "Chats" part, kept for all projects: "Closed chats to show" (how many closed chats are kept; lowering it deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats.
+      Settings' "Chats" part, kept for all projects: "Closed chats to show" and "Closed Console tabs to keep" (how many closed ones are kept; lowering either deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats.
     fingerprint: 59e6593f
   UpdateSection:
     description: >

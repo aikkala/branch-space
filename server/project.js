@@ -116,7 +116,7 @@ export async function openProject(repoArg, opts = {}) {
   // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
   const chatJobs = new ChatJobs(dataDir);
   // The shared Console, one for the whole project: jobs as tabs, each with its runs (see consoleTabs.js).
-  const consoleTabs = new ConsoleTabs(dataDir, chatJobs);
+  const consoleTabs = new ConsoleTabs(dataDir, chatJobs, { keepClosed: () => readChatSettings().keepClosedTabs });
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
     jobs: chatJobs,
@@ -2578,9 +2578,10 @@ export async function openProject(repoArg, opts = {}) {
       });
       return 'started';
     },
-    /** Settings → Chats changed (for every project): keep only as many closed chats as it says, and tell the page. */
+    /** Settings → Chats changed (for every project): keep only as many closed chats and Console tabs as it says, and tell the page. */
     chatSettingsChanged() {
       chats.trimClosed();
+      consoleTabs.tidy();
       broadcast({ type: 'chatSettings', settings: chats.settings });
     },
     /** Call `fn` whenever the picture of this project changes (branches move, Claude starts or finishes). */
