@@ -31,7 +31,7 @@ symbols:
   ChatsSection:
     description: >
       Settings' "Chats" part, kept for all projects: "Closed chats to show" and "Closed Console tabs to keep" (how many closed ones are kept; lowering either deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats.
-    fingerprint: 59e6593f
+    fingerprint: 64827d4c
   UpdateSection:
     description: >
       Settings' "App updates" part: says whether a newer version (or release) of the app has been found, with a "Check for updates" button that turns into "Update now" (or "Restart now") once one is found, and for the installed copy the choice to update to every change or to releases only. While the app restarts its button stays locked on "Restarting…" with a spinner, also while the server is away, until the page reloads on the new version.

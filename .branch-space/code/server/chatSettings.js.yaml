@@ -9,7 +9,7 @@ symbols:
     fingerprint: 0bbadb88
   saveChatSettings:
     description: Changes some of the settings, refusing numbers out of range (fewer than 5 closed chats or Console tabs, or less than a day).
-    fingerprint: c4379b21
+    fingerprint: 0cfe74d7
   daysText:
     description: Says the age that makes a chat old as the buttons word it, "a day" or "3 days".
     fingerprint: b7a582e8
