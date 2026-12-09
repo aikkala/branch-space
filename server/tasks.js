@@ -517,7 +517,7 @@ export class Tasks extends EventEmitter {
       deps: Array.isArray(deps) && deps.length ? deps : null,
       // Started from Code Space ("New task here"): the component it is about, { id, kind, name, path } (see cleanFocus).
       focus: focus ?? null,
-      // false: Claude starts without the map digest (to compare its usage with and without, see compareUsage).
+      // true: the person unticked the Code Space summary, so Claude starts without the map digest.
       noMap: useMap === false ? true : undefined,
       // Files and pictures the person attached, for Claude to look at: [{ id, name, size, type }] (see attachments.js).
       attachments: Array.isArray(attachments) && attachments.length ? attachments : undefined,

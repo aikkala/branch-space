@@ -1,0 +1,22 @@
+done:
+  - A "Closed Console tabs to keep" setting (default 40, 5 to 1000) is saved with the chat settings and shown in Settings → Chats with a plain note
+  - Console pruning uses the setting in every open project
+  - Lowering the setting removes the extra oldest closed tabs and their output at once
+  - Clean up's two-week rule and the person's own Remove are unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The setting is read, saved, limited to 5-1000 and falls back to 40 like the chat one
+    done: [1]
+    files: [server/chatSettings.js, web/src/Settings.jsx]
+    evidence:
+      - { kind: test, what: Settings read/save/fallback, test: server/chatCleanup.test.js }
+  - claim: Console pruning follows the setting, and lowering it prunes immediately in every project
+    done: [2, 3, 4]
+    files: [server/consoleTabs.js, server/project.js]
+    evidence:
+      - { kind: test, what: Pruning with the setting and after lowering, test: server/consoleTabs.test.js }
+  - claim: Code Space descriptions are updated
+    done: [1, 2]
+    files: [.branch-space/code]
+    evidence:
+      - { kind: command, what: Map status, command: "node bin/branch-space.js map status" }

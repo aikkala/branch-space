@@ -85,11 +85,55 @@ export function consoleRunning(tabs = [], jobs = []) {
 /** Whether a run of tab `t` still runs. */
 export const tabBusy = (t, jobs = []) => tabRuns(t, jobs).some((j) => j.status === 'running');
 
-/** Who started a run, in a few words. */
-export function runWho(j) {
+/**
+ * Where the chat a run came from is now, and the message holding its command (the card of a command the person
+ * approved, `runId`, or of one Claude set up to run later, `laterId`). `chats`: the open chats by branch, each { id,
+ * messages }; `archive`: the closed chats (those closed with "New chat"), each { id, branch }. Returns null for a run
+ * that came from no chat (the person ran it in the Console), else { where, branch, chatId, messageId }:
+ * - 'open': the message is in the chat open about `branch` (the run's own chat first; a command set up to run later
+ *   moves along into the new chat when its chat is closed with "New chat"), or the run's chat is open there but the
+ *   message isn't in it any more (`messageId` null: the chat then opens at the bottom);
+ * - 'closed': the run's chat was closed with "New chat" and can be opened again from Earlier chats (its messages are
+ *   only on the page once it is, so `messageId` is the one to look for then);
+ * - 'gone': the chat was removed (and no open chat holds the message): nothing to open.
+ */
+export function runChat(j, chats = {}, archive = []) {
+  if (!j || j.source === 'person') return null;
+  const messageId = j.runId ?? j.laterId ?? null;
+  if (!messageId) return null;
+  const role = j.runId ? 'run' : 'later';
+  const chatId = j.chat?.id ?? null;
+  const open = Object.entries(chats ?? {}).filter(([, c]) => c);
+  const holds = ([, c]) => (c.messages ?? []).some((m) => m.role === role && m.id === messageId);
+  const holder = open.find((e) => chatId && e[1].id === chatId && holds(e)) ?? open.find(holds);
+  if (holder) return { where: 'open', branch: holder[0], chatId: holder[1].id ?? null, messageId };
+  const same = chatId ? open.find(([, c]) => c.id === chatId) : null;
+  if (same) return { where: 'open', branch: same[0], chatId, messageId: null };
+  const closed = chatId ? (archive ?? []).find((c) => c.id === chatId) : null;
+  if (closed) return { where: 'closed', branch: closed.branch, chatId, messageId };
+  return { where: 'gone', branch: j.chat?.branch ?? j.branch ?? null, chatId, messageId: null };
+}
+
+/**
+ * Who started a run, in a few words: "you ran it here", or for one that came from a chat which chat it was ("approved
+ * in the chat about feature/x", "set up in an earlier chat about main to run by itself"), or that the chat was removed.
+ * Without `chats` (not known), just "approved in a chat" or "set up in a chat to run by itself".
+ */
+export function runWho(j, chats = null, archive = []) {
   if (j?.source === 'person') return 'you ran it here';
-  if (j?.laterId) return 'set up in a chat to run by itself';
-  return 'approved in a chat';
+  const later = !!j?.laterId && !j?.runId;
+  const at = chats ? runChat(j, chats, archive) : null;
+  if (!at) return later ? 'set up in a chat to run by itself' : 'approved in a chat';
+  if (at.where === 'gone') return later ? 'set up to run by itself in a chat that was removed' : 'approved in a chat that was removed';
+  const chat = `${at.where === 'closed' ? 'an earlier chat' : 'the chat'} about ${at.branch}`;
+  return later ? `set up in ${chat} to run by itself` : `approved in ${chat}`;
+}
+
+/** The tooltip for a run's link back to its chat (see runChat). */
+export function runChatTitle(at) {
+  if (!at || at.where === 'gone') return '';
+  if (at.where === 'closed') return `Open this earlier chat about ${at.branch} again and show the message with this command. The chat about ${at.branch} now on show is kept under Earlier chats.`;
+  return at.messageId ? `Open the chat about ${at.branch} and show the message with this command` : `Open the chat about ${at.branch} (the message with this command isn't there any more)`;
 }
 
 /**

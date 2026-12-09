@@ -1,4 +1,4 @@
-// Settings → Chats: how many closed chats are kept and listed, and how many days unused make a chat "old" (for the
+// Settings → Chats: how many closed chats are kept and listed, how many closed Console tabs are kept, and how many days unused make a chat "old" (for the
 // "Close … older than …" and "Delete … older than …" buttons in the chat's "Earlier chats" list). Kept for the whole
 // app, in every project, in chat-settings.json in the app's state folder (like models.json, see models.js).
 
@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
 
-export const CHAT_SETTINGS_DEFAULTS = { keepClosed: 50, oldDays: 1 };
-export const CHAT_SETTINGS_LIMITS = { keepClosed: { min: 5, max: 1000 }, oldDays: { min: 1, max: 365 } };
+export const CHAT_SETTINGS_DEFAULTS = { keepClosed: 50, keepClosedTabs: 40, oldDays: 1 };
+export const CHAT_SETTINGS_LIMITS = { keepClosed: { min: 5, max: 1000 }, keepClosedTabs: { min: 5, max: 1000 }, oldDays: { min: 1, max: 365 } };
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 const FILE = 'chat-settings.json';
@@ -48,7 +48,9 @@ export function saveChatSettings(stateDir = STATE_DIR, changes = {}) {
     if (n == null) {
       throw new Error(key === 'keepClosed'
         ? `Closed chats to show must be a whole number from ${limits.min} to ${limits.max}`
-        : `The number of days must be a whole number from ${limits.min} to ${limits.max}`);
+        : key === 'keepClosedTabs'
+          ? `Closed Console tabs to keep must be a whole number from ${limits.min} to ${limits.max}`
+          : `The number of days must be a whole number from ${limits.min} to ${limits.max}`);
     }
     current[key] = n;
   }
@@ -64,8 +66,8 @@ export function daysText(days) {
 
 /**
  * The app-wide routes for Settings → Chats: GET gives the settings, their limits and defaults; POST
- * { settings: { keepClosed, oldDays } } changes some of them, after which `onChange(settings)` is called (to trim
- * every open project's closed chats and tell their pages).
+ * { settings: { keepClosed, keepClosedTabs, oldDays } } changes some of them, after which `onChange(settings)` is called (to trim
+ * every open project's closed chats and Console tabs and tell their pages).
  */
 export function chatSettingsRouter(stateDir = STATE_DIR, { onChange = () => {} } = {}) {
   const router = express.Router();

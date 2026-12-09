@@ -1,13 +1,18 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useState } from 'react';
 import { Console } from './Console.jsx';
 import { Window, usePhone } from './Window.jsx';
-import { besideChatBox } from './chatPlacement.js';
+import { besideChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
 // "Console" button, or brought up on the right tab by whatever needs it (a job's line in a chat, "Move to Console", a job
 // asking for a password, a web page a job made). It can be moved, resized, folded away and made to fill the page like
 // every other window, and remembers where it was put. Until then it sits beside the chat when the chat is open (so it
-// doesn't cover it), or on the right of the page. On a phone or a narrow screen it fills the screen, with a button back.
+// doesn't cover it), or on the right of the page, and moves along with the chat while the chat is dragged or resized.
+// On a phone or a narrow screen it fills the screen, with a button back.
+
+// The Console's contents, drawn again only when what they show changes: while the chat is dragged only the window's
+// frame moves along, so terminal output isn't redrawn on every movement of the mouse.
+const ConsoleContents = memo(Console);
 
 const NARROW_QUERY = '(max-width: 760px)';
 
@@ -44,15 +49,20 @@ function measureChat() {
 /**
  * The Console window. `tabs`, `jobs`, `branches`, `defaultBranch`, `toast`: as for Console. `chatOpen` and `chatBranch`:
  * whether the chat is open and on which branch (a new job runs there by default); `chatPlace` (the chat's placement)
- * changes when the chat is moved, so the Console moves along while it has no place of its own. `look` / `onLook`: the
- * tab on show; `page` / `onPage`: a web page a job made, shown inside the Console. `focus` changes each time something
- * asks for the Console: it unfolds and shows the tab. `onClose` closes the window (what runs there goes on).
+ * changes when the chat is moved, so the Console moves along while it has no place of its own; while the chat is being
+ * dragged or resized it says where it is at each movement (tellChatMoving in chatPlacement.js) and the Console follows
+ * it live. `look` / `onLook`: the tab on show; `page` / `onPage`: a web page a job made, shown inside the Console.
+ * `focus` changes each time something asks for the Console: it unfolds and shows the tab. `onClose` closes the window
+ * (what runs there goes on).
+ * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
  */
-export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose }) {
+export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat }) {
   const phone = usePhone();
   const narrow = useNarrow();
   const [chat, setChat] = useState(null);
   const [below, setBelow] = useState(null); // where the top bar ends, for a narrow page
+  const [live, setLive] = useState(null); // where the chat is while it is being dragged or resized
+  useEffect(() => onChatMoving(setLive), []);
   // Where the chat is, so the Console can sit beside it (measured again when the chat opens, moves or the page resizes).
   useLayoutEffect(() => {
     const measure = () => {
@@ -63,7 +73,8 @@ export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chat
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [chatOpen, chatPlace, focus]);
-  const beside = !phone && !narrow && chat ? besideChatBox(chat.box, chat.W, chat.H) : null;
+  const at = chatOpen ? live ?? chat : null;
+  const beside = !phone && !narrow && at ? besideChatBox(at.box, at.W, at.H) : null;
   const small = phone || narrow;
   // (On a narrow page it fills the page under the top bar, which keeps its buttons, "Console" among them, in sight.)
   const style = beside ? { left: beside.x, top: beside.y, width: beside.w, height: beside.h, right: 'auto', bottom: 'auto' }
@@ -81,8 +92,9 @@ export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chat
         )}
       </div>
       <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
-      <Console tabs={tabs} jobs={jobs} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
-               look={look} onLook={onLook} focus={focus} toast={toast} page={page} onPage={onPage} />
+      <ConsoleContents tabs={tabs} jobs={jobs} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
+                       look={look} onLook={onLook} focus={focus} toast={toast} page={page} onPage={onPage}
+                       chats={chats} archive={archive} onShowChat={onShowChat} />
     </Window>
   );
 }

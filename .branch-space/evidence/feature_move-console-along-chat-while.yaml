@@ -1,0 +1,54 @@
+done:
+  - While the chat is dragged or resized, the Console window (when it has no place of its own) moves along beside it at every movement, not only when the mouse is let go
+  - Dragging stays smooth with a busy Console tab, because only the Console window's frame moves and its contents are not redrawn on every movement
+  - When the drag ends, the Console is where it was during the last movement (no jump)
+  - When it follows is unchanged - not once the person has moved the Console (until "back to its usual place"), nor with the chat full-page, folded, closed, or on a phone or narrow page
+  - Code Space descriptions of the touched files are updated, and the CLAUDE.md checks pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat tells the Console window where it is at every movement of a drag or resize, and when the drag ends, without the rest of the page being redrawn.
+    done: [1]
+    files: [web/src/chatPlacement.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: The chat's live box is told at each movement and at the end, test: server/chatPlacement.test.js }
+      - kind: gif
+        what: Moving then resizing the chat with the Console open on a busy tab (new code) - the Console stays beside it throughout
+        file: console-follows-chat-new.gif
+        result: In headless Chrome (1600x900) the Console sat exactly beside the chat at 48 of 48 steps of a move and a resize.
+      - kind: gif
+        what: The same on the code before this change, for comparison - the Console stays behind and jumps at the end
+        file: console-follows-chat-old.gif
+        result: 0 of 48 steps had the Console beside the chat.
+      - { kind: picture, what: Mid-drag with the new code, file: new-mid-drag.png }
+      - { kind: picture, what: Mid-drag with the old code, file: old-mid-drag.png }
+  - claim: The Console window follows the live chat box by moving only its outer frame; the Console inside it is not drawn again during the drag.
+    done: [2]
+    files: [web/src/ConsoleWindow.jsx, server/consoleLook.test.js]
+    evidence:
+      - { kind: test, what: The Console window listens for the live box and keeps the Console itself memoised, test: [server/chatPlacement.test.js, server/consoleLook.test.js] }
+      - kind: table
+        what: Frame times in headless Chrome while dragging the chat, with a Console tab printing a line every 20 ms (no screenshots taken)
+        table: |
+          version | Console beside chat during drag | median frame | 95th percentile | longest
+          before  | 0/48 steps                       | 16.7 ms      | 33.4 ms         | 33.4 ms
+          after   | 48/48 steps                      | 16.7 ms      | 33.4 ms         | 33.4 ms
+        result: Following live costs no measurable smoothness; the busy tab kept printing throughout.
+  - claim: At the end of a drag the Console stays where it was at the last movement.
+    done: [3]
+    files: [server/chatPlacement.test.js]
+    evidence:
+      - { kind: test, what: Beside-the-chat place during the last movement equals the place once the chat is let go, for moves and resizes, test: server/chatPlacement.test.js }
+      - { kind: text, what: Browser check, text: "In headless Chrome the Console's box just before and just after letting go of the mouse was identical, both for a move and a resize." }
+  - claim: When the Console follows is unchanged.
+    done: [4]
+    files: [web/src/ConsoleWindow.jsx]
+    evidence:
+      - kind: text
+        what: Browser check of a Console with a place of its own
+        text: "After moving the Console by hand, it did not move at any of 10 steps of dragging the chat; after its 'put back in its usual place' button it followed the chat again. Phone, narrow page, full-page, folded and closed chats keep the old rule: the live box is only used where the measured one was (not on a phone or narrow page, and only while the chat is open), and a full, folded or phone chat can't be dragged."
+  - claim: Code Space descriptions describe the live following and the new chat-to-Console messages.
+    done: [5]
+    files: [.branch-space/code/web/src/ChatPanel.jsx.yaml, .branch-space/code/web/src/ConsoleWindow.jsx.yaml, .branch-space/code/web/src/chatPlacement.js.yaml, .branch-space/evidence/feature_move-console-along-chat-while.yaml]
+    evidence:
+      - { kind: command, what: Touched descriptions are up to date, command: "node bin/branch-space.js map status | grep -E 'ChatPanel|ConsoleWindow|chatPlacement' ; test $? -eq 1" }
+      - { kind: command, what: Full test suite, command: npm test }

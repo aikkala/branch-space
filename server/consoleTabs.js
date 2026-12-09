@@ -14,12 +14,13 @@ import { blankSecrets } from './secrets.js';
 // a branch (its own by default, or another, typically where Claude built a fix), and "Edit and re-run" changes the
 // command first. Each run is a job of its own, with the version of the code it ran on (branch, commit, and whether its
 // folder had changes not yet committed), so earlier runs can be compared with later ones. Finished tabs can be
-// closed; closed tabs are kept in a history the person can reopen, until there are too many (MAX_CLOSED).
+// closed; closed tabs are kept in a history the person can reopen, until there are too many (Settings → Chats, MAX_CLOSED
+// when nothing was chosen).
 //
 // Claude in any chat is told the Console's tabs with each message (see consoleNote), and may read every run's whole
 // saved output.
 
-/** Closed tabs kept to reopen (the oldest go first, with their runs' saved output), and runs kept per tab. */
+/** Closed tabs kept to reopen unless Settings says otherwise (the oldest go first, with their runs' saved output), and runs kept per tab. */
 export const MAX_CLOSED = 40;
 export const MAX_RUNS = 30;
 /** The longest name a tab may have. */
@@ -43,8 +44,9 @@ export function cleanTabName(name) {
  * Emits 'tab' with a tab's view whenever it changes, and 'tabGone' with its id when it goes for good.
  */
 export class ConsoleTabs extends EventEmitter {
-  constructor(dataDir, jobs, { now = () => Date.now() } = {}) {
+  constructor(dataDir, jobs, { now = () => Date.now(), keepClosed = () => MAX_CLOSED } = {}) {
     super();
+    this.keepClosed = keepClosed;
     this.jobs = jobs;
     this.now = now;
     this.file = dataDir ? path.join(dataDir, 'console-tabs.json') : null;
@@ -202,10 +204,13 @@ export class ConsoleTabs extends EventEmitter {
     return this.view(t);
   }
 
-  /** Forget the closed tabs beyond the newest MAX_CLOSED, with their runs' saved output. */
+  /** Forget the closed tabs beyond the newest few Settings allows (MAX_CLOSED if unset), with their runs' saved output. */
   tidy() {
+    let keep = Number(this.keepClosed());
+    if (!Number.isInteger(keep) || keep < 0) keep = MAX_CLOSED;
     const closed = [...this.tabs.values()].filter((t) => t.closed).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
-    for (const t of closed.slice(MAX_CLOSED)) this.drop(t.id);
+    for (const t of closed.slice(keep)) this.drop(t.id);
+    this.save();
   }
 
   /** Forget tab `id` for good, with its runs (none of them may still run). */
@@ -216,6 +221,26 @@ export class ConsoleTabs extends EventEmitter {
     for (const r of t.runs) this.jobs.drop(r);
     this.save();
     this.emit('tabGone', id);
+  }
+
+  /** Remove closed tab `id` for good, with its runs and their saved output. Open tabs and tabs with a run going are refused. */
+  remove(id) {
+    const t = this.mustGet(id);
+    if (!t.closed) throw new Error('Close this tab first; only closed tabs can be removed.');
+    if (this.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
+    this.drop(id);
+    return id;
+  }
+
+  /** Remove every closed tab for good (those with a run going stay). Returns the ids removed. */
+  removeClosed() {
+    const gone = [];
+    for (const t of [...this.tabs.values()]) {
+      if (!t.closed || this.busy(t)) continue;
+      this.drop(t.id);
+      if (!this.tabs.has(t.id)) gone.push(t.id);
+    }
+    return gone;
   }
 
   /** Job `id` was forgotten (too old, say): it leaves its tab, and a tab left with no runs goes. */
@@ -232,14 +257,49 @@ export class ConsoleTabs extends EventEmitter {
   }
 }
 
-/** Who started a Console run, in words for Claude. */
-const whoRan = (j) => (j.source === 'person' ? 'the person ran it themselves' : j.runId ? 'approved in a chat' : j.laterId ? 'set up in a chat to run by itself' : '');
+/**
+ * Where the chat a Console run `j` came from is now (as runChat in web/src/consoleTabs.js works it out for the page):
+ * { where: 'open' | 'closed' | 'gone', branch }, or null for a run that came from no chat. `chats`: the open chats,
+ * each { id, branch, messages }; `archive`: the closed ones, each { id, branch }. 'open' when an open chat holds the
+ * message with its command (the run's own chat first: one set up to run later moves along into the new chat when its
+ * chat is closed with "New chat") or is the run's chat; 'closed' when its chat was closed with "New chat"; 'gone' when
+ * it was removed.
+ */
+export function runChatWhere(j, chats = [], archive = []) {
+  if (!j || j.source === 'person') return null;
+  const id = j.runId ?? j.laterId ?? null;
+  if (!id) return null;
+  const role = j.runId ? 'run' : 'later';
+  const chatId = j.chat?.id ?? null;
+  const open = [...(chats ?? [])].filter(Boolean);
+  const holds = (c) => (c.messages ?? []).some((m) => m.role === role && m.id === id);
+  const holder = open.find((c) => chatId && c.id === chatId && holds(c)) ?? open.find(holds) ?? (chatId ? open.find((c) => c.id === chatId) : null);
+  if (holder) return { where: 'open', branch: holder.branch };
+  const closed = chatId ? (archive ?? []).find((c) => c.id === chatId) : null;
+  if (closed) return { where: 'closed', branch: closed.branch };
+  return { where: 'gone', branch: j.chat?.branch ?? j.branch ?? null };
+}
+
+/**
+ * Who started a Console run, in words for Claude: the person, or which chat it came from (`j.fromChat`: see runChatWhere;
+ * when not known, just "a chat").
+ */
+export function whoRan(j) {
+  if (j.source === 'person') return 'the person ran it themselves';
+  if (!j.runId && !j.laterId) return '';
+  const later = !j.runId;
+  const at = j.fromChat;
+  if (at?.where === 'gone') return later ? 'set up to run by itself in a chat that was removed since' : 'approved in a chat that was removed since';
+  const chat = at?.branch ? `${at.where === 'closed' ? 'an earlier, closed chat' : 'the chat'} about ${at.branch}` : 'a chat';
+  return later ? `set up in ${chat} to run by itself` : `approved in ${chat}`;
+}
 
 /**
  * What Claude is told with every message about the Console (`tabs`: its open ones and the latest closed ones, each
  * { n, name, closed, runs: [job views, oldest first, each with `text`: the end of its output as plain text (only the
  * latest run of an open tab needs it), `file`: where its whole output is, `fresh`: it ended since Claude last heard,
- * `head`: its branch's commit now] }): each tab's command and runs, the version each ran on and how it went, with the
+ * `head`: its branch's commit now, `fromChat`: where the chat it came from is now, see runChatWhere] }): each tab's
+ * command and runs, the version each ran on, who started it (which chat) and how it went, with the
  * end of the latest run's output; and where every run's whole output is saved, so runs can be compared. '' when the
  * Console is empty.
  */

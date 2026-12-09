@@ -5,7 +5,7 @@ import { MadeFiles } from './ChatRun.jsx';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { jobCard } from './chatRun.js';
 import {
-  closedTabs, openTabs, rerunChoices, runWho, shownTab, tabBusy, tabRuns, tabTitle, versionTitle, versionWords,
+  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, shownTab, tabBusy, tabRuns, tabTitle, versionTitle, versionWords,
 } from './consoleTabs.js';
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
@@ -14,7 +14,7 @@ import {
 // "Run again" runs it again on the latest version of its own branch, "Run again on…" on another branch's (where Claude
 // built a fix, say), and "Edit and run again" changes the command first (these sit in the tab's top bar, with Stop); the runs stay in the tab as a history the person can
 // switch between. "+ New job" runs a command of the person's own. Finished tabs can be closed; closed ones are listed
-// under "Closed", from where they can be opened again. Everything run here runs without the chat's approval step, as
+// under "Closed", from where they can be opened again or removed for good. Everything run here runs without the chat's approval step, as
 // the person typed or confirmed it themselves, and Claude in every chat can see it.
 
 /** The time now, ticking every second while `on`. */
@@ -36,8 +36,10 @@ function useNow(on) {
  * `look`: the tab on show (`onLook(id)` changes it); `focus` changes each time the Console is asked to show a tab (it then
  * leaves the New job form or the closed list, also for the tab already picked); `page` (`onPage(page)`): a web page a job
  * made, shown over the Console's view.
+ * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
+ * calls `onShowChat(where)` (see runChat in consoleTabs.js), which opens the chat at the message with its command.
  */
-export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, focus = 0, toast, page = null, onPage }) {
+export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, focus = 0, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
   const [view, setView] = useState('tab'); // 'tab', 'new' (the New job form) or 'closed' (the closed tabs)
   const open = openTabs(tabs);
   const closed = closedTabs(tabs);
@@ -88,11 +90,11 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
               (“Move to Console”), ask Claude to run something in the Console, or start one of your own with “+ New job”.
               Here you can run a job again, on the latest version of its branch or of another one, and compare the runs.
             </p>
-            <button type="button" className="msg-build" onClick={() => setView('new')}>New job…</button>
           </div>
         )}
         {showing === 'tab' && shown && (
-          <TabView key={shown.id} tab={shown} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} />
+          <TabView key={shown.id} tab={shown} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage}
+                   chats={chats} archive={archive} onShowChat={onShowChat} />
         )}
         {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
       </div>
@@ -104,9 +106,10 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
  * One tab: a top bar with how the run on show stands and its buttons (Stop while it runs; Run again, Run again on…,
  * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
- * version it ran on, its live output, the answer box when it waits for one (see JobInput) and what it made.
+ * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
+ * output, the answer box when it waits for one (see JobInput) and what it made.
  */
-function TabView({ tab, jobs, branches, defaultBranch, onPage }) {
+function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -211,7 +214,7 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage }) {
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
           <span className="console-version small" title={versionTitle(run, branches)}>
-            On <b>{versionWords(run, branches) || 'an unknown version'}</b> · {runWho(run)}
+            On <b>{versionWords(run, branches) || 'an unknown version'}</b> · <RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
           </span>
           <TypeNote type={run.type} when={run.status === 'running' ? 'now' : 'was'} />
         </div>
@@ -222,6 +225,19 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage }) {
         {!expanded && run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
       </div>
     </section>
+  );
+}
+
+/**
+ * Who started a run (see runWho): for one that came from a chat still there, a link that opens that chat at the message
+ * with its command; otherwise plain words (the person ran it here, or its chat was removed).
+ */
+function RunWho({ run, chats, archive, onShowChat }) {
+  const words = runWho(run, chats, archive);
+  const at = chats ? runChat(run, chats, archive) : null;
+  if (!at || at.where === 'gone' || !onShowChat) return words;
+  return (
+    <button type="button" className="link console-run-chat" onClick={() => onShowChat(at)} title={runChatTitle(at)}>{words}</button>
   );
 }
 
@@ -333,8 +349,13 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
   );
 }
 
-/** The closed tabs, latest closed first, each with its command, how many runs and the last one's version, and "Open again". */
+/**
+ * The closed tabs, latest closed first, each with its command, how many runs and the last one's version, "Open again" and
+ * "Remove" (for good, with its output, after asking); "Remove all" at the top does so for every closed tab. The list
+ * itself updates as the server tells the page a tab is gone.
+ */
 function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
+  const [removing, setRemoving] = useState(false);
   const reopen = async (t) => {
     try {
       const res = await api(`/api/console/tabs/${encodeURIComponent(t.id)}/reopen`, {});
@@ -343,22 +364,56 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
       toast?.(err.message, 'error');
     }
   };
+  const remove = async (t) => {
+    if (!window.confirm('Remove this tab and its output for good? This can\'t be undone.')) return;
+    setRemoving(true);
+    try {
+      await api(`/api/console/tabs/${encodeURIComponent(t.id)}/remove`, {});
+    } catch (err) {
+      toast?.(err.message, 'error');
+    } finally {
+      setRemoving(false);
+    }
+  };
+  const removeAll = async () => {
+    const n = tabs.length;
+    if (!window.confirm(`Remove ${n === 1 ? 'the closed tab' : `all ${n} closed tabs`} and ${n === 1 ? 'its' : 'their'} output for good? This can't be undone.`)) return;
+    setRemoving(true);
+    try {
+      await api('/api/console/closed/remove', {});
+    } catch (err) {
+      toast?.(err.message, 'error');
+    } finally {
+      setRemoving(false);
+    }
+  };
   return (
     <section className="console-tab console-closed" aria-label="Closed tabs">
-      <h3 className="small">Closed tabs</h3>
-      <p className="muted small">Their output is kept (and Claude can still read it). Open one again to see it or run it again.</p>
+      <div className="console-closed-head">
+        <h3 className="small">Closed tabs</h3>
+        {tabs.length > 0 && (
+          <button type="button" className="link small console-closed-remove-all" disabled={removing} onClick={removeAll}
+                  title="Remove every closed tab and its output for good">Remove all</button>
+        )}
+      </div>
+      <p className="muted small">Their output is kept (and Claude can still read it). Open one again to see it or run it again, or remove it for good.</p>
       <ul className="console-closed-list">
         {tabs.map((t) => {
           const runs = tabRuns(t, jobs);
           const last = runs.at(-1);
           return (
-            <li key={t.id}>
-              <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">
+            <li key={t.id} className="console-closed-item">
+              <div className="console-closed-info">
                 <b>{tabTitle(t, jobs)}</b>
                 <span className="muted small">
                   {runs.length} {runs.length === 1 ? 'run' : 'runs'}{last ? ` · last on ${versionWords(last, branches)} · ${jobCard(last, last).state}` : ''}
                 </span>
-              </button>
+              </div>
+              <span className="console-closed-buttons">
+                <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">Open again</button>
+                <button type="button" className="console-closed-remove" disabled={removing} onClick={() => remove(t)}
+                        title="Remove this tab and its output for good">Remove</button>
+              </span>
             </li>
           );
         })}

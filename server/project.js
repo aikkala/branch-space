@@ -20,7 +20,7 @@ import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SE
 import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
 import { fileDiff } from './codemap.js';
 import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
-import { CodeSpace, cleanFocus, compareUsage, describePrompt } from './codespace.js';
+import { CodeSpace, cleanFocus, describePrompt } from './codespace.js';
 import { Reviews, fetchPr, mergeInto } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
 import { writePrText } from './prText.js';
@@ -116,7 +116,7 @@ export async function openProject(repoArg, opts = {}) {
   // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
   const chatJobs = new ChatJobs(dataDir);
   // The shared Console, one for the whole project: jobs as tabs, each with its runs (see consoleTabs.js).
-  const consoleTabs = new ConsoleTabs(dataDir, chatJobs);
+  const consoleTabs = new ConsoleTabs(dataDir, chatJobs, { keepClosed: () => readChatSettings().keepClosedTabs });
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
     jobs: chatJobs,
@@ -634,11 +634,6 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ ref, hasMap: await codeSpace.hasMap(ref) });
   }));
 
-  // Code Space: the simple comparison of Claude's usage on tasks started with and without the map digest.
-  router.get('/codespace/usage', wrap(async (_req, res) => {
-    res.json(compareUsage(Object.values(jobs.list())));
-  }));
-
   // "Describe this project": an ordinary task on `code-space/describe` (or -2, -3, … when taken) that writes the
   // project's .branch-space/ descriptions. `parts`: the parts of the project to describe (all when empty), out of
   // `all` (every part's name, so Claude is told which ones to leave out). `missing`: for chosen parts that are partly
@@ -1102,6 +1097,9 @@ export async function openProject(repoArg, opts = {}) {
   // A finished tab is closed (kept among the closed ones), or a closed one opened again, or renamed.
   router.post('/console/tabs/:id/close', wrap(async (req, res) => res.json({ tab: consoleTabs.close(req.params.id) })));
   router.post('/console/tabs/:id/reopen', wrap(async (req, res) => res.json({ tab: consoleTabs.reopen(req.params.id) })));
+  // Closed tabs removed for good, with their runs and saved output: one, or all of them (open tabs are refused).
+  router.post('/console/tabs/:id/remove', wrap(async (req, res) => res.json({ removed: [consoleTabs.remove(req.params.id)] })));
+  router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
   router.post('/console/tabs/:id/rename', wrap(async (req, res) => res.json({ tab: consoleTabs.rename(req.params.id, req.body.name ?? null) })));
 
   // A command set up in the chat to run by itself once some work has finished: the person approves it once (it then
@@ -1212,15 +1210,14 @@ export async function openProject(repoArg, opts = {}) {
     return job;
   };
   const currentDefault = async () => repo.defaultBranch(await repo.branches());
-  // Code Space (stage 4): what a task starting from `base` gets from the map: { focus, digest, map } for jobs.start.
-  // `map` is set only when `base` has a map ({ digest: false } when the person chose to start without it), so the
-  // usage comparison knows which tasks could have had the digest. Never stops a task from starting.
+  // Code Space (stage 4): what a task starting from `base` gets from the map: { focus, digest } for jobs.start.
+  // Never stops a task from starting.
   const mapFor = async (base, { focus = null, useMap = true } = {}) => {
     try {
       if (!(await codeSpace.hasMap(base))) return { focus: focus ?? undefined };
-      if (!useMap) return { focus: focus ?? undefined, map: { digest: false } };
+      if (!useMap) return { focus: focus ?? undefined };
       const digest = await codeSpace.digest(base, focus);
-      return { focus: focus ?? undefined, digest: digest ?? undefined, map: { digest: !!digest } };
+      return { focus: focus ?? undefined, digest: digest ?? undefined };
     } catch (err) {
       log.error(`branch-space: map digest: ${err.message}`);
       return { focus: focus ?? undefined };
@@ -2581,9 +2578,10 @@ export async function openProject(repoArg, opts = {}) {
       });
       return 'started';
     },
-    /** Settings → Chats changed (for every project): keep only as many closed chats as it says, and tell the page. */
+    /** Settings → Chats changed (for every project): keep only as many closed chats and Console tabs as it says, and tell the page. */
     chatSettingsChanged() {
       chats.trimClosed();
+      consoleTabs.tidy();
       broadcast({ type: 'chatSettings', settings: chats.settings });
     },
     /** Call `fn` whenever the picture of this project changes (branches move, Claude starts or finishes). */

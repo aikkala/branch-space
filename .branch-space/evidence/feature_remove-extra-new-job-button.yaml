@@ -1,0 +1,17 @@
+done:
+  - The empty Console no longer shows a "New job…" button below its text
+  - The text and the top "+ New job" button stay as they were
+  - The project's checks (node --check, npm test, vite build) pass
+claims:
+  - claim: The empty Console no longer shows the "New job…" button under its explanation
+    done: [1, 2]
+    files: [web/src/Console.jsx]
+    evidence:
+      - { kind: command, what: Button text is gone from the Console, command: "! grep -q 'New job…' web/src/Console.jsx", result: "exit 0 - text not found" }
+      - { kind: command, what: Top "+ New job" button is still there, command: "grep -q 'term-add' web/src/Console.jsx && grep -q '+ New job' web/src/Console.jsx", result: "exit 0" }
+      - { kind: command, what: Build succeeds, command: "npx vite build", result: "built, exit 0" }
+  - claim: The existing test suite still passes after the change
+    done: [3]
+    files: [web/src/Console.jsx]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1115 pass, 0 fail" }

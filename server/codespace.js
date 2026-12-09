@@ -1478,49 +1478,6 @@ export function describePrompt({ parts = [], others = [], existing = false, miss
   return lines.filter((l, i, all) => l !== '' || all[i - 1] !== '').join('\n');
 }
 
-const median = (xs) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
-
-/** All the tokens one job's run used (input, cache writes and reads, output), or null when it wasn't recorded. */
-export function jobTokens(job) {
-  const u = job?.usage;
-  if (!u) return null;
-  return (u.input ?? 0) + (u.cacheWrite ?? 0) + (u.cacheRead ?? 0) + (u.output ?? 0);
-}
-
-/**
- * The simple comparison of Claude's usage with and without the map digest (docs/code-space.md, "Starting from the
- * map"). Counts finished, plain tasks that ran in one go (no continuing or answering) in a project that had a map
- * (`job.map`), leaving out "Describe this project" itself. For each group: { tasks, tokens, costUsd, turns, seconds }
- * (medians), and `change`: how much fewer (negative) or more tokens the tasks with the digest typically used, as a
- * fraction, once both groups have at least `minEach` tasks.
- */
-export function compareUsage(jobs, { minEach = 3 } = {}) {
-  const groups = { withDigest: [], withoutDigest: [] };
-  for (const j of jobs) {
-    if (j?.kind !== 'task' || j.status !== 'done' || !j.map || j.purpose === 'describe') continue;
-    if (j.attempts?.length || j.questions?.length || jobTokens(j) == null) continue;
-    groups[j.map.digest ? 'withDigest' : 'withoutDigest'].push(j);
-  }
-  const sum = (list) => ({
-    tasks: list.length,
-    tokens: median(list.map(jobTokens)),
-    costUsd: median(list.map((j) => j.costUsd).filter((c) => typeof c === 'number')),
-    turns: median(list.map((j) => j.usage.turns).filter((t) => typeof t === 'number')),
-    seconds: median(list.filter((j) => j.endedAt && j.startedAt).map((j) => Math.round((j.endedAt - j.startedAt) / 1000))),
-  });
-  const withDigest = sum(groups.withDigest);
-  const withoutDigest = sum(groups.withoutDigest);
-  const change = withDigest.tasks >= minEach && withoutDigest.tasks >= minEach && withoutDigest.tokens > 0
-    ? withDigest.tokens / withoutDigest.tokens - 1
-    : null;
-  return { withDigest, withoutDigest, change, minEach };
-}
-
 /**
  * A folder with a `branch-space` command in it, for putting first on a job's PATH, so `branch-space map confirm`
  * runs this copy of Branch Space. Returns the folder.

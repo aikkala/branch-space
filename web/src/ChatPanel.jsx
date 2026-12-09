@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
-import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
+import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
 import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
@@ -59,6 +59,23 @@ function useArea(ref, open) {
   return area;
 }
 
+/** How far down the page the top bar reaches (it wraps to two or three rows on a narrow page), kept up to date, or null. */
+function useTopBarBottom() {
+  const [below, setBelow] = useState(null);
+  useEffect(() => {
+    const bar = document.querySelector('.branch-topbar');
+    const app = bar?.parentElement;
+    if (!bar || !app) return undefined;
+    const measure = () => setBelow(Math.round(bar.getBoundingClientRect().bottom - app.getBoundingClientRect().top));
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(bar);
+    return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
+  }, []);
+  return below;
+}
+
 // The window buttons' pictures are shared with every other window (Window.jsx), so they all look the same.
 
 /**
@@ -88,8 +105,11 @@ function useArea(ref, open) {
  * `draft` ({ branch, text, attachments, n }, a new `n` each time) is a message handed over to this chat unsent, such as
  * the New task form's "Talk it over first": it goes into the message box (after anything already typed there) with
  * its files attached, for the person to add to and send.
+ * `find` ({ branch, id, n }, a new `n` each time) asks the chat to show message `id` on `branch` (a Console run's link
+ * back to the command it came from): it is scrolled into view and lights up for a moment; without `id`, or when the
+ * message isn't in the chat any more, the chat shows its newest messages.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -185,6 +205,36 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     } else el.scrollTop = el.scrollHeight;
   }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep]);
 
+  // Asked to show a message (a Console run's link to its command): unfold, bring it into view and light it up for a
+  // moment; when it isn't here (any more), the newest messages show. (After the effect above, which keeps the newest
+  // in view, so this one has the last word.)
+  const findTaken = useRef(0);
+  useEffect(() => {
+    if (!open || !find?.n || find.n === findTaken.current || find.branch !== branch) return undefined;
+    findTaken.current = find.n;
+    setMinimised(false);
+    setShowHistory(false);
+    const t = setTimeout(() => {
+      const list = listRef.current;
+      if (!list) return;
+      const el = find.id ? [...list.querySelectorAll('[data-msg]')].find((x) => x.dataset.msg === find.id) : null;
+      if (!el) {
+        list.scrollTop = list.scrollHeight;
+        return;
+      }
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.remove('msg-found');
+      void el.offsetWidth; // (so a second click lights it up again)
+      el.classList.add('msg-found');
+      setTimeout(() => el.classList.remove('msg-found'), 2600);
+    }, 80);
+    return () => clearTimeout(t);
+  }, [find, branch, open]);
+
+  // In its usual place the chat starts under the top bar's real height, so a wrapped bar keeps its buttons in sight.
+  // (Measured before the closed chat returns early: a hook must run on every render.)
+  const belowBar = useTopBarBottom();
+
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
   // (An approved command runs as a job, shown in its card here.)
@@ -225,6 +275,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       moved = true;
       last = edge ? resizeBox(start, edge, dx, dy, W, H) : moveBox(start, dx, dy, W, H);
       setLiveBox(last);
+      tellChatMoving({ box: last, W, H }); // the Console window beside the chat moves along at once
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -232,6 +283,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       window.removeEventListener('pointercancel', up);
       setDragging(null);
       setLiveBox(null);
+      if (last) tellChatMoving(null);
       if (last) onPlacement({ box: last, full: false });
     };
     window.addEventListener('pointermove', move);
@@ -240,7 +292,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
   const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' } : undefined;
+  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' }
+    : !phone && !full && belowBar && belowBar + 8 > 56 ? { top: belowBar + 8 } : undefined;
   const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
 
   const send = async (e) => {

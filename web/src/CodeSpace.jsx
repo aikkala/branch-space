@@ -128,7 +128,6 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const [pick, setPick] = useState(0);
   const [changesOpen, setChangesOpen] = useState(false);
   const [describing, setDescribing] = useState(false); // the "Describe this project" form is open
-  const [usageOpen, setUsageOpen] = useState(false);
   const [info, setInfo] = useState(INFO_START); // the info box: folded to a tab when zoomed in, unless opened
   const searchRef = useRef(null);
   const [prRefs, setPrRefs] = useState(null); // { head, base, comparedTo }: the PR's code, once downloaded
@@ -1228,7 +1227,6 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 <button className="link" onClick={() => setDescribing(true)}
                         title={`Parts with files not described yet or descriptions that may be out of date: ${undescribedGroups.map((p) => `${groupLabel(p.group)} (${progressText(p)})`).join(', ')}`}>{describeMoreLabel(undescribedGroups)}</button>
               )}
-              <button className="link" onClick={() => setUsageOpen((o) => !o)}>Does the map save Claude work?</button>
             </p>
           )}
           {model?.leftovers?.length > 0 && (
@@ -1249,7 +1247,6 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
       {!overview && !focusView && !tourWorkflow && workflows.length > 0 && <WorkflowPicker workflows={workflows} onPick={startTour} changes={workflowChanges ? changeOf : null} />}
 
-      {usageOpen && <UsageBox onClose={() => setUsageOpen(false)} />}
       </div>
 
       {describing && model && (
@@ -1823,63 +1820,5 @@ function DescribeDialog({ groups, filesOf, existing, preselect, onCancel, onStar
         </div>
       </form>
     </Modal>
-  );
-}
-
-const tokenText = (n) => (n == null ? '–' : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString()} thousand` : String(Math.round(n)));
-const timeText = (s) => (s == null ? '–' : s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
-
-/**
- * The simple comparison of how much Claude used on tasks started with the map's summary and without it
- * (GET /api/codespace/usage; see compareUsage in server/codespace.js).
- */
-function UsageBox({ onClose }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  useEffect(() => {
-    api('/api/codespace/usage').then(setData, (err) => setError(err.message));
-  }, []);
-  const row = (label, g) => (
-    <tr>
-      <th scope="row">{label}</th>
-      <td>{g.tasks}</td>
-      <td>{tokenText(g.tokens)}</td>
-      <td>{g.costUsd == null ? '–' : `$${g.costUsd.toFixed(2)}`}</td>
-      <td>{g.turns == null ? '–' : Math.round(g.turns)}</td>
-      <td>{timeText(g.seconds)}</td>
-    </tr>
-  );
-  return (
-    <div className="cs-usage">
-      <button className="close" onClick={onClose} aria-label="Close" title="Close">×</button>
-      <h3>Does the map save Claude work?</h3>
-      {error && <p className="error small">{error}</p>}
-      {!data && !error && <p className="activity small"><span className="spinner" />Loading…</p>}
-      {data && (
-        <>
-          <p className="muted small">
-            Finished tasks in this project, started with the Code Space summary and without it (untick “Give Claude the
-            Code Space summary” in the New task form). Typical values per task:
-          </p>
-          <table className="cs-usage-table">
-            <thead>
-              <tr><th /><th>Tasks</th><th>Tokens</th><th>Cost</th><th>Steps</th><th>Time</th></tr>
-            </thead>
-            <tbody>
-              {row('With the summary', data.withDigest)}
-              {row('Without it', data.withoutDigest)}
-            </tbody>
-          </table>
-          <p className="small">
-            {data.change == null
-              ? `Too few tasks to tell yet: it needs at least ${data.minEach} of each.`
-              : data.change < 0
-                ? <>With the summary, Claude typically used <b>{Math.round(-data.change * 100)}% fewer</b> tokens.</>
-                : <>With the summary, Claude typically used <b>{Math.round(data.change * 100)}% more</b> tokens.</>}
-          </p>
-          <p className="muted small">Tasks differ a lot, so this is a rough guide: compare similar tasks, and more of them, to be sure.</p>
-        </>
-      )}
-    </div>
   );
 }

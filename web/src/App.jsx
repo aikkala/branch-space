@@ -153,6 +153,7 @@ export default function App() {
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [chatPing, setChatPing] = useState(0); // counts the times the chat was asked to show itself (see ChatPanel's `ping`)
   const [chatDraft, setChatDraft] = useState(null); // a message handed to the chat unsent (see ChatPanel's `draft`)
+  const [chatFind, setChatFind] = useState(null); // a message the chat is asked to show (see ChatPanel's `find`)
   // Where the chat sits: its usual place on the left, moved/resized (`box`), or filling the window (`full`).
   const [chatPlace, setChatPlace] = useState(loadPlacement);
   useEffect(() => savePlacement(chatPlace), [chatPlace]);
@@ -1138,6 +1139,25 @@ export default function App() {
     setConsolePage(page ?? null);
     if (page) showConsoleTab(null);
   };
+  // A Console run's link back to the chat its command came from (`at`, see runChat in consoleTabs.js): the chat opens
+  // at the message holding the command, which lights up for a moment (or at the bottom when the message isn't there
+  // any more). A chat closed with "New chat" is opened again first, as from Earlier chats. On a phone or a narrow page
+  // the Console filled the screen, so it steps aside (what runs there goes on).
+  const showRunChat = async (at) => {
+    if (!at || at.where === 'gone') return;
+    let branch = at.branch;
+    if (at.where === 'closed') {
+      try {
+        branch = (await reopenChat(at.chatId)) ?? branch;
+      } catch (err) {
+        toast(err.message, 'error');
+        return;
+      }
+    } else setChatBranch(branch);
+    setChatOpen(true);
+    setChatFind((f) => ({ branch, id: at.messageId, n: (f?.n ?? 0) + 1 }));
+    if (phone || window.matchMedia?.('(max-width: 760px)').matches) setConsoleOpen(false);
+  };
   const consoleRunningNow = consoleRunning(state?.consoleTabs ?? [], state?.chatJobs ?? []);
   // A job asks for a password: its card in the chat, or its tab in the Console, opens to show the box for it.
   useEffect(() => {
@@ -1162,12 +1182,13 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
-  // Go back to a chat closed with "New chat" (errors are shown in the chat).
+  // Go back to a chat closed with "New chat" (errors are shown in the chat). Returns its branch.
   const reopenChat = async (id) => {
     const res = await api('/api/chat/reopen', { id });
     setChat(res.branch, res.chat);
     setChatArchive(res.archive);
     setChatBranch(res.branch);
+    return res.branch;
   };
   // Close for good (delete) the chats about other branches not used for a day (or as Settings → Chats says), in one go
   // (errors are shown in the chat).
@@ -2034,6 +2055,7 @@ export default function App() {
         onIssueCreated={issueCreated}
         ping={chatPing}
         draft={chatDraft}
+        find={chatFind}
       />
 
       {consoleOpen && (
@@ -2052,6 +2074,9 @@ export default function App() {
           onPage={(p) => setConsolePage(p ?? null)}
           focus={consoleFocus}
           onClose={() => setConsoleOpen(false)}
+          chats={state.chats ?? {}}
+          archive={state.chatArchive ?? []}
+          onShowChat={showRunChat}
         />
       )}
 

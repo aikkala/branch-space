@@ -15,7 +15,8 @@ const css = read('styles.css');
 test('the Console is a window of its own, not a panel inside the chat', () => {
   const win = read('ConsoleWindow.jsx');
   assert.match(win, /<Window as="aside" className=\{`console-win[^]*id="console"[^]*name="console"/, 'a movable window that remembers its place');
-  assert.match(win, /<Console tabs=\{tabs\}/);
+  assert.match(win, /const ConsoleContents = memo\(Console\)/, 'the window holds the Console (memoised, so moving the window alone doesn\'t redraw it)');
+  assert.match(win, /<ConsoleContents tabs=\{tabs\}/);
   assert.match(win, /besideChatBox\(/, 'put beside the chat until moved');
   assert.match(win, /Back to chat/, 'a way back on a phone or narrow screen');
   assert.doesNotMatch(panel, /<Window\b/, 'the Console itself is only what goes inside the window');

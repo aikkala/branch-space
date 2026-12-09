@@ -1,6 +1,7 @@
 // Run with: npm test — the chat panel can be moved, resized and made full screen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { clampBox, moveBox, resizeBox, loadPlacement, savePlacement, loadBox, saveBox, MIN_W, MIN_H } from '../web/src/chatPlacement.js';
 
 const box = { x: 100, y: 100, w: 400, h: 500 };
@@ -103,4 +104,51 @@ test('the Console beside a chat taller than the window stays inside it', async (
   const { besideChatBox } = await import('../web/src/chatPlacement.js');
   const box = besideChatBox({ x: 16, y: 700, w: 380, h: 900 }, 1600, 800);
   assert.ok(box.y >= 0 && box.y + box.h <= 800, JSON.stringify(box));
+});
+
+// While the chat is dragged or resized, the Console window beside it follows at every movement (not only when the
+// mouse is let go), and ends up where it would have gone anyway, so it doesn't jump at the end.
+test('the chat tells where it is at each movement of a drag, and when the drag ends', async () => {
+  const { tellChatMoving, onChatMoving } = await import('../web/src/chatPlacement.js');
+  const heard = [];
+  const stop = onChatMoving((live) => heard.push(live));
+  tellChatMoving({ box: { x: 20, y: 60, w: 400, h: 600 }, W: 1600, H: 800 });
+  tellChatMoving({ box: { x: 30, y: 70, w: 400, h: 600 }, W: 1600, H: 800 });
+  tellChatMoving(null);
+  stop();
+  tellChatMoving({ box: { x: 40, y: 80, w: 400, h: 600 }, W: 1600, H: 800 });
+  assert.deepEqual(heard.map((l) => l && l.box.x), [20, 30, null], 'every movement, then the end; nothing after it stopped listening');
+});
+
+test('the Console beside a dragged chat ends where it goes once the chat is let go (no jump)', async () => {
+  const { besideChatBox } = await import('../web/src/chatPlacement.js');
+  const W = 1600;
+  const H = 772;
+  const start = { x: 16, y: 56, w: 380, h: 700 };
+  const drags = [
+    moveBox(start, 140, 20, W, H),
+    moveBox(start, 900, 0, W, H), // far right: the Console goes on the chat's left
+    resizeBox(start, 'se', 220, -80, W, H),
+    resizeBox(start, 'nw', -40, 300, W, H),
+  ];
+  for (const last of drags) {
+    const during = besideChatBox(last, W, H); // the last movement of the drag
+    const after = besideChatBox(clampBox(last, W, H), W, H); // where the chat is drawn once it is let go
+    assert.ok(during, 'there is room beside the chat');
+    assert.deepEqual(after, during);
+  }
+  // And it does follow: the Console moves with the chat during the drag.
+  assert.notDeepEqual(besideChatBox(drags[0], W, H), besideChatBox(start, W, H));
+});
+
+test('the chat passes its live box to the Console, which moves only its frame while the chat is dragged', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const chat = read('../web/src/ChatPanel.jsx');
+  assert.match(chat, /setLiveBox\(last\);\s*tellChatMoving\(\{ box: last, W, H \}\)/, 'every movement of the drag is told');
+  assert.match(chat, /tellChatMoving\(null\)/, 'the end of the drag is told');
+  const win = read('../web/src/ConsoleWindow.jsx');
+  assert.match(win, /onChatMoving\(setLive\)/, 'the Console window listens');
+  assert.match(win, /const ConsoleContents = memo\(Console\)/, 'the Console itself is not drawn again on every movement');
+  assert.match(win, /<ConsoleContents /);
+  assert.doesNotMatch(win, /<Console /);
 });

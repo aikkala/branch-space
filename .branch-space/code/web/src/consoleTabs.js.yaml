@@ -1,4 +1,4 @@
-description: "The page's plain-words and list helpers for the shared Console (Console.jsx): how a run's version is said (\"main, latest\", \"fix-parser, version abc1234, plus unsaved changes\"), never saying \"commit\", the tabs' titles and order, which branches a job can be re-run on, and the one line a moved card becomes in the chat."
+description: "The page's plain-words and list helpers for the shared Console (Console.jsx): how a run's version is said (\"main, latest\", \"fix-parser, version abc1234, plus unsaved changes\"), never saying \"commit\", who started each run and the chat it came from, the tabs' titles and order, which branches a job can be re-run on, and the one line a moved card becomes in the chat."
 symbols:
   versionWords:
     description: 'The version a run was on in plain words: its branch, "latest" when the branch is still there, else "version abc1234", and "plus unsaved changes" when its folder had changes not saved yet; a branch removed since says so.'
@@ -37,8 +37,14 @@ symbols:
     description: Whether a run of a tab still runs.
     fingerprint: 4836746f
   runWho:
-    description: "Who started a run, in a few words: the person ran it in the Console, it was approved in a chat, or it was set up there to run by itself."
-    fingerprint: 6f1d4c2c
+    description: "Who started a run, in a few words: \"you ran it here\" for one the person ran in the Console, else which chat it came from (\"approved in the chat about feature/x\", \"set up in an earlier chat about main to run by itself\"), or that the chat was removed."
+    fingerprint: 166a61a5
+  runChat:
+    description: "Where the chat a Console run came from is now and the message holding its command: open (the run's own chat first, or the open chat a waiting command moved along into), closed with \"New chat\" (opened again first), or removed (nothing to open). Without the message, the chat opens at the bottom."
+    fingerprint: faab2791
+  runChatTitle:
+    description: "The tooltip of a run's link back to its chat, saying what clicking it does (an earlier chat is opened again, the one on show kept under Earlier chats)."
+    fingerprint: eea7140c
   rerunChoices:
     description: "The branches a job can be run on: its own first, then the main line, then the others; for \"New job\" the chat's branch comes first, marked as such."
     fingerprint: 443e4f2c

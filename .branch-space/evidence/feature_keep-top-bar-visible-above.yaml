@@ -1,0 +1,12 @@
+done:
+  - On a narrow page the chat panel, in its usual place, starts below the top bar's real (wrapped) height
+  - Existing tests and build still pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat measures the top bar and starts under it, updating when the bar changes size
+    done: [1, 2]
+    files: [web/src/ChatPanel.jsx, .branch-space/code/web/src/ChatPanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: Source check for the top bar measuring, test: server/chatBelowTopBar.test.js }
+      - { kind: command, what: Full test suite, command: npm test, result: 1115 passed }
+      - { kind: text, what: Not checked in a browser; the layout was not seen on screen }

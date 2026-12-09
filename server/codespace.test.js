@@ -10,7 +10,7 @@ import {
   extractFile, fingerprint, parseDescriptions, parseSystem, entryStatus, fileStatus, stampText, globToRegExp,
   buildModel, CodeSpace, stampFingerprints, confirmDescriptions, describeStatus, runMapCommand, codeSpacePrompt,
   descriptionPath, sourcePathOf, matchDescriptions, STAMP_MESSAGE, README_FILE, parseNameStatus,
-  mapDigest, cleanFocus, focusLabel, describePrompt, compareUsage, jobTokens,
+  mapDigest, cleanFocus, focusLabel, describePrompt,
 } from './codespace.js';
 
 const PY = [
@@ -657,27 +657,4 @@ test('a fully described part with out-of-date descriptions still needs work', as
   assert.equal(describeMoreLabel(parts), 'Describe the rest and update…');
   assert.equal(describeMoreLabel([parts[0]]), 'Update out-of-date descriptions…');
   assert.equal(describeMoreLabel([parts[1]]), 'Describe the rest…');
-});
-
-test('comparing usage with and without the map digest', () => {
-  const job = (digest, tokens, extra = {}) => ({
-    kind: 'task', status: 'done', map: { digest }, costUsd: tokens / 1e6, startedAt: 1000, endedAt: 61000,
-    usage: { input: 0, cacheWrite: 0, cacheRead: tokens, output: 0, turns: tokens / 1000 }, ...extra,
-  });
-  assert.equal(jobTokens({}), null);
-  const jobs = [
-    job(true, 1000), job(true, 2000), job(true, 3000),
-    job(false, 4000), job(false, 4000),
-    job(true, 1, { purpose: 'describe' }), job(true, 1, { status: 'failed' }), job(true, 1, { attempts: [{}] }),
-    { kind: 'task', status: 'done', usage: { input: 5 } }, // the project had no map
-  ];
-  let c = compareUsage(jobs);
-  assert.equal(c.withDigest.tasks, 3);
-  assert.equal(c.withDigest.tokens, 2000);
-  assert.equal(c.withDigest.turns, 2);
-  assert.equal(c.withDigest.seconds, 60);
-  assert.equal(c.withoutDigest.tokens, 4000);
-  assert.equal(c.change, null, 'too few tasks without the digest to say');
-  c = compareUsage([...jobs, job(false, 4000)]);
-  assert.equal(c.change, -0.5);
 });
