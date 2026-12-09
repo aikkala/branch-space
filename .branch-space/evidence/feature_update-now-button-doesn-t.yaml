@@ -1,0 +1,10 @@
+done:
+  - After clicking "Update now" the button stays locked until the page shows the app is restarting or waiting
+  - After clicking "Check for updates" the button stays locked until the page shows the result ("Update now")
+claims:
+  - claim: The page's state reload now reports when it has finished, and the update and check buttons wait for it before unlocking
+    done: [1, 2]
+    files: [web/src/api.js, web/src/App.jsx]
+    evidence:
+      - { kind: command, what: Whole test suite and page build pass, command: "npm test", result: "1085 pass, 0 fail; vite build succeeds" }
+      - { kind: text, what: Not tried in a running app (port 3001 belongs to the user's own instance), text: Checked by reading the code path only }
