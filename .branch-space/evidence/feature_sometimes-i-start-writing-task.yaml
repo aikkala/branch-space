@@ -1,0 +1,14 @@
+done:
+  - The New task window has "Save as draft", which puts the task on the list as a draft
+  - A draft is left out of "Plan tasks" and out of autopilot by default
+  - A draft can be opened, changed, removed, or added to the list
+  - A draft can be picked by hand when starting autopilot, which puts it on the list
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Tasks can be saved as drafts that planning and autopilot ignore, and a draft can be added to the list or picked for autopilot.
+    done: [1, 2, 3, 4]
+    files: [server/tasks.js, server/project.js, web/src, .branch-space/code]
+    evidence:
+      - { kind: test, what: Draft task tests, test: server/draftTasks.test.js }
+      - { kind: test, what: Suggested-task tests still pass, test: server/suggestedTasks.test.js }
+      - { kind: text, what: Page not driven in a browser, text: "Buttons and list group were checked by building the page, not by clicking through it." }

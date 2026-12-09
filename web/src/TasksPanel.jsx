@@ -13,7 +13,7 @@ function resetText(date) {
   return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
 
-const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude' };
+const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', draft: 'Draft' };
 
 /**
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
@@ -30,8 +30,10 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const plan = view?.plan ?? {};
   const autopilot = view?.autopilot ?? {};
   const waiting = all.filter((t) => t.status === 'waiting');
+  // Saved unfinished by the person: left out of planning and autopilot unless added to the list or picked by hand.
+  const drafts = all.filter((t) => t.status === 'draft');
   // Tasks picked earlier may have started meanwhile: only waiting ones can still be picked.
-  const pickedNow = picked.filter((id) => waiting.some((t) => t.id === id));
+  const pickedNow = picked.filter((id) => waiting.some((t) => t.id === id) || drafts.some((t) => t.id === id));
   const canStart = pickMode === 'pick' ? pickedNow.length > 0 : waiting.length > 0;
   // Picking in the task list itself: clicking a waiting task picks or un-picks it instead of opening it.
   const picking = !autopilot.on && choosing && pickMode === 'pick';
@@ -72,6 +74,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   if (!open) {
     const bits = [];
     if (asking.length) bits.push(`${asking.length} ${asking.length === 1 ? 'question' : 'questions'} for you`);
+    if (drafts.length) bits.push(`${drafts.length} ${drafts.length === 1 ? 'draft' : 'drafts'}`);
     if (suggested.length) bits.push(`${suggested.length} suggested by Claude`);
     if (merges.length) bits.push(`${merges.length === 1 ? 'a suggestion' : `${merges.length} suggestions`} to combine tasks`);
     if (building.length) bits.push(`${building.length} in progress`);
@@ -100,7 +103,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const startActions = (
     <p className={`merge-actions${picking ? ' pick-foot' : ''}`}>
       <button className="primary" onClick={startAutopilot} disabled={!canStart}
-              title={canStart ? 'Switch autopilot on' : waiting.length ? 'Pick at least one task' : 'There are no waiting tasks to build'}>
+              title={canStart ? 'Switch autopilot on' : waiting.length || drafts.length ? 'Pick at least one task' : 'There are no waiting tasks to build'}>
         Start autopilot{pickMode === 'pick' && pickedNow.length ? ` (${pickedNow.length} ${pickedNow.length === 1 ? 'task' : 'tasks'})` : ''}
       </button>
       <button onClick={() => setChoosing(false)}>Cancel</button>
@@ -129,7 +132,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       <li key={t.id} className={`task ${t.status}${look ? ` pick-${look}` : ''}`}>
         <button className="task-main" aria-pressed={look ? look === 'picked' : undefined} aria-disabled={look === 'off' || undefined}
                 onClick={() => (look ? look !== 'off' && setPicked((p) => togglePicked(p, t.id)) : onClickTask(t))}
-                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now (or let Claude pick its model first), or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
+                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now (or let Claude pick its model first), or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'draft' ? 'Finish it and add it to the list, or remove it' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
           <span className="task-title">
             {i != null && <span className="task-num">{i + 1}</span>}
             {t.title}
@@ -142,7 +145,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               {t.status === 'building' && <span className="spinner" />}
               {t.continuing ? 'Claude continuing' : STATUS_TEXT[t.status]}
             </span>
-            {t.status === 'suggested'
+            {t.status === 'draft'
+              ? <> · from {t.base}</>
+              : t.status === 'suggested'
               ? t.suggestedBy?.branch ? <> · noticed while working on {t.suggestedBy.branch}</> : null
               : t.status === 'waiting'
               ? dep
@@ -174,6 +179,11 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           <span className="task-suggest-actions">
             <button className="primary" onClick={() => onAcceptSuggestion(t.id)} title="Put it with the waiting tasks, so it can be built (also by autopilot)">Add</button>
             <button onClick={() => onDeclineSuggestion(t.id)} title="Take Claude's suggestion off the list">No thanks</button>
+          </span>
+        )}
+        {!look && t.status === 'draft' && (
+          <span className="task-suggest-actions">
+            <button className="primary" onClick={() => onAcceptSuggestion(t.id)} title="Put it with the waiting tasks, so it can be planned and built (also by autopilot)">Add to list</button>
           </span>
         )}
         {!look && t.status === 'question' && (
@@ -230,10 +240,10 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             {' '}All waiting tasks ({waiting.length}), and any you add later
           </label>
           <label>
-            <input type="radio" name="autopilot-which" checked={pickMode === 'pick'} onChange={() => setPickMode('pick')} disabled={!waiting.length} />
+            <input type="radio" name="autopilot-which" checked={pickMode === 'pick'} onChange={() => setPickMode('pick')} disabled={!waiting.length && !drafts.length} />
             {' '}Only the tasks I pick
           </label>
-          {pickMode === 'pick' && <p className="muted">Pick them in the list below.</p>}
+          {pickMode === 'pick' && <p className="muted">Pick them in the list below{drafts.length > 0 ? '. Drafts you pick go on the list too' : ''}.</p>}
           <p className="muted autopilot-line">
             <label title="Autopilot makes one new branch and adds each finished task to it, instead of leaving many separate branches that may clash with each other">
               <input type="checkbox" checked={gather} onChange={(e) => onAutopilot({ gather: e.target.checked })} />
@@ -364,6 +374,15 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           <>
             <h3 className="question-head">Claude has a question</h3>
             <ul>{asking.map((t) => row(t))}</ul>
+          </>
+        )}
+        {drafts.length > 0 && (
+          <>
+            <h3 className="suggested-head" title="Tasks you saved to finish later. They are not planned or built, not even by autopilot, unless you add them to the list or pick them for autopilot yourself.">
+              Drafts
+            </h3>
+            <p className="small muted suggested-hint">Left out of “Plan tasks” and autopilot{picking ? '' : ' (unless you pick them for it)'}.</p>
+            <ul>{drafts.map((t) => row(t))}</ul>
           </>
         )}
         {suggested.length > 0 && (

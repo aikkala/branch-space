@@ -75,7 +75,7 @@ test('suggested tasks wait for the person: autopilot leaves them alone until the
     list.acceptSuggestion(s.id);
     assert.equal(list.get(s.id).status, 'waiting');
     assert.deepEqual(startable(list.tasks, 5).map((t) => t.id), [s.id]);
-    assert.throws(() => list.acceptSuggestion(s.id), /not a suggestion/);
+    assert.throws(() => list.acceptSuggestion(s.id), /not a suggestion or a draft/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -753,11 +753,12 @@ export default function App() {
   };
 
   // `buildNow`: also build it at once; `plan` with it: "Plan and build", Claude picks the model first.
-  const addTask = async ({ prompt, base, buildNow, plan, deps, focus, useMap, attachments, model }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments, model }, { rethrow: true });
+  const addTask = async ({ prompt, base, buildNow, plan, draft, deps, focus, useMap, attachments, model }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments, model, draft: draft || undefined }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
-    if (buildNow) await startTask(res.task.id, { plan });
+    if (draft) toast('Saved as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.', 'ok');
+    else if (buildNow) await startTask(res.task.id, { plan });
     else toast('Added to the task list', 'ok');
   };
 
@@ -2049,7 +2050,7 @@ export default function App() {
       )}
       {openTask && (() => {
         const task = state.tasks?.tasks.find((t) => t.id === openTask);
-        if (!task || !['waiting', 'failed', 'skipped', 'question', 'suggested'].includes(task.status)) return null;
+        if (!task || !['waiting', 'failed', 'skipped', 'question', 'suggested', 'draft'].includes(task.status)) return null;
         return (
           <TaskDialog
             key={task.id}

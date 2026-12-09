@@ -13,6 +13,7 @@ symbols:
       - Ask Claude straight away for one task's model when the person clicks "let Claude suggest", in a quick, cheap run
       - Build one task with "Plan and build": Claude picks its model and reasoning level first, then it starts
       - Combine tasks Claude suggests doing as one, once the person agrees
+      - Keep drafts the person saved to finish later out of planning and autopilot; adding one to the list, or picking it when starting autopilot, makes it a waiting task
       - Keep the tasks Claude suggested while working on other tasks as suggestions, never built or planned until the person accepts them
       - Start waiting tasks, a few at a time, on the right starting branch
       - Switch autopilot on by itself to use leftover Claude allowance, remembering why so the page can say so
@@ -21,7 +22,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "bff0394b"
+    fingerprint: "77776d76"
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.
@@ -29,11 +30,11 @@ symbols:
   Tasks.acceptSuggestion:
     description: >
       The person accepted a task Claude suggested: it joins the waiting tasks at the end of the queue, to be built like any other.
-    fingerprint: 51b650f7
+    fingerprint: e4abd35c
   Tasks.edit:
     description: >
       Changes a waiting (or Claude-suggested) task's description, title or the branch it starts from (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped. A new title alone changes nothing else.
-    fingerprint: 4c319266
+    fingerprint: "318e0066"
   Tasks.hasWorkForAutopilot:
     description: >
       Whether autopilot, switched on now for every task, would have a task it can start.
@@ -77,15 +78,15 @@ symbols:
   Tasks.setAutopilot:
     description: >
       Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets. When switched on it also takes which tasks to build: all of them (also ones added later), or only the ones the person picked.
-    fingerprint: c36c8d88
+    fingerprint: e65539c5
   Tasks.setModel:
     description: >
       The person picked the model and reasoning level for a task (in its details); from then on planning leaves it alone, and it is used the next time Claude works on the task. Clearing it goes back to Settings, so planning may suggest one again. Not while Claude is building the task, nor once it is done.
     fingerprint: 452c0080
   Tasks.add:
     description: >
-      Puts a new task at the end of the list, waiting for Claude, with the model the person picked for it if any (otherwise Settings, until planning suggests one). While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
-    fingerprint: fdbd18a2
+      Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any (otherwise Settings, until planning suggests one). While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
+    fingerprint: 69dca0c3
   Tasks.hideNote:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.

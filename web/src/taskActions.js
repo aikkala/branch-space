@@ -7,7 +7,7 @@
  */
 export function canEditTask(task) {
   // A task Claude suggested can be changed before the person accepts it, too.
-  return task?.status === 'suggested' || (task?.status === 'waiting' && !task.resumeFrom);
+  return task?.status === 'suggested' || task?.status === 'draft' || (task?.status === 'waiting' && !task.resumeFrom);
 }
 
 /**
