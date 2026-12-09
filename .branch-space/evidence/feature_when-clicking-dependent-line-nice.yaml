@@ -1,0 +1,12 @@
+done:
+  - Clicking a dashed PR line (or its number's surroundings) opens a small menu like the one for lines from other projects
+  - The menu has "Hide this line", plus open the PR and look at the branch
+  - The old separate hide button is gone; the legend text matches
+claims:
+  - claim: Clicking a PR line pops up a menu with Open the PR, Look at the branch, Hide this line and Cancel
+    done: [1, 2, 3]
+    files: [web/src/PrLineMenu.jsx, web/src/App.jsx, web/src/styles.css, .branch-space]
+    evidence:
+      - { kind: command, what: The page still builds, command: "npx vite build", result: built }
+      - { kind: command, what: Whole test suite passes (1038 tests), command: "npm test" }
+      - { kind: text, what: Not checked by clicking in a browser; the menu reuses the existing line-menu styling and the existing hide function }
