@@ -1311,7 +1311,7 @@ export async function openProject(repoArg, opts = {}) {
     const task = tasks.add({
       prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()),
       focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false, attachments: cleanAttachments(dataDir, req.body.attachments),
-      model: req.body.model,
+      model: req.body.model, draft: req.body.draft === true,
     });
     // Made from one of Claude's ideas: take it off that branch's list.
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));

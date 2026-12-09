@@ -1323,10 +1323,10 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task.question { border-left-color: var(--c-question); }
 .task.question .task-note { color: var(--c-question); white-space: pre-wrap; }
 h3.question-head { color: var(--c-question); }
-.task.suggested { border-left: 3px dashed var(--c-suggested); background: var(--c-suggested-bg); }
+.task.suggested, .task.draft { border-left: 3px dashed var(--c-suggested); background: var(--c-suggested-bg); }
 .tasks-list h3.suggested-head { color: var(--c-suggested); }
 .tasks-list > p.suggested-hint { margin: -2px 0 6px; }
-.task-status.suggested { color: var(--c-suggested); }
+.task-status.suggested, .task-status.draft { color: var(--c-suggested); }
 .task-suggest-actions { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 4px 6px 0; }
 .task-suggest-actions button { font-size: 12px; padding: 3px 8px; white-space: nowrap; }
 .task-main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }

@@ -688,13 +688,13 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   const options = useModelOptions();
   const planBuild = model == null && canPlanAndBuild({ status: 'waiting' }, options);
   // `buildNow`: build it at once; `plan`: Claude picks the model first.
-  const submit = async (e, buildNow = false, plan = false) => {
+  const submit = async (e, buildNow = false, plan = false, draft = false) => {
     e.preventDefault();
     if (!prompt.trim() || attach.busy) return;
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow, plan, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
+      await onSubmit({ prompt, base, buildNow, plan, draft, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -785,6 +785,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           {onTalk && (
             <button type="button" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
           )}
+          <button type="button" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Not finished yet? Keep it as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
           <button type="button" onClick={(e) => submit(e, true)} disabled={busy || attach.busy || !prompt.trim()} title="Claude builds it now with the model above">Add and build now</button>
           {planBuild && (
             <button type="button" onClick={(e) => submit(e, true, true)} disabled={busy || attach.busy || !prompt.trim()} title={PLAN_BUILD_TITLE}>Add, plan and build</button>
@@ -915,6 +916,35 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   }
 
   // Claude noticed this while working on another task: the person adds it to the list (or changes it first), or not.
+  // A draft the person saved to finish later: add it to the list (or change it first), or remove it.
+  if (task.status === 'draft' && !editing) {
+    return (
+      <Modal onCancel={onCancel}>
+        <h2>Draft task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+        <p className="muted small">
+          You saved this to finish later. It is not planned or built, not even by autopilot, until you add it to the list
+          (or pick it when you start autopilot).
+        </p>
+        <blockquote className="task-prompt">{task.prompt}</blockquote>
+        <AttachedFiles attachments={task.attachments} />
+        <p className="muted small">It would start from <b>{task.base}</b>{task.base === defaultBranch ? ' (the main line)' : ''}.</p>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy} title="Take the draft off the list">
+            {busy === 'remove' ? 'Removing…' : 'Remove draft'}
+          </button>
+          <span className="spacer" />
+          <button onClick={() => setEditing(true)} disabled={!!busy}>Keep writing</button>
+          {onAccept && (
+            <button className="primary" onClick={run('accept', onAccept)} disabled={!!busy} autoFocus title="Put it with the waiting tasks, so it can be planned and built (also by autopilot)">
+              {busy === 'accept' ? 'Adding…' : 'Add to the list'}
+            </button>
+          )}
+        </div>
+      </Modal>
+    );
+  }
+
   if (task.status === 'suggested' && !editing) {
     return (
       <Modal onCancel={onCancel}>

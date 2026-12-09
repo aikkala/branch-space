@@ -1,6 +1,7 @@
 description: >
   The task list: work waiting for Claude, Claude's plan for it (✦ Plan tasks: the order to build it in and a model for each), and autopilot, which builds
   the tasks one after another by itself.
+  Tasks saved as drafts sit in their own Drafts group, left out of planning and autopilot unless added to the list ("Add to list") or picked for autopilot.
   The Autopilot button first asks which tasks to build: all of them, or only the ones the person picks. Picking happens
   in the list itself: clicking a waiting task picks or un-picks it, the tasks a picked one builds on are marked as
   coming along, other tasks are faded, and the start button stays pinned below the list.

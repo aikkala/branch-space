@@ -37,6 +37,8 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * (`issue`: { number, url } when it was made from a GitHub issue, else null; `alsoIssues`: the issues of tasks
  * combined into this one; `mergedFrom`: the titles of the tasks combined into it; `mergeProposal`: the key of the
  * plan's suggestion to combine it with others, while the person hasn't answered yet)
+ * status: 'draft' (saved by the person to finish later: planning and autopilot leave it alone, until it is added to the
+ * list - acceptSuggestion - or picked for autopilot by hand, then 'waiting'),
  * status: 'suggested' (Claude noticed it while working on another task, see addSuggestions: `suggestedBy` says on
  * which branch; nobody builds it, autopilot and planning leave it alone, until the person accepts it, then 'waiting'),
  * 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
@@ -497,7 +499,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null, sentFrom = null, model = null }) {
+  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -526,7 +528,8 @@ export class Tasks extends EventEmitter {
       model: cleanTaskModel(model) ?? undefined,
       dependsOn: null,
       why: null,
-      status: 'waiting',
+      // 'draft': saved unfinished; nobody plans or builds it (autopilot included) until it is put on the list or picked.
+      status: draft ? 'draft' : 'waiting',
       branch: null,
       note: null,
       createdAt: Date.now(),
@@ -607,12 +610,12 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * The person accepted a task Claude suggested: it joins the waiting tasks (at the end of the queue), so it can be
+   * The person accepted a task Claude suggested, or put a saved draft on the list: it joins the waiting tasks (at the end of the queue), so it can be
    * built, planned and picked up by autopilot like any other.
    */
   acceptSuggestion(id) {
     const task = this.get(id);
-    if (task.status !== 'suggested') throw new Error('This task is not a suggestion any more');
+    if (task.status !== 'suggested' && task.status !== 'draft') throw new Error('This task is not a suggestion or a draft any more');
     task.status = 'waiting';
     task.acceptedAt = Date.now();
     // At the end of the waiting tasks, after any older suggestions still left in the list.
@@ -662,7 +665,7 @@ export class Tasks extends EventEmitter {
    */
   edit(id, { prompt, base, title } = {}) {
     const task = this.get(id);
-    if (task.status !== 'waiting' && task.status !== 'suggested') throw new Error('Only a task that is still waiting can be changed');
+    if (task.status !== 'waiting' && task.status !== 'suggested' && task.status !== 'draft') throw new Error('Only a task that is still waiting can be changed');
     // Stopped by the usage limit and waiting to carry on: Claude has already started on it.
     if (task.resumeFrom) throw new Error('Claude has already started on this task, so it can\'t be changed');
     let changed = false;
@@ -849,6 +852,11 @@ export class Tasks extends EventEmitter {
       const known = new Set(this.tasks.map((t) => t.id));
       const picked = [...new Set(only.map(String))].filter((id) => known.has(id));
       if (!picked.length) throw new Error('Pick at least one task for autopilot');
+      // A draft the person picked by hand for autopilot goes on the list (at the end of the queue) first.
+      for (const id of picked) {
+        const t = this.get(id);
+        if (t.status === 'draft') this.acceptSuggestion(id);
+      }
       a.only = picked;
     } else if (on !== undefined) {
       a.only = null;
