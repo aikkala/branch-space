@@ -7,6 +7,7 @@ import { branchSlug, storeDir } from './evidence.js';
 // removing Claude's work logs (`logs/<branch>-<time>.jsonl`, see server/jobs.js) and the evidence kept for a branch
 // (`evidence/<branch>/`, see storeDir in server/evidence.js) once the branch is finished (its work is in the main line)
 // or removed. Nothing is ever cleaned by itself: only when the person presses the button in Settings → Project.
+// Console jobs' saved output (`chat-jobs/`) goes too, for tabs closed a long time ago (see pickJobOutputs).
 // Anything that belongs to a branch still in progress, to Claude's running work or to the main line is kept.
 
 /** The groups the data folder is shown in, in this order; the last one ("Other") is everything else. */
@@ -170,10 +171,34 @@ export function pickCleanup({ items = [], defaultBranch = null, branches = [], i
   };
 }
 
-/** What the page is told about a plan: how much it frees and for which branches (not the file paths). */
-export function planView(plan) {
+/** How long a Console tab must have been closed before Clean up offers its jobs' saved output. */
+export const CLOSED_TAB_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Picks the saved output of Console jobs (`chat-jobs/` in the data folder) Clean up may remove: every run of a tab that
+ * was closed more than `olderThanMs` ago and where no run still goes. Pure apart from measuring the files.
+ * - `tabs`: the Console's tabs ([{ id, name, runs: [job ids], closed, closedAt }]);
+ * - `isRunning(jobId)`: whether that job still runs;
+ * - `filesOf(jobId)`: the saved files of a job (its output and its plain text copy).
+ * Returns [{ tab, name, runs: [job ids], bytes }], the biggest first.
+ */
+export async function pickJobOutputs({ tabs = [], isRunning = () => false, filesOf = () => [], now = Date.now(), olderThanMs = CLOSED_TAB_MS } = {}) {
+  const picked = [];
+  for (const t of tabs) {
+    if (!t?.closed || !t.closedAt || now - t.closedAt < olderThanMs) continue;
+    if ((t.runs ?? []).some((id) => isRunning(id))) continue;
+    let bytes = 0;
+    for (const id of t.runs ?? []) for (const f of filesOf(id)) bytes += await sizeOf(f);
+    picked.push({ tab: t.id, name: t.name ?? null, runs: [...(t.runs ?? [])], bytes });
+  }
+  return picked.sort((a, b) => b.bytes - a.bytes);
+}
+
+/** What the page is told about a plan: how much it frees and for which branches (not the file paths). `outputs`: from pickJobOutputs. */
+export function planView(plan, outputs = []) {
   return {
-    bytes: plan.bytes,
+    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0),
+    jobOutputs: { tabs: outputs.length, runs: outputs.reduce((sum, o) => sum + o.runs.length, 0), bytes: outputs.reduce((sum, o) => sum + o.bytes, 0) },
     logs: plan.remove.filter((r) => r.kind === 'log').length,
     evidence: plan.remove.filter((r) => r.kind === 'evidence').length,
     branches: plan.branches,

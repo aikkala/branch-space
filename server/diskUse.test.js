@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, planView, sizeOf } from './diskUse.js';
+import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView, sizeOf, CLOSED_TAB_MS } from './diskUse.js';
 import { Jobs } from './jobs.js';
+import { ChatJobs } from './chatJobs.js';
+import { ConsoleTabs } from './consoleTabs.js';
 import { formatBytes, cleanupSentence, cleanupDetail, sharePercent } from '../web/src/diskUse.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-disk-use-'));
@@ -167,4 +169,45 @@ test('the page says sizes and what Clean up frees in plain words', () => {
   assert.equal(cleanupSentence({ bytes: 2000, logs: 1, evidence: 0, branches: [{ name: 'x' }] }), 'Free 2 KB: logs of 1 finished branch');
   assert.equal(sharePercent(50, 200), 25);
   assert.equal(sharePercent(5, 0), 0);
+});
+
+test('Clean up offers the output of Console jobs whose tab was closed long ago, and only that', async () => {
+  const dir = tmp();
+  try {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const job = (id, tab) => ({ id, command: 'npm test', status: 'done', startedAt: 1, endedAt: 2, tab });
+    fs.writeFileSync(path.join(dir, 'chat-jobs.json'), JSON.stringify({ jobs: [job('old1', 't-old'), job('old2', 't-old'), job('recent', 't-recent'), job('open', 't-open'), { ...job('busy', 't-busy'), status: 'running' }] }));
+    const tab = (id, runs, closed, closedAt) => ({ id, n: 1, runs, closed, closedAt, openedAt: 1 });
+    fs.writeFileSync(path.join(dir, 'console-tabs.json'), JSON.stringify({ lastN: 5, tabs: [
+      tab('t-old', ['old1', 'old2'], true, now - 20 * day), tab('t-recent', ['recent'], true, now - 2 * day),
+      tab('t-open', ['open'], false, null), tab('t-busy', ['busy'], true, now - 30 * day),
+    ] }));
+    for (const id of ['old1', 'old2', 'recent', 'open', 'busy']) put(path.join(dir, 'chat-jobs', `${id}.log`), 100);
+    put(path.join(dir, 'chat-jobs', 'text', 'old1.txt'), 40);
+    const chatJobs = new ChatJobs(dir);
+    const tabs = new ConsoleTabs(dir, chatJobs);
+    chatJobs.items.get('busy').status = 'running'; // (a job that ran at load was marked stopped)
+    const pick = () => pickJobOutputs({
+      tabs: tabs.list(), isRunning: (id) => chatJobs.items.get(id)?.status === 'running',
+      filesOf: (id) => [chatJobs.logFile(id), chatJobs.textFile(id)], now,
+    });
+    const outputs = await pick();
+    assert.deepEqual(outputs.map((o) => [o.tab, o.runs, o.bytes]), [['t-old', ['old1', 'old2'], 240]]);
+    assert.equal(CLOSED_TAB_MS, 14 * day);
+    const view = planView({ bytes: 10, remove: [], branches: [] }, outputs);
+    assert.equal(view.bytes, 250);
+    assert.deepEqual(view.jobOutputs, { tabs: 1, runs: 2, bytes: 240 });
+    assert.equal(cleanupSentence(view), 'Free 250 bytes: the saved output of 2 jobs from 1 Console tab closed long ago');
+    // Nothing is removed until the person presses the button (i.e. until the tab is dropped).
+    assert.equal(fs.existsSync(path.join(dir, 'chat-jobs', 'old1.log')), true);
+    tabs.drop('t-old');
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(fs.existsSync(path.join(dir, 'chat-jobs', 'old1.log')), false);
+    assert.equal(fs.existsSync(path.join(dir, 'chat-jobs', 'text', 'old1.txt')), false);
+    for (const id of ['recent', 'open', 'busy']) assert.equal(fs.existsSync(path.join(dir, 'chat-jobs', `${id}.log`)), true, id);
+    assert.deepEqual(await pick(), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

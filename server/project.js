@@ -38,7 +38,7 @@ import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
-import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, planView } from './diskUse.js';
+import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 
 /**
@@ -1687,11 +1687,18 @@ export async function openProject(repoArg, opts = {}) {
       jobs: [...jobs.jobs.values()],
     });
   };
+  // The saved output of Console jobs whose tab was closed a long time ago (see pickJobOutputs).
+  const jobOutputsPlan = () => pickJobOutputs({
+    tabs: consoleTabs.list(),
+    isRunning: (id) => chatJobs.items.get(id)?.status === 'running',
+    filesOf: (id) => [chatJobs.logFile(id), chatJobs.textFile(id)].filter(Boolean),
+    now: Date.now(),
+  });
   // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.
   let measuring = null;
   const diskUse = () => {
-    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan()])
-      .then(([use, plan]) => ({ ...use, cleanup: planView(plan) }))
+    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan()])
+      .then(([use, plan, outputs]) => ({ ...use, cleanup: planView(plan, outputs) }))
       .finally(() => { measuring = null; });
     return measuring;
   };
@@ -1706,8 +1713,19 @@ export async function openProject(repoArg, opts = {}) {
     const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && evidenceSlug(j.branch) === slug);
     const done = await applyCleanup(dataDir, plan, { stillFree });
     jobs.markLogsCleaned(done.removed);
-    log.log(`branch-space: cleaned up ${done.removed.length} logs and evidence folders in ${name}, freeing ${done.bytes} bytes`);
-    res.json({ freed: done.bytes, removed: done.removed.length, ...(await diskUse()) });
+    // Console jobs' output: picked again now; a tab reopened or a run started since is left alone (drop checks it).
+    let outputBytes = 0;
+    let outputTabs = 0;
+    for (const o of await jobOutputsPlan()) {
+      if (!consoleTabs.tabs.get(o.tab)?.closed) continue;
+      consoleTabs.drop(o.tab);
+      if (!consoleTabs.tabs.has(o.tab)) {
+        outputBytes += o.bytes;
+        outputTabs += 1;
+      }
+    }
+    log.log(`branch-space: cleaned up ${done.removed.length} logs and evidence folders and the output of ${outputTabs} closed Console tabs in ${name}, freeing ${done.bytes + outputBytes} bytes`);
+    res.json({ freed: done.bytes + outputBytes, removed: done.removed.length + outputTabs, ...(await diskUse()) });
   }));
 
   // A picture, GIF or other output Claude kept as evidence for a branch (Branch Space's storage, not the project).
