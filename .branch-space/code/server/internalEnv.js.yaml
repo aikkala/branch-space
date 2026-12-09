@@ -3,3 +3,4 @@ description: >
 symbols:
   withoutInternalEnv:
     description: A copy of an environment without Branch Space's internal settings; where its files are kept and the API-key choice stay.
+    fingerprint: bb66807e
