@@ -11,6 +11,7 @@ symbols:
       - Keep Claude's model suggestions to the models ticked in Settings, suggest none when that is switched off, and plan again for a task left on a model that was unticked since
       - Keep each task's own model and pass it on whenever Claude builds or carries on with it
       - Ask Claude straight away for one task's model when the person clicks "let Claude suggest", in a quick, cheap run
+      - Build one task with "Plan and build": Claude picks its model and reasoning level first, then it starts
       - Combine tasks Claude suggests doing as one, once the person agrees
       - Keep the tasks Claude suggested while working on other tasks as suggestions, never built or planned until the person accepts them
       - Start waiting tasks, a few at a time, on the right starting branch
@@ -20,7 +21,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "449a773f"
+    fingerprint: "bff0394b"
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.
@@ -127,8 +128,12 @@ symbols:
     fingerprint: 7aff469e
   Tasks.suggestModel:
     description: >
-      "let Claude suggest" on a task: forgets the person's choice and asks Claude straight away for a model, marking the task as suggesting meanwhile. If Claude fails the task keeps the Settings model with a short message; an answer that comes after the person picked a model or the task started is not used. With Claude choosing models switched off in Settings it only goes back to Settings.
-    fingerprint: d8defb75
+      "let Claude suggest" on a task: forgets the person's choice and asks Claude straight away for a model, marking the task as suggesting meanwhile. If Claude fails the task keeps the Settings model with a short message; an answer that comes after the person picked a model or the task started is not used. With Claude choosing models switched off in Settings it only goes back to Settings. Asked by "Plan and build", the task says it is built once Claude has picked.
+    fingerprint: c370a41d
+  Tasks.planAndStart:
+    description: >
+      "Plan and build" on a waiting task, for building one task by hand without planning or autopilot: Claude picks the model and reasoning level the task needs (as "let Claude suggest" does), then the task starts with them. If Claude can't pick, it is built with the Settings model and keeps the note why; with Claude choosing models switched off in Settings it is built straight away. A task already started or removed meanwhile is not started again.
+    fingerprint: 96fb6b72
   Tasks.askForModel:
     description: >
       The quick Claude run behind "let Claude suggest", and putting its answer (or the reason it has none) on the task.

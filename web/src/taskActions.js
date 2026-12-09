@@ -43,3 +43,14 @@ export function suggestedTarget(task, targets = []) {
   const want = String(task.belongsIn).toLowerCase();
   return targets.find((p) => String(p.name).toLowerCase() === want) ?? null;
 }
+
+/**
+ * Does the task window offer "Plan and build" (Claude picks the model and reasoning level the task needs, then builds
+ * it) next to "Build it now"? Only for a waiting task Claude hasn't started on (one waiting to carry on after a usage
+ * limit keeps its model and continues), and only while Settings lets Claude choose a model for each task
+ * (`options`: what /api/models gives, null while it loads). Keep in step with Tasks.planAndStart in server/tasks.js.
+ */
+export function canPlanAndBuild(task, options) {
+  if (task?.status !== 'waiting' || task.resumeFrom) return false;
+  return !!options && options.planModels?.suggest !== false;
+}

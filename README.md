@@ -237,7 +237,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   from (it starts from the main line, whatever is selected in the picture, but you can pick another branch there).
   When a task starts from any branch other than
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main
-  line yet. Click a waiting task to **Build it now** or **Remove task**; the ↑ ↓ arrows change the order
+  line yet. Click a waiting task to **Build it now**, **✦ Plan and build** or **Remove task** (the New task form has
+  the same choices: **Add and build now** and **Add, plan and build**). **Plan and build** is for building one task by
+  hand, without **✦ Plan tasks** or autopilot: Claude first picks the model and reasoning level the task needs (the
+  same quick question as **let Claude suggest**, below; the task shows *Picking a model…* for a few seconds), then
+  builds it with them, while **Build it now** builds it at once with the model the task shows. If Claude can't pick
+  one, the task is built with the Settings model and a note says so. It isn't offered while **Let Claude choose a
+  model for each task** is off in Settings, nor in the New task form once you picked a model there; the ↑ ↓ arrows change the order
   by hand. **✦ Plan tasks** lets Claude look at the project (reading only), re-arrange the waiting tasks and suggest
   a model for each: what needs what first, what would clash if built side by side, and the most valuable, quick tasks
   first in case Claude reaches its usage limit. Each task then shows a short reason, and a task that needs another one
