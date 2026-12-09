@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
 import { releaseBroughtAlong } from './bringAlong.js';
+import { notesBetween, withNotes } from './releaseNotes.js';
 
 const SEP = '\x1f';
 const MAIN_LINE_KEY = 'branchspace.mainline';
@@ -552,7 +553,8 @@ export class Repo {
     if (check.status !== 'clean') return check;
     const before = await this.resolve(`refs/heads/${target}`);
 
-    const message = `Merge branch '${source}' into ${target}`;
+    // The release notes Claude wrote in the branch's own commits travel in the merge's message (see releaseNotes.js).
+    const message = withNotes(`Merge branch '${source}' into ${target}`, await notesBetween(this, before, source));
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
 
     if (checkedOut) {

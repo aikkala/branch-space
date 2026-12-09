@@ -731,3 +731,64 @@ test('main line: the chosen branch while it exists, else the shared copy\'s defa
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a merge keeps the release notes of the branch\'s own commits in its message', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  const message = async (ref) => (await git(['log', '-1', '--format=%B', ref], { cwd: dir })).stdout.trim();
+  const work = async (branch, from, messages) => {
+    await git(['checkout', '-q', '-b', branch, from], { cwd: dir });
+    for (const [i, m] of messages.entries()) {
+      fs.writeFileSync(path.join(dir, `${branch.replace(/\W/g, '_')}-${i}.txt`), m);
+      await git(['add', '-A'], { cwd: dir });
+      await git([...ID, 'commit', '-q', '-m', m], { cwd: dir });
+    }
+  };
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await git(['config', 'user.name', 'Test'], { cwd: dir });
+    await git(['config', 'user.email', 'test@example.com'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    // An older note already on main is not the branch's own, so it isn't repeated.
+    await commit(dir, 'old.txt', '1');
+    await git([...ID, 'commit', '-q', '--amend', '-m', 'Old work\n\nRelease-note: Something from before.'], { cwd: dir });
+    await work('feature/search', 'main', [
+      'Add search\n\nRelease-note: You can search the task list.\nCo-Authored-By: Claude <noreply@anthropic.com>',
+      'Search tests\n\nRelease-note: none',
+      'Search box\n\nRelease-note: You can search the task list.',
+      'Highlight results\n\nRelease-note: Matches are highlighted\n  as you type.',
+    ]);
+    await work('feature/tidy', 'main', ['Tidy\n\nRelease-note: none']);
+    await work('feature/plain', 'main', ['Plain work']);
+    await git(['branch', 'gather', 'main'], { cwd: dir });
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    const repo = new Repo(dir);
+
+    // Into a branch nobody has checked out (the merge commit is built directly).
+    assert.equal((await repo.merge('feature/search', 'gather')).status, 'clean');
+    assert.equal(await message('gather'), [
+      "Merge branch 'feature/search' into gather",
+      '',
+      'Release-note: You can search the task list.',
+      'Release-note: Matches are highlighted as you type.',
+    ].join('\n'));
+
+    // Every note said "none": the merge says so, so the release draft can leave it out.
+    assert.equal((await repo.merge('feature/tidy', 'gather')).status, 'clean');
+    assert.equal(await message('gather'), "Merge branch 'feature/tidy' into gather\n\nRelease-note: none");
+
+    // No notes at all: the plain message, as before.
+    assert.equal((await repo.merge('feature/plain', 'gather')).status, 'clean');
+    assert.equal(await message('gather'), "Merge branch 'feature/plain' into gather");
+
+    // Into the checked-out main line: the gathered notes come along once each, older ones on main are left out.
+    assert.equal((await repo.merge('gather', 'main')).status, 'clean');
+    assert.equal(await message('main'), [
+      "Merge branch 'gather' into main",
+      '',
+      'Release-note: You can search the task list.',
+      'Release-note: Matches are highlighted as you type.',
+    ].join('\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,2 @@
+description: >
+  Checks the release notes written with the work: reading them from commit messages, gathering them without repeats or "none", what Claude is told about them, and that a merge whose clash Claude fixes keeps them.

@@ -1,2 +1,2 @@
 description: >
-  Checks the git reads and changes behind the branch picture: counting commits, finding merges, removing and restoring branches, and merges.
+  Checks the git reads and changes behind the branch picture: counting commits, finding merges, removing and restoring branches, and merges (including the release notes a merge keeps in its message).

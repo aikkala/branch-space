@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
+import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
 import { spawnClaude, eachLine, plainToolActivity, chosenModel } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused, withLinks, namesOwnFolder } from './deps.js';
@@ -142,6 +143,23 @@ const UNFINISHED_RULES = [
   'small notes or ideas for later when the request itself is done.',
 ];
 
+// Each task leaves a release note in its commits; merges gather them and "Mark as release" collects them (see
+// releaseNotes.js and releases.js).
+const RELEASE_NOTE_RULES = [
+  '',
+  `Release note: end the message of the last commit of this task with a line \`${NOTE_KEY}: <text>\`, where the text is`,
+  'one or two plain-language sentences saying what changed for someone who uses the app (not a developer), with no',
+  `git or code jargon, for example \`${NOTE_KEY}: You can now see how much disk space a project uses, and clean it up.\``,
+  `When the change makes no difference people can see (internal clean-up, tests only), write \`${NOTE_KEY}: none\`.`,
+  'Write one note for this task\'s own work, even when the branch already has notes from earlier tasks (do not repeat',
+  'theirs). The notes are gathered when the branch is merged and become the release notes.',
+];
+
+// Fixing a clash: the merge's prepared message already carries the merged work's release notes (see prepareMergeNotes).
+const RESOLVE_NOTE_RULE =
+  `Complete the merge with \`git commit --no-edit\`, keeping the prepared message: it lists the merged work's \`${NOTE_KEY}:\` ` +
+  `lines. Any further commit of your own ends with \`${NOTE_KEY}: none\` unless it changes what people see.`;
+
 // Clash marks committed by an earlier attempt that stopped half way don't show up as a git conflict, so say so.
 const LEFTOVER_MARKERS =
   'Earlier, unfinished attempts may also have left conflict markers committed in files (lines starting with ' +
@@ -168,6 +186,25 @@ export function followUpLines(earlier = []) {
   return lines;
 }
 
+/**
+ * For a merge started in `worktree` that Claude completes (fixing a clash): add the release notes of the work being
+ * merged (`source`'s commits that `base` doesn't have) to the merge's prepared message, so the merge commit carries
+ * them as one made by Branch Space itself does (see Repo.merge). Does nothing when no merge is in progress.
+ */
+export async function prepareMergeNotes(repo, worktree, base, source) {
+  try {
+    const { code, stdout } = await git(['rev-parse', '--git-path', 'MERGE_MSG'], { cwd: worktree, allowFail: true });
+    if (code !== 0) return;
+    const file = path.resolve(worktree, stdout.trim());
+    if (!fs.existsSync(file)) return;
+    const gathered = await notesBetween(repo, base, source);
+    if (!gathered.said) return;
+    fs.writeFileSync(file, withNotes(fs.readFileSync(file, 'utf8'), gathered));
+  } catch {
+    // The notes are gathered again when the branch is merged; a message without them still works.
+  }
+}
+
 export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
@@ -189,6 +226,7 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
       `A merge of \`${job.mergeSource}\` into this branch is in progress. Resolve every conflict so that both sides' ` +
         'intentions are kept, run the tests, then complete the merge with git commit. Do not rewrite or rebase existing commits.',
       LEFTOVER_MARKERS,
+      `This merge brings in other work, so it needs no release note; any further commit of your own ends with \`${NOTE_KEY}: none\` unless it changes what people see.`,
     );
   } else if (job.kind === 'resolve') {
     lines.push(
@@ -196,15 +234,18 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
       `A merge of \`${job.mergeSource}\` into this branch is in progress and has conflicts.`,
       'Resolve every conflict so that both sides\' intentions are kept, run the tests, then complete the merge with git commit.',
       LEFTOVER_MARKERS,
+      RESOLVE_NOTE_RULE,
     );
   } else if (job.attempts?.length) {
     lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
     lines.push('', `This is attempt ${job.attempts.length + 1} at this task: the earlier attempts' work is already on this branch.`, LEFTOVER_MARKERS);
+    lines.push(...RELEASE_NOTE_RULES, 'If an earlier attempt already wrote this task\'s note and it is still right, do not write another.');
   } else {
     if (job.followUp) {
       lines[0] = `You are working inside a git worktree on the existing branch \`${job.branch}\`, created from \`${job.base}\`.`;
       lines.push('', ...followUpLines(job.earlier));
     }
+    lines.push(...RELEASE_NOTE_RULES);
     if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
   // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
@@ -478,6 +519,7 @@ export class Jobs extends EventEmitter {
 
     if (kind === 'resolve') {
       await git(['merge', '--no-ff', '--no-commit', mergeSource], { cwd: worktree, allowFail: true });
+      await prepareMergeNotes(repo, worktree, baseSha, mergeSource);
     }
     await this.bringAlongInto(worktree);
     return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, attachments, otherProjects, model });

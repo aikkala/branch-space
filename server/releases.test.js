@@ -145,3 +145,106 @@ test('fixing a release: the fix branch is remembered and its release is named as
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- release notes written with the work (see releaseNotes.js) ------------------------------------------------
+
+const note = (subject, text) => `${subject}\n\nSome details for developers.\n\nRelease-note: ${text}`;
+
+/** A branch `name` made from main with one commit per message, merged back into main the way Branch Space does it. */
+async function workMerged(dir, repo, name, messages) {
+  await git(['checkout', '-q', '-b', name, 'main'], { cwd: dir });
+  for (const [i, message] of messages.entries()) await commit(dir, `${name.replace(/\W/g, '_')}-${i}.txt`, String(i), message);
+  await git(['checkout', '-q', 'main'], { cwd: dir });
+  const merged = await repo.merge(name, 'main');
+  assert.equal(merged.status, 'clean');
+}
+
+const head = async (dir) => (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+
+test('release draft: a merged branch with a release note uses the note, not the branch name', async () => {
+  const dir = await project();
+  try {
+    const repo = new Repo(dir);
+    await workMerged(dir, repo, 'feature/disk-use', [note('Add disk use page', 'You can now see how much disk space a project uses, and clean it up.')]);
+    const draft = await releaseDraft(repo, await head(dir));
+    assert.equal(draft.notes, 'Changes:\n- You can now see how much disk space a project uses, and clean it up.\n- Start');
+    assert.doesNotMatch(draft.notes, /disk use$/m, 'the branch-name line is not used');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release draft: an autopilot branch with several tasks gives one line per note, without repeats or "none"', async () => {
+  const dir = await project();
+  try {
+    const repo = new Repo(dir);
+    // Each autopilot task is its own branch, gathered into the autopilot branch by Branch Space's merge.
+    await git(['branch', 'autopilot/2026-12-09', 'main'], { cwd: dir });
+    const tasks = {
+      'task/dark-mode': [note('Add dark mode', 'The app has a dark theme for working at night.'), 'Tidy up\n\nRelease-note: none'],
+      'task/search': [note('Add search', 'You can search the task list.'), note('Search tests', 'You can search the task list')],
+      'task/refactor': ['Refactor the layout code\n\nRelease-note: none'],
+    };
+    for (const [branch, messages] of Object.entries(tasks)) {
+      await git(['checkout', '-q', '-b', branch, 'main'], { cwd: dir });
+      for (const [i, message] of messages.entries()) await commit(dir, `${branch.replace(/\W/g, '_')}-${i}.txt`, String(i), message);
+      await git(['checkout', '-q', 'main'], { cwd: dir });
+      assert.equal((await repo.merge(branch, 'autopilot/2026-12-09')).status, 'clean');
+    }
+    assert.equal((await repo.merge('autopilot/2026-12-09', 'main')).status, 'clean');
+
+    const draft = await releaseDraft(repo, await head(dir));
+    assert.equal(draft.notes, 'Changes:\n- The app has a dark theme for working at night.\n- You can search the task list.\n- Start');
+    assert.doesNotMatch(draft.notes, /autopilot 2026 12 09/);
+    assert.equal(draft.count, 3);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release draft: a merge whose every note says "none" is left out', async () => {
+  const dir = await project();
+  try {
+    const repo = new Repo(dir);
+    await workMerged(dir, repo, 'feature/cleanup', ['Clean up\n\nRelease-note: none', 'More tests\n\nRelease-note: None.']);
+    await workMerged(dir, repo, 'feature/export', [note('Export', 'You can save the picture as an image.')]);
+    const draft = await releaseDraft(repo, await head(dir));
+    assert.equal(draft.notes, 'Changes:\n- You can save the picture as an image.\n- Start');
+    assert.doesNotMatch(draft.notes, /cleanup/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release draft: old merges without notes still get the branch-name line; plain commits use their note', async () => {
+  const dir = await project();
+  try {
+    const repo = new Repo(dir);
+    // A merge made before release notes existed (or outside the app): git's own merge, no notes anywhere.
+    await git(['checkout', '-q', '-b', 'feature/dark-mode'], { cwd: dir });
+    await commit(dir, 'b.txt', '1', 'Add dark mode');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await git([...ID, 'merge', '-q', '--no-ff', '--no-edit', 'feature/dark-mode'], { cwd: dir });
+    // A pull request merged on GitHub: its merge message has no notes, but the commits it brought in do.
+    await git(['checkout', '-q', '-b', 'claude/export'], { cwd: dir });
+    await commit(dir, 'c.txt', '1', note('Export', 'You can save the picture as an image.'));
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await git([...ID, 'merge', '-q', '--no-ff', '-m', 'Merge pull request #7 from someone/claude/export', '-m', 'Export the picture', 'claude/export'], { cwd: dir });
+    // Commits made straight on the line: one with a note, one with "none", one without any.
+    await commit(dir, 'd.txt', '1', note('Fix the footer', 'The footer no longer covers the last line.'));
+    await commit(dir, 'e.txt', '1', 'Bump version\n\nRelease-note: none');
+    await commit(dir, 'f.txt', '1', 'Fix a typo');
+
+    const draft = await releaseDraft(repo, await head(dir));
+    assert.equal(draft.notes, [
+      'Changes:',
+      '- Fix a typo',
+      '- The footer no longer covers the last line.',
+      '- You can save the picture as an image.',
+      '- dark mode',
+      '- Start',
+    ].join('\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

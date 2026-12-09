@@ -1,5 +1,6 @@
 import { sharedCopyName } from './publish.js';
 import { scrubCredentials } from './remote.js';
+import { gatherNotes, notesBetween } from './releaseNotes.js';
 
 /**
  * Releases: a named point in the project's history, such as "v1.4", usually on the main line. Each one is a git tag
@@ -90,21 +91,43 @@ export function describeMerge(subject, body = '') {
 }
 
 /**
+ * The lines one commit on the line adds to the draft. The release notes written for the work (see releaseNotes.js)
+ * come first: those in its own message, and for a merge without any (a PR merged on GitHub, say) those of the
+ * commits it brought in. Work whose every note said "none" adds nothing. Without notes: a merge's plain description
+ * (see describeMerge), or a commit's own subject.
+ */
+async function draftLines(repo, { subject, body, parents }) {
+  const own = gatherNotes([body]);
+  if (own.notes.length) return own.notes;
+  if (own.said) return [];
+  if (parents.length < 2) return [subject.trim()];
+  const line = describeMerge(subject, body);
+  if (!line) return []; // only catching up with the line's own shared copy
+  const brought = await notesBetween(repo, parents[0], parents.slice(1));
+  if (brought.notes.length) return brought.notes;
+  return brought.said ? [] : [line];
+}
+
+/**
  * A first go at release notes for a release at `sha`: one line for each piece of work that went into the line
- * since the release before it (merged branches and PRs by name, other commits by their message).
- * Resolves to { previous, notes, count }.
+ * since the release before it. The release notes written with the work are used where there are any; otherwise
+ * merged branches and PRs go by name and other commits by their message. Resolves to { previous, notes, count }.
  */
 export async function draftNotes(repo, sha, { previous = undefined, limit = 40 } = {}) {
   if (previous === undefined) previous = await previousRelease(repo, sha);
   const range = previous ? [`refs/tags/${previous}..${sha}`] : [sha];
   const { stdout } = await repo.run(['log', '--first-parent', '--no-color', `--format=%s${SEP}%b${SEP}%P${REC}`, ...range]);
   const lines = [];
+  const seen = new Set();
   for (const rec of stdout.split(REC)) {
     const [subject, body = '', parents = ''] = rec.replace(/^\n/, '').split(SEP);
     if (!subject) continue;
-    const merge = parents.trim().split(/\s+/).length > 1;
-    const line = merge ? describeMerge(subject, body) : subject.trim();
-    if (line && !lines.includes(line)) lines.push(line);
+    for (const line of await draftLines(repo, { subject, body, parents: parents.trim().split(/\s+/).filter(Boolean) })) {
+      const key = line.trim().replace(/[.\s]+$/, '').toLowerCase();
+      if (!line.trim() || seen.has(key)) continue;
+      seen.add(key);
+      lines.push(line.trim());
+    }
   }
   const shown = lines.slice(0, limit);
   const more = lines.length - shown.length;
