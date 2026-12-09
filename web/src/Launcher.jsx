@@ -74,6 +74,17 @@ export default function Launcher() {
                    onChanged={(id) => accountChanged(p.path, id)} className="recent-account" />
   );
 
+  // The x on a recent project: take it off the list (the folder is not touched).
+  const forgetRecent = async (r) => {
+    setError(null);
+    try {
+      await api('/api/launcher/forget-recent', { path: r.path });
+      setInfo((i) => ({ ...i, recent: i.recent.filter((x) => x.path !== r.path) }));
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
   // A project is open: go to its page.
   const goTo = useCallback((opened) => {
     setOpening(opened.name);
@@ -227,6 +238,8 @@ export default function Launcher() {
                           <span className="recent-path">{r.exists ? (r.remote ?? 'no remote repository') : 'folder no longer there'}</span>
                         </button>
                         {r.exists && picker(r)}
+                        <button className="recent-forget" aria-label={`Remove ${r.name} from the list`}
+                                title="Remove from this list (the project itself is not deleted)" onClick={() => forgetRecent(r)}>×</button>
                       </li>
                     ))}
                   </ul>

@@ -36,6 +36,16 @@ export function rememberProject(projectPath) {
   fs.writeFileSync(RECENT_FILE, JSON.stringify(list.slice(0, 12), null, 2));
 }
 
+/** Takes a project off the recently opened list (the folder itself is left alone). */
+export function forgetRecentProject(projectPath) {
+  const list = readRecent();
+  const rest = list.filter((e) => e.path !== projectPath);
+  if (rest.length === list.length) return false;
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(RECENT_FILE, JSON.stringify(rest, null, 2));
+  return true;
+}
+
 export async function recentProjects() {
   return Promise.all(
     readRecent().map(async (e) => {

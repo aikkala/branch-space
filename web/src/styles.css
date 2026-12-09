@@ -2571,6 +2571,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 /* ---- Claude accounts (start screen, Settings, the accounts window) ------- */
 .recent-row { display: flex; align-items: stretch; gap: 8px; }
 .recent-row .recent-item { flex: 1; min-width: 0; }
+.recent-forget { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; line-height: 1; font-size: 18px; border-radius: 50%; }
 .account-picker { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
 .account-picker-label { font-size: 11px; color: var(--muted); }
 .account-picker .plain-select { margin: 0; min-width: 120px; max-width: 170px; }

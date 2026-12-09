@@ -1,7 +1,7 @@
 description: The start screen, shown before a project is open.
 symbols:
   Launcher:
-    description: Lists the projects already open, then three choices (open a project on this computer, download one, start a new one), each opening its own view with a way back; checks that the tools Branch Space needs are there. Asks before making a plain folder a project, and says so when a project was made but putting it on GitHub didn't work. Each project shows the Claude account it uses, which can be changed there. A test copy (--home) says so, and which folder it keeps its things in.
+    description: Lists the projects already open (recent ones have a little x to remove them from the list), then three choices (open a project on this computer, download one, start a new one), each opening its own view with a way back; checks that the tools Branch Space needs are there. Asks before making a plain folder a project, and says so when a project was made but putting it on GitHub didn't work. Each project shows the Claude account it uses, which can be changed there. A test copy (--home) says so, and which folder it keeps its things in.
     notes: A Claude sign-in message offers to open the Claude accounts window, and the check runs again when that window closes.
     fingerprint: "6cab7843"
   FolderBrowser:
