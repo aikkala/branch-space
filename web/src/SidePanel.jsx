@@ -340,7 +340,6 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
               <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
             ))}
           </ul>
-          {details.diffstat && <pre className="diffstat">{details.diffstat}</pre>}
         </section>
       )}
 
@@ -350,7 +349,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             className="danger wide"
             onClick={() => onRemove(branch)}
             disabled={job?.status === 'running'}
-            title={job?.status === 'running' ? 'Wait for Claude to finish this branch first' : 'Remove this branch for good'}
+            title={job?.status === 'running' ? 'Wait for Claude to finish this branch first' : 'Remove this branch (asks first; it can be undone for a short while)'}
           >
             Remove branch…
           </button>
@@ -702,7 +701,6 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
               <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
             ))}
           </ul>
-          {details.diffstat && <pre className="diffstat">{details.diffstat}</pre>}
         </section>
       )}
     </Window>

@@ -1,5 +1,5 @@
 description: "The steps Claude takes while building a branch, shown in the branch panel in a colour of their own: real commands in full with their output folded away, reading and searching folded into one quiet line, following along at the bottom."
 symbols:
   BuildSteps:
-    description: The branch panel's list of Claude's steps while it builds the branch (see consoleEntries), with each command's output under "show output".
-    fingerprint: d38ba70c
+    description: The branch panel's list of Claude's steps while it builds the branch (see consoleEntries), each command with why Claude ran it and its output folded under "show output" (for a command still running, what it printed so far under "show output so far"). Everything here is Claude's, so no step carries a "Claude" tag.
+    fingerprint: 4356fcb4

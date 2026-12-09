@@ -122,7 +122,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
             ))}
           </div>
         </SettingsSection>
-        <SettingsSection title="On the map" scope="Saved in this browser">
+        <SettingsSection title="In the picture" scope="Saved in this browser">
           <SettingSwitch checked={showForkPrs} onChange={saveShowForkPrs}
                          title="Show changes suggested from other people's copies"
                          hint="Faint lines rise from the bottom of the picture, one for each open PR on GitHub that comes from someone's own copy of the project." />

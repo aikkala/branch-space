@@ -79,7 +79,7 @@ export function BuildSteps({ branch, job }) {
               return (
                 <div key={e.id} className="term-entry term-start">
                   {e.dropped > 0 && <div className="term-label">(earlier steps not shown)</div>}
-                  <span className="term-who claude">Claude</span> {building ? 'is building this branch' : 'built this branch'}{e.task ? `: ${e.task}` : ''}
+                  Claude {building ? 'is building this branch' : 'built this branch'}{e.task ? `: ${e.task}` : ''}
                 </div>
               );
             case 'said':
@@ -92,37 +92,38 @@ export function BuildSteps({ branch, job }) {
               return null;
           }
         })}
-        {live && !under && building && (
-          <div className="term-entry term-claude">
-            <div className="term-label">Live output · {live.file}</div>
-            <pre className="term-output term-live">{live.cut ? `${CUT_NOTE}\n` : ''}{live.text}</pre>
-          </div>
-        )}
       </div>
     </section>
   );
 }
 
-/** One of Claude's commands while building: the command in full, in Claude's colour, its output under "show output". */
+/**
+ * One of Claude's commands while building: why Claude ran it, the command in full in Claude's colour, and its output
+ * folded under "show output". While a long command still runs, what it printed so far (`live`, from the log file
+ * Claude was asked to write) is folded the same way, under "show output so far".
+ */
 function ClaudeCommand({ step, live, building }) {
   const [open, setOpen] = useState(false);
   const output = String(step.output ?? '').replace(/\n$/, '');
   const lines = output ? output.split('\n').length : 0;
+  const soFar = live ? String(live.text).replace(/\n$/, '') : '';
+  const soFarLines = soFar ? soFar.split('\n').length : 0;
   return (
     <div className={`term-entry term-claude${step.error ? ' failed' : ''}`}>
       {step.title && <div className="term-comment claude"># {step.title}</div>}
-      <div className="term-line">
-        <span className="term-who claude" title="Claude ran this by itself while building the branch">Claude</span>
+      <div className="term-line" title="Claude ran this by itself while building the branch">
         <span className="term-prompt claude">$</span>
         <code className="term-command claude">{step.command}</code>
       </div>
       {step.running ? (
         <>
           <div className="term-label">{building ? <><span className="spinner" />Still running…</> : 'Ended without output'}</div>
-          {live && (
+          {building && soFarLines > 0 && (
             <>
-              <div className="term-label">Live output · {live.file}</div>
-              <pre className="term-output term-live">{live.cut ? `${CUT_NOTE}\n` : ''}{live.text}</pre>
+              <button type="button" className="link term-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+                {open ? '▾ hide output so far' : `▸ show output so far (${soFarLines === 1 ? '1 line' : `${soFarLines} lines`})`}
+              </button>
+              {open && <pre className="term-output">{live.cut ? `${CUT_NOTE}\n` : ''}{soFar}</pre>}
             </>
           )}
         </>
@@ -167,7 +168,7 @@ function ClaudeSaid({ step }) {
   return (
     <button type="button" className={`term-entry term-said${open ? ' open' : ''}`} onClick={() => long && setOpen((o) => !o)}
             aria-expanded={long ? open : undefined}>
-      <span className="term-who claude">Claude</span> {open || !long ? text : `${text.split('\n')[0].slice(0, 140)}…`}
+      {open || !long ? text : `${text.split('\n')[0].slice(0, 140)}…`}
     </button>
   );
 }

@@ -813,20 +813,16 @@ export class Repo {
     return { head, target };
   }
 
-  /** Commits on `branch` that are not on `base`, plus a diffstat, for the side panel. */
+  /** Commits on `branch` that are not on `base` (its newest ones when there is no `base`), for the side panel. */
   async details(branch, base) {
     const { stdout: log } = await this.run([
       'log', base ? `${base}..${branch}` : branch, base ? '-n50' : '-n15', `--format=%h${SEP}%an${SEP}%ar${SEP}%s`,
     ]);
-    const { stdout: stat } = base
-      ? await this.run(['diff', '--stat=100', `${base}...${branch}`], { allowFail: true })
-      : { stdout: '' };
     return {
       commits: log.split('\n').filter(Boolean).map((l) => {
         const [sha, author, when, subject] = l.split(SEP);
         return { sha, author, when, subject };
       }),
-      diffstat: stat.trim(),
     };
   }
 }

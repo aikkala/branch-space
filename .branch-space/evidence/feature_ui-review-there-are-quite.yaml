@@ -1,0 +1,53 @@
+done:
+  - In Settings, the buttons on the right of each setting ("Check for updates", "Show the app log…") line up with each other and with the pickers
+  - The account picker no longer lists "Add or remove accounts" (the link beside it stays), and its open list is readable (dark background, light text)
+  - The New task window has fewer buttons; building now is one "Add and build" button that offers "Build now" and "Plan and build"
+  - A draft task offers "Edit", like a normal task
+  - The branch panel's Claude steps have no "CLAUDE" tag and no separate "Live output" box, command output stays folded by default, the list of changed files at the bottom is gone, and the list of changes since main stays
+  - Other oddities found in the app are fixed when small, or written up as suggestions
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each setting's single button is as wide as the pickers, so the buttons line up from card to card in Settings
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: Button width matches the pickers, test: server/uiReview.test.js }
+      - { kind: picture, what: Settings → App with "Check for updates" and "Show the app log…" lined up, file: settings-app.png }
+  - claim: The account picker lists only accounts, and every drop-down list opens dark in the theme's window colour with light words
+    done: [2]
+    files: [web/src/Accounts.jsx, web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Picker without the extra choice; dark list colours, test: server/uiReview.test.js }
+      - { kind: picture, what: Settings → Project with the account list opened in place (the browser's own pop-up can't be captured), file: settings-account-list.png }
+  - claim: The New task window shows Cancel, "Add and build" (a small menu with "Build now" and "Plan and build") and "Add to the list", with "Talk it over first" and "Save as draft" on a quiet line above them
+    done: [3]
+    files: [web/src/Dialogs.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Button order and the menu, test: server/uiReview.test.js }
+      - { kind: picture, what: The New task window, file: new-task.png }
+      - { kind: picture, what: The "Add and build" menu opened, file: new-task-build-menu.png }
+      - { kind: text, what: Escape in the menu, result: "In the demo page, Escape closed the menu and left the New task window open" }
+  - claim: Drafts and Claude's suggested tasks are changed with "Edit", like waiting tasks; the edit view is "Edit this task" with "Cancel"
+    done: [4]
+    files: [web/src/Dialogs.jsx]
+    evidence:
+      - { kind: test, what: Three "Edit" buttons, no "Keep writing", test: server/uiReview.test.js }
+      - { kind: picture, what: A draft task's window, file: draft-task.png }
+  - claim: Claude's steps in the branch panel carry no "Claude" tags and no separate live output box (a running command folds its output so far like any other); the changed-files list is gone and the commits since main stay; the server no longer works out that file list
+    done: [5]
+    files: [web/src/BuildSteps.jsx, web/src/SidePanel.jsx, web/src/styles.css, server/repo.js]
+    evidence:
+      - { kind: test, what: Steps without tags or live box; panel without file list; details without it, test: server/uiReview.test.js }
+      - { kind: picture, what: The whole branch panel of a demo branch Claude built, file: branch-panel-end.png }
+  - claim: Small oddities found while looking are fixed (end-dot tooltip, Remove branch tooltip, "In the picture", "Add to list", a cancelled pin drag), and bigger ones are written up as suggestions
+    done: [6]
+    files: [web/src/App.jsx, web/src/SidePanel.jsx, web/src/Settings.jsx, web/src/TasksPanel.jsx]
+    evidence:
+      - { kind: file, what: The review notes with what was fixed and ten suggestions, file: ui-review.md }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1067 tests, all pass" }
+  - claim: The new test file and Code Space descriptions account for the changes
+    done: [1, 2, 3, 4, 5]
+    files: [server/uiReview.test.js, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: The new tests, command: "node --test server/uiReview.test.js", expect: "fail 0" }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
