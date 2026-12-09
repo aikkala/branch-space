@@ -1,5 +1,5 @@
 description: >
-  Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser. The same sums move and resize every other window (Window.jsx), each with its own smallest size, and remember where those were put; also where the Console window goes beside the chat.
+  Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser. The same sums move and resize every other window (Window.jsx), each with its own smallest size, and remember where those were put; also where the Console window goes beside the chat, and how the chat tells the Console where it is while being dragged.
 symbols:
   resizeBox:
     description: Works out the panel's new size when an edge or corner is dragged, keeping the opposite edge still and the panel no smaller than its minimum.
@@ -16,3 +16,9 @@ symbols:
   besideChatBox:
     description: Where the Console window goes while it has no place of its own yet and the chat is open - on the chat's right when there is room, else on its left, as high as the chat and never over it; none when neither side has room, so it keeps its usual place.
     fingerprint: 8c0f371b
+  tellChatMoving:
+    description: Tells whoever follows the chat (the Console window) where the chat is drawn at each movement while it is dragged or resized, and when the drag ends, without the rest of the page hearing it.
+    fingerprint: 539ab26a
+  onChatMoving:
+    description: Lets the Console window hear where the chat is while it is being dragged, so it can stay beside it; gives back the way to stop listening.
+    fingerprint: 4bb3e47a

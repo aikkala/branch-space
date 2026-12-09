@@ -107,3 +107,21 @@ export function saveBox(id, box, storage = globalThis.localStorage) {
     // Private windows may refuse; the window then just forgets where it was.
   }
 }
+
+// While the chat is dragged it tells whoever follows it (the Console window, see ConsoleWindow.jsx) where it is drawn
+// at each movement, without telling the page: the page only hears where the chat ended up, when the mouse is let go,
+// so the branch picture isn't redrawn on every movement.
+const chatMoveListeners = new Set();
+
+/** Where the chat is drawn now while it is being dragged (`{ box, W, H }`: its box in a W×H area), or null once the drag ends. */
+export function tellChatMoving(live) {
+  for (const listener of [...chatMoveListeners]) listener(live);
+}
+
+/** Hear where the chat is while it is being dragged (see tellChatMoving). Returns the function that stops listening. */
+export function onChatMoving(listener) {
+  chatMoveListeners.add(listener);
+  return () => {
+    chatMoveListeners.delete(listener);
+  };
+}
