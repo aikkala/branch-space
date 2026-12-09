@@ -29,8 +29,14 @@ symbols:
     description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."
     fingerprint: a30caf41
   consoleNote:
-    description: "What Claude is told about the Console with every message: each open tab's command and runs, with the branch and version each ran on (and whether that is still the branch's latest), who started it and how it went, the end of the latest run's output, the latest closed tabs in a line each, and the file with every run's whole output so runs can be compared. Nothing when the Console is empty."
+    description: "What Claude is told about the Console with every message: each open tab's command and runs, with the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed) and how it went, the end of the latest run's output, the latest closed tabs in a line each, and the file with every run's whole output so runs can be compared. Nothing when the Console is empty."
     fingerprint: 6e62b203
+  runChatWhere:
+    description: "Where the chat a Console run came from is now (the server's side of runChat in web/src/consoleTabs.js): open, closed with \"New chat\", or removed; nothing for a run the person started in the Console."
+    fingerprint: "08496692"
+  whoRan:
+    description: "Who started a Console run, in words for Claude: the person, or which chat it came from (\"approved in the chat about feature/x\"), or that the chat was removed since."
+    fingerprint: a68abfd6
   cleanTabName:
     description: "A tab's name made safe: one short line, or nothing."
     fingerprint: f18acec0

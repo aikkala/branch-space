@@ -347,8 +347,11 @@ symbols:
     description: "\"Re-run\" on a Console tab: its command again, or one the person changed, on the latest version of the branch picked (by default that of its latest run), as the tab's next run. Refused while it still runs."
     fingerprint: 0eebc7d7
   Chats.consoleTabsFor:
-    description: "The Console's tabs as Claude is told them with each message: open ones and the latest closed ones, with each run's version, saved output file, whether Claude has heard how it ended, and each branch's version now."
-    fingerprint: 7d5801e3
+    description: "The Console's tabs as Claude is told them with each message: open ones and the latest closed ones, with each run's version, saved output file, whether Claude has heard how it ended, where the chat it came from is now, and each branch's version now."
+    fingerprint: 5b8f9979
+  Chats.runChatOf:
+    description: "Where the chat a Console run came from is now: still open, closed with \"New chat\", or removed (its job stays in the Console), so Claude can be told which chat it was."
+    fingerprint: 1b6043f3
   taskModelHowTo:
     description: >
       Tells Claude in the chat how to suggest the model and reasoning level a task is built with: optional Model and Reasoning lines (and a short Why) right after the task block's Title line, with the same rules and allowed models as planning, leaving out those whose usage limit is used up.

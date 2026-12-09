@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ChatJobs, KEEP_MS } from './chatJobs.js';
-import { ConsoleTabs, MAX_CLOSED, cleanTabName, consoleNote } from './consoleTabs.js';
+import { ConsoleTabs, MAX_CLOSED, cleanTabName, consoleNote, runChatWhere, whoRan } from './consoleTabs.js';
+import { Chats } from './chat.js';
+import { Repo } from './repo.js';
 
 const posix = process.platform !== 'win32';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-console-tabs-'));
@@ -187,6 +189,67 @@ test('the number of closed tabs kept comes from Settings, and lowering it remove
     tabs.tidy();
     assert.equal(tabs.list().length, 6);
     assert.equal(tabs.remove('t5'), 't5');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Claude is told which chat a Console run came from, or that the chat was removed', () => {
+  const open = [
+    { id: 'c-x', branch: 'feature/x', messages: [{ role: 'run', id: 'r1' }, { role: 'later', id: 'l2' }] },
+    { id: 'c-main', branch: 'main', messages: [] },
+  ];
+  const archive = [{ id: 'c-old', branch: 'feature/x' }];
+  assert.deepEqual(runChatWhere({ runId: 'r1', chat: { id: 'c-x' } }, open, archive), { where: 'open', branch: 'feature/x' });
+  assert.deepEqual(runChatWhere({ laterId: 'l2', chat: { id: 'c-old' } }, open, archive), { where: 'open', branch: 'feature/x' }, 'moved along into the new chat');
+  assert.deepEqual(runChatWhere({ runId: 'r-old', chat: { id: 'c-main' } }, open, archive), { where: 'open', branch: 'main' }, 'its chat, though the message went');
+  assert.deepEqual(runChatWhere({ runId: 'r5', chat: { id: 'c-old' } }, open, archive), { where: 'closed', branch: 'feature/x' });
+  assert.deepEqual(runChatWhere({ runId: 'r7', chat: { id: 'c-gone', branch: 'feature/y' } }, open, archive), { where: 'gone', branch: 'feature/y' });
+  assert.equal(runChatWhere({ source: 'person', branch: 'main' }, open, archive), null);
+
+  assert.equal(whoRan({ runId: 'r1', fromChat: { where: 'open', branch: 'feature/x' } }), 'approved in the chat about feature/x');
+  assert.equal(whoRan({ laterId: 'l1', fromChat: { where: 'open', branch: 'main' } }), 'set up in the chat about main to run by itself');
+  assert.equal(whoRan({ runId: 'r5', fromChat: { where: 'closed', branch: 'feature/x' } }), 'approved in an earlier, closed chat about feature/x');
+  assert.equal(whoRan({ runId: 'r7', fromChat: { where: 'gone', branch: 'feature/y' } }), 'approved in a chat that was removed since');
+  assert.equal(whoRan({ laterId: 'l7', fromChat: { where: 'gone' } }), 'set up to run by itself in a chat that was removed since');
+  assert.equal(whoRan({ source: 'person' }), 'the person ran it themselves');
+  assert.equal(whoRan({ runId: 'r1' }), 'approved in a chat', 'where is not known');
+
+  const note = consoleNote([{ n: 1, name: null, closed: false, runs: [
+    { command: 'npm test', branch: 'feature/y', status: 'done', exitCode: 0, startedAt: 0, runId: 'r7', fromChat: { where: 'gone', branch: 'feature/y' } },
+  ] }]);
+  assert.match(note, /Run 1 \(the latest\), .*\(approved in a chat that was removed since\): finished OK/);
+});
+
+test('a Console run follows its chat: open, closed with "New chat", then removed (the run stays in the Console)', { skip: !posix && 'needs a POSIX shell' }, async () => {
+  const dir = tmp();
+  try {
+    const dataDir = path.join(dir, 'data');
+    const jobs = new ChatJobs(dataDir, { pty: false });
+    const tabs = new ConsoleTabs(dataDir, jobs);
+    const chats = new Chats(new Repo(dir), dataDir, { bin: 'claude', jobs, console: tabs });
+    // The chat about feature/x, where the person approved `echo hi`; its job is then moved to the Console.
+    const chat = chats.get('feature/x');
+    chat.messages = [{ role: 'user', text: 'run it', at: 1 }, { role: 'run', id: 'r1', command: 'echo hi', status: 'running', at: 2 }];
+    const j = jobs.start({ command: 'echo hi', folder: dir, branch: 'feature/x', chat: { id: chat.id, branch: 'feature/x' }, runId: 'r1' });
+    await ended(jobs, j.id);
+    chats.patchRun('feature/x', 'r1', { jobId: j.id, status: 'done' }, { quiet: true });
+    chats.moveToConsole('feature/x', 'r1');
+    const whoNow = async () => (await chats.consoleTabsFor())[0].runs[0].fromChat;
+    assert.deepEqual(await whoNow(), { where: 'open', branch: 'feature/x' });
+
+    // "New chat": the conversation is kept under Earlier chats.
+    chats.reset('feature/x');
+    assert.deepEqual(await whoNow(), { where: 'closed', branch: 'feature/x' });
+    assert.equal(chats.archive[0].id, chat.id);
+    assert.ok(chats.archive[0].messages.some((m) => m.role === 'run' && m.id === 'r1'), 'the message stays in the closed chat, to be found once it is opened again');
+
+    // Removed for good: the job stays in the Console (as before), and Claude is told its chat was removed.
+    chats.removeClosed(chat.id);
+    assert.ok(jobs.get(j.id), 'the job moved to the Console stays');
+    assert.equal(tabs.list().length, 1);
+    assert.deepEqual(await whoNow(), { where: 'gone', branch: 'feature/x' });
+    assert.match(consoleNote(await chats.consoleTabsFor()), /\(approved in a chat that was removed since\)/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

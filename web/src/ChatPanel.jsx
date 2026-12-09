@@ -105,8 +105,11 @@ function useTopBarBottom() {
  * `draft` ({ branch, text, attachments, n }, a new `n` each time) is a message handed over to this chat unsent, such as
  * the New task form's "Talk it over first": it goes into the message box (after anything already typed there) with
  * its files attached, for the person to add to and send.
+ * `find` ({ branch, id, n }, a new `n` each time) asks the chat to show message `id` on `branch` (a Console run's link
+ * back to the command it came from): it is scrolled into view and lights up for a moment; without `id`, or when the
+ * message isn't in the chat any more, the chat shows its newest messages.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -202,6 +205,36 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     } else el.scrollTop = el.scrollHeight;
   }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep]);
 
+  // Asked to show a message (a Console run's link to its command): unfold, bring it into view and light it up for a
+  // moment; when it isn't here (any more), the newest messages show. (After the effect above, which keeps the newest
+  // in view, so this one has the last word.)
+  const findTaken = useRef(0);
+  useEffect(() => {
+    if (!open || !find?.n || find.n === findTaken.current || find.branch !== branch) return undefined;
+    findTaken.current = find.n;
+    setMinimised(false);
+    setShowHistory(false);
+    const t = setTimeout(() => {
+      const list = listRef.current;
+      if (!list) return;
+      const el = find.id ? [...list.querySelectorAll('[data-msg]')].find((x) => x.dataset.msg === find.id) : null;
+      if (!el) {
+        list.scrollTop = list.scrollHeight;
+        return;
+      }
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.remove('msg-found');
+      void el.offsetWidth; // (so a second click lights it up again)
+      el.classList.add('msg-found');
+      setTimeout(() => el.classList.remove('msg-found'), 2600);
+    }, 80);
+    return () => clearTimeout(t);
+  }, [find, branch, open]);
+
+  // In its usual place the chat starts under the top bar's real height, so a wrapped bar keeps its buttons in sight.
+  // (Measured before the closed chat returns early: a hook must run on every render.)
+  const belowBar = useTopBarBottom();
+
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
   // (An approved command runs as a job, shown in its card here.)
@@ -257,8 +290,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
   const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  // In its usual place the chat starts under the top bar's real height, so a wrapped bar keeps its buttons in sight.
-  const belowBar = useTopBarBottom();
   const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' }
     : !phone && !full && belowBar && belowBar + 8 > 56 ? { top: belowBar + 8 } : undefined;
   const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
