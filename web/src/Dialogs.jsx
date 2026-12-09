@@ -655,8 +655,7 @@ const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this 
 /**
  * The "New task" form. `focus`: the part of the code it was started from in Code Space ("New task here"):
  * { id, kind, name, path, label }; it can be taken off. When the branch it starts from has a Code Space map, the
- * form offers to give Claude the map's summary (on by default; turning it off lets the usage of tasks with and
- * without it be compared). "Talk it over first" hands the text and files so far to the chat about the branch it
+ * form offers to give Claude the map's summary (on by default; a person can opt out). "Talk it over first" hands the text and files so far to the chat about the branch it
  * would start from (`onTalk({ prompt, base, focus, attachments })`), unsent; the form stays open with an error if
  * that fails.
  */
@@ -772,7 +771,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
             <span>
               Give Claude the Code Space summary of the project{focus ? ' and of this part of it' : ''}
               <span className="muted small task-map-note">
-                {' '}So Claude needn't look around the project as much. Code Space compares how much Claude used with and without it.
+                {' '}So Claude needn't look around the project as much.
               </span>
             </span>
           </label>
