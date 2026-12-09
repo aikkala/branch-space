@@ -223,9 +223,10 @@ test('nothing runs without approval; it then runs as a job whose output shows in
     assert.equal(job.chat.id, view.id);
     assert.match(fs.readFileSync(job.logFile, 'utf8'), /found 3 positions/, 'its whole output is saved');
 
-    // Claude isn't woken up by the job: it hears of it with the person's next message.
+    // Claude isn't woken up the moment the job ends (it waits a moment for others, see chatAutoReply.test.js), and the
+    // person's message coming first takes it along instead.
     await new Promise((r) => setTimeout(r, 400));
-    assert.equal(runsLog(dir).length, 1, 'Claude was not woken up when the job ended');
+    assert.equal(runsLog(dir).length, 1, 'Claude was not woken up at once when the job ended');
     assert.equal(chats.viewOf('main').status, 'idle');
     await chats.send('what did it find?', 'main');
     view = await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).role === 'claude' && v.messages.at(-1).text === 'It found 3 positions.');
