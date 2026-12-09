@@ -1,5 +1,5 @@
 description: >
-  Everything the GitHub panel shows about the project on GitHub, and the few things it can do there: post a review, accept a PR and make a new issue, each only after the person confirms it, and close the issues whose work was merged into the main line. It also reads issues for Claude in the chat (read only).
+  Everything the GitHub panel shows about the project on GitHub, and the few things it can do there: post a review, accept a PR and make a new issue, each only after the person confirms it, and close the issues whose work was merged into the main line. It also reads issues and pull requests for Claude in the chat (read only).
 symbols:
   GithubOverview:
     responsibilities:
@@ -11,10 +11,10 @@ symbols:
       - Make and remove the GitHub Release (notes on the Releases page) for a release sent to GitHub
       - Say cheaply how a PR the app is trying stands (open, accepted or closed)
       - Close issues whose work was merged into the main line, and reopen them if that merge is undone
-      - Read the issues a chat message mentions, and list the open ones, for Claude in the chat (see issueNote)
+      - Read the issues and PRs a chat message mentions, and list the open ones, for Claude in the chat (see issueNote)
     notes: >
       While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
-    fingerprint: 6f05ffc4
+    fingerprint: 9192b035
   newIssueTask:
     description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
     fingerprint: "2724e459"
@@ -37,5 +37,14 @@ symbols:
     description: "The note given to Claude in the chat with a message about the project's GitHub issues, the ones mentioned in full and the open ones by number and title. When they couldn't be read (no gh, not signed in) it says so and tells Claude not to claim an issue is missing; when the project isn't on GitHub it says so only if an issue was mentioned."
     fingerprint: 2b589304
   GithubOverview.issueNote:
-    description: "Reads, with the person's own GitHub sign-in and read only, the issues a chat message mentions and the open issues, and turns them into the note for Claude. Never fails: the chat just works as before when nothing can be read."
-    fingerprint: 5a0b1a41
+    description: "Reads, with the person's own GitHub sign-in and read only, the issues and PRs a chat message mentions and the open ones, and turns them into the notes for Claude. A bare \"#16\" is read as whichever it is, since issues and PRs share numbers. Never fails: the chat just works as before when nothing can be read."
+    fingerprint: 91eb3226
+  prRefs:
+    description: "Finds which of this project's PRs a chat message names as PRs (\"PR #16\", \"pull request 16\", \"PRs 3 and 4\" or a link to the project's own PR), at most a few. A bare \"#16\" is left to the issue lookup, which falls back to the PR."
+    fingerprint: "81898e15"
+  chatPrText:
+    description: "One PR as Claude in the chat is told it: title, status (and when it was merged or closed), author, its branch and target, created date, a clipped description, the changed files with lines added and removed, and only the latest comments. Never the code changes themselves, which can be huge."
+    fingerprint: 56b9709c
+  prsNote:
+    description: "The note given to Claude in the chat with a message about the project's PRs, next to the issues note: the PRs mentioned in full and the newest open ones by number and title, saying how many there are. When they couldn't be read it says so and tells Claude not to claim a PR is missing nor fetch it from the web."
+    fingerprint: cad881e2

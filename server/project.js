@@ -139,7 +139,7 @@ export async function openProject(repoArg, opts = {}) {
     // Claude may draft issues for the project's own code only when it is on GitHub (made below, used only later).
     github: () => githubOverview.githubRepo(),
     // Claude in the chat can't open a private project's issues from the web: Branch Space reads the ones a message
-    // mentions (and lists the open ones) through the person's own GitHub sign-in, read only.
+    // mentions, and its PRs likewise (and lists the open ones) through the person's own GitHub sign-in, read only.
     issues: (text) => githubOverview.issueNote(text),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
     // Claude's suggested model from the task block (by: 'chat') goes with it, like a planning suggestion.

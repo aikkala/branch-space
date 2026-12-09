@@ -1,0 +1,27 @@
+done:
+  - With each chat message Claude gets a short list of open PRs (newest 10, saying the total when there are more), next to the issues list
+  - When the message names a PR ("PR #16", "pull request 16", a link, or a bare "#16"), Claude gets its title, status with merge/close date, author, branch and target, created date, clipped description, changed files with lines added/removed and latest comments, but not the code changes
+  - A bare "#16" that is a PR gives the PR details, not an issue error
+  - Read only; when PRs can't be read Claude is told so, and not to claim a PR is missing or fetch it from the web
+  - Claude's wording says PR details are only given when the person mentions the number
+  - Tests next to server/chatGithubIssues.test.js, and Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat note now lists the newest open PRs and reads the PRs a message names in full, without their code changes, read only
+    done: [1, 2, 4, 5]
+    files: [server/github.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: PR list, PR details, wording and error handling, test: server/chatGithubPrs.test.js }
+      - { kind: command, what: Chat GitHub tests pass, command: "node --test server/chatGithubPrs.test.js server/chatGithubIssues.test.js", expect: "fail 0" }
+  - claim: A bare "#16" is read as an issue or a PR, whichever it is (an open PR goes straight to the PR; otherwise the issue is tried and, if GitHub says it is a PR or has no such issue, the PR is read)
+    done: [3]
+    files: [server/github.js, server/chatGithubIssues.test.js]
+    evidence:
+      - { kind: test, what: Bare number that is a PR, test: server/chatGithubPrs.test.js }
+      - { kind: test, what: Existing issue tests still pass (wording now "no issue or PR"), test: server/chatGithubIssues.test.js }
+  - claim: Tests added and Code Space descriptions updated for the new and changed functions
+    done: [6]
+    files: [server/chatGithubPrs.test.js, .branch-space/code/server/github.js.yaml, .branch-space/code/server/chat.js.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1132 tests pass" }
+      - { kind: text, what: Other checks, text: "node --check, npm run lint and npx vite build all succeed" }

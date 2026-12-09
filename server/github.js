@@ -186,6 +186,101 @@ export function issuesNote({ github = null, open = [], details = [], error = nul
   return `${lines.join('\n')})\n`;
 }
 
+const CHAT_PR_LIST = 10; // open PRs listed by number and title
+const CHAT_PR_FILES = 40; // changed files listed for one PR
+const PR_CHAT_FIELDS = 'number,title,url,state,isDraft,author,headRefName,baseRefName,createdAt,mergedAt,closedAt,body,files,comments,additions,deletions,changedFiles';
+
+/**
+ * The numbers of the PRs of `github` ("owner/name") a chat message names as PRs, in the order they appear, at most
+ * CHAT_MAX_ISSUES: "PR #16", "PR 16", "PRs 3 and 4", "pull request 16", or a link to the project's own PR. A bare
+ * "#16" is not taken here: it may be an issue or a PR (see issueRefs and GithubOverview.issueNote).
+ */
+export function prRefs(text, github = null) {
+  const s = String(text ?? '');
+  const found = [];
+  const add = (n, at) => {
+    const num = Number(n);
+    if (Number.isInteger(num) && num > 0 && num < 1e7 && !found.some((f) => f.num === num)) found.push({ num, at });
+  };
+  for (const m of s.matchAll(/https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/gi)) {
+    if (github && m[1].toLowerCase() === github.toLowerCase()) add(m[2], m.index);
+  }
+  const rest = s.replace(/https?:\/\/\S+/gi, (u) => ' '.repeat(u.length));
+  for (const m of rest.matchAll(/\b(?:prs?|pull\s+requests?)\s*#?(\d{1,7})\b((?:\s*(?:,|and|&)\s*#?\d{1,7}\b)*)/gi)) {
+    add(m[1], m.index);
+    for (const more of m[2].matchAll(/\d{1,7}/g)) add(more[0], m.index);
+  }
+  return found.sort((a, b) => a.at - b.at).map((f) => f.num).slice(0, CHAT_MAX_ISSUES);
+}
+
+const day = (at) => (at ? String(at).slice(0, 10) : null);
+
+/**
+ * One PR (from `gh pr view --json …`) as Claude in the chat is told it: title, status (and when it was merged or
+ * closed), author, its branch and target, created date, description, the changed files with lines added and removed,
+ * and the latest comments. Never the code changes themselves: they can be huge.
+ */
+export function chatPrText(pr) {
+  const lines = [`PR #${pr.number}: ${String(pr.title ?? '').trim()}`];
+  const state = String(pr.state ?? '').toLowerCase();
+  if (state === 'merged') lines.push(`Status: merged${pr.mergedAt ? ` on ${day(pr.mergedAt)}` : ''}`);
+  else if (state === 'closed') lines.push(`Status: closed without merging${pr.closedAt ? ` on ${day(pr.closedAt)}` : ''}`);
+  else if (state) lines.push(`Status: open${pr.isDraft ? ' (draft)' : ''}`);
+  const author = who(pr.author);
+  if (author) lines.push(`Opened by: ${author}`);
+  if (pr.headRefName || pr.baseRefName) lines.push(`Branch: ${pr.headRefName ?? '?'} → into ${pr.baseRefName ?? '?'}`);
+  if (pr.createdAt) lines.push(`Created: ${day(pr.createdAt)}`);
+  if (pr.url) lines.push(`Link: ${pr.url}`);
+  lines.push('Description:', clip(pr.body, CHAT_BODY) || '(No description beyond the title.)');
+  const files = Array.isArray(pr.files) ? pr.files : [];
+  const total = Math.max(files.length, Number(pr.changedFiles) || 0);
+  if (total) {
+    const sums = pr.additions != null || pr.deletions != null ? ` (+${pr.additions ?? 0} −${pr.deletions ?? 0} lines)` : '';
+    lines.push(`Changed files: ${total}${sums}`);
+    for (const f of files.slice(0, CHAT_PR_FILES)) lines.push(`- ${f.path} (+${f.additions ?? 0} −${f.deletions ?? 0})`);
+    if (total > Math.min(files.length, CHAT_PR_FILES)) lines.push(`- …and ${total - Math.min(files.length, CHAT_PR_FILES)} more`);
+  } else {
+    lines.push('No changed files.');
+  }
+  const comments = Array.isArray(pr.comments) ? pr.comments.filter((c) => String(c?.body ?? '').trim()) : [];
+  if (comments.length) {
+    const shown = comments.slice(-CHAT_COMMENTS);
+    lines.push(comments.length > shown.length ? `Latest ${shown.length} of ${comments.length} comments:` : 'Comments:');
+    for (const c of shown) lines.push(`- ${who(c.author) ?? 'someone'}: ${clip(c.body, CHAT_COMMENT).replace(/\n/g, '\n  ')}`);
+  } else {
+    lines.push('No comments.');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * What Claude in the chat is told about the project's pull requests with a message, laid out like issuesNote:
+ * `open`: the open PRs ({ number, title }, oldest first, as the PR list has them; the newest few are named);
+ * `details`: the PRs the message mentioned, each { number, pr } (as `gh pr view` gave it) or { number, error };
+ * `error`: why the PRs couldn't be read at all, if so. Read only. '' when there is nothing to say.
+ */
+export function prsNote({ github = null, open = [], details = [], error = null } = {}) {
+  if (!github) {
+    return details.length ? "(The person mentioned a GitHub PR, but this project isn't on GitHub, so it has no PRs to read.)\n" : '';
+  }
+  if (error) {
+    return `(Branch Space tried to read this project's GitHub pull requests (PRs, ${github}) for this message but couldn't: ${clip(error, 300)} Don't say a PR doesn't exist because of this, and don't try to fetch the project's PRs from the web: they may be private. Say you couldn't read them.)\n`;
+  }
+  const lines = [`(This project's GitHub pull requests (PRs, ${github}), read by Branch Space with the person's own GitHub sign-in, read only, like the issues. Use this instead of opening GitHub pages yourself: the project may be private. Issues and PRs share their numbers, so "#16" may be either.`];
+  for (const d of details) {
+    lines.push('', d.pr ? chatPrText(d.pr) : `PR #${d.number} couldn't be read: ${clip(d.error, 200)}`);
+  }
+  if (open.length) {
+    const shown = open.slice(-CHAT_PR_LIST);
+    lines.push('', `Open PRs${open.length > shown.length ? ` (the newest ${shown.length} of ${open.length})` : ''}:`);
+    for (const p of shown) lines.push(`- #${p.number}: ${String(p.title ?? '').trim().slice(0, 150)}`);
+    lines.push('The details of a PR (status, branches, description, changed files, comments) are only given above when the person mentions its number. If they ask about another, say you can see its title (if listed) and that they can name its number to have it read.');
+  } else {
+    lines.push('', 'There are no open PRs. The details of a closed or merged PR are only given above when the person mentions its number.');
+  }
+  return `${lines.join('\n')})\n`;
+}
+
 /** The task list's title for a task made from an issue. */
 export function issueTaskTitle(issue) {
   return `Issue #${issue.number}: ${String(issue.title ?? '').trim()}`.slice(0, 120);
@@ -451,10 +546,11 @@ export class GithubOverview {
   }
 
   /**
-   * What Claude in the chat is told about the project's issues with a message `text` (see issuesNote): the issues the
-   * message mentions in full and the open ones by number and title. Read only. Never throws: '' when the project
-   * isn't on GitHub and nothing was mentioned, and a note saying the issues couldn't be read when `gh` is missing,
-   * not signed in or doesn't answer.
+   * What Claude in the chat is told about the project's issues and pull requests with a message `text` (see
+   * issuesNote and prsNote): the issues and PRs the message mentions in full and the open ones by number and title.
+   * A bare "#16" is read as whichever of the two it is. Read only. Never throws: '' when the project isn't on GitHub
+   * and nothing was mentioned, and a note saying they couldn't be read when `gh` is missing, not signed in or
+   * doesn't answer.
    */
   async issueNote(text) {
     let github = null;
@@ -463,25 +559,49 @@ export class GithubOverview {
     } catch {
       return '';
     }
-    const refs = issueRefs(text, github);
-    if (!github) return issuesNote({ details: refs.map((number) => ({ number })) });
+    const prNums = prRefs(text, github);
+    const refs = issueRefs(text, github).filter((n) => !prNums.includes(n));
+    if (!github) return issuesNote({ details: refs.map((number) => ({ number })) }) + prsNote({ details: prNums.map((number) => ({ number })) });
+    // No gh, or not signed in, is for everything: let it through. Anything else is about this number only.
+    const global = (err) => /command-line tool|doesn't know who you are/i.test(err.message);
+    const missing = (err) => /could not resolve|not found|no (issue|pull request)/i.test(err.message);
+    const readPr = async (number) => {
+      const pr = JSON.parse(await this.gh(['pr', 'view', String(number), '--repo', github, '--json', PR_CHAT_FIELDS]));
+      if (!pr || typeof pr !== 'object' || !pr.number) throw new Error('GitHub has no PR with that number');
+      return pr;
+    };
     try {
-      const [view, details] = await Promise.all([
-        this.view(),
-        Promise.all(refs.map(async (number) => {
-          try {
-            return { number, issue: JSON.parse(await this.gh(['issue', 'view', String(number), '--repo', github, '--json', ISSUE_DETAIL_FIELDS])) };
-          } catch (err) {
-            // No gh, or not signed in, is for everything: let it through. Anything else is about this issue only.
-            if (/command-line tool|doesn't know who you are/i.test(err.message)) throw err;
-            return { number, error: /could not resolve|not found|no issue/i.test(err.message) ? 'GitHub has no issue with that number' : err.message };
-          }
-        })),
-      ]);
-      if (view.error && !view.issues.length) return issuesNote({ github, error: view.error });
-      return issuesNote({ github, open: view.issues, details });
+      const view = await this.view();
+      const openPr = new Set((view.prs ?? []).map((p) => p.number));
+      // A bare "#16" may be an issue or a PR (they share numbers): an open PR's number goes straight to the PR;
+      // otherwise the issue is read, and if GitHub says it is a PR (or has no issue), the PR is read instead.
+      const prDetail = async (number) => {
+        try {
+          return { kind: 'pr', number, pr: await readPr(number) };
+        } catch (err) {
+          if (global(err)) throw err;
+          return { kind: 'pr', number, error: missing(err) ? 'GitHub has no PR with that number' : err.message };
+        }
+      };
+      const looked = await Promise.all(refs.map(async (number) => {
+        if (openPr.has(number)) return prDetail(number);
+        try {
+          const issue = JSON.parse(await this.gh(['issue', 'view', String(number), '--repo', github, '--json', ISSUE_DETAIL_FIELDS]));
+          if (!/\/pull\/\d+/.test(String(issue?.url ?? ''))) return { kind: 'issue', number, issue };
+        } catch (err) {
+          if (global(err)) throw err;
+          if (!missing(err)) return { kind: 'issue', number, error: err.message };
+        }
+        const asPr = await prDetail(number);
+        return asPr.pr ? asPr : { kind: 'issue', number, error: 'GitHub has no issue or PR with that number' };
+      }));
+      const prDetails = [...await Promise.all(prNums.map(prDetail)), ...looked.filter((l) => l.kind === 'pr')];
+      const issueDetails = looked.filter((l) => l.kind === 'issue');
+      const issues = view.error && !view.issues.length ? issuesNote({ github, error: view.error }) : issuesNote({ github, open: view.issues, details: issueDetails });
+      const prs = view.error && !view.prs.length ? prsNote({ github, error: view.error }) : prsNote({ github, open: view.prs, details: prDetails });
+      return issues + prs;
     } catch (err) {
-      return issuesNote({ github, error: err.message });
+      return issuesNote({ github, error: err.message }) + prsNote({ github, error: err.message });
     }
   }
 
