@@ -1,0 +1,51 @@
+done:
+  - Settings → Project shows how much room the project's data folder takes in total and in plain groups (Claude's work logs, Evidence from checks, Results kept from runs, Working copies, Other), measured on the server without holding it up, with "Measuring…" meanwhile
+  - A "Clean up" button removes the job logs and evidence of branches that were removed or are already in the main line, and never anything of a branch still in progress, a running job or the main line
+  - Before cleaning it shows what will go and how much it frees and asks for confirmation; afterwards it shows the new size
+  - After cleaning the app still works; a past job whose log is gone says "This log was cleaned up" instead of an error, and cleaned evidence pictures say so too
+  - Tests cover picking what to clean (merged or removed branches cleaned; open branches, running jobs and main kept)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server measures the data folder in five plain groups, walking it a few files at a time and never following links into the person's own folders
+    done: [1]
+    files: [server/diskUse.js, server/project.js]
+    evidence:
+      - { kind: test, what: Measuring a data folder with a linked big folder, test: server/diskUse.test.js }
+      - { kind: test, what: The disk-use request on a real test project, test: server/diskUse-routes.test.js }
+  - claim: Clean up picks only the logs and evidence of finished (in the main line) or removed branches, keeping the main line, open branches, branches with Claude working or waiting on a question, a branch with newer work on the shared copy, and every log a kept branch's job still names
+    done: [2, 5]
+    files: [server/diskUse.js, server/project.js]
+    evidence:
+      - { kind: test, what: Picking what to clean, test: server/diskUse.test.js }
+      - { kind: test, what: Cleaning through the real requests removes the finished and removed branches' files and keeps the rest, test: server/diskUse-routes.test.js }
+      - { kind: command, what: The tests for picking and cleaning, command: "node --test server/diskUse.test.js server/diskUse-routes.test.js", expect: "fail 0" }
+  - claim: Cleaning only ever removes inside the logs and evidence folders and checks again just before each removal that nothing started on that branch
+    done: [2]
+    files: [server/diskUse.js, server/project.js]
+    evidence:
+      - { kind: test, what: A path outside the two folders and a branch that started meanwhile are left alone, test: server/diskUse.test.js }
+  - claim: Settings → Project has a Disk use card with the total, a bar per group, the sentence of what Clean up frees ("Free 102 MB - logs and evidence of 11 finished branches"), a confirmation with the list of branches, and the new sizes afterwards
+    done: [1, 3]
+    files: [web/src/DiskUse.jsx, web/src/diskUse.js, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Disk use in Settings → Project on a test project, file: disk-use.png, result: "132 MB in all, logs 87 MB, evidence 22 MB; Free 102 MB: logs and evidence of 11 finished branches (8 already in the main line, 3 removed)" }
+      - { kind: picture, what: The confirmation before cleaning, with which branches, file: disk-use-confirm.png }
+      - { kind: picture, what: After cleaning - new sizes and how much was freed, file: disk-use-after.png, result: "30 MB in all; Cleaned up: 102 MB freed" }
+      - { kind: test, what: The plain words for sizes and the cleanup sentence, test: server/diskUse.test.js }
+  - claim: A past job whose log was cleaned up reads "This log was cleaned up" in the branch panel instead of failing, the job records note it, and a cleaned branch's review says its evidence picture was cleaned up
+    done: [4]
+    files: [server/jobs.js, server/evidence.js, web/src/BuildSteps.jsx, web/src/ReviewView.jsx]
+    evidence:
+      - { kind: test, what: Console of a cleaned job and marking job records, test: server/diskUse.test.js }
+      - { kind: test, what: Console, review view and the project's state after cleaning, test: server/diskUse-routes.test.js }
+      - { kind: text, what: Where logs are read, text: "job.log is read by Jobs.console (stepsFromLog), Jobs.liveWork (progressFromLog, running jobs only, never cleaned) and Jobs.buildSession (sessionFromLog, already tolerant of a missing file); earlier attempts' and tasks' logs are only kept on the record. All already return empty on a missing file; the console now also says it was cleaned up." }
+  - claim: The whole test suite and the page build still pass
+    done: [4]
+    files: [server/diskUse.test.js, server/diskUse-routes.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1097 tests, all pass" }
+  - claim: Code Space descriptions cover the new files and the changed functions
+    done: []
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions of the new file are current, command: "node bin/branch-space.js map status", result: "no entries of the new or changed code listed as out of date" }

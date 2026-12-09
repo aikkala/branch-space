@@ -1,0 +1,15 @@
+description: >
+  The plain words of Settings' Disk use card: sizes ("420 MB"), what Clean up frees ("Free 380 MB: logs and evidence of 42 finished branches") and which branches those are.
+symbols:
+  formatBytes:
+    description: A size in plain words, as file managers show it.
+    fingerprint: 56c049dc
+  cleanupSentence:
+    description: What Clean up would free and for how many finished branches, in one sentence, or nothing when there is nothing to clean.
+    fingerprint: 320d1dae
+  cleanupDetail:
+    description: How many of those branches are already in the main line and how many were removed.
+    fingerprint: 36b62ddf
+  sharePercent:
+    description: How big a share of the whole a group is, for its bar.
+    fingerprint: 88cb50fe

@@ -415,7 +415,7 @@ function EvidenceItem({ e, onOpen }) {
       {e.stored?.url && e.stored.show === 'file' && <div className="small"><a href={apiUrl(e.stored.url)} target="_blank" rel="noreferrer">{e.stored.name}</a></div>}
       {e.file && !e.stored && (e.projectFile
         ? <div className="small">File: <Item item={{ id: e.projectFile, kind: 'file', path: e.projectFile, change: 'changed' }} onOpen={onOpen} showPath /></div>
-        : <div className="small muted">File: {e.file} (not found here)</div>)}
+        : <div className="small muted">File: {e.file} ({e.cleaned ? 'cleaned up to free space' : 'not found here'})</div>)}
       {e.table && <div className="ev-table"><Markdown text={e.table} /></div>}
       {e.text && <div className="ev-text"><Markdown text={e.text} /></div>}
       {outputs.length > 0 && (

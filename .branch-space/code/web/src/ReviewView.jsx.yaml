@@ -42,8 +42,8 @@ symbols:
     description: The end of what a failed test or command printed, folded away.
     fingerprint: b9f9a2ff
   EvidenceItem:
-    description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did.
-    fingerprint: 923f431a
+    description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did. A picture or file removed by Clean up in Settings is said to be cleaned up rather than not found.
+    fingerprint: f891c220
   BranchReviewDialog:
     description: The review view of a branch in its own window, opened from the side panel or from Code Space, leading on to the branch's PR review when it has one. It stays hidden but as it was while Code Space shows the branch from it.
     fingerprint: 36db0a61

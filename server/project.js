@@ -36,8 +36,9 @@ import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newP
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
-import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
+import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
+import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, planView } from './diskUse.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 
 /**
@@ -1594,7 +1595,7 @@ export async function openProject(repoArg, opts = {}) {
     const { from, to } = view.compared;
     const manifests = await readManifests(repo, from, to).catch(() => []);
     const fileUrl = branch ? (name) => `/api/evidence/file?branch=${encodeURIComponent(branch)}&name=${encodeURIComponent(name)}` : null;
-    return evidenceView({ manifests, asked: view.asked, design: view.design, check: evidenceChecks.get(from, to), stored: storedFiles(dataDir, branch), fileUrl });
+    return evidenceView({ manifests, asked: view.asked, design: view.design, check: evidenceChecks.get(from, to), stored: storedFiles(dataDir, branch), fileUrl, cleaned: evidenceWasCleaned(dataDir, branch) });
   }
 
   /** The test files the comparison from..to added or changed (as they are at `to`). */
@@ -1662,6 +1663,51 @@ export async function openProject(repoArg, opts = {}) {
     dropOutputs(dataDir, String(req.body.branch ?? ''));
     broadcast({ type: 'graph' });
     res.json({ ok: true });
+  }));
+
+  // ---- disk use (see server/diskUse.js) -------------------------------------------------------------------------
+  // Settings → Project → Disk use: how much room the project's data folder takes, and what "Clean up" would free.
+  // What Clean up picks: the logs and evidence of branches that are finished (all in the main line) or removed; never
+  // of the main line, of a branch still in progress, or of one something is going on in right now.
+  const cleanupPlan = async () => {
+    const [items, merged, branches, remoteBranches] = await Promise.all([
+      cleanableItems(dataDir), findMergedNow(), repo.branches(), repo.remoteBranches(),
+    ]);
+    const doneHere = new Set(merged.local.map((b) => b.name));
+    const doneThere = new Set(merged.remote.map((r) => r.name));
+    const busy = branches.map((b) => b.name).filter((name) => busyWith(name));
+    return pickCleanup({
+      items,
+      defaultBranch: merged.defaultBranch,
+      branches: [
+        ...branches.map((b) => ({ name: b.name, finished: doneHere.has(b.name) })),
+        ...remoteBranches.filter(Boolean).map((r) => ({ name: r.branch, finished: doneThere.has(r.name) })),
+      ],
+      inProgress: busy,
+      jobs: [...jobs.jobs.values()],
+    });
+  };
+  // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.
+  let measuring = null;
+  const diskUse = () => {
+    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan()])
+      .then(([use, plan]) => ({ ...use, cleanup: planView(plan) }))
+      .finally(() => { measuring = null; });
+    return measuring;
+  };
+  router.get('/disk-use', wrap(async (req, res) => {
+    res.json(await diskUse());
+  }));
+  // "Clean up": picks again what to remove (never trusting an older list), removes it, and measures again.
+  router.post('/disk-use/clean', wrap(async (req, res) => {
+    await measuring?.catch(() => null);
+    const plan = await cleanupPlan();
+    // Just before each removal: nothing may have started on that branch since.
+    const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && evidenceSlug(j.branch) === slug);
+    const done = await applyCleanup(dataDir, plan, { stillFree });
+    jobs.markLogsCleaned(done.removed);
+    log.log(`branch-space: cleaned up ${done.removed.length} logs and evidence folders in ${name}, freeing ${done.bytes} bytes`);
+    res.json({ freed: done.bytes, removed: done.removed.length, ...(await diskUse()) });
   }));
 
   // A picture, GIF or other output Claude kept as evidence for a branch (Branch Space's storage, not the project).

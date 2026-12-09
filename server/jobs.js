@@ -388,8 +388,34 @@ export class Jobs extends EventEmitter {
     if (con && con.jobId === job.id) {
       return { jobId: job.id, running: job.status === 'running', ...con.steps.view(), live: con.tail?.snapshot() ?? con.live ?? null };
     }
+    // A log removed by "Clean up" in Settings (see server/diskUse.js), or gone some other way: said, not an error.
+    if (job.log && (job.logCleaned || !fs.existsSync(job.log))) return { jobId: job.id, running: false, steps: [], dropped: 0, live: null, cleaned: true };
     const rebuilt = job.log ? stepsFromLog(job.log) : { steps: [], dropped: 0, live: null };
     return { jobId: job.id, running: false, ...rebuilt };
+  }
+
+  /**
+   * "Clean up" (see server/diskUse.js) removed these log files: note it on every job record that names one (the job's
+   * own log, an earlier attempt's or an earlier task's), so the page says the log was cleaned up. Returns how many
+   * records changed.
+   */
+  markLogsCleaned(paths) {
+    const gone = new Set([...paths].map((p) => path.resolve(p)));
+    let changed = 0;
+    const mark = (rec) => {
+      if (rec?.log && !rec.logCleaned && gone.has(path.resolve(rec.log))) {
+        rec.logCleaned = true;
+        changed += 1;
+      }
+    };
+    for (const job of this.jobs.values()) {
+      if (job.status === 'running') continue;
+      mark(job);
+      for (const a of job.attempts ?? []) mark(a);
+      for (const t of job.earlier ?? []) mark(t);
+    }
+    if (changed) this.save();
+    return changed;
   }
 
   /** Drop the record of Claude's work on `branch` (the branch was removed). Returns it, for undo. */
