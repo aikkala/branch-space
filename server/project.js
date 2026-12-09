@@ -22,7 +22,8 @@ import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
 import { CodeSpace, cleanFocus, describePrompt } from './codespace.js';
 import { Reviews, fetchPr, mergeInto } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
-import { writePrText } from './prText.js';
+import { askClaude, writePrText } from './prText.js';
+import { Squashes, combinedLanded, combinedMarks, mergeMethodFor, roundBranches, writeSquashMessage } from './squash.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
@@ -112,6 +113,10 @@ export async function openProject(repoArg, opts = {}) {
   await repo.validate();
   const id = projectId(repoPath);
   const dataDir = opts.dataDir || path.join(HOME_STATE, id);
+  // Which branches joined a line as one combined step ("Combine into one step", see squash.js): git can't tell, so
+  // Branch Space keeps the record, and the repo uses it whenever it asks whether a branch is finished.
+  const squashes = new Squashes(dataDir);
+  repo.squashes = squashes;
   const jobs = new Jobs(repo, dataDir);
   const suggestions = new Suggestions(repo, dataDir);
   // Each command the person approves in a chat runs as a job: a card in the chat with its live output, in a
@@ -372,6 +377,9 @@ export async function openProject(repoArg, opts = {}) {
     // branch, and how do they compare with the local copy? Keyed by the drawn name (origin/…); colours PR lines too.
     const remoteVsDefault = await repo.remoteVsDefault(remoteBranches, branches, defaultBranch).catch(() => ({}));
     const remoteVsLocal = await repo.remoteComparison(remoteBranches, branches);
+    // Branches that went into the main line as one combined step are finished too, though git doesn't see them as
+    // merged (see squash.js): everything that asks the comparison with the main line then treats them so.
+    await markCombined(vsDefault, remoteVsDefault, branches, remoteBranches, defaultBranch).catch(() => {});
     // Branches whose work was merged into some other branch (not the default one: vsDefault already says so).
     const mergedInto = await repo
       .mergedInto(branches, Object.keys(vsDefault).filter((n) => vsDefault[n].status !== 'merged'))
@@ -389,6 +397,10 @@ export async function openProject(repoArg, opts = {}) {
     // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     res.json({
+      // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one).
+      mergeMethod: await repo.mergeMethod(),
+      // The combined steps among the commits drawn, to mark them with their branch's name (see squash.js).
+      combined: combinedMarks(squashes.list(), commits),
       // `onlyHere`: kept on this computer only (no shared copy), so the project menu offers "Put it on GitHub".
       repo: { id, path: repoPath, name, remote, github, onlyHere: !remote && !(await hasOrigin(repoPath)) },
       defaultBranch,
@@ -428,6 +440,76 @@ export async function openProject(repoArg, opts = {}) {
       outputs: Object.fromEntries(branches.filter((b) => hasOutputs(dataDir, b.name)).map((b) => [b.name, true])),
       ...(await appState()),
     });
+  }));
+
+  /**
+   * Mark in `vsDefault` / `remoteVsDefault` (each branch's comparison with the main line) the branches that went into
+   * the main line as one combined step and haven't moved since: { status: 'merged', combined: <the step> }.
+   */
+  async function markCombined(vsDefault, remoteVsDefault, branches, remoteBranches, defaultBranch) {
+    if (!squashes.list().length) return;
+    const mainSha = branches.find((b) => b.name === defaultBranch)?.sha;
+    const contains = (commit, into) => repo.isAncestor(commit, into);
+    const here = await combinedLanded(squashes.list(), branches.filter((b) => vsDefault[b.name] && vsDefault[b.name].status !== 'merged'), mainSha, contains);
+    for (const [name, r] of Object.entries(here)) vsDefault[name] = { status: 'merged', files: [], combined: r.commit };
+    // GitHub's copies are compared with the main line here, or with GitHub's own when there is none here.
+    const remoteMain = mainSha ?? remoteBranches.find((r) => r.branch === defaultBranch && r.remote === 'origin')?.sha;
+    const there = await combinedLanded(squashes.list(), remoteBranches.filter((r) => remoteVsDefault[r.name] && remoteVsDefault[r.name].status !== 'merged'), remoteMain, contains);
+    for (const [name, r] of Object.entries(there)) remoteVsDefault[name] = { status: 'merged', files: [], combined: r.commit };
+  }
+
+  /** The record of the combined step that brought `source` into `target` already (it hasn't moved since), or null. */
+  const combinedAlready = async (source, target) => {
+    const sha = await repo.resolve(source).catch(() => null);
+    return sha ? repo.combinedInto(source, sha, `refs/heads/${target}`) : null;
+  };
+
+  /** How `source` joins `target`: the project's setting, or `choice` for this merge (see mergeMethodFor). */
+  const methodFor = async (source, target, choice = null) =>
+    mergeMethodFor({ source, target, defaultBranch: await currentDefault(), setting: await repo.mergeMethod(), choice, rounds: roundBranches(tasks.view()) });
+
+  /**
+   * The message for combining `source` into `target` (at `before`): Claude writes one plain summary of what the branch
+   * did; when it can't, the task's title or branch name and the first lines of the branch's steps (see squash.js).
+   */
+  const squashMessageFor = (source, target) => async ({ before }) => {
+    const job = jobs.list()[source];
+    const task = job && job.kind !== 'resolve' && job.kind !== 'catch-up' ? originalTask(job) : null;
+    const title = tasks.tasks.find((t) => t.branch === source)?.title ?? null;
+    const ask = (prompt) => askClaude(prompt, { cwd: repo.path, project: repo.path, timeoutMs: 120_000, tooLong: 'Claude took too long to write the message' });
+    const { message, steps } = await writeSquashMessage(repo, { source, target, before, title, task, summary: job?.summary ?? null, ask });
+    lastSquashSteps.set(source, steps);
+    return message;
+  };
+  const lastSquashSteps = new Map(); // source -> how many steps its last combined step held
+
+  /** Remember that `source` went into `target` as the one combined step a merge() with method 'squash' made. */
+  const recordSquash = async (source, target, result) => {
+    // A branch where Claude sorted out a clash also carries the branch it was merging: that one is finished too.
+    const job = jobs.list()[source];
+    const also = [];
+    if (job?.kind === 'resolve' && job.mergeSource) {
+      const sha = await repo.resolve(`refs/heads/${job.mergeSource}`).catch(() => null);
+      if (sha && (await repo.isAncestor(sha, result.head))) also.push({ branch: job.mergeSource, head: sha });
+    }
+    return squashes.add({ branch: source, head: result.head, commit: result.after, into: target, base: result.before, steps: lastSquashSteps.get(source) ?? null, also });
+  };
+
+  // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one step).
+  router.post('/merge-method', wrap(async (req, res) => {
+    await repo.setMergeMethod(String(req.body?.method ?? ''));
+    broadcast({ type: 'graph' });
+    res.json({ ok: true, mergeMethod: await repo.mergeMethod() });
+  }));
+
+  // A combined step on the main line: which branch it came from, and that branch's original steps (while git still
+  // has them), for the commit's side panel.
+  router.get('/combined', wrap(async (req, res) => {
+    const r = squashes.find(String(req.query.sha ?? ''));
+    if (!r) return res.json({ record: null });
+    const current = await repo.resolve(`refs/heads/${r.branch}`).catch(() => null);
+    const steps = r.base ? await repo.details(r.head, r.base).then((d) => d.commits).catch(() => null) : null;
+    res.json({ record: r, branchHere: current ? (current === r.head ? 'same' : 'moved') : null, steps });
   }));
 
   // Settings: choose which branch is the main line (`branch`), or null to let Branch Space work it out.
@@ -1261,8 +1343,12 @@ export async function openProject(repoArg, opts = {}) {
       return;
     }
     let result;
+    // Each feature joins the round in the project's usual way (perhaps combined into one step); the round itself
+    // later joins the main line with a normal merge (see mergeMethodFor).
+    const method = await methodFor(task.branch, into);
     try {
-      result = await repo.merge(task.branch, into);
+      result = await repo.merge(task.branch, into, { method, message: method === 'squash' ? squashMessageFor(task.branch, into) : null });
+      if (result.status === 'clean' && result.method === 'squash') await recordSquash(task.branch, into, result);
     } catch (err) {
       tasks.setGathered(task.id, 'clash', { note: `Couldn't add it to ${into}: ${err.message}` });
       return;
@@ -1458,7 +1544,9 @@ export async function openProject(repoArg, opts = {}) {
     if (!(await repo.branchExists(target))) {
       throw new Error(`'${target}' is a branch on the remote; changes can only be brought into branches here`);
     }
-    res.json({ source, target, ...(await repo.mergePreview(target, source)) });
+    // Went in as one combined step already: nothing would change (see squash.js).
+    if (await combinedAlready(source, target)) return res.json({ source, target, status: 'merged', files: [], commits: 0, changed: [], combined: true });
+    res.json({ source, target, ...(await repo.mergePreview(target, source)), method: await methodFor(source, target) });
   }));
 
   // Take back a merge made a moment ago (the Undo button after merging).
@@ -1467,6 +1555,7 @@ export async function openProject(repoArg, opts = {}) {
     if (![target, before, after].every((v) => typeof v === 'string' && v)) throw new Error('Nothing to undo');
     if (jobs.isRunning(target)) throw new Error(`Claude is working on '${target}' now, so the merge can't be undone`);
     await repo.undoMerge(target, before, after);
+    squashes.forget(after); // a combined step that was taken back out leaves its branch unfinished again
     broadcast({ type: 'graph' });
     // Issues that merge closed on GitHub are opened again.
     let reopenedIssues = [];
@@ -1540,6 +1629,7 @@ export async function openProject(repoArg, opts = {}) {
 
   router.post('/merge', wrap(async (req, res) => {
     const { source, target, unfinishedOk } = req.body;
+    // `method`: how it joins just this time ('merge' or 'squash'), when the person switched it on the merge button.
     if (!(await repo.branchExists(target))) {
       throw new Error(`'${target}' is a branch on the remote; changes can only be brought into branches here`);
     }
@@ -1549,8 +1639,11 @@ export async function openProject(repoArg, opts = {}) {
     if (jobs.isUnfinished(source) && !unfinishedOk) {
       throw new Error(`Claude didn't finish its work on '${source}'. Confirm that you want to merge it anyway.`);
     }
-    const result = await repo.merge(source, target);
+    if (await combinedAlready(source, target)) return res.json({ status: 'merged', files: [], combined: true });
+    const method = await methodFor(source, target, req.body.method ?? null);
+    const result = await repo.merge(source, target, { method, message: method === 'squash' ? squashMessageFor(source, target) : null });
     if (result.status !== 'clean') return res.json(result);
+    if (result.method === 'squash') await recordSquash(source, target, result);
     broadcast({ type: 'graph' });
     res.json({ ...result, ...(await closeIssuesMergedBy(source, target, result)) });
   }));
@@ -2026,7 +2119,20 @@ export async function openProject(repoArg, opts = {}) {
 
   // Accept a PR on GitHub (its changes go into the branch it was made for). The page asks "are you sure?" first.
   router.post('/prs/:number/accept', wrap(async (req, res) => {
-    const result = await githubOverview.acceptPr(req.params.number);
+    // How it joins: `method` picked for this PR, else the project's setting (an autopilot round, or a PR into another
+    // branch than the main line, always keeps all its steps; see mergeMethodFor).
+    const choice = req.body?.method ?? null;
+    const result = await githubOverview.acceptPr(req.params.number, {
+      method: async (pr) => (pr ? methodFor(pr.headRefName, pr.baseRefName, choice) : 'merge'),
+    });
+    if (result.combined) {
+      try {
+        squashes.add(result.combined);
+        broadcast({ type: 'graph' });
+      } catch (err) {
+        log.error(`branch-space: couldn't remember how PR #${result.number} went in: ${err.message}`);
+      }
+    }
     res.json({ ...result, ...(await githubOverview.prForReview(req.params.number).catch(() => ({}))) });
   }));
 

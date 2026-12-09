@@ -6,12 +6,16 @@ import { notesBetween, withNotes } from './releaseNotes.js';
 
 const SEP = '\x1f';
 const MAIN_LINE_KEY = 'branchspace.mainline';
+const MERGE_METHOD_KEY = 'branchspace.mergemethod';
 
 /** Everything the server needs to know about the target repository. */
 export class Repo {
   constructor(path) {
     this.path = path;
     this.mergeCache = new Map(); // `${targetSha}:${sourceSha}` -> result
+    // Branch Space's record of branches that joined a line as one combined step (a Squashes, see squash.js); set by
+    // the project. Without it only git's own history counts.
+    this.squashes = null;
   }
 
   run(args, opts = {}) {
@@ -308,6 +312,47 @@ export class Repo {
     this.mainLineCache = name || null;
   }
 
+  /**
+   * How finished branches join the main line in this project: 'merge' ("Keep all steps", the default) or 'squash'
+   * ("Combine into one step"); see squash.js. Kept in the repository's own git settings, like the main line.
+   */
+  async mergeMethod() {
+    if (this.mergeMethodCache === undefined) {
+      const { stdout } = await this.run(['config', '--get', MERGE_METHOD_KEY], { allowFail: true });
+      this.mergeMethodCache = stdout.trim() === 'squash' ? 'squash' : 'merge';
+    }
+    return this.mergeMethodCache;
+  }
+
+  /** Choose how finished branches join the main line: 'merge' or 'squash'. */
+  async setMergeMethod(method) {
+    if (method !== 'merge' && method !== 'squash') throw new Error('Choose "Keep all steps" or "Combine into one step"');
+    if (method === 'squash') await this.run(['config', MERGE_METHOD_KEY, 'squash']);
+    else await this.run(['config', '--unset', MERGE_METHOD_KEY], { allowFail: true });
+    this.mergeMethodCache = method;
+  }
+
+  /**
+   * Is all of branch `branch`'s work in `into` (a branch name or commit)? Yes when its latest commit is part of
+   * `into`, and also when it went in as one combined step that is part of `into` (see squash.js), as long as the
+   * branch hasn't moved on since. False when the branch isn't there.
+   */
+  async landedIn(branch, into) {
+    const { code, stdout } = await this.run(['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`], { allowFail: true });
+    if (code !== 0) return false;
+    const sha = stdout.trim();
+    if (await this.isAncestor(sha, into)) return true;
+    return !!(await this.combinedInto(branch, sha, into));
+  }
+
+  /** The record of the combined step that brought `name` (while at `sha`) into `into`, or null (see squash.js). */
+  async combinedInto(name, sha, into) {
+    for (const r of this.squashes?.matching(name, sha) ?? []) {
+      if (await this.isAncestor(r.commit, into)) return r;
+    }
+    return null;
+  }
+
   /** The branch the shared copy's default points at (origin's HEAD, set when the project was downloaded), or null. */
   async sharedDefault() {
     const { stdout } = await this.run(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], { allowFail: true });
@@ -546,15 +591,19 @@ export class Repo {
 
   /**
    * Merge `source` into `target`. Returns the merge-check result that was acted on; after a merge, also `before` and
-   * `after` (where `target` was and is now), so it can be undone with undoMerge().
+   * `after` (where `target` was and is now), so it can be undone with undoMerge(), and `method`.
+   * With `method: 'squash'` the branch's steps are combined into one new step on `target` (whose only parent is
+   * where `target` was), with the message `message` (a string, or an async function given { before } that resolves
+   * to one, asked only once it is clear the merge goes ahead); see squash.js.
    */
-  async merge(source, target) {
+  async merge(source, target, { method = 'merge', message = null } = {}) {
     const check = await this.mergeCheck(target, source);
     if (check.status !== 'clean') return check;
     const before = await this.resolve(`refs/heads/${target}`);
+    if (method === 'squash') return this.squashMerge(source, target, check, before, message);
 
     // The release notes Claude wrote in the branch's own commits travel in the merge's message (see releaseNotes.js).
-    const message = withNotes(`Merge branch '${source}' into ${target}`, await notesBetween(this, before, source));
+    const mergeMessage = withNotes(`Merge branch '${source}' into ${target}`, await notesBetween(this, before, source));
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
 
     if (checkedOut) {
@@ -563,7 +612,7 @@ export class Repo {
       if (dirty.trim()) {
         throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
       }
-      await git(['merge', '--no-ff', '--no-edit', '-m', message, source], { cwd: checkedOut.path });
+      await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, source], { cwd: checkedOut.path });
     } else {
       // Nobody has it checked out: build the merge commit without touching any files.
       const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
@@ -573,11 +622,42 @@ export class Repo {
         tree = stdout.trim();
       }
       const { stdout: commit } = await this.run([
-        'commit-tree', tree, '-p', targetSha, '-p', sourceSha, '-m', message,
+        'commit-tree', tree, '-p', targetSha, '-p', sourceSha, '-m', mergeMessage,
       ]);
       await this.run(['update-ref', `refs/heads/${target}`, commit.trim(), targetSha]);
     }
-    return { ...check, before, after: await this.resolve(`refs/heads/${target}`) };
+    return { ...check, before, after: await this.resolve(`refs/heads/${target}`), method: 'merge' };
+  }
+
+  /** merge() with method 'squash': one new step on `target` holding all of `source`'s changes. */
+  async squashMerge(source, target, check, before, message) {
+    const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
+    if (checkedOut) {
+      const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: checkedOut.path });
+      if (dirty.trim()) throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
+    }
+    const text = (typeof message === 'function' ? await message({ before }) : message) || `Combined from branch '${source}'`;
+    const sourceSha = await this.resolve(source);
+    let tree = check.tree;
+    if (check.fastForward || !tree) {
+      const { stdout } = await this.run(['rev-parse', `${sourceSha}^{tree}`]);
+      tree = stdout.trim();
+    }
+    const made = await this.run(['commit-tree', tree, '-p', before, '-m', text], { allowFail: true });
+    if (made.code !== 0) {
+      if (/identity unknown|tell me who you are|unable to auto-detect/i.test(made.stderr)) {
+        throw new Error('Git doesn\'t know your name and email yet, so no step can be made. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
+      }
+      throw new Error(`Couldn't make the combined step: ${made.stderr.trim()}`);
+    }
+    const commit = made.stdout.trim();
+    if (checkedOut) {
+      // The target is someone's working copy: move it forward there, so its files follow.
+      await git(['merge', '--ff-only', '--quiet', commit], { cwd: checkedOut.path });
+    } else {
+      await this.run(['update-ref', `refs/heads/${target}`, commit, before]);
+    }
+    return { ...check, before, after: await this.resolve(`refs/heads/${target}`), method: 'squash', head: sourceSha };
   }
 
   async validBranchName(name) {

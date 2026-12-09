@@ -9,8 +9,9 @@ import { scrubCredentials } from './remote.js';
  *
  * A branch counts as merged when its latest commit is part of the main line here or of the remote's copy of it
  * (for example after a PR was accepted on GitHub), or when its PR was accepted and nothing was added to the branch
- * since (that also covers PRs that GitHub squashed into one commit). A branch that is exactly where the main line is
- * has nothing of its own yet (Claude may be about to start on it), so it is not offered.
+ * since (that also covers PRs that GitHub squashed into one commit), or when Branch Space combined it into one step on
+ * the main line and it hasn't moved since (see squash.js). A branch that is exactly where the main line is has
+ * nothing of its own yet (Claude may be about to start on it), so it is not offered.
  */
 
 const real = (p) => {
@@ -28,7 +29,8 @@ const real = (p) => {
  * - `busy(branch)`: a reason the branch can't be removed right now (Claude is working on it), or null;
  * - `ownWorktrees`: the folder holding the app's own working folders (a branch open in one of those can be removed).
  * Resolves to { defaultBranch, local: [{ name, sha, reason }], remote: [{ name, remote, branch, sha, reason }],
- * skipped: [{ name, why }] } where `reason` is 'in-main' or 'pr-accepted'.
+ * skipped: [{ name, why }] } where `reason` is 'in-main', 'pr-accepted' or 'combined' (it went into the main line as one
+ * combined step, from the record repo.squashes keeps).
  */
 export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => null, ownWorktrees } = {}) {
   const [branches, remoteBranches, worktrees] = await Promise.all([repo.branches(), repo.remoteBranches(), repo.worktrees()]);
@@ -60,6 +62,9 @@ export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => n
     if (await inMain(sha)) return 'in-main';
     const pr = prs[branch];
     if (pr?.state === 'merged' && pr.headSha && pr.headSha === sha) return 'pr-accepted';
+    if (repo.squashes) {
+      for (const main of new Set(mainTips.values())) if (await repo.combinedInto(branch, sha, main)) return 'combined';
+    }
     return null;
   };
   const openPr = (branch) => prs[branch]?.state === 'open';

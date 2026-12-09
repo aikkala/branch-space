@@ -229,7 +229,7 @@ export function ClearMergedDialog({ merged, remoteLabel, remoteRefills, onCancel
       setBusy(false);
     }
   };
-  const why = (b) => (b.reason === 'pr-accepted' ? 'its PR was accepted' : `all of it is in ${main}`);
+  const why = (b) => (b.reason === 'pr-accepted' ? 'its PR was accepted' : b.reason === 'combined' ? `it went into ${main} as one combined step` : `all of it is in ${main}`);
   const list = (items, set, setSet) => (
     <div className="clear-list">
       {items.map((b) => (

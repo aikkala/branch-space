@@ -1,5 +1,6 @@
 import { runCommand, githubRepoFromUrl } from './prs.js';
 import { scrubCredentials } from './remote.js';
+import { noteLines, notesBetween } from './releaseNotes.js';
 
 /**
  * What is waiting on GitHub: the project's open pull requests ("PRs") and open issues, all of them (not only the
@@ -750,25 +751,65 @@ export class GithubOverview {
 
   /**
    * Accept a PR on GitHub: its changes go into the branch it was made for. Visible to everyone and not easily taken
-   * back, so the page asks "are you sure?" first. Uses a merge commit, or, if the project on GitHub doesn't allow
-   * those, squashes or rebases (whichever it allows). The PR's branch is kept. Resolves to { action, number, how }.
+   * back, so the page asks "are you sure?" first. `method` ('merge' to keep all its steps, 'squash' to combine them
+   * into one; or a function given the PR's { title, body, headRefName, headRefOid, baseRefName }, or null when GitHub
+   * didn't say, that answers which) is tried first; if the project on GitHub doesn't allow that way, the others are
+   * tried in turn (merge, squash, rebase). A combined step gets one plain message (see squashTexts), not GitHub's list
+   * of the old steps. The PR's branch is kept. Resolves to { action, number, how, wanted, combined }, where `combined`
+   * (when it was squashed) is the record for squash.js: { branch, head, commit, into, pr, steps }.
    */
-  async acceptPr(number) {
+  async acceptPr(number, { method = 'merge' } = {}) {
     const n = Number(number);
     if (!Number.isInteger(n) || n <= 0) throw new Error('That is not a PR number');
     const github = await this.requireGithub();
+    const pr = await this.prBasics(n, github).catch(() => null);
+    const wanted = (typeof method === 'function' ? await method(pr) : method) === 'squash' ? 'squash' : 'merge';
+    const order = wanted === 'squash' ? ['squash', 'merge', 'rebase'] : ['merge', 'squash', 'rebase'];
     let lastErr = null;
-    for (const how of ['merge', 'squash', 'rebase']) {
+    for (const how of order) {
       try {
-        await this.gh(['pr', 'merge', String(n), '--repo', github, `--${how}`]);
+        const texts = how === 'squash' && pr ? await this.squashTexts(n, pr) : [];
+        await this.gh(['pr', 'merge', String(n), '--repo', github, `--${how}`, ...texts]);
         this.last = null; // the PR is no longer open
-        return { action: 'accept', number: n, how };
+        const combined = how === 'squash' && pr ? await this.combinedRecord(n, github, pr).catch(() => null) : null;
+        return { action: 'accept', number: n, how, wanted, combined };
       } catch (err) {
         lastErr = err;
         if (!isMethodNotAllowed(err.message)) break; // only another way of merging could help
       }
     }
     throw new Error(acceptError(lastErr?.message));
+  }
+
+  /** What acceptPr needs to know about PR `n` first: { title, body, headRefName, headRefOid, baseRefName }. */
+  async prBasics(n, github) {
+    const out = JSON.parse(await this.gh(['pr', 'view', String(n), '--repo', github, '--json', 'title,body,headRefName,headRefOid,baseRefName']));
+    return out && typeof out === 'object' ? out : null;
+  }
+
+  /**
+   * The message of the one step a PR is combined into: its title (with the PR's number, as GitHub does) and its
+   * description, which already says in plain words what the work does, instead of GitHub's list of every old step;
+   * plus the release notes written in its steps, when they are here, so a release still finds them.
+   */
+  async squashTexts(n, pr) {
+    const body = String(pr.body ?? '').replace(/\n*_Made with Branch Space\._\s*$/, '').trim();
+    const clipped = body.length > 4000 ? `${body.slice(0, 4000).trimEnd()}\n[…]` : body;
+    let notes = { notes: [], said: false };
+    if (pr.headRefOid && pr.baseRefName) {
+      const base = `refs/remotes/origin/${pr.baseRefName}`;
+      notes = await notesBetween(this.repo, base, pr.headRefOid).catch(() => notes);
+    }
+    const message = [clipped, noteLines(notes).join('\n')].filter(Boolean).join('\n\n');
+    return ['--subject', `${String(pr.title ?? '').trim() || pr.headRefName} (#${n})`, '--body', message];
+  }
+
+  /** After PR `n` was combined into one step: the record squash.js keeps of it, or null when GitHub doesn't say. */
+  async combinedRecord(n, github, pr) {
+    const out = JSON.parse(await this.gh(['pr', 'view', String(n), '--repo', github, '--json', 'mergeCommit,commits']));
+    const commit = out?.mergeCommit?.oid;
+    if (!commit || !pr.headRefName || !pr.headRefOid) return null;
+    return { branch: pr.headRefName, head: pr.headRefOid, commit, into: pr.baseRefName ?? null, pr: n, steps: Array.isArray(out.commits) ? out.commits.length : null };
   }
 
   async load() {

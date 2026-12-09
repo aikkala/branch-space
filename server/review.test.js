@@ -87,29 +87,79 @@ test('posts comments and reviews with gh, and explains why GitHub said no', asyn
 test('accepts a PR with gh, trying another way of merging if the project only allows that', async () => {
   const calls = [];
   let answers = [];
+  // `gh pr view` answers about the PR; every other call takes the next answer (OK when none is left).
+  let view = { code: 1, stdout: '', stderr: 'no' };
   const overview = new GithubOverview(
     { path: '/tmp/p', run: async () => ({ code: 0, stdout: 'git@github.com:o/r.git\n' }) },
-    { run: async (_cmd, args) => (calls.push(args), answers.shift() ?? { code: 0, stdout: '', stderr: '' }) },
+    { run: async (_cmd, args) => (calls.push(args), args[1] === 'view' ? view : answers.shift() ?? { code: 0, stdout: '', stderr: '' }) },
   );
-  assert.deepEqual(await overview.acceptPr(5), { action: 'accept', number: 5, how: 'merge' });
-  assert.deepEqual(calls, [['pr', 'merge', '5', '--repo', 'o/r', '--merge']]);
+  const merges = () => calls.filter((a) => a[1] === 'merge');
+  assert.deepEqual(await overview.acceptPr(5), { action: 'accept', number: 5, how: 'merge', wanted: 'merge', combined: null });
+  assert.deepEqual(merges(), [['pr', 'merge', '5', '--repo', 'o/r', '--merge']]);
 
   // Merge commits switched off on GitHub: squashes instead.
   calls.length = 0;
   answers = [{ code: 1, stdout: '', stderr: 'GraphQL: Merge commits are not allowed on this repository. (mergePullRequest)' }];
   assert.equal((await overview.acceptPr(5)).how, 'squash');
-  assert.deepEqual(calls.map((a) => a.at(-1)), ['--merge', '--squash']);
+  assert.deepEqual(merges().map((a) => a[5]), ['--merge', '--squash']);
 
   // Other refusals are explained, without trying again.
   calls.length = 0;
   answers = [{ code: 1, stdout: '', stderr: 'X Pull request o/r#5 is not mergeable: the merge commit cannot be cleanly created.' }];
   await assert.rejects(overview.acceptPr(5), /clashes with the branch/);
-  assert.equal(calls.length, 1);
+  assert.equal(merges().length, 1);
   answers = [{ code: 1, stdout: '', stderr: 'GraphQL: Pull Request is still a draft (mergePullRequest)' }];
   await assert.rejects(overview.acceptPr(5), /still marked as a draft/);
   answers = [{ code: 1, stdout: '', stderr: 'X Pull request o/r#5 is not mergeable: the base branch policy prohibits the merge.' }];
   await assert.rejects(overview.acceptPr(5), /rules on GitHub/);
   await assert.rejects(overview.acceptPr('x'), /not a PR number/);
+});
+
+test('accepting a PR uses the chosen way first: combined into one step with one plain message, and recorded', async () => {
+  const calls = [];
+  let answers = [];
+  const pr = { title: 'Dark mode', body: 'Adds a dark theme.\n\n_Made with Branch Space._', headRefName: 'feature/dark', headRefOid: 'h1', baseRefName: 'main' };
+  const overview = new GithubOverview(
+    { path: '/tmp/p', run: async (args) => (args[0] === 'config' ? { code: 0, stdout: 'git@github.com:o/r.git\n' } : { code: 1, stdout: '', stderr: '' }) },
+    {
+      run: async (_cmd, args) => {
+        calls.push(args);
+        if (args[1] === 'view') {
+          return args.includes('mergeCommit,commits')
+            ? { code: 0, stdout: JSON.stringify({ mergeCommit: { oid: 'c9' }, commits: [{}, {}, {}] }) }
+            : { code: 0, stdout: JSON.stringify(pr) };
+        }
+        return answers.shift() ?? { code: 0, stdout: '', stderr: '' };
+      },
+    },
+  );
+  const merges = () => calls.filter((a) => a[1] === 'merge');
+
+  const r = await overview.acceptPr(7, { method: 'squash' });
+  assert.equal(r.how, 'squash');
+  assert.equal(r.wanted, 'squash');
+  const args = merges()[0];
+  assert.equal(args[5], '--squash');
+  // One message: the PR's title and description (not GitHub's list of the old steps), without the signature.
+  assert.equal(args[args.indexOf('--subject') + 1], 'Dark mode (#7)');
+  assert.equal(args[args.indexOf('--body') + 1], 'Adds a dark theme.');
+  assert.deepEqual(r.combined, { branch: 'feature/dark', head: 'h1', commit: 'c9', into: 'main', pr: 7, steps: 3 });
+
+  // The choice can depend on the PR (e.g. an autopilot round always keeps its steps).
+  calls.length = 0;
+  const seen = [];
+  const k = await overview.acceptPr(7, { method: async (p) => (seen.push(p.headRefName), 'merge') });
+  assert.deepEqual(seen, ['feature/dark']);
+  assert.equal(k.how, 'merge');
+  assert.equal(k.combined, null);
+  assert.deepEqual(merges().map((a) => a[5]), ['--merge']);
+
+  // GitHub doesn't allow combining here: it falls back to keeping all steps, and says what it wanted.
+  calls.length = 0;
+  answers = [{ code: 1, stdout: '', stderr: 'GraphQL: Squash merges are not allowed on this repository. (mergePullRequest)' }];
+  const f = await overview.acceptPr(7, { method: 'squash' });
+  assert.deepEqual([f.wanted, f.how, f.combined], ['squash', 'merge', null]);
+  assert.deepEqual(merges().map((a) => a[5]), ['--squash', '--merge']);
 });
 
 test('reads one PR for reviewing, with its line comments and who is signed in', async () => {
