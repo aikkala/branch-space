@@ -14,12 +14,13 @@ import { blankSecrets } from './secrets.js';
 // a branch (its own by default, or another, typically where Claude built a fix), and "Edit and re-run" changes the
 // command first. Each run is a job of its own, with the version of the code it ran on (branch, commit, and whether its
 // folder had changes not yet committed), so earlier runs can be compared with later ones. Finished tabs can be
-// closed; closed tabs are kept in a history the person can reopen, until there are too many (MAX_CLOSED).
+// closed; closed tabs are kept in a history the person can reopen, until there are too many (Settings → Chats, MAX_CLOSED
+// when nothing was chosen).
 //
 // Claude in any chat is told the Console's tabs with each message (see consoleNote), and may read every run's whole
 // saved output.
 
-/** Closed tabs kept to reopen (the oldest go first, with their runs' saved output), and runs kept per tab. */
+/** Closed tabs kept to reopen unless Settings says otherwise (the oldest go first, with their runs' saved output), and runs kept per tab. */
 export const MAX_CLOSED = 40;
 export const MAX_RUNS = 30;
 /** The longest name a tab may have. */
@@ -43,8 +44,9 @@ export function cleanTabName(name) {
  * Emits 'tab' with a tab's view whenever it changes, and 'tabGone' with its id when it goes for good.
  */
 export class ConsoleTabs extends EventEmitter {
-  constructor(dataDir, jobs, { now = () => Date.now() } = {}) {
+  constructor(dataDir, jobs, { now = () => Date.now(), keepClosed = () => MAX_CLOSED } = {}) {
     super();
+    this.keepClosed = keepClosed;
     this.jobs = jobs;
     this.now = now;
     this.file = dataDir ? path.join(dataDir, 'console-tabs.json') : null;
@@ -202,10 +204,13 @@ export class ConsoleTabs extends EventEmitter {
     return this.view(t);
   }
 
-  /** Forget the closed tabs beyond the newest MAX_CLOSED, with their runs' saved output. */
+  /** Forget the closed tabs beyond the newest few Settings allows (MAX_CLOSED if unset), with their runs' saved output. */
   tidy() {
+    let keep = Number(this.keepClosed());
+    if (!Number.isInteger(keep) || keep < 0) keep = MAX_CLOSED;
     const closed = [...this.tabs.values()].filter((t) => t.closed).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
-    for (const t of closed.slice(MAX_CLOSED)) this.drop(t.id);
+    for (const t of closed.slice(keep)) this.drop(t.id);
+    this.save();
   }
 
   /** Forget tab `id` for good, with its runs (none of them may still run). */

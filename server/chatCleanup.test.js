@@ -23,14 +23,21 @@ function withChats(fn, settings = { ...CHAT_SETTINGS_DEFAULTS }) {
 test('Settings → Chats: defaults, limits, and saving for the whole app', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-settings-'));
   try {
-    assert.deepEqual(readChatSettings(dir), { keepClosed: 50, oldDays: 1 }, 'nothing chosen: 50 closed chats, a day');
-    assert.deepEqual(saveChatSettings(dir, { oldDays: 3 }), { keepClosed: 50, oldDays: 3 });
-    assert.deepEqual(saveChatSettings(dir, { keepClosed: '12' }), { keepClosed: 12, oldDays: 3 }, 'kept with the other choice');
-    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, oldDays: 3 });
+    assert.deepEqual(readChatSettings(dir), { keepClosed: 50, keepClosedTabs: 40, oldDays: 1 }, 'nothing chosen: 50 closed chats, 40 closed Console tabs, a day');
+    assert.deepEqual(saveChatSettings(dir, { oldDays: 3 }), { keepClosed: 50, keepClosedTabs: 40, oldDays: 3 });
+    assert.deepEqual(saveChatSettings(dir, { keepClosed: '12' }), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3 }, 'kept with the other choice');
+    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3 });
     assert.throws(() => saveChatSettings(dir, { keepClosed: 4 }), /at least|from 5/, 'fewer than 5 is refused');
     assert.throws(() => saveChatSettings(dir, { oldDays: 0 }), /from 1/);
     assert.throws(() => saveChatSettings(dir, { oldDays: 1.5 }), /whole number/);
-    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, oldDays: 3 }, 'a refused value changes nothing');
+    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3 }, 'a refused value changes nothing');
+    assert.deepEqual(saveChatSettings(dir, { keepClosedTabs: '7' }), { keepClosed: 12, keepClosedTabs: 7, oldDays: 3 });
+    assert.equal(readChatSettings(dir).keepClosedTabs, 7, 'the Console setting is read back');
+    assert.throws(() => saveChatSettings(dir, { keepClosedTabs: 4 }), /Console tabs.*from 5 to 1000/);
+    assert.throws(() => saveChatSettings(dir, { keepClosedTabs: 1001 }), /from 5 to 1000/);
+    assert.equal(readChatSettings(dir).keepClosedTabs, 7, 'a refused value changes nothing');
+    assert.equal(cleanChatSettings({ keepClosedTabs: 3 }).keepClosedTabs, 40, 'out of range falls back to 40');
+    assert.equal(cleanChatSettings({ keepClosedTabs: 'x' }).keepClosedTabs, 40);
     assert.deepEqual(cleanChatSettings({ keepClosed: 2, oldDays: 'x' }), CHAT_SETTINGS_DEFAULTS, 'nonsense in the file gives the defaults');
     assert.equal(daysText(1), 'a day');
     assert.equal(daysText(3), '3 days');

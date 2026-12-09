@@ -48,7 +48,7 @@ test('a job moved to the Console stays there when its chat is removed, and its r
   }
 });
 
-test(`closed tabs are kept to reopen, the newest ${MAX_CLOSED}; tab numbers are never reused`, { skip: !posix && 'needs a POSIX shell' }, async () => {
+test(`closed tabs are kept to reopen, the newest ${MAX_CLOSED} unless Settings says otherwise; tab numbers are never reused`, { skip: !posix && 'needs a POSIX shell' }, async () => {
   const dir = tmp();
   let clock = 1;
   try {
@@ -149,6 +149,44 @@ test('closed tabs can be removed for good, one or all; open or running tabs are 
     assert.deepEqual(tabs.removeClosed(), ['b']);
     assert.deepEqual(tabs.list().map((t) => t.id), ['live']);
     assert.deepEqual(tabs.removeClosed(), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the number of closed tabs kept comes from Settings, and lowering it removes the extra oldest at once', { skip: !posix && 'needs a POSIX shell' }, async () => {
+  const dir = tmp();
+  let clock = 1;
+  let keep = 8;
+  try {
+    const jobs = new ChatJobs(dir, { pty: false, now: () => clock });
+    const tabs = new ConsoleTabs(dir, jobs, { now: () => clock, keepClosed: () => keep });
+    const gone = [];
+    tabs.on('tabGone', (id) => gone.push(id));
+    const made = [];
+    for (let i = 0; i < 10; i++) {
+      const j = jobs.start({ command: `echo ${i}`, folder: dir, branch: 'main', source: 'person', tab: `t${i}` });
+      await ended(jobs, j.id);
+      made.push(tabs.open({ id: `t${i}`, jobId: j.id }));
+      clock++;
+      tabs.close(`t${i}`);
+    }
+    assert.equal(tabs.list().length, 8, 'the setting, not 40, limits the closed tabs');
+    assert.equal(tabs.get('t1'), null);
+    assert.ok(tabs.get('t2'));
+    keep = 5;
+    tabs.tidy(); // what the server does when Settings changes
+    assert.deepEqual(tabs.list().map((t) => t.id), ['t5', 't6', 't7', 't8', 't9'], 'the oldest went straight away');
+    assert.equal(jobs.get(made[2].runs[0]), null, 'with their saved output');
+    assert.ok(gone.includes('t4'), 'and the page is told');
+    // open tabs are never pruned, and a tab the person removes still goes on its own
+    const j = jobs.start({ command: 'echo open', folder: dir, branch: 'main', source: 'person', tab: 'open' });
+    await ended(jobs, j.id);
+    tabs.open({ id: 'open', jobId: j.id });
+    keep = 5;
+    tabs.tidy();
+    assert.equal(tabs.list().length, 6);
+    assert.equal(tabs.remove('t5'), 't5');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -2,8 +2,8 @@ description: "The shared Console: one for the whole project, shown beside every 
 symbols:
   ConsoleTabs:
     description: The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number ("tab 3", never reused), name, runs and the chat it came from. Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes.
-    notes: A tab whose runs have all gone goes too. Only the newest 40 closed tabs (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output.
-    fingerprint: d3fb437c
+    notes: A tab whose runs have all gone goes too. Only the newest closed tabs, as many as Settings → Chats says (40 unless changed), (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output.
+    fingerprint: 2f5bd450
   ConsoleTabs.open:
     description: "Opens a new tab for a job: one moved there from a chat's card, one Claude ran straight in the Console, or one the person started with \"New job\". Moving a job that already has a tab gives that tab."
     fingerprint: bccf07b0
@@ -16,6 +16,9 @@ symbols:
   ConsoleTabs.reopen:
     description: Opens a closed tab again.
     fingerprint: ef2863f6
+  ConsoleTabs.tidy:
+    description: Removes the oldest closed tabs beyond the number Settings allows, with their runs' saved output; runs after a tab closes and straight away when the setting is lowered.
+    fingerprint: 393420cb
   ConsoleTabs.remove:
     description: Removes one closed tab for good, with its runs and their saved output (the same way the automatic pruning drops a tab). Refuses a tab that is still open or has a run going.
     fingerprint: 8a397082
