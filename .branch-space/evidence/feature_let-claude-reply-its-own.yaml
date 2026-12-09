@@ -14,7 +14,7 @@ claims:
     files: [server/chat.js, server/chatAutoReply.test.js]
     evidence:
       - { kind: test, what: Quick command gives one automatic reply; long command gives none, test: server/chatAutoReply.test.js }
-      - { kind: command, what: Automatic reply tests, command: "node --test server/chatAutoReply.test.js", expect: "# fail 0", result: "7 tests pass" }
+      - { kind: command, what: Automatic reply tests, command: "node --test server/chatAutoReply.test.js", expect: "fail 0", result: "7 tests pass" }
   - claim: Only commands approved in the open chat count (also when moved to the Console since); the person's own Console commands, stopped commands and commands from a closed chat do not
     done: [2]
     files: [server/chat.js]
