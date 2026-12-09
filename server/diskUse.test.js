@@ -1,0 +1,170 @@
+// Run with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, planView, sizeOf } from './diskUse.js';
+import { Jobs } from './jobs.js';
+import { formatBytes, cleanupSentence, cleanupDetail, sharePercent } from '../web/src/diskUse.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-disk-use-'));
+const put = (file, bytes) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'x'.repeat(bytes));
+};
+const log = (slug, t = 1700000000000) => ({ kind: 'log', path: `/data/logs/${slug}-${t}.jsonl`, slug, bytes: 100 });
+const ev = (slug) => ({ kind: 'evidence', path: `/data/evidence/${slug}`, slug, bytes: 10 });
+const picked = (plan) => plan.remove.map((r) => `${r.kind}:${r.slug}:${r.why}`).sort();
+
+test('Clean up picks the logs and evidence of finished and removed branches', () => {
+  const plan = pickCleanup({
+    items: [log('feature_done'), ev('feature_done'), log('feature_gone'), ev('feature_gone'), log('feature_open'), ev('feature_open')],
+    defaultBranch: 'main',
+    branches: [{ name: 'main', finished: false }, { name: 'feature/done', finished: true }, { name: 'feature/open', finished: false }],
+  });
+  assert.deepEqual(picked(plan), [
+    'evidence:feature_done:finished', 'evidence:feature_gone:removed', 'log:feature_done:finished', 'log:feature_gone:removed',
+  ]);
+  assert.equal(plan.bytes, 220);
+  assert.deepEqual(plan.branches.map((b) => [b.name, b.why, b.bytes]), [['feature/done', 'finished', 110], ['feature_gone', 'removed', 110]]);
+  const view = planView(plan);
+  assert.deepEqual([view.logs, view.evidence, view.finished, view.removed], [2, 2, 1, 1]);
+});
+
+test('Clean up keeps the main line, open branches, running jobs and branches Claude waits on', () => {
+  const plan = pickCleanup({
+    items: [log('main'), log('feature_open'), ev('feature_open'), log('feature_running'), ev('feature_running'), log('feature_asking'), log('feature_chat')],
+    defaultBranch: 'main',
+    branches: [
+      { name: 'main', finished: false },
+      { name: 'feature/open', finished: false },
+      // Just started: its branch has nothing of its own, but Claude works there.
+      { name: 'feature/running', finished: true },
+      { name: 'feature/asking', finished: true },
+      { name: 'feature/chat', finished: true },
+    ],
+    inProgress: ['feature/chat'], // e.g. a chat about it is replying
+    jobs: [
+      { branch: 'feature/running', status: 'running', log: '/data/logs/feature_running-1700000000000.jsonl' },
+      { branch: 'feature/asking', status: 'question', log: '/data/logs/feature_asking-1700000000000.jsonl' },
+    ],
+  });
+  assert.deepEqual(plan.remove, []);
+  assert.equal(plan.bytes, 0);
+});
+
+test('a branch finished here but with newer work on the shared copy is kept', () => {
+  const plan = pickCleanup({
+    items: [log('feature_x')],
+    defaultBranch: 'main',
+    branches: [{ name: 'feature/x', finished: true }, { name: 'feature/x', finished: false }],
+  });
+  assert.deepEqual(plan.remove, []);
+});
+
+test("a kept branch's job keeps every log it names, even one under another name", () => {
+  const older = '/data/logs/feature_old-1600000000000.jsonl';
+  const plan = pickCleanup({
+    items: [{ kind: 'log', path: older, slug: 'feature_old', bytes: 5 }, log('feature_old', 1700000000001)],
+    defaultBranch: 'main',
+    branches: [{ name: 'feature/new', finished: false }],
+    jobs: [{ branch: 'feature/new', status: 'done', log: '/data/logs/feature_new-1.jsonl', earlier: [{ log: older }] }],
+  });
+  assert.deepEqual(plan.remove.map((r) => r.path), ['/data/logs/feature_old-1700000000001.jsonl']);
+});
+
+test('the data folder is measured in plain groups, without following links', async () => {
+  const dir = tmp();
+  try {
+    put(path.join(dir, 'logs', 'a-1.jsonl'), 1000);
+    put(path.join(dir, 'logs', 'b-2.jsonl'), 500);
+    put(path.join(dir, 'evidence', 'a', 'shot.png'), 300);
+    put(path.join(dir, 'outputs', 'a', 'result.csv'), 200);
+    put(path.join(dir, 'worktrees', 'a', 'src', 'x.js'), 100);
+    put(path.join(dir, 'jobs.json'), 40);
+    put(path.join(dir, 'chat-jobs', 'j.log'), 10);
+    const big = path.join(tmp(), 'data');
+    put(path.join(big, 'huge.bin'), 50000);
+    fs.symlinkSync(big, path.join(dir, 'worktrees', 'a', 'data'));
+    const use = await measureDataDir(dir);
+    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['worktrees', 100], ['other', 50]]);
+    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', 'Results kept from runs', 'Working copies', 'Other']);
+    assert.equal(use.total, 2150);
+    assert.equal(await sizeOf(path.join(dir, 'nothing-here')), 0);
+    fs.rmSync(path.dirname(big), { recursive: true, force: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('cleaning removes only what was picked, inside the logs and evidence folders, and remembers cleaned evidence', async () => {
+  const dir = tmp();
+  try {
+    put(path.join(dir, 'logs', 'feature_done-1.jsonl'), 30);
+    put(path.join(dir, 'logs', 'feature_open-1.jsonl'), 30);
+    put(path.join(dir, 'logs', 'notes.txt'), 30); // not a job log: never picked
+    put(path.join(dir, 'evidence', 'feature_done', 'shot.png'), 20);
+    put(path.join(dir, 'evidence', 'feature_late', 'shot.png'), 20);
+    const items = await cleanableItems(dir);
+    assert.deepEqual(items.map((i) => `${i.kind}:${i.slug}:${i.bytes}`).sort(),
+      ['evidence:feature_done:20', 'evidence:feature_late:20', 'log:feature_done:30', 'log:feature_open:30']);
+    const plan = pickCleanup({ items, defaultBranch: 'main', branches: [{ name: 'feature/open', finished: false }] });
+    // Something outside the two folders never goes, even if a plan names it.
+    plan.remove.push({ kind: 'log', path: path.join(dir, 'jobs.json'), slug: 'x', bytes: 1 });
+    put(path.join(dir, 'jobs.json'), 2);
+    // Claude started on feature/late meanwhile: left alone.
+    const done = await applyCleanup(dir, plan, { stillFree: (slug) => slug !== 'feature_late' });
+    assert.equal(done.bytes, 50);
+    assert.equal(fs.existsSync(path.join(dir, 'logs', 'feature_done-1.jsonl')), false);
+    assert.equal(fs.existsSync(path.join(dir, 'evidence', 'feature_done')), false);
+    assert.equal(fs.existsSync(path.join(dir, 'evidence', 'feature_late')), true);
+    assert.equal(fs.existsSync(path.join(dir, 'logs', 'feature_open-1.jsonl')), true);
+    assert.equal(fs.existsSync(path.join(dir, 'logs', 'notes.txt')), true);
+    assert.equal(fs.existsSync(path.join(dir, 'jobs.json')), true);
+    assert.equal(evidenceWasCleaned(dir, 'feature/done'), true);
+    assert.equal(evidenceWasCleaned(dir, 'feature/late'), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a past job whose log was cleaned up says so instead of failing', () => {
+  const dir = tmp();
+  try {
+    const gone = path.join(dir, 'logs', 'feature_done-1.jsonl');
+    const kept = path.join(dir, 'logs', 'feature_open-1.jsonl');
+    put(kept, 0);
+    fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify([
+      { id: 'a', branch: 'feature/done', status: 'done', log: gone, attempts: [{ log: gone }] },
+      { id: 'b', branch: 'feature/open', status: 'done', log: kept },
+    ]));
+    const jobs = new Jobs({ path: dir }, dir);
+    assert.equal(jobs.markLogsCleaned([gone]), 2);
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'jobs.json'), 'utf8'));
+    assert.equal(saved[0].logCleaned, true);
+    assert.equal(saved[0].attempts[0].logCleaned, true);
+    assert.equal(saved[1].logCleaned, undefined);
+    assert.equal(jobs.console('feature/done').cleaned, true);
+    assert.deepEqual(jobs.console('feature/done').steps, []);
+    assert.equal(jobs.console('feature/open').cleaned, undefined);
+    assert.equal(jobs.buildSession('feature/done').sessionId, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the page says sizes and what Clean up frees in plain words', () => {
+  assert.equal(formatBytes(0), '0 bytes');
+  assert.equal(formatBytes(1), '1 byte');
+  assert.equal(formatBytes(1500), '1.5 KB');
+  assert.equal(formatBytes(420_000_000), '420 MB');
+  assert.equal(formatBytes(1_400_000_000), '1.4 GB');
+  const plan = { bytes: 380_000_000, logs: 50, evidence: 30, finished: 30, removed: 12, branches: Array.from({ length: 42 }, (_, i) => ({ name: `b${i}` })) };
+  assert.equal(cleanupSentence(plan), 'Free 380 MB: logs and evidence of 42 finished branches');
+  assert.equal(cleanupDetail(plan), '30 already in the main line, 12 removed');
+  assert.equal(cleanupSentence({ bytes: 0, branches: [] }), null);
+  assert.equal(cleanupSentence({ bytes: 2000, logs: 1, evidence: 0, branches: [{ name: 'x' }] }), 'Free 2 KB: logs of 1 finished branch');
+  assert.equal(sharePercent(50, 200), 25);
+  assert.equal(sharePercent(5, 0), 0);
+});

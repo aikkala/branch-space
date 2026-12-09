@@ -242,13 +242,13 @@ export function checkInView(check) {
  * The Evidence step of the review view. `manifests` from readManifests; `asked` the review's step 1 (its `done` are
  * the task's done-conditions); `design` from reviewLayers; `check` the latest EvidenceChecks result for this
  * comparison (or null); `stored` the names in the branch's evidence storage; `fileUrl(name)` the page's address
- * of a stored file.
+ * of a stored file; `cleaned` whether that storage was cleaned up to free space (its files are then marked `cleaned`).
  *
  * Resolves to { hasManifest, files, errors, conditions: [{ n, text, from, claims, gap }], claims: [{ id, text,
  * done, files, workflows (ids of the workflows it supports, from design.workflows), evidence, trust }], tests, unexplained, stored, check, counts }. Each piece of evidence has `trust`:
  * 'checked' (Branch Space reran it and it held), 'failed' (it didn't), or 'claude' (only Claude says so).
  */
-export function evidenceView({ manifests = [], asked = null, design = null, check = null, stored = [], fileUrl = null } = {}) {
+export function evidenceView({ manifests = [], asked = null, design = null, check = null, stored = [], fileUrl = null, cleaned = false } = {}) {
   const errors = manifests.filter((m) => m.error).map((m) => ({ path: m.path, error: m.error }));
   const good = manifests.filter((m) => !m.error);
   const fromTask = asked?.done?.length ? asked.done : [];
@@ -297,6 +297,8 @@ export function evidenceView({ manifests = [], asked = null, design = null, chec
             usedStored.add(item.file);
             e.stored = { name: item.file, url: fileUrl ? fileUrl(item.file) : null, show: showAs(item.file) };
           } else if (changedSet.has(item.file.replace(/^\.\//, ''))) e.projectFile = item.file.replace(/^\.\//, '');
+          // The branch's kept pictures and files were removed by "Clean up" in Settings (see server/diskUse.js).
+          else if (cleaned) e.cleaned = true;
         }
         const runs = [];
         if (item.command && commandResults.has(item.command)) runs.push(commandResults.get(item.command));

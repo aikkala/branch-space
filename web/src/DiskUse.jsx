@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api.js';
+import { cleanupDetail, cleanupSentence, formatBytes, sharePercent } from './diskUse.js';
+
+// Settings → Project → "Disk use": how much room this project's Branch Space data takes on this computer, in a few
+// plain groups, and "Clean up", which removes Claude's work logs and the evidence kept for branches that are finished
+// or removed, after showing what it frees and asking first (see server/diskUse.js). Measured when Settings opens.
+export function DiskUseSection({ Section }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [asking, setAsking] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
+  const [freed, setFreed] = useState(null);
+  const [showWhich, setShowWhich] = useState(false);
+  const measure = useCallback(() => {
+    let live = true;
+    setError(null);
+    api('/api/disk-use').then((d) => live && setData(d)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, []);
+  useEffect(measure, [measure]);
+  const clean = async () => {
+    setCleaning(true);
+    setError(null);
+    try {
+      const d = await api('/api/disk-use/clean', {});
+      setData(d);
+      setFreed(d.freed);
+      setAsking(false);
+      setShowWhich(false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setCleaning(false);
+    }
+  };
+  const plan = data?.cleanup ?? null;
+  const sentence = cleanupSentence(plan);
+  return (
+    <Section title="Disk use" scope="On this computer">
+      <p className="muted setting-note">
+        Branch Space keeps its own records for this project outside the project folder: what Claude did on each branch,
+        the evidence from its checks, results kept from runs, and the working copies where Claude builds.
+      </p>
+      {!data && !error && <p className="muted"><span className="spinner" />Measuring…</p>}
+      {data && (
+        <div className="disk-use">
+          <div className="disk-use-total"><strong>{formatBytes(data.total)}</strong> <span className="muted">in all</span></div>
+          <ul className="disk-use-groups">
+            {data.groups.map((g) => (
+              <li key={g.id}>
+                <span className="disk-use-label">{g.label}</span>
+                <span className="disk-use-bar" aria-hidden="true"><span style={{ width: `${sharePercent(g.bytes, data.total)}%` }} /></span>
+                <span className="disk-use-size">{formatBytes(g.bytes)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {freed != null && <p className="disk-use-done">Cleaned up: {formatBytes(freed)} freed. The sizes above are the new ones.</p>}
+      {data && (
+        <div className="setting-row disk-use-clean">
+          <p className="muted">
+            {sentence
+              ? <>{sentence}{cleanupDetail(plan) ? ` (${cleanupDetail(plan)})` : ''}.</>
+              : 'Nothing to clean up: all logs and evidence belong to work still in progress or to the main line.'}
+          </p>
+          <button onClick={() => setAsking(true)} disabled={!sentence || asking || cleaning}
+                  title="Removes Claude's work logs and the evidence of finished or removed branches, after asking">Clean up…</button>
+        </div>
+      )}
+      {asking && sentence && (
+        <div className="disk-use-confirm" role="alertdialog" aria-label="Clean up?">
+          <p><strong>{sentence}?</strong></p>
+          <p className="muted small">
+            This removes what Claude did step by step on {plan.branches.length === 1 ? 'that branch' : 'those branches'} and
+            the pictures and files kept as evidence of {plan.branches.length === 1 ? 'its' : 'their'} checks. The work itself, the
+            summaries and the main line are not touched, and nothing of a branch still in progress or one Claude is working
+            on is removed. This can't be undone.
+          </p>
+          <button className="link small" aria-expanded={showWhich} onClick={() => setShowWhich((v) => !v)}>
+            {showWhich ? 'Hide which branches' : 'Show which branches'}
+          </button>
+          {showWhich && (
+            <ul className="disk-use-which small">
+              {plan.branches.map((b) => (
+                <li key={b.name}>{b.name} <span className="muted">({b.why === 'finished' ? 'in the main line' : 'removed'}, {formatBytes(b.bytes)})</span></li>
+              ))}
+            </ul>
+          )}
+          <div className="disk-use-actions">
+            <button onClick={() => setAsking(false)} disabled={cleaning}>Cancel</button>
+            <button className="primary" onClick={clean} disabled={cleaning}>
+              {cleaning ? <><span className="spinner" />Cleaning up…</> : `Clean up and free ${formatBytes(plan.bytes)}`}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+    </Section>
+  );
+}

@@ -1,0 +1,2 @@
+description: >
+  Checks Disk use and Clean up through the project's real requests on a test project: the measured groups, what would be freed, what is removed and kept, a cleaned job's log and evidence pictures reading as cleaned up, and the project still loading afterwards.

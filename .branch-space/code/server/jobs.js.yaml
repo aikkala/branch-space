@@ -16,18 +16,21 @@ symbols:
       - Build a task with its own model and reasoning level when it has one, and use it again when the work is continued, answered or started over; clash fixes use the Settings choice
       - Note which model built the branch, as Claude Code reports it, for the branch panel
       - Note which model's usage limit ran out when Claude's stop message names one, for "Continue with another model…"
-      - Keep job records across restarts
+      - Keep job records across restarts, noting which logs were cleaned up to free space
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "56441406"
+    fingerprint: "0521abaf"
   Jobs.liveWork:
     description: >
       While Claude works on a branch, what the side chat may know about the work in progress: its folder, what it was asked, what it is doing now, its latest steps, the commits so far and the files changed since. It only reads, without taking git's locks, so the running work is never disturbed.
     fingerprint: 488420f8
   Jobs.console:
     description: >
-      The branch panel's console for the latest job on a branch: what Claude ran and said, with the output, and the live output of its latest long command. While the job runs it comes from memory; otherwise it is rebuilt from the job's log.
-    fingerprint: 0020026d
+      The branch panel's console for the latest job on a branch: what Claude ran and said, with the output, and the live output of its latest long command. While the job runs it comes from memory; otherwise it is rebuilt from the job's log. A log removed by Clean up (or gone some other way) is said to be cleaned up instead of failing.
+    fingerprint: f1a5ca5e
+  Jobs.markLogsCleaned:
+    description: Notes on every job record (and its earlier attempts and tasks) whose log file Clean up removed that the log was cleaned up, so the page says so.
+    fingerprint: 334794ef
   Jobs.noteOwnFolder:
     description: Counts each command Claude runs that names another project's own folder rather than its copy, so the branch's card can mention it.
     fingerprint: c5ad0bdb
