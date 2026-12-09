@@ -2,7 +2,7 @@
 // The page's words for a task's model (web/src/taskModel.js): the tag in the task list and the branch panel's line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { builtWith, describeModel, modelName, taskModelTag } from '../web/src/taskModel.js';
+import { builtWith, chatTaskModel, describeModel, modelName, taskModelTag } from '../web/src/taskModel.js';
 
 const OPTIONS = {
   models: [{ id: '', name: 'Default' }, { id: 'opus', name: 'Opus' }, { id: 'haiku', name: 'Haiku (fastest, smallest)' }],
@@ -30,4 +30,15 @@ test('the branch panel says which model built the branch', () => {
   assert.equal(builtWith({ ranWith: { model: 'sonnet', effort: '' } }), 'built with Sonnet', 'before Claude said which');
   assert.equal(builtWith({ ranWith: { model: '', effort: '' } }), 'built with the default model');
   assert.equal(builtWith({ costUsd: 1 }), null, 'work from before this was kept');
+});
+
+test('a model Claude suggested in the chat says so, in the task list and under the task in the chat', () => {
+  const task = { id: '1', model: { model: 'opus', effort: 'high', by: 'chat', why: 'a tricky change' } };
+  assert.deepEqual(taskModelTag(task, OPTIONS), { text: 'Opus · high reasoning', title: 'Suggested in the chat: a tricky change', own: 'chat' });
+  assert.equal(chatTaskModel(task, null, OPTIONS).text, 'Opus · high reasoning');
+  // The task as the list has it now wins over what the chat message kept (planning may have changed it).
+  assert.equal(chatTaskModel({ id: '1', model: { model: 'haiku', effort: '', by: 'plan' } }, task.model, OPTIONS).own, 'plan');
+  assert.equal(chatTaskModel({ id: '1' }, task.model, OPTIONS), null, 'back to Settings: nothing to say');
+  assert.equal(chatTaskModel(null, task.model, OPTIONS).text, 'Opus · high reasoning', 'before the list has loaded');
+  assert.equal(chatTaskModel(null, null, OPTIONS), null);
 });

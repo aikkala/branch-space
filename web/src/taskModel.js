@@ -47,7 +47,7 @@ export function hasOwnModel(task) {
 
 /**
  * The tag on a task in the list: { text, title, own } — the model it is built with and where that choice comes from
- * ('person', 'plan', null for Settings), or "Suggesting…" (own: 'asking') while Claude is asked for one.
+ * ('person', 'plan', 'chat', null for Settings), or "Suggesting…" (own: 'asking') while Claude is asked for one.
  */
 export function taskModelTag(task, options) {
   // "let Claude suggest" is asking Claude right now (see Tasks.suggestModel in server/tasks.js); with "Plan and build"
@@ -61,8 +61,21 @@ export function taskModelTag(task, options) {
   const text = describeModel(run, options);
   const by = task?.model?.by;
   if (by === 'person' && (task.model.model || task.model.effort)) return { text, title: 'You chose this model for the task', own: 'person' };
+  if (by === 'chat') return { text, title: `Suggested in the chat${task.model.why ? `: ${task.model.why}` : ''}`, own: 'chat' };
   if (by === 'plan') return { text, title: `Claude suggested this${task.model.asked ? '' : ' when planning'}${task.model.why ? `: ${task.model.why}` : ''}`, own: 'plan' };
   return { text, title: 'As in Settings → Claude models → Building branches', own: null };
+}
+
+/**
+ * The model shown under a task Claude added in the chat (`task`: the task as the list has it now, or null when it is
+ * gone; `suggested`: the model the chat's message kept, see Chats.taskMessage): { text: "Opus · high reasoning",
+ * title, own } while the task has a model of its own (Claude's suggestion, or what planning or the person changed it
+ * to), else null (it builds with Settings, nothing to say).
+ */
+export function chatTaskModel(task, suggested = null, options = null) {
+  const model = task ? task.model : suggested;
+  if (!model || !hasOwnModel({ model })) return null;
+  return taskModelTag({ model }, options);
 }
 
 /**

@@ -1192,13 +1192,14 @@ function TaskModel({ task, onModel, onSuggest = null, busy }) {
       </div>
     );
   }
-  const suggestLabel = tag.own === 'plan' ? 'suggest again' : 'let Claude suggest';
+  const suggestLabel = tag.own === 'plan' || tag.own === 'chat' ? 'suggest again' : 'let Claude suggest';
   return (
     <>
       <p className="muted small task-model-line">
         Model: <b>{tag.text}</b>
         {asking ? ' · Claude is picking a model and reasoning level for this task'
           : tag.own === 'plan' ? <> · suggested by Claude{task.model.why ? `: ${task.model.why}` : ''}</>
+            : tag.own === 'chat' ? <> · suggested in the chat{task.model.why ? `: ${task.model.why}` : ''}</>
             : tag.own === 'person' ? ' · your choice' : mine ? ' · your choice (as in Settings)' : ' · as in Settings'}
         {!asking && <>
           {' '}

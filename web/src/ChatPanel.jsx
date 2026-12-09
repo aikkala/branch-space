@@ -22,6 +22,8 @@ import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
 import { sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
+import { useModelOptions } from './ModelPick.jsx';
+import { chatTaskModel } from './taskModel.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -608,6 +610,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                       ) : (
                         <ChatTaskButtons
                           state={chatTaskState(m.taskId, tasks)}
+                          task={m.taskId ? tasks?.find((t) => t.id === m.taskId) ?? null : null}
+                          suggested={m.model ?? null}
                           starting={starting === m.taskId}
                           onStart={onStartTask && m.taskId ? () => startTask(m.taskId) : null}
                           onShowTasks={onShowTasks}
@@ -754,13 +758,20 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
 }
 
 /** Under a task Claude added: start it now and see the task list, or, once started, where it is. */
-function ChatTaskButtons({ state, starting, onStart, onShowTasks, onShowBranch }) {
+function ChatTaskButtons({ state, task = null, suggested = null, starting, onStart, onShowTasks, onShowBranch }) {
+  const options = useModelOptions();
+  // The model the task is built with when it has one of its own (usually Claude's suggestion from this chat).
+  const model = state.canStart ? chatTaskModel(task, suggested, options) : null;
+  const startTitle = model
+    ? `Claude starts building this task now with ${model.text} (${model.title.charAt(0).toLowerCase()}${model.title.slice(1)}), without waiting for its turn on the list`
+    : 'Claude starts building this task now, without waiting for its turn on the list';
   return (
     <>
       {state.note && <span className="msg-task-note muted small">{state.note}</span>}
+      {model && <span className="msg-task-model muted small" title={model.title}>{model.text}</span>}
       <div className="msg-task-buttons">
         {state.canStart && onStart && (
-          <button className="msg-build primary" onClick={onStart} disabled={starting} title="Claude starts building this task now, without waiting for its turn on the list">
+          <button className="msg-build primary" onClick={onStart} disabled={starting} title={startTitle}>
             {starting ? <><span className="spinner" />Starting…</> : 'Start work on this now'}
           </button>
         )}

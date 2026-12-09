@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Tasks, parsePlan, planPrompt } from './tasks.js';
-import { cleanPlanModels, readPlanModels, savePlanModels, saveModelChoices, readModelChoices, mayPlanModel, ruledOutSuggestion } from './models.js';
+import { cleanPlanModels, readPlanModels, savePlanModels, saveModelChoices, readModelChoices, mayPlanModel, ruledOutSuggestion, replaceUsedUp } from './models.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-planmodels-'));
 
@@ -128,6 +128,34 @@ test('a task left on a suggested model that is now unticked gets planned again, 
     assert.equal(a.model, undefined, 'back to Settings until a new suggestion');
     assert.deepEqual(b.model, { model: 'fable', effort: '', by: 'person' });
     assert.equal(list.needsPlan(), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a model Claude suggested in the chat is kept on the task, and planning treats it like its own suggestion', () => {
+  const dir = tmp();
+  try {
+    const settings = { suggest: true, allowed: ['opus', 'sonnet', 'haiku'] };
+    const list = new Tasks(null, dir, { planModels: () => settings });
+    // Unknown values in a chat suggestion are dropped rather than refusing the task.
+    const chat = list.add({ prompt: 'Fix a typo', base: 'main', model: { model: 'sonnet', effort: 'nonsense', by: 'chat', why: 'a tiny fix' } });
+    assert.deepEqual(chat.model, { model: 'sonnet', effort: '', by: 'chat', why: 'a tiny fix' });
+    const plain = list.add({ prompt: 'Something', base: 'main', model: { model: '', effort: '', by: 'chat' } });
+    assert.equal(plain.model, undefined, 'a chat suggestion of nothing leaves the Settings choice');
+    const mine = list.add({ prompt: 'Mine', base: 'main', model: { model: 'opus', effort: 'high' } });
+    assert.equal(mine.model.by, 'person');
+    // Planning is not told the chat's pick is the person's, and may revise it; the person's own stays.
+    assert.doesNotMatch(planPrompt({ tasks: [chat], defaultBranch: 'main', planModels: settings }), /model chosen by the person/);
+    list.applyPlan({ summary: '', order: [
+      { id: chat.id, why: '', after: null, model: { model: 'haiku', effort: 'low', by: 'plan' } },
+      { id: mine.id, why: '', after: null, model: { model: 'haiku', effort: 'low', by: 'plan' } },
+    ] });
+    assert.deepEqual(list.get(chat.id).model, { model: 'haiku', effort: 'low', by: 'plan' });
+    assert.equal(list.get(mine.id).model.model, 'opus');
+    // A chat suggestion of a model no longer allowed, or used up, is treated like planning's.
+    assert.equal(ruledOutSuggestion({ model: 'fable', by: 'chat' }, settings), true);
+    assert.equal(replaceUsedUp({ model: 'opus', effort: 'high', by: 'chat' }, { ...settings, full: ['opus'] }).model, 'sonnet');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

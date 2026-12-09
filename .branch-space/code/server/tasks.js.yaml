@@ -61,8 +61,8 @@ symbols:
     fingerprint: 1221d44e
   Tasks.applyPlan:
     description: >
-      Puts the plan into the list - the order, the reasons, which tasks build on others and Claude's model suggestions - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay).
-    fingerprint: c4a10f02
+      Puts the plan into the list - the order, the reasons, which tasks build on others and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay).
+    fingerprint: 70c3a87c
   Tasks.needsPlan:
     description: >
       Whether autopilot should have Claude plan before starting more tasks - when tasks arrived since the last plan, or a task is still on a model Claude suggested that is now unticked in Settings.
@@ -85,8 +85,8 @@ symbols:
     fingerprint: 452c0080
   Tasks.add:
     description: >
-      Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any (otherwise Settings, until planning suggests one). While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
-    fingerprint: 69dca0c3
+      Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
+    fingerprint: 1d8d4c50
   Tasks.hideNote:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.
@@ -117,7 +117,7 @@ symbols:
     fingerprint: be2e9246
   modelRules:
     description: >
-      The rules Claude follows when it suggests a model and reasoning level for a task (what suits which kind of change, and the models and levels it may name, leaving out models whose own usage limit is used up), shared by planning and by one task's "let Claude suggest".
+      The rules Claude follows when it suggests a model and reasoning level for a task (what suits which kind of change, and the models and levels it may name, leaving out models whose own usage limit is used up), shared by planning, by one task's "let Claude suggest" and by the chat's task blocks.
     fingerprint: 4ed503bd
   modelSuggestPrompt:
     description: >

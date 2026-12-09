@@ -13,12 +13,12 @@ symbols:
     fingerprint: de70dcf7
   Chats.send:
     notes: "The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. The GitHub issues the message mentions, and the open ones, are given to Claude with it (see Chats.issueNote). Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval. Jobs running or ended don't hold the chat up: with each message Claude is told every job of this chat, its command, how it stands (still running, finished OK, failed with its exit code, stopped) and the end of its output as of now, more of it for one running or new to it, and where its whole output is saved, which it may read (see jobsNote in chatJobs.js; the person's message keeps a note of which were still running, so the chat can say so under it). Claude is never woken up by a job by itself. It is also told the shared Console's tabs: each job there with its runs, the branch and version each ran on, how it went and where its whole output is saved, so it can compare a run before a fix with one after (see consoleNote in consoleTabs.js). While Claude replies, the chat is marked as thinking (the page shows changing thinking words), with a plain sentence about the step (such as \"Reading Settings.jsx\") while a tool is in use and thinking again once that step finishes."
-    fingerprint: 8a596bba
+    fingerprint: 568c5bf1
   taskHowTo:
     description: >
-      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to change a task still waiting on the list (see taskEditHowTo).
+      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to change a task still waiting on the list (see taskEditHowTo).
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
-    fingerprint: 9a1592bc
+    fingerprint: "55065630"
   otherProjectHowTo:
     description: >
       Tells Claude in the chat which other projects are open in Branch Space and that a "Project:" line in a task block puts the task on that project's list instead. Claude is told to do this only when the person says the task is for that project, never to pick one itself, and to say which project's list the task went on.
@@ -44,23 +44,24 @@ symbols:
     description: This project's task list as Claude in the chat is told about it; empty when the chat can't change tasks.
     fingerprint: 8fd1341b
   taskBlock:
-    description: Reads one task block Claude wrote into its title and description, and the other open project it is for when Claude named one; a block without a description is not a usable task and stays in the reply.
-    fingerprint: 369abaae
+    description: Reads one task block Claude wrote into its title and description, the other open project it is for when Claude named one, and the model and reasoning level Claude suggested for building it (with its short reason); a block without a description is not a usable task and stays in the reply.
+    notes: The Model, Reasoning and Why lines never end up in the task text. A suggestion is kept only while Settings allows it, and only with models Claude may use right now; anything else is dropped quietly, and a task for another project never keeps one, since that project's settings may differ.
+    fingerprint: 2d20e147
   taskEditBlock:
     description: Reads one task-edit block into the number of the task to change and its new title and description where Claude gave them; a block naming no task, or changing nothing, stays in the reply.
     fingerprint: 936877f0
   takeTasks:
-    description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, and the other project it is for when Claude named one next to the title.
-    fingerprint: be1aa795
+    description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, the other project it is for when Claude named one next to the title, and the model Claude suggested where allowed (see taskBlock).
+    fingerprint: 6a4b4b19
   Chats.sendDuringBuild:
     description: >-
       A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat and the Console's tabs, with the end of their output (see jobsNote and consoleNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished.
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: 541913dd
+    fingerprint: 8cbfd8d8
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself.
-    fingerprint: "13306028"
+    fingerprint: "9c98dab7"
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -73,7 +74,7 @@ symbols:
   duringBuildSystemPrompt:
     description: >
       The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there. Like the main chat prompt, it also says the project's CLAUDE.md rules the code but Branch Space's way wins on branches and pull requests.
-    fingerprint: 24c7fb63
+    fingerprint: eb97fda8
   duringBuildPrompt:
     description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, the task list, the GitHub issues the message mentions, the output so far of the chat's commands still running and the Console's tabs), and the chat so far when its conversation is new.
     fingerprint: 15c5a270
@@ -82,8 +83,8 @@ symbols:
     fingerprint: 99e0ef8c
   Chats.taskMessage:
     description: >
-      Puts a task Claude asked to add on this project's task list, or on the named other open project's list (starting from that project's main line, with the chat's attached files); the chat message says which project's list it went on, or why it couldn't be added, for example when that project isn't open.
-    fingerprint: 3ceb3ff4
+      Puts a task Claude asked to add on this project's task list, with the model Claude suggested for it if any, or on the named other open project's list (starting from that project's main line, with the chat's attached files); the chat message says which project's list it went on and keeps the suggested model, or why it couldn't be added, for example when that project isn't open.
+    fingerprint: 3786d90a
   Chats.openOthers:
     description: The other projects open in Branch Space that Claude may put tasks on from the chat.
     fingerprint: ccfc2009
@@ -328,3 +329,11 @@ symbols:
   Chats.consoleTabsFor:
     description: "The Console's tabs as Claude is told them with each message: open ones and the latest closed ones, with each run's version, saved output file, whether Claude has heard how it ended, and each branch's version now."
     fingerprint: 7d5801e3
+  taskModelHowTo:
+    description: >
+      Tells Claude in the chat how to suggest the model and reasoning level a task is built with: optional Model and Reasoning lines (and a short Why) right after the task block's Title line, with the same rules and allowed models as planning, leaving out those whose usage limit is used up.
+    notes: Only part of taskHowTo while Settings lets Claude choose a model for each task.
+    fingerprint: 7daf14b5
+  Chats.taskModels:
+    description: Whether Claude in the chat may suggest a task's model right now, and from which models, as Settings and the usage limits say; nothing when it may not.
+    fingerprint: d6aced07

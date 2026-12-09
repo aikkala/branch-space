@@ -15,6 +15,7 @@ async function parts(reply) {
   const fake = {
     editTask: () => {},
     addTask: () => {},
+    taskModels: () => null,
     taskEditMessage: (branch, e) => ({ role: 'task-edit', ...e }),
     taskMessage: async (branch, t) => ({ role: 'task', ...t }),
     runMessage: (branch, command, turn, { name, inConsole, type }) => ({ role: 'run', command, name, inConsole, type }),

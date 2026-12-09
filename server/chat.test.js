@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, THINKING, turnPrompt, chatSystemPrompt, takeTasks, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
+import { Chats, THINKING, turnPrompt, chatSystemPrompt, takeTasks, taskBlock, taskHowTo, taskModelHowTo, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
 import { sessionFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -663,4 +663,116 @@ test('resend sends an unanswered message again without repeating it', async () =
   assert.equal(view.error, null);
   assert.deepEqual(view.messages.map((m) => m.role + ':' + m.text), ['user:hello', 'claude:reply 2']);
   await assert.rejects(chats.resend('main', {}), /no unanswered message/);
+});
+
+// Claude in the chat may suggest the model and reasoning level for a task it adds (see taskBlock, taskModelHowTo).
+const ALL_MODELS = { suggest: true };
+
+test('Model, Reasoning and Why lines in a task block are read as Claude\'s suggestion, not the task text', () => {
+  const { text, tasks } = takeTasks('Added it.\n```task\nTitle: Fix the typo\nModel: sonnet\nReasoning: low\nWhy: a one-word text fix\nFix the typo on the start screen.\n```', { planModels: ALL_MODELS });
+  assert.equal(text, 'Added it.');
+  assert.deepEqual(tasks, [{ title: 'Fix the typo', prompt: 'Fix the typo on the start screen.', model: { model: 'sonnet', effort: 'low', by: 'chat', why: 'a one-word text fix' } }]);
+  // Plain names, bold labels and either order are fine; lines further down stay part of the description.
+  const loose = taskBlock({ body: '**Title:** A\n**Reasoning:** Extra high\n**Model:** "Opus"\nDo A.\nModel: this line stays' }, { planModels: ALL_MODELS });
+  assert.deepEqual(loose.model, { model: 'opus', effort: 'xhigh', by: 'chat' });
+  assert.equal(loose.prompt, 'Do A.\nModel: this line stays');
+  // Only one of the two.
+  assert.deepEqual(taskBlock({ body: 'Title: A\nReasoning: medium\nDo A.' }, { planModels: ALL_MODELS }).model, { model: '', effort: 'medium', by: 'chat' });
+  // The JSON form.
+  assert.deepEqual(
+    taskBlock({ body: '{"title": "A", "description": "Do A", "model": "haiku", "effort": "low", "why": "tiny"}' }, { planModels: ALL_MODELS }),
+    { title: 'A', prompt: 'Do A', model: { model: 'haiku', effort: 'low', by: 'chat', why: 'tiny' } },
+  );
+});
+
+test('a task for another project drops Claude\'s model suggestion, wherever the Project line is', () => {
+  for (const body of [
+    'Title: Saddle height\nProject: bike-fit\nModel: opus\nReasoning: high\nWhy: careful maths\nWork out the saddle height.',
+    'Title: Saddle height\nModel: opus\nReasoning: high\nProject: bike-fit\nWork out the saddle height.',
+    'Project: bike-fit\nTitle: Saddle height\nModel: opus\nWork out the saddle height.',
+  ]) {
+    assert.deepEqual(taskBlock({ body }, { planModels: ALL_MODELS }), { title: 'Saddle height', prompt: 'Work out the saddle height.', project: 'bike-fit' }, body);
+  }
+  assert.deepEqual(
+    taskBlock({ body: '{"title": "A", "description": "Do A", "project": "bike-fit", "model": "opus"}' }, { planModels: ALL_MODELS }),
+    { title: 'A', prompt: 'Do A', project: 'bike-fit' },
+  );
+});
+
+test('a task block without Model or Reasoning lines has no model of its own', () => {
+  assert.deepEqual(takeTasks('```task\nTitle: A\nDo A.\n```', { planModels: ALL_MODELS }).tasks, [{ title: 'A', prompt: 'Do A.' }]);
+  // A Why line alone suggests nothing (and still stays out of the text).
+  assert.deepEqual(taskBlock({ body: 'Title: A\nWhy: no idea\nDo A.' }, { planModels: ALL_MODELS }), { title: 'A', prompt: 'Do A.' });
+});
+
+test('a model or level that is not allowed right now is dropped quietly, keeping the task', () => {
+  // Unticked in Settings: the reasoning level is kept.
+  assert.deepEqual(
+    taskBlock({ body: 'Title: A\nModel: fable\nReasoning: high\nDo A.' }, { planModels: { suggest: true, allowed: ['sonnet', 'haiku'] } }),
+    { title: 'A', prompt: 'Do A.', model: { model: '', effort: 'high', by: 'chat' } },
+  );
+  // Its usage limit is used up.
+  assert.deepEqual(taskBlock({ body: 'Title: A\nModel: opus\nDo A.' }, { planModels: { suggest: true, full: ['opus'] } }), { title: 'A', prompt: 'Do A.' });
+  // Unknown model and level.
+  assert.deepEqual(taskBlock({ body: 'Title: A\nModel: gpt-9\nReasoning: enormous\nDo A.' }, { planModels: ALL_MODELS }), { title: 'A', prompt: 'Do A.' });
+  // Suggesting switched off in Settings, or not given at all: no model, and the lines still stay out of the text.
+  for (const planModels of [{ suggest: false }, null]) {
+    assert.deepEqual(taskBlock({ body: 'Title: A\nModel: opus\nReasoning: high\nDo A.' }, { planModels }), { title: 'A', prompt: 'Do A.' });
+  }
+});
+
+test('the chat is told about the Model and Reasoning lines only when Claude may choose a model for each task', () => {
+  const models = { planModels: { suggest: true, allowed: ['opus', 'sonnet'], full: ['opus'] }, buildDefault: { model: 'sonnet', effort: 'medium' } };
+  const howTo = taskModelHowTo(models);
+  assert.match(howTo, /"Model: <model id>" and "Reasoning: <level>"/);
+  assert.match(howTo, /Why: /);
+  assert.match(howTo, /Only these models may be used: "sonnet" \(Sonnet \(faster\)\)\./);
+  assert.match(howTo, /Not now: "opus"/, 'the models whose usage limit is used up are named');
+  assert.match(howTo, /Leave the line out to keep the usual choice \(Sonnet \(faster\), medium reasoning\)/);
+  assert.match(howTo, /Reasoning levels: "low"/);
+
+  assert.ok(taskHowTo('main', [], models).includes(howTo));
+  assert.ok(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', models }).includes(howTo));
+  assert.ok(duringBuildSystemPrompt({ branch: 'b', folder: '/w', models }).includes(howTo));
+  assert.ok(turnPrompt({ text: 'hi', branch: 'b', continuesBuild: true, models }).includes(howTo));
+  for (const off of [null, { planModels: { suggest: false } }]) {
+    assert.doesNotMatch(taskHowTo('main', [], off), /Model:|Reasoning:/);
+    assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', models: off }), /"Model: <model id>"/);
+  }
+});
+
+test('a task Claude adds in the chat keeps its suggested model, only while Settings allows suggesting', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const added = [];
+    let planModels = { suggest: true, allowed: ['sonnet', 'haiku'] };
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), {
+      bin: fakeClaude(dir),
+      taskModels: () => ({ planModels, buildDefault: { model: '', effort: '' } }),
+      addTask: (t) => {
+        added.push(t);
+        return { id: String(added.length), title: t.title, prompt: t.prompt, ...(t.model ? { model: t.model } : {}) };
+      },
+    });
+    const reply = 'Added it.\n```task\nTitle: Fix the typo\nModel: sonnet\nReasoning: low\nWhy: a one-word fix\nFix the typo.\n```';
+    fs.writeFileSync(path.join(dir, 'reply.json'), JSON.stringify(reply));
+    await chats.send('Add a task for the typo', 'feature/extra');
+    let view = await settle(chats, 'feature/extra');
+    assert.match(runs(dir).at(-1), /"Model: <model id>"/, 'Claude was told it may suggest a model');
+    assert.match(runs(dir).at(-1), /Only these models may be used: "sonnet" \(Sonnet \(faster\)\), "haiku"/);
+    const suggestion = { model: 'sonnet', effort: 'low', by: 'chat', why: 'a one-word fix' };
+    assert.deepEqual(added, [{ title: 'Fix the typo', prompt: 'Fix the typo.', base: 'feature/extra', model: suggestion }]);
+    assert.deepEqual(view.messages.at(-1).model, suggestion, 'the chat message shows the suggestion');
+
+    // Switched off in Settings: Claude isn't told, and a model it names anyway is not kept.
+    planModels = { suggest: false };
+    await chats.send('And again', 'feature/extra');
+    view = await settle(chats, 'feature/extra');
+    assert.doesNotMatch(runs(dir).at(-1), /"Model: <model id>"/);
+    assert.deepEqual(added[1], { title: 'Fix the typo', prompt: 'Fix the typo.', base: 'feature/extra' });
+    assert.equal(view.messages.at(-1).model, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
