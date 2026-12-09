@@ -378,6 +378,38 @@ export function autopilotScope(tasks, only) {
 }
 
 /**
+ * A task in autopilot's scope that needs the waiting task `id` (builds on it, however far back), so `id` can't be
+ * left out; null when none does. `only` as in autopilotScope; with null (every task), every task still on the list
+ * counts. The page has a copy (autopilotSwitches in web/src/autopilotScope.js).
+ */
+export function neededBy(tasks, only, id) {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const scope = autopilotScope(tasks, Array.isArray(only) ? only : tasks.filter(inProgress).map((t) => t.id));
+  for (const t of tasks) {
+    if (t.id === id || !inProgress(t) || !scope.has(t.id)) continue;
+    const seen = new Set();
+    for (let d = t.dependsOn && byId.get(t.dependsOn); d && !seen.has(d.id); d = d.dependsOn && byId.get(d.dependsOn)) {
+      if (d.id === id) return t;
+      seen.add(d.id);
+    }
+  }
+  return null;
+}
+
+/**
+ * Autopilot's `only` after the person switches the waiting task `id` on or off for it while it runs. Switching a task
+ * off in an "every task" run (`only` null) turns it into a picked run of every task still on the list (waiting, being
+ * built or asking) except that one; switching one on in a picked run adds it. Throws when a task autopilot builds
+ * needs this one (see neededBy).
+ */
+export function switchedOnly(tasks, only, id, on) {
+  if (on) return Array.isArray(only) && !only.includes(id) ? [...only, id] : only;
+  const needer = neededBy(tasks, only, id);
+  if (needer) throw new Error(`Task #${needer.id} builds on this one, so autopilot builds it too`);
+  return Array.isArray(only) ? only.filter((i) => i !== id) : tasks.filter((t) => inProgress(t) && t.id !== id).map((t) => t.id);
+}
+
+/**
  * Which waiting tasks autopilot can start now, at most `slots` of them, in queue order. A task that builds on
  * another one waits until that one is done. `only`: the ids autopilot was given (see autopilotScope); others wait.
  */
@@ -874,6 +906,23 @@ export class Tasks extends EventEmitter {
     if (on) a.note = null;
     else if (on === false && (a.note?.startsWith(PAUSED) || a.note?.startsWith(ASKING))) a.note = null;
     this.changed();
+  }
+
+  /**
+   * While autopilot runs, switch the waiting task `id` on or off for it ("Autopilot: on / off" on its card), without
+   * stopping it (see switchedOnly). Tasks added later keep today's default: in for an "every task" run, out for a
+   * picked one. When nothing is left for it, the next tick stops autopilot as when its picked tasks are done.
+   */
+  setAutopilotTask(id, on) {
+    const a = this.autopilot;
+    if (!a.on) throw new Error('Autopilot is not on');
+    const task = this.get(String(id));
+    if (task.status !== 'waiting') throw new Error('Only a waiting task can be switched on or off for autopilot');
+    const only = switchedOnly(this.tasks, a.only, task.id, !!on);
+    if (only === a.only) return false;
+    a.only = only;
+    this.changed();
+    return true;
   }
 
   /**

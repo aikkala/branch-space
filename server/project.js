@@ -1428,6 +1428,14 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
+  // "Autopilot: on / off" on a waiting task's card: build it or leave it, without stopping autopilot. The next tick
+  // plans it in if needed, or stops autopilot when nothing is left for it.
+  router.post('/tasks/autopilot/task', wrap(async (req, res) => {
+    tasks.setAutopilotTask(String(req.body.id), !!req.body.on);
+    autopilotTick();
+    res.json({ tasks: tasks.view() });
+  }));
+
   // Paused for Claude's usage limit: carry on now instead of waiting for the reset (autopilot also carries on by
   // itself once the reset time has passed: the 30-second tick below).
   // The × on autopilot's note (while it is off): hide the note for good.

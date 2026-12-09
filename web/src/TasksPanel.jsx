@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useModelOptions } from './ModelPick.jsx';
 import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
-import { autopilotScope } from './autopilotScope.js';
+import { autopilotScope, autopilotSwitches, pickedLine } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
 import { canEditTask, canPlanOneTask } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
@@ -19,7 +19,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch }) {
   const [showFinished, setShowFinished] = useState(false);
   const modelOptions = useModelOptions();
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
@@ -45,6 +45,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   };
   // While autopilot builds only picked tasks: those and the tasks they build on (as on the server).
   const scope = autopilot.on && Array.isArray(autopilot.only) ? autopilotScope(all, autopilot.only) : null;
+  // While autopilot runs: the "Autopilot: on / off" switch on each waiting task (see autopilotSwitches).
+  const switches = autopilot.on ? autopilotSwitches(all, autopilot.only) : null;
   const building = all.filter((t) => t.status === 'building' && !t.continuing);
   // Unfinished work Claude is picking up again ("Continue this task") stays with the unfinished tasks until it is done.
   const continuing = all.filter((t) => t.status === 'building' && t.continuing);
@@ -122,6 +124,22 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     return <> · <span className={`task-model${tag.own ? ` own-${tag.own}` : ''}`} title={tag.title}>{tag.text}</span></>;
   };
 
+  // "Autopilot: on / off" on a waiting task while autopilot runs: flipping it changes at once whether autopilot builds
+  // it. A task that a task autopilot builds needs stays on (it would be built first anyway).
+  const autopilotSwitch = (t, { on, neededBy }) => (
+    <span className="task-autopilot">
+      <button className={`task-autopilot-switch${on ? ' on' : ''}`} role="switch" aria-checked={on} disabled={!!neededBy}
+              onClick={() => onAutopilotTask(t.id, !on)}
+              title={neededBy ? `Task #${neededBy} builds on this one, so autopilot builds this one too`
+                : on ? 'Autopilot builds this task. Click to leave it out (autopilot keeps going with the others)'
+                  : 'Autopilot leaves this task alone. Click to have autopilot build it too'}>
+        <span className="task-autopilot-knob" aria-hidden="true" />
+        Autopilot: {on ? 'on' : 'off'}
+      </button>
+      {neededBy && <span className="task-autopilot-why">needed by task #{neededBy}</span>}
+    </span>
+  );
+
   const row = (t, i) => {
     const dep = t.dependsOn && byId.get(t.dependsOn);
     const look = looks?.get(t.id);
@@ -157,7 +175,6 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   ? <> · carries on from {t.resumeFrom}</>
                   : <> · from {t.base}</>
               : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
-            {t.status === 'waiting' && scope && !scope.has(t.id) && <> · <span className="task-left">not for autopilot</span></>}
             {modelTag(t)}
             {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
               <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
@@ -190,6 +207,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         {!look && t.status === 'question' && (
           <button className="task-edit" onClick={() => onClickTask(t, { details: true })} aria-label="More" title="More about this task, or remove it">⋯</button>
         )}
+        {!look && switches?.has(t.id) && autopilotSwitch(t, switches.get(t.id))}
         {/* Only a task Claude hasn't started on yet can be changed. */}
         {!look && canEditTask(t) && (
           <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label="Edit" title="Change what this task asks for">✎</button>
@@ -277,14 +295,14 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       {autopilot.on && (
         <p className="small muted autopilot-line">
           {scope
-            ? <>Building only the {autopilot.only.length === 1 ? 'task' : `${autopilot.only.length} tasks`} you picked{scope.size > autopilot.only.length ? ' (and the tasks they build on)' : ''}; the others wait for you. Claude plans the tasks first, then builds them by itself,{' '}</>
+            ? <>{pickedLine(all, scope)} Claude plans the tasks first, then builds them by itself,{' '}</>
             : <>Claude plans the tasks first (and again when you add tasks), then builds the waiting tasks by itself,{' '}</>}
           <select value={autopilot.maxParallel ?? 1} onChange={(e) => onAutopilot({ maxParallel: Number(e.target.value) })}>
             <option value={1}>one at a time</option>
             <option value={2}>two at a time</option>
             <option value={3}>three at a time</option>
           </select>
-          . It stops when the list is done. When Claude reaches its usage limit it
+          . It stops when the list is done. Switch “Autopilot” off on a waiting task to leave it out. When Claude reaches its usage limit it
           {autopilot.resumeAfterLimit === false ? ' stops too (you can change this in Settings).' : ' pauses until the limit resets, then carries on (you can change this in Settings).'}
         </p>
       )}

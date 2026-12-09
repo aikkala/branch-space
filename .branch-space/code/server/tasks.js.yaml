@@ -15,13 +15,14 @@ symbols:
       - Keep drafts the person saved to finish later out of planning and autopilot; adding one to the list, or picking it when starting autopilot, makes it a waiting task
       - Keep the tasks Claude suggested while working on other tasks as suggestions, never built or planned until the person accepts them
       - Start waiting tasks, a few at a time, on the right starting branch
+      - Let the person switch a waiting task on or off for autopilot while it runs, without stopping it
       - Switch autopilot on by itself to use leftover Claude allowance, remembering why so the page can say so
       - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings
       - Clear autopilot's note once it no longer holds, or when the person hides it
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "23bf2b25"
+    fingerprint: "8a34c496"
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.
@@ -98,6 +99,18 @@ symbols:
     description: >
       The tasks autopilot works on when the person picked only some: the picked ones and every task they build on, so a picked task never waits for one autopilot would leave alone.
     fingerprint: 4d1d7a50
+  neededBy:
+    description: >
+      The task autopilot builds that builds on a given waiting task (however far back), which is why that task can't be switched off for autopilot; none when no such task. In an "every task" run every task still on the list counts.
+    fingerprint: fddcf026
+  switchedOnly:
+    description: >
+      Which tasks autopilot builds after the person switches one waiting task on or off for it while it runs. Switching one off in an "every task" run turns it into a picked run of every other task still on the list, so tasks added later are left out; switching one on in a picked run adds it. Refuses to leave out a task another task autopilot builds needs.
+    fingerprint: be30112e
+  Tasks.setAutopilotTask:
+    description: >
+      The "Autopilot: on / off" switch on a waiting task: changes at once whether autopilot builds it, without stopping autopilot, saves it and tells open pages. Autopilot then plans the newly added task in if needed, or stops as when its picked tasks are done when nothing is left for it.
+    fingerprint: d3cf0dbc
   startable:
     description: >
       Which waiting tasks autopilot can start now, in list order: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given.

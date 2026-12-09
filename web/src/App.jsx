@@ -2078,6 +2078,7 @@ export default function App() {
         onAutopilot={setAutopilot}
         onResume={() => taskApi('/api/tasks/autopilot/resume', {})}
         onHideNote={() => taskApi('/api/tasks/autopilot/hide-note', {})}
+        onAutopilotTask={(id, on) => taskApi('/api/tasks/autopilot/task', { id, on })}
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
         onClearFinished={() => taskApi('/api/tasks/clear-finished', {})}
         onDismissPlan={() => taskApi('/api/tasks/plan/dismiss', {})}
