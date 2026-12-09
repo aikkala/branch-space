@@ -19,8 +19,9 @@ import { asType, consoleTypeOf, findPictures } from './consoles.js';
 // Each job's full output is saved with it (in the project's data folder, `chat-jobs/<id>.log`, as the terminal showed
 // it), with its command, branch, folder, start and end time and exit code (`chat-jobs.json`). Claude is told each of
 // the chat's jobs with every message the person sends (see jobsNote), and may read a job's whole output from a plain
-// text copy (`chat-jobs/text/<id>.txt`, obvious secrets blanked) when asked, for example to compare two runs. Claude is
-// never woken up by a job by itself: it only hears of them with the person's next message.
+// text copy (`chat-jobs/text/<id>.txt`, obvious secrets blanked) when asked, for example to compare two runs. Claude
+// hears of them with the person's next message, or, when a command approved in the chat finished quickly, in a reply
+// Branch Space has it give by itself (see Chats.replyAfterJobs); `told` says it has heard how a job ended.
 //
 // Where the computer has no pseudo-terminals (Windows, or no Python 3; see ptyUnavailable), a job runs with plain pipes
 // instead: its output still shows live and it can still be typed to, but programs see no terminal.
@@ -226,7 +227,8 @@ export function jobsNote(jobs = [], now = Date.now()) {
   return [
     '(The jobs of this chat: each command the person approved runs as a job, shown as a card in the chat with its live',
     'output. This is how each stands at the moment of this message, oldest first; you are not told when one changes, only with',
-    'the person\'s next message. A running one may still print more, so judge from its output so far whether it looks healthy',
+    'the person\'s next message (or, when one the person approved finishes within a minute, in a reply you are asked for by',
+    'itself). A running one may still print more, so judge from its output so far whether it looks healthy',
     '(errors, warnings, numbers going wrong, no progress) when asked. The person can type to a running job from its card;',
     'nothing they type is ever shown to you or kept in its output (not even the terminal\'s echo of it), so an answer they gave',
     'shows only in what the job did next. Each job\'s whole output is saved in the file named: read it with the',

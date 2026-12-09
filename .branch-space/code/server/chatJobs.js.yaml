@@ -1,5 +1,5 @@
 description: >
-  Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat with the command, its live output and how it stands. A job runs in a pseudo-terminal behind the scenes, so progress bars, colours and questions work as in a terminal, and the person can type answers when it seems to wait for one; nothing they type is ever saved or given to Claude. Each job's whole output is saved with its command, branch, folder, times and exit code, and Claude is told every job of its chat with each message the person sends, never woken up by one by itself.
+  Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat with the command, its live output and how it stands. A job runs in a pseudo-terminal behind the scenes, so progress bars, colours and questions work as in a terminal, and the person can type answers when it seems to wait for one; nothing they type is ever saved or given to Claude. Each job's whole output is saved with its command, branch, folder, times and exit code, and Claude is told every job of its chat with each message the person sends, or in a reply it gives by itself when one the person approved finished quickly (see Chats.replyAfterJobs in chat.js).
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while."
@@ -53,8 +53,8 @@ symbols:
     description: "Takes what the person typed out of a job's output as it comes: a short answer's echo once (so the same letters elsewhere stay), every copy of a password or anything long; an end that may be the start of it is held back until more comes."
     fingerprint: f9beacac
   jobsNote:
-    description: "What Claude is told with each message about the chat's jobs: each one's command, how it stands, the end of its output (more of it for one running or new to Claude) and the file with all of it; older jobs a line each."
-    fingerprint: 462172d6
+    description: "What Claude is told with each message about the chat's jobs: each one's command, how it stands, the end of its output (more of it for one running or new to Claude) and the file with all of it; older jobs a line each. It says Claude hears of them with each message, or by itself after quick ones."
+    fingerprint: f5d1c70a
   jobState:
     description: "How a job stands, in words for Claude: still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
     fingerprint: 3225a1ba

@@ -1,0 +1,44 @@
+done:
+  - When a command the person approved in a chat finishes within about a minute (a named constant), Claude replies in that chat by itself, told the result the same way as with a message
+  - Commands the person typed into the shared Console never cause this; a chat command moved to the Console still does
+  - Commands that run past the time limit never cause an automatic reply
+  - No second reply while Claude is already replying or the person's message is on its way; the result goes with the next turn
+  - Several quick commands finishing close together get one automatic reply
+  - An automatic reply never sets off another one by itself; commands it proposes still need the person's approval
+  - The automatic reply is marked discreetly in the chat, in plain words
+  - Claude is never told the same finished command as new twice
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A quick command approved in a chat (within QUICK_JOB_MS, 60 seconds) makes Claude reply by itself a couple of seconds later (GATHER_MS), told the jobs exactly as with a message, and the job is marked as told
+    done: [1, 3, 8]
+    files: [server/chat.js, server/chatAutoReply.test.js]
+    evidence:
+      - { kind: test, what: Quick command gives one automatic reply; long command gives none, test: server/chatAutoReply.test.js }
+      - { kind: command, what: Automatic reply tests, command: "node --test server/chatAutoReply.test.js", expect: "fail 0", result: "7 tests pass" }
+  - claim: Only commands approved in the open chat count (also when moved to the Console since); the person's own Console commands, stopped commands and commands from a closed chat do not
+    done: [2]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Moved-to-Console command still replies; person's Console command does not, test: server/chatAutoReply.test.js }
+  - claim: While Claude is replying, or the person's message is being sent, no automatic reply starts and the result goes with the next message; commands of one reply that end close together (waiting for later ones of the same reply within the time limit) get one reply
+    done: [4, 5]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: No reply while Claude replies or the person writes first; two commands give one reply, test: server/chatAutoReply.test.js }
+  - claim: Commands Claude asks for in an automatic reply are marked; if one runs without the person approving it (always allowed) it never triggers another automatic reply, while one the person approves may trigger one again
+    done: [6]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: An automatic reply doesn't trigger another by itself, test: server/chatAutoReply.test.js }
+  - claim: The automatic reply shows a small "After the command finished" note above it in the chat, and Claude's instructions and job notes now say it may be asked to reply by itself after quick commands
+    done: [7]
+    files: [web/src/ChatPanel.jsx, web/src/chatRun.js, web/src/styles.css, server/chatJobs.js, server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Note wording, test: server/chatAutoReply.test.js }
+      - { kind: command, what: Page still builds, command: "npx vite build", result: "built without errors" }
+      - { kind: text, what: Not checked by eye, text: "The note was not looked at in the running app (starting the server from a job opens the real project), only checked by the wording test and the build." }
+  - claim: An older test's comment and Code Space descriptions now match the new behaviour (Claude is no longer "never woken up by a job")
+    done: [1]
+    files: [server/chatRuns.test.js, .branch-space/code/]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1104 tests pass" }
