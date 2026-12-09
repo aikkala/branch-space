@@ -12,34 +12,34 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /** Short label next to a branch name: how many commits it has (or adds, for non-main branches). */
 export function commitCountText(count, isDefault) {
-  if (isDefault) return plural(count, 'commit', 'commits');
-  return count ? plural(count, 'new commit', 'new commits') : 'no new commits';
+  if (isDefault) return plural(count, 'change', 'changes');
+  return count ? plural(count, 'new change', 'new changes') : 'no new changes';
 }
 
-/** Next to a branch here: how it compares with the same branch on the remote (null if it isn't there). */
+/** Next to a branch here: how it compares with the same branch on GitHub (null if it isn't there). */
 export function remoteSyncText(name, state) {
   const r = (state.remoteBranches ?? []).filter((x) => x.branch === name).sort((a, b) => (a.remote === 'origin' ? -1 : b.remote === 'origin' ? 1 : 0))[0];
   const cmp = r && state.remoteVsLocal?.[r.name];
   if (!cmp) return null;
   const { ahead, behind } = cmp;
-  if (!ahead && !behind) return { text: `· same on ${r.remote}`, title: `${r.name} on the remote is exactly the same as ${name} here` };
+  if (!ahead && !behind) return { text: `· same on GitHub`, title: `${r.name} on GitHub is exactly the same as ${name} here` };
   if (behind && !ahead) {
-    return { text: `· ${behind} not on ${r.remote}`, title: `${name} here has ${plural(behind, 'commit', 'commits')} that ${r.name} on the remote doesn't have` };
+    return { text: `· ${behind} not on GitHub`, title: `${name} here has ${plural(behind, 'change', 'changes')} that ${r.name} on GitHub doesn't have` };
   }
   if (ahead && !behind) {
-    return { text: `· ${r.remote} has ${ahead} newer`, title: `${r.name} on the remote has ${plural(ahead, 'commit', 'commits')} that ${name} here doesn't have yet` };
+    return { text: `· GitHub has ${ahead} newer`, title: `${r.name} on GitHub has ${plural(ahead, 'change', 'changes')} that ${name} here doesn't have yet` };
   }
   return {
-    text: `· differs from ${r.remote}`,
-    title: `${name} here and ${r.name} on the remote have both changed: ${plural(behind, 'commit', 'commits')} only here, ${plural(ahead, 'commit', 'commits')} only on the remote`,
+    text: `· differs from GitHub`,
+    title: `${name} here and ${r.name} on GitHub have both changed: ${plural(behind, 'change', 'changes')} only here, ${plural(ahead, 'change', 'changes')} only on GitHub`,
   };
 }
 
 /** Under a remote branch's name: how it relates to the branch of the same name here. */
 export function remoteSubText(name, state) {
   const cmp = state.remoteVsLocal?.[name];
-  if (!cmp?.local) return 'only on the remote';
-  if (cmp.ahead && !cmp.behind) return `${plural(cmp.ahead, 'commit', 'commits')} not in ${cmp.local} here yet`;
+  if (!cmp?.local) return 'only on GitHub';
+  if (cmp.ahead && !cmp.behind) return `${plural(cmp.ahead, 'change', 'changes')} not in ${cmp.local} here yet`;
   if (cmp.ahead) return `differs from ${cmp.local} here`;
   return `behind ${cmp.local} here`;
 }

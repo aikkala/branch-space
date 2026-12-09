@@ -196,7 +196,7 @@ test('for a project opened from a URL, "Check GitHub now" also gets the latest b
     const answer = await post('/github/check');
     assert.ok(answer.download.summary.created.includes('later'), JSON.stringify(answer.download));
     assert.equal(answer.prsError, null);
-    assert.equal(githubCheckResult(answer).text, 'Checked GitHub. From the remote: 1 new branch');
+    assert.equal(githubCheckResult(answer).text, 'Checked GitHub. From GitHub: 1 new branch');
     assert.equal(await sha(path.join(dir, 'clone'), 'later'), await sha(other, 'later'));
 
     // "Get latest" on its own still works (used for shared copies that aren't on GitHub).
@@ -226,7 +226,7 @@ test('the one "Check GitHub now" button combines the check and the latest branch
   assert.equal(ok.failed, false);
   assert.equal(ok.text, 'Last checked 1 min ago');
   assert.match(ok.title, /get the latest branches from https:\/\/github.com\/x\/y/);
-  assert.match(ok.title, /From the remote: 1 new branch/);
+  assert.match(ok.title, /From GitHub: 1 new branch/);
 
   const prsFailed = githubButtonInfo({ okAt: now, error: null }, { remote, prsError: 'gh is not signed in' }, now);
   assert.ok(prsFailed.failed);
@@ -245,5 +245,5 @@ test('the one "Check GitHub now" button combines the check and the latest branch
   const r = githubCheckResult({ download: { error: 'offline' }, prsError: 'no gh' });
   assert.ok(r.failed);
   assert.equal(r.text, "Checked GitHub, but couldn't get the latest branches (offline) and couldn't ask about the PRs (no gh)");
-  assert.equal(describeSync({ created: [], updated: ['m'], kept: [], skipped: [] }), 'From the remote: 1 branch updated');
+  assert.equal(describeSync({ created: [], updated: ['m'], kept: [], skipped: [] }), 'From GitHub: 1 branch updated');
 });

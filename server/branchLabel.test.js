@@ -55,7 +55,7 @@ test('the clash note is left out when something else is shown under the name ins
 test('a remote line with a clashing PR gets room for the wider of its two notes', () => {
   const state = baseState({ prVsBase: { 'origin/a': clash }, remoteVsLocal: {} });
   const texts = labelSubTexts('origin/a', true, state);
-  assert.deepEqual(texts, ['only on the remote', prClashText(clash)]);
+  assert.deepEqual(texts, ['only on GitHub', prClashText(clash)]);
   assert.equal(labelWidth('origin/a', true, state), textWidth(prClashText(clash), 11.5));
   assert.equal(labelSubText('origin/a', true, state), prClashText(clash));
 });
