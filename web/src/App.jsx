@@ -666,7 +666,11 @@ export default function App() {
   // Updating restarts the whole app, so it waits for Claude in every open project.
   const busyAll = update?.busy ?? busyCount;
 
+  // True while the server hasn't answered the update request yet (the buttons show it and can't be clicked again).
+  const [updating, setUpdating] = useState(false);
   const startUpdate = async () => {
+    if (updating) return;
+    setUpdating(true);
     try {
       const res = await api('/api/update', {});
       if (!res.update.restarting) {
@@ -675,6 +679,8 @@ export default function App() {
       refresh();
     } catch (err) {
       toast(`Couldn't update the app: ${err.message}`, 'error');
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -1433,10 +1439,11 @@ export default function App() {
                 <button
                   className="fit update"
                   onClick={startUpdate}
+                  disabled={updating}
                   title={'A newer version of Branch Space is installed already, but the app is still running the version it started with. ' +
                     `Restarts the app with the same projects open, without downloading anything again; ${WAITS_FOR}.`}
                 >
-                  Restart to use the new version
+                  {updating && <span className="spinner" />}{updating ? 'Restarting…' : 'Restart to use the new version'}
                 </button>
               ) : update?.available && update.trying ? (
                 <button
@@ -1450,6 +1457,7 @@ export default function App() {
                 <button
                   className="fit update"
                   onClick={startUpdate}
+                  disabled={updating}
                   title={update.customised
                     ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
                       `Brings them in and keeps your customisation, then restarts the app with the same projects open; ${WAITS_FOR}. ` +
@@ -1461,7 +1469,7 @@ export default function App() {
                     : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
                       `Restarts the app; ${WAITS_FOR}.`}
                 >
-                  Update app
+                  {updating && <span className="spinner" />}{updating ? 'Updating…' : 'Update app'}
                 </button>
               ) : null}</>
             ))}
@@ -1935,7 +1943,7 @@ export default function App() {
       {trying.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
                                         project={state} onChanged={refresh} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
       {puttingOnGithub && (
         <PutOnGithubDialog project={state.repo.name} mainLine={state.defaultBranch} onClose={() => setPuttingOnGithub(false)} onDone={refresh} />

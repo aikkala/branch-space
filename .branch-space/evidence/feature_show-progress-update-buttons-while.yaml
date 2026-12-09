@@ -1,0 +1,17 @@
+done:
+  - While "Check for updates" waits, its button is disabled and shows the pulsing dot before "Checking…"
+  - While "Update now" / "Restart now" waits for the server, its button is disabled and shows the dot with "Updating…" / "Restarting…"
+  - The top-bar "Update app" / "Restart to use the new version" buttons get the same busy look
+  - The dot is clearly visible on the primary button in every theme, using a CSS variable
+claims:
+  - claim: startUpdate has an updating state, passed to Settings, and the buttons show the dot, busy text and are disabled while it waits
+    done: [1, 2, 3]
+    files: [web/src/App.jsx, web/src/Settings.jsx]
+    evidence:
+      - { kind: command, what: Existing test suite and page build still pass, command: "npx vite build", result: "built OK; 1069 tests pass" }
+      - { kind: text, what: Not checked in a real browser (cannot run the app from a worktree), text: "Verified by reading the code and building only" }
+  - claim: The dot is light on primary buttons via --c-primary-dot, so it shows in all four themes
+    done: [4]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Variable defined and used, command: "grep -n c-primary-dot web/src/styles.css", expect: "--c-primary-dot" }
