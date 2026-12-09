@@ -20,6 +20,10 @@ symbols:
     description: >
       The open project Claude said a skipped task is meant for, so the task window can offer to send it there with one click.
     fingerprint: 134efb9e
+  canPlanOneTask:
+    description: >
+      Decides whether the Tasks panel's "✦ Plan tasks" button is usable and what its tooltip says: two or more waiting tasks plan as before; with exactly one it only picks that task's model (no building), when Settings lets Claude choose models and the task has none of its own; with none it stays greyed out.
+    fingerprint: a51119ef
   canPlanAndBuild:
     description: >
       Whether a task's window offers "Plan and build" next to "Build it now": only for a waiting task Claude hasn't started on that has no model yet (one picked by the person or suggested by Claude just has "Build it now"), and only while Settings lets Claude choose a model for each task.

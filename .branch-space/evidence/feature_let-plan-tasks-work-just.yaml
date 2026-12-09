@@ -1,0 +1,16 @@
+done:
+  - With one waiting task, Plan tasks runs only the quick model pick (no full plan, no building)
+  - The button and tooltip say so in plain words; greyed out when Settings has model choosing off, or no tasks
+  - Two or more tasks behave as before; a model the person picked is never replaced
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server turns a one-task plan request into the quick model pick instead of refusing
+    done: [1, 3]
+    files: [server/tasks.js, server/project.js, .branch-space/code/server/tasks.js.yaml]
+    evidence:
+      - { kind: test, what: One-task plan tests, test: [server/planAndBuild.test.js, server/tasks.test.js] }
+  - claim: The Plan tasks button is enabled with one task and explains itself, or is greyed out with the reason
+    done: [2, 3]
+    files: [web/src/TasksPanel.jsx, web/src/taskActions.js, .branch-space/code/web/src/taskActions.js.yaml]
+    evidence:
+      - { kind: test, what: Button rules, test: server/taskActions.test.js }

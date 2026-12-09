@@ -147,3 +147,30 @@ test('only a waiting task that Claude hasn\'t started on yet', async () => {
   list.get(task.id).status = 'failed';
   await assert.rejects(list.planAndStart(task.id, { startJob: async () => {}, taken: [] }), /already been started/);
 });
+
+// ✦ Plan tasks with exactly one waiting task: only the quick model pick, no full plan, no building.
+test('plan with one task only picks its model and does not build', async () => {
+  const asked = [];
+  let answer;
+  const list = new Tasks(null, tmp(), { askModel: (prompt) => { asked.push(prompt); return new Promise((r) => { answer = r; }); } });
+  const task = list.add({ prompt: 'Fix a typo', base: 'main' });
+  const plan = await list.startPlan({ defaultBranch: 'main', buildDefault: { model: 'opus', effort: 'high' } });
+  assert.notEqual(plan.status, 'thinking', 'the full plan was not started');
+  assert.equal(list.get(task.id).modelAsk.status, 'thinking');
+  assert.equal(list.get(task.id).modelAsk.thenBuild, undefined, 'not built afterwards');
+  answer('{"model":"haiku","effort":"low","modelWhy":"tiny change"}');
+  await list.asks.get(task.id);
+  assert.equal(asked.length, 1);
+  assert.equal(list.get(task.id).status, 'waiting');
+  assert.equal(list.get(task.id).model.model, 'haiku');
+});
+
+test('plan with one task never replaces a model the person picked, and needs the setting on', async () => {
+  const list = new Tasks(null, tmp(), { askModel: async () => { throw new Error('should not ask'); } });
+  const task = list.add({ prompt: 'Fix a typo', base: 'main', model: { model: 'fable', effort: 'max', by: 'person' } });
+  await assert.rejects(list.startPlan({ defaultBranch: 'main' }), /already has a model/);
+  assert.equal(list.get(task.id).model.model, 'fable');
+  const off = new Tasks(null, tmp(), { planModels: () => ({ suggest: false, allowed: [] }), askModel: async () => { throw new Error('no'); } });
+  off.add({ prompt: 'Fix a typo', base: 'main' });
+  await assert.rejects(off.startPlan({ defaultBranch: 'main' }), /Let Claude choose a model/);
+});

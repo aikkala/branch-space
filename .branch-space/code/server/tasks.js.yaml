@@ -68,8 +68,8 @@ symbols:
     fingerprint: e40f4253
   Tasks.startPlan:
     description: >
-      Has Claude plan the waiting tasks, reading only. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails.
-    fingerprint: 9e964e96
+      Has Claude plan the waiting tasks, reading only. With exactly one waiting task there is nothing to order, so it only has Claude pick that task's model (the quick suggestModel run, no building); that needs Claude choosing models switched on in Settings and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails.
+    fingerprint: 5332fd6d
   parseMerges:
     description: >
       Reads Claude's suggestions to combine tasks from its plan, keeping only ones that name at least two of the tasks and say what the combined task should do.

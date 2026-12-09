@@ -1394,12 +1394,22 @@ export class Tasks extends EventEmitter {
 
   /**
    * Ask Claude for a good order for the waiting tasks. `context`: { defaultBranch, branches, running }.
-   * Resolves once Claude has started; listen for 'tasks' events.
+   * Resolves once Claude has started; listen for 'tasks' events. With just one waiting task there is nothing to put
+   * in order, so it only has Claude pick that task's model (see suggestModel: the quick, cheap run, no building after);
+   * `context.buildDefault` is Settings' "Building branches". Keep in step with canPlanOneTask in web/src/taskActions.js.
    */
   async startPlan(context) {
     if (this.plan.status === 'thinking') return this.plan;
     const waiting = this.tasks.filter((t) => t.status === 'waiting');
-    if (waiting.length < 2) throw new Error('Add at least two waiting tasks for Claude to put in order');
+    if (waiting.length === 1) {
+      const [only] = waiting;
+      if (!this.planModels().suggest) throw new Error("With one task, planning only picks its model. Turn on 'Let Claude choose a model for each task' in Settings to use it.");
+      if (hasOwnModel(only)) throw new Error('This task already has a model, so there is nothing for Claude to pick.');
+      if (only.resumeFrom) throw new Error('Claude has already started on this task, so it carries on with the model it had.');
+      this.suggestModel(only.id, { buildDefault: context.buildDefault ?? null });
+      return this.plan;
+    }
+    if (waiting.length < 2) throw new Error('Add a waiting task for Claude to plan');
     // A new plan looks at the list afresh: earlier suggestions to combine tasks no longer stand.
     this.clearMerges();
     // Settings' model choices for planning, read once for this plan. A model Claude suggested earlier that it may no

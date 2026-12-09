@@ -51,3 +51,19 @@ test('"Plan and build" is offered for a waiting task without a model while Claud
   assert.equal(canPlanAndBuild({ status: 'waiting' }, null), false);
   assert.equal(canPlanAndBuild({ status: 'waiting' }, {}), true, 'on by default');
 });
+
+import { canPlanOneTask } from '../web/src/taskActions.js';
+test('Plan tasks button: one task only picks its model', () => {
+  const t = { status: 'waiting' };
+  const on = { planModels: { suggest: true } };
+  assert.equal(canPlanOneTask([], on).enabled, false);
+  assert.equal(canPlanOneTask([t, t], on).enabled, true);
+  assert.equal(canPlanOneTask([t, t], { planModels: { suggest: false } }).enabled, true);
+  const one = canPlanOneTask([t], on);
+  assert.equal(one.enabled, true);
+  assert.match(one.why, /only picks the model/);
+  const off = canPlanOneTask([t], { planModels: { suggest: false } });
+  assert.equal(off.enabled, false);
+  assert.match(off.why, /Let Claude choose a model for each task/);
+  assert.equal(canPlanOneTask([{ status: 'waiting', model: { model: 'fable', by: 'person' } }], on).enabled, false);
+});
