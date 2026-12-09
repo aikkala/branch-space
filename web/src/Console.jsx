@@ -88,7 +88,6 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
               (“Move to Console”), ask Claude to run something in the Console, or start one of your own with “+ New job”.
               Here you can run a job again, on the latest version of its branch or of another one, and compare the runs.
             </p>
-            <button type="button" className="msg-build" onClick={() => setView('new')}>New job…</button>
           </div>
         )}
         {showing === 'tab' && shown && (
