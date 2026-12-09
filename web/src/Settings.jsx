@@ -74,7 +74,7 @@ export function useHiddenPrLines() {
   return [hidden, setHidden, showAll];
 }
 
-export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
+export function SettingsDialog({ onClose, update, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, autopilot = null, onAutopilot = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
@@ -169,7 +169,7 @@ export function SettingsDialog({ onClose, update, checkingUpdate, onCheckUpdate,
         </>)}
         {tab === 'app' && (<>
         <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
-        {update && <UpdateSection update={update} checking={checkingUpdate} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
+        {update && <UpdateSection update={update} checking={checkingUpdate} updating={updating} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onChanged} />}
         <SettingsSection title="App log">
           <div className="setting-row">
             <p className="muted">What the app did lately (starting, updating) and anything that went wrong, also from before it last restarted.</p>
@@ -237,7 +237,7 @@ export function MainLineSection({ project, onChanged }) {
  * or to releases only, and one button: "Check for updates" to look right now, or, once a newer version has been
  * found, "Update now" (or "Restart now") to install it without leaving Settings.
  */
-export function UpdateSection({ update, checking, onCheck, onUpdate = null, blocked = false, onChanged = null }) {
+export function UpdateSection({ update, checking, updating = false, onCheck, onUpdate = null, blocked = false, onChanged = null }) {
   const found = update.available;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -277,17 +277,19 @@ export function UpdateSection({ update, checking, onCheck, onUpdate = null, bloc
     button = <button disabled>{update.restarting ? 'Restarting…' : update.busy > 0 || !consolesInUse(update.consoles) ? 'Waiting for Claude…' : 'Waiting for the Console…'}</button>;
   } else if (canUpdate) {
     button = (
-      <button className="primary" onClick={onUpdate}
+      <button className="primary" onClick={onUpdate} disabled={updating}
               title={update.restartOnly
                 ? `Restarts the app with the same projects open; ${WAITS_FOR}.`
                 : `Installs the newer version, then restarts the app with the same projects open; ${WAITS_FOR}.`}>
-        {update.restartOnly ? 'Restart now' : 'Update now'}
+        {updating && <span className="spinner" />}
+        {updating ? (update.restartOnly ? 'Restarting…' : 'Updating…') : update.restartOnly ? 'Restart now' : 'Update now'}
       </button>
     );
   } else {
     button = (
       <button onClick={onCheck} disabled={checking}
               title={update.from === 'github' ? 'Look on GitHub for a newer version right now.' : `Look right now for a newer version of the app on ${update.branch}.`}>
+        {checking && <span className="spinner" />}
         {checking ? 'Checking…' : 'Check for updates'}
       </button>
     );
