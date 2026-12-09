@@ -32,9 +32,10 @@ subsystems:
     name: Git and branches
     description: >
       Reads branches and commits, merges them, downloads from the shared copy on GitHub, clears away merged
-      branches, sends the main line there, and marks releases (named versions such as v1.4).
+      branches, sends the main line there, and marks releases (named versions such as v1.4), whose suggested notes
+      come from the short release notes Claude writes in its commits and merges keep.
     files: [server/repo.js, server/git.js, server/remote.js, server/cleanup.js, server/publish.js,
-      server/releases.js]
+      server/releases.js, server/releaseNotes.js]
   - id: claude
     name: Claude's work
     description: >

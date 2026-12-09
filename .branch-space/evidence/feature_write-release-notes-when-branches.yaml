@@ -1,0 +1,40 @@
+done:
+  - Claude Code jobs are told to end their work's commit with a plain-language "Release-note:" line (or "Release-note: none"), one per task, also on autopilot and follow-up tasks
+  - When Branch Space merges a branch, the notes of the branch's own commits go into the merge commit's message, without repeats or "none"; a merge whose notes were all "none" says so
+  - Merges finished by the conflict-fixing job end up with the same notes
+  - The "Mark as release" draft uses the notes (one line each), leaves out work whose notes were all "none", and falls back to the old branch-name line for merges without notes; plain commits use their note
+  - Tests cover a merge with notes, an autopilot-style merge with several notes, an all-"none" merge and an old merge without notes
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Release notes are read from commit messages, gathered once each with "none" dropped, and written under a merge's first line
+    done: [2, 4]
+    files: [server/releaseNotes.js, server/releaseNotes.test.js]
+    evidence:
+      - { kind: test, what: Reading and gathering notes, test: server/releaseNotes.test.js }
+  - claim: Claude is told in its job setup to write a release note for each task, or "none" when nothing visible changed, and clash-fixing jobs are told to keep the prepared merge message
+    done: [1]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: The job setup text for tasks, follow-ups, attempts, clash fixes and catch-ups, test: server/releaseNotes.test.js }
+  - claim: Branch Space's own merges keep the branch's release notes in the merge commit's message, both into a branch nobody has open and into the open main line
+    done: [2]
+    files: [server/repo.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: Merge messages with notes, all-none and no notes, test: server/repo.test.js }
+  - claim: A merge started for Claude to fix a clash gets the merged work's notes in its prepared message, so the finished merge commit carries them
+    done: [3]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: A clashing merge completed with git commit --no-edit keeps the notes, test: server/releaseNotes.test.js }
+  - claim: The "Mark as release" draft lists the notes instead of branch names, skips all-"none" work, and falls back to the old lines for merges without notes (a GitHub PR merge uses the notes of the commits it brought in)
+    done: [4, 5]
+    files: [server/releases.js, server/releases.test.js]
+    evidence:
+      - { kind: test, what: Draft with notes, autopilot branch, all-none merge, old merge, test: server/releases.test.js }
+      - { kind: command, what: Release tests pass, command: "node --test server/releases.test.js", expect: "fail 0" }
+  - claim: The whole test suite, lint and web build still pass
+    done: [1, 2, 3, 4, 5]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1142 tests, 1142 passed" }
+      - { kind: text, what: Docs, text: "README's Releases section and the Code Space descriptions (releaseNotes.js, releases.js draftNotes, Repo.merge, jobs.js systemPrompt/prepareMergeNotes, system.yaml) describe the notes." }

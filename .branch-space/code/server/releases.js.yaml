@@ -20,7 +20,9 @@ symbols:
     fingerprint: 5efd0aff
   draftNotes:
     description: A first go at release notes, one line per piece of work that went into the line since the previous release.
-    fingerprint: "860e9315"
+    notes: >
+      Uses the release notes written with the work (see server/releaseNotes.js): those in a merge's or commit's own message, or for a merge without any (such as a PR merged on GitHub) those of the commits it brought in, one line each. Work whose every note said "none" is left out; without notes, a merge falls back to describeMerge and a commit to its subject.
+    fingerprint: "ed528bc7"
   releaseDraft:
     description: The suggested name and notes for the "Mark as release" window.
     notes: A point off the main line, such as on a fix branch, gets a fix name (v1.4 becomes v1.4.1).

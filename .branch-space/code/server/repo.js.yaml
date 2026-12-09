@@ -42,6 +42,11 @@ symbols:
   Repo.worktrees:
     description: The working folders of this repository and which branch each has open.
     fingerprint: 15a06122
+  Repo.merge:
+    description: Merges one branch into another with a merge commit, and returns where the target was and is now so the merge can be undone.
+    notes: >
+      The release notes written in the branch's own commits (the ones the target doesn't have yet) are added to the merge's message, each once, or a single "none" when every one said none (see server/releaseNotes.js), so they travel with the history.
+    fingerprint: e52a4474
   Repo.validBranchName:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2

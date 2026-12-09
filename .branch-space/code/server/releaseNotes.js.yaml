@@ -1,0 +1,23 @@
+description: >
+  Release notes written while the work is done: a "Release-note:" line Claude ends its commit messages with (or "none" when nothing visible changed). Merges gather them into their own message, and "Mark as release" reads them back.
+symbols:
+  isNone:
+    description: Whether a note says there is nothing to tell people (none, n/a).
+    fingerprint: 08615f80
+  notesIn:
+    description: The release notes in one commit message, in the order written.
+    notes: A note may go on over indented lines under it, as git's trailers allow.
+    fingerprint: 9f15abba
+  gatherNotes:
+    description: The notes of several commit messages together, each once, without the "none" ones, and whether any message had a note at all.
+    notes: That last part tells work where every note said "none" (left out of releases) apart from work with no notes (described by its name instead).
+    fingerprint: 5db97fed
+  noteLines:
+    description: The "Release-note:" lines a merge's message keeps for gathered notes; a single "none" line when every commit said none.
+    fingerprint: 3f831a4d
+  withNotes:
+    description: A merge message with the gathered notes added under its first line.
+    fingerprint: cbf34263
+  notesBetween:
+    description: The gathered notes of a branch's own commits, the ones not yet on where it goes, oldest first.
+    fingerprint: fb6b758e
