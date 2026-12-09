@@ -2857,7 +2857,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .task-model { color: var(--muted); white-space: nowrap; }
 .task-model.own-person, .task-model.own-plan, .task-model.own-chat { color: var(--text); }
 .task-model.own-plan, .task-model.own-chat { font-style: italic; }
-/* "Suggesting…" while Claude is asked for a task's model (let Claude suggest). */
+/* "Picking a model…" while Claude is asked for a task's model ("Plan and build"). */
 .task-model.own-asking { font-style: italic; }
 .task-model-note { margin: -2px 0 8px; }
 

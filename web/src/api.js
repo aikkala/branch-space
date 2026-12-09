@@ -80,14 +80,24 @@ export function useLiveState() {
   const timer = useRef(null);
   const reopened = useRef(false);
 
+  // Reloads the state a moment from now. Returns a promise that settles once the new state is shown, so a button
+  // can stay locked until the page really shows what its click did (not just until the server answered).
+  const waiters = useRef([]);
   const refresh = useCallback(() => {
     clearTimeout(timer.current);
+    const done = new Promise((resolve) => waiters.current.push(resolve));
     timer.current = setTimeout(() => {
+      const release = () => {
+        const list = waiters.current;
+        waiters.current = [];
+        list.forEach((r) => r());
+      };
       api('/api/state')
         .then((s) => {
           setState(s);
           setError(null);
           setClosed(false);
+          release();
         })
         .catch(async (e) => {
           // The project isn't open (for example the app restarted): open it again, once.
@@ -95,18 +105,21 @@ export function useLiveState() {
             reopened.current = true;
             try {
               await api('/api/projects/reopen', { id: currentProject });
-              refresh();
+              refresh(); // the waiting callers are released by this newer reload
               return;
             } catch (err) {
               setError(err.message);
               setClosed(true);
+              release();
               return;
             }
           }
           if (e.notOpen) setClosed(true);
           setError(e.message);
+          release();
         });
     }, 60);
+    return done;
   }, []);
 
   // Claude's ideas for one branch changed (from the WebSocket or an API reply).
