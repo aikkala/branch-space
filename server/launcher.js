@@ -7,6 +7,7 @@ import {
   cloneRepo,
   defaultCloneParent,
   expandHome,
+  forgetRecentProject,
   inspectFolder,
   normaliseRemote,
   readRecent,
@@ -190,6 +191,14 @@ export function launcherRouter({
 
   router.get('/browse', wrap(async (req, res) => {
     res.json(browse(req.query.path ? String(req.query.path) : undefined));
+  }));
+
+  // The little x on a recent project: it only leaves the list, the folder stays as it is.
+  router.post('/forget-recent', wrap(async (req, res) => {
+    const target = String(req.body?.path ?? '');
+    if (!target) throw new Error('Which project?');
+    forgetRecentProject(target);
+    res.json({ ok: true });
   }));
 
   router.post('/open', wrap(async (req, res) => {

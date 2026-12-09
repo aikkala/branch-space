@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-projects-'));
 process.env.BRANCH_SPACE_HOME = path.join(tmp, 'state');
-const { browse, inspectFolder, rememberProject, readRecent } = await import('./projects.js');
+const { browse, inspectFolder, rememberProject, readRecent, forgetRecentProject } = await import('./projects.js');
 
 const gitInit = (dir) => {
   fs.mkdirSync(dir, { recursive: true });
@@ -161,4 +161,13 @@ test('the Claude check keeps the "not installed" message', async () => {
     if (before === undefined) delete process.env.CLAUDE_BIN;
     else process.env.CLAUDE_BIN = before;
   }
+});
+
+test('forgetRecentProject takes one project off the recent list and leaves the others', () => {
+  rememberProject('/tmp/forget-a');
+  rememberProject('/tmp/forget-b');
+  assert.strictEqual(forgetRecentProject('/tmp/forget-a'), true);
+  const paths = readRecent().map((e) => e.path);
+  assert.ok(!paths.includes('/tmp/forget-a') && paths.includes('/tmp/forget-b'));
+  assert.strictEqual(forgetRecentProject('/tmp/forget-a'), false);
 });

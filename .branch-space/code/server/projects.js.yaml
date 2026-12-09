@@ -14,3 +14,6 @@ symbols:
   cloneRepo:
     notes: Refuses to download into a folder that already has files in it, and turns git's errors into plain explanations.
     fingerprint: 530c2359
+  forgetRecentProject:
+    description: Takes a project off the recently opened list, for the little x on the start screen; the folder itself is left alone.
+    fingerprint: 5bbb9d75
