@@ -59,6 +59,23 @@ function useArea(ref, open) {
   return area;
 }
 
+/** How far down the page the top bar reaches (it wraps to two or three rows on a narrow page), kept up to date, or null. */
+function useTopBarBottom() {
+  const [below, setBelow] = useState(null);
+  useEffect(() => {
+    const bar = document.querySelector('.branch-topbar');
+    const app = bar?.parentElement;
+    if (!bar || !app) return undefined;
+    const measure = () => setBelow(Math.round(bar.getBoundingClientRect().bottom - app.getBoundingClientRect().top));
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(bar);
+    return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
+  }, []);
+  return below;
+}
+
 // The window buttons' pictures are shared with every other window (Window.jsx), so they all look the same.
 
 /**
@@ -240,7 +257,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
   const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' } : undefined;
+  // In its usual place the chat starts under the top bar's real height, so a wrapped bar keeps its buttons in sight.
+  const belowBar = useTopBarBottom();
+  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' }
+    : !phone && !full && belowBar && belowBar + 8 > 56 ? { top: belowBar + 8 } : undefined;
   const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
 
   const send = async (e) => {
