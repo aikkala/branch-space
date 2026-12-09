@@ -28,3 +28,5 @@ symbols:
   remoteSubText:
     description: The text under a remote branch's name saying how it relates to the branch of the same name here.
     fingerprint: d771ee30
+  prOffersClashFix:
+    description: Whether a branch's panel already offers to fix a clash through its open PR on GitHub, so the separate "Resolve with Claude" should not be offered too.

@@ -1,0 +1,10 @@
+done:
+  - With an open PR whose clash fix is shown in the PR section, "Resolve with Claude" is replaced by a line pointing to the PR; the file list stays
+  - The button stays with no open PR, not on GitHub, no PR clash fix shown (clean, or only behind GitHub's copy)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The side panel hides "Resolve with Claude" only when the PR section offers the clash fix, showing a pointer instead
+    done: [1, 2]
+    files: [web/src/SidePanel.jsx, web/src/branchLabel.js, .branch-space/code/web/src]
+    evidence:
+      - { kind: test, what: Rule covers open/closed/merged/none, non-GitHub, clean, behind copy, test: server/branchLabel.test.js }
