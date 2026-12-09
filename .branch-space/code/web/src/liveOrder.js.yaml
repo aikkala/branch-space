@@ -1,0 +1,8 @@
+description: Keeps the page's reloads of its state in order, and puts the update's state from a server answer straight into the page.
+symbols:
+  reloadOrder:
+    description: Numbers the page's reloads so that a caller is only let go by a reload started after it asked, and an older answer is never shown over a newer one (also not over the update's state the page put in itself).
+    fingerprint: fb00f59c
+  withUpdate:
+    description: The page's state with the update's state from a server answer (update, check, cancel, version switches, try) put in, keeping what is about the project the page shows.
+    fingerprint: 31e7507f
