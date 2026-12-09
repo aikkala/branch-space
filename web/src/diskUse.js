@@ -17,13 +17,20 @@ export function formatBytes(n) {
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * What Clean up would do, as one plain sentence ("Free 380 MB: logs and evidence of 42 finished branches"), or null
- * when there is nothing to clean. `plan` is the server's planView.
+ * What Clean up would do, as one plain sentence ("Free 380 MB: logs and evidence of 42 finished branches, and the output
+ * of 3 jobs from Console tabs closed long ago"), or null when there is nothing to clean. `plan` is the server's planView.
  */
 export function cleanupSentence(plan) {
-  if (!plan?.branches?.length) return null;
-  const what = plan.logs && plan.evidence ? 'logs and evidence' : plan.logs ? 'logs' : 'evidence';
-  return `Free ${formatBytes(plan.bytes)}: ${what} of ${count(plan.branches.length, 'finished branch', 'finished branches')}`;
+  const branches = plan?.branches?.length ?? 0;
+  const tabs = plan?.jobOutputs?.tabs ?? 0;
+  if (!branches && !tabs) return null;
+  const parts = [];
+  if (branches) {
+    const what = plan.logs && plan.evidence ? 'logs and evidence' : plan.logs ? 'logs' : 'evidence';
+    parts.push(`${what} of ${count(branches, 'finished branch', 'finished branches')}`);
+  }
+  if (tabs) parts.push(`the saved output of ${count(plan.jobOutputs.runs, 'job', 'jobs')} from ${count(tabs, 'Console tab', 'Console tabs')} closed long ago`);
+  return `Free ${formatBytes(plan.bytes)}: ${parts.join(', and ')}`;
 }
 
 /** Which branches those are, in plain words ("30 already in the main line, 12 removed"). */

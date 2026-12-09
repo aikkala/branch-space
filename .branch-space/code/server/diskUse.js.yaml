@@ -18,9 +18,13 @@ symbols:
     description: Picks what Clean up removes - the logs and evidence of branches that are finished or no longer exist - and keeps everything of the main line, of a branch still in progress, of Claude's running work or a question it waits on, and every log a kept branch's job still names.
     notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it).
     fingerprint: 9110012d
+  pickJobOutputs:
+    description: Picks the saved output of Console jobs (chat-jobs/ in the data folder) that Clean up may remove - every run of a tab closed more than two weeks ago where nothing still runs.
+    notes: Open tabs, recently closed tabs and tabs with a running job are never picked.
+    fingerprint: 83456f69
   planView:
-    description: What the page is told about a cleanup - how much it frees and for which branches, finished or removed - without file paths.
-    fingerprint: dbaec553
+    description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed) and how many closed Console tabs' job outputs - without file paths.
+    fingerprint: 1cb7d761
   cleanedEvidence:
     description: The branches whose evidence was cleaned up, as remembered in the data folder.
     fingerprint: "677e9765"

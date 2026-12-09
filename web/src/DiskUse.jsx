@@ -63,20 +63,23 @@ export function DiskUseSection({ Section }) {
           <p className="muted">
             {sentence
               ? <>{sentence}{cleanupDetail(plan) ? ` (${cleanupDetail(plan)})` : ''}.</>
-              : 'Nothing to clean up: all logs and evidence belong to work still in progress or to the main line.'}
+              : 'Nothing to clean up: all logs and evidence belong to work still in progress or to the main line, and no Console tab was closed long ago.'}
           </p>
           <button onClick={() => setAsking(true)} disabled={!sentence || asking || cleaning}
-                  title="Removes Claude's work logs and the evidence of finished or removed branches, after asking">Clean up…</button>
+                  title="Removes Claude's work logs, the evidence of finished or removed branches and the output of long-closed Console tabs, after asking">Clean up…</button>
         </div>
       )}
       {asking && sentence && (
         <div className="disk-use-confirm" role="alertdialog" aria-label="Clean up?">
           <p><strong>{sentence}?</strong></p>
           <p className="muted small">
-            This removes what Claude did step by step on {plan.branches.length === 1 ? 'that branch' : 'those branches'} and
+            {plan.branches.length > 0 && <>This removes what Claude did step by step on {plan.branches.length === 1 ? 'that branch' : 'those branches'} and
             the pictures and files kept as evidence of {plan.branches.length === 1 ? 'its' : 'their'} checks. The work itself, the
             summaries and the main line are not touched, and nothing of a branch still in progress or one Claude is working
-            on is removed. This can't be undone.
+            on is removed. </>}
+            {plan.jobOutputs?.tabs > 0 && <>It also removes those Console tabs from the list of closed tabs, with everything the
+            jobs in them printed (tabs closed more than two weeks ago; open tabs and running jobs are kept). </>}
+            This can't be undone.
           </p>
           <button className="link small" aria-expanded={showWhich} onClick={() => setShowWhich((v) => !v)}>
             {showWhich ? 'Hide which branches' : 'Show which branches'}

@@ -1,0 +1,17 @@
+done:
+  - Clean up offers the saved output of Console jobs whose tab was closed long ago (chat-jobs/ in the data folder)
+  - Nothing is removed unless the person presses Clean up and confirms; open or recently closed tabs and running jobs are kept
+  - The Settings text says so in plain words and the freed size counts it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Closed Console tabs older than two weeks (with no running job) are offered by Clean up, and removed with their saved output only when the person confirms
+    done: [1, 2]
+    files: [server/diskUse.js, server/project.js, server/diskUse.test.js]
+    evidence:
+      - { kind: test, what: Picks only long-closed tabs, removes files on drop, leaves the rest, test: server/diskUse.test.js }
+      - { kind: test, what: Disk use routes still measure and clean correctly, test: server/diskUse-routes.test.js }
+  - claim: The Settings sentence and confirmation text mention the job outputs and count them in the size freed
+    done: [3]
+    files: [web/src/diskUse.js, web/src/DiskUse.jsx, .branch-space/code]
+    evidence:
+      - { kind: test, what: Sentence wording test, test: server/diskUse.test.js }
