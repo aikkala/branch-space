@@ -105,7 +105,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
   return (
     <Modal onCancel={onCancel} name="new-branch">
       <form onSubmit={submit}>
-        <h2>{fixes ? `Fix release ${fixes}` : initialPrompt ? 'Build this idea' : here ? `Continue work on ${from}` : 'New branch'}</h2>
+        <h2>{fixes ? `Fix release ${fixes}` : initialPrompt ? 'Build this idea' : here ? `Add more work to ${from}` : 'New branch'}</h2>
         {fixes && (
           <p className="small">
             Claude starts from {fixes} exactly as it was released, without the work that came after it, so the fix can
