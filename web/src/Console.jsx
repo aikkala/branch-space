@@ -8,8 +8,8 @@ import {
   closedTabs, openTabs, rerunChoices, runWho, shownTab, tabBusy, tabRuns, tabTitle, versionTitle, versionWords,
 } from './consoleTabs.js';
 
-// The shared Console (see server/consoleTabs.js): one for the whole project, shown as a panel beside the chat, made of
-// jobs from all branches and chats. Each tab is one job: its command, its live output and how it ended, as on a chat's
+// The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
+// made of jobs from all branches and chats. Each tab is one job: its command, its live output and how it ended, as on a chat's
 // card, with the version of the code it ran on ("main, latest", "fix-parser, version abc1234, plus unsaved changes").
 // "Run again" runs it again on the latest version of its own branch, "Run again on…" on another branch's (where Claude
 // built a fix, say), and "Edit and run again" changes the command first (these sit in the tab's top bar, with Stop); the runs stay in the tab as a history the person can
@@ -32,9 +32,12 @@ function useNow(on) {
  * The Console: a row of tabs (one per job, open ones only), "+ New job" and "Closed", and the tab on show below.
  * `tabs`: every tab (see server/consoleTabs.js); `jobs`: every job the page has; `branches`, `defaultBranch`: to say
  * which version each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
- * `look`: the tab on show (`onLook(id)` changes it); `onPage(page)`: a web page a job made opens beside the Console.
+ * `branch` may be null (no chat open): a new job then runs on the main line by default.
+ * `look`: the tab on show (`onLook(id)` changes it); `focus` changes each time the Console is asked to show a tab (it then
+ * leaves the New job form or the closed list, also for the tab already picked); `page` (`onPage(page)`): a web page a job
+ * made, shown over the Console's view.
  */
-export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, toast, page = null, onPage }) {
+export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, focus = 0, toast, page = null, onPage }) {
   const [view, setView] = useState('tab'); // 'tab', 'new' (the New job form) or 'closed' (the closed tabs)
   const open = openTabs(tabs);
   const closed = closedTabs(tabs);
@@ -42,14 +45,14 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
   // (Asked to show a tab: back from the form or the closed list.)
   useEffect(() => {
     if (look) setView('tab');
-  }, [look]);
+  }, [look, focus]);
   const pick = (id) => {
     setView('tab');
     onLook?.(id);
   };
   const showing = view === 'tab' && !shown ? 'empty' : view;
   return (
-    <div className="chat-consoles-body">
+    <div className="console-body">
       <div className="term-bar">
         <div className="term-tabs" role="tablist" aria-label="The Console's jobs">
           {open.map((t) => {
@@ -71,7 +74,7 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
           )}
         </div>
       </div>
-      <div className="chat-consoles-view">
+      <div className="console-view">
         {showing === 'new' && (
           <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch}
                   onStarted={(tab) => pick(tab.id)} onCancel={open.length ? () => setView('tab') : null} />
@@ -365,7 +368,7 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
 }
 
 /**
- * A web page beside the Console (`page`: { url, title }): one a job made, with a way to open it in a tab of its own
+ * A web page in the Console window (`page`: { url, title }): one a job made, shown over the Console's view, with a way to open it in a tab of its own
  * and back to the Console. An address of this computer
  * (localhost) is shown at the address the app itself was reached at, so it also works from another device.
  */

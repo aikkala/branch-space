@@ -1,0 +1,61 @@
+done:
+  - A "Console" button sits next to "Chat with Claude" at the top of the page, opens and closes the Console window, and says when something runs there
+  - The Console is its own movable, resizable window that remembers where it was, and can be open with the chat closed or the other way round
+  - With the chat open and no saved place yet, the Console goes beside the chat without covering it
+  - The tall Console button and the Console panel inside the chat are gone, and the chat no longer gets wider (the code only for that is removed)
+  - A job's line in a chat, "Move to Console", a job asking for input or a password, and web pages a job made all bring up the Console window on the right tab
+  - Claude in the chat is still told about the Console's jobs, whether or not the window is open
+  - On a phone or narrow screen the Console fills the screen, with "Back to chat"
+  - Code Space descriptions, system.yaml and tests are updated, and the CLAUDE.md checks pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The Console is drawn in a window of its own (a new ConsoleWindow), movable, resizable, foldable and remembered like every other window, placed beside the open chat until moved
+    done: [2, 3]
+    files: [web/src/ConsoleWindow.jsx, web/src/chatPlacement.js, web/src/styles.css, web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: Sums for placing the Console beside the chat, test: server/chatPlacement.test.js }
+      - { kind: test, what: The Console is a window, not a panel in the chat, test: server/consoleLook.test.js }
+      - { kind: picture, what: Console beside the open chat (chat 16–396px, Console from 408px), file: 3-console-beside-chat.png }
+      - { kind: picture, what: Console open with the chat closed, file: 2-console-alone.png }
+      - { kind: picture, what: Console moved and still there after reloading the page, file: 8-moved-and-remembered.png,
+          result: "Dragged to x=108,y=72; after reload the window was at the same place, saved as branch-space:window:console" }
+  - claim: The top bar has a "Console" button right after "Chat with Claude" that opens and closes the window and reads "Console · 1 running" while jobs run there
+    done: [1]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Button position, toggle and running mark, test: server/consoleLook.test.js }
+      - { kind: picture, what: Top bar with the Console button, file: 1-top-bar-console-button.png }
+      - { kind: text, what: Browser check, text: "Top bar buttons read [\"Chat with Claude\", \"Console · 1 running\"]; clicking it opened the window and clicking again closed it; closing the chat left the Console open" }
+  - claim: The chat no longer holds the Console - its tall edge button, side panel, dividing line, saved split width and the sums that widened the chat are removed
+    done: [4]
+    files: [web/src/ChatPanel.jsx, web/src/ConsolesDivider.jsx, web/src/chatPlacement.js, web/src/styles.css, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: No Console, edge button, divider or wider chat left, test: server/consoleLook.test.js }
+      - { kind: picture, what: The chat alone, 380px wide, no edge button, file: 4-chat-alone.png }
+      - { kind: command, what: No leftovers of the old panel in the page code, command: "! grep -rnE 'withConsolesBox|ConsolesDivider|chat-consoles|ConsolesWidth' web/src" }
+  - claim: Everything that opened the Console now opens the separate window on the right tab, without opening the chat (job line, Move to Console, password or input, web pages)
+    done: [5]
+    files: [web/src/App.jsx, web/src/ChatPanel.jsx, web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: showConsoleTab and the chat's hand-offs, test: server/consoleLook.test.js }
+      - { kind: picture, what: A sudo job in the Console brought the window up by itself, file: 9-password-brings-up-console.png,
+          result: "With chat and Console closed, a Console job running 'sudo -S true' opened the Console window on its tab (3 · sudo -k; sudo -S true) with the password message; the chat stayed closed" }
+  - claim: Claude is still told the Console's jobs with each message; that happens on the server and does not depend on the window
+    done: [6]
+    files: []
+    evidence:
+      - { kind: test, what: Claude is told each Console tab and its runs, test: server/consoleTabs.test.js }
+      - { kind: text, what: Unchanged server code, text: "server/chat.js adds consoleNote(consoleTabs) to every chat message; no server file changed in this work" }
+  - claim: On a phone the Console fills the screen and on a narrow page it fills the page under the top bar, both with "Back to chat"
+    done: [7]
+    files: [web/src/ConsoleWindow.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Phone (390×800) - Console fills the screen, file: 6-phone-console.png, result: "Window at 0,0 390×800 with '‹ Back to chat'" }
+      - { kind: picture, what: After Back to chat on the phone, file: 7-phone-back-to-chat.png }
+      - { kind: picture, what: Narrow page (700px) - Console fills it under the top bar, file: 5-narrow-console.png }
+  - claim: Code Space descriptions, system.yaml and README describe the Console window; the old divider's description is removed
+    done: [8]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, server/chatPlacement.test.js, server/consoleLook.test.js, .branch-space/evidence/feature_make-console-its-own-window.yaml]
+    evidence:
+      - { kind: command, what: Placement and Console tests, command: "node --test server/chatPlacement.test.js server/consoleLook.test.js" }
+      - { kind: text, what: CLAUDE.md checks, text: "node --check (ok), npm test (1115 pass, 0 fail), npx vite build (built)" }

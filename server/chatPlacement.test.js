@@ -69,34 +69,38 @@ test("each window's place is remembered under its own name, and putting it back 
   assert.equal(loadBox('tasks', storage), null);
 });
 
-test("a chat moved by the person grows to the right by its console panel, staying on screen", async () => {
-  const { withConsolesBox, CONSOLE_W, CONSOLE_GAP } = await import('../web/src/chatPlacement.js');
-  const box = { x: 100, y: 50, w: 400, h: 500 };
-  assert.deepEqual(withConsolesBox(box, 2000), { x: 100, y: 50, w: 400 + CONSOLE_GAP + CONSOLE_W, h: 500 });
-  const right = withConsolesBox({ ...box, x: 1500 }, 2000);
-  assert.equal(right.x + right.w <= 2000 - 8, true, 'moved left so the panel fits');
-  const narrow = withConsolesBox({ ...box, x: 0 }, 600);
-  assert.deepEqual([narrow.x, narrow.w], [0, 584], 'no wider than the area');
-  assert.equal(withConsolesBox({ ...box, w: 900 }, 600).w, 900, 'never narrower than the chat itself');
+// The Console is a window of its own (ConsoleWindow.jsx): with no place of its own yet, it goes beside the open chat.
+test('the Console window goes on the right of the docked chat, as high as it, without covering it', async () => {
+  const { besideChatBox, CONSOLE_W, CONSOLE_GAP } = await import('../web/src/chatPlacement.js');
+  const docked = { x: 16, y: 56, w: 380, h: 700 };
+  const box = besideChatBox(docked, 1600, 772);
+  assert.deepEqual(box, { x: 16 + 380 + CONSOLE_GAP, y: 56, w: CONSOLE_W, h: 700 });
+  assert.ok(box.x >= docked.x + docked.w, 'starts right of the chat');
 });
 
-test('dragging the line between the chat and its consoles keeps both sides usable', async () => {
-  const { clampConsolesWidth, SPLIT_MIN, CONSOLE_GAP } = await import('../web/src/chatPlacement.js');
-  assert.equal(clampConsolesWidth(500, 1000), 500);
-  assert.equal(clampConsolesWidth(20, 1000), SPLIT_MIN, 'the consoles keep a usable width');
-  assert.equal(clampConsolesWidth(5000, 1000), 1000 - CONSOLE_GAP - SPLIT_MIN, 'so does the chat');
-  assert.equal(clampConsolesWidth(600, 414), 200, 'too narrow for both: they share equally');
+test('with less room on the right the Console gets narrower, then goes on the left of the chat', async () => {
+  const { besideChatBox, CONSOLE_GAP, CONSOLE_MIN_BESIDE } = await import('../web/src/chatPlacement.js');
+  const chat = { x: 16, y: 56, w: 380, h: 600 };
+  // 1000 wide: 1000 - 8 - (396 + 12) = 584 left over on the right.
+  assert.deepEqual(besideChatBox(chat, 1000, 700), { x: 396 + CONSOLE_GAP, y: 56, w: 584, h: 600 });
+  // A chat moved to the right edge: the Console goes on its left instead, ending before the chat starts.
+  const moved = { x: 1100, y: 80, w: 400, h: 500 };
+  const left = besideChatBox(moved, 1500, 800);
+  assert.equal(left.x + left.w, 1100 - CONSOLE_GAP);
+  assert.ok(left.w >= CONSOLE_MIN_BESIDE);
+  assert.deepEqual([left.y, left.h], [80, 500]);
 });
 
-test('the width chosen for the consoles is remembered, and can be forgotten', async () => {
-  const { loadConsolesWidth, saveConsolesWidth } = await import('../web/src/chatPlacement.js');
-  const data = new Map();
-  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
-  assert.equal(loadConsolesWidth(storage), null);
-  saveConsolesWidth(520, storage);
-  assert.equal(loadConsolesWidth(storage), 520);
-  saveConsolesWidth(null, storage);
-  assert.equal(loadConsolesWidth(storage), null);
-  data.set('branch-space:chat-consoles-width', 'wide');
-  assert.equal(loadConsolesWidth(storage), null);
+test('without room beside the chat (or without a chat) the Console keeps its usual place', async () => {
+  const { besideChatBox } = await import('../web/src/chatPlacement.js');
+  assert.equal(besideChatBox({ x: 16, y: 56, w: 380, h: 600 }, 760, 700), null, 'a narrow screen');
+  assert.equal(besideChatBox({ x: 0, y: 0, w: 1200, h: 800 }, 1200, 800), null, 'a chat filling the window');
+  assert.equal(besideChatBox(null, 1200, 800), null);
+  assert.equal(besideChatBox({ x: 16, y: 56, w: 380, h: 600 }, 0, 0), null, 'not measured yet');
+});
+
+test('the Console beside a chat taller than the window stays inside it', async () => {
+  const { besideChatBox } = await import('../web/src/chatPlacement.js');
+  const box = besideChatBox({ x: 16, y: 700, w: 380, h: 900 }, 1600, 800);
+  assert.ok(box.y >= 0 && box.y + box.h <= 800, JSON.stringify(box));
 });

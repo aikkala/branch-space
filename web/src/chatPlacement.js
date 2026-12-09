@@ -42,54 +42,31 @@ export function resizeBox(box, dir, dx, dy, W, H, min = CHAT_MIN) {
   return clampBox({ x, y, w, h }, W, H, min);
 }
 
-/** How wide the chat's console panel is drawn beside it, the gap between them, and the narrowest the chat itself gets. */
-export const CONSOLE_W = 640;
-export const CONSOLE_GAP = 14;
-export const CONSOLE_MIN_CHAT = MIN_W;
+/**
+ * The Console window (ConsoleWindow.jsx): how wide it is put beside the chat, the gap between the two, and the narrowest
+ * it is put there (with less room on both sides it takes its usual place instead).
+ */
+export const CONSOLE_W = 680;
+export const CONSOLE_GAP = 12;
+export const CONSOLE_MIN_BESIDE = 420;
 
 /**
- * Where a chat moved or resized by the person (`box`) is drawn while its console panel is open: as wide again as the
- * panel (and the gap) on its right, at most the width of the area `W` (less a small margin), moved left if it would
- * stick out. Its height and top stay.
+ * Where the Console window goes while it has no place of its own yet and the chat is open at `chat` (its box, in a
+ * W×H area): on the chat's right when there is room for it, else on its left, as high as the chat and never over it.
+ * Null when there is no chat, or no room on either side (the Console then takes its usual place).
  */
-export function withConsolesBox(box, W, margin = 8) {
-  const w = Math.max(box.w, Math.min(box.w + CONSOLE_GAP + CONSOLE_W, W - 2 * margin));
-  const x = Math.max(Math.min(box.x, W - w - margin), Math.min(margin, box.x));
-  return { ...box, x, w };
-}
-
-/** The narrowest either side gets when the line between the chat and its consoles is dragged. */
-export const SPLIT_MIN = 260;
-const SPLIT_KEY = 'branch-space:chat-consoles-width';
-
-/**
- * How wide the console panel becomes when the person asks for `w`, in a chat whose two sides and gap are `bodyW` wide:
- * neither side gets narrower than SPLIT_MIN (when both can't have that, they share the room equally).
- */
-export function clampConsolesWidth(w, bodyW) {
-  const room = Math.max(bodyW - CONSOLE_GAP, 0);
-  const min = Math.min(SPLIT_MIN, Math.floor(room / 2));
-  return clamp(Math.round(w), min, room - min);
-}
-
-/** The console panel's width the person chose, or null for the usual one. */
-export function loadConsolesWidth(storage = globalThis.localStorage) {
-  try {
-    const w = Number(storage?.getItem(SPLIT_KEY));
-    return Number.isFinite(w) && w > 0 ? w : null;
-  } catch {
-    return null;
+export function besideChatBox(chat, W, H, { w = CONSOLE_W, gap = CONSOLE_GAP, margin = 8, min = CONSOLE_MIN_BESIDE } = {}) {
+  if (!chat || !(W > 0) || !(H > 0)) return null;
+  const y = clamp(Math.round(chat.y), 0, Math.max(H - MIN_H, 0));
+  const h = clamp(Math.round(chat.h), Math.min(MIN_H, H), H - y);
+  const right = Math.floor(W - margin - (chat.x + chat.w + gap));
+  if (right >= min) return { x: Math.round(chat.x + chat.w + gap), y, w: Math.min(w, right), h };
+  const left = Math.floor(chat.x - gap - margin);
+  if (left >= min) {
+    const width = Math.min(w, left);
+    return { x: Math.round(chat.x - gap - width), y, w: width, h };
   }
-}
-
-/** Remember the chosen width (null: the usual one again). */
-export function saveConsolesWidth(w, storage = globalThis.localStorage) {
-  try {
-    if (w) storage?.setItem(SPLIT_KEY, String(w));
-    else storage?.removeItem(SPLIT_KEY);
-  } catch {
-    // Private windows may refuse; the panel then just forgets its width.
-  }
+  return null;
 }
 
 /** The placement saved last time (or the usual one). */
