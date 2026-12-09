@@ -21,6 +21,7 @@ import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
+import { prOffersClashFix } from './branchLabel.js';
 import { planProgress } from './planProgress.js';
 
 const STATUS_TEXT = {
@@ -208,7 +209,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                   : <>Clashes with <b>{state.defaultBranch}</b> in:</>}
               </p>
               <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
-              <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>
+              {prOffersClashFix(branch, state)
+                ? <p className="muted small">Fix this through the PR above, so the PR can be accepted.</p>
+                : <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>}
             </>
           )}
         </section>
