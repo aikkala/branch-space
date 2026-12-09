@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { rateLimits, signInOf } from './limits.js';
 import { effectiveModel, modelArgs, readModelChoices } from './models.js';
 import { accountEnv, projectAccount } from './accounts.js';
+import { withoutInternalEnv } from './internalEnv.js';
 
 let limits = rateLimits;
 /** For tests: where spawnClaude reports usage limits. */
@@ -53,7 +54,7 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
   const mcp = mcpOptions(use);
   const fullArgs = [...args, ...mcp.args, ...modelArgs(use, modelChoices(), process.env.CLAUDE_MODEL, model)];
   const account = accountOf(project) ?? { id: 'default', dir: null };
-  const env = { ...process.env, ...extraEnv, ...accountEnv(account), ...mcp.env };
+  const env = { ...withoutInternalEnv(), ...extraEnv, ...accountEnv(account), ...mcp.env };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;

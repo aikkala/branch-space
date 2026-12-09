@@ -1,0 +1,10 @@
+done:
+  - Claude runs (jobs, chats, planning, reviews) no longer inherit Branch Space's internal settings
+  - Console and chat commands no longer inherit them either
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Internal Branch Space settings are removed from what Claude's jobs and Console commands inherit
+    done: [1, 2]
+    files: [server/internalEnv.js, server/claude.js, server/chat.js, server/internalEnv.test.js, .branch-space/code/server/internalEnv.js.yaml]
+    evidence:
+      - { kind: test, what: Helper and a real Claude run's environment, test: server/internalEnv.test.js }

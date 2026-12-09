@@ -4,7 +4,7 @@ symbols:
   spawnClaude:
     description: Starts one Claude run with the model chosen for its kind of work (or a task's own model, where it has one) and the settings folder of its project's Claude account, and passes its usage-limit reports on to that account's limits, noting which sign-in the run really used. Chats, planning, reviews and PR texts start without MCP servers or claude.ai connectors (see mcpOptions).
     notes: The account is looked up when the run starts, so choosing another one only affects runs started afterwards.
-    fingerprint: 9d70b02e
+    fingerprint: 15e79bb2
   mcpOptions:
     description: The extra options and environment spawnClaude adds to keep a run free of MCP servers and claude.ai connectors, for chatting, planning and ideas, reviewing and PR texts, which only use the tools Branch Space allows them; building keeps them, as a task may rely on one. It only changes how Branch Space starts Claude, never the person's own Claude settings.
     fingerprint: 2264a74e
