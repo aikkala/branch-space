@@ -10,7 +10,7 @@ symbols:
   describeSync:
     description: >-
       What getting the latest branches from the shared copy did, in plain words, such as "From GitHub: 2 new branches" or "Already up to date".
-    fingerprint: 0f6f8d59
+    fingerprint: e74b377e
   githubButtonInfo:
     description: Everything the one "Check GitHub now" button shows, combining the GitHub check with getting the latest branches; when either part failed it is marked as failed and its tooltip says which part and why.
     fingerprint: 975f3e4c
