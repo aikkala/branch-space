@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
-import { clampBox, moveBox, resizeBox } from './chatPlacement.js';
+import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
 import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
@@ -275,6 +275,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       moved = true;
       last = edge ? resizeBox(start, edge, dx, dy, W, H) : moveBox(start, dx, dy, W, H);
       setLiveBox(last);
+      tellChatMoving({ box: last, W, H }); // the Console window beside the chat moves along at once
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -282,6 +283,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       window.removeEventListener('pointercancel', up);
       setDragging(null);
       setLiveBox(null);
+      if (last) tellChatMoving(null);
       if (last) onPlacement({ box: last, full: false });
     };
     window.addEventListener('pointermove', move);
