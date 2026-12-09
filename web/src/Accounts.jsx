@@ -7,7 +7,6 @@ import { Modal } from './Dialogs.jsx';
 // and each project's choice are kept by the server (server/accounts.js).
 
 export const ACCOUNT_NOTE = 'Each account has its own sign-in, and its own Claude Code settings, memory and plugins.';
-const ADD = '__add__';
 const MAX_NAME = 40; // as in server/accounts.js
 
 /** The name the default account (the normal Claude login) goes by: the one the person gave it, else "Default". */
@@ -16,13 +15,13 @@ export const defaultAccountName = (accounts) => accounts?.find((a) => a.id === '
 /**
  * The account picker for the project in the folder `path`. `accounts`: the accounts to choose from (from the
  * server; those still waiting for their sign-in aren't offered), `value`: the one it uses. `onChanged(accountId)`
- * once a new one is saved; `onManage()` opens the accounts window (chosen from the list as "Add or remove accounts…").
+ * once a new one is saved. Adding or removing accounts is a link next to the picker (on the start screen and in
+ * Settings), not a choice in the list.
  */
-export function AccountPicker({ path, value, accounts, onChanged, onManage, className = '' }) {
+export function AccountPicker({ path, value, accounts, onChanged, className = '' }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const choose = async (id) => {
-    if (id === ADD) return onManage?.();
     setSaving(true);
     setError(null);
     try {
@@ -40,7 +39,6 @@ export function AccountPicker({ path, value, accounts, onChanged, onManage, clas
       <select className="plain-select" value={value ?? 'default'} disabled={saving || !accounts} aria-label="Claude account"
               onChange={(e) => choose(e.target.value)}>
         {(usableAccounts(accounts) ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        {onManage && <option value={ADD}>Add or remove accounts…</option>}
       </select>
       {error && <span className="problem small">{error}</span>}
     </span>
@@ -299,7 +297,7 @@ export function AccountSection({ path, current, onChanged, onManage, Section }) 
         {/* The choice on the right like the other settings, the link to manage accounts under it (the section's
             heading already names it, so the picker's own small label is left out here). */}
         <span className="setting-controls">
-          <AccountPicker path={path} value={value} accounts={accounts} onManage={onManage} className="no-label"
+          <AccountPicker path={path} value={value} accounts={accounts} className="no-label"
                          onChanged={(id) => { setValue(id); onChanged?.(); }} />
           {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
         </span>

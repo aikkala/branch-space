@@ -70,7 +70,7 @@ export default function Launcher() {
     setInfo((i) => ({ ...i, accounts, open: i.open.map(keep), recent: i.recent.map(keep) }));
   };
   const picker = (p) => (
-    <AccountPicker path={p.path} value={p.account} accounts={info.accounts} onManage={() => setManagingAccounts(true)}
+    <AccountPicker path={p.path} value={p.account} accounts={info.accounts}
                    onChanged={(id) => accountChanged(p.path, id)} className="recent-account" />
   );
 

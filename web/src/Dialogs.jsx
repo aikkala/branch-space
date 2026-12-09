@@ -683,8 +683,8 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
     return () => { stale = true; };
   }, [base]);
 
-  // "Add, plan and build": Claude picks the model and reasoning level first; only while the person picked none here
-  // and Settings lets Claude choose them.
+  // "Add and build" → "Plan and build": Claude picks the model and reasoning level first; only while the person picked
+  // none here and Settings lets Claude choose them.
   const options = useModelOptions();
   const planBuild = model == null && canPlanAndBuild({ status: 'waiting' }, options);
   // `buildNow`: build it at once; `plan`: Claude picks the model first.
@@ -778,24 +778,85 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           </label>
         )}
         <ModelPick value={model} onChange={setModel} disabled={busy}
-                   note="Left as in Settings, Claude may suggest a model for it when it plans the tasks (✦ Plan tasks, autopilot, or “Add, plan and build”). A smaller model is quicker and uses less of your usage limit." />
+                   note="Left as in Settings, Claude may suggest a model for it when it plans the tasks (✦ Plan tasks, autopilot, or “Add and build” → “Plan and build”). A smaller model is quicker and uses less of your usage limit." />
         {error && <div className="error">{error}</div>}
-        <div className="actions">
-          <button type="button" onClick={onCancel}>Cancel</button>
+        {/* Not ready to add it yet: talk it over, or keep it as a draft, on a quiet line of their own; below it Cancel,
+            "Add and build" (building now folded into one button with a small menu) and "Add to the list". */}
+        <p className="new-task-later muted small">
+          Not ready yet?{' '}
           {onTalk && (
-            <button type="button" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
+            <>
+              <button type="button" className="link" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
+              {' · '}
+            </>
           )}
-          <button type="button" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Not finished yet? Keep it as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
-          <button type="button" onClick={(e) => submit(e, true)} disabled={busy || attach.busy || !prompt.trim()} title="Claude builds it now with the model above">Add and build now</button>
-          {planBuild && (
-            <button type="button" onClick={(e) => submit(e, true, true)} disabled={busy || attach.busy || !prompt.trim()} title={PLAN_BUILD_TITLE}>Add, plan and build</button>
-          )}
+          <button type="button" className="link" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Not finished yet? Keep it as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
+        </p>
+        <div className="actions new-task-actions">
+          <button type="button" onClick={onCancel}>Cancel</button>
+          <AddAndBuild planBuild={planBuild} disabled={!!busy || attach.busy || !prompt.trim()}
+                       onBuild={(e) => submit(e, true)} onPlanBuild={(e) => submit(e, true, true)} />
           <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
             {busy && busy !== 'talk' ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
           </button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+/**
+ * "Add and build" in the New task window: adds the task and has Claude build it at once. When "Plan and build" can be
+ * offered (`planBuild`), a click opens a small menu of the two ways: "Build now" with the model chosen above
+ * (`onBuild`), or "Plan and build", where Claude first picks the model (`onPlanBuild`); otherwise it builds straight
+ * away. Each gets the click event.
+ */
+export function AddAndBuild({ planBuild, disabled = false, onBuild, onPlanBuild }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    // Escape closes the menu only, not the window under it (listened to first, before the window's own).
+    const key = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, [open]);
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  if (!planBuild) {
+    return <button type="button" onClick={onBuild} disabled={disabled} title="Add it and have Claude build it now, with the model above">Add and build</button>;
+  }
+  const pick = (run) => (e) => {
+    setOpen(false);
+    run(e);
+  };
+  return (
+    <span className="choice-button" ref={ref}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}
+              title="Add it and have Claude build it now">
+        Add and build <span className="choice-arrow" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="choice-menu" role="menu">
+          <button type="button" role="menuitem" className="menu-action" onClick={pick(onBuild)} autoFocus>
+            Build now
+            <span className="menu-hint">With the model above, or the one in Settings.</span>
+          </button>
+          <button type="button" role="menuitem" className="menu-action" onClick={pick(onPlanBuild)} title={PLAN_BUILD_TITLE}>
+            ✦ Plan and build
+            <span className="menu-hint">Claude first picks the model and reasoning level this task needs, then builds it.</span>
+          </button>
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -934,7 +995,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             {busy === 'remove' ? 'Removing…' : 'Remove draft'}
           </button>
           <span className="spacer" />
-          <button onClick={() => setEditing(true)} disabled={!!busy}>Keep writing</button>
+          <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
           {onAccept && (
             <button className="primary" onClick={run('accept', onAccept)} disabled={!!busy} autoFocus title="Put it with the waiting tasks, so it can be planned and built (also by autopilot)">
               {busy === 'accept' ? 'Adding…' : 'Add to the list'}
@@ -961,7 +1022,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             {busy === 'remove' ? 'Removing…' : 'No thanks'}
           </button>
           <span className="spacer" />
-          <button onClick={() => setEditing(true)} disabled={!!busy}>Change it</button>
+          <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
           {onAccept && (
             <button className="primary" onClick={run('accept', onAccept)} disabled={!!busy} autoFocus title="Put it with the waiting tasks, so it can be built (also by autopilot)">
               {busy === 'accept' ? 'Adding…' : 'Add to the list'}
@@ -976,7 +1037,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     return (
       <Modal onCancel={onCancel}>
         <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && prompt.trim()) save(); }}>
-          <h2>Change this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+          <h2>Edit this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
           <label>
             What should be done?
             <textarea
@@ -998,7 +1059,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           {error && <div className="error">{error}</div>}
           <div className="actions">
             <span className="spacer" />
-            <button type="button" onClick={stopEditing} disabled={!!busy}>Don't change</button>
+            <button type="button" onClick={stopEditing} disabled={!!busy}>Cancel</button>
             <button type="submit" className="primary" disabled={!!busy || unchanged || !prompt.trim()}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button>
           </div>
         </form>

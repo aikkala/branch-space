@@ -177,7 +177,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         </button>
         {!look && t.status === 'suggested' && (
           <span className="task-suggest-actions">
-            <button className="primary" onClick={() => onAcceptSuggestion(t.id)} title="Put it with the waiting tasks, so it can be built (also by autopilot)">Add</button>
+            <button className="primary" onClick={() => onAcceptSuggestion(t.id)} title="Put it with the waiting tasks, so it can be built (also by autopilot)">Add to list</button>
             <button onClick={() => onDeclineSuggestion(t.id)} title="Take Claude's suggestion off the list">No thanks</button>
           </span>
         )}

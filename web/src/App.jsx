@@ -479,10 +479,13 @@ export default function App() {
       current = { moved, pointer, target: moved ? nearestCommit(graph.nodes, pointer, 22 / Math.min(view.k, 1)) : null };
       setPinDrag(current);
     };
+    // A drag the browser cancelled (e.g. a touch taken over by scrolling) ends without moving anything.
     const up = (ev) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       setPinDrag(null);
+      if (ev.type === 'pointercancel') return;
       if (!current.moved) {
         if (ev.pointerType === 'touch') swallowNextClick();
         selectCommit(hereNode.commit.sha);
@@ -493,6 +496,7 @@ export default function App() {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   // `to`: { sha } (a commit), { sha, detach } or { branch } (Undo). `commit` (optional) names the point in the message.
@@ -1689,7 +1693,7 @@ export default function App() {
                     <title>
                       {l.remote
                         ? 'This branch is on the remote. Drag onto a branch here to bring its changes in · click for details'
-                        : 'Drag onto another branch to merge into it · click to chat with Claude about it'}
+                        : 'Drag onto another branch to merge into it · click to see what is on it'}
                     </title>
                   </circle>
                   <g className="label" transform={`translate(18,${labelOffsetY(l.lane)})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
