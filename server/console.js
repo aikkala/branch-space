@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { describeTool } from './claude.js';
+import { describeTool, plainToolActivity } from './claude.js';
 
 /** The folder in a job's worktree where long commands write their output (ignored by git, see prepareRunFolder). */
 export const RUN_FOLDER = '.branch-space-run';
@@ -105,7 +105,9 @@ export class StepLog {
             id: part.id ?? `tool-${this.steps.length + this.dropped}`,
             kind: 'ran',
             tool: part.name,
-            title: command ? (input.description ? String(input.description) : undefined) : describeTool(part),
+            title: command ? (input.description ? String(input.description) : undefined) : plainToolActivity(part),
+            // The technical wording ("Edit: a.css"), for the person who wants to see exactly what ran: shown on hover.
+            ...(command ? {} : { detail: describeTool(part) }),
             command,
             running: true,
           }));

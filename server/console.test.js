@@ -54,7 +54,8 @@ test("Claude's messages, other tools, failures and results given as lists of par
   ] } });
   const [said, read, failed] = log.steps;
   assert.deepEqual(said, { id: 'said-1', kind: 'said', text: 'Let me look at the tests.', at: 99 });
-  assert.equal(read.title, 'Read: src/app.js');
+  assert.equal(read.title, 'Reading app.js');
+  assert.equal(read.detail, 'Read: src/app.js', 'the technical wording stays as a detail');
   assert.equal(read.command, undefined);
   assert.equal(read.output, 'const a = 1;\n[a picture]');
   assert.equal(failed.error, true);

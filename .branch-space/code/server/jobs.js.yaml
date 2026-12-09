@@ -45,7 +45,7 @@ symbols:
     fingerprint: "861e0301"
   progressFromLog:
     description: The latest steps in a job's log, as plain lines of what Claude wrote and did, for the chat while the work still goes on.
-    fingerprint: f8828840
+    fingerprint: 9fcc3021
   Jobs.stop:
     description: >
       "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch.

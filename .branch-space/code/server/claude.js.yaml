@@ -12,8 +12,8 @@ symbols:
     description: The model and reasoning level a run will be started with, as spawnClaude passes them, so a job can record what built its branch.
     fingerprint: 3d4894da
   describeTool:
-    description: A technical one-line description of a tool call (the tool's name and what it works on), for the Console and job logs that developers read.
+    description: A technical one-line description of a tool call (the tool's name and what it works on), kept as the technical detail behind a Console step (shown on hover), no longer the main wording anywhere.
     fingerprint: 8db73358
   plainToolActivity:
-    description: The short plain sentence shown to the person while Claude works in a chat, planning, ideas or a read-only review, such as "Reading Settings.jsx" or "Searching the code for “Check for updates”". Search patterns are made readable (a|b becomes "a" or "b", regex symbols dropped, cut to about 60 characters), and a tool it does not know is just "Working…", never its internal name.
-    fingerprint: 5bd51193
+    description: The short plain sentence shown to the person while Claude works in a chat, planning, ideas, a read-only review or a build job (its activity line, Console and the progress given to the chat), such as "Reading Settings.jsx" or "Searching the code for “Check for updates”". Search patterns are made readable (a|b becomes "a" or "b", regex symbols dropped, cut to about 60 characters), and files Claude changes or writes are "Changing a.css" / "Writing a.css", and a tool it does not know is just "Working…", never its internal name.
+    fingerprint: 38f3ca7c

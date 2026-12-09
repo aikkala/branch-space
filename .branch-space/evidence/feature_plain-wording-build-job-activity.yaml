@@ -1,0 +1,15 @@
+done:
+  - A build job's activity line, the progress given to the chat and the Console steps use plain sentences, not raw tool names
+  - The Console keeps the technical wording available
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Build jobs word their activity and chat progress with the shared plain-sentence helper, which now also covers editing and writing files and the to-do list
+    done: [1]
+    files: [server/claude.js, server/jobs.js, server/claude.test.js, server/chatDuringBuild.test.js]
+    evidence:
+      - { kind: test, what: Plain wording tests, test: [server/claude.test.js, server/chatDuringBuild.test.js] }
+  - claim: Console steps show the plain sentence, with the old technical text kept as a hover detail on each step
+    done: [1, 2]
+    files: [server/console.js, web/src/BuildSteps.jsx, server/console.test.js, .branch-space/code]
+    evidence:
+      - { kind: test, what: Console step tests, test: server/console.test.js }

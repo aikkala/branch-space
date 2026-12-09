@@ -70,7 +70,11 @@ test('plainToolActivity says one plain sentence per kind of tool', () => {
 });
 
 test('plainToolActivity never shows a tool\'s internal name', () => {
-  for (const name of ['Edit', 'mcp__slack__post', 'TodoWrite', undefined]) {
+  assert.equal(say('Edit', { file_path: '/p/web/a.css' }), 'Changing a.css');
+  assert.equal(say('Write', { file_path: 'b.js' }), 'Writing b.js');
+  assert.equal(say('Edit', {}), 'Changing a file');
+  assert.equal(say('TodoWrite', { todos: [] }), 'Updating its to-do list');
+  for (const name of ['mcp__slack__post', 'Task', undefined]) {
     assert.equal(say(name, { file_path: 'a.js' }), 'Working…');
   }
   assert.equal(plainToolActivity({}), 'Working…');
