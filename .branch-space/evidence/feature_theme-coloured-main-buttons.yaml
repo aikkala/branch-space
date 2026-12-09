@@ -1,0 +1,11 @@
+done:
+  - Main (primary) buttons take a colour from the current theme
+  - The ring around a focused field and the on-switch colour follow the theme
+  - Space keeps its blue
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each theme defines its own button, hover, focus-ring and switch colours, and the styles use them instead of fixed blue
+    done: [1, 2, 3]
+    files: [web/src/styles.css, server/theme-buttons.test.js]
+    evidence:
+      - { kind: test, what: Every theme sets distinct button/highlight colours; no fixed blue left, test: server/theme-buttons.test.js }
