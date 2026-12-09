@@ -896,7 +896,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Plan and build": Claude picks the model and reasoning level first (not when Settings has Claude choose none).
-  const planBuild = !!onPlanBuild && canPlanAndBuild(task, useModelOptions());
+  const modelOptions = useModelOptions();
+  const planBuild = !!onPlanBuild && canPlanAndBuild(task, modelOptions);
   const run = (what, fn) => async () => {
     setBusy(what);
     setError(null);

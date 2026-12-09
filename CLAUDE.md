@@ -53,6 +53,7 @@ Run these before committing:
 npm install          # job worktrees start without node_modules
 node --check server/index.js server/repo.js server/jobs.js server/git.js server/remote.js
 npm test
+npm run lint     # React's rules of hooks (a hook after an early return blanks the page)
 npx vite build
 ```
 
