@@ -1104,3 +1104,165 @@ test('accepting a draft during an "every task" run behaves as before', () => {
     assert.equal(list.autopilot.only ?? null, null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- one way to carry on after the usage limit ----------------------------------------------------------------
+
+// A task autopilot was building on `branch` when Claude hit its usage limit: waiting again, resumeFrom = branch.
+async function stoppedByLimit(list, { resumeAfterLimit = true } = {}) {
+  const task = list.add({ prompt: 'Add a dark mode toggle\nwith details', base: 'main', model: { model: 'opus', effort: 'high' } });
+  const started = [];
+  list.setAutopilot({ on: true, resumeAfterLimit });
+  await list.tick({ startJob: async (job) => started.push(job), taken: async () => [], log: quiet });
+  const branch = task.branch;
+  task.gatherInto = 'autopilot/x';
+  list.jobEnded({ branch, status: 'failed', summary: "You've hit your 5-hour limit · resets 3pm" });
+  assert.deepEqual([task.status, task.resumeFrom, task.branch], ['waiting', branch, null]);
+  return { task, branch };
+}
+
+test('continuing a branch takes over the task waiting there after the usage limit: no second task', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    // "Carry on after the limit resets" off: autopilot stopped, the task waits to carry on.
+    const { task, branch } = await stoppedByLimit(list, { resumeAfterLimit: false });
+    assert.equal(list.autopilot.on, false);
+    assert.equal(list.heldByAutopilot(branch), null, 'autopilot is off, so it holds nothing');
+    const count = list.tasks.length;
+    const after = list.continued({ from: branch, branch, prompt: 'Add a dark mode toggle', base: 'main', attempt: 2 });
+    assert.equal(after, task, 'the same task');
+    assert.equal(list.tasks.length, count, 'no new task');
+    assert.deepEqual(
+      [task.status, task.branch, task.resumeFrom, task.title, task.gatherInto, task.attempt, task.model.model],
+      ['building', branch, null, 'Add a dark mode toggle', 'autopilot/x', 2, 'opus'],
+    );
+    // Autopilot switched on again doesn't start it a second time.
+    const started = [];
+    const continued = [];
+    list.setAutopilot({ on: true });
+    await list.tick({ startJob: async (j) => started.push(j), continueJob: async (j) => (continued.push(j), { attempt: 3 }), taken: async () => [], log: quiet });
+    assert.deepEqual([started.length, continued.length], [0, 0]);
+    // When Claude finishes there, it is that task that is done (and its work is still gathered).
+    assert.equal(list.jobEnded({ branch, status: 'done' }), task);
+    assert.equal(task.status, 'done');
+    assert.deepEqual(list.toGather(), [task]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('while autopilot holds a task after the usage limit, continuing its branch carries on autopilot instead', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const { task, branch } = await stoppedByLimit(list);
+    assert.ok(list.autopilot.pausedUntil > Date.now(), 'paused until the limit resets');
+    list.autopilot.pausedUntil = Date.now() + 60 * 60 * 1000;
+    assert.equal(list.heldByAutopilot(branch), task);
+    assert.equal(list.heldByAutopilot('feature/other'), null);
+
+    // "Continue this task" on the branch (see /branches/continue): what "Carry on now" does.
+    const count = list.tasks.length;
+    assert.equal(list.carryOnHeld(branch), task);
+    assert.equal(list.autopilot.pausedUntil, null, 'no longer paused');
+    assert.equal(list.autopilot.note, null);
+    assert.equal(task.status, 'waiting', 'nothing started separately: autopilot carries it on');
+
+    const started = [];
+    const continued = [];
+    await list.tick({
+      startJob: async (j) => started.push(j),
+      continueJob: async (j) => (continued.push(j), { branch: j.branch, attempt: 2 }),
+      isRunning: () => false,
+      taken: async () => [],
+      log: quiet,
+    });
+    assert.equal(started.length, 0, 'no new branch');
+    assert.deepEqual(continued, [{ branch, reason: 'limit', model: { model: 'opus', effort: 'high', by: 'person' } }]);
+    assert.deepEqual([task.status, task.branch, task.resumeFrom, task.gatherInto], ['building', branch, null, 'autopilot/x']);
+    assert.equal(list.tasks.length, count, 'no new task');
+    assert.equal(list.carryOnHeld(branch), null, 'carried on: nothing held there any more');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task left out of autopilot is not held by it; carrying on by hand takes it over', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const { task, branch } = await stoppedByLimit(list);
+    list.add({ prompt: 'Other', base: 'main' });
+    list.setAutopilotTask(task.id, false);
+    assert.equal(list.heldByAutopilot(branch), null);
+    assert.equal(list.carryOnHeld(branch), null);
+    assert.ok(list.autopilot.pausedUntil, 'still paused');
+    const count = list.tasks.length;
+    list.continued({ from: branch, branch, attempt: 2 });
+    assert.equal(list.tasks.length, count);
+    assert.deepEqual([task.status, task.branch, task.resumeFrom], ['building', branch, null]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('autopilot doesn\'t start a second copy when Claude is already working on the branch', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const { task, branch } = await stoppedByLimit(list);
+    list.autopilot.pausedUntil = Date.now() - 1;
+    const started = [];
+    const count = list.tasks.length;
+    // The job there runs already (it can't be continued, so continueJob would give null).
+    await list.tick({
+      startJob: async (j) => started.push(j),
+      continueJob: async () => null,
+      isRunning: (b) => b === branch,
+      taken: async () => [],
+      log: quiet,
+    });
+    assert.equal(started.length, 0, 'no copy on a new branch');
+    assert.deepEqual([task.status, task.branch, task.resumeFrom, task.gatherInto], ['building', branch, null, 'autopilot/x']);
+    assert.equal(list.tasks.length, count);
+    // When that job ends, it is this task's.
+    assert.equal(list.jobEnded({ branch, status: 'done' }), task);
+
+    // Its work can't be continued for another reason (its job is gone) and nothing runs there: start from that work.
+    const again = await stoppedByLimit(list);
+    list.autopilot.pausedUntil = Date.now() - 1;
+    await list.tick({ startJob: async (j) => started.push(j), continueJob: async () => null, isRunning: () => false, taken: async () => [], log: quiet });
+    assert.equal(started.length, 1);
+    assert.equal(started[0].base, again.branch);
+    assert.match(started[0].prompt, /Pick up where the last attempt stopped/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('autopilot starts no more tasks once it pauses part-way through starting them', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const one = list.add({ prompt: 'One', base: 'main' });
+    const two = list.add({ prompt: 'Two', base: 'main' });
+    list.setAutopilot({ on: true, maxParallel: 2 });
+    const started = [];
+    const later = Date.now() + 60 * 60 * 1000;
+    await list.tick({
+      // While the first task starts, another job reports the usage limit: autopilot pauses.
+      startJob: async (j) => {
+        started.push(j);
+        list.pause(later);
+      },
+      taken: async () => started.map((j) => j.branch),
+      log: quiet,
+    });
+    assert.equal(started.length, 1, 'the second task waits for the pause to end');
+    assert.deepEqual([one.status, two.status], ['building', 'waiting']);
+    assert.equal(list.autopilot.pausedUntil, later);
+    assert.equal(list.autopilot.on, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

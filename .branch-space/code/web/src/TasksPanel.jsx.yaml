@@ -10,6 +10,7 @@ description: >
   While autopilot runs, the button stops it, and each waiting task has a compact "Auto" switch (its colour shows on or off) that changes at
   once whether autopilot builds it, without stopping autopilot; a task another switched-on task builds on stays on,
   with "needed by task #N" shown in its grey info line. The line under the controls counts the waiting tasks still switched on.
+  While autopilot is paused for Claude's usage limit, its note says until when, with "Carry on now" and a hint to use it after switching to another Claude account.
   When autopilot has stopped, its note says why (or that the tasks are done), with the branch it names shown as a link
   and a × that hides the note for good.
   When Claude's plan suggests doing some tasks as one, it asks whether to combine them.

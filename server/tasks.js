@@ -23,7 +23,10 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  *   (resumeFrom; Claude resumes its own conversation when it can, see Jobs.continueOn). With the
  *   `resumeAfterLimit` setting off (Settings: "carry on after the usage limit resets"), autopilot switches itself
  *   off instead of waiting; the interrupted task still waits in the queue and carries on from where it stopped the
- *   next time autopilot is switched on.
+ *   next time autopilot is switched on. While autopilot is on and holds such a task, it is the only way to carry it
+ *   on: "Continue this task" on that branch does what "Carry on now" does (heldByAutopilot, carryOnHeld). With
+ *   autopilot off, continuing the branch by hand takes the waiting task over (continued), and autopilot never starts
+ *   a second copy of work Claude is already doing on that branch (start's isRunning).
  * - When Claude stops a task to ask something, autopilot goes on with the other tasks (not with ones that build on
  *   it) and stays on while the question waits for an answer.
  * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
@@ -989,6 +992,42 @@ export class Tasks extends EventEmitter {
     this.emit('autopilotStopped', { reason: 'limit' });
   }
 
+  /**
+   * The task waiting to carry on from the unfinished work on `branch` after Claude's usage limit stopped it there
+   * (resumeFrom), or null.
+   */
+  waitingOn(branch) {
+    return this.tasks.find((t) => t.status === 'waiting' && t.resumeFrom && t.resumeFrom === branch) ?? null;
+  }
+
+  /**
+   * The task autopilot itself carries on on `branch` (it is on, and the task waiting there is one it builds), or
+   * null. While there is one, autopilot is the only way to carry on there: "Continue this task" on the branch does
+   * what "Carry on now" does instead of starting Claude separately, so the task is never built twice.
+   * The page has a copy (autopilotHolds in web/src/taskActions.js).
+   */
+  heldByAutopilot(branch) {
+    if (!this.autopilot.on) return null;
+    const task = this.waitingOn(branch);
+    if (!task) return null;
+    const scope = this.scope();
+    return !scope || scope.has(task.id) ? task : null;
+  }
+
+  /**
+   * "Carry on now" for the task autopilot holds on `branch` (see heldByAutopilot), e.g. from "Continue this task" on
+   * the branch: ends the pause for the usage limit, so autopilot's next tick carries the task on there. `model`
+   * (picked with "Continue with another model…") becomes the task's own, as with continued(). Returns the task, or
+   * null when autopilot doesn't hold one there.
+   */
+  carryOnHeld(branch, { model } = {}) {
+    const task = this.heldByAutopilot(branch);
+    if (!task) return null;
+    if (model) task.model = cleanTaskModel(model);
+    if (!this.resume()) this.changed();
+    return task;
+  }
+
   /** Carry on after a pause for the usage limit (when the limit has reset, or the person asks to). */
   resume() {
     const a = this.autopilot;
@@ -1102,13 +1141,21 @@ export class Tasks extends EventEmitter {
    * Start Claude on a waiting task. `startJob({ branch, base, prompt, deps })` makes the branch and starts Claude
    * (see Jobs.start); `taken` lists branch names already in use (or gives them). A task stopped by the usage limit carries on on
    * its own branch with `continueJob({ branch, reason: 'limit' })` (see Jobs.continueOn), which returns null when
-   * that work can't be continued; then it starts a new branch from that work instead. A model Claude suggested
+   * that work can't be continued; then it starts a new branch from that work instead. If Claude is already working
+   * on that branch (`isRunning(branch)`, e.g. the person carried it on there by hand), the task is simply taken as
+   * being built there: never a second copy on a new branch. A model Claude suggested
    * whose own usage limit is used up now is swapped for the next best one first (see replaceUsedUp in models.js).
    */
-  async start(id, { startJob, continueJob = null, taken, defaultBranch = null }) {
+  async start(id, { startJob, continueJob = null, isRunning = null, taken, defaultBranch = null }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
     this.dropMergeProposal(task); // built on its own after all
+    if (task.resumeFrom && isRunning?.(task.resumeFrom)) {
+      // Claude carries on there already: that is this task's work, so it is being built there (same place to gather into).
+      Object.assign(task, { status: 'building', branch: task.resumeFrom, resumeFrom: null, startedAt: Date.now(), endedAt: null, note: null, gathered: null, gatherTried: false });
+      this.changed();
+      return task;
+    }
     // A model Claude suggested whose own usage limit is used up now: the next best one instead (never the person's).
     const swap = replaceUsedUp(task.model, this.planModels());
     if (swap) {
@@ -1196,10 +1243,13 @@ export class Tasks extends EventEmitter {
    * list (e.g. a branch made with "New branch") gets a task too, so it shows on the list as well.
    * `title`/`prompt`/`base` describe the task for that case. `model`: the model and reasoning level picked with
    * "Continue with another model…" (see cleanTaskModel), kept as the task's own choice, as if picked in its details,
-   * so later continues and answers use it too. Returns the task.
+   * so later continues and answers use it too. A task waiting to carry on from `from` after a usage limit (resumeFrom,
+   * see jobEnded) is that task: it is taken over, keeping its id, title, model and the gathering branch it goes into,
+   * so no second task is made and autopilot doesn't start it again. Returns the task.
    */
   continued({ from, branch = from, prompt, base, attempt, model }) {
-    let task = this.tasks.find((t) => t.branch === from && t.status !== 'waiting');
+    let task = this.waitingOn(from) ?? this.tasks.find((t) => t.branch === from && t.status !== 'waiting');
+    if (task?.resumeFrom) task.resumeFrom = null;
     if (!task) {
       prompt = String(prompt ?? '').trim() || 'Task';
       task = {
@@ -1237,12 +1287,15 @@ export class Tasks extends EventEmitter {
   /**
    * "Start over from another branch": the unfinished work on `branch` was thrown away and Claude starts the same task
    * afresh on a branch of the same name made from `base`. The task built there (if there is one) is being built again,
-   * now from `base`. Returns the task, if there is one.
+   * now from `base` (also a task waiting to carry on there after a usage limit, as in continued()). Returns the task,
+   * if there is one.
    */
   restarted({ branch, base }) {
-    const task = this.tasks.find((t) => t.branch === branch && t.status !== 'waiting');
+    const task = this.waitingOn(branch) ?? this.tasks.find((t) => t.branch === branch && t.status !== 'waiting');
     if (!task) return null;
     Object.assign(task, {
+      branch,
+      resumeFrom: null,
       status: 'building',
       base: String(base),
       startedFrom: String(base),
@@ -1359,7 +1412,7 @@ export class Tasks extends EventEmitter {
    * the waiting tasks, and plans again when new tasks have arrived since; it waits while a plan is being made. If
    * planning fails, it carries on in the list's current order.
    */
-  async tick({ startJob, continueJob = null, taken, canStart = () => {}, defaultBranch = null, planContext = null, log = console }) {
+  async tick({ startJob, continueJob = null, isRunning = null, taken, canStart = () => {}, defaultBranch = null, planContext = null, log = console }) {
     if (this.ticking) {
       this.tickAgain = true;
       return this.ticking;
@@ -1405,8 +1458,15 @@ export class Tasks extends EventEmitter {
         const building = this.tasks.filter((t) => t.status === 'building' || t.gathered === 'catching-up').length;
         const next = startable(this.tasks, this.autopilot.maxParallel - building, only);
         for (const task of next) {
+          // Paused (or switched off) meanwhile, e.g. another task hit the usage limit while this one was starting:
+          // start no more until it carries on (this tick returns at the top of the next round).
+          if (!this.autopilot.on || this.autopilot.pausedUntil) {
+            this.tickAgain = true;
+            break;
+          }
+          if (task.status !== 'waiting') continue; // started or carried on by hand meanwhile
           try {
-            await this.start(task.id, { startJob, continueJob, taken: await taken(), defaultBranch });
+            await this.start(task.id, { startJob, continueJob, isRunning, taken: await taken(), defaultBranch });
           } catch (err) {
             log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
             Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });

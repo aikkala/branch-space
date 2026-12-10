@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canEditTask, canContinueTask, canPlanAndBuild } from '../web/src/taskActions.js';
+import { autopilotHolds, canEditTask, canContinueTask, canPlanAndBuild } from '../web/src/taskActions.js';
 import { canContinue } from '../web/src/unfinished.js';
 
 test('only a task Claude has not started on can be edited', () => {
@@ -66,4 +66,16 @@ test('Plan tasks button: one task only picks its model', () => {
   assert.equal(off.enabled, false);
   assert.match(off.why, /Let Claude choose a model for each task/);
   assert.equal(canPlanOneTask([{ status: 'waiting', model: { model: 'fable', by: 'person' } }], on).enabled, false);
+});
+
+test('the page knows when autopilot itself carries on a branch after the usage limit', () => {
+  const held = { id: '1', status: 'waiting', resumeFrom: 'feature/x' };
+  const other = { id: '2', status: 'waiting' };
+  const view = (autopilot) => ({ tasks: [held, other], autopilot });
+  assert.equal(autopilotHolds(view({ on: true, pausedUntil: 1 }), 'feature/x'), held);
+  assert.equal(autopilotHolds(view({ on: true }), 'feature/y'), null, 'nothing waits to carry on there');
+  assert.equal(autopilotHolds(view({ on: false }), 'feature/x'), null, 'autopilot off: Continue carries on by hand');
+  assert.equal(autopilotHolds(view({ on: true, only: ['2'] }), 'feature/x'), null, 'left out of autopilot');
+  assert.equal(autopilotHolds(view({ on: true, only: ['1'] }), 'feature/x'), held);
+  assert.equal(autopilotHolds(null, 'feature/x'), null);
 });

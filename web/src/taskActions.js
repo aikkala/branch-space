@@ -1,5 +1,6 @@
 // What the task list offers for a task once it is clicked. Pure, so it can be tested without the page.
 import { hasOwnModel } from './taskModel.js';
+import { autopilotScope } from './autopilotScope.js';
 
 /**
  * Can the person still change what this task asks for? Only while Claude hasn't started on it: a waiting task that
@@ -75,4 +76,26 @@ export function canPlanOneTask(waiting, options) {
     return { enabled: false, why: waiting[0].resumeFrom ? 'Claude has already started on this task, so it carries on with the model it had' : 'This task already has a model, so there is nothing for Claude to pick' };
   }
   return { enabled: true, why: "With one task, Claude only picks the model and reasoning level for it (it doesn't start building)." };
+}
+
+/**
+ * The task autopilot itself carries on on `branch` after Claude's usage limit stopped it there, or null: autopilot is
+ * on, and the task waiting to carry on from that branch (resumeFrom) is one it builds. Then "Continue this task" on
+ * the branch and in the task's window give way to "Carry on now", so the task is never started twice. `view`: the
+ * server's task view ({ tasks, autopilot }). Keep in step with Tasks.heldByAutopilot in server/tasks.js.
+ */
+export function autopilotHolds(view, branch) {
+  const autopilot = view?.autopilot;
+  if (!autopilot?.on || !branch) return null;
+  const all = view.tasks ?? [];
+  const task = all.find((t) => t.status === 'waiting' && t.resumeFrom === branch);
+  if (!task) return null;
+  const scope = autopilotScope(all, autopilot.only);
+  return !scope || scope.has(task.id) ? task : null;
+}
+
+/** When Claude's usage limit resets, for a note: "15:00", or "Mon 15:00" when that isn't today. */
+export function resetText(date) {
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
