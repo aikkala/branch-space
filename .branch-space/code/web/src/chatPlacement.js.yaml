@@ -16,6 +16,12 @@ symbols:
   besideChatBox:
     description: Where the Console window goes while it has no place of its own yet and the chat is open - on the chat's right when there is room, else on its left, as high as the chat and never over it; none when neither side has room, so it keeps its usual place.
     fingerprint: 8c0f371b
+  attachedToChat:
+    description: Tells whether the Console window, which has a place of its own, sits right next to the chat (on its right or left) and how, so it can keep that place when the chat moves.
+    fingerprint: b0656e38
+  followChatBox:
+    description: Works out where a Console window attached to the chat goes once the chat has moved or been resized, keeping its own size and its gap and height against the chat.
+    fingerprint: 91c81d2e
   tellChatMoving:
     description: Tells whoever follows the chat (the Console window) where the chat is drawn at each movement while it is dragged or resized, and when the drag ends, without the rest of the page hearing it.
     fingerprint: 539ab26a
