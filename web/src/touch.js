@@ -6,8 +6,10 @@
 export const PHONE_WIDTH = 640;
 /** A touch screen at most this tall counts as a phone too: a phone turned sideways (wider than PHONE_WIDTH). */
 export const PHONE_LANDSCAPE_HEIGHT = 500;
+/** A touch screen with no hover (no mouse) up to this wide counts as a phone: big phones and "desktop site" widths. */
+export const PHONE_TOUCH_WIDTH = 900;
 /** When the page counts as a phone; the same as the phone @media rule in styles.css. */
-export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH}px), (pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px)`;
+export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH}px), (pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px), (pointer: coarse) and (hover: none) and (max-width: ${PHONE_TOUCH_WIDTH}px)`;
 
 /** A phone turned sideways: a touch screen wider than PHONE_WIDTH but at most PHONE_LANDSCAPE_HEIGHT tall. */
 export const SIDEWAYS_QUERY = `(pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px) and (min-width: ${PHONE_WIDTH + 1}px)`;
@@ -56,8 +58,9 @@ export function phoneFolded(foldable, order) {
 export const PHONE_CODE_SHEET = 0.6;
 
 /**
- * The part of Code Space's picture in sight on a phone, where the picture flies to and fits into: under its bar (which
- * takes several rows there; `top` is where it ends) and, while its panel is open (`withPanel`), above that sheet.
+ * The part of Code Space's picture in sight on a phone, where the picture flies to and fits into: under its bar (two
+ * rows upright, one sideways; `top` is where it ends, measured from the page) and, while its panel is open
+ * (`withPanel`), above that sheet.
  */
 export function phoneCodeArea({ width, height }, top, withPanel) {
   const bottom = withPanel ? height * (1 - PHONE_CODE_SHEET) : height;

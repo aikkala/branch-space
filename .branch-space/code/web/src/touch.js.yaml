@@ -1,5 +1,5 @@
 description: >
-  Phones and touch screens: when a page counts as a phone (up to 640px wide, or a touch screen turned sideways), two-finger zoom on the branch picture and in Code Space, which top-bar buttons go into "More" on a phone, and where Code Space's picture fits on a phone. Pure, so it is tested without a page.
+  Phones and touch screens: when a page counts as a phone (up to 640px wide, a touch screen turned sideways, or a touch screen with no mouse up to 900px wide), two-finger zoom on the branch picture and in Code Space, which top-bar buttons go into "More" on a phone, and where Code Space's picture fits on a phone. Pure, so it is tested without a page.
 symbols:
   pinchView:
     description: Where the branch picture is and how far it is zoomed while two fingers pinch, keeping the point between the fingers under them, within the same zoom limits as the mouse wheel.
@@ -8,5 +8,5 @@ symbols:
     description: The top-bar buttons that go into "More" on a phone, Code Space and Settings included; buttons that need the person's attention stay in the bar.
     fingerprint: b08d8a9f
   phoneCodeArea:
-    description: The part of Code Space's picture left in sight on a phone, under its taller bar and above its panel while that sheet is open, so the picture flies to and fits into what can be seen.
+    description: The part of Code Space's picture left in sight on a phone, under its bar (measured, two rows upright and one sideways) and above its panel while that sheet is open, so the picture flies to and fits into what can be seen.
     fingerprint: "17202823"

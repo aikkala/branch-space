@@ -1,0 +1,11 @@
+done:
+  - An accepted Claude suggestion is switched off for a running autopilot (every-task run becomes a picked run of the rest; picked run unchanged)
+  - Drafts and autopilot-off behaviour are unchanged
+  - The page shows it as switched off (it reads the same list of picked tasks)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Accepting a suggestion while autopilot runs keeps it out of that run; the person can switch it on on its card.
+    done: [1, 2, 3]
+    files: [server/tasks.js, .branch-space/code/server/tasks.js.yaml, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Four new acceptSuggestion tests, test: server/tasks.test.js }

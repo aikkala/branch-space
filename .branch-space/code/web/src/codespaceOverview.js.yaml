@@ -1,5 +1,5 @@
 description: >
-  Works out Code Space's overview of how the project is put together: the parts of the project, how often each uses another, which row each part goes in (parts that use others above the parts they rely on, loops broken sensibly) and where every box and arrow goes. Kept apart from the page so it can be tested.
+  Works out Code Space's overview of how the project is put together: the parts of the project, how often each uses another, which row each part goes in (parts that use others above the parts they rely on, loops broken sensibly) and where every box and arrow goes, and how the overview is zoomed and moved. Kept apart from the page so it can be tested.
 symbols:
   overviewGraph:
     description: The parts that have files, with their file counts and (when comparing) how many files changed, and the links between parts, counted from files using files and, when asked, classes and functions calling each other.
@@ -24,5 +24,25 @@ symbols:
       What a box stands for, in plain words: its file count, its changes when comparing, and what it uses and what uses it, heaviest first.
     fingerprint: 19273f29
   overviewArea:
-    description: Where the overview goes on screen, beside the box that explains it on wide screens and below it on narrow ones, always ending above the hint at the bottom of the screen so the lowest boxes are not hidden behind it.
-    fingerprint: 2a3f910e
+    description: Where the overview goes on screen, beside the box that explains it on wide screens and below it on narrow ones, always ending above the hint at the bottom of the screen so the lowest boxes are not hidden behind it. On a phone, where that box is folded into the bar's button and the hint is hidden, it fills everything right under the bar.
+    fingerprint: a2e76eb5
+  overviewFit:
+    description: >
+      The view the overview starts at and goes back to with "Fit": shrunk to fit the screen (but never so far it is hard to read) and centred; on a phone, where it is still wider than the screen, it starts at its middle and top.
+    fingerprint: 33fb724c
+  overviewZoomLimits:
+    description: >
+      How far the overview may be zoomed in and out; out at least far enough that the whole picture fits on the screen.
+    fingerprint: e40329bb
+  zoomAt:
+    description: >
+      Zooms the overview by a factor around a point of the screen, which stays where it is (the mouse wheel zooms around the pointer this way), within the zoom limits.
+    fingerprint: 9a88321d
+  keepInSight:
+    description: >
+      Moves the overview just enough that some of it is always left on screen, so it can never be dragged out of sight.
+    fingerprint: a7201d3b
+  isDoubleTap:
+    description: >
+      Whether a tap follows the one before quickly and close by, so a double tap (or double click) on an empty spot fits the overview to the screen again.
+    fingerprint: ad1c62a3

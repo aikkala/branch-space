@@ -310,7 +310,7 @@ usual). A part with only out-of-date descriptions gets no new ones.
 
 - **Getting there:** a branch's side panel (any branch: the main line, Claude's branches, branches on the
   remote) gets **View in Code Space**. The camera glides sideways into a second space showing that branch's code;
-  **← Branches** returns. (The design also named an end-dot menu, but clicking an end-dot just selects the branch and there
+  **← Branch Space** returns. (The design also named an end-dot menu, but clicking an end-dot just selects the branch and there
   is no menu, so the side panel is the way in.) A picker in Code Space switches to another branch without going
   back; because the layout is stable, the view stays where it is (the selected file stays exactly in place). The
   PR review view links to it too (**See it in Code Space**, next to the PR's details and under “What it touches”):
@@ -450,6 +450,13 @@ usual). A part with only out-of-date descriptions gets no new ones.
   picture, …, with Git and branches at the bottom). Each box shows the part's name, description and file count;
   clicking one flies into that cluster in the space (search results, **Show all**, **← Back to the space** and Escape
   also return to the space).
+
+  It starts fitted to the screen (shrunk no further than 72%, so on a phone it starts at its middle) and zooms and
+  moves like the space: the mouse wheel zooms around the pointer and dragging moves it; on a touch screen two
+  fingers pinch to zoom (`pinchView` in `touch.js`) and one finger drags. A press that moves is a drag, never a click
+  on a box. **⤢ Fit** (shown once it has been moved) or a double click / double tap on an empty spot fits it again;
+  the zoom stops at 3× in and, out, where the whole picture fits, and it can't be dragged out of sight
+  (`overviewFit`, `overviewZoomLimits`, `zoomAt`, `keepInSight`, `isDoubleTap` in `codespaceOverview.js`).
 
   The rows are worked out from the links between parts: how often a file in one part uses a file in the other,
   plus, where the model works out calls and sent all classes and functions, how often a class or function in one
