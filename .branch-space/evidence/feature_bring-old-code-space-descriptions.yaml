@@ -1,0 +1,9 @@
+done:
+  - The ten out-of-date descriptions are reviewed against the code and rewritten or confirmed
+  - "branch-space map status" reports nothing out of date
+claims:
+  - claim: Four descriptions were rewritten (test copies in Clean up, side-panel remote branch actions, window follow) and six confirmed
+    done: [1, 2]
+    files: [.branch-space/code]
+    evidence:
+      - { kind: command, what: Status shows all descriptions match, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
