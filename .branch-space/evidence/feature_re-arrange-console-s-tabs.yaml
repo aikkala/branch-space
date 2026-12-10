@@ -1,0 +1,34 @@
+done:
+  - Dragging a Console tab moves it, with a mark where it will land; a plain click still just shows the tab and the window stays put
+  - With more tabs than fit, dragging to the end of the row reaches the others
+  - The order is saved on the server, survives a reload and a restart, and other open pages follow live
+  - New and reopened tabs go at the end; "+ New job" and "Closed" stay after the tabs
+  - A keyboard shortcut (named in the tooltip) and, on touch screens, a press and hold with "Move left" and "Move right"
+  - Moving a tab changes neither the tab on show, nor running or queued jobs, nor the queue's order
+  - Tests for the ordering, with saved orders naming tabs that are gone or missing some
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server keeps the order of the open tabs with the project, mends a saved order that doesn't match the tabs, and tells every open page when it changes, without touching jobs or the queue
+    done: [3, 4, 6, 7]
+    files: [server/consoleTabs.js, server/project.js, server/consoleOrder.test.js, web/src/api.js, web/src/App.jsx, web/src/ConsoleWindow.jsx]
+    evidence:
+      - { kind: test, what: "Saved orders with gone and missing tabs, a restart, two open pages, running and queued jobs", test: server/consoleOrder.test.js }
+      - { kind: file, what: "Checks in a real Chrome: two pages and a phone-sized one in step, a reload, new and reopened tabs", file: browser-check.txt, result: "40 checks, all ok; after restarting the server the order was the same" }
+  - claim: Tabs can be dragged in a row that slides sideways, with a bar where the tab will land; a click and the window are not affected, and "+ New job" and "Closed" stay after the tabs
+    done: [1, 2, 4, 6]
+    files: [web/src/ConsoleTabRow.jsx, web/src/Console.jsx, web/src/consoleTabs.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Tab 3 dragged to just before tab 2, the yellow bar marking the place", file: drag-mark.png }
+      - { kind: picture, what: "A tab dragged to the end of the row, which slid to show the last tabs", file: drag-edge.png }
+      - { kind: picture, what: The Console with its tabs in another order, file: console.png }
+      - { kind: file, what: "Real mouse drags, a plain click, Escape, and the window's place before and after", file: browser-check.txt }
+  - claim: Ctrl+Shift+Left and Right move the focused tab, and pressing and holding a tab on a touch screen offers Move left and Move right, while sliding the row with a finger still works
+    done: [5, 6]
+    files: [web/src/ConsoleTabRow.jsx, web/src/TouchTips.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The press-and-hold menu on a phone-sized touch screen, file: phone-menu.png }
+      - { kind: file, what: "Keyboard moves, finger slide, press and hold, and taps (touch simulated by Chrome, not a real phone)", file: browser-check.txt }
+  - claim: The guide and the project's descriptions tell about moving tabs
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: The guide names the shortcut, command: "grep 'Ctrl+Shift+Left' README.md", expect: "Ctrl+Shift+Left" }

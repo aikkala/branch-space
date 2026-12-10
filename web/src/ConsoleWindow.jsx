@@ -47,7 +47,7 @@ function measureChat() {
 }
 
 /**
- * The Console window. `tabs`, `jobs`, `branches`, `defaultBranch`, `toast`: as for Console. `chatOpen` and `chatBranch`:
+ * The Console window. `tabs`, `order`, `jobs`, `branches`, `defaultBranch`, `toast`: as for Console. `chatOpen` and `chatBranch`:
  * whether the chat is open and on which branch (a new job runs there by default); `chatPlace` (the chat's placement)
  * changes when the chat is moved, so the Console moves along while it has no place of its own; while the chat is being
  * dragged or resized it says where it is at each movement (tellChatMoving in chatPlacement.js) and the Console follows
@@ -56,7 +56,7 @@ function measureChat() {
  * (what runs there goes on).
  * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
  */
-export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat }) {
+export function ConsoleWindow({ tabs, order, jobs, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat }) {
   const phone = usePhone();
   const narrow = useNarrow();
   const [chat, setChat] = useState(null);
@@ -120,7 +120,7 @@ export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chat
         )}
       </div>
       <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
-      <ConsoleContents tabs={tabs} jobs={jobs} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
+      <ConsoleContents tabs={tabs} order={order} jobs={jobs} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} focus={focus} toast={toast} page={page} onPage={onPage}
                        chats={chats} archive={archive} onShowChat={onShowChat} />
     </Window>

@@ -112,6 +112,7 @@
   --c-console-quiet: #8a93b4; /* …Claude's reading and searching, folded into one line */
   --c-console-tab: rgba(255, 255, 255, 0.05); /* …a console's tab */
   --c-console-tab-active: rgba(125, 211, 252, 0.16); /* …the tab on show */
+  --c-console-drop: #fcd34d; /* …the mark where a tab being dragged will land */
   --c-term-claude: #c4a5ff; /* a console's real terminal: Claude's command lines, and the bar beside its commands */
   --c-term-you: #2dd4bf; /* …the person's own command lines (turquoise), and the bar beside them */
   --c-term-failed: #f87171; /* …the mark beside a command that failed */
@@ -483,6 +484,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .dep-menu .menu-hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .dep-menu .menu-action.cancel { color: var(--muted); border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .dep-menu .problem { margin: 4px 10px; }
+.console-tab-menu .menu-heading code { display: block; margin-top: 3px; max-height: 4.5em; overflow: hidden; overflow-wrap: anywhere; }
 .fork-line { cursor: pointer; }
 .fork-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
 .fork-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
@@ -650,8 +652,17 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 
 /* The shared Console beside the chat (Console.jsx): a tab for each job, and Claude's steps in the branch panel (BuildSteps.jsx). */
 .side-consoles h3 { margin-bottom: 4px; }
-.term-bar { display: flex; gap: 10px; align-items: center; }
-.term-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1 1 auto; min-width: 0; }
+.term-bar { display: flex; gap: 4px; align-items: flex-start; flex: 0 0 auto; }
+/* (The tabs stay in one row, which slides sideways when they don't fit; the padding leaves room for the drop mark.) */
+.term-tabs { display: flex; gap: 4px; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 4px; margin-left: -4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--c-job-grip) transparent; }
+.term-tabs .term-tab { position: relative; flex: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.term-tabs.dragging, .term-tabs.dragging .term-tab { cursor: grabbing; }
+.term-tab.dragged { opacity: 0.45; }
+/* (Where a dragged tab will land: a bar in the gap between two tabs.) */
+.term-tab.drop-before::before, .term-tab.drop-after::after { content: ""; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--c-console-drop); }
+.term-tab.drop-before::before { left: -5px; }
+.term-tab.drop-after::after { right: -5px; }
+.term-after { display: flex; gap: 4px; flex: none; }
 .term-tab { padding: 3px 10px; border-radius: 6px 6px 0 0; border: 1px solid var(--c-console-border); border-bottom: 0; background: var(--c-console-tab); color: var(--text); font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .term-tab.active { background: var(--c-console-tab-active); font-weight: 600; cursor: default; }
 .term-add { padding: 3px 10px; font-size: 12.5px; }

@@ -2114,6 +2114,7 @@ export default function App() {
       {consoleOpen && (
         <ConsoleWindow
           tabs={state.consoleTabs ?? []}
+          order={state.consoleOrder}
           jobs={state.chatJobs ?? []}
           branches={state.branches}
           defaultBranch={state.defaultBranch}
