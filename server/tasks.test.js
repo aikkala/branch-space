@@ -1048,3 +1048,59 @@ test('tasks saved by the removed cloud trial load as ordinary tasks', () => {
   for (const x of list.tasks) assert.equal('cloud' in x, false);
   assert.doesNotThrow(() => list.remove('1'));
 });
+
+// Accepting a suggestion while autopilot runs keeps it out of that run (a draft keeps the run's default).
+function listWithSuggestion(dir) {
+  const list = new Tasks(null, dir);
+  list.add({ prompt: 'One', base: 'main' });
+  list.add({ prompt: 'Two', base: 'main' });
+  const [s] = list.addSuggestions({ key: 'k', from: 'feature/x', base: 'main', suggestions: [{ title: 'Idea', prompt: 'Idea' }] });
+  return { list, s };
+}
+
+test('accepting a suggestion during an "every task" run leaves it out and keeps the others in', () => {
+  const dir = tmp();
+  try {
+    const { list, s } = listWithSuggestion(dir);
+    list.setAutopilot({ on: true });
+    list.acceptSuggestion(s.id);
+    assert.deepEqual(list.autopilot.only, ['1', '2']);
+    assert.deepEqual(startable(list.tasks, 5, list.autopilot.only).map((t) => t.id), ['1', '2']);
+    list.setAutopilotTask(s.id, true);
+    assert.deepEqual(list.autopilot.only, ['1', '2', s.id]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('accepting a suggestion during a picked run keeps it out', () => {
+  const dir = tmp();
+  try {
+    const { list, s } = listWithSuggestion(dir);
+    list.setAutopilot({ on: true, only: ['2'] });
+    list.acceptSuggestion(s.id);
+    assert.deepEqual(list.autopilot.only, ['2']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('accepting a suggestion with autopilot off makes it a normal waiting task', () => {
+  const dir = tmp();
+  try {
+    const { list, s } = listWithSuggestion(dir);
+    list.acceptSuggestion(s.id);
+    assert.equal(list.autopilot.only ?? null, null);
+    list.setAutopilot({ on: true });
+    assert.equal(list.autopilot.only ?? null, null);
+    assert.deepEqual(startable(list.tasks, 5, null).map((t) => t.id), ['1', '2', s.id]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('accepting a draft during an "every task" run behaves as before', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' });
+    const d = list.add({ prompt: 'Draft', base: 'main', draft: true });
+    list.setAutopilot({ on: true });
+    list.acceptSuggestion(d.id);
+    assert.equal(list.autopilot.only ?? null, null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

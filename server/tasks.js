@@ -40,7 +40,8 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * status: 'draft' (saved by the person to finish later: planning and autopilot leave it alone, until it is added to the
  * list - acceptSuggestion - or picked for autopilot by hand, then 'waiting'),
  * status: 'suggested' (Claude noticed it while working on another task, see addSuggestions: `suggestedBy` says on
- * which branch; nobody builds it, autopilot and planning leave it alone, until the person accepts it, then 'waiting'),
+ * which branch; nobody builds it, autopilot and planning leave it alone, until the person accepts it, then 'waiting'; if autopilot
+ * runs at that moment the task stays out of that run until the person switches it on, see acceptSuggestion),
  * 'waiting' (in the queue), 'building' (Claude is working on its branch), 'done', 'failed', 'skipped'
  * (Claude looked and didn't build it: too vague, can't be done, or already there; `note` says why; its empty
  * branch is removed, see server/project.js), 'question' (Claude stopped part-way to ask the person something:
@@ -644,13 +645,21 @@ export class Tasks extends EventEmitter {
 
   /**
    * The person accepted a task Claude suggested, or put a saved draft on the list: it joins the waiting tasks (at the end of the queue), so it can be
-   * built, planned and picked up by autopilot like any other.
+   * built, planned and picked up by autopilot like any other. Exception: when autopilot is running, an accepted
+   * Claude suggestion (not a draft) is switched off for that run (see switchedOnly), so an "every task" run turns into
+   * a picked run of the others; in a picked run it is simply not added. The person can switch it on on its card.
    */
   acceptSuggestion(id) {
     const task = this.get(id);
     if (task.status !== 'suggested' && task.status !== 'draft') throw new Error('This task is not a suggestion or a draft any more');
+    const wasSuggestion = task.status === 'suggested';
     task.status = 'waiting';
     task.acceptedAt = Date.now();
+    // While autopilot runs, a task Claude suggested stays out of the run (the person can switch it on on its card);
+    // a saved draft is the person's own and keeps the run's default.
+    if (wasSuggestion && this.autopilot.on) {
+      try { this.autopilot.only = switchedOnly(this.tasks, this.autopilot.only, task.id, false); } catch { /* something builds on it: stays in */ }
+    }
     // At the end of the waiting tasks, after any older suggestions still left in the list.
     this.tasks = [...this.tasks.filter((t) => t !== task), task];
     if (!this.autopilot.on && isDoneNote(this.autopilot.note)) this.autopilot.note = null; // not true any more
