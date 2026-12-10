@@ -6,6 +6,7 @@ symbols:
     fingerprint: 35da6b69
   testPartIds:
     description: The parts (groups of files, drawn when zoomed out) that hold only test files, so the line to a tests group is left out too under "No lines to tests".
+    fingerprint: 03d3285c
   hiddenTestFiles:
     description: The test files whose lines to what is pointed at or picked "No lines to tests" leaves out, each once, so Code Space can say it is tested by them.
     fingerprint: "83789736"
