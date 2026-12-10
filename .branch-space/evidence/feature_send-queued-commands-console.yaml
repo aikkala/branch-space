@@ -1,0 +1,31 @@
+done:
+  - A command card waiting in the project's queue offers "Move to Console"; the command keeps its place in the queue (same job, still waiting, same time in line), gets a Console tab of its own where it waits and later runs, and the chat card becomes the short line pointing to that tab
+  - A command card still asking has an "In the Console" tick box (no other new controls); when ticked, "Run now", "Add to queue" and "Always allow this one" send the job straight to a Console tab; it starts ticked when Claude marked the block for the Console
+  - After "Add to queue" the card plainly says the command was approved and is waiting, with its place in line
+  - Server tests cover moving a queued job to the Console keeping its queue position
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A command waiting in the queue can be moved to the Console from its card, keeps its place in line and runs from its tab in its turn, and the card becomes the line pointing to the tab
+    done: [1, 4]
+    files: [web/src/ChatRun.jsx, server/chat.js, server/queueRoutes.test.js, .branch-space/code/]
+    evidence:
+      - { kind: test, what: Moving a waiting command keeps the same job, place in line and order, and it runs in its turn from its tab, test: server/queueRoutes.test.js }
+      - { kind: command, what: Focused queue and Console tests, command: "node --test server/queueRoutes.test.js server/consolesView.test.js server/runQueue.test.js", expect: "fail 0" }
+  - claim: The "In the Console" tick box on an asking card sends the job straight to a Console tab when running it now or adding it to the queue, and starts ticked when Claude asked for the Console
+    done: [2]
+    files: [web/src/ChatRun.jsx, web/src/styles.css, server/chat.js, server/project.js, server/queueRoutes.test.js]
+    evidence:
+      - { kind: test, what: Approving with the box ticked opens a Console tab for both "Run now" and "Add to queue"; Claude's console mark is kept on the card, test: server/queueRoutes.test.js }
+      - { kind: text, what: No screenshot, text: "The app was not started from this job folder (it would open the person's real project and its autopilot), so there is no picture of the tick box; lint and the page build pass." }
+  - claim: A waiting card now reads "Approved, in the queue:" with "Waiting 3rd in line…", and the pointer line of a command sent to the Console's queue says it waits there instead of "Ran in the Console"
+    done: [3]
+    files: [web/src/chatRun.js, web/src/consoleTabs.js, server/runQueue.test.js, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: Card wording and the pointer line, test: [server/runQueue.test.js, server/consolesView.test.js] }
+  - claim: All project checks pass
+    done: [1, 2, 3, 4]
+    files: [.branch-space/evidence/feature_send-queued-commands-console.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1263 tests, all pass" }
+      - { kind: command, what: Rules-of-hooks lint, command: "npm run lint" }
+      - { kind: command, what: Page build, command: "npx vite build", expect: "built in" }

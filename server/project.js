@@ -1131,7 +1131,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue }) });
+    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
   }));
 
   // A command waiting in the project's queue (see runQueue.js): "Start now" runs it at once, outside the queue;

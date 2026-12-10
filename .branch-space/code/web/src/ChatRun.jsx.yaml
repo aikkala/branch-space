@@ -1,9 +1,9 @@
 description: >-
-  The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). Before it runs the person can change the command with Edit. One to run now has Run once, Always allow this one, Edit and Skip; once approved it runs as a job shown right in the card, with Stop (like Ctrl+C) and then Force stop, and "Move to Console", after which the card becomes one line naming the Console tab, which opens it.
+  The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). Before it runs the person can change the command with Edit. One to run now has Run now, Add to queue, Always allow this one, Edit and Skip, with an "In the Console" tick box that sends the job straight to a Console tab; once approved it runs as a job shown right in the card, with Stop (like Ctrl+C) and then Force stop, and "Move to Console", after which the card becomes one line naming the Console tab, which opens it.
 symbols:
   RunMessage:
-    description: "A command Claude asked to run, as a card in the chat: nothing runs until the person presses \"Run now\", \"Add to queue\" (the project's queue, which comes first when Claude marked the command for it) or \"Always allow this one\" (that exact command then runs without asking next time), and \"Skip\" doesn't run it. While it waits in the queue the card says its place in line, with \"Start now\" and \"Remove from queue\". Once approved it runs as a job, showing its live output right on the card, with an answer box when it seems to wait for one and Stop above the output, then Force stop if it doesn't finish up. The output can open in a bigger window, the job can be moved to the Console, and before it runs the command can be changed with Edit."
-    fingerprint: "02e0c19f"
+    description: "A command Claude asked to run, as a card in the chat: nothing runs until the person presses \"Run now\", \"Add to queue\" (the project's queue, which comes first when Claude marked the command for it) or \"Always allow this one\" (that exact command then runs without asking next time), and \"Skip\" doesn't run it. The \"In the Console\" tick box beside them (ticked already when Claude marked the command for the Console) sends the job to a Console tab of its own instead of the card. While it waits in the queue the card says it was approved and its place in line, with \"Start now\", \"Remove from queue\" and \"Move to Console\" (it keeps its place and waits in the tab instead). Once approved it runs as a job, showing its live output right on the card, with an answer box when it seems to wait for one and Stop above the output, then Force stop if it doesn't finish up. The output can open in a bigger window, the job can be moved to the Console, and before it runs the command can be changed with Edit."
+    fingerprint: "1112ffb9"
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
@@ -20,8 +20,8 @@ symbols:
     description: "The address of a picture or web page a job made, for the chat to show it."
     fingerprint: 9a148400
   MoveButton:
-    description: "\"Move to Console\" on a job's card."
-    fingerprint: a513f72d
+    description: "\"Move to Console\" on a job's card, running or ended, or still waiting in the queue (it then keeps its place in line)."
+    fingerprint: 9798df54
   MovedLine:
     description: "What a card becomes once its job is in the Console: one line naming the tab, which opens it. A Console run's link back to its chat leads here."
     fingerprint: eb26bf05

@@ -216,8 +216,8 @@ symbols:
     description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each as a job of its own; those that went through the project's queue keep to it instead and hold up none of the others. New commands are marked with where they run (the project folder or the branch's own copy) and when that folder is on another branch than the chat; those always ask, even when always allowed. An always allowed command Claude marked for the queue goes in the queue without asking. Claude hears how they went with the person's next message, or in a reply by itself when they finished quickly (see Chats.replyAfterJobs)."
     fingerprint: d297633b
   Chats.approveRun:
-    description: "The person ran a command now, put it in the project's queue (\"Add to queue\", see Chats.queueRun), or chose \"Always allow this one\", which remembers that exact command for the project. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in."
-    fingerprint: 285da6fe
+    description: "The person ran a command now, put it in the project's queue (\"Add to queue\", see Chats.queueRun), or chose \"Always allow this one\", which remembers that exact command for the project. With the card's \"In the Console\" tick box the job goes straight to a Console tab of its own (as one Claude marked ```run console```), whether it runs now or is queued. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in."
+    fingerprint: 30bf7c35
   Chats.editRun:
     description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from.
     fingerprint: 2f6fe689
@@ -337,7 +337,7 @@ symbols:
     description: "The version of the code in a folder: the commit it is at and whether files git keeps were changed there and not committed yet, recorded with every job as the version it ran on."
     fingerprint: 498b7d6a
   Chats.moveToConsole:
-    description: "\"Move to Console\" on a job's card: the job gets a Console tab of its own (going on running there, or showing how it ended), and the card in the chat becomes one line saying which tab."
+    description: "\"Move to Console\" on a job's card: the job gets a Console tab of its own (going on running there, or showing how it ended), and the card in the chat becomes one line saying which tab. One still waiting in the project's queue keeps its place in line and waits in its tab instead."
     fingerprint: 8e55aa2c
   Chats.consoleRun:
     description: "Runs a command in the Console, in the branch's folder (the project's folder for the main line) on the version that folder has, as a new tab or as the next run of a tab; or, with \"Add to queue\", puts it in the project's queue in that tab, to start by itself when its turn comes. The person typed or confirmed it, so it runs without the chat's approval step."

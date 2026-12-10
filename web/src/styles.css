@@ -1009,6 +1009,9 @@ button.link:hover { background: none; }
 .msg-task-model { display: block; margin-top: 4px; }
 .msg-task-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg-task-buttons .msg-build { display: inline-block; }
+/* "In the Console" beside a command's approve buttons: send the job straight to a Console tab. */
+.msg-run-in-console { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.msg-run-in-console input { display: inline-block; width: 14px; height: 14px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
 .msg.run { align-self: stretch; display: flex; flex-direction: column; gap: 4px; background: var(--c-chat-run); border-left: 3px solid var(--c-chat-run-accent); white-space: normal; }
 .msg.run.failed { border-left-color: var(--c-chat-task-failed); }
 .msg.run.off { opacity: 0.8; }

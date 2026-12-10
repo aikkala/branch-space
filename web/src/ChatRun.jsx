@@ -22,7 +22,10 @@ import { JobInput, JobOutput } from './JobCard.jsx';
  * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them.
  * The person runs it now ("Run now") or puts it in the project's queue ("Add to queue", see server/runQueue.js), where it
  * waits until the queued commands before it have ended; when Claude marked it for the queue, that choice comes first.
- * While it waits, the card says its place in the line, with "Start now" (skip the queue) and "Remove from queue".
+ * While it waits, the card says its place in the line, with "Start now" (skip the queue), "Remove from queue" and
+ * "Move to Console" (it keeps its place in the line and waits in a Console tab instead). The "In the Console" tick box
+ * beside the approve buttons (ticked already when Claude marked the command for the Console) sends the job straight to
+ * a Console tab of its own instead of this card, whether it runs now or goes in the queue.
  * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
  * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
  */
@@ -32,6 +35,8 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
   const [folded, setFolded] = useState(true);
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
+  // "In the Console": approving sends the job straight to a Console tab (ticked already when Claude marked it so).
+  const [inConsole, setInConsole] = useState(!!m.toConsole);
   const [now, setNow] = useState(Date.now());
   const running = m.status === 'running';
   useEffect(() => {
@@ -113,17 +118,17 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
         <div className="msg-task-buttons">
           {/* (Whichever Claude suggested comes first and stands out; the person can always pick the other.) */}
           {[
-            <button key="now" className={`msg-build${m.queue ? '' : ' primary'}`} onClick={() => act('approve')} disabled={!!busy}
+            <button key="now" className={`msg-build${m.queue ? '' : ' primary'}`} onClick={() => act('approve', { inConsole })} disabled={!!busy}
                     title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time, beside anything else running'}>
               {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run now'}
             </button>,
-            <button key="queue" className={`msg-build${m.queue ? ' primary' : ''}`} onClick={() => act('approve', { queue: true })} disabled={!!busy}
+            <button key="queue" className={`msg-build${m.queue ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, inConsole })} disabled={!!busy}
                     title="Put it in the project's queue: it starts by itself once the queued commands before it have ended, one at a time, so heavy commands don't run side by side">
               {busy === 'approve-queue' ? 'Adding…' : mismatched ? 'Add to queue anyway' : 'Add to queue'}
             </button>,
           ][m.queue ? 'reverse' : 'slice']()}
           {m.canAlways && !mismatched && (
-            <button className="msg-build" onClick={() => act('approve', { always: true, queue: !!m.queue })} disabled={!!busy}
+            <button className="msg-build" onClick={() => act('approve', { always: true, queue: !!m.queue, inConsole })} disabled={!!busy}
                     title={m.queue
                       ? 'Add it to the queue, and next time Claude asks for exactly this command, do the same without asking'
                       : 'Run it now, and next time Claude asks for exactly this command, run it without asking'}>
@@ -132,6 +137,11 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
           )}
           <button className="msg-build" onClick={() => setEditing(true)} disabled={!!busy} title="Change the command before running it">Edit</button>
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy} title="Don't run it">{mismatched ? 'Cancel' : 'Skip'}</button>
+          <label className="msg-run-in-console small"
+                 title="Run it (or queue it) in a tab of its own in the Console beside the chat, instead of on this card">
+            <input type="checkbox" checked={inConsole} onChange={(e) => setInConsole(e.target.checked)} disabled={!!busy} />
+            In the Console
+          </label>
         </div>
       )}
       {m.status === 'approved' && (
@@ -139,7 +149,13 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy}>Skip</button>
         </div>
       )}
-      {queued && <QueueButtons busy={busy} onStart={() => act('start-now')} onRemove={() => act('unqueue')} />}
+      {queued && (
+        <div className="msg-task-buttons">
+          <QueueButtons inline busy={busy} onStart={() => act('start-now')} onRemove={() => act('unqueue')} />
+          {/* (It keeps its place in the queue, and waits in its Console tab instead.) */}
+          {onMove && isJob && <MoveButton onMove={() => onMove(m.id)} queued />}
+        </div>
+      )}
       {isJob && !queued && (
         <div className="job-card">
           {/* (The buttons sit above the output, so they stay in one place however much it prints.) */}
@@ -406,14 +422,18 @@ function typeWhen(m) {
 
 /**
  * "Move to Console": the job gets a tab of its own in the shared Console, where it can be run again (on another branch
- * too) and kept; the card becomes one line saying which tab.
+ * too) and kept; the card becomes one line saying which tab. One waiting in the queue (`queued`) keeps its place in
+ * the line and waits in its tab instead.
  */
-function MoveButton({ onMove }) {
+function MoveButton({ onMove, queued = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   return (
     <>
-      <button className="msg-build" disabled={busy} title="Put this job in a tab of the Console beside the chat, where you can run it again (also on another branch) and keep it"
+      <button className="msg-build" disabled={busy}
+              title={queued
+                ? 'Put this command in a tab of the Console beside the chat. It keeps its place in the queue and runs there when its turn comes.'
+                : 'Put this job in a tab of the Console beside the chat, where you can run it again (also on another branch) and keep it'}
               onClick={async () => {
                 setBusy(true);
                 setError(null);

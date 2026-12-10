@@ -148,9 +148,14 @@ export function rerunChoices(own, branches = [], defaultBranch = null, { ownWord
   return [...(own && names.includes(own) ? [own] : []), ...rest].map((name) => ({ name, label: label(name) }));
 }
 
-/** The one line a command's card in the chat becomes once its job is in the Console: "Moved to the Console, tab 3". */
+/**
+ * The one line a command's card in the chat becomes once its job is in the Console: "Moved to the Console, tab 3"; for
+ * one sent there on approving it, how it stands ("Waiting in the queue in the Console, tab 3", "Running in…", "Ran in…").
+ */
 export function movedWords(m) {
   if (!m?.movedTo) return '';
-  const where = !m.toConsole ? 'Moved to the Console' : ['running', 'approved', 'asking'].includes(m.status) ? 'Running in the Console' : 'Ran in the Console';
+  const where = !m.toConsole ? 'Moved to the Console'
+    : m.status === 'queued' ? 'Waiting in the queue in the Console'
+      : ['running', 'approved', 'asking'].includes(m.status) ? 'Running in the Console' : 'Ran in the Console';
   return `${where}, tab ${m.tabN ?? '?'}`;
 }
