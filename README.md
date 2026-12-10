@@ -594,14 +594,16 @@ version**.
 
 While your version runs, every page shows a **your version** tag next to the app's name and a **Running your
 version · Go back to the official version** button (the start screen says so too). Going back keeps your changes in
-the customised copy, so you can use them again later.
+the customised copy, so you can use them again later. Like updates, going back follows your choice in Settings → App
+updates: with **Releases only** (the default) it goes to the newest official release, not to newer changes that
+aren't released yet.
 
 - **Updates**: when the official Branch Space has a new release (or, with **Every change** chosen, any new change),
   **Update app** brings it in and keeps yours. If the two clash, the app stays on the version it had and the button
   changes to **Official update clashes with your changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
   Space and sort out the clash, then press **Use my latest version**.
-- **Accepted**: once the official Branch Space contains your changes, the button reads **Your changes are in the
-  official version · Switch to it**.
+- **Accepted**: once the official Branch Space contains your changes (with **Releases only**, once a release has
+  them), the button reads **Your changes are in the official version · Switch to it**.
 - **If your version breaks the app**, go back from a terminal: close Branch Space (Ctrl-C where it runs), then run
   `branch-space --official` and start it again with `branch-space`. If your version broke even that command, run
   `~/.branch-space/back-to-official.sh` (written when you switched; it only uses git and the official install

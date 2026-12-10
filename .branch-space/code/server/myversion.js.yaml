@@ -1,6 +1,13 @@
 description: >
   Running the installed Branch Space from the person's customised version and going back to the official one, and bringing official updates (or, with releases only, official releases) into a customised version. Also "Try this branch": running one of the customised copy's branches before it is merged, and going back to what the app ran before.
 symbols:
+  useOfficialVersion:
+    description: '"Go back to the official version": switches the installed app back to its official branch and installs it, moving on to the newest official change, or with "Releases only" to the newest official release.'
+    notes: Follows the saved update choice unless told otherwise, and never moves to an older version than the official branch already had.
+    fingerprint: 6686d25f
+  myVersionState:
+    description: How the installed app stands with the person's customised version, for the page; whether their changes are already in the official version is judged against the newest release when they chose "Releases only".
+    fingerprint: 4546f8aa
   tryBranch:
     description: Switches the installed app to a branch of the customised copy, as it is, remembering whether the person's version or the official one ran before.
     notes: If the branch can't be installed, the app goes back to exactly what it had, including the person's version and the way back from a terminal.
