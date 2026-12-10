@@ -1,0 +1,10 @@
+done:
+  - The chat line of a Console command that couldn't start says it couldn't run, not "Ran in the Console"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat line of a Console command that couldn't start reads "Couldn't run, Console tab N" (also for one moved to the Console); one that ran and ended with a problem still reads as run
+    done: [1]
+    files: [web/src/consoleTabs.js, server/consolesView.test.js, server/queueRoutes.test.js, .branch-space/code/web/src/consoleTabs.js.yaml, .branch-space/evidence/feature_don-t-say-ran-console.yaml]
+    evidence:
+      - { kind: test, what: "Wording, and a queued command whose turn comes while Claude works on its branch, through the server", test: [server/consolesView.test.js, server/queueRoutes.test.js] }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1270 tests, all pass; lint and page build pass too" }

@@ -1,0 +1,38 @@
+description: "The plain words and sums for \"Also delete files\" when a closed Console tab is removed (RemoveTab.jsx), kept apart so they can be tested."
+symbols:
+  offered:
+    description: "Every file the server offers, those made by the job first."
+    fingerprint: 541d2a76
+  startTicked:
+    description: "Which files start ticked: only those the job itself was seen writing."
+    fingerprint: 9bbf7510
+  ticked:
+    description: "How many of the files are ticked and how big they are together."
+    fingerprint: b0b0da2b
+  tickAll:
+    description: "Ticks or unticks every file of a group."
+    fingerprint: 81692cfd
+  filesAndSize:
+    description: "A count of files with their size together, such as \"3 files, 12 MB\"."
+    fingerprint: 96b76e27
+  notRecorded:
+    description: "Why some runs offer no files (they ran before files were noted, their record is incomplete, the folder was too big), a sentence for each reason."
+    fingerprint: 65b6d28a
+  othersAtWork:
+    description: "Who else (another job, Claude) was working in the same folder during which run, a sentence for each run."
+    fingerprint: b6cb80db
+  leftOutWords:
+    description: "What was left out although a run made it: files changed since, and files that are part of the project's saved versions."
+    fingerprint: c52365eb
+  nothingToDelete:
+    description: "The short note shown instead of \"Also delete files\" when there is nothing to offer, saying why."
+    fingerprint: 1e3ce73d
+  removeLabel:
+    description: "What the remove button says, with how many files are ticked."
+    fingerprint: 5440b33f
+  keptWords:
+    description: "Why a file wasn't moved to the bin, in plain words."
+    fingerprint: d37db697
+  removedWords:
+    description: "How removing a tab with files went, in sentences: what went to the bin (and that space is freed only when the bin is emptied), what stayed, and what became of the tab."
+    fingerprint: cb65dbc0

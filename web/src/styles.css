@@ -112,6 +112,12 @@
   --c-console-quiet: #8a93b4; /* …Claude's reading and searching, folded into one line */
   --c-console-tab: rgba(255, 255, 255, 0.05); /* …a console's tab */
   --c-console-tab-active: rgba(125, 211, 252, 0.16); /* …the tab on show */
+  --c-console-tab-also: rgba(125, 211, 252, 0.07); /* …the tab on show in the other half, while the Console is split */
+  --c-console-half: rgba(125, 211, 252, 0.6); /* …the edge of the active half, and the line over the tabs on show */
+  --c-console-half-off: rgba(125, 211, 252, 0.4); /* …that line over the other half's tab */
+  --c-console-divider: rgba(160, 180, 255, 0.35); /* …the grip of the divider between the halves */
+  --c-console-divider-on: #7dd3fc; /* …while it is pointed at, dragged or picked with the keyboard */
+  --c-console-drop: #fcd34d; /* …the mark where a tab being dragged will land */
   --c-term-claude: #c4a5ff; /* a console's real terminal: Claude's command lines, and the bar beside its commands */
   --c-term-you: #2dd4bf; /* …the person's own command lines (turquoise), and the bar beside them */
   --c-term-failed: #f87171; /* …the mark beside a command that failed */
@@ -326,6 +332,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .legend i.remote-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--c-remote); }
 .legend i.fork-swatch { width: 16px; height: 0; border-radius: 0; border-top: 1.5px solid var(--c-fork-line); opacity: 0.7; }
+.legend i.combined-swatch { width: 16px; height: 0; border-radius: 0; border-top: 3px dotted var(--c-combined-line); }
 .legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
 .legend i.pr-swatch.conflict { border-top-color: var(--c-conflict); }
 /* The branch picture's key to the line colours: a small box floating in the bottom-left corner, above the task
@@ -413,7 +420,15 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 /* A whole branch combined into one step on the main line (see joinMethod.js): a ring and the branch's name under it. */
-:root, [data-theme] { --c-combined: var(--c-clean); }
+:root, [data-theme] { --c-combined: var(--c-clean); --c-combined-line: var(--c-combined); }
+/* The line from a branch to the step it was combined into: round dots, where a normal merge line (.merge-strand) has dashes. */
+.combined-link { cursor: pointer; }
+.combined-link path { fill: none; stroke-linecap: round; }
+.combined-link .hit { stroke: transparent; stroke-width: 12; }
+.combined-link .dots { stroke: var(--c-combined-line); stroke-width: 3.2; stroke-dasharray: 0.1 7.5; pointer-events: none; }
+.combined-link .from { fill: none; stroke: var(--c-combined-line); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 0.1 5.13; pointer-events: none; }
+.combined-link:hover .dots, .combined-link.selected .dots { stroke-width: 4.4; }
+.combined-link.passive { pointer-events: none; }
 .combined-mark { cursor: pointer; }
 .combined-mark .ring { fill: none; stroke: var(--c-combined); stroke-width: 2; }
 .combined-mark .stem { stroke: var(--c-combined); stroke-width: 1.2; opacity: 0.6; }
@@ -483,6 +498,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .dep-menu .menu-hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .dep-menu .menu-action.cancel { color: var(--muted); border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .dep-menu .problem { margin: 4px 10px; }
+.console-tab-menu .menu-heading code { display: block; margin-top: 3px; max-height: 4.5em; overflow: hidden; overflow-wrap: anywhere; }
 .fork-line { cursor: pointer; }
 .fork-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
 .fork-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
@@ -650,11 +666,28 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 
 /* The shared Console beside the chat (Console.jsx): a tab for each job, and Claude's steps in the branch panel (BuildSteps.jsx). */
 .side-consoles h3 { margin-bottom: 4px; }
-.term-bar { display: flex; gap: 10px; align-items: center; }
-.term-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1 1 auto; min-width: 0; }
+.term-bar { display: flex; gap: 4px; align-items: flex-start; flex: 0 0 auto; }
+/* (The tabs stay in one row, which slides sideways when they don't fit; the padding leaves room for the drop mark.) */
+.term-tabs { display: flex; gap: 4px; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 4px; margin-left: -4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--c-job-grip) transparent; }
+.term-tabs .term-tab { position: relative; flex: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.term-tabs.dragging, .term-tabs.dragging .term-tab { cursor: grabbing; }
+.term-tab.dragged { opacity: 0.45; }
+/* (Where a dragged tab will land: a bar in the gap between two tabs.) */
+.term-tab.drop-before::before, .term-tab.drop-after::after { content: ""; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--c-console-drop); }
+.term-tab.drop-before::before { left: -5px; }
+.term-tab.drop-after::after { right: -5px; }
+.term-after { display: flex; gap: 4px; flex: none; }
 .term-tab { padding: 3px 10px; border-radius: 6px 6px 0 0; border: 1px solid var(--c-console-border); border-bottom: 0; background: var(--c-console-tab); color: var(--text); font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .term-tab.active { background: var(--c-console-tab-active); font-weight: 600; cursor: default; }
-.term-add { padding: 3px 10px; font-size: 12.5px; }
+.term-add { padding: 3px 10px; font-size: 12.5px; white-space: nowrap; }
+/* (Split: both tabs on show are marked, the active half's the clearest.) */
+.term-tab.also { background: var(--c-console-tab-also); box-shadow: inset 0 2px 0 var(--c-console-half-off); }
+.term-tabs[aria-multiselectable] .term-tab.active { box-shadow: inset 0 2px 0 var(--c-console-half); cursor: pointer; }
+.term-split { display: inline-flex; align-items: center; gap: 5px; }
+.dep-menu.console-split-menu { background: var(--c-modal-bg); }
+.console-split-menu .menu-action svg { vertical-align: -2px; margin-right: 4px; }
+.console-split-menu .console-split-on { color: var(--c-console-you); }
+.console-split-menu .console-unsplit { border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
 /* Where a command runs (ConsoleType.jsx): a note on its card when it uses the person's screen or a container. */
 .type-note { display: flex; gap: 6px; align-items: center; padding: 4px 8px; font-size: 12px; border-radius: 6px; margin: 4px 0; }
@@ -862,6 +895,24 @@ button.link:hover { background: none; }
 .term-tab-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-tab .spinner { margin: 0; }
 .term-add.active { background: var(--c-console-tab-active); }
+/* The Console's halves (Console.jsx, ConsoleSplit.jsx): one view, or two with a divider between them. A narrow Console, and
+   each half, lays its bars out by its own width (the @container rules), not the page's. A half that has no room on a
+   phone or narrow page stays there, hidden, so its output goes on and what was typed is kept. */
+.console-body, .console-half { container-type: inline-size; }
+.console-halves { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.console-halves.side { flex-direction: row; }
+.console-half { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.console-half.away { position: absolute; inset: 0; visibility: hidden; }
+.console-half.active .console-tab { border-color: var(--c-console-half); }
+.console-pick { border-radius: 8px; justify-content: center; align-items: center; text-align: center; }
+.console-divider { flex: 0 0 10px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: ns-resize; }
+.console-divider.side { cursor: ew-resize; }
+.console-divider::after { content: ""; width: 44px; height: 3px; border-radius: 2px; background: var(--c-console-divider); }
+.console-divider.side::after { width: 3px; height: 44px; }
+.console-divider:hover::after, .console-divider:active::after, .console-divider:focus-visible::after { background: var(--c-console-divider-on); }
+.console-divider:focus-visible { outline: 2px solid var(--c-focus); outline-offset: -2px; border-radius: 4px; }
+@container (max-width: 460px) { .term-bar { flex-wrap: wrap; } }
+.console-divider + .console-half .console-tab { border-radius: 8px; }
 /* One Console tab (Console.jsx): its runs as a history, the run on show with its version, and Re-run and the rest. */
 .console-tab { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 8px 10px; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 0 8px 8px 8px; }
 .console-runs { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -895,6 +946,16 @@ button.link:hover { background: none; }
 .console-job .job-output-wrap { flex: 0 1 auto; min-height: auto; }
 .console-job .run-output.job-output { flex: 0 1 auto; min-height: 120px; }
 .console-tab.expanded .console-job { flex: 1 1 auto; min-height: 0; }
+/* (In a half, which is often short, it gives way to its least height, so its newest lines and the answer box stay in sight.) */
+.console-halves:not(.single) .console-job { min-height: 0; }
+.console-halves:not(.single) .console-job > * { flex: none; }
+.console-halves:not(.single) .console-job > .job-output-wrap { flex: 0 1 auto; min-height: 130px; }
+.console-halves:not(.single) .console-tab.expanded .console-job > .job-output-wrap { flex: 1 1 auto; }
+/* (A narrow half or Console: how the run stands on one line, all its buttons under it.) */
+@container (max-width: 460px) {
+  .console-run-top .msg-run-state { flex: 1 1 0; min-width: 0; }
+  .console-run-top .console-buttons { flex: 1 0 100%; margin-left: 0; }
+}
 .console-buttons { flex-wrap: wrap; align-items: center; }
 .console-rerun-on { font: inherit; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
 .console-form { display: flex; flex-direction: column; gap: 6px; }
@@ -909,6 +970,25 @@ button.link:hover { background: none; }
 .console-closed-buttons { display: flex; gap: 6px; flex-shrink: 0; }
 .console-closed-open, .console-closed-remove { padding: 3px 10px; border-radius: 8px; font-size: 12.5px; }
 .console-closed-remove, .console-closed-remove-all { color: var(--c-danger); }
+/* "Remove this tab?": the files its runs made (RemoveTab.jsx), in two groups with a tick each. */
+.modal.remove-tab { width: min(640px, 100%); }
+.job-files { display: flex; flex-direction: column; gap: 10px; }
+.job-files p { margin: 0; overflow-wrap: anywhere; }
+.modal .job-files label.check, .job-files .actions { margin-top: 6px; }
+.job-files-group { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.job-files-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.job-files-head h3 { margin: 0; font-size: 14px; }
+.job-files-head .link { margin-left: auto; }
+.job-files-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 190px; overflow-y: auto; }
+.modal .job-files-list label.check { margin: 0; padding: 3px 4px; align-items: baseline; font-size: 13px; border-radius: 6px; }
+.modal .job-files-list label.check:hover { background: var(--c-history-hover); }
+.modal .job-files-list label.check input { margin: 0; align-self: center; }
+.job-files-path { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--text); }
+.job-files-size, .job-files-run { flex: none; white-space: nowrap; }
+.job-files-folder { overflow-wrap: anywhere; padding-top: 4px; }
+.job-files-list.done { padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.job-files-list.done li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 2px 0; }
+.job-files-total { font-size: 14px; }
 /* A command's card once its job is in the Console: one line that opens its tab. */
 .msg.run.moved { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding-top: 6px; padding-bottom: 6px; }
 .msg-run-command-inline { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

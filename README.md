@@ -30,6 +30,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   line, so a branch far ahead of main (such as an autopilot branch) needn't be dragged all the way back. Another
   branch's line or dot that it passes still takes its own drops. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
+- **Branches joined as one step**: a finished branch normally joins the main line with all its steps (**Keep all
+  steps**); with **Combine into one step** (Settings, or the link under the merge button, just for that merge) all its
+  changes go in as one new step. The picture then puts a ring around that step and draws a **dotted line** to it from
+  the branch, where a normal merge has a dashed one; under the ring it says how many steps were combined, such as *5
+  steps in one*. Point at the line or the ring to see which branch it was, or click to look at the step. The line
+  starts where the branch was when it was combined, so work added later carries on past it (a small dotted ring then
+  marks the last step that went in). Features combined into an autopilot round get the same line to the round. When
+  the branch's steps aren't in the picture (it was removed, or they are folded away with the older history), the ring
+  has the branch's name instead. PRs accepted with **Squash and merge** on GitHub's website get the ring and the line
+  too, once the app has noticed them and downloaded the main line (ones accepted up to a month before the app was
+  started are looked at as well). GitHub doesn't say how a PR was accepted, so the app works it out from the step
+  itself, and shows nothing when it can't be sure.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
   branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel lets Claude carry on
@@ -412,6 +424,26 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Run 2**, …) that you can switch between, each showing its own branch and version; they run without the approval
   step, as you chose them yourself. While a job runs, its tab has the same answer box and **Stop** button as a card.
   **Close tab** puts a finished job away under **Closed**, from where it can be opened again, so tabs don't pile up.
+  **Remove** there deletes a closed tab and its saved output for good, after asking. Tick **Also delete files** to
+  also clear away the files its runs made in the project: Branch Space notes the new files in the job's folder before
+  and after each run, and which of them the job itself was seen writing (on Linux). Those are listed under **Made by
+  this job** and start ticked; other new files that showed up meanwhile (perhaps yours, Claude's or another job's) are
+  under **Appeared while it ran**, unticked. Files that were there before, are part of the project's saved versions, or
+  changed after the run are never offered. The ticked files go to your computer's bin, so you can take them back;
+  disk space is freed only when you empty the bin. Nothing is deleted while a job or Claude works in that folder, and
+  **Remove all** and the automatic clearing of old closed tabs never delete files.
+  Drag a tab left or right to put the tabs in the order you like (a bar shows where it will land, and the row slides when
+  you reach its end), press **Ctrl+Shift+Left** or **Right** on a tab, or, on a touch screen, press and hold a tab for
+  **Move left** and **Move right**. The order is kept with the project, the same in every browser; new tabs and ones
+  opened again go at the end. It only changes how the row looks, not the order queued commands run in.
+  **Split** shows two tabs at the same time, **Side by side** or **Top and bottom**, with one row of tabs for both. The
+  half you last clicked or typed in is the active one (its edge is lit, and its tab is marked clearest): tabs you click,
+  **+ New job**, **Closed** and links from a chat open there, and the other half stays as it is. Drag the divider, or
+  pick it and use the arrow keys, to make a half bigger (double-click it to make them the same size); **Expand** fills
+  only its own half. **Unsplit** (in the same menu) goes back to one view with the active half's tab, and so does
+  closing one of the two tabs, with the other. The split is remembered in your browser for each project. While the
+  Console is too narrow for side by side it shows top and bottom, and on a phone or a narrow page only the active half,
+  until there is room again.
   Claude in any chat is told the Console's jobs with each message (how each stands, the branch and version it ran on,
   the end of its output) and can read the whole saved output of every run, earlier runs in a tab's history too, so
   you can ask it, for example, to compare the run before a fix with the run after it. (Re-running on an old version

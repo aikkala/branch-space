@@ -3,8 +3,8 @@ description: >
 symbols:
   layout:
     description: >
-      Places the commits and branch lines of the picture, putting each line (oldest first) in the row nearest the main line that is free for its whole stretch, name included. A branch with an open PR keeps its row clear (past the first row of its name) until its dashed line turns into the branch it goes into (the row of GitHub's copy instead, when the branch here is only behind it), so no other line sits on the dashed line's path, and the picture is made wide enough to show where that line lands. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade. Also places remote-branch markers and the branch names of combined steps below their commit, and release flags above theirs.
-    fingerprint: "b569d6df"
+      Places the commits and branch lines of the picture, putting each line (oldest first) in the row nearest the main line that is free for its whole stretch, name included. A branch with an open PR keeps its row clear (past the first row of its name) until its dashed line turns into the branch it goes into (the row of GitHub's copy instead, when the branch here is only behind it), so no other line sits on the dashed line's path, and the picture is made wide enough to show where that line lands. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade. Also places remote-branch markers and the words for combined steps below their commit, and release flags above theirs, and says which branches get a line to the step they were combined into (only while both its ends are drawn).
+    fingerprint: "2406680f"
   foldPoint:
     description: >
       Decides where the drawn history starts: about the newest commits asked for, but never hiding a branch's newest commit or the commit the project folder has open, and not bothering to fold away only a handful.
@@ -36,5 +36,15 @@ symbols:
       Works out the faint line that carries the main line on from its end-dot to the right edge of what is on screen while another branch is dragged, so that branch can be dropped onto the main line there. Nothing when the main line itself is dragged or its end-dot is already off to the right.
     fingerprint: fe933abb
   combinedLabel:
-    description: The words under a step that holds a whole branch combined into one, the branch's name and how many of its steps it holds.
-    fingerprint: 03395f30
+    description: The words under a step that holds a whole branch combined into one, the branch's name and how many of its steps it holds; only the number of steps while a line leads to it from the branch.
+    fingerprint: 3759ba60
+  combinedMarkTitle:
+    description: What pointing at a combined step's ring says, always with the branch's name.
+    fingerprint: 8b292ae8
+  combinedLinkTitle:
+    description: What pointing at the dotted line from a branch to its combined step says, in plain words.
+    fingerprint: 57ed8980
+  orderForCombined:
+    description: >
+      Puts each combined step after the branch as it was when it was combined, and before work added to the branch since, so the line between them runs forwards and newer work carries on past it. Git itself knows no order between the two.
+    fingerprint: abbfec4f

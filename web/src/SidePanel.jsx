@@ -868,6 +868,8 @@ function CombinedStep({ sha, state, onSelectBranch }) {
   const mark = state.combined.find((c) => c.commit === sha);
   const r = data?.record ?? mark;
   const steps = data?.steps ?? null;
+  // A PR from someone else's copy of the project is remembered as "owner:branch": no branch here goes by that name.
+  const elsewhere = r.branch.includes(':');
   return (
     <section className="combined-step">
       <h3>Combined from a branch</h3>
@@ -888,7 +890,7 @@ function CombinedStep({ sha, state, onSelectBranch }) {
       )}
       {steps?.length > 0 && (
         <>
-          <p className="muted small combined-steps">Its original steps{data?.branchHere ? '' : ' (the branch itself has been removed)'}:</p>
+          <p className="muted small combined-steps">Its original steps{data?.branchHere ? '' : elsewhere ? ' (the branch is in someone else\'s copy of the project)' : ' (the branch itself has been removed)'}:</p>
           <ul className="commits">
             {steps.map((c) => (
               <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>

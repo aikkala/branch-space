@@ -5,6 +5,7 @@ import { PtySession, keepEnd, plainText, ptyEnv, ptyUnavailable } from './pty.js
 import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
 import { asType, consoleTypeOf, findPictures } from './consoles.js';
+import { JobFiles, overlaps } from './jobFiles.js';
 import { ordinal } from './runQueue.js';
 
 // Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat (the command,
@@ -23,6 +24,9 @@ import { ordinal } from './runQueue.js';
 // text copy (`chat-jobs/text/<id>.txt`, obvious secrets blanked) when asked, for example to compare two runs. Claude
 // hears of them with the person's next message, or, when a command approved in the chat finished quickly, in a reply
 // Branch Space has it give by itself (see Chats.replyAfterJobs); `told` says it has heard how a job ended.
+//
+// The files each run makes in its folder are noted with it (see jobFiles.js), for when the person removes its Console tab
+// for good and wants them deleted too. Forgetting a job never touches them.
 //
 // Where the computer has no pseudo-terminals (Windows, or no Python 3; see ptyUnavailable), a job runs with plain pipes
 // instead: its output still shows live and it can still be typed to, but programs see no terminal.
@@ -71,8 +75,9 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // approved in a chat, or one set up there to run later: `laterId`) or 'person' (typed or re-run in the Console).)
 // (`queue`: it came through the project's queue, see runQueue.js; `queuedAt`: when it was added there. A job waiting
 // there has status 'queued' and hasn't started: no folder, version or start time yet.)
+// (`recorded`: it ran since the files a run makes are noted, see jobFiles.js; older jobs don't have it.)
 const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
-  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping'];
+  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'recorded'];
 
 /**
  * Take what the person typed (`secrets`, still looked for) out of a job's output as it comes: `held` is what was held
@@ -253,10 +258,11 @@ export function jobsNote(jobs = [], now = Date.now()) {
  * wait for an answer for TELL_WAIT_MS (once each time it starts waiting; not while it asks for a password).
  *
  * Options: `now` (for tests), `tellWaitMs` (how long before 'waiting', for tests), `pty`: makes a job's pseudo-terminal as PtySession does (for tests), or false for plain
- * pipes even where pseudo-terminals work.
+ * pipes even where pseudo-terminals work; `files`: the options of JobFiles (`claudeIn(folder)`: whether Claude is at work
+ * in that folder; the rest for tests).
  */
 export class ChatJobs extends EventEmitter {
-  constructor(dataDir, { now = () => Date.now(), pty = null, tellWaitMs = TELL_WAIT_MS } = {}) {
+  constructor(dataDir, { now = () => Date.now(), pty = null, tellWaitMs = TELL_WAIT_MS, files = {} } = {}) {
     super();
     this.now = now;
     this.tellWaitMs = tellWaitMs;
@@ -266,6 +272,7 @@ export class ChatJobs extends EventEmitter {
     this.makePty = pty === false ? null : pty ?? ((opts) => new PtySession(opts));
     this.ptyOk = pty === false ? false : pty ? true : undefined; // (looked at once, when first needed)
     this.items = new Map(); // id -> job
+    this.files = new JobFiles(this.dir, files); // what each run made (see jobFiles.js)
     // Finished jobs kept however old they are (those in the Console's open tabs, see ConsoleTabs).
     this.keeps = () => false;
     // id -> what only a running job has: { handle, pending, held, secrets, buffer, timer, heldTimer, fd, logBytes,
@@ -480,7 +487,10 @@ export class ChatJobs extends EventEmitter {
     return [...this.items.values()].filter((x) => x.status === 'queued').map((x) => this.view(x));
   }
 
-  /** Run job `j` (already in the list, marked running) with `env`: in a pseudo-terminal where there is one. */
+  /**
+   * Run job `j` (already in the list, marked running) with `env`. Its folder's files are listed first (see jobFiles.js),
+   * which takes a moment at most; then its program starts (see spawn).
+   */
   launch(j, env) {
     const { id, command, folder } = j;
     const live = { handle: null, pending: '', held: '', secrets: [], buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now() };
@@ -491,15 +501,40 @@ export class ChatJobs extends EventEmitter {
     } catch {
       live.fd = null; // (shown live all the same; only its saved copy is missing)
     }
-    if (this.usesPty()) {
-      j.pty = true;
+    // (Stopped before its program has started: it ends without having run.)
+    const cancel = () => queueMicrotask(() => this.finish(id));
+    live.handle = { send: () => false, stop: cancel, force: cancel, end: cancel, reads: () => null };
+    j.pty = this.usesPty();
+    j.recorded = true;
+    const listed = this.files.before(id, { folder, earlier: this.earlierRuns(j) });
+    for (const o of this.items.values()) {
+      if (o.id === id || o.status !== 'running' || !overlaps(o.folder, folder)) continue;
+      this.files.alongside(id, o.command);
+      this.files.alongside(o.id, command);
+    }
+    listed.then(() => {
+      if (j.status === 'running' && !j.stopping && this.live.get(id) === live) this.spawn(j, live, env);
+    });
+    return this.started(j);
+  }
+
+  /** The ids of the runs of job `j`'s Console tab before it, oldest first. */
+  earlierRuns(j) {
+    if (!j.tab) return [];
+    return [...this.items.values()].filter((o) => o.tab === j.tab && o.id !== j.id && o.recorded && o.status !== 'running' && o.status !== 'queued')
+      .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).map((o) => o.id);
+  }
+
+  /** Start the program of job `j`, in a pseudo-terminal where there is one. */
+  spawn(j, live, env) {
+    const { id, command, folder } = j;
+    if (j.pty) {
       let session;
       try {
         session = this.makePty({ argv: [jobShell(), '-c', command], cwd: folder, env: jobEnv(env), cols: JOB_COLS, rows: JOB_ROWS });
       } catch (err) {
-        queueMicrotask(() => this.finish(id, { exitCode: null, error: err.message }));
-        live.handle = { send: () => false, stop() {}, force() {}, end() {}, reads: () => null };
-        return this.started(j);
+        this.finish(id, { exitCode: null, error: err.message });
+        return;
       }
       session.on('data', (data) => this.onOutput(id, data));
       session.on('exit', ({ code }) => this.finish(id, { exitCode: code ?? null, error: code == null ? 'It could not be started.' : null }));
@@ -518,6 +553,7 @@ export class ChatJobs extends EventEmitter {
         },
         reads: () => session.readsInput?.() ?? null,
       };
+      this.files.started(id, session.child?.pid ?? null);
     } else {
       const run = startCommand(command, folder, {
         env,
@@ -526,10 +562,11 @@ export class ChatJobs extends EventEmitter {
         onDone: ({ exitCode, signal, error }) => this.finish(id, { exitCode, signal, error }),
       });
       live.handle = { send: (text) => run.write(`${text}\n`), stop: run.stop, force: run.force, end: run.end, reads: () => null };
+      this.files.started(id, run.pid ?? null);
     }
+    live.lastAt = this.now();
     live.watch = setInterval(() => this.noteWaiting(id), WATCH_MS);
     live.watch.unref?.();
-    return this.started(j);
   }
 
   started(j) {
@@ -647,6 +684,7 @@ export class ChatJobs extends EventEmitter {
     const j = this.items.get(id);
     const live = this.live.get(id);
     if (!j || j.status !== 'running') return;
+    this.files.finish(id);
     if (live) {
       clearInterval(live.watch);
       live.watch = null;
@@ -857,6 +895,28 @@ export class ChatJobs extends EventEmitter {
     if (changed) this.save();
   }
 
+  /** Runs `ids` (oldest first) as JobFiles takes them. */
+  runsFor(ids) {
+    return ids.map((id) => this.items.get(id)).filter(Boolean).map((j) => ({ id: j.id, startedAt: j.startedAt ?? null, recorded: !!j.recorded }));
+  }
+
+  /** The files runs `ids` made that may be deleted with them (see JobFiles.offer). */
+  async madeFiles(ids) {
+    return this.files.offer(this.runsFor(ids));
+  }
+
+  /** Why no files may be deleted in `folder` right now (a job runs there, or Claude is at work there), or null. */
+  folderBusy(folder) {
+    const j = [...this.items.values()].find((o) => o.status === 'running' && overlaps(o.folder, folder));
+    if (j) return 'A job is running in the folder these files are in. Wait for it to finish, or stop it first.';
+    return this.files.claudeIn(folder) ? 'Claude is working in the folder these files are in. Wait for it to finish, or stop it first.' : null;
+  }
+
+  /** Move the files `keys` that runs `ids` made (as madeFiles named them) to the computer's bin (see JobFiles.remove). */
+  async removeFiles(ids, keys) {
+    return this.files.remove(this.runsFor(ids), keys, { busy: (folder) => this.folderBusy(folder) });
+  }
+
   /** Forget finished job `id`, with its saved output. */
   drop(id) {
     const j = this.items.get(id);
@@ -864,6 +924,8 @@ export class ChatJobs extends EventEmitter {
     this.items.delete(id);
     this.live.delete(id);
     for (const f of [this.logFile(id), this.textFile(id)]) if (f) fs.rm(f, { force: true }, () => {});
+    // (Only the record of the files it made: the files themselves are never touched here, see removeFiles.)
+    this.files.drop(id);
     this.emit('gone', id);
   }
 

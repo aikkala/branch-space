@@ -1,0 +1,18 @@
+description: >
+  Remembers PRs that were accepted with "Squash and merge" on GitHub's website, the same way as branches combined into one step in Branch Space, so the picture can join them to that step and they count as finished. Newly accepted PRs are handed over by the regular PR check.
+symbols:
+  squashVerdict:
+    description: Works out whether an accepted PR really went in as one combined step, and not as a normal merge or a rebase. Whenever that isn't certain the answer is no.
+    notes: >
+      A rebase also leaves a step with a single parent, so the step must hold the branch's whole change and must not be a copy of one of the branch's steps (a copy keeps its message word for word).
+    fingerprint: 7f1adf07
+  followedHere:
+    description: Puts a PR's record under the name its branch has here when the PR is followed on a branch here, which is how a PR sent from the person's own copy on GitHub finds its branch.
+    fingerprint: dc3c7628
+  GithubSquashes:
+    description: The newly accepted PRs still being looked into. Each is recorded once, or left alone when it wasn't squashed, was accepted long ago, is known already, or GitHub never says enough about it.
+    responsibilities:
+      - Ask GitHub for a PR's details, trying again later when it can't be reached
+      - Keep a PR waiting until its combined step has been downloaded
+      - Download the steps of a PR whose branch isn't here
+    fingerprint: 9665a754

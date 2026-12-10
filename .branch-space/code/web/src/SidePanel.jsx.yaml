@@ -10,7 +10,7 @@ symbols:
     fingerprint: 2c30bc63
   CombinedStep:
     description: For a step that holds a whole branch combined into one, says which branch it came from and lists that branch's original steps, with a button to open the branch while it is still there.
-    fingerprint: 004ec33c
+    fingerprint: 24f20cff
   RemotePanel:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; it can be downloaded and tried in the app.
     notes: >

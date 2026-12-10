@@ -1,0 +1,51 @@
+description: "The rules of the Console's split view, apart from the page: which tab shows in which of the two halves, which half is the active one, the halves' sizes, and what the browser remembers of it per project."
+symbols:
+  oneView:
+    description: The Console as it starts out, with one view of the newest tab.
+    fingerprint: 3157da0e
+  settle:
+    description: "Brings the halves in line with the open tabs: a half whose tab was closed or removed goes away, leaving one view with the other, and a tab that was waited for shows."
+    notes: A tab under the New job form or the closed list wasn't on show, so its closing doesn't end the split.
+    fingerprint: ce9df139
+  showTab:
+    description: "Shows a tab in the active half (or a given one). When it is already on show in the other half, that half becomes the active one instead; a tab the page doesn't have yet shows once it is there."
+    fingerprint: 81e2d737
+  setView:
+    description: Puts the New job form, the closed tabs or the half's tab on show in one half.
+    fingerprint: 0921d184
+  activate:
+    description: Makes a half the active one, where tabs open.
+    fingerprint: 50e1e0e5
+  split:
+    description: "Splits the Console: what is on show stays in the first half and the second becomes active with the newest other open tab, if any. Already split, it only changes the layout."
+    fingerprint: e1fd9998
+  unsplit:
+    description: Goes back to one view with what the active half shows, or the other half's tab while the active one has none yet.
+    fingerprint: e3597ae2
+  halfTab:
+    description: The tab a half is about, or none.
+    fingerprint: "82530750"
+  shownHalves:
+    description: "The halves on show: both, or only the active one on a phone or narrow page."
+    fingerprint: b09605c8
+  marks:
+    description: Which tabs the row of tabs marks as on show, the active half's and the other's.
+    fingerprint: 6c9df403
+  drawnLayout:
+    description: "The layout drawn at a given width: the person's choice, but top and bottom while side by side doesn't fit."
+    fingerprint: 3f13a3e6
+  clampShare:
+    description: Keeps the divider where both halves have at least their least size.
+    fingerprint: a1659267
+  keyShare:
+    description: Where the divider goes for an arrow key, Home or End.
+    fingerprint: d51832aa
+  setShare:
+    description: Keeps the divider's place for one of the layouts.
+    fingerprint: "70279931"
+  loadSplit:
+    description: The split this browser remembers for a project, or one view when there is nothing usable.
+    fingerprint: 3d244172
+  saveSplit:
+    description: Remembers the split, its layout, the divider's places and the tabs on show in this browser, for one project.
+    fingerprint: 3c6993fe

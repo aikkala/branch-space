@@ -89,6 +89,16 @@ export function JobOutput({ jobId, running, big = false, fill = false, fallback 
     const el = box.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
   });
+  // (Its size changes, with the window or the Console's divider: new lines stay in sight, unless scrolled up to read.)
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(() => {
+      if (follow.current) el.scrollTop = el.scrollHeight;
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   const sized = !big && !fill;
   // (Dragging the bottom edge: the output follows the pointer, and keeps that height.)
   const drag = (e) => {
@@ -175,9 +185,11 @@ const LINGER_MS = 1500;
 
 /**
  * Whether the person is in the middle of typing somewhere else on the page (a message to Claude, say): the answer box
- * then doesn't take their typing away (an empty box that merely has the focus doesn't count).
+ * then doesn't take their typing away (an empty box that merely has the focus doesn't count). One in the Console's other
+ * half never takes it: the person is busy in the active half (see ConsoleSplit.jsx), maybe about to answer a job there.
  */
 function typingElsewhere(own) {
+  if (own?.closest('.console-half.other')) return true;
   const el = document.activeElement;
   if (!el || el === document.body || own?.contains(el)) return false;
   if (el.isContentEditable) return !!el.textContent;

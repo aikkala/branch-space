@@ -1,11 +1,18 @@
-description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again or remove for good. Each tab shows its runs as a history, each with the branch and version it ran on in plain words, who started it (for a run that came from a chat, a link that opens that chat at the message holding its command), the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console."
+description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again or remove for good (optionally with the files their runs made, see RemoveTab.jsx). Each tab shows its runs as a history, each with the branch and version it ran on in plain words, who started it (for a run that came from a chat, a link that opens that chat at the message holding its command), the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console (or its own half). Two tabs can be on show at once, side by side or top and bottom (consoleSplit.js, ConsoleSplit.jsx)."
 symbols:
   Console:
-    description: 'The Console: the row of open tabs, "+ New job" and "Closed", and the tab, form or list on show (asked for a tab, it leaves the form or list for it); a web page a job made shows over it.'
-    fingerprint: 5b72a452
+    description: 'The Console: the row of open tabs (ConsoleTabRow.jsx), "+ New job" and "Closed", and the tab, form or list on show (asked for a tab, it leaves the form or list for it), or two halves of these with a divider between them, one of them the active one where everything opens; a web page a job made shows over it all.'
+    notes: "Each half keeps its key however the halves are laid out, so its output goes on and what was typed stays; on a phone or narrow page the other half is only hidden."
+    fingerprint: 85fa18e0
+  useSplit:
+    description: What the Console shows in its halves, remembered in this browser for the project and kept in line with the open tabs.
+    fingerprint: 3efa8776
+  useSize:
+    description: The size of the Console's view, kept up to date, to tell whether side by side fits.
+    fingerprint: 0583903a
   TabView:
     description: "One tab: a top bar with the run's state and its buttons (Start now and Remove from queue while it waits in the queue; Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version, who started it and output (or, while it waits in the queue, its place in line)."
-    fingerprint: 4a9eda88
+    fingerprint: 4ee20e8b
   RunWho:
     description: "Who started a run: for one that came from a chat still there, a link that opens that chat at the message with its command (an earlier chat is opened again first); otherwise plain words, such as \"you ran it here\" or \"approved in a chat that was removed\"."
     fingerprint: 3d170f12
@@ -19,8 +26,8 @@ symbols:
     description: "\"+ New job\": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step; run now or added to the project's queue."
     fingerprint: c6ab7b4d
   ClosedList:
-    description: The closed tabs, latest closed first, each with its command, how many runs and the last one's version, \"Open again\" and \"Remove\"; \"Remove all\" sits at the top. Both removals ask first, saying it can't be undone.
-    fingerprint: a7467a09
+    description: "The closed tabs, latest closed first, each with its command, how many runs and the last one's version, \"Open again\" and \"Remove\" (which opens the window in RemoveTab.jsx, where the files the job made can go too); \"Remove all\" sits at the top, asks first, and never deletes files."
+    fingerprint: daa1c724
   BrowserPane:
     description: A web page a job made, shown inside the Console window over its tabs, with a way to open it in a tab of its own and back to the Console.
     fingerprint: "174e7953"

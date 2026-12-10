@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import { api } from './api.js';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { jobCard } from './chatRun.js';
+import { ConsoleTabRow } from './ConsoleTabRow.jsx';
+import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
+import { RemoveTabDialog } from './RemoveTab.jsx';
 import {
-  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, shownTab, tabBusy, tabRuns, tabTitle, versionTitle, versionWords,
+  activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
+  shownHalves, split, unsplit,
+} from './consoleSplit.js';
+import {
+  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, versionTitle, versionWords,
 } from './consoleTabs.js';
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
@@ -16,7 +24,9 @@ import {
 // switch between. "+ New job" runs a command of the person's own. A command can also go in the project's queue instead
 // ("Add to queue", see server/runQueue.js): its tab then waits, saying its place in the line, with "Start now" and
 // "Remove from queue", until the queued commands before it have ended. Finished tabs can be closed; closed ones are listed
-// under "Closed", from where they can be opened again or removed for good. Everything run here runs without the chat's approval step, as
+// under "Closed", from where they can be opened again or removed for good. The person can put the tabs in another order
+// (ConsoleTabRow.jsx), and "Split" shows two tabs at once, side by side or top and bottom, with one row of tabs for both
+// (consoleSplit.js says which tab shows in which half, ConsoleSplit.jsx draws the button and the divider). Everything run here runs without the chat's approval step, as
 // the person typed or confirmed it themselves, and Claude in every chat can see it.
 
 /** The time now, ticking every second while `on`. */
@@ -30,63 +40,98 @@ function useNow(on) {
   return now;
 }
 
+/** The size of the element `ref` is on, kept up to date (the last one seen while it isn't drawn, as in a folded window). */
+function useSize(ref) {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w && h) setSize((was) => (was.w === w && was.h === h ? was : { w, h }));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref]);
+  return size;
+}
+
 /**
- * The Console: a row of tabs (one per job, open ones only), "+ New job" and "Closed", and the tab on show below.
- * `tabs`: every tab (see server/consoleTabs.js); `jobs`: every job the page has; `branches`, `defaultBranch`: to say
+ * What the Console shows in its halves (see consoleSplit.js), remembered in this browser for this project: the state,
+ * in line with the open tabs, and `change(fn)`, which makes the next one from it.
+ */
+function useSplit(tabs) {
+  const [project] = useState(() => projectIdFromPath());
+  const [kept, setKept] = useState(() => loadSplit(project));
+  const now = useRef(tabs);
+  now.current = tabs;
+  const state = settle(kept, tabs);
+  useLayoutEffect(() => {
+    if (state !== kept) setKept(state);
+  });
+  useEffect(() => saveSplit(project, state), [project, state]);
+  return [state, (fn) => setKept((s) => fn(settle(s, now.current), now.current))];
+}
+
+/**
+ * The Console: a row of tabs (one per job, open ones only), "+ New job", "Closed" and "Split", and the tab on show below,
+ * or two of them in halves. One half is the active one (the last one clicked or typed in): tabs, the New job form and the
+ * closed list open there, and the other half stays as it is.
+ * `tabs`: every tab (see server/consoleTabs.js); `order`: the ids of the open ones in the order they are shown; `jobs`: every job the page has; `branches`, `defaultBranch`: to say
  * which version each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
  * `branch` may be null (no chat open): a new job then runs on the main line by default.
- * `look`: the tab on show (`onLook(id)` changes it); `focus` changes each time the Console is asked to show a tab (it then
- * leaves the New job form or the closed list, also for the tab already picked); `page` (`onPage(page)`): a web page a job
- * made, shown over the Console's view.
+ * `look`: a tab the Console is asked to show, if any (`onLook(null)` says it has been taken up); `page` (`onPage(page)`): a
+ * web page a job made, shown over the Console's view, both halves. `one`: no room for two halves (a phone, or a page so
+ * narrow that the Console fills it): only the active half shows, and a split is kept for when there is room again.
  * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
  * calls `onShowChat(where)` (see runChat in consoleTabs.js), which opens the chat at the message with its command.
  */
-export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, focus = 0, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
-  const [view, setView] = useState('tab'); // 'tab', 'new' (the New job form) or 'closed' (the closed tabs)
-  const open = openTabs(tabs);
+export function Console({ tabs = [], order = null, jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
+  const [state, change] = useSplit(tabs);
+  const [live, setLive] = useState(null); // the first half's share while the divider is dragged
+  // The closed tab being removed, as it was: its window stays to say how it went, also once the tab (or the list) is gone.
+  const [removing, setRemoving] = useState(null); // { tab, title, runs }
+  const area = useRef(null);
+  const size = useSize(area);
+  const open = openTabs(tabs, order);
   const closed = closedTabs(tabs);
-  const shown = shownTab(tabs, look);
-  // (Asked to show a tab: back from the form or the closed list.)
+  // (Asked to show a tab: in the active half, back from the form or the closed list.)
   useEffect(() => {
-    if (look) setView('tab');
-  }, [look, focus]);
-  const pick = (id) => {
-    setView('tab');
-    onLook?.(id);
-  };
-  const showing = view === 'tab' && !shown ? 'empty' : view;
-  return (
-    <div className="console-body">
-      <div className="term-bar">
-        <div className="term-tabs" role="tablist" aria-label="The Console's jobs">
-          {open.map((t) => {
-            const busy = tabBusy(t, jobs);
-            const queued = tabRuns(t, jobs).at(-1)?.status === 'queued';
-            const active = showing === 'tab' && t === shown;
-            return (
-              <button key={t.id} type="button" role="tab" aria-selected={active} className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}${queued ? ' queued' : ''}`}
-                      onClick={() => pick(t.id)} title={`${tabRuns(t, jobs).at(-1)?.command ?? ''}${queued ? '\n(waiting in the queue)' : ''}`}>
-                <span className="term-tab-name">{tabTitle(t, jobs)}</span>
-                {busy && !queued && <span className="spinner" aria-label="running" />}
-                {queued && <span className="term-tab-queued">waiting</span>}
-              </button>
-            );
-          })}
-          <button type="button" className={`term-add${showing === 'new' ? ' active' : ''}`} onClick={() => setView('new')}
-                  title="Run a command of your own, on the branch you choose">+ New job</button>
-          {closed.length > 0 && (
-            <button type="button" className={`term-add${showing === 'closed' ? ' active' : ''}`} onClick={() => setView((v) => (v === 'closed' ? 'tab' : 'closed'))}
-                    title="The tabs you closed: open one again">Closed ({closed.length})</button>
-          )}
-        </div>
-      </div>
-      <div className="console-view">
-        {showing === 'new' && (
+    if (!look) return;
+    change((s, now) => showTab(s, look, now));
+    onLook?.(null);
+  }, [look]);
+  const pick = (id) => change((s, now) => showTab(s, id, now));
+  // (A tab just made, or opened again, from half `key`: it shows there, also once the person went on in the other half.)
+  const showIn = (key, id) => change((s, now) => showTab(setView(s, 'tab', key), id, now, key));
+  const on = shownHalves(state, one);
+  const two = on.length > 1;
+  const mark = marks(state, tabs, one);
+  const view = (on.find((h) => h.key === state.active) ?? on[0]).view;
+  const layout = drawnLayout(state, size.w);
+  const total = layout === 'side' ? size.w : size.h;
+  const share = clampShare(live ?? state.sizes[layout], total, MIN_HALF[layout]);
+
+  const drawHalf = (h, i) => {
+    const shown = halfTab(state, h, tabs);
+    const active = h.key === state.active;
+    const grow = i === 0 ? share : 1 - share;
+    const name = layout === 'side' ? ['Left half', 'Right half'][i] : ['Top half', 'Bottom half'][i];
+    const use = () => change((s) => activate(s, h.key));
+    return (
+      <div key={h.key} className={`console-half${!on.includes(h) ? ' away' : !two ? '' : active ? ' active' : ' other'}`}
+           style={two ? { flex: `${grow} 1 0px` } : undefined}
+           role={two ? 'group' : undefined} aria-label={two ? `${name}${active ? ' (tabs open here)' : ''}` : undefined}
+           onPointerDownCapture={use} onFocusCapture={use}>
+        {h.view === 'new' && (
           <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch}
-                  onStarted={(tab) => pick(tab.id)} onCancel={open.length ? () => setView('tab') : null} />
+                  onStarted={(tab) => showIn(h.key, tab.id)} onCancel={open.length ? () => change((s) => setView(s, 'tab', h.key)) : null} />
         )}
-        {showing === 'closed' && <ClosedList tabs={closed} jobs={jobs} branches={branches} toast={toast} onOpened={(t) => pick(t.id)} />}
-        {showing === 'empty' && (
+        {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
+                                             onRemove={(t) => setRemoving({ tab: t, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length })} />}
+        {h.view === 'tab' && !shown && !isSplit(state) && (
           <div className="console-empty muted small">
             <p>Nothing in the Console yet.</p>
             <p>
@@ -96,19 +141,56 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
             </p>
           </div>
         )}
-        {showing === 'tab' && shown && (
-          <TabView key={shown.id} tab={shown} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage}
+        {h.view === 'tab' && !shown && isSplit(state) && (
+          <div className="console-tab console-empty console-pick muted small">
+            <p>Nothing here yet. Click a tab above to show it in this half, or start a job with “+ New job”.</p>
+          </div>
+        )}
+        {h.view === 'tab' && shown && (
+          <TabContents key={shown.id} tab={shown} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage}
                    chats={chats} archive={archive} onShowChat={onShowChat} />
         )}
+      </div>
+    );
+  };
+  // (Each half keeps its key and its place in this list however they are laid out, so the page never builds one anew:
+  // its output goes on, and what was typed stays. One that isn't shown for lack of room is only hidden.)
+  const halves = state.halves.map(drawHalf);
+  if (two) {
+    halves.splice(1, 0, <SplitDivider key="divider" layout={layout} share={share} onLive={setLive}
+                                      onShare={(v) => change((s) => setShare(s, layout, v))} />);
+  }
+  return (
+    <div className="console-body">
+      <div className="term-bar">
+        <ConsoleTabRow tabs={open} jobs={jobs} active={mark.active} other={mark.other} onPick={pick} toast={toast} />
+        {/* (Always after the tabs and in sight, however many there are.) */}
+        <div className="term-after">
+          <button type="button" className={`term-add${view === 'new' ? ' active' : ''}`} onClick={() => change((s) => setView(s, 'new'))}
+                  title="Run a command of your own, on the branch you choose">+ New job</button>
+          {closed.length > 0 && (
+            <button type="button" className={`term-add${view === 'closed' ? ' active' : ''}`}
+                    onClick={() => change((s) => setView(s, activeHalf(s).view === 'closed' ? 'tab' : 'closed'))}
+                    title="The tabs you closed: open one again">Closed ({closed.length})</button>
+          )}
+          {!one && (open.length > 0 || isSplit(state)) && (
+            <SplitButton layout={isSplit(state) ? state.layout : null} squeezed={isSplit(state) && layout !== state.layout}
+                         onSplit={(l) => change((s, now) => split(s, l, now))} onUnsplit={() => change(unsplit)} />
+          )}
+        </div>
+      </div>
+      <div className="console-view">
+        <div ref={area} className={`console-halves ${two ? layout : 'single'}`}>{halves}</div>
         {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
       </div>
+      {removing && createPortal(<RemoveTabDialog key={removing.tab.id} {...removing} onClose={() => setRemoving(null)} />, document.body)}
     </div>
   );
 }
 
 /**
  * One tab: a top bar with how the run on show stands and its buttons (Stop while it runs; Run again, Run again on…,
- * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console), its runs as a history
+ * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console, or its own half of it), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
  * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
  * output, the answer box when it waits for one (see JobInput) and what it made.
@@ -189,7 +271,7 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
             </>
           )}
           <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
-                  title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console'}>
+                  title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
             {expanded ? 'Shrink' : 'Expand'}
           </button>
         </span>
@@ -246,6 +328,9 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
     </section>
   );
 }
+
+// (Drawn again only when what it shows changes, so moving the divider between two halves doesn't redraw their outputs.)
+const TabContents = memo(TabView);
 
 /**
  * Who started a run (see runWho): for one that came from a chat still there, a link that opens that chat at the message
@@ -378,10 +463,11 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
 
 /**
  * The closed tabs, latest closed first, each with its command, how many runs and the last one's version, "Open again" and
- * "Remove" (for good, with its output, after asking); "Remove all" at the top does so for every closed tab. The list
+ * "Remove" (for good, with its output: `onRemove(tab)` opens the window that asks, where files its runs made can go too,
+ * see RemoveTab.jsx); "Remove all" at the top removes every closed tab after asking, and never any files. The list
  * itself updates as the server tells the page a tab is gone.
  */
-function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
+function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
   const [removing, setRemoving] = useState(false);
   const reopen = async (t) => {
     try {
@@ -391,20 +477,9 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
       toast?.(err.message, 'error');
     }
   };
-  const remove = async (t) => {
-    if (!window.confirm('Remove this tab and its output for good? This can\'t be undone.')) return;
-    setRemoving(true);
-    try {
-      await api(`/api/console/tabs/${encodeURIComponent(t.id)}/remove`, {});
-    } catch (err) {
-      toast?.(err.message, 'error');
-    } finally {
-      setRemoving(false);
-    }
-  };
   const removeAll = async () => {
     const n = tabs.length;
-    if (!window.confirm(`Remove ${n === 1 ? 'the closed tab' : `all ${n} closed tabs`} and ${n === 1 ? 'its' : 'their'} output for good? This can't be undone.`)) return;
+    if (!window.confirm(`Remove ${n === 1 ? 'the closed tab' : `all ${n} closed tabs`} and ${n === 1 ? 'its' : 'their'} output for good? This can't be undone. Files the jobs made in the project stay.`)) return;
     setRemoving(true);
     try {
       await api('/api/console/closed/remove', {});
@@ -420,7 +495,7 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
         <h3 className="small">Closed tabs</h3>
         {tabs.length > 0 && (
           <button type="button" className="link small console-closed-remove-all" disabled={removing} onClick={removeAll}
-                  title="Remove every closed tab and its output for good">Remove all</button>
+                  title="Remove every closed tab and its output for good (the files their jobs made stay)">Remove all</button>
         )}
       </div>
       <p className="muted small">Their output is kept (and Claude can still read it). Open one again to see it or run it again, or remove it for good.</p>
@@ -438,8 +513,8 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
               </div>
               <span className="console-closed-buttons">
                 <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">Open again</button>
-                <button type="button" className="console-closed-remove" disabled={removing} onClick={() => remove(t)}
-                        title="Remove this tab and its output for good">Remove</button>
+                <button type="button" className="console-closed-remove" disabled={removing} onClick={() => onRemove(t)}
+                        title="Remove this tab and its output for good (it asks first, also whether to delete the files it made)">Remove</button>
               </span>
             </li>
           );

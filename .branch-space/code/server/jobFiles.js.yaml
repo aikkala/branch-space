@@ -1,0 +1,58 @@
+description: "Which files each Console job made in its folder, so that removing its tab for good can offer to delete them too. The folder is listed just before and just after each run; while it runs, the files its own processes have open for writing are looked at through Linux's /proc. Only new files seen that way count as made by the job; every other new file only appeared while it ran. The result is saved with the run, and every file is checked again before it is offered and right before it goes to the computer's bin."
+notes: "Never made from a job's pictures (findPictures), which only go by the time of change. A folder too big or slow to compare, or a record that is incomplete, gives no files for that run, only why."
+symbols:
+  overlaps:
+    description: "Whether two folders are the same one, or one is inside the other, after resolving links: used to tell whether another job or Claude works in the same folder."
+    fingerprint: e09c3863
+  listFolder:
+    description: "Lists every file in a folder (and its sub-folders) without following links, leaving out tools' folders, virtual environments and caches, and stopping with a reason when the folder is too big, too slow to list, gone or unreadable. Never holds the server up."
+    fingerprint: 2ff90ef0
+  lookAt:
+    description: "How a file on the record is now: still as the run left it, gone, changed since, or reached through a link (or not a plain path inside the job's folder at all), in which case it is never touched."
+    fingerprint: d158bae6
+  trackedFiles:
+    description: "Which of some files inside a folder git keeps (also in a project of its own inside it), and which git couldn't say for; both are never offered."
+    fingerprint: "56302e94"
+  JobFiles:
+    description: "The files the jobs of one project made: follows each run from just before it starts to its end, keeps a record per run in the jobs' data folder, offers the files of a tab's runs and moves the ones the person picked to the bin."
+    fingerprint: ceb33ef1
+  JobFiles.before:
+    description: "A run is about to start: its folder is listed (for half a second at most), and the files the tab's earlier runs left as they were are noted, so a later run writing them again can keep them on offer."
+    fingerprint: da8fe23c
+  JobFiles.started:
+    description: "The run's program has started: from now on its processes' open files are looked at, closely in its first moments and then at a calmer pace."
+    fingerprint: "04708e28"
+  JobFiles.alongside:
+    description: "Notes another job running in the same folder at the same time, so the person is told when removing the tab."
+    fingerprint: eced710d
+  JobFiles.lookAtWrites:
+    description: "One look at which files in the folder the run's processes, and every process they started, have open for writing right now; a file is known by its number on the disk, not its name."
+    fingerprint: a20257c3
+  JobFiles.writing:
+    description: "Which file an open file of a process is, when it lies in the job's folder and is open for writing (only reading never counts)."
+    fingerprint: 1ac2e963
+  JobFiles.finish:
+    description: "The run ended: its folder is compared and its record saved in the background, without holding anything up."
+    fingerprint: 89f26dfd
+  JobFiles.compare:
+    description: "What a run made: the files there only afterwards that were made while it ran and not changed since, each marked whether the job was seen writing it, and the earlier runs' files it was seen writing again."
+    fingerprint: 1e94016f
+  JobFiles.save:
+    description: "Writes a run's record (its folder, times, who else was at work there, why it is incomplete if it is, and each new file with its size and times) next to its saved output."
+    fingerprint: 9459952b
+  JobFiles.drop:
+    description: "A run is forgotten: its record goes, never the files it made."
+    fingerprint: 0f17c126
+  JobFiles.merge:
+    description: "The files on the records of a tab's runs, each once, as the last run that made or was seen writing it left it; an incomplete record gives none."
+    fingerprint: d0fd15e0
+  JobFiles.check:
+    description: "Looks at every file on the records again, keeping only those still as the runs left them, inside the folder and not kept by git."
+    fingerprint: f744bf58
+  JobFiles.offer:
+    description: "What the window offers for a tab: the files in two groups (made by this job, appeared while it ran) with path, size and run, how many were left out and why, why some runs offer none, who else was at work in the folder, and whether the bin can be used."
+    fingerprint: 0b7a2ffd
+  JobFiles.remove:
+    description: "Moves the files the person picked to the computer's bin. Only names the offer gave are taken (never a path from the page); everything is checked again, each file once more right before it goes, and nothing is moved while a job or Claude works in that folder or when the bin can't be used."
+    notes: "Returns what was moved, what stayed with the reason, and how many were gone already. Folders are left in place."
+    fingerprint: "60190131"

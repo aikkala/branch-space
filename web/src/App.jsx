@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { planProgress, workingText } from './planProgress.js';
-import { layout, flowPath, mergePath, mainDropLine, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
@@ -148,7 +148,7 @@ export default function App() {
   // The shared Console, in a window of its own (ConsoleWindow.jsx), open or not whether the chat is open or not.
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false); // the queue's list (QueueList.jsx), opened from the top bar
-  const [consoleLook, setConsoleLook] = useState(null); // the Console's tab on show
+  const [consoleLook, setConsoleLook] = useState(null); // a tab the Console is asked to show (null once it has; the Console remembers what is on show, see consoleSplit.js)
   const [consolePage, setConsolePage] = useState(null); // a web page a job made, shown in the Console: { url, title }
   const [consoleFocus, setConsoleFocus] = useState(0); // counts the times the Console was asked to show itself (unfolds it)
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
@@ -1252,7 +1252,7 @@ export default function App() {
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
-  const { lines, merges, nodes, remoteMarks, releaseMarks, combinedMarks = [], history } = graph;
+  const { lines, merges, nodes, remoteMarks, releaseMarks, combinedMarks = [], combinedLinks = [], history } = graph;
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
@@ -1623,6 +1623,21 @@ export default function App() {
               <path key={i} className="merge-strand" d={mergePath(m.from, m.to, theme.shape)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
             ))}
 
+            {/* a branch combined into one step: a dotted line from where the branch was then to that step. Under the branch
+                lines and dots, so those keep their clicks and drags, and out of the way altogether while a branch is dragged. */}
+            {combinedLinks.map((l) => {
+              const d = mergePath(l.from, l.to, theme.shape);
+              return (
+                <g key={`combined-link-${l.sha}`} className={`combined-link ${selectedCommit === l.sha ? 'selected' : ''} ${drag?.moved ? 'passive' : ''}`}
+                   onClick={(e) => { e.stopPropagation(); selectCommit(l.sha); }}>
+                  <path className="hit" d={d} />
+                  <path className="dots" d={d} />
+                  {l.carriesOn && <circle className="from" cx={l.from.x} cy={l.from.y} r={10} />}
+                  <title>{combinedLinkTitle(l)}</title>
+                </g>
+              );
+            })}
+
             {/* branch lines */}
             {lines.map((l) => {
               const status = statusOf(l.name);
@@ -1702,8 +1717,8 @@ export default function App() {
               </g>
             ))}
 
-            {/* a whole branch combined into one step: a ring in the colour of finished work and the branch's name under it;
-                click to look at the step, and from there at the branch's original steps */}
+            {/* a whole branch combined into one step: a ring in the colour of finished work and the branch's name under it
+                (or just how many steps it holds, when the dotted line above leads to the branch); click to look at the step, and from there at the branch's original steps */}
             {combinedMarks.map((m) => (
               <g key={`combined-${m.sha}`} className={`combined-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
                  transform={`translate(${m.node.x},${m.node.y})`}
@@ -1711,7 +1726,7 @@ export default function App() {
                 <circle className="ring" r={9} />
                 <line className="stem" x1={0} y1={9} x2={0} y2={m.labelY - 11} />
                 <text className="name" y={m.labelY} textAnchor="middle">{m.names[0]}</text>
-                <title>{`${m.branch} joined the main line here as one step${m.steps > 1 ? `, combining its ${m.steps} steps` : ''}. Click to see it and the branch's original steps.`}</title>
+                <title>{combinedMarkTitle(m)}</title>
               </g>
             ))}
 
@@ -1855,7 +1870,7 @@ export default function App() {
       {/* The key to the line colours, floating in the bottom-left corner above the task list's button (and beside the
           chat when it takes room on the left, like that button). */}
       <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0}
-              hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkDrawn.length > 0} besideChat={chatDocked} />
+              hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkDrawn.length > 0} hasCombined={combinedLinks.length > 0} besideChat={chatDocked} />
 
       <SidePanel
         open={!!(selected || selectedCommit || selectedFork)}
@@ -2114,6 +2129,7 @@ export default function App() {
       {consoleOpen && (
         <ConsoleWindow
           tabs={state.consoleTabs ?? []}
+          order={state.consoleOrder}
           jobs={state.chatJobs ?? []}
           branches={state.branches}
           defaultBranch={state.defaultBranch}
@@ -2464,7 +2480,7 @@ function PictureHint({ children, onClose }) {
  * The key to the line colours: a small box floating in the bottom-left corner of the picture, apart from the top bar.
  * While a branch is dragged it says what dropping it onto each colour does. Hidden on very narrow screens.
  */
-function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr, hasForkPrs, besideChat }) {
+function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr, hasForkPrs, hasCombined, besideChat }) {
   return (
     <div className={`legend legend-key${besideChat ? ' beside-chat' : ''}`}>
       {dragging ? (
@@ -2479,6 +2495,11 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
       {hasRemote && (
         <span title="Dashed lines and rings show branches as they are on GitHub (the shared copy, e.g. on GitHub). They are never changed from here.">
           <i className="remote-swatch" />on GitHub
+        </span>
+      )}
+      {hasCombined && (
+        <span title="A dotted line leads from a branch to the one step its changes went in as, all combined. Click it to look at that step.">
+          <i className="combined-swatch" />joined as one step
         </span>
       )}
       {hasProposed && (

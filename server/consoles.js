@@ -11,7 +11,7 @@ export const PICTURE_TYPES = {
   '.html': 'page', '.htm': 'page',
 };
 // Folders never looked in for them: tools' own files, installed packages and caches.
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', '.pixi', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.cache', '.next', '.idea', '.gradle', 'target']);
+export const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', '.pixi', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.cache', '.next', '.idea', '.gradle', 'target']);
 export const MAX_PICTURES = 12;
 const MAX_PICTURE_BYTES = 50 * 1024 * 1024;
 const SCAN_ENTRIES = 20_000;

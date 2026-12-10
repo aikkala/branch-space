@@ -1,0 +1,60 @@
+done:
+  - '"Split" offers "Side by side" and "Top and bottom"; the person can switch between them, and "Unsplit" keeps the active half''s tab'
+  - Two halves at most, with one row of tabs that marks both tabs on show, the active half's the clearest
+  - Clicking or focusing a half makes it active; tabs, "+ New job", "Closed" and links open there; a tab already on show in the other half makes that half active
+  - Splitting keeps the current tab in the first half; the second is active with another open tab, or a short hint
+  - Closing a tab on show goes back to one view with the other
+  - The divider is dragged or moved with the arrow keys, with a least size for each half
+  - Each half keeps its output, scrolling, history, answer box and buttons; resizing or switching the layout loses nothing typed and restarts nothing; "Expand" fills only its own half
+  - A web page a job made opens over the whole Console view
+  - The split, layout, divider and tabs are remembered in the browser per project, coping with tabs that are gone
+  - The bars wrap neatly when narrow; too narrow for side by side shows top and bottom until there is room
+  - On phones and narrow pages only the active tab shows, and the split is kept for wider screens
+  - Re-arranging tabs by dragging still works
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Which tab shows in which half, splitting, unsplitting, closing, the halves' sizes and what the browser remembers follow the rules asked for
+    done: [1, 2, 3, 4, 5, 6, 9, 10, 11]
+    files: [web/src/consoleSplit.js, server/consoleSplit.test.js]
+    evidence:
+      - { kind: test, what: "The rules, with gone and repeated tabs, jobs just started, and unreadable memory", test: server/consoleSplit.test.js }
+  - claim: The Console shows two tabs side by side or top and bottom, with a Split menu, one marked row of tabs and an active half with a lit edge
+    done: [1, 2, 3, 4, 5, 8]
+    files: [web/src/Console.jsx, web/src/ConsoleSplit.jsx, web/src/ConsoleTabRow.jsx, web/src/ConsoleWindow.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Side by side, the left half active", file: side-by-side.png }
+      - { kind: picture, what: Top and bottom, file: top-and-bottom.png }
+      - { kind: picture, what: "+ New job in the active half, the other half as it was", file: new-job-in-half.png }
+      - { kind: picture, what: The closed tabs in the active half, file: closed-in-half.png }
+      - { kind: picture, what: The hint when there is no other open tab, file: hint.png }
+      - { kind: picture, what: A web page a job made over both halves, file: web-page-over-both.png }
+      - { kind: file, what: "Checks in a real Chrome with real mouse and keyboard events", file: browser-check.txt, result: "51 checks, all ok, no errors on the page. The tab asked for from outside was one whose job asked for a password; a link in a chat uses the same way in, but was not clicked itself." }
+  - claim: Resizing, switching the layout, splitting and a narrow page keep what was typed, where the person scrolled and the live output, and Expand fills only its own half
+    done: [6, 7]
+    files: [web/src/Console.jsx, web/src/ConsoleSplit.jsx, web/src/JobCard.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "The lower half expanded, the answer being typed above kept", file: expand-one-half.png }
+      - { kind: file, what: "Typed text, number of times the output was fetched, scroll places, divider by mouse and keys", file: browser-check.txt }
+  - claim: A job in the other half that waits for an answer doesn't pull the typing away from the active half
+    done: [3, 7]
+    files: [web/src/JobCard.jsx]
+    evidence:
+      - { kind: file, what: "After a reload with a waiting job in the other half, the active half stays active", file: browser-check.txt }
+  - claim: The split comes back after a reload; a narrow Console shows top and bottom, and a phone or narrow page one tab, without forgetting it
+    done: [9, 10, 11]
+    files: [web/src/Console.jsx, web/src/ConsoleWindow.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Beside the chat, too narrow for side by side", file: beside-chat-narrower.png }
+      - { kind: picture, what: The menu saying why it shows top and bottom, file: split-menu.png }
+      - { kind: picture, what: "On a phone-sized page (simulated by Chrome, not a real phone)", file: phone.png }
+      - { kind: file, what: "Reload, reopening, a remembered tab closed meanwhile, narrow and wide again", file: browser-check.txt }
+  - claim: Dragging tabs and Ctrl+Shift+Left and Right still put them in another order while split
+    done: [12]
+    files: [server/consoleOrder.test.js, web/src/ConsoleTabRow.jsx]
+    evidence:
+      - { kind: test, what: The tabs' order, test: server/consoleOrder.test.js }
+      - { kind: file, what: A real mouse drag and the keyboard while split, file: browser-check.txt }
+  - claim: The guide and the project's descriptions tell about the split view
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: The guide describes it, command: "grep 'Top and bottom' README.md", expect: "Split" }

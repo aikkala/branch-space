@@ -190,5 +190,17 @@ test('a chat card whose job is in the Console becomes one line naming its tab', 
   assert.equal(movedWords({ movedTo: 't1', tabN: 5, toConsole: true, status: 'queued' }), 'Waiting in the queue in the Console, tab 5');
   // One moved while it waited in the queue reads as any moved job.
   assert.equal(movedWords({ movedTo: 't1', tabN: 6, status: 'queued' }), 'Moved to the Console, tab 6');
+  // Taken out of the queue before its turn: it never ran, whether it was sent to the Console or moved there.
+  const removed = { movedTo: 't1', tabN: 7, status: 'stopped', queuedAt: 1, note: 'taken out of the queue' };
+  assert.equal(movedWords({ ...removed, toConsole: true }), 'Taken out of the queue, Console tab 7');
+  assert.equal(movedWords(removed), 'Taken out of the queue, Console tab 7');
+  // One that started and was then stopped did run.
+  assert.equal(movedWords({ ...removed, toConsole: true, startedAt: 2 }), 'Ran in the Console, tab 7');
+  // One that couldn't be started (it has no exit code) says so, whether it was sent to the Console or moved there.
+  const unstarted = { movedTo: 't1', tabN: 8, status: 'failed', queuedAt: 1, error: 'Claude was working on main' };
+  assert.equal(movedWords({ ...unstarted, toConsole: true }), 'Couldn\'t run, Console tab 8');
+  assert.equal(movedWords({ ...unstarted, exitCode: null }), 'Couldn\'t run, Console tab 8');
+  // One that ran and ended with a problem did run.
+  assert.equal(movedWords({ ...unstarted, toConsole: true, startedAt: 2, exitCode: 1, error: null }), 'Ran in the Console, tab 8');
   assert.equal(movedWords({ status: 'done' }), '');
 });

@@ -16,14 +16,26 @@ symbols:
     description: A command on one short line.
     fingerprint: 47fb3063
   openTabs:
-    description: The Console's open tabs, in the order they were opened.
-    fingerprint: e90318dc
+    description: The Console's open tabs, in the order the person put them in; tabs that order misses follow, in the order they were opened.
+    fingerprint: 0a7bf612
   closedTabs:
     description: The closed tabs, latest closed first.
     fingerprint: 39f51157
   shownTab:
-    description: "The tab on show: the one asked for when it is open, else the newest open one."
+    description: "The tab on show: the one asked for when it is open, else the newest open one, wherever it was moved."
     fingerprint: 29f32e2d
+  movedOrder:
+    description: The tabs' order with one moved to just before another or to the end; the very same list when nothing would move.
+    fingerprint: 3499c096
+  steppedOrder:
+    description: The tabs' order with one moved a single place left or right, for the keyboard and the press-and-hold menu.
+    fingerprint: ae3ecb2e
+  dropBefore:
+    description: Which tab a dragged one would land before, from where the mouse is over the row (none means the end).
+    fingerprint: 0bcf1b21
+  edgeSpeed:
+    description: How fast the row of tabs slides while a tab is dragged near or past its end, so tabs out of sight can be reached.
+    fingerprint: edefd97c
   withTab:
     description: The list of tabs with one added or brought up to date from a live update.
     fingerprint: f2968813
@@ -49,8 +61,8 @@ symbols:
     description: "The branches a job can be run on: its own first, then the main line, then the others; for \"New job\" the chat's branch comes first, marked as such."
     fingerprint: 443e4f2c
   movedWords:
-    description: The one line a command's card in the chat becomes once its job is in the Console, such as "Moved to the Console, tab 3", or for one sent there when approved, how it stands ("Waiting in the queue in the Console, tab 3").
-    fingerprint: 0bb2ff83
+    description: The one line a command's card in the chat becomes once its job is in the Console, such as "Moved to the Console, tab 3", or for one sent there when approved, how it stands ("Waiting in the queue in the Console, tab 3"); one taken out of the queue before it ran, or that couldn't be started, says that instead.
+    fingerprint: 4a5b117c
   shortVersion:
     description: "A version as the person sees it: its first 7 characters."
     fingerprint: e4a615fa

@@ -6,6 +6,7 @@ symbols:
     responsibilities:
       - Pan and zoom the picture, with the mouse wheel or, on touch screens, one finger to pan and two to pinch-zoom (touch.js)
       - Drag a branch onto another to merge it, recolouring branches while dragging; meanwhile a faint line carries the main line on to the picture's right edge, and a drop anywhere on it is a drop on the main line (drawn under everything, so other branches' lines and dots keep their own drops)
+      - Join a branch to the step it was combined into with a dotted line, under the branches' own lines and dots so it never takes their clicks or drags
       - Open the side panel, dialogs and other views and pass their actions to the server
       - Open what the address or a clicked notification asks for, a branch, its chat or the task list
       - Go over to Code Space with the tall button on the right (the picked branch, else the one the project folder is on) and back with the one on Code Space's left
@@ -25,7 +26,7 @@ symbols:
       - Keep the top bar on one line, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight; on a phone everything that may fold, Code Space and Settings too, is in "More"
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "48486d6a"
+    fingerprint: "1046aba5"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.
@@ -34,8 +35,8 @@ symbols:
     description: The "Click a commit dot…" hint at the bottom middle of the picture. It measures itself against the colour key and the task list's buttons and moves up above them when they would meet (as on a tablet), or hides when that would take it too far up.
     fingerprint: e8cef5d9
   Legend:
-    description: The key to the line colours, a small box floating in the picture's bottom-left corner (above the task list's button, apart from the top bar), which changes while a branch is being dragged. It explains PR lines, including the red ones for PRs that clash.
-    fingerprint: 1e7fd226
+    description: The key to the line colours, a small box floating in the picture's bottom-left corner (above the task list's button, apart from the top bar), which changes while a branch is being dragged. It explains PR lines, including the red ones for PRs that clash, and the dotted line to a step a branch was combined into.
+    fingerprint: c39dcac3
   herePinSpace:
     description: How much room the "Your project folder" pin's text takes, so release flags are placed clear of it.
     fingerprint: 4dacdb69

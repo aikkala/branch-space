@@ -524,6 +524,7 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
     signalAll('SIGKILL');
   };
   return {
+    pid: child.pid ?? null,
     stop: () => {
       if (!ended) signalAll(windows ? 'SIGTERM' : 'SIGINT');
     },
