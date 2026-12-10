@@ -191,6 +191,86 @@ test('updating a customised version brings in the official changes and keeps the
   }
 });
 
+test('a change taken out of the customisation by rewriting its history stays out, and the official changes stay in', async () => {
+  for (const updated of [false, true]) {
+    const s = await setup();
+    try {
+      await commit(s.custom, 'keep.txt', 'kept\n');
+      await commit(s.custom, 'removed.txt', 'taken out later\n');
+      assert.equal(useMyVersion(s.app, { customPath: s.custom, ...s.opts }).switched, true);
+      assert.equal(s.read('removed.txt'), 'taken out later');
+      if (updated) {
+        await s.publish('version.txt', 'v2\n');
+        assert.equal(updateMyVersion(s.app, s.opts).updated, true);
+      }
+
+      // The person rewrites the history of their copy: the last change is taken out, and another one made.
+      await git(['reset', '-q', '--hard', 'HEAD~1'], { cwd: s.custom });
+      await commit(s.custom, 'new.txt', 'new\n');
+      assert.equal(s.state().newer, 1);
+
+      assert.deepEqual(useMyVersion(s.app, { customPath: s.custom, ...s.opts }), { switched: true, note: null, broken: false });
+      assert.equal(await s.branch(), MY_BRANCH);
+      assert.equal(s.read('removed.txt'), null, 'the change taken out does not come back');
+      assert.equal(s.read('keep.txt'), 'kept');
+      assert.equal(s.read('new.txt'), 'new');
+      assert.equal(s.read('version.txt'), updated ? 'v2' : 'v1', 'the official changes the app had are kept');
+      assert.equal(s.state().newer, 0);
+    } finally {
+      s.cleanup();
+    }
+  }
+});
+
+test('a customisation that only lost changes is offered, and used as it is', async () => {
+  for (const updated of [false, true]) {
+    const s = await setup();
+    try {
+      await commit(s.custom, 'keep.txt', 'kept\n');
+      await commit(s.custom, 'removed.txt', 'taken out later\n');
+      useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+      if (updated) {
+        await s.publish('version.txt', 'v2\n');
+        assert.equal(updateMyVersion(s.app, s.opts).updated, true);
+      }
+      assert.equal(s.state().newer, 0);
+
+      // Only taken out: nothing new was made, but the app's version is no longer the person's.
+      await git(['reset', '-q', '--hard', 'HEAD~1'], { cwd: s.custom });
+      assert.equal(s.state().newer, 1);
+      assert.equal(useMyVersion(s.app, { customPath: s.custom, ...s.opts }).switched, true);
+      assert.equal(s.read('removed.txt'), null);
+      assert.equal(s.read('keep.txt'), 'kept');
+      assert.equal(s.read('version.txt'), updated ? 'v2' : 'v1');
+      assert.equal(s.state().newer, 0);
+    } finally {
+      s.cleanup();
+    }
+  }
+});
+
+test('going back to your version after trying a branch leaves out a change taken out of it meanwhile', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'removed.txt', 'taken out later\n');
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    await s.publish('version.txt', 'v2\n');
+    assert.equal(updateMyVersion(s.app, s.opts).updated, true);
+
+    await customBranch(s, 'feature/x', 'feature.txt', 'trying it\n');
+    assert.equal(tryBranch(s.app, { customPath: s.custom, branch: 'feature/x', ...s.opts }).switched, true);
+    await git(['reset', '-q', '--hard', 'HEAD~1'], { cwd: s.custom });
+
+    assert.equal(stopTrying(s.app, { customPath: s.custom, ...s.opts }).switched, true);
+    assert.equal(await s.branch(), MY_BRANCH);
+    assert.equal(s.read('removed.txt'), null);
+    assert.equal(s.read('feature.txt'), null);
+    assert.equal(s.read('version.txt'), 'v2');
+  } finally {
+    s.cleanup();
+  }
+});
+
 test('when the official changes clash with the customisation, the app keeps its version and says so', async () => {
   const s = await setup();
   try {

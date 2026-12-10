@@ -1,0 +1,38 @@
+done:
+  - When the person's customised copy had its history rewritten to take a change out, "Use my latest version" runs their version as it is now, without that change.
+  - The official updates the app had already brought into the person's version are still kept.
+  - The same holds when going back to the person's version after trying a branch.
+  - A customised copy that only lost changes (nothing new added) is still offered as something new to use.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: '"Use my latest version" keeps only the official updates of the version the app ran, so a change taken out of the customised copy no longer comes back.'
+    done: [1, 2, 3]
+    files: [server/myversion.js, server/myversion.test.js]
+    evidence:
+      - kind: test
+        what: Rewritten history, with and without official updates, and after trying a branch
+        test: server/myversion.test.js
+        result: The three new tests fail on the old code (the removed file came back) and pass now; all 20 tests in the file pass.
+      - kind: command
+        what: The app's version tests
+        command: node --test server/myversion.test.js
+        expect: "fail 0"
+  - claim: When the customised copy only lost changes, the app still counts that as a new change, so "Use my latest version" is offered.
+    done: [4]
+    files: [server/myversion.js, server/myversion.test.js]
+    evidence:
+      - kind: test
+        what: A customisation that only lost changes is offered and used as it is
+        test: server/myversion.test.js
+        result: Before, the app saw nothing new (the button stayed hidden); now it counts one new change and uses the copy as it is.
+  - claim: The README and the Code Space descriptions explain that the copy is taken as it is now, keeping only official updates.
+    done: [1, 2]
+    files: [README.md, .branch-space/code/server/myversion.js.yaml, .branch-space/evidence/feature_stop-removed-changes-from-coming.yaml]
+    evidence:
+      - kind: command
+        what: Code Space descriptions are up to date for this file
+        command: node bin/branch-space.js map status
+        result: No entries of server/myversion.js listed as out of date.
+      - kind: text
+        what: Full checks
+        text: npm test (1235 tests, 0 failing), npm run lint and npx vite build all pass.

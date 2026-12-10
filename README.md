@@ -671,6 +671,9 @@ What the buttons do:
 - **Use my version** fetches your copy's `main` into the installed copy, checks it out there as `my-version`, installs
   it and restarts. **Switch to this branch** does the same with one of your other branches, as `trying-a-branch`. If
   the install fails, or the app crashes within a minute of restarting, it goes back automatically.
+- **Use my latest version** takes your copy's `main` as it is now, even if you rewrote its history (reset, amended or
+  rebased it): of the version the app ran before, it keeps only the official changes **Update app** brought in, so a
+  change you took out stays out.
 - **Update app**, while you run your version, merges the official changes into `my-version`. Your customised copy only
   gets them when you pull.
 - **Suggest this to Branch Space**, on a branch, pushes that branch's changes to `suggestion/<title>` in your GitHub
