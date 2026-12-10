@@ -148,7 +148,7 @@ test('full-screen, the page keeps clear of the notch and the home bar', () => {
   // Wider screens (a tablet): the page as a whole keeps inside the safe area…
   assert.match(css, /#root \{ padding: env\(safe-area-inset-top\) env\(safe-area-inset-right\) env\(safe-area-inset-bottom\) env\(safe-area-inset-left\); \}/);
   // …while the phone layout pads its own bars instead, so they aren't padded twice.
-  const phone = css.slice(css.indexOf('@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {'));
+  const phone = css.slice(css.indexOf('@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {'));
   assert.match(phone, /#root \{ padding: 0; \}/);
   for (const [what, re] of [
     ['the top bar', /\.topbar \{ padding: calc\(8px \+ env\(safe-area-inset-top\)\)/],

@@ -74,7 +74,9 @@ test('the phone width is the width at which the top bar already stacks', () => {
 });
 
 test('a phone turned sideways (a short touch screen) counts as a phone, a short window with a mouse does not', () => {
-  assert.equal(PHONE_QUERY, '(max-width: 640px), (pointer: coarse) and (max-height: 500px)');
+  assert.equal(PHONE_QUERY, '(max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px)');
+  assert.ok(PHONE_QUERY.includes('(pointer: coarse) and (hover: none) and (max-width: 900px)'), 'a big phone, or "desktop site" width, counts too');
+  assert.ok(!PHONE_QUERY.includes('hover: hover'), 'a computer or tablet with a mouse is not a phone')
 });
 
 test('styles.css uses the same rule for phones as the page does', () => {
