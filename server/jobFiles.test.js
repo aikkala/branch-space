@@ -436,7 +436,40 @@ test('when the bin can\'t be used nothing is deleted, and it says so', needsLinu
     assert.match(offer.bin, /bin can't be used right now/);
     await assert.rejects(s.tabs.removeWithFiles(r.tab, keysOf(offer, 'a.out', 'b.out')), /bin can't be used right now[^]*Nothing was deleted/);
     assert.ok(fs.existsSync(s.at('a.out')) && fs.existsSync(s.at('b.out')) && s.tabs.get(r.tab));
-    assert.throws(() => binFor(s.repo, { platform: 'win32' }), /on Windows yet/);
+    // On Windows: a disk without the person's own Recycle Bin folder.
+    assert.throws(() => binFor(s.repo, { platform: 'win32', sid: 'S-1-5-21-1-2-3-1001', top: s.dir }), /no Recycle Bin[^]*File Explorer/);
+  } finally {
+    s.done();
+  }
+});
+
+test('on Windows the picked files go to the Recycle Bin of their disk, with the note "Restore" needs', needsLinux, async () => {
+  // (Windows' own folders, made here in a test folder standing in for the disk: Linux runs the same steps.)
+  const sid = 'S-1-5-21-1-2-3-1001';
+  const s = setUp();
+  const recycle = path.join(s.dir, '$Recycle.Bin', sid);
+  s.jobs.files.bin = { platform: 'win32', sid, top: s.dir };
+  try {
+    const r = run(s, `${slowly('a.out')}; ${slowly('b.csv')}`);
+    await r.end();
+    s.tabs.close(r.tab);
+    const offer = await s.tabs.files(r.tab);
+    assert.match(offer.bin, /no Recycle Bin/, 'Windows makes that folder, never Branch Space');
+    await assert.rejects(s.tabs.removeWithFiles(r.tab, keysOf(offer, 'a.out')), /no Recycle Bin[^]*Nothing was deleted/);
+    assert.equal(fs.existsSync(recycle), false);
+    fs.mkdirSync(recycle, { recursive: true });
+    const ready = await s.tabs.files(r.tab);
+    assert.equal(ready.bin, null);
+    const res = await s.tabs.removeWithFiles(r.tab, keysOf(ready, 'a.out'));
+    assert.deepEqual([res.moved, res.removed], [[{ path: 'a.out', size: 2 }], [r.tab]]);
+    const names = fs.readdirSync(recycle).sort();
+    assert.equal(names.length, 2);
+    assert.match(names[0], /^\$I[A-Z0-9]{6}\.out$/);
+    assert.equal(names[1], `$R${names[0].slice(2)}`);
+    assert.equal(fs.readFileSync(path.join(recycle, names[1]), 'utf8'), 'xx');
+    const note = fs.readFileSync(path.join(recycle, names[0]));
+    assert.equal(note.subarray(28, note.length - 2).toString('utf16le'), s.at('a.out'));
+    assert.ok(!fs.existsSync(s.at('a.out')) && fs.existsSync(s.at('b.csv')));
   } finally {
     s.done();
   }
@@ -463,7 +496,7 @@ test('a file that can\'t be moved stays, is reported, and keeps the tab; the oth
   }
 });
 
-test('files in the bin keep apart when they have the same name, and one already there is never replaced', { skip: process.platform === 'win32' && 'no bin on Windows yet' }, () => {
+test('files in the bin keep apart when they have the same name, and one already there is never replaced', { skip: process.platform === 'win32' && 'the Linux and Mac bins' }, () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-bin-')));
   try {
     const opts = { platform: 'linux', env: { XDG_DATA_HOME: path.join(dir, 'share') }, home: path.join(dir, 'home') };

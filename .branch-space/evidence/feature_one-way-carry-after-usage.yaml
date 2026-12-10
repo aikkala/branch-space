@@ -1,0 +1,55 @@
+done:
+  - While autopilot holds a task stopped by the usage limit, "Continue this task" on its branch doesn't start Claude separately; the branch says autopilot carries on there at the reset time, with "Carry on now", and the server does the same for an old page or a double click
+  - With autopilot off, continuing the branch takes over the waiting task (same task, title, model and gathering branch) instead of making a new one
+  - Autopilot never starts a second copy of a task on a new branch when Claude is already working on its branch
+  - The paused note has a hint to click "Carry on now" after switching to another Claude account
+  - Found out whether autopilot can start tasks while paused, and fixed it where it was a bug
+  - Tests for all of the above, Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: While autopilot holds a waiting task on a branch, "Continue this task" there (and the task's own Continue button) carries autopilot on, exactly like "Carry on now", instead of starting a separate job; "Start over" is not offered and is refused there.
+    done: [1, 6]
+    files: [server/tasks.js, server/project.js, web/src/SidePanel.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/taskActions.js]
+    evidence:
+      - { kind: test, what: Continue on a held branch carries autopilot on, one task, test: server/tasks.test.js }
+      - { kind: test, what: Through the real routes with a stand-in Claude, one task, one carry-on, no new branch, a second click refused, test: server/continueHeld.test.js }
+      - { kind: test, what: The page knows when autopilot holds a branch, test: server/taskActions.test.js }
+      - kind: text
+        what: What the branch panel shows instead of "Continue this task"
+        text: "Autopilot carries on here by itself at 15:30, when Claude's usage limit resets. · Carry on now — Switched to another Claude account? Click Carry on now. If the limit is still used up, autopilot just pauses again. To carry on by hand instead, stop autopilot first."
+        result: Not screenshotted; the app can't be started from this job without running the real project's autopilot.
+  - claim: Continuing a branch takes over the task waiting there after the usage limit (also "Start over" with autopilot off), keeping its id, title, model and gathering branch; no new task.
+    done: [2, 6]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: continued takes over the waiting resumeFrom task, test: server/tasks.test.js }
+      - { kind: test, what: Autopilot off, Continue on the branch through the route, test: server/continueHeld.test.js }
+  - claim: When autopilot carries a task on and Claude already works on its branch, the task is taken as being built there instead of being copied to a new branch; a branch whose work can't be continued still starts fresh from that work.
+    done: [3, 6]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: No second copy while the branch is being worked on, test: server/tasks.test.js }
+  - claim: The yellow paused note says "Switched to another Claude account? Click Carry on now", and that it is safe to try.
+    done: [4]
+    files: [web/src/TasksPanel.jsx]
+    evidence:
+      - { kind: command, what: The hint is in the paused note, command: "grep -c 'Switched to another Claude account? Click Carry on now' web/src/TasksPanel.jsx", expect: "1" }
+  - claim: Autopilot no longer starts further tasks after it pauses part-way through starting a batch (a bug); a pause still in the saved state after a start otherwise comes from a later job hitting the limit again, which is expected.
+    done: [5, 6]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: Pause arriving while starting tasks stops the rest, test: server/tasks.test.js }
+      - kind: text
+        what: What was found about starting while paused
+        text: >
+          Autopilot's tick checks the pause only once at the top of each round. While it awaits starting one task (maxParallel 2 or 3), another
+          job can hit the usage limit and pause autopilot; the loop then still started the next task. That was a bug: it now checks before
+          each start. "Carry on now" clears the pause, so a "paused until 3:30" seen after a start means a job hit the limit again and paused it
+          anew (a job started before the switch keeps the old account), which is expected. Building one task by hand from the task list while
+          paused stays allowed, but a task autopilot holds is now carried on by autopilot.
+  - claim: Code Space descriptions updated for the changed and new code and tests.
+    done: [6]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description of the changed code is out of date, command: "node bin/branch-space.js map status | grep -E 'tasks.js#Tasks\\.(waitingOn|heldByAutopilot|carryOnHeld|continued|start)|autopilotHolds|HeldByAutopilot|#TaskDialog|resetText' ; test $? -eq 1" }
+      - { kind: command, what: Full test suite, command: "npm test", result: "1333 tests, all pass" }

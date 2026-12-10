@@ -1,0 +1,12 @@
+done:
+  - The switch label is just the knob plus "Auto", with role="switch", aria-checked, an aria-label and the old hover titles
+  - "needed by task #N" is gone from the side column and shown in the task's grey info line when the switch is shown
+  - On/off/disabled looks are unchanged; clicking still toggles autopilot for the task
+claims:
+  - claim: The task card's autopilot switch is narrower (knob + "Auto") and the "needed by" note moved to the grey info line
+    done: [1, 2, 3]
+    files: [web/src/TasksPanel.jsx, web/src/styles.css, .branch-space/code/web/src/TasksPanel.jsx.yaml]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: built }
+      - { kind: command, what: Autopilot toggle tests still pass, command: "node --test server/autopilotToggle.test.js" }
+      - { kind: text, what: Not checked, text: "No screenshot taken: the app could not be run from this worktree (port 3001 belongs to the user's instance). The click handler and the on/off/disabled CSS rules are unchanged; only the label text, aria-label, the removed note and a slightly smaller gap/padding changed." }

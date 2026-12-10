@@ -171,3 +171,46 @@ export function RemoveTabDialog({ tab, title, runs, onClose }) {
     </Modal>
   );
 }
+
+/**
+ * "Remove all" on the closed Console tabs (`items`: { id, title, runs } for each tab about to go): lists them, and removes
+ * them all with their saved output for good once confirmed. Never any files the jobs made.
+ */
+export function RemoveAllTabsDialog({ items, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const n = items.length;
+  const close = () => !busy && onClose();
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/api/console/closed/remove', {});
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={close} label="Remove all closed tabs?" className="remove-tab">
+      <div className="job-files">
+        <h2>{n === 1 ? 'Remove the closed tab?' : `Remove all ${n} closed tabs?`}</h2>
+        <p>{n === 1 ? 'This tab and its saved output go' : 'These tabs and their saved output go'} for good. This can&apos;t be undone. Files the jobs made in the project stay.</p>
+        <ul className="job-files-list" aria-label="Tabs to remove">
+          {items.map((t) => (
+            <li key={t.id}>
+              <span className="job-files-path" title={t.title}>{t.title}</span>
+              <span className="muted small job-files-size">{t.runs} {t.runs === 1 ? 'run' : 'runs'}</span>
+            </li>
+          ))}
+        </ul>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button type="button" onClick={close} disabled={busy}>Cancel</button>
+          <button type="button" className="danger" onClick={remove} disabled={busy}>{busy ? 'Removing…' : n === 1 ? 'Remove tab' : `Remove all ${n} tabs`}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

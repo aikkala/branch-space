@@ -1,2 +1,2 @@
 description: >
-  Checks the task list: titles, usage-limit failures, Claude's planning, and autopilot starting tasks in order.
+  Checks the task list: titles, usage-limit failures, Claude's planning, autopilot starting tasks in order, and carrying on after a usage limit only once (no second task, no second copy, nothing started while paused).

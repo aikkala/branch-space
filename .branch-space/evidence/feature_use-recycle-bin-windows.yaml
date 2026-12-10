@@ -1,0 +1,29 @@
+done:
+  - On Windows, "Also delete files" when removing a Console tab moves the ticked files to the Recycle Bin instead of being turned off
+  - Files go to the Recycle Bin of the disk they are on, with the note Windows needs so "Restore" in File Explorer puts them back
+  - Files are only ever renamed into the bin, never copied or deleted for good, and a file already in the bin is never replaced
+  - When no Recycle Bin can be used, nothing is deleted and the window says why in plain words
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: On Windows the bin code finds the person's own folder in the Recycle Bin of the file's disk and renames the file into it as Windows does ($R name plus a $I note with its old place, size and time).
+    done: [1, 2, 3]
+    files: [server/recycleBin.js]
+    evidence:
+      - { kind: test, what: Recycle Bin note format, naming and never replacing, test: server/recycleBin.test.js }
+      - { kind: test, what: Removing a tab with its files on Windows end to end, test: server/jobFiles.test.js }
+      - kind: command
+        what: The note's date counts from 1601 as Windows does
+        command: "node -e \"import('./server/recycleBin.js').then(m=>console.log(m.recycleNote('C:\\\\a.txt',5,new Date(Date.UTC(2026,11,11,9,30))).readBigInt64LE(16)))\""
+        expect: "134414550000000000"
+        result: Matches the value Python's calendar gives for 2026-12-11 09:30 UTC.
+  - claim: When the person's Recycle Bin folder isn't there, is a link, or who they are can't be found out, nothing is deleted or made, and the window explains (deleting a file in File Explorer once sets the bin up).
+    done: [4]
+    files: [server/recycleBin.js, server/jobFiles.test.js, server/recycleBin.test.js]
+    evidence:
+      - { kind: test, what: Refusals leave every file in place, test: server/recycleBin.test.js }
+      - { kind: test, what: The offer shows the reason and removing is refused until the bin is there, test: server/jobFiles.test.js }
+  - claim: The README and the Code Space description say Windows uses the Recycle Bin now.
+    done: [1]
+    files: [README.md, .branch-space/code/server/recycleBin.js.yaml, .branch-space/evidence/feature_use-recycle-bin-windows.yaml]
+    evidence:
+      - { kind: text, what: Not tested on a real Windows computer, text: "All tests ran on Linux, with a test folder standing in for a Windows disk; the steps are the same, but how File Explorer shows the files was not seen here." }
