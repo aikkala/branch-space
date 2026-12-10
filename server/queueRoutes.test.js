@@ -271,14 +271,15 @@ test('a command waiting in the queue moves to the Console keeping its place, and
       '```run queue console\nsh step.sh d\n```',
       '```run\nsh step.sh e\n```',
       '```run queue console\nsh step.sh f\n```',
+      '```run queue console\nsh step.sh g\n```',
     ].join('\n\n'));
     await call('/chat', { text: 'queue these', branch: 'main' });
     const view = await until(() => {
       const v = chat();
       const runs = v.messages.filter((x) => x.role === 'run');
-      return v.status === 'idle' && runs.length === 6 && runs.every((m) => !m.checking) && v;
+      return v.status === 'idle' && runs.length === 7 && runs.every((m) => !m.checking) && v;
     });
-    const [a, b, c, d, e, f] = view.messages.filter((m) => m.role === 'run');
+    const [a, b, c, d, e, f, g] = view.messages.filter((m) => m.role === 'run');
     assert.equal(d.toConsole, true, 'the card knows Claude marked it for the Console (its tick box starts ticked)');
     assert.ok(!a.toConsole);
     for (const m of [a, b, c]) await call('/chat/run/approve', { branch: 'main', id: m.id, queue: true });
@@ -316,6 +317,19 @@ test('a command waiting in the queue moves to the Console keeping its place, and
     await call(`/chat-jobs/${card(f.id).jobId}/unqueue`);
     assert.equal(card(f.id).status, 'stopped');
     assert.equal(movedWords(card(f.id)), `Taken out of the queue, Console tab ${card(f.id).tabN}`);
+
+    // One whose turn comes while Claude is working on its branch can't start: its line says so, not that it ran.
+    await call('/chat/run/approve', { branch: 'main', id: g.id, queue: true, inConsole: true });
+    const { liveWork } = project.chats;
+    project.chats.liveWork = async () => true;
+    try {
+      await project.chats.startQueued(card(g.id).jobId);
+    } finally {
+      project.chats.liveWork = liveWork;
+    }
+    assert.equal(card(g.id).status, 'failed');
+    assert.match(job(g.id).error, /Claude was working on main/);
+    assert.equal(movedWords(card(g.id)), `Couldn't run, Console tab ${card(g.id).tabN}`);
 
     // "In the Console" ticked on "Run now": it runs straight in a Console tab of its own.
     await call('/chat/run/approve', { branch: 'main', id: e.id, inConsole: true });

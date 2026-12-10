@@ -61,8 +61,8 @@ symbols:
     description: "The branches a job can be run on: its own first, then the main line, then the others; for \"New job\" the chat's branch comes first, marked as such."
     fingerprint: 443e4f2c
   movedWords:
-    description: The one line a command's card in the chat becomes once its job is in the Console, such as "Moved to the Console, tab 3", or for one sent there when approved, how it stands ("Waiting in the queue in the Console, tab 3"); one taken out of the queue before it ran says that instead.
-    fingerprint: ad0e460e
+    description: The one line a command's card in the chat becomes once its job is in the Console, such as "Moved to the Console, tab 3", or for one sent there when approved, how it stands ("Waiting in the queue in the Console, tab 3"); one taken out of the queue before it ran, or that couldn't be started, says that instead.
+    fingerprint: 4a5b117c
   shortVersion:
     description: "A version as the person sees it: its first 7 characters."
     fingerprint: e4a615fa
