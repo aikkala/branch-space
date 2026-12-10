@@ -87,7 +87,7 @@ symbols:
   Tasks.add:
     description: >
       Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
-    fingerprint: 1d8d4c50
+    fingerprint: 3db1f149
   Tasks.hideNote:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.

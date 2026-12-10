@@ -3,8 +3,8 @@ description: >
 symbols:
   Window:
     description: >
-      A window with a bar to drag, grips on its edges to resize it (neither on a phone), and the same buttons as the chat: fold it away, put it back in its usual place and size, fill the page (double-clicking the bar does too; Escape undoes it) and close. Its usual classes decide where it sits until it is moved.
-    fingerprint: "1382b487"
+      A window with a bar to drag, grips on its edges to resize it (neither on a phone), and the same buttons as the chat: fold it away, put it back in its usual place and size, fill the page (double-clicking the bar does too; Escape undoes it) and close. Its usual classes decide where it sits until it is moved; its owner can instead make it follow another box while that moves.
+    fingerprint: "8ae7f3a7"
   useWindow:
     description: >
       Where a window is, whether it is folded away and whether it fills the page; remembers where a named panel was moved, and brings a folded window back when asked or when it is given something new to show (another branch picked).

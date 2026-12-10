@@ -6,7 +6,7 @@ symbols:
     fingerprint: 5cd11dd1
   Chats.envFor:
     description: The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment.
-    fingerprint: 763099db
+    fingerprint: bbd30412
   Chats.resend:
     description: >
       Sends the person's last message again when Claude's reply to it didn't come (a usage limit, a crash): the unanswered message is taken out and sent afresh, with its files.
@@ -235,7 +235,7 @@ symbols:
     fingerprint: a4055d8c
   Chats.startRun:
     description: "Starts an approved command as a job in the chat's folder with the project's environment, recording the version it runs on; one Claude marked for the Console (```run console```) gets a Console tab of its own, and its card becomes the one line naming it."
-    fingerprint: de018c13
+    fingerprint: 87bb53a0
   Chats.dropPendingRuns:
     description: "Commands still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead; when the chat is closed, also those approved but waiting for the command before them."
     fingerprint: "6a896b34"
@@ -277,7 +277,7 @@ symbols:
     fingerprint: e01933ff
   Chats.startLater:
     description: "Runs a queued command whose time has come as a job of its own, in the chat's folder and the project's environment (see Chats.envFor), recording the version it runs on; when it ends, its card says how and other commands waiting on work are looked at again."
-    fingerprint: 74a405a7
+    fingerprint: c3a7aabd
   Chats.laterRunningCount:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
