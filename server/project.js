@@ -2319,6 +2319,10 @@ export async function openProject(repoArg, opts = {}) {
   // Send the main line's new changes to its shared copy (GitHub). Never overwrites anything there.
   let sendingMain = null;
   router.post('/send-main', wrap(async (_req, res) => {
+    // The customised copy offers its changes through "Suggest", never straight to the official Branch Space.
+    if (currentCustomisation()?.path === repoPath) {
+      throw new Error('This is your customised copy, so its main line can\'t be sent to Branch Space directly. Use "Suggest all of my version" at the top instead.');
+    }
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     if (jobs.isRunning(defaultBranch)) throw new Error(`Claude is still working on '${defaultBranch}'. Wait for it to finish first.`);
     if (sendingMain) throw new Error(`${defaultBranch} is being sent already`);
