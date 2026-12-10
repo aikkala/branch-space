@@ -327,6 +327,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .legend i.remote-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--c-remote); }
 .legend i.fork-swatch { width: 16px; height: 0; border-radius: 0; border-top: 1.5px solid var(--c-fork-line); opacity: 0.7; }
+.legend i.combined-swatch { width: 16px; height: 0; border-radius: 0; border-top: 3px dotted var(--c-combined-line); }
 .legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
 .legend i.pr-swatch.conflict { border-top-color: var(--c-conflict); }
 /* The branch picture's key to the line colours: a small box floating in the bottom-left corner, above the task
@@ -414,7 +415,15 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .remote-mark.selected .ring { stroke-width: 3; }
 .remote-mark .name { fill: var(--c-remote); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 /* A whole branch combined into one step on the main line (see joinMethod.js): a ring and the branch's name under it. */
-:root, [data-theme] { --c-combined: var(--c-clean); }
+:root, [data-theme] { --c-combined: var(--c-clean); --c-combined-line: var(--c-combined); }
+/* The line from a branch to the step it was combined into: round dots, where a normal merge line (.merge-strand) has dashes. */
+.combined-link { cursor: pointer; }
+.combined-link path { fill: none; stroke-linecap: round; }
+.combined-link .hit { stroke: transparent; stroke-width: 12; }
+.combined-link .dots { stroke: var(--c-combined-line); stroke-width: 3.2; stroke-dasharray: 0.1 7.5; pointer-events: none; }
+.combined-link .from { fill: none; stroke: var(--c-combined-line); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 0.1 5.13; pointer-events: none; }
+.combined-link:hover .dots, .combined-link.selected .dots { stroke-width: 4.4; }
+.combined-link.passive { pointer-events: none; }
 .combined-mark { cursor: pointer; }
 .combined-mark .ring { fill: none; stroke: var(--c-combined); stroke-width: 2; }
 .combined-mark .stem { stroke: var(--c-combined); stroke-width: 1.2; opacity: 0.6; }
