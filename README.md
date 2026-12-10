@@ -444,7 +444,7 @@ You need [Node.js](https://nodejs.org) 18 or newer, git 2.38 or newer, and
 [Claude Code](https://claude.com/claude-code) signed in with `claude auth login`. Then:
 
 ```bash
-git clone git@github.com:aikkala/branch-space.git ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh
+git clone https://github.com/aikkala/branch-space.git ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh
 branch-space
 ```
 

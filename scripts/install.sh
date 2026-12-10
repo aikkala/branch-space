@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs (or updates) the `branch-space` command from this copy of Branch Space:
-#   git clone git@github.com:aikkala/branch-space.git ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh
+#   git clone https://github.com/aikkala/branch-space.git ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh
 # Running it again (or `branch-space --update`) picks up a newer version after `git pull`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
