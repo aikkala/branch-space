@@ -49,18 +49,56 @@ export function tabTitle(t, jobs = []) {
   return `${t.n} · ${t.name || shortCommand(last?.command) || 'job'}`;
 }
 
-/** The Console's open tabs (in the order they were opened) and its closed ones (the latest closed first). */
-export function openTabs(tabs = []) {
-  return tabs.filter((t) => !t.closed).sort((a, b) => a.n - b.n);
+/**
+ * The Console's open tabs, in the order the person put them in (`order`: ids, kept by the server; ones no longer there
+ * are skipped), then those it doesn't mention, in the order they were opened; and its closed ones (the latest closed first).
+ */
+export function openTabs(tabs = [], order = null) {
+  const place = new Map((order ?? []).map((id, i) => [id, i]));
+  const at = (t) => place.get(t.id) ?? Infinity;
+  return tabs.filter((t) => !t.closed).sort((a, b) => (at(a) === at(b) ? a.n - b.n : at(a) - at(b)));
 }
 export function closedTabs(tabs = []) {
   return tabs.filter((t) => t.closed).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
 }
 
-/** The tab on show: `want` when it is open, else the newest open one (or null when none is open). */
+/** The tab on show: `want` when it is open, else the newest open one (or null when none is open), wherever it was moved. */
 export function shownTab(tabs = [], want = null) {
   const open = openTabs(tabs);
   return open.find((t) => t.id === want) ?? open.at(-1) ?? null;
+}
+
+/** The order `ids` with `id` moved to just before `before`, or to the end (null). The same list when nothing moves. */
+export function movedOrder(ids, id, before = null) {
+  if (!ids.includes(id) || before === id) return ids;
+  const rest = ids.filter((x) => x !== id);
+  const at = before == null ? rest.length : rest.indexOf(before);
+  if (at < 0) return ids;
+  rest.splice(at, 0, id);
+  return rest.every((x, i) => x === ids[i]) ? ids : rest;
+}
+
+/** The order `ids` with `id` one place to the left (`step` -1) or right (1); the same list at the end of the row. */
+export function steppedOrder(ids, id, step) {
+  const at = ids.indexOf(id);
+  const to = at + step;
+  if (at < 0 || to < 0 || to >= ids.length) return ids;
+  return movedOrder(ids, id, step < 0 ? ids[to] : ids[to + 1] ?? null);
+}
+
+/** The tab a dragged one would land before with the mouse at `x`, or null for the end. `boxes`: each tab's { id, left, right }, as shown. */
+export const dropBefore = (boxes, x) => boxes.find((b) => x < (b.left + b.right) / 2)?.id ?? null;
+
+/** How close to the end of the row (px) a dragged tab makes it slide, and how fast at most (px a second). */
+export const EDGE = 36;
+export const EDGE_SPEED = 900;
+
+/** How fast the row slides (px a second, less than 0 to the left) with a dragged tab at `x`: faster nearer its end and beyond. */
+export function edgeSpeed(x, left, right) {
+  const zone = Math.min(EDGE, (right - left) / 4);
+  if (zone <= 0) return 0;
+  const into = x < left + zone ? x - (left + zone) : x > right - zone ? x - (right - zone) : 0;
+  return Math.max(-1, Math.min(1, into / zone)) * EDGE_SPEED;
 }
 
 /** The list of tabs with tab `t` added or brought up to date (from a live update). */

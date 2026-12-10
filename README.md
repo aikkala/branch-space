@@ -412,6 +412,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Run 2**, …) that you can switch between, each showing its own branch and version; they run without the approval
   step, as you chose them yourself. While a job runs, its tab has the same answer box and **Stop** button as a card.
   **Close tab** puts a finished job away under **Closed**, from where it can be opened again, so tabs don't pile up.
+  Drag a tab left or right to put the tabs in the order you like (a bar shows where it will land, and the row slides when
+  you reach its end), press **Ctrl+Shift+Left** or **Right** on a tab, or, on a touch screen, press and hold a tab for
+  **Move left** and **Move right**. The order is kept with the project, the same in every browser; new tabs and ones
+  opened again go at the end. It only changes how the row looks, not the order queued commands run in.
   Claude in any chat is told the Console's jobs with each message (how each stands, the branch and version it ran on,
   the end of its output) and can read the whole saved output of every run, earlier runs in a tab's history too, so
   you can ask it, for example, to compare the run before a fix with the run after it. (Re-running on an old version

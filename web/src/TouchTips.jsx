@@ -10,6 +10,9 @@ const WOBBLE = 10; // px a finger may move and still count as holding still
 const SHOW_MS = 6000;
 const ACTIVE = 'button, a, input, select, textarea, summary, label, [role="button"]';
 
+/** Sent to an element marked `data-hold-menu` when it is pressed and held, instead of showing its explanation: { x, y }. */
+export const HOLD_EVENT = 'branch-space-hold';
+
 /**
  * Ignore the click a browser sends just after a finger lifts (within `ms`). For taps handled on the pointer going up
  * (a branch's end-dot): what they open lands under the finger, and that click would otherwise press a button in it.
@@ -61,7 +64,16 @@ export function TouchTips() {
       const x = e.clientX;
       const y = e.clientY;
       hold = { x, y, target, held: false };
+      swallowClick = 0; // (a new touch: its own tap counts)
       hold.timer = setTimeout(() => {
+        // Something with a menu of its own for this (a Console tab) shows that instead.
+        const own = target.closest?.('[data-hold-menu]');
+        if (own && hold) {
+          hold.held = true;
+          swallowClick = Date.now();
+          own.dispatchEvent(new CustomEvent(HOLD_EVENT, { bubbles: true, detail: { x, y } }));
+          return;
+        }
         const found = explained(target);
         if (!found || !hold) return;
         hold.held = true;
@@ -80,6 +92,7 @@ export function TouchTips() {
       clearTimeout(hold.timer);
       const { target, held, x, y } = hold;
       hold = null;
+      if (held) swallowClick = Date.now(); // (however long it was held)
       if (held || e.type === 'pointercancel') return;
       // A tap on something that does nothing else, outside the branch picture (whose dots and names do something).
       if (target.closest?.(ACTIVE) || target.closest?.('svg')) return;

@@ -428,6 +428,8 @@ export async function openProject(repoArg, opts = {}) {
       chatJobs: chatJobs.list(),
       // The shared Console's tabs, open and closed, each with its runs (job ids, see consoleTabs.js).
       consoleTabs: consoleTabs.list(),
+      // The order its open tabs are shown in (ids), which the person can change.
+      consoleOrder: consoleTabs.order,
       chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),
@@ -1229,6 +1231,8 @@ export async function openProject(repoArg, opts = {}) {
   // Closed tabs removed for good, with their runs and saved output: one, or all of them (open tabs are refused).
   router.post('/console/tabs/:id/remove', wrap(async (req, res) => res.json({ removed: [consoleTabs.remove(req.params.id)] })));
   router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
+  // Show the tab just before tab `before`, or after all the others (null). Only how the row looks: nothing else changes.
+  router.post('/console/tabs/:id/move', wrap(async (req, res) => res.json({ order: consoleTabs.move(req.params.id, req.body.before == null ? null : String(req.body.before)) })));
   router.post('/console/tabs/:id/rename', wrap(async (req, res) => res.json({ tab: consoleTabs.rename(req.params.id, req.body.name ?? null) })));
 
   // A command set up in the chat to run by itself once some work has finished: the person approves it once (it then
@@ -2601,9 +2605,11 @@ export async function openProject(repoArg, opts = {}) {
   });
 
   chats.on('archive', (archive) => broadcast({ type: 'chatArchive', archive }));
-  // A Console tab was opened, got a new run, was renamed, closed or opened again; or went for good.
-  consoleTabs.on('tab', (tab) => broadcast({ type: 'consoleTab', tab }));
-  consoleTabs.on('tabGone', (tabId) => broadcast({ type: 'consoleTabGone', id: tabId }));
+  // A Console tab was opened, got a new run, was renamed, closed or opened again; or went for good
+  // (each with the order the open tabs are in from then on); or the person moved one.
+  consoleTabs.on('tab', (tab) => broadcast({ type: 'consoleTab', tab, order: consoleTabs.order }));
+  consoleTabs.on('tabGone', (tabId) => broadcast({ type: 'consoleTabGone', id: tabId, order: consoleTabs.order }));
+  consoleTabs.on('order', (order) => broadcast({ type: 'consoleOrder', order }));
   // A job started, asks for a password, is stopping or ended; what it prints goes to its card as it comes.
   chatJobs.on('job', (job) => broadcast({ type: 'chatJob', job }));
   chatJobs.on('output', (out) => broadcast({ type: 'chatJobOutput', ...out }));

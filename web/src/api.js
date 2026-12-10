@@ -184,8 +184,10 @@ export function useLiveState() {
         if (msg.type === 'chatJobGone') setState((s) => (s ? { ...s, chatJobs: (s.chatJobs ?? []).filter((j) => j.id !== msg.id) } : s));
         if (msg.type === 'chatJobOutput') window.dispatchEvent(new CustomEvent(JOB_OUTPUT_EVENT, { detail: msg }));
         // A Console tab was opened, got a new run, was renamed, closed or opened again, or went for good.
-        if (msg.type === 'consoleTab') setState((s) => (s ? { ...s, consoleTabs: withTab(s.consoleTabs, msg.tab) } : s));
-        if (msg.type === 'consoleTabGone') setState((s) => (s ? { ...s, consoleTabs: withoutTab(s.consoleTabs, msg.id) } : s));
+        if (msg.type === 'consoleTab') setState((s) => (s ? { ...s, consoleTabs: withTab(s.consoleTabs, msg.tab), consoleOrder: msg.order ?? s.consoleOrder } : s));
+        if (msg.type === 'consoleTabGone') setState((s) => (s ? { ...s, consoleTabs: withoutTab(s.consoleTabs, msg.id), consoleOrder: msg.order ?? s.consoleOrder } : s));
+        // The person moved a Console tab, here or on another open page.
+        if (msg.type === 'consoleOrder') setState((s) => (s ? { ...s, consoleOrder: msg.order } : s));
         if (msg.type === 'suggestions') setIdeas(msg.entry);
         if (msg.type === 'chat') setChat(msg.branch, msg.chat);
         if (msg.type === 'chats') setSomeChats(msg.chats);

@@ -4,8 +4,9 @@ import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { jobCard } from './chatRun.js';
+import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import {
-  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, shownTab, tabBusy, tabRuns, tabTitle, versionTitle, versionWords,
+  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, shownTab, tabRuns, tabTitle, versionTitle, versionWords,
 } from './consoleTabs.js';
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
@@ -16,7 +17,8 @@ import {
 // switch between. "+ New job" runs a command of the person's own. A command can also go in the project's queue instead
 // ("Add to queue", see server/runQueue.js): its tab then waits, saying its place in the line, with "Start now" and
 // "Remove from queue", until the queued commands before it have ended. Finished tabs can be closed; closed ones are listed
-// under "Closed", from where they can be opened again or removed for good. Everything run here runs without the chat's approval step, as
+// under "Closed", from where they can be opened again or removed for good. The person can put the tabs in another order
+// (ConsoleTabRow.jsx). Everything run here runs without the chat's approval step, as
 // the person typed or confirmed it themselves, and Claude in every chat can see it.
 
 /** The time now, ticking every second while `on`. */
@@ -32,7 +34,7 @@ function useNow(on) {
 
 /**
  * The Console: a row of tabs (one per job, open ones only), "+ New job" and "Closed", and the tab on show below.
- * `tabs`: every tab (see server/consoleTabs.js); `jobs`: every job the page has; `branches`, `defaultBranch`: to say
+ * `tabs`: every tab (see server/consoleTabs.js); `order`: the ids of the open ones in the order they are shown; `jobs`: every job the page has; `branches`, `defaultBranch`: to say
  * which version each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
  * `branch` may be null (no chat open): a new job then runs on the main line by default.
  * `look`: the tab on show (`onLook(id)` changes it); `focus` changes each time the Console is asked to show a tab (it then
@@ -41,9 +43,9 @@ function useNow(on) {
  * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
  * calls `onShowChat(where)` (see runChat in consoleTabs.js), which opens the chat at the message with its command.
  */
-export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, focus = 0, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
+export function Console({ tabs = [], order = null, jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, focus = 0, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
   const [view, setView] = useState('tab'); // 'tab', 'new' (the New job form) or 'closed' (the closed tabs)
-  const open = openTabs(tabs);
+  const open = openTabs(tabs, order);
   const closed = closedTabs(tabs);
   const shown = shownTab(tabs, look);
   // (Asked to show a tab: back from the form or the closed list.)
@@ -58,20 +60,9 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
   return (
     <div className="console-body">
       <div className="term-bar">
-        <div className="term-tabs" role="tablist" aria-label="The Console's jobs">
-          {open.map((t) => {
-            const busy = tabBusy(t, jobs);
-            const queued = tabRuns(t, jobs).at(-1)?.status === 'queued';
-            const active = showing === 'tab' && t === shown;
-            return (
-              <button key={t.id} type="button" role="tab" aria-selected={active} className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}${queued ? ' queued' : ''}`}
-                      onClick={() => pick(t.id)} title={`${tabRuns(t, jobs).at(-1)?.command ?? ''}${queued ? '\n(waiting in the queue)' : ''}`}>
-                <span className="term-tab-name">{tabTitle(t, jobs)}</span>
-                {busy && !queued && <span className="spinner" aria-label="running" />}
-                {queued && <span className="term-tab-queued">waiting</span>}
-              </button>
-            );
-          })}
+        <ConsoleTabRow tabs={open} jobs={jobs} active={showing === 'tab' ? shown?.id : null} onPick={pick} toast={toast} />
+        {/* (Always after the tabs and in sight, however many there are.) */}
+        <div className="term-after">
           <button type="button" className={`term-add${showing === 'new' ? ' active' : ''}`} onClick={() => setView('new')}
                   title="Run a command of your own, on the branch you choose">+ New job</button>
           {closed.length > 0 && (

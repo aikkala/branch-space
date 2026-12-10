@@ -3,8 +3,8 @@ description: >
 symbols:
   TouchTips:
     description: The bubble with the explanation of what was tapped or held; mounted once on the branch picture's page. Nothing changes for a mouse.
-    notes: After a press and hold, the click the browser still sends is ignored, so holding a button only explains it.
-    fingerprint: de37b730
+    notes: After a press and hold, the click the browser still sends is ignored, so holding a button only explains it. Something with a menu of its own for a press and hold (a Console tab) is told of it and shows that instead.
+    fingerprint: acf4b5e2
   swallowNextClick:
     description: Ignores the click a browser sends just after a finger lifts, for taps that open something under the finger (a branch's panel).
     fingerprint: 3b5098ab

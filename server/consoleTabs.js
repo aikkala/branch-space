@@ -38,10 +38,24 @@ export function cleanTabName(name) {
 }
 
 /**
+ * The order the open tabs are shown in, as ids: the saved one (`order`) without tabs that are gone, closed or listed
+ * twice, then the open ones it doesn't mention, in the order they were opened. `tabs`: every tab, { id, n, closed }.
+ */
+export function tidyOrder(order, tabs = []) {
+  const open = tabs.filter((t) => !t.closed).sort((a, b) => a.n - b.n).map((t) => t.id);
+  const is = new Set(open);
+  return [...new Set([...(Array.isArray(order) ? order : []).filter((id) => is.has(id)), ...open])];
+}
+
+/**
  * The Console's tabs. Each: { id, n (its number, "tab 3", never reused), name (or null), runs: [job ids, oldest
  * first], closed, openedAt, closedAt, from: { chat, branch } of the chat it came from, or null }.
  *
- * Emits 'tab' with a tab's view whenever it changes, and 'tabGone' with its id when it goes for good.
+ * `order`: the open tabs' ids in the order they are shown, which the person can change (see move); a new tab, or a closed
+ * one opened again, goes at the end. It is only how the tabs look: numbers, runs and the project's queue don't follow it.
+ *
+ * Emits 'tab' with a tab's view whenever it changes, 'tabGone' with its id when it goes for good, and 'order' with the
+ * new order when a tab was moved.
  */
 export class ConsoleTabs extends EventEmitter {
   constructor(dataDir, jobs, { now = () => Date.now(), keepClosed = () => MAX_CLOSED } = {}) {
@@ -52,6 +66,7 @@ export class ConsoleTabs extends EventEmitter {
     this.file = dataDir ? path.join(dataDir, 'console-tabs.json') : null;
     this.tabs = new Map();
     this.lastN = 0;
+    this.order = [];
     this.load();
     // (The runs of open tabs are kept however old they are; a run that goes leaves its tab.)
     jobs.keeps = (j) => !!j.tab && this.tabs.get(j.tab)?.closed === false;
@@ -74,13 +89,16 @@ export class ConsoleTabs extends EventEmitter {
       this.tabs.set(t.id, { id: t.id, n: Number(t.n) || ++this.lastN, name: cleanTabName(t.name), runs, closed: !!t.closed, openedAt: t.openedAt ?? null, closedAt: t.closedAt ?? null, from: t.from ?? null });
       this.lastN = Math.max(this.lastN, Number(t.n) || 0);
     }
+    this.order = tidyOrder(saved?.order, [...this.tabs.values()]);
   }
 
+  /** Save the tabs and their order (first brought up to date with the tabs opened and closed since). */
   save() {
+    this.order = tidyOrder(this.order, [...this.tabs.values()]);
     if (!this.file) return;
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify({ lastN: this.lastN, tabs: [...this.tabs.values()] }, null, 1));
+      fs.writeFileSync(this.file, JSON.stringify({ lastN: this.lastN, order: this.order, tabs: [...this.tabs.values()] }, null, 1));
     } catch {
       /* kept in memory; saved next time */
     }
@@ -195,6 +213,21 @@ export class ConsoleTabs extends EventEmitter {
     return this.view(t);
   }
 
+  /** Show open tab `id` just before open tab `before`, or after all the others (null). Returns the new order. */
+  move(id, before = null) {
+    if (this.mustGet(id).closed) throw new Error('That tab is closed. Open it again to move it.');
+    if (before === id) return this.order;
+    const order = this.order.filter((x) => x !== id);
+    const at = before == null ? order.length : order.indexOf(before);
+    if (at < 0) throw new Error('The tab next to that place was closed just now. Try again.');
+    order.splice(at, 0, id);
+    if (order.every((x, i) => x === this.order[i])) return this.order;
+    this.order = order;
+    this.save();
+    this.emit('order', this.order);
+    return this.order;
+  }
+
   /** Give tab `id` a name (or none). */
   rename(id, name) {
     const t = this.mustGet(id);
@@ -248,11 +281,10 @@ export class ConsoleTabs extends EventEmitter {
     for (const t of [...this.tabs.values()]) {
       if (!t.runs.includes(id)) continue;
       t.runs = t.runs.filter((r) => r !== id);
-      if (!t.runs.length) {
-        this.tabs.delete(t.id);
-        this.emit('tabGone', t.id);
-      } else this.emit('tab', this.view(t));
+      if (!t.runs.length) this.tabs.delete(t.id);
       this.save();
+      if (this.tabs.has(t.id)) this.emit('tab', this.view(t));
+      else this.emit('tabGone', t.id);
     }
   }
 }
