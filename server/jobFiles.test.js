@@ -131,7 +131,22 @@ test('where open files can\'t be looked at, every new file only "appeared", and 
   }
 });
 
-test('a program in a container that shows the same path for a file of its own isn\'t taken for this one; nor is one that only reads', needsLinux, () => {
+test('someone else\'s new file under the name of one the job wrote isn\'t taken for the job\'s', needsLinux, async () => {
+  const s = setUp();
+  try {
+    const r = run(s, `${slowly('result.txt')}; ${slowly('mine.txt')}; echo written; sleep 0.5`);
+    await r.says('written');
+    fs.writeFileSync(path.join(s.dir, 'theirs'), 'someone else\'s');
+    fs.renameSync(path.join(s.dir, 'theirs'), s.at('result.txt'));
+    await r.end();
+    const offer = await s.tabs.files(r.tab);
+    assert.deepEqual([paths(offer.made), paths(offer.appeared)], [['mine.txt'], ['result.txt']]);
+  } finally {
+    s.done();
+  }
+});
+
+test('an open file is known by its number on the disk, not its name (a container may show a name that is another file here), and reading doesn\'t count', needsLinux, () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-jobfiles-')));
   const w = fs.openSync(path.join(dir, 'written'), 'w');
   const r = fs.openSync(path.join(dir, 'written'), 'r');
@@ -139,7 +154,7 @@ test('a program in a container that shows the same path for a file of its own is
     const files = new JobFiles(null);
     const here = files.writing(`/proc/${process.pid}`, String(w), `${dir}/`);
     const st = fs.statSync(path.join(dir, 'written'));
-    assert.equal(here, `${st.dev}:${st.ino}:${st.birthtimeMs}`, 'known by its number on the disk, not its name');
+    assert.equal(here, `${st.dev}:${st.ino}:${st.birthtimeMs}`);
     assert.equal(files.writing(`/proc/${process.pid}`, String(r), `${dir}/`), null);
     assert.equal(files.writing(`/proc/${process.pid}`, String(w), '/elsewhere/'), null);
   } finally {
@@ -464,6 +479,9 @@ test('files in the bin keep apart when they have the same name, and one already 
     assert.equal(fs.existsSync(path.join(dir, 'share/Trash/info/plain.trashinfo')), false);
     const long = `${'ü'.repeat(124)}.txt`;
     assert.ok(Buffer.byteLength(`${put(long, '5')}.trashinfo`) <= 255);
+    // A bin of a snap's own, which the desktop never shows, isn't used.
+    const home = path.join(dir, 'home');
+    assert.equal(binFor(dir, { make: false, platform: 'linux', home, env: { XDG_DATA_HOME: path.join(home, 'snap/code/1/.local/share') } }).files, path.join(home, '.local/share/Trash/files'));
     // On a Mac: the person's own bin, without notes.
     assert.equal(put('mac.txt', '6', { platform: 'darwin', home: path.join(dir, 'home') }), 'mac.txt');
     assert.equal(fs.readFileSync(path.join(dir, 'home/.Trash/mac.txt'), 'utf8'), '6');

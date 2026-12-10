@@ -70,7 +70,10 @@ export function binFor(folder, { make = true, platform = process.platform, home 
     throw new BinError('The folder isn\'t there any more.');
   }
   const mac = platform === 'darwin';
-  const data = !mac && env.XDG_DATA_HOME && path.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : path.join(home, '.local', 'share');
+  // (A program packed as a snap, such as VS Code, gives what is started from it a data folder of its own: a bin there
+  // would never show on the desktop.)
+  const set = env.XDG_DATA_HOME;
+  const data = set && path.isAbsolute(set) && path.relative(path.join(home, 'snap'), set).startsWith('..') ? set : path.join(home, '.local', 'share');
   const own = mac ? path.join(home, '.Trash') : path.join(data, 'Trash');
   if (diskOf(own) === disk) {
     try {
