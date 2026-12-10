@@ -25,6 +25,7 @@ import { OpenPullRequests } from './openPrs.js';
 import { askClaude, writePrText } from './prText.js';
 import { Squashes, combinedLanded, combinedMarks, mergeMethodFor, roundBranches, writeSquashMessage } from './squash.js';
 import { compareWithRemote, sendBranch } from './publish.js';
+import { currentCustomisation } from './customise.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
@@ -2321,7 +2322,7 @@ export async function openProject(repoArg, opts = {}) {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     if (jobs.isRunning(defaultBranch)) throw new Error(`Claude is still working on '${defaultBranch}'. Wait for it to finish first.`);
     if (sendingMain) throw new Error(`${defaultBranch} is being sent already`);
-    sendingMain = sendBranch(repo, defaultBranch);
+    sendingMain = sendBranch(repo, defaultBranch, 'origin', { customisation: currentCustomisation()?.path === repoPath });
     try {
       const result = await sendingMain;
       res.json({ branch: defaultBranch, ...result });
