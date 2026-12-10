@@ -124,19 +124,18 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     return <> · <span className={`task-model${tag.own ? ` own-${tag.own}` : ''}`} title={tag.title}>{tag.text}</span></>;
   };
 
-  // "Autopilot: on / off" on a waiting task while autopilot runs: flipping it changes at once whether autopilot builds
+  // The "Auto" switch (on / off by colour) on a waiting task while autopilot runs: flipping it changes at once whether autopilot builds
   // it. A task that a task autopilot builds needs stays on (it would be built first anyway).
   const autopilotSwitch = (t, { on, neededBy }) => (
     <span className="task-autopilot">
-      <button className={`task-autopilot-switch${on ? ' on' : ''}`} role="switch" aria-checked={on} disabled={!!neededBy}
+      <button className={`task-autopilot-switch${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label="Autopilot builds this task" disabled={!!neededBy}
               onClick={() => onAutopilotTask(t.id, !on)}
               title={neededBy ? `Task #${neededBy} builds on this one, so autopilot builds this one too`
                 : on ? 'Autopilot builds this task. Click to leave it out (autopilot keeps going with the others)'
                   : 'Autopilot leaves this task alone. Click to have autopilot build it too'}>
         <span className="task-autopilot-knob" aria-hidden="true" />
-        Autopilot: {on ? 'on' : 'off'}
+        Auto
       </button>
-      {neededBy && <span className="task-autopilot-why">needed by task #{neededBy}</span>}
     </span>
   );
 
@@ -176,6 +175,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                   : <> · from {t.base}</>
               : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
             {modelTag(t)}
+            {!look && switches?.get(t.id)?.neededBy && <> · needed by task #{switches.get(t.id).neededBy}</>}
             {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
               <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
             )}
