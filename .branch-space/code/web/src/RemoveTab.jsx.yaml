@@ -11,3 +11,4 @@ symbols:
     fingerprint: bc139b45
   RemoveAllTabsDialog:
     description: "\"Remove all\" on the closed Console tabs: lists the tabs about to go with their runs, then removes them all with their saved output once confirmed. Never deletes files."
+    fingerprint: "2e211206"

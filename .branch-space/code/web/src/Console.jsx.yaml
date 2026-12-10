@@ -27,7 +27,7 @@ symbols:
     fingerprint: c6ab7b4d
   ClosedList:
     description: "The closed tabs, latest closed first, each with its command, how many runs and the last one's version, \"Open again\" and \"Remove\" (which opens the window in RemoveTab.jsx, where the files the job made can go too); \"Remove all\" sits at the top, opens a window that lists the tabs about to go, and never deletes files."
-    fingerprint: daa1c724
+    fingerprint: 91f397bd
   BrowserPane:
     description: A web page a job made, shown inside the Console window over its tabs, with a way to open it in a tab of its own and back to the Console.
     fingerprint: "174e7953"
