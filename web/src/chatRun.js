@@ -34,7 +34,7 @@ export function runCard(m, now = Date.now(), jobs = []) {
     case 'approved':
       return { label: 'Will run:', state: 'Waits for the command before it to finish.', tone: 'asking' };
     case 'queued':
-      return { label: 'In the queue:', state: queueWords(jobs, m.jobId ?? m.id) || 'Waiting for its turn in the queue.', tone: 'queued' };
+      return { label: 'Approved, in the queue:', state: queueWords(jobs, m.jobId ?? m.id) || 'Waiting for its turn in the queue.', tone: 'queued' };
     case 'running':
       if (m.stopping) return { label: 'Stopping:', state: `Stopping… the command is finishing up (${took}).`, tone: 'running' };
       return { label: 'Running:', state: `Still running… ${took}`, tone: 'running' };

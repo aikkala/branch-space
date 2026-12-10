@@ -196,7 +196,7 @@ test('a queued command\'s card and Console tab say plainly that it waits its tur
   ];
   const m = { role: 'run', id: 'm2', jobId: 'j2', status: 'queued', queuedAt: 20, command: 'evaluate' };
   assert.deepEqual(jobCard(m, jobs[2], 100, jobs), {
-    label: 'In the queue:', state: 'Waiting: 2nd in line. It starts by itself when the queued commands before it have ended.', tone: 'queued',
+    label: 'Approved, in the queue:', state: 'Waiting: 2nd in line. It starts by itself when the queued commands before it have ended.', tone: 'queued',
   });
   assert.equal(runCard({ ...m, jobId: 'gone' }, 100, jobs).state, 'Waiting for its turn in the queue.');
   // The Console's tab shows the job itself the same way.

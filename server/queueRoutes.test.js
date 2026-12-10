@@ -216,3 +216,121 @@ test('queued commands run one at a time in the order approved, beside commands r
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a command waiting in the queue moves to the Console keeping its place, and "In the Console" sends approved commands there', { skip: !posix && 'needs a POSIX shell', timeout: 90000 }, async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-queue-move-')));
+  const saved = { ...process.env };
+  let project;
+  let server;
+  try {
+    const repoDir = path.join(dir, 'repo');
+    fs.mkdirSync(repoDir);
+    await git(['init', '-q', '-b', 'main'], { cwd: repoDir });
+    const steps = path.join(dir, 'steps.log');
+    fs.writeFileSync(path.join(repoDir, 'step.sh'), `echo "start $1" >> "${steps}"\nsleep "\${2:-0.2}"\necho "end $1" >> "${steps}"\necho "step $1 done"\n`);
+    await git(['add', '.'], { cwd: repoDir });
+    await git([...ID, 'commit', '-q', '-m', 'first'], { cwd: repoDir });
+    Object.assign(process.env, { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' });
+
+    project = await openProject(repoDir, { dataDir: path.join(dir, 'data'), log: { log() {}, error() {} }, syncSeconds: 0, prCheckSeconds: 0 });
+    project.chats.bin = fakeClaude(dir);
+    const app = express();
+    app.use(express.json());
+    app.use('/api', project.router);
+    server = http.createServer(app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const url = (u) => `http://127.0.0.1:${server.address().port}/api${u}`;
+    const post = async (u, body = {}) => {
+      const res = await fetch(url(u), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: res.status, data: await res.json() };
+    };
+    const call = async (u, body) => {
+      const { status, data } = await post(u, body);
+      assert.equal(status, 200, data.error);
+      return data;
+    };
+    const jobs = project.chats.jobs;
+    const chat = () => project.chats.viewOf('main');
+    const card = (id) => chat().messages.find((m) => m.id === id);
+    const job = (id) => jobs.get(card(id)?.jobId ?? id);
+    const ended = (id) => until(() => ['done', 'failed', 'stopped'].includes(job(id)?.status) && job(id));
+    const log = () => (fs.existsSync(steps) ? fs.readFileSync(steps, 'utf8').trim().split('\n') : []);
+    const waitingOrder = () => jobs.list().filter((j) => j.status === 'queued').sort((a, b) => a.queuedAt - b.queuedAt).map((j) => j.command);
+
+    // A long command holds the queue, so what is added after it waits.
+    const blocker = await call('/console/jobs', { command: 'sh step.sh block 20', branch: 'main', queue: true });
+    await until(() => jobs.get(blocker.job.id).status === 'running');
+
+    // Claude asks for five commands: three the person adds to the queue from the chat, one marked for the Console.
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), [
+      'Lining them up.',
+      '```run queue\nsh step.sh a\n```',
+      '```run queue\nsh step.sh b\n```',
+      '```run queue\nsh step.sh c\n```',
+      '```run queue console\nsh step.sh d\n```',
+      '```run\nsh step.sh e\n```',
+    ].join('\n\n'));
+    await call('/chat', { text: 'queue these', branch: 'main' });
+    const view = await until(() => {
+      const v = chat();
+      const runs = v.messages.filter((x) => x.role === 'run');
+      return v.status === 'idle' && runs.length === 5 && runs.every((m) => !m.checking) && v;
+    });
+    const [a, b, c, d, e] = view.messages.filter((m) => m.role === 'run');
+    assert.equal(d.toConsole, true, 'the card knows Claude marked it for the Console (its tick box starts ticked)');
+    assert.ok(!a.toConsole);
+    for (const m of [a, b, c]) await call('/chat/run/approve', { branch: 'main', id: m.id, queue: true });
+    assert.deepEqual(waitingOrder(), ['sh step.sh a', 'sh step.sh b', 'sh step.sh c']);
+
+    // "Move to Console" on the middle one, while it waits.
+    const before = job(b.id);
+    const moved = await call('/console/move', { branch: 'main', id: b.id });
+    assert.deepEqual(moved.tab.runs, [before.id], 'it gets a tab of its own, holding the same job');
+    const after = jobs.get(before.id);
+    assert.equal(after.status, 'queued', 'it still waits');
+    assert.equal(after.queue, true, 'in the queue');
+    assert.equal(after.queuedAt, before.queuedAt, 'with the same place in the line');
+    assert.equal(after.tab, moved.tab.id);
+    assert.deepEqual(waitingOrder(), ['sh step.sh a', 'sh step.sh b', 'sh step.sh c'], 'the line is unchanged');
+    assert.equal(card(b.id).movedTo, moved.tab.id, 'the card becomes the one line pointing to the tab');
+    assert.equal(card(b.id).tabN, moved.tab.n);
+    assert.equal(card(b.id).status, 'queued');
+    assert.ok(!project.chats.jobs.forChat(chat().id).some((j) => j.id === before.id), 'it is no longer shown as a card of the chat');
+    // Moving it again gives the same tab.
+    assert.equal((await call('/console/move', { branch: 'main', id: b.id })).tab.id, moved.tab.id);
+    // A waiting tab can't be closed (as for one queued from the Console).
+    assert.equal((await post(`/console/tabs/${moved.tab.id}/close`)).status, 400);
+
+    // "In the Console" ticked on "Add to queue": it waits in a Console tab at once, at the end of the line.
+    await call('/chat/run/approve', { branch: 'main', id: d.id, queue: true, inConsole: true });
+    assert.equal(card(d.id).status, 'queued');
+    assert.ok(card(d.id).movedTo, 'it went straight to a Console tab');
+    assert.equal(job(d.id).tab, card(d.id).movedTo);
+    assert.deepEqual(waitingOrder(), ['sh step.sh a', 'sh step.sh b', 'sh step.sh c', 'sh step.sh d']);
+
+    // "In the Console" ticked on "Run now": it runs straight in a Console tab of its own.
+    await call('/chat/run/approve', { branch: 'main', id: e.id, inConsole: true });
+    await until(() => card(e.id)?.status !== 'approved' && card(e.id));
+    assert.ok(card(e.id).movedTo, 'it runs in a Console tab');
+    assert.equal(card(e.id).toConsole, true);
+    assert.equal(job(e.id).tab, card(e.id).movedTo);
+    assert.ok(!job(e.id).queue, 'run now: not part of the queue');
+
+    // The queue goes on: the moved one runs from its tab in its turn, after a and before c.
+    jobs.force(blocker.job.id);
+    await ended(blocker.job.id);
+    for (const m of [a, b, c, d]) assert.equal((await ended(m.id)).status, 'done');
+    await ended(e.id);
+    const queued = log().filter((l) => /^(start|end) [abcd]$/.test(l));
+    assert.deepEqual(queued, ['start a', 'end a', 'start b', 'end b', 'start c', 'end c', 'start d', 'end d'], 'in the same order as before the move');
+    assert.match(jobs.tailText(before.id), /step b done/);
+    assert.equal(card(b.id).status, 'done');
+    assert.equal(card(b.id).movedTo, moved.tab.id, 'its card still points to the tab');
+  } finally {
+    project?.chats.jobs.endAll();
+    project?.close();
+    await new Promise((r) => (server ? server.close(r) : r()));
+    process.env = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

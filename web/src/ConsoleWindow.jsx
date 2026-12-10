@@ -1,7 +1,7 @@
-import { memo, useEffect, useLayoutEffect, useState } from 'react';
+import { memo, useEffect, useRef, useLayoutEffect, useState } from 'react';
 import { Console } from './Console.jsx';
-import { Window, usePhone } from './Window.jsx';
-import { besideChatBox, onChatMoving } from './chatPlacement.js';
+import { Window, useWindow, usePhone } from './Window.jsx';
+import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
 // "Console" button, or brought up on the right tab by whatever needs it (a job's line in a chat, "Move to Console", a job
@@ -74,13 +74,41 @@ export function ConsoleWindow({ tabs, jobs, branches, defaultBranch, toast, chat
     return () => window.removeEventListener('resize', measure);
   }, [chatOpen, chatPlace, focus]);
   const at = chatOpen ? live ?? chat : null;
+  // A Console with a place of its own that sits next to the chat stays next to it (keeping its own size) when the chat
+  // moves or is resized: how it is attached is worked out when it is put there, or when the chat opens.
+  const win = useWindow({ id: 'console', name: 'console', restoreKey: focus });
+  const attach = useRef(null);
+  const chatNow = useRef(null);
+  chatNow.current = chatOpen ? chat : null;
+  const hasChat = !!chatNow.current;
+  useEffect(() => {
+    attach.current = win.box && chatNow.current ? attachedToChat(win.box, chatNow.current.box) : null;
+  }, [win.box, hasChat]);
+  const small0 = phone || narrow;
+  const follow = !small0 && win.box && !win.full && at && attach.current
+    ? followChatBox(attach.current, win.box, at.box, at.W, at.H, { w: 260, h: 140 }) : null;
+  // Once the chat has been let go, keep the Console's new place too (so it is the same after a reload).
+  useEffect(() => {
+    if (!chat || !chatOpen || !win.box || !attach.current || small0) return;
+    const next = followChatBox(attach.current, win.box, chat.box, chat.W, chat.H, { w: 260, h: 140 });
+    if (['x', 'y', 'w', 'h'].some((k) => next[k] !== win.box[k])) win.setBox(next);
+  }, [chat]); // eslint-disable-line react-hooks/exhaustive-deps
   const beside = !phone && !narrow && at ? besideChatBox(at.box, at.W, at.H) : null;
   const small = phone || narrow;
+  // Escape leaves full screen (Window does this itself only for windows it keeps the state of).
+  useEffect(() => {
+    if (!win.full || win.minimised) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('.backdrop:not(.minimised)')) win.setFull(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [win.full, win.minimised]); // eslint-disable-line react-hooks/exhaustive-deps
   // (On a narrow page it fills the page under the top bar, which keeps its buttons, "Console" among them, in sight.)
   const style = beside ? { left: beside.x, top: beside.y, width: beside.w, height: beside.h, right: 'auto', bottom: 'auto' }
     : narrow && !phone && below ? { top: below + 8 } : undefined;
   return (
-    <Window as="aside" className={`console-win${small ? ' narrow' : ''}`} id="console" name="console" restoreKey={focus}
+    <Window as="aside" className={`console-win${small ? ' narrow' : ''}`} win={win} follow={follow}
             title="Console" style={style} onClose={onClose} flexBody aria-label="The Console">
       <div className="console-win-head">
         <h2>Console</h2>

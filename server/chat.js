@@ -1894,8 +1894,10 @@ export class Chats extends EventEmitter {
   /**
    * The person approved a command (`always`: and wants that exact command to run without asking from now on). It runs
    * now ("Run now"), or with `queue` ("Add to queue") waits in the project's queue for its turn (see queueRun).
+   * `inConsole` is the card's "In the Console" tick box (true or false; null leaves what Claude asked for): when ticked,
+   * the job goes straight to a Console tab of its own, as one Claude ran there with ```run console```.
    */
-  async approveRun(branch, id, { always = false, queue = false } = {}) {
+  async approveRun(branch, id, { always = false, queue = false, inConsole = null } = {}) {
     const m = this.runs(branch).find((r) => r.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
@@ -1919,6 +1921,7 @@ export class Chats extends EventEmitter {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
       this.allowed.add(m.command);
     }
+    if (inConsole != null && !!inConsole !== !!m.toConsole) this.patchRun(branch, id, { toConsole: !!inConsole }, { quiet: true });
     if (queue) {
       this.queueRun(branch, id, { always: !!always });
       return this.viewOf(branch);
@@ -2220,6 +2223,8 @@ export class Chats extends EventEmitter {
   /**
    * "Move to Console" on the card of the command `id` in `branch`'s chat: its job gets a Console tab of its own (it
    * goes on running there, or shows how it ended), and the card becomes one line saying which tab. Returns the tab.
+   * One still waiting in the project's queue keeps its place there (it stays the same queued job): it waits in its
+   * tab instead of on the card, and starts from there when its turn comes.
    */
   moveToConsole(branch, id) {
     const m = this.runs(branch).find((r) => r.id === id) ?? (this.chats.get(branch)?.messages ?? []).find((x) => x.role === 'later' && x.id === id);

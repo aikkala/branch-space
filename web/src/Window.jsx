@@ -137,9 +137,9 @@ export const ICON_SMALL = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
  * which decide where it sits until it is moved. `title` names its tab when folded (by default its first heading).
  * `onClose` (optional) adds the "×" button; `onMinimise` (optional) replaces folding into a tab, for windows that
  * have their own smaller form (the task list); `minimise={false}` leaves the button out. `flexBody` lays the contents out as a column, for windows whose
- * own scrolling part should fill the rest of the height. `win` (from useWindow) when the owner needs the state.
+ * own scrolling part should fill the rest of the height. `follow` (a box) is where a window with a place of its own is drawn instead, while its owner moves it along with something else. `win` (from useWindow) when the owner needs the state.
  */
-export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, title, win: given, onClose, onMinimise, minimise = true, flexBody = false, style: baseStyle, children, ...rest }) {
+export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, title, win: given, onClose, onMinimise, minimise = true, flexBody = false, follow = null, style: baseStyle, children, ...rest }) {
   const own = useWindow({ id, name, restoreKey });
   const win = given ?? own;
   const { minimised, setMinimised, full, setFull, box, setBox } = win;
@@ -211,7 +211,7 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
   }, [full, minimised, given, setFull]);
 
   const toggleFull = () => setFull(!full);
-  const shown = full || phone ? null : liveBox ?? (box && area ? clampBox(box, area.W, area.H, MIN) : box);
+  const shown = full || phone ? null : liveBox ?? (box && follow ? follow : box && area ? clampBox(box, area.W, area.H, MIN) : box);
   const style = shown
     ? { ...baseStyle, left: shown.x, top: shown.y, width: shown.w, height: shown.h, right: 'auto', bottom: 'auto', maxHeight: 'none' }
     : baseStyle;

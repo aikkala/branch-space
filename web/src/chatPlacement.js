@@ -69,6 +69,31 @@ export function besideChatBox(chat, W, H, { w = CONSOLE_W, gap = CONSOLE_GAP, ma
   return null;
 }
 
+/**
+ * Whether a box (the Console window, with a place of its own) sits right next to the chat's box: touching or nearly so
+ * on the chat's right or left, with some height in common. Gives how it is attached (`side`, the `gap` between the two
+ * and how far below the chat's top it starts), or null when it is somewhere else.
+ */
+export function attachedToChat(box, chat, tolerance = 24) {
+  if (!box || !chat) return null;
+  if (Math.min(box.y + box.h, chat.y + chat.h) - Math.max(box.y, chat.y) < 40) return null;
+  const right = box.x - (chat.x + chat.w);
+  const left = chat.x - (box.x + box.w);
+  const ok = (g) => g >= -4 && g <= tolerance;
+  if (ok(right) && (!ok(left) || right <= left)) return { side: 'right', gap: Math.max(right, 0), dy: box.y - chat.y };
+  if (ok(left)) return { side: 'left', gap: Math.max(left, 0), dy: box.y - chat.y };
+  return null;
+}
+
+/**
+ * Where a box attached to the chat (see attachedToChat) goes once the chat is at `chat`: the same side, gap and height
+ * below the chat's top, with its own size kept, and inside the W×H area.
+ */
+export function followChatBox(attach, size, chat, W, H, min = CHAT_MIN) {
+  const x = attach.side === 'right' ? chat.x + chat.w + attach.gap : chat.x - attach.gap - size.w;
+  return clampBox({ x, y: chat.y + attach.dy, w: size.w, h: size.h }, W, H, min);
+}
+
 /** The placement saved last time (or the usual one). */
 export function loadPlacement(storage = globalThis.localStorage) {
   try {
