@@ -1940,10 +1940,10 @@ export default function App() {
               toast(`Claude started describing the project on ${job.branch}`, 'ok');
               refresh();
             }}
-            backLabel={codeSpace.fromReview ? '← Back to the review' : codeSpace.pr ? '← Review' : '← Branches'}
+            backLabel={codeSpace.fromReview ? '← Back to the review' : codeSpace.pr ? '← Review' : '← Branch Space'}
             onBack={leaveCodeSpace}
           />
-          <EdgeSwitch side="left" active={codeSpace.open} label={codeSpace.pr || codeSpace.fromReview ? 'Back to the review' : 'Branches'}
+          <EdgeSwitch side="left" active={codeSpace.open} label={codeSpace.pr || codeSpace.fromReview ? 'Back to the review' : 'Branch Space'}
                       title={codeSpace.fromReview ? 'Back to the review, where you left it' : codeSpace.pr ? 'Back to the review of this PR' : 'Back to the branches'} onGo={leaveCodeSpace} />
         </div>
       )}

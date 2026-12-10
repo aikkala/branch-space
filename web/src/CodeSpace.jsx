@@ -111,7 +111,7 @@ function curve(ax, ay, bx, by) {
  * Working from the map: `onNewTask(focus)` opens the New task form about a node ("New task here"; focus is
  * { id, kind, name, path, label }); "Describe this project" starts Claude describing it and calls `onDescribing(job)`.
  */
-export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branches', pr = null, compare = false, onCompare, canCompare = true, onNewTask, onDescribing, onReview, target = null }) {
+export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, backLabel = '← Branch Space', pr = null, compare = false, onCompare, canCompare = true, onNewTask, onDescribing, onReview, target = null }) {
   const stageRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [model, setModel] = useState(null);
