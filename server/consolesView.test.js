@@ -186,5 +186,9 @@ test('a chat card whose job is in the Console becomes one line naming its tab', 
   assert.equal(movedWords({ movedTo: 't1', tabN: 3, status: 'running' }), 'Moved to the Console, tab 3');
   assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'running' }), 'Running in the Console, tab 4');
   assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'done' }), 'Ran in the Console, tab 4');
+  // One sent to the Console when it was added to the queue says it waits there, not that it ran.
+  assert.equal(movedWords({ movedTo: 't1', tabN: 5, toConsole: true, status: 'queued' }), 'Waiting in the queue in the Console, tab 5');
+  // One moved while it waited in the queue reads as any moved job.
+  assert.equal(movedWords({ movedTo: 't1', tabN: 6, status: 'queued' }), 'Moved to the Console, tab 6');
   assert.equal(movedWords({ status: 'done' }), '');
 });
