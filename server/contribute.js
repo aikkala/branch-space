@@ -5,6 +5,7 @@ import { runCommand, githubRepoFromUrl, findPrUrl } from './prs.js';
 import { askClaude, parsePrText, withSignature } from './prText.js';
 import { scrubCredentials } from './remote.js';
 import { STATE_DIR } from './projects.js';
+import { newestReleaseWith } from './selfupdate.js';
 
 /**
  * "Suggest this to Branch Space": send the person's work in their customised copy (see customise.js) to the official
@@ -594,21 +595,30 @@ export class Suggestions extends EventEmitter {
   /**
    * Whether an accepted suggestion has reached this computer's Branch Space (installed in `appDir`): 'running' when
    * the version running now (`running`) has it, 'update' when the official version downloaded for the next update
-   * has it (at `officialRef`), else null.
+   * has it (at `officialRef`; with `releasesOnly`, the newest release there), else null.
    */
-  async includedIn(record, { appDir, running = 'HEAD', officialRef = null }) {
+  async includedIn(record, { appDir, running = 'HEAD', officialRef = null, releasesOnly = false }) {
     const sha = record?.state === 'accepted' ? record.mergedSha : null;
     if (!sha || !appDir) return null;
-    const key = `${appDir}\n${running}\n${sha}`;
+    const key = `${appDir}\n${running}\n${sha}\n${releasesOnly}`;
     const known = this.included.get(key);
     if (known && (known.value === 'running' || this.now() - known.at < 60_000)) return known.value;
     let value = null;
     if ((await this.git(appDir, ['cat-file', '-e', `${sha}^{commit}`], { allowFail: true })).code === 0) {
       if (await this.isAncestor(appDir, sha, running || 'HEAD')) value = 'running';
-      else if (officialRef && (await this.isAncestor(appDir, sha, officialRef))) value = 'update';
+      else {
+        const next = officialRef && releasesOnly ? await this.newestReleaseSha(appDir, officialRef) : officialRef;
+        if (next && (await this.isAncestor(appDir, sha, next))) value = 'update';
+      }
     }
     this.included.set(key, { value, at: this.now() });
     return value;
+  }
+
+  /** The newest release in the history of `ref` in `appDir` (its commit), or null. */
+  async newestReleaseSha(appDir, ref) {
+    const run = async (args) => (await this.git(appDir, args, { allowFail: true })).stdout.trim();
+    return (await newestReleaseWith(run, ref))?.sha ?? null;
   }
 }
 

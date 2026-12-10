@@ -10,7 +10,7 @@ symbols:
       - Send each suggestion to its own branch of the person's GitHub copy and open its pull request
       - Add new changes to a waiting suggestion
       - Follow each pull request on GitHub, and tell when an accepted one has reached this computer's Branch Space
-    fingerprint: de8c618e
+    fingerprint: 6d685f27
   uniqueName:
     description: Gives each suggestion its own branch name on GitHub when titles repeat.
     fingerprint: 170e4e0b

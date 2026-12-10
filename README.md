@@ -593,7 +593,8 @@ While your version runs, every page shows a **your version** tag next to the app
 version · Go back to the official version** button (the start screen says so too). Going back keeps your changes in
 the customised copy, so you can use them again later.
 
-- **Updates**: when the official Branch Space has moved on, **Update app** brings in its changes and keeps yours. If
+- **Updates**: when the official Branch Space has a new release (or, with **Every change** chosen, any new change),
+  **Update app** brings it in and keeps yours. If
   the two clash, the app stays on the version it had and the button changes to **Official update clashes with your
   changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
   Space and sort out the clash, then press **Use my latest version**.
@@ -638,13 +639,14 @@ command while the server is stopped, like updates (`server/myversion.js`). Only 
 `branch-space` command can switch (not `npm run self-host`); one started before this existed needs to be started again
 first.
 
-**Settings → App updates → Update to** chooses how the installed copy updates: **Every change** made to Branch Space
-(the default), or **Releases only**, which waits for a new release (a version such as v1.4 marked on the main line)
-and moves to the newest one. The choice is kept in `~/.branch-space/updates.json` and applies to a customised version
-too, which then brings in official releases only.
+**Settings → App updates → Update to** chooses how the installed copy updates. **Releases only** (the default,
+recommended) waits for a new release (a version such as v1.4 marked on the main line) and moves to the newest one;
+until there is a release, nothing is offered. **Every change** gets every change to Branch Space as soon as it's made,
+which may be less tested. A choice made there is kept in `~/.branch-space/updates.json`; if you never chose, you get
+releases only. The choice applies to a customised version too, which then brings in official releases only.
 
-To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
-in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,
+To update: when GitHub has a newer release of Branch Space than the version installed (or, with **Every change**, any
+newer version), an **Update app** button appears in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,
 then downloads the new version, installs it with `scripts/install.sh` and restarts with the same projects open. If
 the new version can't be installed, the app goes back to the version it had and says so. (Copies installed before
 this button existed need one update by hand: `branch-space --update`, then restart it.) `branch-space --update`
