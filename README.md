@@ -594,9 +594,8 @@ version · Go back to the official version** button (the start screen says so to
 the customised copy, so you can use them again later.
 
 - **Updates**: when the official Branch Space has a new release (or, with **Every change** chosen, any new change),
-  **Update app** brings it in and keeps yours. If
-  the two clash, the app stays on the version it had and the button changes to **Official update clashes with your
-  changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
+  **Update app** brings it in and keeps yours. If the two clash, the app stays on the version it had and the button
+  changes to **Official update clashes with your changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
   Space and sort out the clash, then press **Use my latest version**.
 - **Accepted**: once the official Branch Space contains your changes, the button reads **Your changes are in the
   official version · Switch to it**.

@@ -1,0 +1,56 @@
+done:
+  - With no choice saved (new installs and people who never picked), the app updates to releases only
+  - Anyone who explicitly chose "Every change" or "Releases only" keeps that choice
+  - Settings makes the default clear and explains "Every change" in plain words
+  - With no releases at all, nothing is offered and Settings says why
+  - A customised version follows the same default (official releases only)
+  - README, code descriptions and tests are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: With nothing saved, the app now updates to releases only, and skips changes that aren't in a release yet.
+    done: [1, 5]
+    files: [server/selfupdate.js, bin/branch-space.js]
+    evidence:
+      - { kind: test, what: Default is releases only, test: server/selfupdate.test.js }
+      - kind: command
+        what: What a copy with no saved choice does
+        command: node --input-type=module -e "import {readUpdateChoice} from './server/selfupdate.js'; console.log(JSON.stringify(readUpdateChoice('/nonexistent-folder')))"
+        expect: '{"releasesOnly":true}'
+      - { kind: text, what: How a customised version gets it, text: "The branch-space command reads the same choice for the normal and the customised version; the existing test 'releases only: a customised version brings in the newest official release' (server/myversion.test.js) covers what it then does." }
+  - claim: A choice someone made in Settings is kept, because the choice file was only ever written when someone picked an option.
+    done: [2]
+    files: [server/selfupdate.js]
+    evidence:
+      - { kind: test, what: Saved choices are kept, test: server/selfupdate.test.js }
+  - claim: The default is also written down (marked as not chosen), so a Branch Space that was already running when it updated follows it without being closed and started again.
+    done: [1]
+    files: [server/selfupdate.js, server/index.js]
+    evidence:
+      - { kind: test, what: Written default is what the older code reads as releases only, test: server/selfupdate.test.js }
+      - { kind: text, what: Seen in a throwaway copy of the app, text: 'Started with nothing saved, it wrote {"releasesOnly":true,"byDefault":true}; choosing Every change in Settings changed it to {"releasesOnly":false}.' }
+  - claim: Settings lists "Releases only" first, calls it recommended, and says "Every change" may be less tested.
+    done: [3]
+    files: [web/src/Settings.jsx]
+    evidence:
+      - { kind: picture, what: Settings with nothing chosen yet (and no releases), file: settings-no-releases-yet.png }
+      - { kind: picture, what: Settings with Every change chosen, file: settings-every-change.png }
+  - claim: With no releases, Settings says there is nothing to update to yet; once a release is made it is offered.
+    done: [4]
+    files: [web/src/Settings.jsx]
+    evidence:
+      - { kind: picture, what: No releases yet, file: settings-no-releases-yet.png }
+      - { kind: picture, what: After a release v1.0 was made, file: settings-release-available.png }
+      - { kind: test, what: Nothing is offered without a release, test: server/selfupdate.test.js }
+  - claim: An accepted suggestion only says "comes with the next update" once a release includes it, when updating to releases only.
+    done: [1]
+    files: [server/contribute.js, server/index.js]
+    evidence:
+      - { kind: test, what: Accepted suggestions with releases only, test: server/contribute.test.js }
+  - claim: The README, the help text and the code descriptions say releases only is the default.
+    done: [6]
+    files: [README.md, bin/branch-space.js, .branch-space/code/]
+    evidence:
+      - kind: command
+        what: README says it is the default
+        command: grep -F '**Releases only** (the default' README.md
+      - { kind: command, what: All tests pass, command: npm test, expect: "fail 0", result: 1222 passed, 0 failed }
