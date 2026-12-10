@@ -1,0 +1,41 @@
+done:
+  - While a branch is dragged, a faint grey line carries the main line on from its end-dot to the right edge of the visible picture; it is gone when the drag ends or is cancelled, and is not drawn when the main line itself is dragged
+  - Dropping anywhere on that line (with a few pixels to spare either side) counts exactly like dropping on the main line, with the same merge confirmation and checks
+  - The line lights up the way the main line does while the drag is over it
+  - Where it passes another branch's line or dot, that branch keeps its own drops
+  - Its colour is a CSS variable in web/src/styles.css; the README and the Code Space descriptions mention it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The drop line runs from the main line's end-dot to the right edge of what is on screen, at any zoom, and is not worked out for the main line itself or without a drag
+    done: [1]
+    files: [web/src/layout.js, server/layout.test.js]
+    evidence:
+      - { kind: test, what: Drop line position and when there is none, test: server/layout.test.js }
+      - { kind: command, what: Layout tests pass, command: "node --test server/layout.test.js", expect: "fail 0" }
+  - claim: In the running app the line appears only while dragging, is drawn on the main line's row out to the picture's right edge, lights up with the main line when hovered (also 6 px off it, not 16 px off it), and dropping on it opens the usual "Merge these branches?" window for the main line
+    done: [1, 2, 3]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Line shown while dragging a long autopilot branch, file: 1-dragging-line-shown.png }
+      - { kind: picture, what: Line and main line lit up while hovered, file: 2-hovering-line-highlighted.png }
+      - { kind: picture, what: Dropping on it asks to merge into main, file: 3-merge-confirmation.png }
+      - kind: text
+        what: Headless Chrome drag on a test server (script kept in the branch's results folder as check.mjs)
+        text: 'before drag: no line; while dragging: line from x=236 to the picture edge x=1400 on main''s row, data-branch=main; hover 6px off: line and main both "over"; 16px off: not over; after drop: line gone, dialog "Merge these branches? This brings the changes from autopilot/2026-12-10 into main"; dragging main itself: no line'
+        result: all as expected
+  - claim: The line is drawn under every branch line, end-dot and commit dot, so where it crosses another branch that branch takes the drop
+    done: [4]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: Zoomed out, hovering where feature/small's bend crosses the line, file: 4-crossing-other-branch-wins.png }
+      - kind: text
+        what: Spots covered by both the drop line and feature/small's line (overlap.mjs in the results folder)
+        text: '13 shared spots: feature/small takes 10, main none (the rest are commit dots, which take no drops); dropping there asked to merge into feature/small'
+        result: other branch wins
+  - claim: The line's grey has its own CSS variable (--c-main-reach), stays about 2 screen pixels wide when zoomed out, and the README and Code Space descriptions describe the drop line
+    done: [5]
+    files: [web/src/styles.css, README.md, .branch-space/code/web/src/App.jsx.yaml, .branch-space/code/web/src/layout.js.yaml, .branch-space/evidence/feature_faint-line-from-main-drop.yaml]
+    evidence:
+      - { kind: command, what: Colour variable defined, command: "grep -n -e '--c-main-reach:' web/src/styles.css", expect: "--c-main-reach" }
+      - { kind: command, what: README mentions it, command: "grep -n 'faint grey line carries the main' README.md", expect: "faint grey line" }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0" }

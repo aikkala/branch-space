@@ -334,6 +334,21 @@ export function foldPoint(total, recent, mustShow = []) {
   return from < MIN_FOLD ? 0 : from;
 }
 
+/**
+ * While a branch is dragged, the main line reaches on as a faint line from its end-dot to the right edge of what is
+ * on screen, so a branch far ahead of it can be dropped there instead of all the way back at the end-dot. Gives
+ * `{ x1, x2, y }` in picture coordinates (`right` is the right edge of the picture in screen pixels, `view` its pan
+ * and zoom), or null when no such line is wanted: nothing is dragged, the main line itself is, or its end-dot is
+ * already at or past the right edge.
+ */
+export function mainDropLine({ lines, defaultBranch, source, view = { x: 0, y: 0, k: 1 }, right }) {
+  if (!source || !defaultBranch || source === defaultBranch || !(right > 0)) return null;
+  const main = lines.find((l) => l.name === defaultBranch && !l.remote);
+  if (!main?.tip) return null;
+  const x2 = (right - view.x) / view.k;
+  return x2 > main.tip.x ? { x1: main.tip.x, x2, y: main.tip.y } : null;
+}
+
 /** Vertical offset of a branch label from its end-dot: above the line for the default branch, below otherwise. */
 export const labelOffsetY = (lane) => (lane === 0 ? -16 : 4);
 

@@ -1,7 +1,7 @@
 // Run with: npm test — checks the graph layout used by the web UI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, DX, TIP, LABEL_DX, labelOffsetY } from '../web/src/layout.js';
+import { layout, mainDropLine, DX, TIP, LABEL_DX, labelOffsetY } from '../web/src/layout.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 
@@ -317,4 +317,40 @@ test('releases are flags above their commit, one per commit, oldest name first, 
   const pinned = layout({ commits, branches: [{ name: 'main', sha: 'd' }], releases: [{ name: 'v2', sha: 'd' }], pinned: [{ sha: 'd', width: 120, rows: 1 }], defaultBranch: 'main' });
   const flag = pinned.releaseMarks[0];
   assert.ok(flag.labelY <= -44 || flag.dx > 7, 'flag clear of the pin');
+});
+
+test("while a branch is dragged, the main line's drop line runs from its end-dot to the picture's right edge", () => {
+  // An autopilot branch far ahead of main: main ends early, the branch runs on.
+  const commits = [c('a'), c('b', 'a'), c('p1', 'b'), c('p2', 'p1'), c('p3', 'p2'), c('p4', 'p3')];
+  const branches = [{ name: 'main', sha: 'b' }, { name: 'autopilot', sha: 'p4' }];
+  const g = layout({ commits, branches, defaultBranch: 'main' });
+  const main = g.lines.find((l) => l.name === 'main');
+  const ap = g.lines.find((l) => l.name === 'autopilot');
+  assert.ok(ap.tip.x > main.tip.x, 'the dragged branch reaches further than the main line');
+
+  const view = { x: 40, y: 0, k: 1 };
+  const right = ap.tip.x + 400;
+  const at = mainDropLine({ lines: g.lines, defaultBranch: 'main', source: 'autopilot', view, right });
+  assert.deepEqual(at, { x1: main.tip.x, x2: right - 40, y: main.tip.y }, 'starts at the end-dot, ends at the right edge, on the main row');
+  assert.equal(at.y, 0, "it carries on the main line's own row");
+
+  // Zoomed: the right edge is turned into picture coordinates.
+  const zoomed = mainDropLine({ lines: g.lines, defaultBranch: 'main', source: 'autopilot', view: { x: 10, y: 0, k: 0.5 }, right: 1000 });
+  assert.equal(zoomed.x2, (1000 - 10) / 0.5);
+});
+
+test('no drop line for the main line itself, without a drag, or when its end-dot is already off to the right', () => {
+  const commits = [c('a'), c('b', 'a'), c('f1', 'b')];
+  const branches = [{ name: 'main', sha: 'b' }, { name: 'feature', sha: 'f1' }];
+  const { lines } = layout({ commits, branches, defaultBranch: 'main' });
+  const main = lines.find((l) => l.name === 'main');
+  const base = { lines, defaultBranch: 'main', view: { x: 0, y: 0, k: 1 }, right: main.tip.x + 500 };
+  assert.equal(mainDropLine({ ...base, source: 'main' }), null, 'dragging the main line itself');
+  assert.equal(mainDropLine({ ...base, source: null }), null, 'nothing dragged');
+  assert.equal(mainDropLine({ ...base, source: 'feature', right: main.tip.x - 1 }), null, 'end-dot past the right edge');
+  assert.equal(mainDropLine({ ...base, source: 'feature', right: undefined }), null, 'picture size unknown');
+  assert.ok(mainDropLine({ ...base, source: 'feature' }), 'any other branch gets it');
+  // GitHub's copy of the main line (origin/main) is not the main line here: the drop line still starts at main's own end.
+  const withRemote = [...lines, { name: 'origin/main', remote: true, tip: { x: main.tip.x + 300, y: 120 } }];
+  assert.equal(mainDropLine({ ...base, lines: withRemote, source: 'origin/main' }).x1, main.tip.x);
 });

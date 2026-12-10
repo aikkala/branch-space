@@ -31,6 +31,10 @@ symbols:
     description: >
       Decides whether an open PR clashes with where it should go in: GitHub's own answer (only while the branch has not changed since GitHub checked it), the app's own check of PRs it made, or the branch's check against the main line.
     fingerprint: 397cd002
+  mainDropLine:
+    description: >
+      Works out the faint line that carries the main line on from its end-dot to the right edge of what is on screen while another branch is dragged, so that branch can be dropped onto the main line there. Nothing when the main line itself is dragged or its end-dot is already off to the right.
+    fingerprint: fe933abb
   combinedLabel:
     description: The words under a step that holds a whole branch combined into one, the branch's name and how many of its steps it holds.
     fingerprint: 03395f30

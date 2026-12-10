@@ -25,7 +25,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   was, without the work merged since, and Claude is told to keep the change small. The branch's side panel then walks
   through the rest: mark the fixed version (suggested as **v1.4.1**, with notes listing only the fix) and bring the
   fix into the main line too, so the next release has it.
-- **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
+- **Drop** it on another branch to merge it into that branch. While you drag, a faint grey line carries the main
+  line on from its end-dot to the right edge of the picture: dropping anywhere on it counts as dropping on the main
+  line, so a branch far ahead of main (such as an autopilot branch) needn't be dragged all the way back. Another
+  branch's line or dot that it passes still takes its own drops. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
