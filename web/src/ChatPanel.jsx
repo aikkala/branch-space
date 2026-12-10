@@ -728,7 +728,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             </button>
             <AttachButton onFiles={attach.add} />
           </span>
-          <button type="submit" className="primary" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length)}>
+          <button type="submit" className="primary chat-send" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length)}>
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
         </div>

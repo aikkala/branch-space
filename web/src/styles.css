@@ -1084,6 +1084,9 @@ button.link:hover { background: none; }
 .chat-actions-left { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .chat-actions button { padding-left: 8px; padding-right: 8px; font-size: 13px; white-space: nowrap; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
+/* Send keeps one width whatever its label is ("Send", "Sending…", "Attaching…"), so the row does not
+   grow or wrap while a message is sent. The minimum fits the longest label, "Attaching…". */
+.chat-actions button.chat-send { min-width: 7em; text-align: center; white-space: nowrap; }
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
 .msg-task-model { display: block; margin-top: 4px; }
