@@ -428,6 +428,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   you reach its end), press **Ctrl+Shift+Left** or **Right** on a tab, or, on a touch screen, press and hold a tab for
   **Move left** and **Move right**. The order is kept with the project, the same in every browser; new tabs and ones
   opened again go at the end. It only changes how the row looks, not the order queued commands run in.
+  **Split** shows two tabs at the same time, **Side by side** or **Top and bottom**, with one row of tabs for both. The
+  half you last clicked or typed in is the active one (its edge is lit, and its tab is marked clearest): tabs you click,
+  **+ New job**, **Closed** and links from a chat open there, and the other half stays as it is. Drag the divider, or
+  pick it and use the arrow keys, to make a half bigger (double-click it to make them the same size); **Expand** fills
+  only its own half. **Unsplit** (in the same menu) goes back to one view with the active half's tab, and so does
+  closing one of the two tabs, with the other. The split is remembered in your browser for each project. While the
+  Console is too narrow for side by side it shows top and bottom, and on a phone or a narrow page only the active half,
+  until there is room again.
   Claude in any chat is told the Console's jobs with each message (how each stands, the branch and version it ran on,
   the end of its output) and can read the whole saved output of every run, earlier runs in a tab's history too, so
   you can ask it, for example, to compare the run before a fix with the run after it. (Re-running on an old version

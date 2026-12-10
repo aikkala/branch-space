@@ -48,8 +48,11 @@ function useOwnOrder(tabs, toast) {
   return [shown, move];
 }
 
-/** The row: `tabs` (the open ones, in order), `jobs`, the id of the one on show (`active`, if any) and `onPick(id)`. */
-export function ConsoleTabRow({ tabs: saved, jobs, active, onPick, toast }) {
+/**
+ * The row: `tabs` (the open ones, in order), `jobs`, the id of the one on show (`active`, if any; while the Console is
+ * split, the active half's, and `other` the other half's) and `onPick(id)`.
+ */
+export function ConsoleTabRow({ tabs: saved, jobs, active, other = null, onPick, toast }) {
   const [tabs, send] = useOwnOrder(saved, toast);
   const ids = tabs.map((t) => t.id);
   const row = useRef(null);
@@ -173,21 +176,22 @@ export function ConsoleTabRow({ tabs: saved, jobs, active, onPick, toast }) {
   const held = menu && tabs.find((t) => t.id === menu.id);
   return (
     <>
-      <div ref={row} className={`term-tabs${drag ? ' dragging' : ''}`} role="tablist" aria-label="The Console's jobs">
+      <div ref={row} className={`term-tabs${drag ? ' dragging' : ''}`} role="tablist" aria-label="The Console's jobs" aria-multiselectable={!!other || undefined}>
         {tabs.map((t, i) => {
           const busy = tabBusy(t, jobs);
           const command = tabRuns(t, jobs).at(-1)?.command ?? '';
           const queued = tabRuns(t, jobs).at(-1)?.status === 'queued';
           const on = t.id === active;
+          const also = t.id === other;
           const mark = !lands ? '' : drag.before === t.id ? ' drop-before' : drag.before == null && i === tabs.length - 1 ? ' drop-after' : '';
           return (
-            <button key={t.id} type="button" role="tab" aria-selected={on} data-tab={t.id} data-hold-menu={movable || undefined}
-                    className={`term-tab${on ? ' active' : ''}${busy ? ' busy' : ''}${queued ? ' queued' : ''}${drag?.id === t.id ? ' dragged' : ''}${mark}`}
+            <button key={t.id} type="button" role="tab" aria-selected={on || also} data-tab={t.id} data-hold-menu={movable || undefined}
+                    className={`term-tab${on ? ' active' : ''}${also ? ' also' : ''}${busy ? ' busy' : ''}${queued ? ' queued' : ''}${drag?.id === t.id ? ' dragged' : ''}${mark}`}
                     onPointerDown={(e) => startDrag(e, t.id)} onKeyDown={(e) => onKeyDown(e, t.id)}
                     aria-keyshortcuts={movable ? 'Control+Shift+ArrowLeft Control+Shift+ArrowRight' : undefined}
                     // (The click the browser sends after a drag isn't one; one from the keyboard, with no `detail`, always is.)
                     onClick={(e) => !(dragged.current && e.detail) && onPick(t.id)}
-                    title={`${command}${queued ? '\n(waiting in the queue)' : ''}${movable ? '\nDrag to move this tab, or press Ctrl+Shift+Left or Right' : ''}`}>
+                    title={`${command}${queued ? '\n(waiting in the queue)' : ''}${also ? '\n(on show in the other half)' : ''}${movable ? '\nDrag to move this tab, or press Ctrl+Shift+Left or Right' : ''}`}>
               <span className="term-tab-name">{tabTitle(t, jobs)}</span>
               {busy && !queued && <span className="spinner" aria-label="running" />}
               {queued && <span className="term-tab-queued">waiting</span>}

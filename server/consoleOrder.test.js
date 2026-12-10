@@ -80,7 +80,7 @@ test('the tab on show stays the same when tabs are moved, also when none was pic
   // (Nothing picked: the newest open one, wherever it was moved; shownTab doesn't follow the order.)
   assert.equal(shownTab(five, null).id, 't5');
   assert.equal(shownTab(five, 't2').id, 't2');
-  assert.match(read('Console.jsx'), /const shown = shownTab\(tabs, look\);/);
+  assert.match(read('consoleSplit.js'), /shownTab\(tabs, h\.tab\)/);
 });
 
 test('the order is kept across a restart; new and reopened tabs go at the end', { skip: !posix && 'needs a POSIX shell' }, async () => {
