@@ -34,7 +34,7 @@ symbols:
     description: How many of the Console's jobs run right now, for the top bar and the Console's edge button.
     fingerprint: 4a3bb596
   tabBusy:
-    description: Whether a run of a tab still runs.
+    description: "Whether a run of a tab still runs or waits in the queue."
     fingerprint: 4836746f
   runWho:
     description: "Who started a run, in a few words: \"you ran it here\" for one the person ran in the Console, else which chat it came from (\"approved in the chat about feature/x\", \"set up in an earlier chat about main to run by itself\"), or that the chat was removed."

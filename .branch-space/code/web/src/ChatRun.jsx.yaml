@@ -2,7 +2,7 @@ description: >-
   The cards in the chat for commands Claude asked to run (now, or by itself later once some work has finished). Before it runs the person can change the command with Edit. One to run now has Run once, Always allow this one, Edit and Skip; once approved it runs as a job shown right in the card, with Stop (like Ctrl+C) and then Force stop, and "Move to Console", after which the card becomes one line naming the Console tab, which opens it.
 symbols:
   RunMessage:
-    description: "One command card. Nothing runs until the person approves, and until then the person can change the command (Edit); a command that ran without asking because it is always allowed offers to ask again next time. When the project folder is on another branch than the chat, it warns in plain words and offers \"Run anyway\" or \"Cancel\". Once approved it runs as a job: the card shows its live output, not folded, how it stands, an answer box when it waits for one, Stop and then Force stop (above the output), a bigger window for the output, the pictures and pages it made, and \"Move to Console\". Once in the Console (moved, or run there because Claude marked it so) it is one line, \"Moved to the Console, tab 3\", that opens that tab. Each card is marked with its message, so a Console run's link back to its chat can find and light it up."
+    description: "A command Claude asked to run, as a card in the chat: nothing runs until the person presses \"Run now\", \"Add to queue\" (the project's queue, which comes first when Claude marked the command for it) or \"Always allow this one\" (that exact command then runs without asking next time), and \"Skip\" doesn't run it. While it waits in the queue the card says its place in line, with \"Start now\" and \"Remove from queue\". Once approved it runs as a job, showing its live output right on the card, with an answer box when it seems to wait for one and Stop above the output, then Force stop if it doesn't finish up. The output can open in a bigger window, the job can be moved to the Console, and before it runs the command can be changed with Edit."
     fingerprint: "f980d744"
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
@@ -25,3 +25,5 @@ symbols:
   MovedLine:
     description: "What a card becomes once its job is in the Console: one line naming the tab, which opens it. A Console run's link back to its chat leads here."
     fingerprint: eb26bf05
+  QueueButtons:
+    description: "The buttons of a command waiting in the project's queue, on its card or Console tab: \"Start now\" (skip the queue) and \"Remove from queue\" (it won't run)."

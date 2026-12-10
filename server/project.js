@@ -1131,7 +1131,19 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always }) });
+    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue }) });
+  }));
+
+  // A command waiting in the project's queue (see runQueue.js): "Start now" runs it at once, outside the queue;
+  // "Remove from queue" takes it out without running it.
+  router.post('/chat/run/start-now', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    res.json({ branch, chat: await chats.startRunNow(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/run/unqueue', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.unqueueRun(branch, String(req.body.id ?? '')) });
   }));
 
   // The person changed the command before running it; it still waits for them.
@@ -1173,6 +1185,12 @@ export async function openProject(repoArg, opts = {}) {
   });
   router.post('/chat-jobs/:id/stop', wrap(async (req, res) => res.json({ job: chatJobs.stop(req.params.id) })));
   router.post('/chat-jobs/:id/force', wrap(async (req, res) => res.json({ job: chatJobs.force(req.params.id) })));
+  // The same for a job waiting in the queue in a Console tab (`id`: the job).
+  router.post('/chat-jobs/:id/start-now', wrap(async (req, res) => {
+    refuseWhileUpdating();
+    res.json({ job: await chats.startNow(req.params.id) });
+  }));
+  router.post('/chat-jobs/:id/unqueue', wrap(async (req, res) => res.json({ job: chats.unqueue(req.params.id) })));
   // A picture or web page a job made (or a file such a page loads next to itself). (A page runs in a sandbox of its
   // own: it can't reach Branch Space or the person's other pages.)
   router.get('/chat-jobs/:id/files/*', (req, res) => {
@@ -1192,14 +1210,14 @@ export async function openProject(repoArg, opts = {}) {
   // "New job": a command the person typed, run on the latest version of `branch` in a tab of its own (no approval needed).
   router.post('/console/jobs', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null }));
+    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue }));
   }));
   // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
   // default the branch of its latest run), as the tab's next run.
   router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const command = req.body.command == null ? null : String(req.body.command);
-    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch }));
+    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: !!req.body.queue }));
   }));
   // A finished tab is closed (kept among the closed ones), or a closed one opened again, or renamed.
   router.post('/console/tabs/:id/close', wrap(async (req, res) => res.json({ tab: consoleTabs.close(req.params.id) })));
@@ -2766,6 +2784,8 @@ export async function openProject(repoArg, opts = {}) {
         }
       }
       for (const chat of chats.chats.values()) if (chat.status === 'thinking') chats.stop(chat.branch);
+      // (Commands waiting in the queue keep waiting for when the project is open again; none starts meanwhile.)
+      chats.holdQueue();
       chatJobs.endAll();
       for (const entry of reviews.entries.values()) if (entry.status === 'thinking') reviews.stop(entry.number);
     },

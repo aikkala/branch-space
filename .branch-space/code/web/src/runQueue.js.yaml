@@ -1,0 +1,13 @@
+description: >
+  The project's queue on the page: a queued command's place in the line, worked out from every job the page has, and the plain words its card or Console tab shows ("Waiting: 2nd in line").
+symbols:
+  queueOrder:
+    description: "The jobs waiting in the project's queue, the next to start first."
+  queuePlace:
+    description: "A job's place in the queue (1: next to start), or none when it doesn't wait there."
+  ordinal:
+    description: "A place in a line in words, such as \"2nd\"."
+  queueWords:
+    description: "How a queued command stands on its card or Console tab, in plain words: \"Waiting: 2nd in line\", and when it will start."
+  queueCount:
+    description: "How many commands wait in the queue, and whether one from it runs."

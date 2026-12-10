@@ -3,13 +3,13 @@ symbols:
   ConsoleTabs:
     description: The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number ("tab 3", never reused), name, runs and the chat it came from. Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes.
     notes: A tab whose runs have all gone goes too. Only the newest closed tabs, as many as Settings → Chats says (40 unless changed), (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output.
-    fingerprint: 2f5bd450
+    fingerprint: c197e304
   ConsoleTabs.open:
     description: "Opens a new tab for a job: one moved there from a chat's card, one Claude ran straight in the Console, or one the person started with \"New job\". Moving a job that already has a tab gives that tab."
     fingerprint: bccf07b0
   ConsoleTabs.addRun:
     description: Adds a re-run as the tab's newest run, opening a closed tab again; past the limit the oldest finished run goes, with its saved output.
-    fingerprint: 9df2d382
+    fingerprint: 6a0de00c
   ConsoleTabs.close:
     description: Closes a tab once nothing runs in it; it goes to the closed tabs, from where it can be opened again.
     fingerprint: a3dea0a7
@@ -29,7 +29,7 @@ symbols:
     description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."
     fingerprint: a30caf41
   consoleNote:
-    description: "What Claude is told about the Console with every message: each open tab's command and runs, with the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed) and how it went, the end of the latest run's output, the latest closed tabs in a line each, and the file with every run's whole output so runs can be compared. Nothing when the Console is empty."
+    description: "What Claude is told about the Console with every message: each open tab's command and runs, with the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed) and how it went (or that it waits in the queue, with its place), the end of the latest run's output, the latest closed tabs in a line each, and the file with every run's whole output so runs can be compared. Nothing when the Console is empty."
     fingerprint: 6e62b203
   runChatWhere:
     description: "Where the chat a Console run came from is now (the server's side of runChat in web/src/consoleTabs.js): open, closed with \"New chat\", or removed; nothing for a run the person started in the Console."
@@ -40,3 +40,5 @@ symbols:
   cleanTabName:
     description: "A tab's name made safe: one short line, or nothing."
     fingerprint: f18acec0
+  ConsoleTabs.busy:
+    description: "Whether a run of a tab still runs or waits in the queue, so the tab can't be closed or run again meanwhile."

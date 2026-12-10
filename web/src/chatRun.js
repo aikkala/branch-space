@@ -1,5 +1,7 @@
 // What a command Claude asked to run in the chat looks like there: plain words for where it is, no jargon.
 
+import { queueWords } from './runQueue.js';
+
 /**
  * Where a command in the chat runs, in plain words, for its card. `m.where` is what the server found ('project': the
  * person's own project folder, 'copy': the branch's own copy, see Chats.runWhereOf); before it knows, the main line's
@@ -20,16 +22,19 @@ export function duration(ms) {
 }
 
 /**
- * The card's heading and what happened, for a command message `m` (`now`: the time, for how long it has run).
- * Returns { label, state, tone } where tone is one of asking, running, ok, failed, off.
+ * The card's heading and what happened, for a command message `m` (`now`: the time, for how long it has run; `jobs`:
+ * every job the page has, for a queued command's place in the line). Returns { label, state, tone } where tone is one
+ * of asking, queued, running, ok, failed, off.
  */
-export function runCard(m, now = Date.now()) {
+export function runCard(m, now = Date.now(), jobs = []) {
   const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
   switch (m.status) {
     case 'asking':
       return { label: 'Claude wants to run:', state: m.checking ? 'Getting ready…' : '', tone: 'asking' };
     case 'approved':
       return { label: 'Will run:', state: 'Waits for the command before it to finish.', tone: 'asking' };
+    case 'queued':
+      return { label: 'In the queue:', state: queueWords(jobs, m.jobId ?? m.id) || 'Waiting for its turn in the queue.', tone: 'queued' };
     case 'running':
       if (m.stopping) return { label: 'Stopping:', state: `Stopping… the command is finishing up (${took}).`, tone: 'running' };
       return { label: 'Running:', state: `Still running… ${took}`, tone: 'running' };
@@ -49,17 +54,25 @@ export function runCard(m, now = Date.now()) {
 
 /**
  * The card's heading and how it stands, for a command that runs as a job (`m`, a 'run' message with a jobId; `job`: the
- * job as the page has it, for what only it knows: stopping, asking for a password, waiting for an answer; `now`: the time). Returns { label,
- * state, tone } like runCard: running, finished OK, failed with its exit code, or stopped.
+ * job as the page has it, for what only it knows: stopping, asking for a password, waiting for an answer; `now`: the
+ * time; `jobs`: every job the page has, for a queued one's place in the line). Returns { label, state, tone } like
+ * runCard: waiting in the queue, running, finished OK, failed with its exit code, or stopped (or taken out of the queue
+ * before it ran).
  */
-export function jobCard(m, job = null, now = Date.now()) {
+export function jobCard(m, job = null, now = Date.now(), jobs = []) {
   const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
+  // (Taken out of the queue before its turn came: it never ran.)
+  if (m.status === 'stopped' && m.startedAt == null && (m.queuedAt != null || job?.queuedAt != null)) {
+    return { label: 'Not run:', state: `Taken out of the queue before its turn${m.note && m.note !== 'taken out of the queue' ? ` (${m.note})` : ''}.`, tone: 'off' };
+  }
+  // (One that came through the queue says so while it runs: the next one waits for it.)
+  const running = job?.queue ? 'Running, from the queue:' : 'Running:';
   switch (m.status) {
     case 'running':
       if (job?.stopping || m.stopping) return { label: 'Stopping:', state: `Stopping… it is finishing up (${took}).`, tone: 'running' };
-      if (job?.password) return { label: 'Running:', state: `Waiting for you to type a password below (${took}).`, tone: 'running' };
-      if (job?.waiting) return { label: 'Running:', state: `Waiting for your answer below (${took}).`, tone: 'running' };
-      return { label: 'Running:', state: `Running… ${took}`, tone: 'running' };
+      if (job?.password) return { label: running, state: `Waiting for you to type a password below (${took}).`, tone: 'running' };
+      if (job?.waiting) return { label: running, state: `Waiting for your answer below (${took}).`, tone: 'running' };
+      return { label: running, state: `Running… ${took}`, tone: 'running' };
     case 'done':
       return { label: 'Ran:', state: `Finished OK${took ? ` in ${took}` : ''}.`, tone: 'ok' };
     case 'failed':
@@ -68,7 +81,7 @@ export function jobCard(m, job = null, now = Date.now()) {
     case 'stopped':
       return { label: 'Ran:', state: `Stopped${m.note ? `: ${m.note}` : ''}${took ? ` after ${took}` : ''}.`, tone: 'off' };
     default:
-      return runCard(m, now);
+      return runCard(m, now, jobs);
   }
 }
 
@@ -153,7 +166,7 @@ export function folderWarning(m, branch) {
   const mm = m?.mismatch;
   if (!mm) return '';
   const on = mm.folderBranch ? `the branch ${mm.folderBranch}` : `an older point (${String(mm.sha ?? '').slice(0, 7)}) that isn't on any branch`;
-  const before = m.status === 'asking' || m.status === 'approved' || m.status === 'waiting';
+  const before = m.status === 'asking' || m.status === 'approved' || m.status === 'waiting' || m.status === 'queued';
   if (before) {
     const has = mm.folderBranch
       ? `Your project folder currently has branch ${mm.folderBranch} open, not ${branch}.`

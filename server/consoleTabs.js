@@ -118,9 +118,9 @@ export class ConsoleTabs extends EventEmitter {
     return t ? this.jobs.get(t.runs.at(-1)) : null;
   }
 
-  /** Whether a run of tab `t` still runs. */
+  /** Whether a run of tab `t` still runs, or waits in the project's queue. */
   busy(t) {
-    return t.runs.some((id) => this.jobs.items.get(id)?.status === 'running');
+    return t.runs.some((id) => ['running', 'queued'].includes(this.jobs.items.get(id)?.status));
   }
 
   /** How many of the Console's jobs run right now. */
@@ -161,7 +161,7 @@ export class ConsoleTabs extends EventEmitter {
     t.closedAt = null;
     // (A long history keeps its newest runs; the oldest finished ones go, with their saved output.)
     while (t.runs.length > MAX_RUNS) {
-      const oldest = t.runs.find((r) => this.jobs.items.get(r)?.status !== 'running');
+      const oldest = t.runs.find((r) => !['running', 'queued'].includes(this.jobs.items.get(r)?.status));
       if (!oldest) break;
       t.runs = t.runs.filter((r) => r !== oldest);
       this.jobs.drop(oldest);
@@ -316,7 +316,9 @@ export function consoleNote(tabs = [], now = Date.now()) {
     const changed = i > 0 && j.command !== all[i - 1].command ? `, changed to \`${blankSecrets(j.command)}\`` : '';
     const who = whoRan(j);
     const file = j.file ? `; its whole output is in ${j.file}` : '';
-    return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
+    if (j.status === 'queued') return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}, on branch \`${j.branch}\`, added to the queue ${clock(j.queuedAt ?? now)}${who ? ` (${who})` : ''}: ${jobState(j, now)}.`;
+    const queued = j.queue ? ', from the queue' : '';
+    return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${queued}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
   };
   const title = (t) => `Tab ${t.n}${t.name ? ` "${t.name}"` : ''}: \`${blankSecrets(t.runs[0].command)}\``;
   const eachOpen = open.map((t) => {
@@ -329,7 +331,7 @@ export function consoleNote(tabs = [], now = Date.now()) {
     const so = outputSoFar(last.text, limits);
     const out = so.text
       ? `\n${so.cut ? `The last ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of the latest run's output${last.status === 'running' ? ' so far' : ''}:` : `The latest run's output${last.status === 'running' ? ' so far' : ''}:`}\n\`\`\`\n${blankSecrets(so.text).replace(/```/g, "'''")}\n\`\`\``
-      : `\n${last.status === 'running' ? 'The latest run has printed nothing yet.' : 'The latest run printed nothing.'}`;
+      : `\n${last.status === 'queued' ? 'The latest run waits in the queue and hasn\'t started yet.' : last.status === 'running' ? 'The latest run has printed nothing yet.' : 'The latest run printed nothing.'}`;
     return `${title(t)}${skipped ? ` (${skipped} older ${skipped === 1 ? 'run' : 'runs'} not listed)` : ''}\n${lines.join('\n')}${out}`;
   });
   const eachClosed = closed.map((t) => {

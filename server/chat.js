@@ -11,6 +11,7 @@ import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, 
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
+import { queueNext, queueNote, queuePlace } from './runQueue.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
@@ -735,6 +736,9 @@ const emptyChat = (branch) => ({
  * conversations (see archiveView) when that changes.
  */
 /** The running ones of a chat's jobs (see Chats.jobsFor), as sawRunning takes them. */
+/** How long after the app starts a command still waiting in the queue from before may start. */
+export const QUEUE_RESUME_MS = 5000;
+
 const runningJobs = (jobs) => jobs.filter((j) => j.status === 'running').map((j) => ({ command: j.command, output: j.text }));
 
 export class Chats extends EventEmitter {
@@ -750,7 +754,16 @@ export class Chats extends EventEmitter {
     // Each command the person approves runs as a job of its own, shown as a card in the chat (see chatJobs.js); so does
     // one set up to run later, when its time comes.
     this.jobs = jobs ?? new ChatJobs(dataDir);
-    this.jobs.on('ended', (j) => (j.laterId ? this.laterEnded(j) : this.jobEnded(j)));
+    this.jobs.on('ended', (j) => {
+      if (j.laterId) this.laterEnded(j);
+      else this.jobEnded(j);
+      // (The next command in the project's queue may start now, see kickQueue.)
+      if (j.queue) this.kickQueue();
+    });
+    // The project's queue (see runQueue.js): the ids of queued jobs being started right now, and whether nothing more
+    // may start (the project is being closed, see holdQueue).
+    this.queueStarting = new Set();
+    this.queueHeld = false;
     // The shared Console: jobs moved out of a chat, run straight there, or typed there by the person (see consoleTabs.js).
     this.console = consoleTabs ?? new ConsoleTabs(dataDir, this.jobs);
     this.issuesOpt = issues;
@@ -783,6 +796,8 @@ export class Chats extends EventEmitter {
     this.allowed = new AllowedCommands(dataDir); // commands the person chose to "Always allow"
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
+    // Commands still waiting in the queue when the app stopped keep waiting: the first starts a moment after it is back.
+    if (this.jobs.queued().length) setTimeout(() => this.kickQueue(), QUEUE_RESUME_MS).unref?.();
   }
 
   /**
@@ -842,6 +857,12 @@ export class Chats extends EventEmitter {
         if (m.role !== 'run') return m;
         if (m.status === 'running') return { ...m, status: 'stopped', stopping: false, note: 'the app stopped while it ran', endedAt: m.endedAt ?? Date.now() };
         if (m.status === 'approved') return { ...m, status: 'asking', auto: false };
+        // (One waiting in the queue keeps waiting with its job; one whose job isn't there any more says it didn't run.)
+        if (m.status === 'queued') {
+          const j = m.jobId ? this.jobs.get(m.jobId) : null;
+          if (j?.status === 'queued') return m;
+          return j ? { ...m, ...this.jobFields(j) } : { ...m, status: 'skipped', note: 'the app stopped before its turn in the queue came', reported: false };
+        }
         return m;
       });
       this.chats.set(branch, chat);
@@ -1358,7 +1379,8 @@ export class Chats extends EventEmitter {
     const jobs = await this.jobsFor(branch);
     const consoleTabs = await this.consoleTabsFor();
     const consoleRuns = consoleTabs.flatMap((t) => t.runs);
-    const running = jobsNote(jobs) + consoleNote(consoleTabs);
+    // (…and the project's queue: what from it runs and what waits, in order.)
+    const running = jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote();
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
     // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
@@ -1620,7 +1642,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels() }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1665,11 +1687,12 @@ export class Chats extends EventEmitter {
   /**
    * The chat message for a command Claude asked to run: it waits for the person (or runs, if always allowed). `name`:
    * what Claude called it; `inConsole`: Claude asked for it to run straight in the Console (as a tab of its own, once
-   * approved); `type`: where Claude said it runs, else guessed from the command, so the card can say it uses the desktop.
+   * approved); `type`: where Claude said it runs, else guessed from the command, so the card can say it uses the desktop;
+   * `queue`: Claude marked it for the project's queue, so the card offers "Add to queue" first (see queueRun).
    */
-  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null } = {}) {
+  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false } = {}) {
     const kind = type ?? consoleTypeOf(command);
-    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(inConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}) };
+    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(inConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queue ? { queue: true } : {}) };
   }
 
   /** The folder kept for running commands about a branch that isn't open anywhere. */
@@ -1800,6 +1823,12 @@ export class Chats extends EventEmitter {
    */
   settledRun(m) {
     if (m.status === 'asking' || m.status === 'approved') return { ...m, status: 'skipped', checking: false, note: 'the chat was closed first', reported: false };
+    // (One waiting in the queue keeps its place there, as a running one goes on running.)
+    if (m.status === 'queued') {
+      const j = m.jobId ? this.jobs.get(m.jobId) : null;
+      if (j?.status === 'queued') return m;
+      return j ? { ...m, ...this.jobFields(j), reported: true } : { ...m, status: 'skipped', note: 'it left the queue', reported: false };
+    }
     if (m.status !== 'running') return m;
     if (m.jobId) {
       const j = this.jobs.get(m.jobId);
@@ -1842,14 +1871,18 @@ export class Chats extends EventEmitter {
       for (const m of pending.filter((p) => p.checking)) {
         const check = checkCommand(m.command, folder);
         const auto = check.simple && this.allowed.has(m.command) && !mismatch;
-        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, where: this.runWhereOf(folder), ...(auto ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        // (Always allowed and marked for the queue by Claude: it goes in the queue without asking.)
+        if (auto && m.queue) this.queueRun(branch, m.id, { auto: true });
       }
       this.emit('chat', branch, this.viewOf(branch));
       this.save();
     }
-    // The first command of each reply that hasn't finished: started when approved (and not starting already).
+    // The first command of each reply that hasn't finished: started when approved (and not starting already). (Those
+    // that went through the project's queue keep to it instead, and hold up no other command of their reply.)
     const firsts = new Map();
     for (const m of this.runs(branch)) {
+      if (m.queuedAt) continue;
       const turn = m.turn ?? '';
       if (!firsts.has(turn) && ['asking', 'approved', 'running'].includes(m.status)) firsts.set(turn, m);
     }
@@ -1858,8 +1891,11 @@ export class Chats extends EventEmitter {
     }
   }
 
-  /** The person approved a command (`always`: and wants that exact command to run without asking from now on). */
-  async approveRun(branch, id, { always = false } = {}) {
+  /**
+   * The person approved a command (`always`: and wants that exact command to run without asking from now on). It runs
+   * now ("Run now"), or with `queue` ("Add to queue") waits in the project's queue for its turn (see queueRun).
+   */
+  async approveRun(branch, id, { always = false, queue = false } = {}) {
     const m = this.runs(branch).find((r) => r.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
@@ -1883,10 +1919,148 @@ export class Chats extends EventEmitter {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
       this.allowed.add(m.command);
     }
+    if (queue) {
+      this.queueRun(branch, id, { always: !!always });
+      return this.viewOf(branch);
+    }
     this.patchRun(branch, id, { status: 'approved', always: !!always });
     this.save();
     await this.nextRun(branch);
     return this.viewOf(branch);
+  }
+
+  // ---- the project's queue: heavy commands run one at a time (see runQueue.js) --------------------------------
+
+  /**
+   * Put the command `id` of `branch`'s chat in the project's queue (`extra`: more to note on its card, such as how it
+   * was approved). It becomes a job that waits its turn (see ChatJobs.enqueue), shown on its card, or, for one Claude
+   * asked to run in the Console, in a Console tab of its own at once. It doesn't hold up the other commands of its reply.
+   */
+  queueRun(branch, id, extra = {}) {
+    const m = this.runs(branch).find((r) => r.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    const chat = this.get(branch);
+    const tab = m.toConsole ? this.console.newId() : null;
+    const j = this.jobs.enqueue({ command: m.command, branch, chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab });
+    const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: m.console ?? null, from: { chat: chat.id, branch } }) : null;
+    this.patchRun(branch, id, {
+      ...extra, status: 'queued', checking: false, jobId: j.id, queuedAt: j.queuedAt,
+      ...(j.name ? { jobName: j.name } : {}), ...(moved ? { movedTo: moved.id, tabN: moved.n } : {}),
+    });
+    this.save();
+    this.kickQueue();
+    return j;
+  }
+
+  /** Nothing more from the queue starts (the project is being closed); those waiting keep waiting for next time. */
+  holdQueue() {
+    this.queueHeld = true;
+  }
+
+  /** Start the next command in the project's queue when it is its turn (nothing from the queue runs or is starting). */
+  kickQueue() {
+    if (this.queueHeld) return;
+    const next = queueNext(this.jobs.list(), this.queueStarting);
+    if (next) this.startQueued(next.id).catch(() => null);
+  }
+
+  /**
+   * Start the queued job `id` (its turn came, or "Start now"): in its branch's folder, on the version that has now,
+   * as a command approved in the chat or run in the Console starts. One that can't start (Claude is building on that
+   * branch right now, or its folder couldn't be opened) fails with a plain reason, and the queue goes on. Its card in
+   * the chat then shows it running. Returns the job, or null when it didn't start.
+   */
+  async startQueued(id) {
+    const j = this.jobs.get(id);
+    if (!j || j.status !== 'queued' || this.queueStarting.has(id)) return null;
+    this.queueStarting.add(id);
+    try {
+      const fail = (error) => {
+        if (this.jobs.get(id)?.status === 'queued') this.jobs.unqueue(id, { error });
+        return null;
+      };
+      const branch = j.branch;
+      if (!branch) return fail('It doesn\'t say which branch to run on.');
+      if (await this.liveWork(branch)) return fail(`Claude was working on ${branch} when its turn came, so it didn't run there. Run it again once Claude has finished.`);
+      let folder;
+      try {
+        folder = await this.runFolder(branch);
+      } catch (err) {
+        return fail(`Couldn't open the branch to run it: ${err.message}`);
+      }
+      const mismatch = await this.folderMismatchFor(branch, folder);
+      const version = await this.versionOf(folder);
+      // (Taken out of the queue meanwhile.)
+      if (this.jobs.get(id)?.status !== 'queued') return null;
+      const where = this.runWhereOf(folder);
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...this.envFor(folder) }, where, mismatch, ...version });
+      if (started.runId) this.queuedRunStarted(started);
+      return started;
+    } finally {
+      this.queueStarting.delete(id);
+      this.kickQueue();
+    }
+  }
+
+  /** Queued job `j` has started: its card in the chat it was approved in (if still open) shows it running. */
+  queuedRunStarted(j) {
+    const branch = j.chat?.branch ?? j.branch;
+    const chat = branch ? this.chats.get(branch) : null;
+    const m = chat?.messages.find((x) => x.role === 'run' && x.id === j.runId);
+    if (!m || (j.chat?.id && chat.id !== j.chat.id) || m.status !== 'queued') return;
+    this.patchRun(branch, m.id, {
+      status: 'running', starting: false, startedAt: j.startedAt, folder: j.folder, where: j.where, mismatch: j.mismatch, output: '', truncated: false, consoleType: j.type,
+    });
+    this.save();
+  }
+
+  /** The person pressed "Start now" on queued job `id`: it leaves the line and starts at once, holding nothing up. */
+  async startNow(id) {
+    const j = this.jobs.get(id);
+    if (!j) throw new Error('That command isn\'t there any more');
+    if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
+    if (this.queueStarting.has(id)) throw new Error('It is starting already');
+    this.jobs.leaveQueue(id);
+    const started = await this.startQueued(id);
+    if (!started) throw new Error(this.jobs.get(id)?.error ?? 'It couldn\'t be started');
+    return started;
+  }
+
+  /** The person took queued job `id` out of the queue: it won't run (its card or tab says so). */
+  unqueue(id) {
+    const j = this.jobs.get(id);
+    if (!j) throw new Error('That command isn\'t there any more');
+    if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
+    if (this.queueStarting.has(id)) throw new Error('It is starting already: stop it instead');
+    return this.jobs.unqueue(id);
+  }
+
+  /** The job of the command `id` in `branch`'s chat, while it waits in the queue. */
+  queuedJobOf(branch, id) {
+    const m = this.runs(branch).find((r) => r.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    if (m.status !== 'queued' || !m.jobId) throw new Error('That command isn\'t waiting in the queue any more');
+    return m.jobId;
+  }
+
+  /** "Start now" on the card of the command `id` in `branch`'s chat, waiting in the queue. */
+  async startRunNow(branch, id) {
+    await this.startNow(this.queuedJobOf(branch, id));
+    return this.viewOf(branch);
+  }
+
+  /** "Remove from queue" on the card of the command `id` in `branch`'s chat. */
+  unqueueRun(branch, id) {
+    this.unqueue(this.queuedJobOf(branch, id));
+    return this.viewOf(branch);
+  }
+
+  /**
+   * What Claude is told about the project's queue with each message (see queueNote): what from it runs now and what
+   * waits, in order.
+   */
+  queueNote() {
+    return queueNote(this.jobs.list(), { tabN: (tab) => (tab ? this.console.get(tab)?.n ?? null : null) });
   }
 
   /**
@@ -2049,13 +2223,23 @@ export class Chats extends EventEmitter {
   /**
    * Run `command` in the Console, in `branch`'s folder (the project's folder for the main line, `defaultBranch`), on
    * the version that folder has: as a new tab, or as the next run of tab `tab`. Started by the person (`source`
-   * 'person': they typed or confirmed it, so it isn't asked about). Returns { tab, job }.
+   * 'person': they typed or confirmed it, so it isn't asked about). With `queue` it waits in the project's queue
+   * instead, and starts by itself when its turn comes. Returns { tab, job }.
    */
-  async consoleRun({ command, branch, defaultBranch = null, tab = null, name = null }) {
+  async consoleRun({ command, branch, defaultBranch = null, tab = null, name = null, queue = false }) {
     const text = editedCommand(command);
     if (!branch) throw new Error('Pick the branch to run it on');
     if (!(await this.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     if (tab) this.console.mustGet(tab);
+    // "Add to queue": it waits in the project's queue, in its tab, until its turn (where and on what it runs is found then).
+    if (queue) {
+      if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
+      const tabId = tab ?? this.console.newId();
+      const j = this.jobs.enqueue({ command: text, branch, tab: tabId, source: 'person' });
+      const t = tab ? this.console.addRun(tab, j.id) : this.console.open({ id: tabId, jobId: j.id, name });
+      this.kickQueue();
+      return { tab: t, job: this.jobs.get(j.id) ?? j };
+    }
     // (It would run in the folder Claude is building in.)
     if (await this.liveWork(branch)) throw new Error(`Claude is working on ${branch} right now. Wait for it to finish, or pick another branch.`);
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
@@ -2087,12 +2271,12 @@ export class Chats extends EventEmitter {
    * "Re-run" on Console tab `tab`: its command again (or `command`, changed by the person), on the latest version of
    * `branch` (by default the branch of its latest run), as the tab's next run. Refused while its latest run still runs.
    */
-  async rerun(tab, { branch = null, command = null, defaultBranch = null } = {}) {
+  async rerun(tab, { branch = null, command = null, defaultBranch = null, queue = false } = {}) {
     const t = this.console.mustGet(tab);
     const last = this.console.latest(tab);
     if (!last) throw new Error('That Console tab has nothing to run again');
     if (this.console.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
-    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab });
+    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab, queue });
   }
 
   /**
@@ -2110,13 +2294,17 @@ export class Chats extends EventEmitter {
       return heads.get(b);
     };
     const out = [];
+    const all = this.jobs.list();
     for (const t of tabs) {
       const runs = [];
       for (const [i, id] of t.runs.entries()) {
         const j = this.jobs.get(id);
         if (!j) continue;
         const latest = !t.closed && i === t.runs.length - 1;
-        runs.push({ ...j, text: latest ? this.jobs.tailText(id) : '', file: this.jobs.writeText(id), fresh: j.status !== 'running' && !j.told && !t.closed, head: await headOf(j.branch), fromChat: this.runChatOf(j) });
+        runs.push({
+          ...j, text: latest ? this.jobs.tailText(id) : '', file: this.jobs.writeText(id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told && !t.closed,
+          head: await headOf(j.branch), fromChat: this.runChatOf(j), place: queuePlace(all, id),
+        });
       }
       if (runs.length) out.push({ ...t, runs });
     }
@@ -2183,7 +2371,7 @@ export class Chats extends EventEmitter {
   quickJob(j, m, chat) {
     if (!this.quickJobMs || !j || !m || !chat) return false;
     if (j.laterId || j.source === 'person' || j.runId !== m.id || j.chat?.id !== chat.id) return false;
-    if (j.status === 'running' || j.status === 'stopped' || j.told) return false;
+    if (j.status === 'running' || j.status === 'queued' || j.status === 'stopped' || j.told || !j.startedAt) return false;
     if ((j.endedAt ?? 0) - (j.startedAt ?? 0) > this.quickJobMs) return false;
     return !(m.fromAutoReply && m.auto);
   }
@@ -2237,7 +2425,7 @@ export class Chats extends EventEmitter {
     if (!ready.length) return this.dropAutoPending(branch) ?? null;
     const turns = new Set(runs.filter((r) => ready.includes(r.jobId)).map((r) => r.turn ?? ''));
     const now = Date.now();
-    const more = runs.some((r) => turns.has(r.turn ?? '') && (r.status === 'approved' || (r.status === 'running' && !(r.fromAutoReply && r.auto) && now - (r.startedAt ?? now) < this.quickJobMs)));
+    const more = runs.some((r) => turns.has(r.turn ?? '') && (r.status === 'approved' || r.status === 'queued' || (r.status === 'running' && !(r.fromAutoReply && r.auto) && now - (r.startedAt ?? now) < this.quickJobMs)));
     if (more && now - p.since < this.quickJobMs) return this.gatherLater(branch, p) ?? null;
     this.dropAutoPending(branch);
     const me = { auto: true, cancelled: false, ids: ready };
@@ -2256,6 +2444,7 @@ export class Chats extends EventEmitter {
    */
   async jobsFor(branch) {
     const list = this.jobs.forChat(this.chats.get(branch)?.id);
+    const all = list.some((j) => j.status === 'queued') ? this.jobs.list() : [];
     const runs = this.runs(branch);
     const head = list.length ? await this.repo.resolve(branch).catch(() => null) : null;
     return list.map((j, i) => {
@@ -2263,7 +2452,7 @@ export class Chats extends EventEmitter {
       // (How its card came to run it: changed by the person, or always allowed.)
       const m = runs.find((r) => r.jobId === j.id);
       return {
-        ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && !j.told,
+        ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id),
         suggested: m?.suggested ?? null, auto: !!m?.auto, ...(j.branch === branch ? { head } : {}),
       };
     });

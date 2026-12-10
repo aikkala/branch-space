@@ -354,7 +354,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   task for this"), and Claude writes it up as a short, self-contained task and puts it straight on the task list,
   starting from the branch the chat is about. The chat shows what was added.
 - **Run scripts from the chat**: say "run position_search.py" and Claude asks to run it: the chat shows the exact
-  command with **Run once**, **Always allow this one** and **Skip**, and nothing runs until you choose. Once
+  command with **Run now**, **Add to queue**, **Always allow this one** and **Skip**, and nothing runs until you choose. Once
   approved, the command runs as a **job**: its card in the chat shows the command, then its live output (not folded
   away; colours and progress bars show as in a terminal, as each job runs in a terminal of its own behind the scenes),
   whether it is still running, finished OK or failed (with its exit code), and a **Stop** button. Pictures (PNG, JPG,
@@ -362,7 +362,15 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   run side by side, and the chat stays open meanwhile: you can keep talking, and with every message you send Claude is
   told each of the chat's jobs, how it stands and the end of its output (Claude isn't interrupted when a job finishes:
   ask it, for example "how did the tests go?"). Each job's whole output is saved with it, so Claude can read all of it
-  when asked, for example to compare two runs. **Move to Console** on a card moves the job into the shared Console
+  when asked, for example to compare two runs. **Add to queue** puts a heavy command in the project's queue instead
+  of running it at once: queued commands (from every chat and the Console, where **+ New job** and **Edit and run
+  again** offer it too) run one at a time, in the order you added them, each starting by itself when the one before it
+  has ended, whether that went well or not, so you can line up five long runs and walk away. While it waits, its card
+  says its place ("Waiting: 2nd in line") with **Start now** (skip the queue) and **Remove from queue**. Commands run
+  with **Run now** are not part of the queue and never hold it up. Ask Claude to "put these in the queue" or "run them
+  one after another" and it marks its commands for the queue, so **Add to queue** comes first on their cards; Claude
+  is told what waits in the queue with every message, so you can ask how far it is. Waiting commands keep waiting
+  across a restart of Branch Space. **Move to Console** on a card moves the job into the shared Console
   (see below), where it can be run again, also on another branch. The output is tall, and you can drag its bottom
   edge to make it taller or shorter (double-click the edge for the usual height). **Stop** and the other buttons sit
   above the output, so they stay in one place however much it prints. When a running job waits for you to type

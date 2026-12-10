@@ -1,0 +1,39 @@
+// The project's queue on the page (see server/runQueue.js): heavy commands lined up to run one at a time, each starting
+// by itself when the one before it has ended. A queued command is a job with status 'queued'; the page works out its
+// place in the line from every job it has, and says it in plain words on the command's card or Console tab.
+
+/** The jobs waiting in the queue, the next to start first. */
+export function queueOrder(jobs = []) {
+  return jobs.filter((j) => j?.status === 'queued').sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0) || String(a.id).localeCompare(String(b.id)));
+}
+
+/** Job `id`'s place in the queue (1: next to start), or null when it doesn't wait there. */
+export function queuePlace(jobs = [], id) {
+  const at = queueOrder(jobs).findIndex((j) => j.id === id);
+  return at < 0 ? null : at + 1;
+}
+
+/** A place in a line in words: "1st", "2nd", "3rd", "11th". */
+export function ordinal(n) {
+  const k = Math.abs(Math.trunc(Number(n) || 0));
+  const tens = k % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[k % 10] ?? 'th';
+  return `${k}${suffix}`;
+}
+
+/**
+ * How a queued job `id` stands, for its card or tab: "Waiting: 2nd in line. …", or '' when it doesn't wait in the queue
+ * (`jobs`: every job the page has).
+ */
+export function queueWords(jobs = [], id) {
+  const place = queuePlace(jobs, id);
+  if (!place) return '';
+  const busy = jobs.some((j) => j?.queue && j.status === 'running');
+  if (place === 1) return `Waiting: next in line. ${busy ? 'It starts by itself when the queued command running now ends.' : 'It is about to start.'}`;
+  return `Waiting: ${ordinal(place)} in line. It starts by itself when the queued commands before it have ended.`;
+}
+
+/** How many commands wait in the queue, and whether one from it runs: { waiting, running }. */
+export function queueCount(jobs = []) {
+  return { waiting: queueOrder(jobs).length, running: jobs.some((j) => j?.queue && j.status === 'running') };
+}

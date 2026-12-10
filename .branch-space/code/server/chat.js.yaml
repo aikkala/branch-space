@@ -54,12 +54,11 @@ symbols:
     description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, the other project it is for when Claude named one next to the title, and the model Claude suggested where allowed (see taskBlock).
     fingerprint: 6a4b4b19
   Chats.turn:
-    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands finished. It tells Claude everything a message does (jobs, Console tabs, tasks, issues and PRs, attachments), marks the jobs it was told as told, and continues the right Claude session."
+    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands finished. It tells Claude everything a message does (jobs, Console tabs, the project's queue, tasks, issues and PRs, attachments), marks the jobs it was told as told, and continues the right Claude session."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch."
     fingerprint: 83725bf5
   Chats.sendDuringBuild:
-    description: >-
-      A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat and the Console's tabs, with the end of their output (see jobsNote and consoleNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished.
+    description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
     fingerprint: 0dc4aed5
   Chats.replyParts:
@@ -196,7 +195,7 @@ symbols:
       Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a temporary copy of the branch, whose leftover results are kept in the branch's results folder.
     fingerprint: eec37286
   Chats.runMessage:
-    description: "Puts a command Claude asked to run in the chat as a card to approve, with the name Claude gave it, where it runs and whether it should go straight to the Console."
+    description: "Puts a command Claude asked to run in the chat as a card to approve, with the name Claude gave it, where it runs, whether it should go straight to the Console, and whether Claude marked it for the project's queue (so the card offers \"Add to queue\" first)."
     fingerprint: 4f4d7358
   Chats.runFolder:
     description: Where the chat's commands run. The main line's chat uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh). While any command, Claude's or the person's own, still runs in that copy it is not made afresh, even if the branch has moved on. Such a copy also gets the files and folders the person chose to bring along from the project folder (see server/bringAlong.js); the main line's folder is left as it is. The folder uv, pixi or Poetry builds its own environment in is never brought along, as for tasks.
@@ -214,10 +213,10 @@ symbols:
     description: Whether the folder where a branch's chat commands run is on another branch than the chat right now.
     fingerprint: 1eec2204
   Chats.nextRun:
-    description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each as a job of its own. New commands are marked with where they run (the project folder or the branch's own copy) and when that folder is on another branch than the chat; those always ask, even when always allowed. Claude hears how they went with the person's next message, or in a reply by itself when they finished quickly (see Chats.replyAfterJobs)."
+    description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each as a job of its own; those that went through the project's queue keep to it instead and hold up none of the others. New commands are marked with where they run (the project folder or the branch's own copy) and when that folder is on another branch than the chat; those always ask, even when always allowed. An always allowed command Claude marked for the queue goes in the queue without asking. Claude hears how they went with the person's next message, or in a reply by itself when they finished quickly (see Chats.replyAfterJobs)."
     fingerprint: cbde19dc
   Chats.approveRun:
-    description: The person ran a command once, or chose "Always allow this one", which remembers that exact command for the project. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in.
+    description: "The person ran a command now, put it in the project's queue (\"Add to queue\", see Chats.queueRun), or chose \"Always allow this one\", which remembers that exact command for the project. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in."
     fingerprint: 5e0c2bd7
   Chats.editRun:
     description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from.
@@ -289,7 +288,7 @@ symbols:
     description: "How many commands run right now: jobs of the chats and the Console, and those set up to run later whose folder is still being made ready. Counted as work, so the app doesn't restart under them."
     fingerprint: 9d2201a0
   Chats.settledRun:
-    description: "A command message from a closed chat as it is when the chat comes back: still running if its job runs, how it ended if it ended meanwhile, skipped if it was still waiting for the person."
+    description: "A command message from a closed chat as it is when the chat comes back: still running if its job runs, still waiting in the queue if it does, how it ended if it ended meanwhile, skipped if it was still waiting for the person."
     fingerprint: 8593fb2e
   Chats.findLaterOrNull:
     description: "The queued command with a given id in a branch's chat, or nothing."
@@ -313,7 +312,7 @@ symbols:
     description: "A job of a chat has ended: its card says how and the next command from the same reply may start; Claude hears of it with the person's next message, or in a reply by itself when it was quick (see Chats.noteQuickJob). A chat closed meanwhile only notes it, so it shows when reopened."
     fingerprint: 7ac9b0ae
   Chats.quickJob:
-    description: "Whether a job's end may get Claude to reply by itself: a command approved in the open chat (also one moved to the Console since, never one the person typed there), that ended by itself within the time limit (QUICK_JOB_MS) and that Claude hasn't heard about yet."
+    description: "Whether a job's end may get Claude to reply by itself: a command approved in the open chat (also one moved to the Console since, never one the person typed there), that ran and ended by itself within the time limit (QUICK_JOB_MS) and that Claude hasn't heard about yet."
     notes: "One Claude asked for in a reply it gave by itself that then ran without the person approving it (always allowed) never does, so replies by themselves can't go on in a loop without the person."
     fingerprint: aa626cab
   Chats.noteQuickJob:
@@ -326,10 +325,10 @@ symbols:
     description: "Forgets the quick commands waiting for Claude to reply by itself in a chat, once Claude was told them or won't be now."
     fingerprint: 54014d85
   Chats.replyAfterJobs:
-    description: "Claude replies by itself in a chat because commands the person approved there finished quickly, so the person needn't ask how they went: one reply for all that ended close together, waiting (up to the time limit) for others of the same reply still about to start or running. Not while Claude is replying already or the person's message is on its way: they hear of them with that one."
+    description: "Claude replies by itself in a chat because commands the person approved there finished quickly, so the person needn't ask how they went: one reply for all that ended close together, waiting (up to the time limit) for others of the same reply still about to start, waiting in the queue or running. Not while Claude is replying already or the person's message is on its way: they hear of them with that one."
     fingerprint: 9eff6d94
   Chats.jobsFor:
-    description: "The jobs still shown as cards in a branch's chat (not those moved to the Console), as Claude is told them with each message: their output so far, the file with all of it, and the version each ran on."
+    description: "The jobs still shown as cards in a branch's chat (not those moved to the Console), as Claude is told them with each message: their output so far, the file with all of it, the version each ran on, and the place in the queue of those still waiting there."
     fingerprint: 6c37f2f3
   Chats.jobsOf:
     description: "The jobs of the commands a Stop names in a branch's chat (one, or all those running)."
@@ -341,13 +340,13 @@ symbols:
     description: "\"Move to Console\" on a job's card: the job gets a Console tab of its own (going on running there, or showing how it ended), and the card in the chat becomes one line saying which tab."
     fingerprint: 8e55aa2c
   Chats.consoleRun:
-    description: Runs a command in the Console, in the branch's folder (the project's folder for the main line) on the version that folder has, as a new tab or as the next run of a tab. The person typed or confirmed it, so it runs without the chat's approval step.
+    description: "Runs a command in the Console, in the branch's folder (the project's folder for the main line) on the version that folder has, as a new tab or as the next run of a tab; or, with \"Add to queue\", puts it in the project's queue in that tab, to start by itself when its turn comes. The person typed or confirmed it, so it runs without the chat's approval step."
     fingerprint: 7f066d2f
   Chats.rerun:
-    description: "\"Re-run\" on a Console tab: its command again, or one the person changed, on the latest version of the branch picked (by default that of its latest run), as the tab's next run. Refused while it still runs."
+    description: "\"Re-run\" on a Console tab: its command again, or one the person changed, on the latest version of the branch picked (by default that of its latest run), as the tab's next run, now or through the project's queue. Refused while it still runs or waits in the queue."
     fingerprint: 0eebc7d7
   Chats.consoleTabsFor:
-    description: "The Console's tabs as Claude is told them with each message: open ones and the latest closed ones, with each run's version, saved output file, whether Claude has heard how it ended, where the chat it came from is now, and each branch's version now."
+    description: "The Console's tabs as Claude is told them with each message: open ones and the latest closed ones, with each run's version, saved output file, whether Claude has heard how it ended, where the chat it came from is now, its place in the queue while it waits there, and each branch's version now."
     fingerprint: 5b8f9979
   Chats.runChatOf:
     description: "Where the chat a Console run came from is now: still open, closed with \"New chat\", or removed (its job stays in the Console), so Claude can be told which chat it was."
@@ -360,3 +359,25 @@ symbols:
   Chats.taskModels:
     description: Whether Claude in the chat may suggest a task's model right now, and from which models, as Settings and the usage limits say; nothing when it may not.
     fingerprint: d6aced07
+  Chats.queueRun:
+    description: "Puts a command of the chat in the project's queue: it becomes a job that waits its turn, shown on its card (or, for one Claude asked to run in the Console, in a Console tab of its own at once), and it holds up no other command of its reply."
+  Chats.holdQueue:
+    description: "Nothing more starts from the queue (the project is being closed); the commands waiting there keep waiting for when it is open again."
+  Chats.kickQueue:
+    description: "Starts the next command in the project's queue when it is its turn: when nothing from the queue runs or is being started. Called whenever something is queued or a queued command ends, and a moment after the app starts when commands still wait from before."
+  Chats.startQueued:
+    description: "Starts a queued command when its turn comes (or on \"Start now\"): in its branch's folder, on the version that has then, as an approved command or a Console run starts. One that can't start (Claude is building on that branch, or its folder couldn't be opened) fails with a plain reason, and the queue goes on."
+  Chats.queuedRunStarted:
+    description: "A queued command has started: its card in the chat it was approved in shows it running."
+  Chats.startNow:
+    description: "\"Start now\" on a command waiting in the queue: it leaves the line and starts at once, beside whatever runs, holding nothing up."
+  Chats.unqueue:
+    description: "\"Remove from queue\" on a command waiting there: it won't run, and its card or tab says it was taken out before its turn."
+  Chats.queuedJobOf:
+    description: "The job of a command card in a chat while it waits in the queue, or a plain error when it doesn't."
+  Chats.startRunNow:
+    description: "\"Start now\" on a queued command's card in the chat."
+  Chats.unqueueRun:
+    description: "\"Remove from queue\" on a queued command's card in the chat."
+  Chats.queueNote:
+    description: "What Claude is told about the project's queue with each message, so it can say how far it is (see queueNote in runQueue.js)."
