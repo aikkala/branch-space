@@ -11,7 +11,7 @@ import {
 import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
 import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
-import { LINE_FILTERS, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter } from './lineFilter.js';
+import { LINE_FILTERS, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter, shownLineFilter } from './lineFilter.js';
 import { CodeFocus } from './CodeFocus.jsx';
 import { CodeOverview } from './CodeOverview.jsx';
 import { overviewArea, HINT_ROOM } from './codespaceOverview.js';
@@ -102,6 +102,7 @@ function curve(ax, ay, bx, by) {
  * glows green, changed amber, removed shows as red ghosts, changed descriptions get a ✎ and unchanged code dims.
  * `canCompare`: false for the main line (it has nothing to be compared with). Unchanged code that uses changed code
  * is marked "may be affected" (a dashed ring). `onReview()` opens the review view of what is being compared.
+ * Comparing also starts with no lines to tests when the saved choice is all lines (see `shownLineFilter`).
  *
  * `target` ({ key, id } or { key, workflow }, optional): once the code is loaded, fly to the part, file, class or
  * function `id` and open its panel, or follow workflow `workflow` step by step. A new `key` aims again (the review's
@@ -134,8 +135,15 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const [focusView, setFocusView] = useState(null); // { id, depth }: the focus view on one thing, instead of the space
   const [tour, setTour] = useState(null); // { id, step }: the workflow being followed, and the step it is at (or null)
   const [overview, setOverview] = useState(false); // the overview of the project's parts, instead of the space
-  const [lineFilter, setLineFilterState] = useState(savedLineFilter); // which lines to draw (see lineFilter.js)
-  const setLineFilter = (id) => { setLineFilterState(id); saveLineFilter(id); };
+  const [keptLineFilter, setKeptLineFilter] = useState(savedLineFilter);
+  const [reviewLineFilter, setReviewLineFilter] = useState(null); // picked while comparing
+  const lineFilter = shownLineFilter(keptLineFilter, { comparing: compare, reviewPick: reviewLineFilter }); // which lines to draw (see lineFilter.js)
+  // Only the person's own pick is saved, never the one a review starts with.
+  const setLineFilter = (id) => {
+    setKeptLineFilter(id);
+    setReviewLineFilter(compare ? id : null);
+    saveLineFilter(id);
+  };
 
   const setView = useCallback((v) => {
     const next = typeof v === 'function' ? v(viewRef.current) : v;

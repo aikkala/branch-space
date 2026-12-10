@@ -1,7 +1,7 @@
 // Run with: npm test — which lines Code Space draws (web/src/lineFilter.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LINE_FILTERS, keepLine, inTests, onlyTestsUse, savedLineFilter, saveLineFilter } from '../web/src/lineFilter.js';
+import { LINE_FILTERS, keepLine, inTests, onlyTestsUse, savedLineFilter, saveLineFilter, shownLineFilter } from '../web/src/lineFilter.js';
 
 const byId = new Map([
   ['src/a.py', { id: 'src/a.py', kind: 'file', role: 'code' }],
@@ -41,4 +41,21 @@ test('the chosen filter is kept for next time', () => {
   store.set('branch-space.codespace.lines', 'nonsense');
   assert.equal(savedLineFilter(storage), 'all');
   assert.equal(savedLineFilter({ getItem: () => { throw new Error('blocked'); } }), 'all');
+});
+
+test('a review starts without lines to tests when the kept choice is all lines', () => {
+  assert.equal(shownLineFilter('all', { comparing: true }), 'no-tests');
+  assert.equal(shownLineFilter('pointed', { comparing: true }), 'pointed');
+  assert.equal(shownLineFilter('no-tests', { comparing: true }), 'no-tests');
+});
+
+test('the whole-project view shows the kept choice', () => {
+  for (const f of LINE_FILTERS) {
+    assert.equal(shownLineFilter(f.id), f.id);
+    assert.equal(shownLineFilter(f.id, { comparing: false, reviewPick: 'pointed' }), f.id);
+  }
+});
+
+test('what the person picks during a review wins', () => {
+  for (const f of LINE_FILTERS) assert.equal(shownLineFilter(f.id, { comparing: true, reviewPick: f.id }), f.id);
 });

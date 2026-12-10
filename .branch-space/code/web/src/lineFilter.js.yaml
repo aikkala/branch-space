@@ -13,6 +13,9 @@ symbols:
   savedLineFilter:
     description: The lines filter chosen last time in this browser, or all lines.
     fingerprint: b7de1e69
+  shownLineFilter:
+    description: Which lines filter to show. Reviewing a branch's or PR's changes starts without the lines to tests if the kept choice is all lines, until the person picks one during a review.
+    fingerprint: ba5556ea
   saveLineFilter:
     description: Keeps the chosen lines filter in this browser for next time.
     fingerprint: 42e37e4f

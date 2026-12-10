@@ -29,6 +29,16 @@ export function saveLineFilter(id, storage = globalThis.localStorage) {
   }
 }
 
+/**
+ * The filter to show. `saved`: the person's kept choice; `comparing`: a branch's or PR's changes are being reviewed;
+ * `reviewPick`: what they picked during a review since the page was opened, or null. A review starts without the
+ * lines to tests when the kept choice is 'all', until they pick for themselves. Nothing is saved here.
+ */
+export function shownLineFilter(saved, { comparing = false, reviewPick = null } = {}) {
+  if (!comparing) return saved;
+  return reviewPick ?? (saved === 'all' ? 'no-tests' : saved);
+}
+
 /** Whether a node id (a file path, or `<path>#<name>` for a class or function) is in a test file. */
 export function inTests(id, byId) {
   if (!id) return false;
