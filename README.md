@@ -429,8 +429,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   and after each run, and which of them the job itself was seen writing (on Linux). Those are listed under **Made by
   this job** and start ticked; other new files that showed up meanwhile (perhaps yours, Claude's or another job's) are
   under **Appeared while it ran**, unticked. Files that were there before, are part of the project's saved versions, or
-  changed after the run are never offered. The ticked files go to your computer's bin, so you can take them back;
-  disk space is freed only when you empty the bin. Nothing is deleted while a job or Claude works in that folder, and
+  changed after the run are never offered. The ticked files go to your computer's bin (the Recycle Bin on Windows), so
+  you can take them back; disk space is freed only when you empty the bin. Nothing is deleted while a job or Claude works in that folder, and
   **Remove all** and the automatic clearing of old closed tabs never delete files.
   Drag a tab left or right to put the tabs in the order you like (a bar shows where it will land, and the row slides when
   you reach its end), press **Ctrl+Shift+Left** or **Right** on a tab, or, on a touch screen, press and hold a tab for
