@@ -110,3 +110,8 @@ export function isTestCopy(home, homedir = os.homedir()) {
 export const TEST_COPY_NOTE =
   'Only available in your main Branch Space. This is a test copy (started with --home), which shares the installed app ' +
   'with your main Branch Space, so it never updates the app or switches its version.';
+
+/** Why a test copy refuses to start customising Branch Space: the copy for that would be made inside its own folder. */
+export const TEST_COPY_NO_CUSTOMISE =
+  'Only available in your main Branch Space. This is a test copy (started with --home), so it doesn\'t make a ' +
+  'customised copy of its own.';

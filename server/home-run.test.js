@@ -190,6 +190,7 @@ test("a server with a separate folder keeps a project's records there, writes no
     assert.equal(state.myVersion, null);
     const launcher = await (await fetch(`http://127.0.0.1:${port}/api/launcher`)).json();
     assert.deepEqual(launcher.testCopy, { home: testHome });
+    assert.equal(launcher.customisation, null); // no "Customise Branch Space"
 
     // Update app, Use my version, Go back to the official version, Try this branch (and the rest of updating): refused.
     for (const url of ['/api/update', '/api/update/check', '/api/update/choice', '/api/update/my-version', '/api/update/official', '/api/update/cancel', `/api/p/${id}/try`]) {

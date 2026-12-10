@@ -698,7 +698,7 @@ export default function App() {
   // "Try in a test copy": a branch of the customised copy runs as a separate Branch Space (see TestCopy.jsx).
   const testCopies = useTestCopies({ toast });
   // "Suggest this to Branch Space" for a branch of the customised copy (or all of it), and how each suggestion stands.
-  const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, busyAll, toast, refresh });
+  const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, testCopy: state?.testCopy, busyAll, toast, refresh });
   // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
   const tryPr = update?.canTryRefs ? (pr) => tryIt({ pr: pr.number }, `PR #${pr.number}`) : null;
   const triedPr = update?.tried?.kind === 'pr' ? update.tried.number : null;

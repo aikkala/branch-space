@@ -19,6 +19,7 @@ import { runCommand } from './prs.js';
 import { checkFolderName, githubDidntWork, githubReady, makeProject, makeProjectQuestion, putOnGithub } from './newProject.js';
 import { listAccounts, projectAccount, signInCommand } from './accounts.js';
 import { currentCustomisation, forgetCustomisation, startCustomisation } from './customise.js';
+import { TEST_COPY_NO_CUSTOMISE } from './home.js';
 
 /**
  * The start screen's routes (mounted at /api/launcher): choose a project (a folder on this computer, or a
@@ -34,6 +35,7 @@ import { currentCustomisation, forgetCustomisation, startCustomisation } from '.
  * `stopWork`, Claude's work there is stopped first).
  * `forgetRecent(path)` takes a project off the start screen's list of recent projects (replaceable in tests).
  * `runsCustomised()` says whether the app runs the person's customised version right now.
+ * `testCopy` (optional): { home } when this is a test copy (--home). It doesn't offer "Customise Branch Space".
  * `github` (optional): { run, gh } for putting a new project on GitHub (the GitHub command-line tool and how to run
  * it; replaceable in tests).
  */
@@ -78,7 +80,9 @@ export function launcherRouter({
 
   // ---- Customise Branch Space ----
   const customiseInfo = () => {
-    if (!customise) return null;
+    // null hides the start screen's card and the project menu's item. A test copy has neither: it would make a second
+    // customised copy inside its own folder.
+    if (!customise || testCopy) return null;
     const current = currentCustomisation({ stateDir: customise.stateDir });
     const mine = (r) => ({ ...r, mine: !!current && r.customisationPath === current.path });
     const all = (suggestions?.viewAll() ?? []).map(mine);
@@ -98,6 +102,7 @@ export function launcherRouter({
   // Make the copy for customising (or find the one in progress) and open it as a project. With `fresh`, the one in
   // progress is set aside first (its folder stays where it is) and a new one is started.
   router.post('/customise', wrap(async (req, res) => {
+    if (testCopy) throw new Error(TEST_COPY_NO_CUSTOMISE);
     if (!customise) throw new Error("This copy of Branch Space can't make a copy of itself for customising.");
     if (req.body?.fresh && currentCustomisation({ stateDir: customise.stateDir })) {
       await closeFolder(currentCustomisation({ stateDir: customise.stateDir }).path);
