@@ -1,7 +1,7 @@
 // Run with: npm test — which lines Code Space draws (web/src/lineFilter.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LINE_FILTERS, keepLine, inTests, onlyTestsUse, hiddenTestFiles, testedByNote, savedLineFilter, saveLineFilter, shownLineFilter } from '../web/src/lineFilter.js';
+import { LINE_FILTERS, keepLine, inTests, onlyTestsUse, hiddenTestFiles, testPartIds, testedByNote, savedLineFilter, saveLineFilter, shownLineFilter } from '../web/src/lineFilter.js';
 
 const byId = new Map([
   ['src/a.py', { id: 'src/a.py', kind: 'file', role: 'code' }],
@@ -100,4 +100,22 @@ test('the whole-project view shows the kept choice', () => {
 
 test('what the person picks during a review wins', () => {
   for (const f of LINE_FILTERS) assert.equal(shownLineFilter(f.id, { comparing: true, reviewPick: f.id }), f.id);
+});
+
+test('under no lines to tests, the line to a group holding only tests goes too', () => {
+  const nodes = [
+    { id: 'folder:tests', kind: 'subsystem' }, { id: 'subsystem:core', kind: 'subsystem' }, { id: 'subsystem:mix', kind: 'subsystem' },
+    { id: 'tests/a.py', kind: 'file', parent: 'folder:tests', role: 'test' },
+    { id: 'src/a.py', kind: 'file', parent: 'subsystem:core', role: 'code' },
+    { id: 'src/b.py', kind: 'file', parent: 'subsystem:mix', role: 'code' },
+    { id: 'src/b_test.py', kind: 'file', parent: 'subsystem:mix', role: 'test' },
+  ];
+  const testParts = testPartIds(nodes);
+  assert.deepEqual([...testParts], ['folder:tests']);
+  const ids = new Map(nodes.map((n) => [n.id, n]));
+  assert.equal(keepLine('no-tests', 'subsystem:core', 'folder:tests', { byId: ids, testParts }), false);
+  assert.equal(keepLine('no-tests', 'folder:tests', 'subsystem:core', { byId: ids, testParts }), false);
+  assert.equal(keepLine('no-tests', 'subsystem:core', 'subsystem:mix', { byId: ids, testParts }), true);
+  assert.equal(keepLine('all', 'subsystem:core', 'folder:tests', { byId: ids, testParts }), true);
+  assert.equal(keepLine('no-tests', 'subsystem:core', 'folder:tests', { on: true, focus: 'folder:tests', byId: ids, testParts }), true, 'pointing at the tests group shows its lines');
 });

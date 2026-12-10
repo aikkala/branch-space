@@ -3,7 +3,9 @@ description: >
 symbols:
   keepLine:
     description: Whether one line is drawn under the chosen filter. The lines of what is pointed at or picked are always drawn, except that "No lines to tests" still leaves out their lines to and from tests, unless what is pointed at is a test itself.
-    fingerprint: 05c5a61f
+    fingerprint: 35da6b69
+  testPartIds:
+    description: The parts (groups of files, drawn when zoomed out) that hold only test files, so the line to a tests group is left out too under "No lines to tests".
   hiddenTestFiles:
     description: The test files whose lines to what is pointed at or picked "No lines to tests" leaves out, each once, so Code Space can say it is tested by them.
     fingerprint: "83789736"
@@ -12,7 +14,7 @@ symbols:
     fingerprint: aafa204d
   inTests:
     description: Whether a file, class or function is in a test file.
-    fingerprint: 49576a30
+    fingerprint: ef797833
   onlyTestsUse:
     description: Whether everything that uses something is a test, so the side panel can say it is only used by tests rather than looking unused.
     fingerprint: 781fb7a4
