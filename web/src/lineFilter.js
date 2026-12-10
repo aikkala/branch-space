@@ -40,9 +40,26 @@ export function shownLineFilter(saved, { comparing = false, reviewPick = null } 
 }
 
 /** Whether a node id (a file path, or `<path>#<name>` for a class or function) is in a test file. */
-export function inTests(id, byId) {
+export function inTests(id, byId, testParts = null) {
   if (!id) return false;
+  if (testParts?.has(id)) return true;
   return byId.get(String(id).split('#')[0])?.role === 'test';
+}
+
+/**
+ * The ids of the parts (groups of files, drawn when zoomed out) that hold only test files, so the line to the tests
+ * group is left out too under 'no-tests'. A part with no files is not one.
+ */
+export function testPartIds(nodes) {
+  const all = new Map();
+  for (const n of nodes) {
+    if (n.kind !== 'file' || !n.parent) continue;
+    const t = all.get(n.parent) ?? { files: 0, tests: 0 };
+    t.files++;
+    if (n.role === 'test') t.tests++;
+    all.set(n.parent, t);
+  }
+  return new Set([...all].filter(([, t]) => t.files > 0 && t.files === t.tests).map(([id]) => id));
 }
 
 /**
@@ -50,10 +67,10 @@ export function inTests(id, byId) {
  * picked, `focus` (its id); those stay in every filter, except that 'no-tests' still leaves out their lines to and
  * from tests unless `focus` is itself in a test file. `byId`: Code Space's nodes by id.
  */
-export function keepLine(filter, from, to, { on = false, focus = null, byId } = {}) {
+export function keepLine(filter, from, to, { on = false, focus = null, byId, testParts = null } = {}) {
   if (filter === 'no-tests') {
-    if (on && inTests(focus, byId)) return true;
-    return !inTests(from, byId) && !inTests(to, byId);
+    if (on && inTests(focus, byId, testParts)) return true;
+    return !inTests(from, byId, testParts) && !inTests(to, byId, testParts);
   }
   return on || filter !== 'pointed';
 }
