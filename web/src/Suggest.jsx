@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { MarkdownField } from './MarkdownField.jsx';
 import { BackToOfficialDialog } from './MyVersion.jsx';
 import { DiscardDialog, RUNNING_NOTE, openCustomisation } from './Customise.jsx';
 import { branchSuggestion, hasNewChanges, includedText, suggestionLabel, suggestionsSummary } from './suggestions.js';
@@ -189,10 +190,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
           Title
           <input className="plain" value={title} onChange={editField(setTitle)} disabled={busy} placeholder={drafting ? 'Claude is writing…' : branch ? 'What does this branch do?' : 'What does your customisation do?'} />
         </label>
-        <label>
-          What does it do, and why is it useful?
-          <textarea rows={10} value={body} onChange={editField(setBody)} disabled={busy} />
-        </label>
+        <MarkdownField label="What does it do, and why is it useful?" rows={10} value={body} onChange={editField(setBody)} disabled={busy} />
         <label className="check">
           <input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} disabled={busy} />
           <span>{branch ? 'This branch is about a single feature' : 'This is one customisation, about a single feature'}</span>
