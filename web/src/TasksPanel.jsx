@@ -4,14 +4,8 @@ import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
 import { autopilotScope, autopilotSwitches, pickedLine } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
-import { canEditTask, canPlanOneTask } from './taskActions.js';
+import { canEditTask, canPlanOneTask, resetText } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
-
-/** "15:00", or "Mon 15:00" when that isn't today. */
-function resetText(date) {
-  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
-}
 
 const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', draft: 'Draft' };
 
@@ -311,6 +305,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           Paused until {resetText(paused)}: Claude has used up its usage allowance for now. Autopilot carries on by itself
           then, starting with the task it was working on.{' '}
           <button className="link" onClick={onResume} title="Carry on now instead of waiting (if the limit hasn't reset yet, autopilot pauses again)">Carry on now</button>
+          <br />
+          Switched to another Claude account? Click Carry on now. It's safe to try: if the limit is still used up,
+          autopilot just pauses again.
         </p>
       )}
       {autopilot.on && gather && autopilot.gatherBranch && (

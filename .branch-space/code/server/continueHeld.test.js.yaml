@@ -1,0 +1,2 @@
+description: >
+  Checks, through the app's own routes with a stand-in for Claude, that a task stopped by the usage limit is carried on only once: "Continue this task" on its branch carries autopilot on while autopilot holds it, and takes the waiting task over when autopilot is off, never making a second task or a copy on a new branch.

@@ -9,7 +9,7 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
-import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
+import { autopilotHolds, canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines, useHiddenPrLines } from './Settings.jsx';
@@ -783,10 +783,21 @@ export default function App() {
 
   // `plan`: "Plan and build": Claude first picks the model and reasoning level the task needs (the reply comes once
   // the task has started, after a short wait; the task list shows "Picking a model…" meanwhile).
+  // "Carry on now" (autopilot paused for Claude's usage limit): autopilot carries on at once instead of waiting. The
+  // task list's paused note, and a branch whose task autopilot holds (see autopilotHolds), offer it.
+  const carryOnNow = () => taskApi('/api/tasks/autopilot/resume', {});
+
   const startTask = async (id, { rethrow = false, plan = false } = {}) => {
     const res = await taskApi('/api/tasks/start', plan ? { id, plan: true } : { id }, { rethrow });
     if (!res) return;
     setOpenTask(null);
+    if (res.autopilot) {
+      // Autopilot holds this task after the usage limit and carried it on (as with "Carry on now").
+      toast(res.task?.branch ? `Autopilot carries on the task on ${res.task.branch}` : 'Autopilot carries on the task as soon as it has room', 'ok');
+      if (res.task?.branch) setSelected(res.task.branch);
+      refresh();
+      return;
+    }
     setSelected(res.task.branch);
     toast(`Claude started on ${res.task.branch}`, 'ok');
     if (plan && res.task.modelAsk?.status === 'failed') toast('Claude couldn\'t pick a model just now, so it builds with the one in Settings', 'warn');
@@ -915,7 +926,13 @@ export default function App() {
   // `model` ("Continue with another model…"): { model, effort } to carry on with, kept as the task's own choice.
   const continueTask = async (branch, { rethrow = false, model = null } = {}) => {
     try {
-      const { job } = await api('/api/branches/continue', model ? { branch, model } : { branch });
+      const { job, autopilot } = await api('/api/branches/continue', model ? { branch, model } : { branch });
+      if (autopilot) {
+        // Autopilot holds this task after the usage limit: it carries it on there (as with "Carry on now").
+        toast(`Autopilot carries on the task on ${branch}`, 'ok');
+        refresh();
+        return;
+      }
       toast(model ? `Claude is continuing the task on ${job.branch} with the model you picked` : `Claude is continuing the task on ${job.branch}`, 'ok');
       refresh();
       setSelected(job.branch);
@@ -1904,6 +1921,7 @@ export default function App() {
         onCatchUp={catchUpPr}
         onGetNewest={getNewest}
         onContinue={continueTask}
+        onCarryOn={carryOnNow}
         onStop={stopTask}
         onRestart={restartTask}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
@@ -2161,7 +2179,7 @@ export default function App() {
         onClickTask={clickTask}
         onPlan={planTasks}
         onAutopilot={setAutopilot}
-        onResume={() => taskApi('/api/tasks/autopilot/resume', {})}
+        onResume={carryOnNow}
         onHideNote={() => taskApi('/api/tasks/autopilot/hide-note', {})}
         onAutopilotTask={(id, on) => taskApi('/api/tasks/autopilot/task', { id, on })}
         onMove={(id, delta) => taskApi('/api/tasks/move', { id, delta })}
@@ -2225,6 +2243,7 @@ export default function App() {
                 }
               : null}
             limitedModel={state.jobs?.[task.branch]?.limitedModel ?? null}
+            heldBy={task.resumeFrom && autopilotHolds(state.tasks, task.resumeFrom)?.id === task.id ? state.tasks.autopilot : null}
             onRemove={async () => {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
               setOpenTask(null);

@@ -5,7 +5,7 @@ import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
-import { canEditTask, canPlanAndBuild, canSendTask, suggestedTarget } from './taskActions.js';
+import { canEditTask, canPlanAndBuild, canSendTask, resetText, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
 import { JOIN_WORDS, joinButtonText } from './joinMethod.js';
@@ -862,7 +862,8 @@ export function AddAndBuild({ planBuild, disabled = false, onBuild, onPlanBuild 
  * didn't finish (e.g. stopped by a usage limit): continue it on its branch from where Claude stopped (`onContinue`,
  * null when its work can't be continued), start it over, or remove it. For a task Claude stopped to ask about: the question in short, with a button to
  * answer it in its branch's chat (`onOpenChat`), or remove it. `dependsOn`: the task it was planned to build on, if any.
- * `editing`: open straight in edit mode (the list's "Edit" button).
+ * `editing`: open straight in edit mode (the list's "Edit" button). `heldBy`: autopilot's state when autopilot itself
+ * carries this waiting task on after the usage limit (see autopilotHolds): its button is then "Carry on now".
  */
 /**
  * "Meant for another project?": send the task to another open project (`targets`: [{ id, name }]), folded away
@@ -888,7 +889,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Plan and build": Claude picks the model and reasoning level first (not when Settings has Claude choose none).
@@ -909,6 +910,9 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const waiting = task.status === 'waiting';
   // Waiting again after the usage limit stopped it: "Build it now" carries on from where Claude stopped.
   const resuming = waiting && !!task.resumeFrom;
+  // …unless autopilot holds it: then autopilot carries it on, and the button does what "Carry on now" does.
+  const heldUntil = resuming && heldBy?.pausedUntil ? new Date(heldBy.pausedUntil) : null;
+  const held = resuming && !!heldBy;
   const canEdit = canEditTask(task);
   // A skipped task can be made clearer before it goes back on the list; a waiting one after "Edit". Once Claude has
   // started on a task it can't be changed any more.
@@ -1096,7 +1100,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
               Putting it back in the list starts it over, fresh, on a new branch.
             </>
           : resuming
-            ? <>{task.note || 'Claude stopped before finishing.'} Continuing now picks up the work on <b>{task.resumeFrom}</b> right away.</>
+            ? held
+              ? <>
+                  {task.note || 'Claude stopped before finishing.'} Autopilot carries on the work on <b>{task.resumeFrom}</b> by itself
+                  {heldUntil ? <> at <b>{resetText(heldUntil)}</b>, when Claude's usage limit resets. Switched to another Claude account? Carry on now: if the limit is still used up, autopilot just pauses again.</> : ' as soon as it has room for it.'}
+                </>
+              : <>{task.note || 'Claude stopped before finishing.'} Continuing now picks up the work on <b>{task.resumeFrom}</b> right away.</>
           : depReady
             ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
             : <>Claude makes a new branch from <b>{task.base}</b> and builds it there.</>}
@@ -1155,7 +1164,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
                 {busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build'}
               </button>
             )}
-            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={resuming ? undefined : 'Claude builds it now with the model shown above'}>{busy === 'build' ? 'Starting…' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
+            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : resuming ? undefined : 'Claude builds it now with the model shown above'}>{busy === 'build' ? 'Starting…' : held ? 'Carry on now' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
           </>
         )}
       </div>

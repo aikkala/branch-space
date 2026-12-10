@@ -855,10 +855,19 @@ export async function openProject(repoArg, opts = {}) {
   // resuming its saved conversation when it can (see Jobs.continueOn). The earlier attempt stays in the job's history.
   // "Continue with another model…" sends `model` ({ model, effort }): Claude carries on with it, and it becomes the
   // task's own model (as if picked in the task's details), so later continues and answers use it too.
+  // While autopilot holds the task stopped there by Claude's usage limit (see Tasks.heldByAutopilot), autopilot is the
+  // only one to carry it on: this does what "Carry on now" does (answers { autopilot: true, task } without a job), so
+  // an old page or a second click can't start Claude there a second time.
   router.post('/branches/continue', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const picked = req.body.model ? cleanTaskModel(req.body.model) : null;
     refuseWhileUpdating();
+    const held = tasks.carryOnHeld(branch, { model: picked });
+    if (held) {
+      await autopilotTick();
+      res.json({ autopilot: true, task: held, tasks: tasks.view() });
+      return;
+    }
     const job = await jobs.continueOn({ branch, ...(picked ? { model: picked } : taskModelFor(branch)) });
     // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
     tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt, model: picked });
@@ -883,6 +892,7 @@ export async function openProject(repoArg, opts = {}) {
     refuseWhileUpdating();
     const previous = jobs.list()[branch];
     if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}': stop it first`);
+    if (tasks.heldByAutopilot(branch)) throw new Error('Autopilot carries on this task here by itself. To start it over instead, stop autopilot first.');
     if (!canRestart(previous)) throw new Error(`Claude's task on '${branch}' isn't unfinished, so there is nothing to start over`);
     if (!from) throw new Error('Pick the branch to start the task from');
     if (from === branch) throw new Error(`The task can't start from '${branch}' itself: pick another branch`);
@@ -1346,7 +1356,8 @@ export async function openProject(repoArg, opts = {}) {
   // The model of the task on the list built on `branch`, as it is now (it may have been changed in the task's
   // details): { model } for Jobs.continueOn/answer, or {} when no task is built there (the job keeps its own).
   const taskModelFor = (branch) => {
-    const task = tasks.view().tasks.find((t) => t.branch === branch && t.status !== 'waiting');
+    // (Also the task waiting to carry on there after a usage limit: continuing the branch takes it over.)
+    const task = tasks.waitingOn(branch) ?? tasks.view().tasks.find((t) => t.branch === branch && t.status !== 'waiting');
     return task ? { model: task.model ?? null } : {};
   };
   const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments, model }) => {
@@ -1394,7 +1405,7 @@ export async function openProject(repoArg, opts = {}) {
     };
   };
   const autopilotTick = () =>
-    closed ? null : tasks.tick({ startJob: startTaskJob, continueJob: continueTaskJob, taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
+    closed ? null : tasks.tick({ startJob: startTaskJob, continueJob: continueTaskJob, isRunning: (b) => jobs.isRunning(b), taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
       .catch((err) => log.error(`branch-space: autopilot: ${err.message}`));
 
   // Gathering: a finished autopilot task's work is merged into the gathering branch (see server/tasks.js). If it
@@ -1554,9 +1565,19 @@ export async function openProject(repoArg, opts = {}) {
 
   // Build one task now (whatever its place in the queue). `plan`: "Plan and build", where Claude first picks the
   // model and reasoning level the task needs (see Tasks.planAndStart); answers once the task has started.
+  // A task autopilot holds after Claude's usage limit ("↻ Continue this task" in its window, from an older page) is
+  // carried on by autopilot, as with "Carry on now", not started separately.
   router.post('/tasks/start', wrap(async (req, res) => {
     const id = String(req.body.id);
-    const startOpts = { startJob: startTaskJob, continueJob: continueTaskJob, taken: takenNames, defaultBranch: currentDefault };
+    const waiting = tasks.view().tasks.find((t) => t.id === id && t.status === 'waiting' && t.resumeFrom);
+    if (waiting && tasks.heldByAutopilot(waiting.resumeFrom)) {
+      refuseWhileUpdating();
+      tasks.carryOnHeld(waiting.resumeFrom);
+      await autopilotTick();
+      res.json({ autopilot: true, task: tasks.get(id), tasks: tasks.view() });
+      return;
+    }
+    const startOpts = { startJob: startTaskJob, continueJob: continueTaskJob, isRunning: (b) => jobs.isRunning(b), taken: takenNames, defaultBranch: currentDefault };
     const task = req.body.plan
       ? await tasks.planAndStart(id, { buildDefault: readModelChoices().build, ...startOpts })
       : await tasks.start(id, startOpts);

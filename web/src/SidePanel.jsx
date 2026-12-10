@@ -24,6 +24,7 @@ import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
 import { prOffersClashFix } from './branchLabel.js';
 import { planProgress } from './planProgress.js';
+import { autopilotHolds, resetText } from './taskActions.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -78,12 +79,14 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
   const head = (local ?? remote)?.sha;
   const job = branch ? state.jobs[branch] : null;
+  // Autopilot carries on the task Claude's usage limit stopped here: it is the only one to do so (see HeldByAutopilot).
+  const held = autopilotHolds(state.tasks, branch);
 
   useEffect(() => {
     if (!branch) return;
@@ -292,11 +295,12 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
               {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
             </button>
           )}
-          {canContinue(job) && (
+          {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
+          {canContinue(job) && !held && (
             <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
                           current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
           )}
-          {canRestart(job) && (
+          {canRestart(job) && !held && (
             <RestartTask key={job.id} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
           )}
           {job.attempts?.length > 0 && <EarlierAttempts attempts={job.attempts} />}
@@ -502,6 +506,42 @@ function RestartTask({ job, branch, branches, defaultBranch, onRestart }) {
       <p className="muted small">
         Throws away the work on this branch so far and gives Claude the same task again, starting from the branch you pick.
         Handy when the task was started from the wrong branch.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * In place of "Continue this task" while autopilot holds the task Claude's usage limit stopped on this branch: autopilot
+ * carries it on here by itself when the limit resets, and "Carry on now" does what the same button in the task list's
+ * paused note does (so the task is never started twice, see autopilotHolds).
+ */
+function HeldByAutopilot({ autopilot, onCarryOn }) {
+  const [busy, setBusy] = useState(false);
+  const until = autopilot?.pausedUntil ? new Date(autopilot.pausedUntil) : null;
+  const carryOn = async () => {
+    setBusy(true);
+    try {
+      await onCarryOn();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="continue-task held-by-autopilot">
+      {until ? (
+        <p className="small">
+          Autopilot carries on here by itself at <b>{resetText(until)}</b>, when Claude's usage limit resets.{' · '}
+          <button type="button" className="link" disabled={busy} onClick={carryOn} title="Carry on now instead of waiting (if the limit hasn't reset yet, autopilot pauses again)">
+            {busy ? 'Carrying on…' : 'Carry on now'}
+          </button>
+        </p>
+      ) : (
+        <p className="small">Autopilot carries on here by itself as soon as it has room for this task.</p>
+      )}
+      <p className="muted small">
+        {until && <>Switched to another Claude account? Click Carry on now. If the limit is still used up, autopilot just pauses again. </>}
+        To carry on by hand instead, stop autopilot first.
       </p>
     </div>
   );

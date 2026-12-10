@@ -1,5 +1,5 @@
 description: >
-  Decides what the task list offers for a clicked task: whether it can still be changed, and whether its unfinished work can be continued on its branch, which other open projects it can be sent to, and whether Claude can pick its model just before building it.
+  Decides what the task list offers for a clicked task: whether it can still be changed, and whether its unfinished work can be continued on its branch, which other open projects it can be sent to, whether Claude can pick its model just before building it, and whether autopilot itself carries a branch's task on after a usage limit.
 symbols:
   canEditTask:
     description: >
@@ -28,3 +28,11 @@ symbols:
     description: >
       Whether a task's window offers "Plan and build" next to "Build it now": only for a waiting task Claude hasn't started on that has no model yet (one picked by the person or suggested by Claude just has "Build it now"), and only while Settings lets Claude choose a model for each task.
     fingerprint: 455009f3
+  autopilotHolds:
+    description: >
+      The task autopilot itself carries on on a branch after Claude's usage limit stopped it there, if any; then the branch and the task's window offer "Carry on now" instead of "Continue this task", so it is never started twice.
+    fingerprint: 9db30c62
+  resetText:
+    description: >
+      When Claude's usage limit resets, written short for a note: the time, with the day when it isn't today.
+    fingerprint: 1d9a7fef
