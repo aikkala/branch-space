@@ -17,6 +17,7 @@ import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { copyName, saveShowForkPrs } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
+import { offersPr } from './mergeAdvice.js';
 import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
@@ -77,7 +78,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, testCopy = null, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -107,13 +108,18 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
   const onGitHub = !!state.repo.github; // changes usually go in on GitHub, as PRs
+  const canCreatePr = offersPr(state);
+  const pr = state.prs?.[branch];
+  // This branch goes in through a PR: one can be made here, or one made earlier is open or was accepted.
+  const viaPr = onGitHub && (canCreatePr || pr?.state === 'open' || pr?.state === 'merged');
   // Only behind its copy on GitHub (newer changes were made in another copy): what is known about the older
   // version here (a clash, changes not sent yet) says nothing about the PR as it stands there.
   const newer = newerRemoteCopy(branch, state.remoteVsLocal);
-  const proposal = !isDefault && (
+  const proposal = !isDefault && (canCreatePr || pr) && (
     <PullRequest
       branch={branch}
-      pr={state.prs?.[branch]}
+      pr={pr}
+      canCreate={canCreatePr}
       head={head}
       defaultBranch={state.defaultBranch}
       update={state.update}
@@ -156,7 +162,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                        busy={job?.status === 'running'} onGetNewest={onGetNewest} />
       )}
 
-      <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} testCopy={testCopy} />
+      <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} />
       <SuggestBranch branch={branch} state={state} running={job?.status === 'running'} suggest={suggest} />
 
       {onGitHub && proposal}
@@ -173,14 +179,14 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
               {vs.status !== 'merged' && <>, but not yet in <b>{state.defaultBranch}</b></>}.
             </p>
           )}
-          {vs.status === 'clean' && !onGitHub && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
+          {vs.status === 'clean' && !viaPr && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
           {/* On touch screens dragging a dot is fiddly, so a button does the same (asking first, like a drop). */}
           {vs.status === 'clean' && onMerge && (
             <button className="wide touch-only" onClick={() => onMerge(branch, state.defaultBranch)}>
               Merge into {state.defaultBranch}
             </button>
           )}
-          {vs.status === 'clean' && onGitHub && (
+          {vs.status === 'clean' && viaPr && (
             <>
               <p>
                 Can be merged cleanly. This project takes in changes on GitHub, so it goes in through a PR (above) rather
@@ -964,7 +970,7 @@ function NewerOnRemote({ branch, remoteName, ahead, github, busy, fromRemote = f
   );
 }
 
-function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
+function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update, busy, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -977,6 +983,18 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, beh
   const waitTitle = busy ? 'Wait for Claude to finish this branch first' : undefined;
 
   if (!pr || pr.state === 'closed') {
+    if (!canCreate) {
+      // Nothing new is offered; a PR made earlier still says how it ended.
+      return pr ? (
+        <section className="pr">
+          <h3>Proposed change</h3>
+          <p>
+            <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a> was{' '}
+            <span className="pr-state closed">closed without being accepted</span>.
+          </p>
+        </section>
+      ) : null;
+    }
     return (
       <section className="pr">
         <h3>Propose this change</h3>
@@ -1033,8 +1051,9 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, beh
           {clash.files.length > 0 && <ul className="files">{clash.files.map((f) => <li key={f}>{f}</li>)}</ul>}
           <p className="muted small">
             Claude can bring the newest {clash.against} into this branch and sort out the clash. You then check the
-            result and {pr.fromFork || !pr.remote ? <>make a new PR from this branch</> : <>press <b>Send the newest changes</b></>};
-            nothing is sent by itself.
+            result{!(pr.fromFork || !pr.remote)
+              ? <> and press <b>Send the newest changes</b></>
+              : canCreate && <> and make a new PR from this branch</>}; nothing is sent by itself.
           </p>
           <button className="wide" onClick={run(onCatchUp)} disabled={working || busy} title={waitTitle}>
             Fix the clash with Claude
@@ -1047,9 +1066,9 @@ function PullRequest({ branch, pr, head, defaultBranch, update, busy, clash, beh
             {pr.fromFork || !pr.remote
               ? <>This PR comes from someone else's copy of the project, so changes made here can't be sent to it.</>
               : <>GitHub didn't let the newest changes be sent to this PR ({pr.sendError}).</>}
-            {' '}You can make a new PR from this branch instead; the old one stays as it is on GitHub.
+            {canCreate && ' You can make a new PR from this branch instead; the old one stays as it is on GitHub.'}
           </p>
-          <button className="wide" onClick={onCreate} disabled={busy} title={waitTitle}>⇪ Make a new PR from this branch…</button>
+          {canCreate && <button className="wide" onClick={onCreate} disabled={busy} title={waitTitle}>⇪ Make a new PR from this branch…</button>}
         </div>
       )}
       {newer && <p className="muted small">This branch has changes made after the PR was sent.</p>}

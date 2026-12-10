@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { planProgress, workingText } from './planProgress.js';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, mainDropLine, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
-import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
+import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
@@ -39,10 +39,9 @@ import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
 import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
-import { TestCopiesBar, useTestCopies } from './TestCopy.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
-import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText } from './branchLabel.js';
+import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, shownBranchName } from './branchLabel.js';
 import { UsageLimits } from './Limits.jsx';
 import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
@@ -415,7 +414,9 @@ export default function App() {
     e.preventDefault();
     const source = line.name;
     const origin = { x: e.clientX, y: e.clientY };
-    let current = { source, from: line.tip, pointer: line.tip, over: null, moved: false };
+    // `right`: where the picture ends on screen, so the main line's faint drop line can reach that far (mainDropLine).
+    const right = svgRef.current?.getBoundingClientRect().width ?? 0;
+    let current = { source, from: line.tip, pointer: line.tip, over: null, moved: false, right };
     setDrag(current);
 
     const id = e.pointerId;
@@ -504,7 +505,8 @@ export default function App() {
     }
   };
 
-  // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
+  // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead
+  // (not in the customised copy of Branch Space, where merging here is how it's done).
   // Every other drop asks "Merge these branches?" first, so a slip of the mouse never merges anything.
   // Work Claude didn't finish (its job failed or was interrupted) always gets the "Merge unfinished work?" question.
   // A branch with conflicts is never offered for merging: it goes straight to "These branches clash".
@@ -695,10 +697,8 @@ export default function App() {
     onReview: (number) => setReviewing({ number, hint: {} }),
   });
   const tryIt = trying.tryIt;
-  // "Try in a test copy": a branch of the customised copy runs as a separate Branch Space (see TestCopy.jsx).
-  const testCopies = useTestCopies({ toast });
   // "Suggest this to Branch Space" for a branch of the customised copy (or all of it), and how each suggestion stands.
-  const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, busyAll, toast, refresh });
+  const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, testCopy: state?.testCopy, busyAll, toast, refresh });
   // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
   const tryPr = update?.canTryRefs ? (pr) => tryIt({ pr: pr.number }, `PR #${pr.number}`) : null;
   const triedPr = update?.tried?.kind === 'pr' ? update.tried.number : null;
@@ -992,7 +992,7 @@ export default function App() {
     const res = await api(`/api/prs/${number}/fix-clash`, {});
     toast(
       res.fromFork
-        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so afterwards make a new PR from that branch.`
+        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fix can't be sent to it from here"}.`
         : `Claude is fixing the clash on ${res.branch}, made from PR #${number}`,
       'ok',
     );
@@ -1235,7 +1235,6 @@ export default function App() {
     suggest: true,
     clear: true,
     trying: true,
-    testcopies: true,
     latest: !state?.repo?.remote?.lastSync?.error,
     github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
     myversion: !(state?.myVersion?.running && state.myVersion.clash),
@@ -1254,6 +1253,10 @@ export default function App() {
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
+  const dropLine = (() => {
+    const at = drag?.moved ? mainDropLine({ lines, defaultBranch: state.defaultBranch, source: drag.source, view, right: drag.right }) : null;
+    return at && { ...at, d: `M${at.x1},${at.y} L${at.x2},${at.y}` };
+  })();
   // Projects this one uses: a faint line from space to each branch that worked with one (see linked.js). Lines for
   // the same branch of the same project come from the same place.
   const depDrawn = (() => {
@@ -1349,7 +1352,6 @@ export default function App() {
       </button>
     ),
     trying: <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />,
-    testcopies: <TestCopiesBar copies={state.testCopies} actions={testCopies} />,
     github: state.repo.github && (
       <GithubCheckButton check={state.githubCheck} remote={state.repo.remote} prsError={githubPrsError}
                          onCheck={checkGithub} checking={checkingGithub} />
@@ -1399,11 +1401,10 @@ export default function App() {
                              linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
                              onPutOnGithub={() => setPuttingOnGithub(true)} />
           </div>
-          {/* Next to the project chooser, on the left: clearing merged branches, the app trying a branch, and test copies running. */}
+          {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
           <div className="tb-group topbar-left">
             {barItem('clear')}
             {barItem('trying')}
-            {barItem('testcopies')}
           </div>
         </div>
         {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. They never fold. */}
@@ -1590,6 +1591,19 @@ export default function App() {
                 <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="url(#history-fade-grad)" />
               </mask>
             )}
+            {/* While a branch is dragged, the main line reaches on faintly to the right edge, so a branch far ahead of it
+                can be dropped there. Drawn under everything else: another branch's line or dot it passes still takes
+                the drop. Dropping on it is dropping on the main line (data-branch). */}
+            {dropLine && (
+              <g className={`main-reach ${drag.over === state.defaultBranch ? 'over' : ''}`} data-branch={state.defaultBranch}
+                 style={{ '--c': STATUS_COLOR[statusOf(state.defaultBranch)] }}>
+                {/* the spot that takes the drop: about 9 screen pixels either side, however far the picture is zoomed */}
+                <path className="hit" d={dropLine.d} style={{ strokeWidth: 18 / view.k }} />
+                <path className="glow" d={dropLine.d} filter="url(#glow)" />
+                <path className="core" d={dropLine.d} />
+                <title>{`Drop here to merge into ${state.defaultBranch}`}</title>
+              </g>
+            )}
             <g mask={history ? 'url(#history-fade)' : undefined}>
             {/* merge strands */}
             {merges.map((m, i) => (
@@ -1746,6 +1760,9 @@ export default function App() {
               const h = l.tip;
               const count = l.remote ? null : state.commitCounts?.[l.name];
               const sync = l.remote ? null : remoteSyncText(l.name, state);
+              // Long names are drawn shortened ("…"); the tooltip then starts with the whole name.
+              const shownName = shownBranchName(l.name, state);
+              const fullName = shownName !== l.name ? l.name : null;
               return (
                 <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
                    transform={`translate(${h.x},${h.y})`} style={{ '--c': STATUS_COLOR[status] }}>
@@ -1761,7 +1778,7 @@ export default function App() {
                   </circle>
                   <g className="label" transform={`translate(18,${labelOffsetY(l.lane)})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
                     <text className="name">
-                      {l.name}
+                      {shownName}
                       {count != null && (
                         <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
                       )}
@@ -1774,7 +1791,7 @@ export default function App() {
                           {branchTag(branchSuggestion(state.customisation, l.name))}
                         </tspan>
                       )}
-                      <title>{l.remote ? remoteTitle(l.name) : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title].filter(Boolean).join('\n')}</title>
+                      <title>{[...new Set([fullName, ...(l.remote ? [remoteTitle(l.name)] : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title])].filter(Boolean))].join('\n')}</title>
                     </text>
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
                     {job?.status === 'running' && <text className="sub" y={16}>{workingText(job)}</text>}
@@ -1865,7 +1882,6 @@ export default function App() {
         onRemove={setRemoving}
         onChat={openChat}
         onTry={tryIt}
-        testCopy={testCopies}
         suggest={suggest}
         onCreatePr={setPrFor}
         onUpdatePr={updatePr}
@@ -2000,10 +2016,10 @@ export default function App() {
           lineClash={proposedAll.some((p) => p.number === reviewing.number && p.conflict)}
           onFixClash={fixPrClash}
           onSend={updatePr}
+          canMakePr={offersPr(state)}
         />
       )}
       {trying.dialog}
-      {testCopies.dialog}
       {suggest.dialog}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} testCopy={state?.testCopy ?? null} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
@@ -2385,7 +2401,7 @@ function prLinkTitle(p, checkedAt) {
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
 /** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
-const TOPBAR_MENU_ORDER = ['clear', 'trying', 'testcopies', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
+const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';

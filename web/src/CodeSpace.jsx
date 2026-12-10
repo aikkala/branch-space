@@ -11,7 +11,7 @@ import {
 import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
 import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
-import { LINE_FILTERS, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter } from './lineFilter.js';
+import { LINE_FILTERS, hiddenTestFiles, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter, shownLineFilter, testedByNote } from './lineFilter.js';
 import { CodeFocus } from './CodeFocus.jsx';
 import { CodeOverview } from './CodeOverview.jsx';
 import { overviewArea, HINT_ROOM } from './codespaceOverview.js';
@@ -102,6 +102,7 @@ function curve(ax, ay, bx, by) {
  * glows green, changed amber, removed shows as red ghosts, changed descriptions get a ✎ and unchanged code dims.
  * `canCompare`: false for the main line (it has nothing to be compared with). Unchanged code that uses changed code
  * is marked "may be affected" (a dashed ring). `onReview()` opens the review view of what is being compared.
+ * Comparing also starts with no lines to tests when the saved choice is all lines (see `shownLineFilter`).
  *
  * `target` ({ key, id } or { key, workflow }, optional): once the code is loaded, fly to the part, file, class or
  * function `id` and open its panel, or follow workflow `workflow` step by step. A new `key` aims again (the review's
@@ -134,8 +135,15 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   const [focusView, setFocusView] = useState(null); // { id, depth }: the focus view on one thing, instead of the space
   const [tour, setTour] = useState(null); // { id, step }: the workflow being followed, and the step it is at (or null)
   const [overview, setOverview] = useState(false); // the overview of the project's parts, instead of the space
-  const [lineFilter, setLineFilterState] = useState(savedLineFilter); // which lines to draw (see lineFilter.js)
-  const setLineFilter = (id) => { setLineFilterState(id); saveLineFilter(id); };
+  const [keptLineFilter, setKeptLineFilter] = useState(savedLineFilter);
+  const [reviewLineFilter, setReviewLineFilter] = useState(null); // picked while comparing
+  const lineFilter = shownLineFilter(keptLineFilter, { comparing: compare, reviewPick: reviewLineFilter }); // which lines to draw (see lineFilter.js)
+  // Only the person's own pick is saved, never the one a review starts with.
+  const setLineFilter = (id) => {
+    setKeptLineFilter(id);
+    setReviewLineFilter(compare ? id : null);
+    saveLineFilter(id);
+  };
 
   const setView = useCallback((v) => {
     const next = typeof v === 'function' ? v(viewRef.current) : v;
@@ -748,6 +756,11 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
   }, [litNode, index]);
   // A class or function lit up: the files its connections are in stay bright.
   const litFiles = useMemo(() => (litSymbol && lit ? new Set([...lit].map((id) => id.split('#')[0])) : null), [litSymbol, lit]);
+  // "No lines to tests": the test files whose lines to what is lit are left out, for the note on it ("tested by 2 files").
+  const testedBy = useMemo(() => {
+    if (!litNode) return null;
+    return testedByNote(hiddenTestFiles(lineFilter, litNode.id, linksOf(litNode, index.byId, index.symbolLinks), index.byId).length);
+  }, [litNode, lineFilter, index]);
   /** Which way a lit line goes: ' uses' (from what is lit), ' usedby' (into it), or ''. */
   const direction = (from, to) => (from === litId ? ' uses' : to === litId ? ' usedby' : '');
 
@@ -769,7 +782,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           const b = g.groups.get(to);
           if (!a || !b) continue;
           const on = !!lit && lit.has(n.id) && lit.has(to) && (litId === n.id || litId === to);
-          if (!keepLine(lineFilter, n.id, to, { on, byId: index.byId })) continue;
+          if (!keepLine(lineFilter, n.id, to, { on, focus: litId, byId: index.byId })) continue;
           const quiet = comparing && !(index.touched.has(n.id) && index.touched.has(to)); // comparing: lines not between changed parts fade
           edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha * (quiet ? 0.25 : 1), group: true });
         }
@@ -785,7 +798,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         const b = g.files.get(to);
         if (!a || !b) return;
         const on = litId === from || litId === to;
-        if (!keepLine(lineFilter, from, to, { on, byId: index.byId })) return;
+        if (!keepLine(lineFilter, from, to, { on, focus: litId, byId: index.byId })) return;
         // Zoomed in on classes and functions, their lines take over from the files'.
         const quiet = comparing && !index.touched.has(from) && !index.touched.has(to);
         edges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '', alpha: fileEdgeAlpha * (1 - 0.65 * symbolAlpha) * (quiet ? 0.3 : 1) });
@@ -832,7 +845,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       const b = drawnAt.get(to) ?? positionOf(to);
       if (!a || !b) return;
       const on = from === litId || to === litId;
-      if (!keepLine(lineFilter, from, to, { on, byId: index.byId })) return;
+      if (!keepLine(lineFilter, from, to, { on, focus: litId, byId: index.byId })) return;
       symbolEdges.push({ key, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(from, to) : '' });
     };
     if (litSymbol) {
@@ -845,6 +858,16 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         for (const from of n.usedBy) add(from, n.id);
       }
     }
+  }
+
+  // Where the "tested by 2 files" note goes: under what is pointed at or picked, if it is drawn (a class or function
+  // too small to draw: under its file).
+  let testedByAt = null;
+  if (testedBy && g && view && !tooMany && fileAlpha > 0 && focusNode) {
+    const drawn = isSymbolKind(focusNode.kind) && symbolsDrawn.find((d) => d.n.id === focusId);
+    const f = focusNode.kind === 'file' ? g.files.get(focusId) : !drawn && focusNode.path ? g.files.get(focusNode.path) : null;
+    if (drawn) testedByAt = { x: sx(drawn.p.x) + 10, y: sy(drawn.p.y) + 18, anchor: 'start' };
+    else if (f) testedByAt = { x: sx(f.x), y: sy(f.y) + fileCore + (symbolAlpha > 0.5 ? 16 : 28), anchor: 'middle' };
   }
 
   // The workflow being followed: its route from step to step, and a numbered badge on each step.
@@ -1049,6 +1072,11 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 );
               })}
             </g>
+          )}
+
+          {/* "No lines to tests": how many test files test what is pointed at, now that their lines are left out */}
+          {testedByAt && (
+            <text x={testedByAt.x} y={testedByAt.y} textAnchor={testedByAt.anchor} className="cs-tested-note">{testedBy}</text>
           )}
 
           {/* the workflow being followed: its route, step by step */}
@@ -1277,6 +1305,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           onClose={() => setSelected(null)}
           onNewTask={onNewTask ? () => onNewTask(focusOf(selectedNode)) : null}
           look={comparing ? walk.marks.get(selectedNode.id) ?? null : null}
+          lineFilter={lineFilter}
         />
       )}
     </div>
@@ -1576,7 +1605,7 @@ export function focusOf(n) {
   return { id: n.id, kind: n.kind, name, path: n.path ?? null, label };
 }
 
-function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, onNeedSymbols, onClose, onNewTask, look = null }) {
+function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, onNeedSymbols, onClose, onNewTask, look = null, lineFilter = 'all' }) {
   const n = node;
   const isSymbol = n.kind === 'class' || n.kind === 'function' || n.kind === 'method';
   const file = isSymbol ? index.byId.get(n.path) : n.kind === 'file' ? n : null;
@@ -1591,6 +1620,7 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
   // A class's or function's own connections (calls), or its file's where those aren't worked out.
   const { uses, usedBy, viaFile } = linksOf(n, index.byId, index.symbolLinks);
   const ownCalls = isSymbol && !viaFile;
+  const testedBy = testedByNote(hiddenTestFiles(lineFilter, viaFile?.id ?? n.id, { uses, usedBy }, index.byId).length);
   const where = n.path && n.kind !== 'subsystem'
     ? `${n.path}${n.line ? `, line ${n.line}${n.end && n.end !== n.line ? `–${n.end}` : ''}` : ''}${compare && n.change === 'removed' ? ' (before it was taken out)' : ''}`
     : null;
@@ -1708,6 +1738,11 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
           {usedBy.length ? <LinkList ids={usedBy} index={index} onPick={onPick} /> : <p className="muted small">Nothing else in the project.</p>}
           {onlyTestsUse(n, usedBy, index.byId) && (
             <p className="muted small cs-tests-only">Only tests use it: nothing else in the project does.</p>
+          )}
+          {testedBy && (
+            <p className="muted small cs-tests-only">
+              {testedBy[0].toUpperCase() + testedBy.slice(1)}, listed above. “No lines to tests” leaves out their lines.
+            </p>
           )}
           {ownCalls && (
             <p className="muted small cs-links-note">

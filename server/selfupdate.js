@@ -3,8 +3,8 @@
 // page). Used by bin/branch-space.js, both for `branch-space --update` and for the app's "Update app" button.
 // The server isn't running while this happens.
 //
-// "Releases only" (Settings → App updates): instead of the newest change, the copy moves to the newest release, the
-// highest version tag (such as v1.4) in the history of the branch it follows.
+// "Releases only" (Settings → App updates, the default): instead of the newest change, the copy moves to the newest
+// release, the highest version tag (such as v1.4) in the history of the branch it follows.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,18 +23,38 @@ function gitSync(appDir, args) {
 
 const CHOICE_FILE = 'updates.json';
 
-/** How the app updates itself: { releasesOnly } (false, every change, unless chosen in Settings). */
-export function readUpdateChoice(stateDir = STATE_DIR) {
+/** What updates.json says, or null when there is no (readable) file. */
+function savedChoice(stateDir) {
   try {
-    return { releasesOnly: JSON.parse(fs.readFileSync(path.join(stateDir, CHOICE_FILE), 'utf8')).releasesOnly === true };
+    return JSON.parse(fs.readFileSync(path.join(stateDir, CHOICE_FILE), 'utf8'));
   } catch {
-    return { releasesOnly: false };
+    return null;
   }
 }
 
-export function saveUpdateChoice(stateDir = STATE_DIR, { releasesOnly }) {
+function writeChoice(stateDir, choice) {
   fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(path.join(stateDir, CHOICE_FILE), JSON.stringify({ releasesOnly: !!releasesOnly }));
+  fs.writeFileSync(path.join(stateDir, CHOICE_FILE), JSON.stringify(choice));
+}
+
+/** How the app updates itself: { releasesOnly } (true unless "Every change" was chosen in Settings). */
+export function readUpdateChoice(stateDir = STATE_DIR) {
+  return { releasesOnly: savedChoice(stateDir)?.releasesOnly !== false };
+}
+
+/** Remember what the person chose in Settings. */
+export function saveUpdateChoice(stateDir = STATE_DIR, { releasesOnly }) {
+  writeChoice(stateDir, { releasesOnly: !!releasesOnly });
+}
+
+/**
+ * When nothing has been chosen, write the default down, marked as not the person's own choice (`byDefault`). Needed
+ * because a `branch-space` command started before releases only became the default keeps running its old code after
+ * the app updates, and would take a missing choice to mean every change.
+ */
+export function noteDefaultUpdateChoice(stateDir = STATE_DIR) {
+  if (typeof savedChoice(stateDir)?.releasesOnly === 'boolean') return;
+  writeChoice(stateDir, { releasesOnly: true, byDefault: true });
 }
 
 /**

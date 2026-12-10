@@ -16,6 +16,7 @@
   --c-cs-edge-on: #c7d2fe;
   --c-cs-edge-uses: #7dd3fc; /* a lit line to what the picked thing uses */
   --c-cs-edge-usedby: #f9a8d4; /* a lit line from what uses the picked thing */
+  --c-cs-tested-note: #a8b0cc; /* "No lines to tests": the "tested by 2 files" note on what is pointed at */
   --c-cs-symbol-edge: rgba(186, 230, 253, 0.3); /* a line between two classes or functions (a call) */
   --c-cs-group-edge: rgba(160, 180, 255, 0.35);
   --c-cs-member: rgba(200, 210, 255, 0.18);
@@ -385,6 +386,16 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .line.selected .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); opacity: var(--line-glow-opacity-on); stroke-width: calc(var(--line-glow-width) + 6px); }
 .line.over .core { stroke-width: calc(var(--line-core-width) + 3px); }
 .line.over .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); opacity: 0.85; stroke-width: calc(var(--line-glow-width) + 12px); }
+/* While a branch is dragged, the main line reaches on faintly to the picture's right edge: dropping there merges into
+   the main line. Lit up like the main line itself when the drag is over it. */
+:root, [data-theme] { --c-main-reach: rgba(160, 168, 190, 0.38); }
+.main-reach path { fill: none; stroke-linecap: round; transition: stroke 0.25s, opacity 0.25s; }
+.main-reach .hit { stroke: transparent; }
+/* Faint but always about 2 screen pixels wide, however far the picture is zoomed out; lit up, it zooms like the main line. */
+.main-reach .core { stroke: var(--c-main-reach); stroke-width: 2; stroke-dasharray: 6 7; vector-effect: non-scaling-stroke; pointer-events: none; }
+.main-reach .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); stroke-width: calc(var(--line-glow-width) + 12px); opacity: 0; filter: var(--line-glow-filter); pointer-events: none; }
+.main-reach.over .core { stroke: var(--c); stroke-width: calc(var(--line-core-width) + 3px); stroke-dasharray: none; vector-effect: none; }
+.main-reach.over .glow { opacity: 0.85; }
 .line.running path.core, .line.running path.glow { animation: pulse 1.4s ease-in-out infinite; }
 .line.running .flow { animation-duration: 0.7s; }
 .line.pending path { opacity: 0.5; }
@@ -1921,6 +1932,7 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-symbol.stale .cs-dot { opacity: 0.6; }
 .cs-symbol:hover .cs-dot { stroke: var(--c-cs-selected); stroke-width: 1; }
 .cs-symbol-name { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.cs-tested-note { fill: var(--c-cs-tested-note); font-size: 10.5px; font-style: italic; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
 .cs-symbol.method .cs-symbol-name { fill: var(--muted); }
 .cs-symbol { transition: opacity 0.2s; }
 .cs-symbol.dim { opacity: 0.3; }
@@ -2940,14 +2952,6 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 @media (pointer: coarse) {
 }
 
-/* "Try in a test copy" next to "Switch to this branch" in a customised copy's branch panel, and test copies running
-   (see TestCopy.jsx). */
+/* "Switch to this branch" in a customised copy's branch panel, with what it does under it (see Trying.jsx). */
 .try-choices { margin-top: 4px; }
 .try-choices .try-note { margin: 3px 0 8px; }
-.try-choices .try-warning { color: var(--c-warning); }
-.try-choices .try-row { display: flex; gap: 6px; margin-top: 4px; }
-.try-choices .try-row button { flex: 1; }
-.test-copy-pair { display: inline-flex; gap: 4px; }
-button.test-copy-bar { color: var(--c-test-copy); border-color: var(--c-test-copy); background: var(--c-test-copy-bg); }
-button.test-copy-bar.failed { color: var(--c-warning); border-color: var(--c-warning); background: var(--c-warning-bg); }
-.test-copy-error { white-space: pre-wrap; max-height: 240px; overflow: auto; font-size: 12px; }

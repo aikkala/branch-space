@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { MarkdownField } from './MarkdownField.jsx';
 import { BackToOfficialDialog } from './MyVersion.jsx';
 import { DiscardDialog, RUNNING_NOTE, openCustomisation } from './Customise.jsx';
 import { branchSuggestion, hasNewChanges, includedText, suggestionLabel, suggestionsSummary } from './suggestions.js';
@@ -189,10 +190,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
           Title
           <input className="plain" value={title} onChange={editField(setTitle)} disabled={busy} placeholder={drafting ? 'Claude is writing…' : branch ? 'What does this branch do?' : 'What does your customisation do?'} />
         </label>
-        <label>
-          What does it do, and why is it useful?
-          <textarea rows={10} value={body} onChange={editField(setBody)} disabled={busy} />
-        </label>
+        <MarkdownField label="What does it do, and why is it useful?" rows={10} value={body} onChange={editField(setBody)} disabled={busy} />
         <label className="check">
           <input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} disabled={busy} />
           <span>{branch ? 'This branch is about a single feature' : 'This is one customisation, about a single feature'}</span>
@@ -227,7 +225,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
  * How a suggestion stands, with what the person can do next. For the whole main line: finish the customisation once
  * it is answered (keep, discard, start anew). For a branch: add new changes, suggest it again, or stop following it.
  */
-function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onSuggestMore }) {
+function StatusDialog({ suggestion, myVersion, testCopy, busyAll, onCancel, onChanged, onSuggestMore }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [backDialog, setBackDialog] = useState(false);
@@ -294,7 +292,7 @@ function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onS
         <>
           <p>Good news: your suggestion {link}{of} was accepted, and is now part of the official Branch Space.</p>
           {included && <p className={s.included === 'running' ? 'suggestion-note suggestion-accepted' : undefined}>{included}</p>}
-          {!s.branch && (
+          {!s.branch && !testCopy && (
             <p>You can start a new customisation now{myVersion?.running ? ', and switch back to the official version (it has your changes)' : ''}.</p>
           )}
         </>
@@ -334,7 +332,7 @@ function StatusDialog({ suggestion, myVersion, busyAll, onCancel, onChanged, onS
         {!s.branch && s.state === 'accepted' && myVersion?.running && (
           <button onClick={() => setBackDialog(true)} disabled={!!busy}>Switch to the official version</button>
         )}
-        {!s.branch && s.state === 'accepted' && (
+        {!s.branch && s.state === 'accepted' && !testCopy && (
           <button className="primary" onClick={startNew} disabled={!!busy}>
             {busy === 'new' ? 'Starting…' : 'Start a new customisation'}
           </button>
@@ -393,7 +391,7 @@ function SuggestionsDialog({ suggestions, onOpen, onCancel }) {
  * opens the "Suggest" window for a branch (or with null, for the whole main line), `showSuggestion(record)` how one
  * stands, `showAll()` the list. Render `dialog` somewhere.
  */
-export function useSuggest({ customisation, myVersion, busyAll, toast, refresh }) {
+export function useSuggest({ customisation, myVersion, testCopy, busyAll, toast, refresh }) {
   const [open, setOpen] = useState(null); // { kind: 'send', branch } | { kind: 'status', number, record } | { kind: 'list' } | { kind: 'discard' }
   const list = customisation?.suggestions ?? (customisation?.suggestion ? [customisation.suggestion] : []);
   const close = () => setOpen(null);
@@ -421,6 +419,7 @@ export function useSuggest({ customisation, myVersion, busyAll, toast, refresh }
       <StatusDialog
         suggestion={record}
         myVersion={myVersion}
+        testCopy={testCopy}
         busyAll={busyAll}
         onCancel={close}
         onChanged={refresh}

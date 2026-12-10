@@ -86,5 +86,11 @@ test('turns push refusals into plain advice', () => {
   assert.match(explainRefusal(' ! [rejected]        main -> main (non-fast-forward)', opts), /newer changes/);
   assert.match(explainRefusal('fatal: could not read Username for \'https://github.com\': terminal prompts disabled', opts), /doesn't know who you are/);
   assert.match(explainRefusal('remote: Permission to owner/project.git denied to someone.\nfatal: unable to access: The requested URL returned error: 403', opts), /don't have permission/);
+  // The customised copy of Branch Space offers no PRs: the advice is to suggest the changes.
+  for (const refusal of ['remote: error: GH006: Protected branch update failed.', 'The requested URL returned error: 403']) {
+    const advice = explainRefusal(refusal, { ...opts, customisation: true });
+    assert.match(advice, /Suggest this to Branch Space/);
+    assert.doesNotMatch(advice, /create a PR/i);
+  }
   assert.match(explainRefusal('fatal: https://user:secret@example.com broke', opts), /^Couldn't send main to GitHub: fatal: https:\/\/example\.com broke/);
 });

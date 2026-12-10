@@ -1,0 +1,19 @@
+done:
+  - The README's first-install command and the install script's header download Branch Space with the HTTPS address, so people without a GitHub SSH key can follow them
+  - The app's own update and "back to official" behaviour is unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The first-install instructions in the README and scripts/install.sh clone from the HTTPS address
+    done: [1]
+    files: [README.md, scripts/install.sh]
+    evidence:
+      - { kind: test, what: Clone line uses HTTPS in both files, test: server/installInstructions.test.js }
+      - { kind: command, what: No SSH clone address left in the install instructions, command: "! grep -n 'git clone git@' README.md scripts/install.sh", result: "no matches" }
+      - { kind: command, what: Install script still parses, command: "bash -n scripts/install.sh", result: "exit 0" }
+  - claim: The app's update path and other code are unchanged, and the whole test suite still passes
+    done: [2]
+    files: [server/installInstructions.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1212 pass, 0 fail" }
+      - { kind: command, what: Lint, command: "npm run lint", result: "exit 0" }
+      - { kind: command, what: Production build, command: "npx vite build", result: "built" }

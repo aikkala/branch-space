@@ -110,6 +110,10 @@ test('small helpers', () => {
   assert.equal(suggestionState('CLOSED'), 'turned-down');
   assert.equal(headBranchName('Show a clock in the top bar!'), 'suggestion/show-a-clock-in-the-top-bar');
   assert.equal(headBranchName('???', Date.UTC(2026, 10, 22)), 'suggestion/customisation-2026-11-22');
+  // Long titles are cut to about 30 characters, between two words rather than in the middle of one.
+  assert.equal(headBranchName('Let finished branches join the main line keeping their steps'), 'suggestion/let-finished-branches-join-the');
+  assert.equal(headBranchName('Show the clock in the top bar of the page'), 'suggestion/show-the-clock-in-the-top-bar');
+  assert.equal(headBranchName('A'.repeat(50)), `suggestion/${'a'.repeat(30)}`);
   assert.equal(forkFromOutput('✓ Created fork someone/branch-space'), 'someone/branch-space');
   assert.equal(forkFromOutput('! someone/branch-space-1 already exists'), 'someone/branch-space-1');
   assert.equal(forkFromOutput('https://github.com/someone/my.fork.git'), 'someone/my.fork');
@@ -416,6 +420,11 @@ test('says when an accepted suggestion has arrived with an official update', asy
     await git(['fetch', '-q', officialBare, '+refs/heads/main:refs/remotes/origin/main'], { cwd: appDir });
     suggestions.included.clear();
     assert.equal(await suggestions.includedIn(accepted, opts), 'update');
+    // With releases only, the next update brings it only once a release has it.
+    assert.equal(await suggestions.includedIn(accepted, { ...opts, releasesOnly: true }), null);
+    await git(['tag', 'v1.0', tip], { cwd: appDir });
+    suggestions.included.clear();
+    assert.equal(await suggestions.includedIn(accepted, { ...opts, releasesOnly: true }), 'update');
     // …and runs it.
     await git(['merge', '-q', '--ff-only', 'origin/main'], { cwd: appDir });
     suggestions.included.clear();

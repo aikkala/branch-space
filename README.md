@@ -25,7 +25,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   was, without the work merged since, and Claude is told to keep the change small. The branch's side panel then walks
   through the rest: mark the fixed version (suggested as **v1.4.1**, with notes listing only the fix) and bring the
   fix into the main line too, so the next release has it.
-- **Drop** it on another branch to merge it into that branch. If they conflict, you can let Claude resolve the
+- **Drop** it on another branch to merge it into that branch. While you drag, a faint grey line carries the main
+  line on from its end-dot to the right edge of the picture: dropping anywhere on it counts as dropping on the main
+  line, so a branch far ahead of main (such as an autopilot branch) needn't be dragged all the way back. Another
+  branch's line or dot that it passes still takes its own drops. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
@@ -63,7 +66,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   how it compares with the remote (`same on origin`, `2 not on origin`, `origin has 1 newer`). Click a remote
   branch for details, or **drag its end-dot onto a branch here** to bring its changes in. Remote branches are
   never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR or send main, below).
-- **Create a PR…** (side panel) proposes a branch's changes to the project on GitHub: it sends the branch there and
+- **Create a PR…** (side panel; not in your [customised copy](#customise-branch-space) of Branch Space, which has
+  **Suggest this to Branch Space** instead) proposes a branch's changes to the project on GitHub: it sends the branch there and
   opens a pull request into the default branch, with a title and description you can edit first. As soon as the
   dialog opens, Claude reads what the branch changes (its commits and the changes themselves) together with the task
   it was built from, and writes the title and description for the people who will look at the PR; until then (or if
@@ -444,7 +448,7 @@ You need [Node.js](https://nodejs.org) 18 or newer, git 2.38 or newer, and
 [Claude Code](https://claude.com/claude-code) signed in with `claude auth login`. Then:
 
 ```bash
-git clone git@github.com:aikkala/branch-space.git ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh
+git clone https://github.com/aikkala/branch-space.git ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh
 branch-space
 ```
 
@@ -501,7 +505,8 @@ branch-space --home ~/branch-space-test ~/some-project
   a sign-in with your real accounts. (The **Default** account is still Claude Code's usual sign-in.)
 - A test copy still runs from the same installed app as your usual Branch Space, so it never changes it: **Update
   app**, **Use my version**, **Try this branch** and **Go back to the official version** (and `--update`,
-  `--official`) are only available in your main Branch Space. The top bar says **test copy**.
+  `--official`) are only available in your main Branch Space. So is **Customise Branch Space…**: a test copy
+  doesn't offer it. The top bar says **test copy**.
 
 **The projects are still the real ones.** A test copy keeps its own records, but the project folders it opens are the
 same: branches Claude makes and merges in a test copy are real, just as in your usual Branch Space. To experiment
@@ -562,6 +567,10 @@ what to do instead), lists the changes that would be sent, and has Claude write 
 which you can read and change. It reminds you of the rule (one customisation at a time, kept to a single feature) and
 sends nothing until you tick that box and press **Send suggestion**.
 
+This is the only way to send changes from the customised copy: it doesn't offer **Create a PR…**, and dropping a
+branch onto its main line merges it here without suggesting a PR first. A PR made there earlier still shows how it is
+going.
+
 Sending puts the main line of your copy on a branch (`suggestion/<title>`) in your own GitHub fork of the official
 repository (made with `gh repo fork` if you don't have one; the official repository's owner sends from the official
 repository itself) and opens a pull request into the official `main`. The button then reads **Suggestion waiting for
@@ -587,9 +596,9 @@ While your version runs, every page shows a **your version** tag next to the app
 version · Go back to the official version** button (the start screen says so too). Going back keeps your changes in
 the customised copy, so you can use them again later.
 
-- **Updates**: when the official Branch Space has moved on, **Update app** brings in its changes and keeps yours. If
-  the two clash, the app stays on the version it had and the button changes to **Official update clashes with your
-  changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
+- **Updates**: when the official Branch Space has a new release (or, with **Every change** chosen, any new change),
+  **Update app** brings it in and keeps yours. If the two clash, the app stays on the version it had and the button
+  changes to **Official update clashes with your changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
   Space and sort out the clash, then press **Use my latest version**.
 - **Accepted**: once the official Branch Space contains your changes, the button reads **Your changes are in the
   official version · Switch to it**.
@@ -600,20 +609,7 @@ the customised copy, so you can use them again later.
 
 #### Trying a branch before merging it
 
-In your customised copy, select a branch: its side panel offers two ways to try it.
-
-- **Try in a test copy** (safe, opens separately): the branch's code runs straight from its own folder (installing
-  what it needs and building its web page first, when needed) as a separate Branch Space, next to yours, on the next
-  free port, and opens in a new browser tab. It keeps everything it saves in a folder of its own,
-  `~/.branch-space/test-copies/<branch>/home` (it runs with `--home`), so your Branch Space keeps running as it is,
-  with its own saved things untouched. The top bar of every project shows each test copy running, with **Stop**:
-  stopping it ends it, and offers to delete its folder too (or to keep it, so the test copy starts again with what it
-  saved). Test copies stop when your Branch Space stops. **Projects you open in a test copy are the real ones:
-  branches it makes and merges there are real.** A branch made from a Branch Space older than `--home` can't run as a
-  test copy.
-- **Switch to this branch** (your Branch Space runs it), described below.
-
-With **Switch to this branch** the installed app switches
+In your customised copy, select a branch: its side panel offers **Switch to this branch**, and the installed app switches
 to that branch's code (as it is, before it is merged into the main line) and restarts with the same projects open,
 waiting for Claude to finish first. It works like **Use my version**: if the branch can't be installed the app stays
 as it was, if it stops right after starting the app goes back to what it ran before, and the way back from a terminal
@@ -625,6 +621,12 @@ version**. Once the branch is merged into your copy's main line (or removed), th
 version. **Update app** waits while you try a branch: go back first, then update. If the branch gets more changes,
 its side panel offers **Switch to its latest**.
 
+For a risky branch (for example one that changes how Branch Space stores its records or settings), you can instead
+run it by hand as a [separate test copy](#a-separate-test-copy---home), with its own records, next to your usual Branch
+Space: in the branch's folder, run `npm install` and `npm run build`, then `node bin/branch-space.js --home <folder>`
+(a plain `branch-space` would run the installed app, not the branch). A test copy still opens your real projects:
+branches it makes and merges there are real.
+
 How it works: your version is kept in the installed copy (`~/.branch-space/app`) on its own branch, `my-version`;
 `~/.branch-space/my-version.json` remembers which branch is the official one (and, while a branch is being tried on the
 installed copy's branch `trying-a-branch`, which branch it is and what to go back to). Switching is done by the `branch-space`
@@ -632,13 +634,14 @@ command while the server is stopped, like updates (`server/myversion.js`). Only 
 `branch-space` command can switch (not `npm run self-host`); one started before this existed needs to be started again
 first.
 
-**Settings → App updates → Update to** chooses how the installed copy updates: **Every change** made to Branch Space
-(the default), or **Releases only**, which waits for a new release (a version such as v1.4 marked on the main line)
-and moves to the newest one. The choice is kept in `~/.branch-space/updates.json` and applies to a customised version
-too, which then brings in official releases only.
+**Settings → App updates → Update to** chooses how the installed copy updates. **Releases only** (the default,
+recommended) waits for a new release (a version such as v1.4 marked on the main line) and moves to the newest one;
+until there is a release, nothing is offered. **Every change** gets every change to Branch Space as soon as it's made,
+which may be less tested. A choice made there is kept in `~/.branch-space/updates.json`; if you never chose, you get
+releases only. The choice applies to a customised version too, which then brings in official releases only.
 
-To update: when GitHub has a newer version of Branch Space than the one installed, an **Update app** button appears
-in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,
+To update: when GitHub has a newer release of Branch Space than the version installed (or, with **Every change**, any
+newer version), an **Update app** button appears in the top bar (the app checks every 15 minutes; **Settings → App updates → Check for updates** looks right away). Pressing it waits until Claude has finished whatever it is doing,
 then downloads the new version, installs it with `scripts/install.sh` and restarts with the same projects open. If
 the new version can't be installed, the app goes back to the version it had and says so. (Copies installed before
 this button existed need one update by hand: `branch-space --update`, then restart it.) `branch-space --update`
@@ -649,6 +652,55 @@ and npm printed), errors behind a failed request, and crashes, also from before 
 restarts, its page can't be reached (a proxy in front of it may answer "502 Bad Gateway"); the page then says so in
 plain words, and the log shows afterwards what happened. It is kept in `~/.branch-space/logs/app.log` (with the
 older part in `app.log.1`), written by the server, the `branch-space` command and `scripts/self-host.sh`.
+
+### How customising works, if you know git
+
+Customising is ordinary git underneath, so you can mix the app's buttons with your own work. There are two clones:
+
+- **Your customised copy**, `~/.branch-space/my-branch-space`, is where you work (it gets a number, such as
+  `my-branch-space-2`, if an earlier copy is still there). Its `origin` is the official repository. Open it in your own
+  editor, branch, commit, merge and pull by hand: the buttons work on whatever you have committed. Keep `origin` as it
+  is, because suggestions go to the GitHub repository it names.
+- **The installed copy**, `~/.branch-space/app`, is what runs. Don't edit it by hand: updates and version switches
+  move its branches around and can throw your edits away.
+
+What the buttons do:
+
+- **Use my version** fetches your copy's `main` into the installed copy, checks it out there as `my-version`, installs
+  it and restarts. **Switch to this branch** does the same with one of your other branches, as `trying-a-branch`. If
+  the install fails, or the app crashes within a minute of restarting, it goes back automatically.
+- **Update app**, while you run your version, merges the official changes into `my-version`. Your customised copy only
+  gets them when you pull.
+- **Suggest this to Branch Space**, on a branch, pushes that branch's changes to `suggestion/<title>` in your GitHub
+  fork and opens a pull request into the official `main`. If the branch builds on other changes of yours, only its own
+  are sent, as one commit. **Suggest all of my version** does the same with your whole `main`. Adding later changes
+  force-pushes the `suggestion/…` branch, so make fixes in your copy, not on that branch.
+
+If you rebase or amend `main` while the app runs your version, go back to the official version before using yours
+again. Otherwise the app merges the old and new versions, and a commit you dropped can come back.
+
+**The way back** to the official version: close Branch Space, run `branch-space --official`, and start it again. If
+that command is broken too, run `~/.branch-space/back-to-official.sh`. Your customised copy isn't touched.
+
+**For a risky branch** (say, one that changes how Branch Space stores its records or settings), you can run it by hand
+as a [separate test copy](#a-separate-test-copy---home) instead of switching to it. Check the branch out, then in its
+folder run:
+
+```bash
+npm install && npm run build
+node bin/branch-space.js --home ~/branch-space-test   # plain `branch-space` would run the installed copy
+```
+
+Your usual Branch Space's records stay untouched, but a test copy still opens your real projects, so branches it makes
+and merges there are real.
+
+The app keeps track of all this in `~/.branch-space/`: `customisation.json` (where your copy is), `my-version.json`
+(how to get back from your version or a branch) and `suggestions.json` (what you have suggested). Don't edit them
+casually.
+
+**Only have an idea?** You don't need to build it. **Settings → App → Report an issue…** lets you write it yourself, or
+tell Claude and have it written for you. You check the text before it is posted as a public issue on Branch Space's
+GitHub page.
 
 ## Developing Branch Space
 

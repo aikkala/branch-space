@@ -5,7 +5,7 @@
 
 export const LINE_FILTERS = [
   { id: 'all', label: 'All lines', title: 'Draw every line between what uses what' },
-  { id: 'no-tests', label: 'No lines to tests', title: 'Leave out the lines to and from tests (what you point at still shows all of its lines)' },
+  { id: 'no-tests', label: 'No lines to tests', title: 'Leave out the lines to and from tests, also for what you point at (it says how many test files test it). Point at a test to see what it tests' },
   { id: 'pointed', label: 'Only what I point at', title: 'Draw lines only for what you point at or pick' },
 ];
 
@@ -29,6 +29,16 @@ export function saveLineFilter(id, storage = globalThis.localStorage) {
   }
 }
 
+/**
+ * The filter to show. `saved`: the person's kept choice; `comparing`: a branch's or PR's changes are being reviewed;
+ * `reviewPick`: what they picked during a review since the page was opened, or null. A review starts without the
+ * lines to tests when the kept choice is 'all', until they pick for themselves. Nothing is saved here.
+ */
+export function shownLineFilter(saved, { comparing = false, reviewPick = null } = {}) {
+  if (!comparing) return saved;
+  return reviewPick ?? (saved === 'all' ? 'no-tests' : saved);
+}
+
 /** Whether a node id (a file path, or `<path>#<name>` for a class or function) is in a test file. */
 export function inTests(id, byId) {
   if (!id) return false;
@@ -37,13 +47,34 @@ export function inTests(id, byId) {
 
 /**
  * Whether the line from `from` to `to` is drawn under `filter`. `on`: the line belongs to what is pointed at or
- * picked (those stay in every filter); `byId`: Code Space's nodes by id.
+ * picked, `focus` (its id); those stay in every filter, except that 'no-tests' still leaves out their lines to and
+ * from tests unless `focus` is itself in a test file. `byId`: Code Space's nodes by id.
  */
-export function keepLine(filter, from, to, { on = false, byId } = {}) {
-  if (on) return true;
-  if (filter === 'pointed') return false;
-  if (filter === 'no-tests') return !inTests(from, byId) && !inTests(to, byId);
-  return true;
+export function keepLine(filter, from, to, { on = false, focus = null, byId } = {}) {
+  if (filter === 'no-tests') {
+    if (on && inTests(focus, byId)) return true;
+    return !inTests(from, byId) && !inTests(to, byId);
+  }
+  return on || filter !== 'pointed';
+}
+
+/**
+ * The test files whose lines to and from `focus` (what is pointed at or picked; `links`: its { uses, usedBy }) are
+ * left out under `filter`, sorted, each once. Empty unless the filter is 'no-tests' and `focus` isn't a test itself.
+ */
+export function hiddenTestFiles(filter, focus, links, byId) {
+  if (filter !== 'no-tests' || !focus || inTests(focus, byId)) return [];
+  const files = new Set();
+  for (const id of [...(links?.uses ?? []), ...(links?.usedBy ?? [])]) {
+    if (inTests(id, byId)) files.add(String(id).split('#')[0]);
+  }
+  return [...files].sort();
+}
+
+/** The note on what is pointed at when lines to `count` test files are left out ('tested by 2 files'), or null. */
+export function testedByNote(count) {
+  if (!count) return null;
+  return `tested by ${count} ${count === 1 ? 'file' : 'files'}`;
 }
 
 /** Whether something is used only from tests: everything that uses it is in a test file, and it isn't. */

@@ -1,4 +1,4 @@
-import { readUpdateChoice, saveUpdateChoice } from './selfupdate.js';
+import { noteDefaultUpdateChoice, readUpdateChoice, saveUpdateChoice } from './selfupdate.js';
 import express from 'express';
 import { createServer } from 'node:http';
 import fs from 'node:fs';
@@ -29,7 +29,6 @@ import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { isTestCopy, TEST_COPY_NOTE } from './home.js';
 import { currentCustomisation } from './customise.js';
-import { MAIN_PORT, TestCopies, branchFolder } from './testCopy.js';
 import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState } from './myversion.js';
 import { fetchPr, prRef } from './review.js';
 import { git } from './git.js';
@@ -121,7 +120,15 @@ const switchesVersions = !!installed && process.env.BRANCH_SPACE_SWITCHES_VERSIO
 const runningVersion = followBranch ? await startedVersion(appDir).catch(() => null) : null;
 // The version this server runs, whether or not it can update itself ("Customise Branch Space" starts from it).
 const appVersion = runningVersion ?? (await startedVersion(appDir).catch(() => null));
-// "Releases only" (Settings → App updates) applies to the installed copy: it then moves from release to release.
+// "Releases only" (Settings → App updates, the default) applies to the installed copy: it then moves from release to
+// release. The default is written down too, for a `branch-space` command still running older code.
+if (installed) {
+  try {
+    noteDefaultUpdateChoice();
+  } catch (err) {
+    console.error(`branch-space: couldn't save how the app updates: ${err.message}`);
+  }
+}
 const releasesOnly = () => !!installed && readUpdateChoice().releasesOnly;
 const checkUpdate = () =>
   checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null, releasesOnly: releasesOnly() });
@@ -444,38 +451,6 @@ function addSelfHostRoutes(project) {
   }
 }
 
-// ---- "Try in a test copy" (see testCopy.js) ---------------------------------------------------------------------
-// A branch of the customised copy runs as a separate Branch Space, from the branch's own working copy, with a folder
-// of its own (inside STATE_DIR/test-copies) on the next free port: the real one keeps running as it is. Every open
-// project's page shows the test copies, so they can be opened and stopped from anywhere. They end with the server.
-const testCopies = new TestCopies({ stateDir: STATE_DIR, fromPort: PORT + 1, avoid: [MAIN_PORT, PORT] });
-testCopies.on('change', () => {
-  for (const p of projects.values()) p.broadcast({ type: 'graph' });
-});
-process.on('exit', () => testCopies.stopAll());
-
-/** "Try in a test copy" for `branch` of the customised copy's project. Answers once the test copy is up. */
-async function startTestCopy(project, body, res) {
-  const custom = currentCustomisation();
-  if (!custom || project.path !== custom.path) throw new Error('Test copies can be started from your customised copy of Branch Space.');
-  const branch = String(body.branch ?? '');
-  if (!(await project.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' here`);
-  if (project.jobs.isRunning(branch)) throw new Error('Claude is still working on this branch. Wait for it to finish first.');
-  if (testCopies.isRunning(branch)) throw new Error(`A test copy of ${branch} is already running.`);
-  const codeFolder = await branchFolder(project.repo, branch, project.jobs.worktreeFor(branch));
-  const copy = await testCopies.start({ branch, codeFolder, projectName: project.name, projectPath: project.path });
-  res.json({ testCopy: copy });
-}
-
-/** Stop the test copy of `branch`; with `removeData`, also delete its folder. */
-async function stopTestCopy(body, res) {
-  const branch = String(body.branch ?? '');
-  const result = await testCopies.stop(branch, { removeData: !!body.removeData });
-  // Claude's working copies made in the test copy's folder are gone now: let the projects forget them.
-  if (result.removed) await Promise.all([...projects.values()].map((p) => p.repo.run(['worktree', 'prune'], { allowFail: true }).catch(() => null)));
-  res.json(result);
-}
-
 // ---- suggesting branches of the customisation (or all of it) to the official Branch Space (see contribute.js) -----
 const suggestions = new Suggestions();
 // Pages show the suggestion's state: tell them when it changes. Look at it now and then even when no page asks.
@@ -500,7 +475,7 @@ async function customisationState(project) {
   const list = await Promise.all(all.map(async (r) => ({
     ...r,
     mine: !!custom && r.customisationPath === custom.path,
-    included: installed ? await suggestions.includedIn(r, { appDir, running: runningVersion, officialRef }).catch(() => null) : null,
+    included: installed ? await suggestions.includedIn(r, { appDir, running: runningVersion, officialRef, releasesOnly: releasesOnly() }).catch(() => null) : null,
   })));
   return { isCustomisation, suggestion: list.findLast((r) => !r.branch) ?? null, suggestions: list };
 }
@@ -539,8 +514,6 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
           myVersion: myVersion(project),
           // A test copy (--home): the page says why updating and switching versions aren't there.
           testCopy: testCopy ? { home: STATE_DIR } : null,
-          // Test copies this Branch Space started ("Try in a test copy"), and folders of stopped ones.
-          testCopies: testCopies.list(),
           customisation: await customisationState(project),
           projects: summaries(),
           ...accountState(project),
@@ -558,9 +531,6 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
       projects.set(project.id, project);
       // "Try this branch" (and "Try this PR"): see tryHere.
       project.router.post('/try', wrap((req, res) => tryHere(project, req.body ?? {}, res)));
-      // "Try in a test copy", and stopping one: see startTestCopy.
-      project.router.post('/test-copy', wrap((req, res) => startTestCopy(project, req.body ?? {}, res)));
-      project.router.post('/test-copy/stop', wrap((req, res) => stopTestCopy(req.body ?? {}, res)));
       // Projects that use this one (linked projects) redraw when it changes.
       project.onChange(() => {
         for (const other of projects.values()) if (other !== project && other.links.has(project.path)) other.broadcast({ type: 'graph', linked: true });

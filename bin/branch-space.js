@@ -61,7 +61,8 @@ Options:
                  The projects themselves are still the real ones: branches Claude makes and merges there are real.
                  A test copy shares the installed app with your usual one, so it can't update the app or switch
                  its version (Update app, Use my version, Try this branch, --update, --official).
-  --update       Get the latest version of Branch Space and install it
+  --update       Get the newest release of Branch Space and install it (or the latest change, if you chose
+                 "Every change" in Settings)
   --official     Go back to the official version of Branch Space (after "Use my version" or "Try this branch")
   -h, --help     Show this help
   -v, --version  Show the version
@@ -149,7 +150,7 @@ function selfUpdate() {
  */
 function updateApp({ stdio = 'inherit' } = {}) {
   if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false };
-  // "Releases only" in Settings: move to the newest release instead of the newest change.
+  // "Releases only" (the default; see Settings): move to the newest release instead of the newest change.
   const { releasesOnly } = readUpdateChoice();
   return runsMyVersion(appDir) ? updateMyVersion(appDir, { releasesOnly, stdio }) : updateInstalledCopy(appDir, { releasesOnly, stdio });
 }

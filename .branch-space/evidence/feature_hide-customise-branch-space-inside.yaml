@@ -1,0 +1,30 @@
+done:
+  - A test copy's start screen and project menu no longer offer "Customise Branch Space…"
+  - A test copy can't start a customised copy some other way
+  - The usual Branch Space still offers it as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A test copy shows no "Customise Branch Space" on its start screen or in its project menu
+    done: [1]
+    files: [server/launcher.js, .branch-space/code/server/launcher.js.yaml]
+    evidence:
+      - { kind: test, what: A test copy offers no customising, test: [server/customise.test.js, server/home-run.test.js] }
+      - { kind: picture, what: Start screen of a running test copy, file: test-copy-start-screen.png }
+      - { kind: picture, what: Project menu in a running test copy, file: test-copy-project-menu.png }
+  - claim: A test copy refuses to make a customised copy, and no longer offers "Start a new customisation" after an accepted suggestion
+    done: [2]
+    files: [server/launcher.js, server/home.js, web/src/Suggest.jsx, web/src/App.jsx, .branch-space/code/web/src/Suggest.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: test, what: Starting a customisation is refused in a test copy, test: server/customise.test.js }
+      - { kind: text, what: The "Start a new customisation" button, text: "Hidden in a test copy by a check in the page. Not covered by an automated test or a screenshot." }
+  - claim: The usual Branch Space works as before
+    done: [3]
+    files: [server/customise.test.js, server/home-run.test.js]
+    evidence:
+      - { kind: command, what: Customising tests, command: "node --test server/customise.test.js server/customise-discard.test.js server/contribute.test.js", result: All pass }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1213 passed, 0 failed" }
+  - claim: The README says a test copy doesn't offer customising
+    done: [1]
+    files: [README.md]
+    evidence:
+      - { kind: command, what: README note, command: "grep -A1 'So is \\*\\*Customise Branch Space' README.md", expect: "doesn't offer it" }

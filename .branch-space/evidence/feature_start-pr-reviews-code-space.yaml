@@ -1,0 +1,34 @@
+done:
+  - Reviewing a branch's or PR's changes starts with "No lines to tests" when the saved choice is "All lines"
+  - '"Only what I point at" is kept in a review'
+  - A choice the person makes during a review is used from then on
+  - Opening a review never overwrites the saved choice; the whole-project view uses it as before
+  - Changed test files still show in the review; only their lines are hidden
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A review starts without the lines to tests if the saved choice is all lines, and otherwise keeps the saved choice
+    done: [1, 2]
+    files: [web/src/lineFilter.js, web/src/CodeSpace.jsx, server/lineFilter.test.js, .branch-space/code/web/src/]
+    evidence:
+      - { kind: test, what: Line option tests, test: server/lineFilter.test.js }
+      - { kind: picture, what: A branch review as it opens, file: review-opens.png }
+      - { kind: text, what: PR reviews, text: "Not tried against a real GitHub PR. A PR opens Code Space with comparing switched on, the same switch the rule looks at." }
+  - claim: The person's own pick wins and is the only thing saved
+    done: [3, 4]
+    files: [web/src/CodeSpace.jsx, web/src/lineFilter.js]
+    evidence:
+      - kind: text
+        what: Clicked through in a test copy of the app (headless browser)
+        text: |
+          Review opens, nothing saved: shows "No lines to tests", still nothing saved
+          Pick "All lines" in the review: shown and saved
+          Switch to the whole project and back to the review: stays "All lines"
+          Reload with "All lines" saved: review shows "No lines to tests", saved choice still "All lines"
+          Whole project: "All lines"
+          Saved "Only what I point at": review shows the same
+      - { kind: picture, what: The same review after picking All lines, file: review-all-lines.png }
+  - claim: Changed test files are still drawn in the review; only lines are hidden
+    done: [5]
+    files: [web/src/lineFilter.js]
+    evidence:
+      - { kind: picture, what: Two changed test files shown without their lines, file: review-opens.png }

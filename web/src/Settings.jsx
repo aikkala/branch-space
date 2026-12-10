@@ -310,7 +310,7 @@ export function UpdateSection({ update, checking, updating = false, onCheck, onU
   let status;
   if (update.restarting) status = 'The app is restarting with the new version…';
   else if (update.pending) status = `The app will update ${waitSentence(update)}. You can cancel this at the top of the page.`;
-  else if (update.releasesOnly && !update.release) status = 'Branch Space has no releases yet, so the app stays as it is until the first one.';
+  else if (update.releasesOnly && !update.release) status = 'There are no releases yet, so there is nothing to update to. The app will offer the first one when it’s out.';
   else if (canUpdate) status = update.restartOnly
     ? `${what} is installed. Restart the app to start using it.`
     : `${what} is available.`;
@@ -358,14 +358,14 @@ export function UpdateSection({ update, checking, updating = false, onCheck, onU
             <p className="muted">Update to</p>
             <select className="plain-select" value={update.releasesOnly ? 'releases' : 'every'} disabled={saving} aria-label="Update to"
                     onChange={(e) => choose(e.target.value === 'releases')}>
-              <option value="every">Every change</option>
               <option value="releases">Releases only</option>
+              <option value="every">Every change</option>
             </select>
           </div>
           <p className="muted setting-note">
             {update.releasesOnly
-              ? 'The app updates only when Branch Space marks a new release (a tested version such as v1.4), not with every change.'
-              : 'The app updates with every change made to Branch Space. Choose "Releases only" to wait for tested versions instead.'}
+              ? '“Releases only” is recommended: the app updates only to a new release, a tested version such as v1.4. “Every change” gets every change as soon as it’s made, but may be less tested.'
+              : 'You get every change as soon as it’s made; it may be less tested. “Releases only” (recommended) waits for tested versions.'}
           </p>
         </>
       )}

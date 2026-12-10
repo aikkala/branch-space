@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
-import { checkCopy, readUpdateChoice, saveUpdateChoice, updateInstalledCopy } from './selfupdate.js';
+import { checkCopy, noteDefaultUpdateChoice, readUpdateChoice, saveUpdateChoice, updateInstalledCopy } from './selfupdate.js';
 import { checkForUpdate, fetchUpdates, installedSource, readReopenFile, startedVersion, writeReopenFile } from './update.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -206,11 +206,71 @@ test('releases only: the copy moves to the newest release, not to every change',
     assert.equal(updateInstalledCopy(app, quiet).updated, true);
     assert.equal(version(), 'v4 unreleased');
 
-    // The choice is kept in the state folder.
-    assert.deepEqual(readUpdateChoice(dir), { releasesOnly: false });
-    saveUpdateChoice(dir, { releasesOnly: true });
-    assert.deepEqual(readUpdateChoice(dir), { releasesOnly: true });
   } finally {
     cleanup();
+  }
+});
+
+test('with nothing chosen, the app updates to releases only', async () => {
+  const { dir, dev, app, publish, version, cleanup } = await setup();
+  try {
+    // A new install, or someone who never picked.
+    assert.deepEqual(readUpdateChoice(dir), { releasesOnly: true });
+    await git([...ID, 'tag', '-a', 'v1.0', '-m', 'v1.0'], { cwd: dev });
+    await git(['push', '-q', 'origin', 'v1.0'], { cwd: dev });
+    await publish('v2 unreleased');
+    assert.deepEqual(updateInstalledCopy(app, { ...quiet, ...readUpdateChoice(dir) }), { updated: false, note: null, broken: false });
+    assert.equal(version(), 'v1', 'a change that is not in a release is not installed');
+
+    await git([...ID, 'tag', '-a', 'v1.1', '-m', 'v1.1'], { cwd: dev });
+    await git(['push', '-q', 'origin', 'v1.1'], { cwd: dev });
+    assert.equal(updateInstalledCopy(app, { ...quiet, ...readUpdateChoice(dir) }).updated, true);
+    assert.equal(version(), 'v2 unreleased');
+  } finally {
+    cleanup();
+  }
+});
+
+test('a choice made in Settings is kept', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-choice-'));
+  try {
+    for (const releasesOnly of [false, true]) {
+      saveUpdateChoice(dir, { releasesOnly });
+      assert.deepEqual(readUpdateChoice(dir), { releasesOnly });
+      // Writing down the default leaves it alone.
+      noteDefaultUpdateChoice(dir);
+      assert.deepEqual(readUpdateChoice(dir), { releasesOnly });
+    }
+    // "Every change", as saved by versions where releases only wasn't the default yet.
+    fs.writeFileSync(path.join(dir, 'updates.json'), '{"releasesOnly":false}');
+    noteDefaultUpdateChoice(dir);
+    assert.deepEqual(readUpdateChoice(dir), { releasesOnly: false });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the default is written down for an older `branch-space` command, marked as not chosen', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-choice-'));
+  const dir = path.join(tmp, 'not-made-yet');
+  const file = path.join(dir, 'updates.json');
+  const saved = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  try {
+    noteDefaultUpdateChoice(dir);
+    // An older command only takes `releasesOnly: true` to mean releases only.
+    assert.deepEqual(saved(), { releasesOnly: true, byDefault: true });
+    // Choosing in Settings drops the mark.
+    saveUpdateChoice(dir, { releasesOnly: false });
+    assert.deepEqual(saved(), { releasesOnly: false });
+
+    // A file that says nothing (or can't be read) counts as nothing chosen.
+    for (const text of ['{}', 'null', 'not json']) {
+      fs.writeFileSync(file, text);
+      assert.deepEqual(readUpdateChoice(dir), { releasesOnly: true }, text);
+      noteDefaultUpdateChoice(dir);
+      assert.deepEqual(saved(), { releasesOnly: true, byDefault: true }, text);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

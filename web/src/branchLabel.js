@@ -10,6 +10,90 @@ import { branchSuggestion, branchTag } from './suggestions.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+/** Branch names longer than this (characters) are drawn shortened in the picture, ending in "…". */
+export const SHORT_NAME = 30;
+/** However long the part before a name's last "/" is, the part after it keeps at least this many characters. */
+const MIN_REST = 14;
+/** The part before the last "/" (e.g. `origin/suggestion/`) is itself cut when longer than this. */
+const MAX_PREFIX = 20;
+
+/** A word cut at the end may run on by up to this many characters to finish the word, rather than lose it. */
+const WORD_RUN_ON = 3;
+
+/**
+ * `text` cut to about `room` characters, ending in "…", at a word (-, _ or .) boundary: the word the cut falls in is
+ * finished when it ends within a few characters, else dropped (cut mid-word only when no boundary is near).
+ */
+function cutWords(text, room) {
+  if (text.length <= room) return text;
+  const keep = Math.max(1, room - 1);
+  const isSep = (ch) => ch === '-' || ch === '_' || ch === '.';
+  let after = -1; // the first boundary at or just past the cut
+  for (let i = keep; i <= keep + WORD_RUN_ON && i < text.length; i++) if (isSep(text[i])) { after = i; break; }
+  const head = text.slice(0, keep);
+  const before = Math.max(head.lastIndexOf('-'), head.lastIndexOf('_'), head.lastIndexOf('.'));
+  const at = after >= 0 && after < text.length - 1 ? after : before >= Math.ceil(keep * 0.55) ? before : -1;
+  const cut = at >= 0 ? text.slice(0, at) : head;
+  return `${cut.replace(/[-_.]+$/, '')}…`;
+}
+
+/**
+ * How a branch's name is drawn in the picture: as it is when it is at most about `max` characters, otherwise
+ * shortened with "…". The start is kept, and for names like `suggestion/…` (or `origin/suggestion/…`) the part after
+ * the last "/" keeps enough to stay readable, cut at a word boundary where possible.
+ */
+export function shortBranchName(name, max = SHORT_NAME) {
+  const text = String(name ?? '');
+  if (text.length <= max) return text;
+  const slash = text.lastIndexOf('/');
+  if (slash <= 0 || slash === text.length - 1) return cutWords(text, max);
+  let prefix = text.slice(0, slash + 1);
+  const rest = text.slice(slash + 1);
+  if (prefix.length > MAX_PREFIX) prefix = `${prefix.slice(0, MAX_PREFIX - 2)}…/`;
+  const shown = prefix + cutWords(rest, Math.max(max - prefix.length, MIN_REST));
+  return shown.length < text.length ? shown : text;
+}
+
+/**
+ * How each of `names` is drawn (a Map from name to drawn text): shortened (see shortBranchName), but never so that two
+ * different branches look the same. Names whose short forms would match are given more room, up to in full.
+ */
+export function shortBranchNames(names, max = SHORT_NAME) {
+  const all = [...new Set((names ?? []).filter((n) => n != null).map(String))];
+  const room = new Map(all.map((n) => [n, max]));
+  const shown = new Map(all.map((n) => [n, shortBranchName(n, max)]));
+  for (;;) {
+    const byText = new Map();
+    for (const [n, t] of shown) byText.set(t, [...(byText.get(t) ?? []), n]);
+    const clashing = [...byText.values()].filter((group) => group.length > 1).flat().filter((n) => shown.get(n) !== n);
+    if (!clashing.length) return shown;
+    for (const n of clashing) {
+      const more = room.get(n) + 6;
+      room.set(n, more);
+      shown.set(n, more >= n.length ? n : shortBranchName(n, more));
+    }
+  }
+}
+
+/** The drawn names of the branches in the picture, worked out once for each set of branches the app is sent. */
+const shownCache = new WeakMap();
+
+/** How the branch `name` is drawn in the picture: shortened when long, yet told apart from the other branches there. */
+export function shownBranchName(name, state) {
+  if (name == null) return '';
+  const branches = state?.branches ?? [];
+  const remotes = state?.remoteBranches ?? [];
+  let cached = state && typeof state === 'object' ? shownCache.get(state) : null;
+  if (!cached || cached.branches !== branches || cached.remotes !== remotes) {
+    cached = { branches, remotes, names: shortBranchNames([...branches.map((b) => b.name), ...remotes.map((r) => r.name)]) };
+    if (state && typeof state === 'object') shownCache.set(state, cached);
+  }
+  if (cached.names.has(name)) return cached.names.get(name);
+  // A name the app wasn't told about: shortened only when no listed branch would then look the same.
+  const short = shortBranchName(name);
+  return [...cached.names.values()].includes(short) ? String(name) : short;
+}
+
 /** Short label next to a branch name: how many commits it has (or adds, for non-main branches). */
 export function commitCountText(count, isDefault) {
   if (isDefault) return plural(count, 'change', 'changes');
@@ -90,12 +174,13 @@ export function labelSubTexts(name, remote, state) {
 
 /**
  * About how wide a branch's label is on screen (px), so the layout can keep other lines out from under it: the wider of
- * its name row and the small text under it (including the note that its PR clashes).
+ * its name row and the small text under it (including the note that its PR clashes). A long name counts as drawn,
+ * shortened (see shownBranchName).
  * `nameRow`: only the first row (the name and the notes after it), which is what an open PR's dashed line, running
  * on along the branch's lane, has to get past; the small text under it sits below that line.
  */
 export function labelWidth(name, remote, state, { nameRow = false } = {}) {
-  let main = textWidth(name, 13.5);
+  let main = textWidth(shownBranchName(name, state), 13.5);
   const count = remote ? null : state.commitCounts?.[name];
   if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
   const sync = remote ? null : remoteSyncText(name, state);

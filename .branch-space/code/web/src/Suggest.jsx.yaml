@@ -3,7 +3,7 @@ description: >
 symbols:
   useSuggest:
     description: Opens the suggestion windows from anywhere on the page (the side panel, the top bar), and the question before discarding the customised copy, which goes back to the start screen afterwards.
-    fingerprint: 92df2962
+    fingerprint: 802b5139
   SuggestButtons:
     description: The top bar's part, with suggesting all of the version, a summary of the branches' suggestions, suggesting the branch being tried, and in the customised copy, "Discard this customisation".
     fingerprint: "23011878"

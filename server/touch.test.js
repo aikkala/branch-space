@@ -46,7 +46,7 @@ test('fingers on the same spot never divide by zero', () => {
 });
 
 test('on a phone every button that may fold goes into More, Settings too', () => {
-  const foldable = { suggest: true, latest: true, github: true, clear: true, myversion: true, usage: true, trying: true, testcopies: true, settings: true };
+  const foldable = { suggest: true, latest: true, github: true, clear: true, myversion: true, usage: true, trying: true, settings: true };
   assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), [...FOLD_ORDER, 'settings']);
 });
 
