@@ -3,7 +3,7 @@ description: >
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while. A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts."
-    fingerprint: d0294dd3
+    fingerprint: 7492dbee
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it and where it runs."
     fingerprint: 0406a96d
@@ -42,22 +42,22 @@ symbols:
     fingerprint: "74b011b9"
   ChatJobs.stop:
     description: "Stops a job as Ctrl+C would, letting it finish up; Force stop ends it and what it started at once. On a job still waiting in the queue, it takes it out of the queue instead."
-    fingerprint: 1075c289
+    fingerprint: "0e862785"
   ChatJobs.endChat:
     description: "A chat was removed for good: its running jobs are ended, those waiting in the queue taken out of it, and its jobs go, with their saved output, once they have."
-    fingerprint: 73588ca1
+    fingerprint: 8158fb24
   ChatJobs.tidy:
     description: "Forgets finished jobs beyond the newest few hundred or older than a month, with their saved output; running jobs and those waiting in the queue stay."
-    fingerprint: af22546a
+    fingerprint: c81e880b
   scrubStream:
     description: "Takes what the person typed out of a job's output as it comes: a short answer's echo once (so the same letters elsewhere stay), every copy of a password or anything long; an end that may be the start of it is held back until more comes."
     fingerprint: f9beacac
   jobsNote:
     description: "What Claude is told with each message about the chat's jobs: each one's command, how it stands (also waiting in the queue, with its place, or run from it), the end of its output (more of it for one running or new to Claude) and the file with all of it; older jobs a line each. It says Claude hears of them with each message, or by itself after quick ones."
-    fingerprint: f5d1c70a
+    fingerprint: 2b0e9f4b
   jobState:
     description: "How a job stands, in words for Claude: waiting in the queue (and its place in line), taken out of the queue before it started, still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
-    fingerprint: 3225a1ba
+    fingerprint: 7b8e295f
   jobAside:
     description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, or it ran in a folder on another branch."
     fingerprint: c8d665e8
@@ -78,15 +78,22 @@ symbols:
     fingerprint: "21346815"
   ChatJobs.make:
     description: "A new job's record before it starts, shared by jobs started at once and those put in the queue."
+    fingerprint: b2f68c5b
   ChatJobs.enqueue:
     description: "Puts a command in the project's queue: a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
+    fingerprint: 0bdacd1a
   ChatJobs.begin:
     description: "Starts a job waiting in the queue, in the folder and on the version found when its turn came."
+    fingerprint: 281b5344
   ChatJobs.leaveQueue:
     description: "A queued job no longer holds the queue up: the person pressed \"Start now\", so it runs as if run straight away."
+    fingerprint: 028554d3
   ChatJobs.unqueue:
     description: "Takes a job out of the queue without running it (the person removed it, its chat or branch went, or it couldn't be started), so it ends and its card or tab says why."
+    fingerprint: dfaab666
   ChatJobs.queued:
     description: "The jobs waiting in the queue."
+    fingerprint: 5e4de76e
   ChatJobs.launch:
     description: "Runs a job's command, in a pseudo-terminal where the computer has one, and follows its output and its end."
+    fingerprint: bebbf96c

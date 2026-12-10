@@ -3,7 +3,7 @@ description: >-
 symbols:
   RunMessage:
     description: "A command Claude asked to run, as a card in the chat: nothing runs until the person presses \"Run now\", \"Add to queue\" (the project's queue, which comes first when Claude marked the command for it) or \"Always allow this one\" (that exact command then runs without asking next time), and \"Skip\" doesn't run it. While it waits in the queue the card says its place in line, with \"Start now\" and \"Remove from queue\". Once approved it runs as a job, showing its live output right on the card, with an answer box when it seems to wait for one and Stop above the output, then Force stop if it doesn't finish up. The output can open in a bigger window, the job can be moved to the Console, and before it runs the command can be changed with Edit."
-    fingerprint: "f980d744"
+    fingerprint: "02e0c19f"
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
@@ -27,3 +27,4 @@ symbols:
     fingerprint: eb26bf05
   QueueButtons:
     description: "The buttons of a command waiting in the project's queue, on its card or Console tab: \"Start now\" (skip the queue) and \"Remove from queue\" (it won't run)."
+    fingerprint: 09b43bb8

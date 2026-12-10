@@ -3,15 +3,22 @@ description: >
 symbols:
   isQueued:
     description: "Whether a job waits in the project's queue."
+    fingerprint: "34434477"
   queueRunning:
     description: "Whether a job came through the queue and runs now, so the next one waits for it."
+    fingerprint: f73a32b2
   queueOrder:
     description: "The jobs waiting in the queue, in the order they were added, the next to start first."
+    fingerprint: 7be2872e
   queueNext:
     description: "Whose turn it is: the first job waiting in the queue, or none while a command from the queue still runs or is being started. Commands run straight away, and those started with \"Start now\", never hold it up."
+    fingerprint: 8a3d02f5
   queuePlace:
     description: "A job's place in the queue (1: next to start), or none when it doesn't wait there."
+    fingerprint: 34df39d4
   ordinal:
     description: "A place in a line in words, such as \"2nd\"."
+    fingerprint: 5069cf10
   queueNote:
     description: "What Claude is told about the project's queue with each message: what from it runs now and for how long, and what waits, in order, each with where it came from (which chat, or which Console tab). Nothing when the queue is empty."
+    fingerprint: d3044ecc

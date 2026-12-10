@@ -9,7 +9,7 @@ symbols:
     fingerprint: ce2580bc
   runCard:
     description: "The heading and the state of a command card (waiting for the person, waiting in the queue with its place in line, running, stopping, finished, ended with a problem, stopped or skipped), with a tone for its colour."
-    fingerprint: 80ab1f7a
+    fingerprint: 3fb5208c
   outputLines:
     description: How many lines of output a command printed, in words.
     fingerprint: 31f9438f
@@ -21,7 +21,7 @@ symbols:
     fingerprint: 805747ad
   folderWarning:
     description: "The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to run it anyway (or, while it waits in the queue, that it will run on what the folder has); once it ran, it says where it ran."
-    fingerprint: 764056c0
+    fingerprint: 09c5b9bb
   autoReplyWords:
     description: "The small note above a reply Claude gave by itself after commands the person let run finished (\"After the command finished\"), so it is clear why Claude spoke."
     fingerprint: b9388e7f
@@ -30,4 +30,4 @@ symbols:
     fingerprint: 0b36102b
   jobCard:
     description: "A job's card heading and how it stands in plain words: waiting in the queue (with its place in line) or taken out of it before its turn, running (or stopping, waiting for a password, or waiting for an answer to be typed), finished OK, failed with its exit code, or stopped, with how long it took."
-    fingerprint: 2375c050
+    fingerprint: 4250c03f

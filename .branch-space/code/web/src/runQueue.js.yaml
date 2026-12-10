@@ -3,11 +3,16 @@ description: >
 symbols:
   queueOrder:
     description: "The jobs waiting in the project's queue, the next to start first."
+    fingerprint: 02eb69cd
   queuePlace:
     description: "A job's place in the queue (1: next to start), or none when it doesn't wait there."
+    fingerprint: 34df39d4
   ordinal:
     description: "A place in a line in words, such as \"2nd\"."
+    fingerprint: 5069cf10
   queueWords:
     description: "How a queued command stands on its card or Console tab, in plain words: \"Waiting: 2nd in line\", and when it will start."
+    fingerprint: 78609d75
   queueCount:
     description: "How many commands wait in the queue, and whether one from it runs."
+    fingerprint: 6d83d6f8

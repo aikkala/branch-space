@@ -18,7 +18,7 @@ symbols:
     fingerprint: 24bacc8e
   runBlock:
     description: "Reads one run block Claude wrote into the command, the name it gave the job, where it said the command runs and whether it goes in the project's queue; an empty or far too long command stays in the reply."
-    fingerprint: 0853ed9c
+    fingerprint: 105ebab4
   takeRuns:
     description: "Takes the commands Claude asked to run out of its reply, with the console it named for each, where it said the command runs and whether it marked it for the queue (if it did), so the chat can show each one as a card to approve."
     fingerprint: 09ac35d6
@@ -30,7 +30,7 @@ symbols:
     fingerprint: 1d4a3655
   runHowTo:
     description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each approved command runs as a job shown as a card in the chat with its live output, several side by side while the chat stays open; that it hears every job of the chat with each message, is asked to reply by itself when jobs the person approved finish within a minute (not told when longer ones finish), and may read a job's whole output; how to give a job a short name; that it should say so, and mark the run block type=\"desktop\" or type=\"container\", when a command opens something on the person's screen or runs in a container; to mark heavy commands, or those the person wants run one after another, for the project's queue (```run queue```); and that the person types answers and passwords into the job's card, never in the chat. When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js)."
-    fingerprint: 821cbd3d
+    fingerprint: f889dbb2
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -73,3 +73,4 @@ symbols:
     fingerprint: 542dad54
   queueAsked:
     description: "Whether a run block asks for its command to go in the project's queue (```run queue```, together with any other option), so it runs after the queued commands before it instead of side by side; a name that merely contains the word doesn't count."
+    fingerprint: c7aa7504
