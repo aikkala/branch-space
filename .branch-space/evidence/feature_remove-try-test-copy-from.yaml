@@ -1,0 +1,40 @@
+done:
+  - A customised copy's branch panel offers only "Switch to this branch" (no "Try in a test copy" button, no warning about real projects, no choice between two ways)
+  - The top bar no longer lists running test copies with Stop
+  - The server no longer starts, follows or stops test copies of branches (routes, live updates, state, test-copies folder handling and its tests are gone)
+  - The --home option, the "test copy" label and what it turns off are kept; "Switch to this branch" works as before
+  - The README describes only "Switch to this branch", plus a short note on running a risky branch by hand as a separate test copy (--home) that still opens the real projects
+  - The Code Space descriptions match the code
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The branch side panel of a customised copy shows only "Switch to this branch" with its note, in every state it had before (ready, Claude working, waiting to switch, running it with newer changes)
+    done: [1, 4]
+    files: [web/src/Trying.jsx, web/src/SidePanel.jsx, web/src/styles.css, web/src/TestCopy.jsx, web/src/testCopy.js, server/testCopyPage.test.js]
+    evidence:
+      - { kind: test, what: The panel's try button rendered for each state, test: server/tryButton.test.js, result: "Passes now; fails on the code before this change (it showed \"Try in a test copy\")" }
+  - claim: The top-bar list of test copies with Stop is gone from every project's page
+    done: [2]
+    files: [web/src/App.jsx, web/src/TopBarFit.jsx, web/src/topbarFit.js, server/touch.test.js]
+    evidence:
+      - { kind: test, what: No test copy list or its wiring on the page, test: server/tryButton.test.js }
+      - { kind: test, what: Phone top-bar folding still works without it, test: server/touch.test.js }
+  - claim: The server code that started, followed and stopped test copies of branches is removed, with its routes, live updates, page state and tests, while a Branch Space started with --home still knows it is a test copy
+    done: [3, 4]
+    files: [server/index.js, server/testCopy.js, server/testCopy.test.js]
+    evidence:
+      - { kind: test, what: Server has no test-copy routes or state but keeps the --home test copy flag, test: server/tryButton.test.js }
+      - { kind: test, what: The --home test copy behaviour is unchanged, test: [server/home.test.js, server/home-run.test.js, server/customise.test.js] }
+      - { kind: command, what: The whole test suite, command: "npm test", result: "1211 tests, all pass" }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint", result: "no problems" }
+      - { kind: command, what: The web page builds, command: "npx vite build", result: built }
+  - claim: The README explains only "Switch to this branch", and how to run a risky branch by hand as a separate test copy with --home, which still opens the real projects
+    done: [5]
+    files: [README.md]
+    evidence:
+      - { kind: command, what: README no longer mentions the removed button, command: "! grep -q 'Try in a test copy' README.md && grep -q 'node bin/branch-space.js --home <folder>' README.md" }
+  - claim: Code Space descriptions no longer mention the removed feature, and the changed ones are confirmed
+    done: [6]
+    files: [.branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_remove-try-test-copy-from.yaml]
+    evidence:
+      - { kind: command, what: No description mentions the removed feature, command: "! git grep -q -i -e 'Try in a test copy' -e 'testCopy.js' -e 'TestCopy.jsx' -- .branch-space/system.yaml .branch-space/code" }
+      - { kind: text, what: Confirmed descriptions, text: "branch-space map confirm for server/index.js#open, web/src/App.jsx#App, web/src/SidePanel.jsx#SidePanel, web/src/Trying.jsx#TryButton" }
