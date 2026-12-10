@@ -1,0 +1,12 @@
+done:
+  - Disk use / Clean up notices leftover folders in ~/.branch-space/test-copies/ and says how many and how big
+  - Pressing Clean up (after the question) deletes them, and only them, from Branch Space's folder
+  - Nothing is removed by itself, and nothing is shown when there are none
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Leftover test copy folders are found, counted in what Clean up frees, named in its sentence and removed only on Clean up
+    done: [1, 2, 3]
+    files: [server/diskUse.js, server/project.js, web/src/diskUse.js, web/src/DiskUse.jsx, .branch-space/code/server/diskUse.js.yaml]
+    evidence:
+      - { kind: test, what: Finding, removing and describing leftover folders, test: server/testCopiesLeftover.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", result: "1228 pass, 0 fail" }

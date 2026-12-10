@@ -23,13 +23,15 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function cleanupSentence(plan) {
   const branches = plan?.branches?.length ?? 0;
   const tabs = plan?.jobOutputs?.tabs ?? 0;
-  if (!branches && !tabs) return null;
+  const copies = plan?.testCopies?.count ?? 0;
+  if (!branches && !tabs && !copies) return null;
   const parts = [];
   if (branches) {
     const what = plan.logs && plan.evidence ? 'logs and evidence' : plan.logs ? 'logs' : 'evidence';
     parts.push(`${what} of ${count(branches, 'finished branch', 'finished branches')}`);
   }
   if (tabs) parts.push(`the saved output of ${count(plan.jobOutputs.runs, 'job', 'jobs')} from ${count(tabs, 'Console tab', 'Console tabs')} closed long ago`);
+  if (copies) parts.push(`${count(copies, 'leftover test copy folder', 'leftover test copy folders')} (settings and working copies from "Try in a test copy", which nothing uses now)`);
   return `Free ${formatBytes(plan.bytes)}: ${parts.join(', and ')}`;
 }
 

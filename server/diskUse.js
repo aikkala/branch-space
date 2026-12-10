@@ -194,10 +194,47 @@ export async function pickJobOutputs({ tabs = [], isRunning = () => false, files
   return picked.sort((a, b) => b.bytes - a.bytes);
 }
 
-/** What the page is told about a plan: how much it frees and for which branches (not the file paths). `outputs`: from pickJobOutputs. */
-export function planView(plan, outputs = []) {
+/** Where "Try in a test copy" (a feature that is gone) kept its folders, inside Branch Space's own folder (home). */
+export const TEST_COPIES_DIR = 'test-copies';
+
+/**
+ * The folders old test copies left in `home`/test-copies/ (settings and Claude's working copies nothing uses any more):
+ * [{ path, name, bytes }], the biggest first. Only real folders directly inside it; links are never followed or listed.
+ */
+export async function leftoverTestCopies(home) {
+  const root = path.join(home, TEST_COPIES_DIR);
+  const found = [];
+  for (const e of await fsp.readdir(root, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory()) continue;
+    const p = path.join(root, e.name);
+    found.push({ path: p, name: e.name, bytes: await sizeOf(p) });
+  }
+  return found.sort((a, b) => b.bytes - a.bytes);
+}
+
+/** Removes the folders `leftoverTestCopies` found (again looked up, never trusting an older list). Returns `{ removed, bytes }`. */
+export async function removeTestCopies(home) {
+  let removed = 0;
+  let bytes = 0;
+  for (const c of await leftoverTestCopies(home)) {
+    try {
+      await fsp.rm(c.path, { recursive: true, force: true });
+    } catch {
+      continue;
+    }
+    removed += 1;
+    bytes += c.bytes;
+  }
+  if (removed) await fsp.rmdir(path.join(home, TEST_COPIES_DIR)).catch(() => {});
+  return { removed, bytes };
+}
+
+/** What the page is told about a plan: how much it frees and for which branches (not the file paths). `outputs`: from pickJobOutputs; `testCopies`: from leftoverTestCopies. */
+export function planView(plan, outputs = [], testCopies = []) {
+  const copiesBytes = testCopies.reduce((sum, c) => sum + c.bytes, 0);
   return {
-    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0),
+    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0) + copiesBytes,
+    testCopies: { count: testCopies.length, bytes: copiesBytes },
     jobOutputs: { tabs: outputs.length, runs: outputs.reduce((sum, o) => sum + o.runs.length, 0), bytes: outputs.reduce((sum, o) => sum + o.bytes, 0) },
     logs: plan.remove.filter((r) => r.kind === 'log').length,
     evidence: plan.remove.filter((r) => r.kind === 'evidence').length,
