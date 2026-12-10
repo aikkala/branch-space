@@ -781,9 +781,9 @@ export class GithubOverview {
     throw new Error(acceptError(lastErr?.message));
   }
 
-  /** What acceptPr needs to know about PR `n` first: { title, body, headRefName, headRefOid, baseRefName }. */
+  /** What acceptPr needs to know about PR `n` first: { title, body, headRefName, headRefOid, baseRefName, … }. */
   async prBasics(n, github) {
-    const out = JSON.parse(await this.gh(['pr', 'view', String(n), '--repo', github, '--json', 'title,body,headRefName,headRefOid,baseRefName']));
+    const out = JSON.parse(await this.gh(['pr', 'view', String(n), '--repo', github, '--json', 'title,body,headRefName,headRefOid,baseRefName,isCrossRepository,headRepositoryOwner']));
     return out && typeof out === 'object' ? out : null;
   }
 
@@ -804,12 +804,27 @@ export class GithubOverview {
     return ['--subject', `${String(pr.title ?? '').trim() || pr.headRefName} (#${n})`, '--body', message];
   }
 
-  /** After PR `n` was combined into one step: the record squash.js keeps of it, or null when GitHub doesn't say. */
+  /**
+   * After PR `n` was combined into one step: the record squash.js keeps of it, or null when GitHub doesn't say. A
+   * branch in someone else's copy of the project is called "owner:branch", as on GitHub, so it is never taken for a
+   * branch here that happens to have the same name.
+   */
   async combinedRecord(n, github, pr) {
     const out = JSON.parse(await this.gh(['pr', 'view', String(n), '--repo', github, '--json', 'mergeCommit,commits']));
     const commit = out?.mergeCommit?.oid;
-    if (!commit || !pr.headRefName || !pr.headRefOid) return null;
-    return { branch: pr.headRefName, head: pr.headRefOid, commit, into: pr.baseRefName ?? null, pr: n, steps: Array.isArray(out.commits) ? out.commits.length : null };
+    const owner = pr.isCrossRepository ? pr.headRepositoryOwner?.login : null;
+    if (!commit || !pr.headRefName || !pr.headRefOid || (pr.isCrossRepository && !owner)) return null;
+    return { branch: owner ? `${owner}:${pr.headRefName}` : pr.headRefName, head: pr.headRefOid, commit, into: pr.baseRefName ?? null, pr: n, steps: Array.isArray(out.commits) ? out.commits.length : null };
+  }
+
+  /**
+   * combinedRecord for PR `number`, accepted earlier (for example on GitHub's website): what its record is if it was
+   * combined into one step, which GitHub doesn't say (see githubSquashes.js).
+   */
+  async mergedRecord(number) {
+    const github = await this.requireGithub();
+    const pr = await this.prBasics(number, github);
+    return pr ? this.combinedRecord(number, github, pr) : null;
   }
 
   async load() {
