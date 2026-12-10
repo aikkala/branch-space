@@ -69,8 +69,11 @@ test('"Remove" opens a window in the app\'s style, with "Also delete files" unti
   const dialog = read('RemoveTab.jsx');
   assert.match(panel, /createPortal\(<RemoveTabDialog/);
   assert.doesNotMatch(panel, /confirm\('Remove this tab/);
-  assert.match(panel, /Files the jobs made in the project stay\./);
-  assert.match(panel, /api\('\/api\/console\/closed\/remove', \{\}\)/, 'Remove all never sends files');
+  assert.match(panel, /createPortal\(\s*<RemoveAllTabsDialog/, '"Remove all" asks in the app\'s own window');
+  assert.doesNotMatch(panel, /window\.confirm/);
+  assert.match(dialog, /Files the jobs made in the project stay\./);
+  assert.match(dialog, /api\('\/api\/console\/closed\/remove', \{\}\)/, 'Remove all never sends files');
+  assert.match(dialog, /items\.map\(\(t\)/, 'lists the tabs about to go');
   assert.match(dialog, /<Modal /);
   assert.match(dialog, /useState\(false\);\n  const \[picked/, 'unticked to start with');
   for (const words of ['Made by this job', 'Appeared while it ran', 'freed only when you empty the bin']) assert.ok(dialog.includes(words), words);

@@ -7,7 +7,7 @@ import { JobInput, JobOutput } from './JobCard.jsx';
 import { jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
-import { RemoveTabDialog } from './RemoveTab.jsx';
+import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -464,11 +464,11 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
 /**
  * The closed tabs, latest closed first, each with its command, how many runs and the last one's version, "Open again" and
  * "Remove" (for good, with its output: `onRemove(tab)` opens the window that asks, where files its runs made can go too,
- * see RemoveTab.jsx); "Remove all" at the top removes every closed tab after asking, and never any files. The list
+ * see RemoveTab.jsx); "Remove all" at the top opens a window listing the tabs and removes them all once confirmed, never any files. The list
  * itself updates as the server tells the page a tab is gone.
  */
 function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
-  const [removing, setRemoving] = useState(false);
+  const [askingAll, setAskingAll] = useState(false);
   const reopen = async (t) => {
     try {
       const res = await api(`/api/console/tabs/${encodeURIComponent(t.id)}/reopen`, {});
@@ -477,24 +477,12 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
       toast?.(err.message, 'error');
     }
   };
-  const removeAll = async () => {
-    const n = tabs.length;
-    if (!window.confirm(`Remove ${n === 1 ? 'the closed tab' : `all ${n} closed tabs`} and ${n === 1 ? 'its' : 'their'} output for good? This can't be undone. Files the jobs made in the project stay.`)) return;
-    setRemoving(true);
-    try {
-      await api('/api/console/closed/remove', {});
-    } catch (err) {
-      toast?.(err.message, 'error');
-    } finally {
-      setRemoving(false);
-    }
-  };
   return (
     <section className="console-tab console-closed" aria-label="Closed tabs">
       <div className="console-closed-head">
         <h3 className="small">Closed tabs</h3>
         {tabs.length > 0 && (
-          <button type="button" className="link small console-closed-remove-all" disabled={removing} onClick={removeAll}
+          <button type="button" className="link small console-closed-remove-all" onClick={() => setAskingAll(true)}
                   title="Remove every closed tab and its output for good (the files their jobs made stay)">Remove all</button>
         )}
       </div>
@@ -513,13 +501,17 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
               </div>
               <span className="console-closed-buttons">
                 <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">Open again</button>
-                <button type="button" className="console-closed-remove" disabled={removing} onClick={() => onRemove(t)}
+                <button type="button" className="console-closed-remove" onClick={() => onRemove(t)}
                         title="Remove this tab and its output for good (it asks first, also whether to delete the files it made)">Remove</button>
               </span>
             </li>
           );
         })}
       </ul>
+      {askingAll && createPortal(
+        <RemoveAllTabsDialog items={tabs.map((t) => ({ id: t.id, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length }))} onClose={() => setAskingAll(false)} />,
+        document.body,
+      )}
     </section>
   );
 }
