@@ -1147,7 +1147,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         {view && model && !(comparing && walk.stops.length > 0 && !overview && !focusView) && (
           <div className="hint cs-hint">
             {loading ? 'Loading…'
-              : overview ? 'Each box is a part of the project. Point at a box or arrow to see what is behind it; click a box to fly into it.'
+              : overview ? 'Each box is a part of the project. Point at a box or arrow to see what is behind it; click a box to fly into it. Scroll to zoom, drag to move around.'
               : focusView ? 'Click a box to put it in the middle. Double-click one to see it in the space.'
               : tourWorkflow ? 'Follow the workflow with “Next step”, or click a step to fly to it.'
               : tooMany ? 'Zoom in to see the files.'
@@ -1397,6 +1397,10 @@ function OverviewBox({ comparing, calls, hasSystem, onBack }) {
         The thicker an arrow, the more links between the two parts ({calls ? 'files using files, and classes and functions calling each other' : 'files using files'}).
         A dashed arrow points up: those parts use each other in a loop.
         {comparing && <> Parts marked <span className="cs-ov-changed">changed</span> have changes in what is being compared.</>}
+      </p>
+      <p className="muted small">
+        Scroll or pinch to zoom, drag to move around. Double-click or double-tap an empty spot (or press “Fit”) to see it
+        all fitted to the screen again.
       </p>
       <div className="cs-focus-controls">
         <button onClick={onBack} title="Back to the whole space">← Back to the space</button>

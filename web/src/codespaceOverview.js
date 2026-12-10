@@ -293,3 +293,53 @@ export function partText(part, edges, nameOf, { comparing = false } = {}) {
   lines.push('Click to fly into it in the space.');
   return lines.join('\n');
 }
+
+// ---- zooming and moving the overview ------------------------------------------------------------------------------
+
+const FIT_MARGIN = 12; // room around the picture when it is fitted to the screen
+const FIT_MIN = 0.72; // fitting never shrinks it more than this (still readable); wider than the room, it starts at its middle
+/** How far the overview zooms in, and at least how far out (further when the whole picture needs it to fit). */
+export const OVERVIEW_ZOOM = { min: 0.5, max: 3 };
+/** A press that moves less than this many pixels is a tap (or click), not a drag. */
+export const TAP_SLOP = 6;
+const IN_SIGHT = 80; // at least this much of the picture stays on screen, however far it is dragged
+const DOUBLE_TAP = { ms: 350, px: 30 };
+
+/**
+ * The overview fitted to its room (`area`: { width, height }): the picture (`lay`: { width, height }) shrunk to fit
+ * but never below FIT_MIN, and centred; when it is taller than the room it starts at its top. Returns the view
+ * { x, y, k }: the picture's top left corner on screen, in the room's pixels, and its scale.
+ */
+export function overviewFit(lay, area) {
+  const k = Math.max(FIT_MIN, Math.min(1, (area.width - 2 * FIT_MARGIN) / lay.width, (area.height - 2 * FIT_MARGIN) / lay.height));
+  const w = lay.width * k;
+  const h = lay.height * k;
+  return { k, x: (area.width - w) / 2, y: h + 2 * FIT_MARGIN <= area.height ? (area.height - h) / 2 : FIT_MARGIN };
+}
+
+/** How far the overview may zoom out and in: out at least far enough to see the whole picture. */
+export function overviewZoomLimits(lay, area) {
+  const whole = Math.min((area.width - 2 * FIT_MARGIN) / lay.width, (area.height - 2 * FIT_MARGIN) / lay.height);
+  return { min: Math.max(0.05, Math.min(OVERVIEW_ZOOM.min, whole)), max: OVERVIEW_ZOOM.max };
+}
+
+/** `view` zoomed by `factor` around the point (`px`, `py`) of the room, which stays where it is; kept within `limits`. */
+export function zoomAt(view, px, py, factor, limits = OVERVIEW_ZOOM) {
+  const k = Math.min(limits.max, Math.max(limits.min, view.k * factor));
+  return { k, x: px - ((px - view.x) * k) / view.k, y: py - ((py - view.y) * k) / view.k };
+}
+
+/** `view` moved just enough that some of the picture stays on screen, so it can never be dragged out of sight. */
+export function keepInSight(view, lay, area) {
+  const along = (pos, size, room) => {
+    const keep = Math.min(IN_SIGHT, size, room);
+    return Math.min(room - keep, Math.max(keep - size, pos));
+  };
+  return { k: view.k, x: along(view.x, lay.width * view.k, area.width), y: along(view.y, lay.height * view.k, area.height) };
+}
+
+/** Whether a tap (`now`: { t, x, y }, t in milliseconds) follows the one before (`prev`) quickly and close by. */
+export function isDoubleTap(prev, now) {
+  return !!prev && now.t - prev.t >= 0 && now.t - prev.t <= DOUBLE_TAP.ms
+    && Math.hypot(now.x - prev.x, now.y - prev.y) <= DOUBLE_TAP.px;
+}

@@ -451,6 +451,13 @@ usual). A part with only out-of-date descriptions gets no new ones.
   clicking one flies into that cluster in the space (search results, **Show all**, **← Back to the space** and Escape
   also return to the space).
 
+  It starts fitted to the screen (shrunk no further than 72%, so on a phone it starts at its middle) and zooms and
+  moves like the space: the mouse wheel zooms around the pointer and dragging moves it; on a touch screen two
+  fingers pinch to zoom (`pinchView` in `touch.js`) and one finger drags. A press that moves is a drag, never a click
+  on a box. **⤢ Fit** (shown once it has been moved) or a double click / double tap on an empty spot fits it again;
+  the zoom stops at 3× in and, out, where the whole picture fits, and it can't be dragged out of sight
+  (`overviewFit`, `overviewZoomLimits`, `zoomAt`, `keepInSight`, `isDoubleTap` in `codespaceOverview.js`).
+
   The rows are worked out from the links between parts: how often a file in one part uses a file in the other,
   plus, where the model works out calls and sent all classes and functions, how often a class or function in one
   calls or creates one in the other. A part sits one row above the highest part it uses; parts linked to nothing go

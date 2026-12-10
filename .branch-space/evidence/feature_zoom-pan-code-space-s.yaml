@@ -1,0 +1,52 @@
+done:
+  - On a computer, the mouse wheel zooms Code Space's overview around the pointer and dragging moves it
+  - On a touch screen, two fingers pinch to zoom (using pinchView from touch.js) and one finger drags
+  - It starts at today's fitted view, with zoom limits, and a "Fit" button or double click / double tap brings the fitted view back
+  - Clicking or tapping a box still opens it; a drag or pinch never does
+  - The pure helpers live in a .js file with tests in the server/*.test.js style
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: New pure helpers work out the fitted view (the same as before), the zoom limits, zooming around a point, keeping the picture in sight and double taps.
+    done: [3, 5]
+    files: [web/src/codespaceOverview.js, server/codespaceOverview.test.js]
+    evidence:
+      - { kind: test, what: Overview zoom and move helpers, test: server/codespaceOverview.test.js }
+      - { kind: command, what: The overview tests pass, command: "node --test server/codespaceOverview.test.js", expect: "fail 0" }
+  - claim: The overview zooms with the wheel or a pinch, moves with a drag, shows "Fit" once moved, fits again on a double click or double tap, and only opens a box on a real click or tap.
+    done: [1, 2, 3, 4]
+    files: [web/src/CodeOverview.jsx, web/src/styles.css]
+    evidence:
+      - kind: table
+        what: Gestures sent to the overview in headless Chrome (a computer at 1280x800 and a phone at 390x740 with touch), on a test page with 12 made-up parts
+        result: All 16 checks passed
+        table: |
+          PASS  Computer: starts fitted, no Fit button  (x 44, y 12, zoom 0.86)
+          PASS  Computer: wheel zooms in around the pointer  (zoom 0.86 -> 2.12, the point under the pointer stays put)
+          PASS  Computer: Fit button appears once zoomed
+          PASS  Computer: dragging moves the picture  (by exactly the drag)
+          PASS  Computer: a drag that started on a box does not open it
+          PASS  Computer: clicking a box opens it
+          PASS  Computer: "Fit" brings back the fitted view
+          PASS  Computer: zooming out stops at a limit  (zoom 0.50)
+          PASS  Computer: double-click on an empty spot fits it again
+          PASS  Phone: starts fitted (shrunk no further than today, at its middle)  (zoom 0.72)
+          PASS  Phone: two fingers pinch to zoom in  (zoom 0.72 -> 2.16)
+          PASS  Phone: the pinch did not open a box
+          PASS  Phone: one finger drags the picture
+          PASS  Phone: the drag did not open a box
+          PASS  Phone: tapping a box opens it
+          PASS  Phone: double tap on an empty spot fits it again
+      - { kind: picture, what: Computer, fitted at the start, file: computer-1-fitted.png }
+      - { kind: picture, what: Computer, zoomed in with the wheel (Fit button bottom right), file: computer-2-wheel-zoomed-in.png }
+      - { kind: picture, what: Computer, zoomed out to the limit, file: computer-4-zoomed-out.png }
+      - { kind: picture, what: Phone, fitted at the start, file: phone-1-fitted.png }
+      - { kind: picture, what: Phone, after a two-finger pinch, file: phone-2-pinched-in.png }
+      - { kind: picture, what: Phone, after a one-finger drag, file: phone-3-dragged.png }
+      - { kind: file, what: The check results as printed, file: browser-checks.txt }
+  - claim: Code Space's hint and the box beside the overview say how to zoom, move and fit it, and the docs and Code Space descriptions describe it.
+    done: [1, 2, 3]
+    files: [web/src/CodeSpace.jsx, docs/code-space.md, .branch-space/code/]
+    evidence:
+      - { kind: command, what: The page still builds, command: "npx vite build", expect: "built in" }
+      - { kind: command, what: React's hook rules still hold, command: "npm run lint" }
+      - { kind: text, what: Full test suite, text: "npm test: 1250 tests, 1250 pass, 0 fail" }

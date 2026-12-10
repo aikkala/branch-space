@@ -6,8 +6,8 @@ symbols:
     description: The box beside the focus view saying whose connections are shown (and, for a class or function in a language whose calls Code Space can't follow, that they are its file's), with one step or two and the way back to the space.
     fingerprint: c62ac917
   OverviewBox:
-    description: The box beside the overview that explains how to read it (higher parts use lower ones, thicker arrows mean more links, dashed ones are loops) and leads back to the space.
-    fingerprint: 7d4d2bb7
+    description: The box beside the overview that explains how to read it (higher parts use lower ones, thicker arrows mean more links, dashed ones are loops) and how to zoom, move and fit it, and leads back to the space.
+    fingerprint: d36eb68b
   NodePanel:
     description: >
       The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it (for a class or function, what it calls or creates and what calls or creates it), its changes when comparing (or, when it may be affected, the changed parts it uses, and why it is worth a close look when it has a "!"), its code, "Show connections" and "New task here". Under "No lines to tests" it says how many test files test it, since their lines are left out.

@@ -1,7 +1,10 @@
 // Run with: npm test — checks Code Space's overview of the project's parts (web/src/codespaceOverview.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewGraph, overviewRows, overviewLayout, lineWidth, edgeText, partText, overviewArea, OVERVIEW_BOX, HINT_ROOM } from '../web/src/codespaceOverview.js';
+import {
+  overviewGraph, overviewRows, overviewLayout, lineWidth, edgeText, partText, overviewArea, OVERVIEW_BOX, HINT_ROOM,
+  overviewFit, overviewZoomLimits, zoomAt, keepInSight, isDoubleTap, OVERVIEW_ZOOM,
+} from '../web/src/codespaceOverview.js';
 
 const part = (id, name = id) => ({ id, kind: 'subsystem', name, description: null, uses: [], usedBy: [] });
 const file = (id, parent, uses = [], extra = {}) => ({ id, kind: 'file', name: id, path: id, parent, uses, usedBy: [], ...extra });
@@ -145,4 +148,70 @@ test('on a phone the overview fills what is under the bar, upright and sideways'
   // Without the phone layout (a narrow computer window) it still starts below the box that explains it.
   const narrow = overviewArea({ left: 0, top: 104, width: 390, height: 740 });
   assert.ok(narrow.top - 104 > 100);
+});
+
+// ---- zooming and moving the overview --------------------------------------------------------------------------
+
+const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg ?? ''} ${a} ≈ ${b}`);
+
+test('fitted: a small picture is centred at full size, a big one shrunk to fit', () => {
+  const small = overviewFit({ width: 400, height: 300 }, { width: 1000, height: 800 });
+  assert.deepEqual(small, { k: 1, x: 300, y: 250 });
+  const big = overviewFit({ width: 2000, height: 600 }, { width: 1224, height: 800 });
+  assert.equal(big.k, 0.72, 'never shrunk below 0.72, so it stays readable');
+  const fits = overviewFit({ width: 1200, height: 600 }, { width: 1000, height: 800 });
+  near(fits.k, 976 / 1200, 'shrunk to fit with a margin');
+  near(fits.x, (1000 - 1200 * fits.k) / 2);
+  near(fits.y, (800 - 600 * fits.k) / 2);
+});
+
+test('fitted on a phone: wider than the screen, it starts at its middle; taller, at its top', () => {
+  const lay = { width: 1600, height: 1400 };
+  const v = overviewFit(lay, { width: 390, height: 620 });
+  assert.equal(v.k, 0.72);
+  near(v.x + (lay.width * v.k) / 2, 390 / 2, 'its middle is in the middle of the screen');
+  assert.equal(v.y, 12, 'its top is just under the top of the room');
+});
+
+test('zoom limits reach out far enough to see the whole picture, and stop at 3x in', () => {
+  const area = { width: 390, height: 620 };
+  const lim = overviewZoomLimits({ width: 1600, height: 1400 }, area);
+  assert.equal(lim.max, OVERVIEW_ZOOM.max);
+  assert.ok(1600 * lim.min <= area.width, 'zoomed all the way out, the whole width fits');
+  assert.ok(lim.min <= overviewFit({ width: 1600, height: 1400 }, area).k, 'the fitted view is within the limits');
+  // A small picture still zooms out to the usual limit.
+  assert.equal(overviewZoomLimits({ width: 300, height: 200 }, { width: 1000, height: 800 }).min, OVERVIEW_ZOOM.min);
+});
+
+test('zooming keeps the point under the pointer where it is, within the limits', () => {
+  const v = { x: 100, y: 50, k: 1 };
+  const z = zoomAt(v, 300, 200, 2, { min: 0.5, max: 3 });
+  assert.equal(z.k, 2);
+  // The picture's point under (300, 200) before: ((300-100)/1, (200-50)/1) = (200, 150); after, still under it.
+  near(z.x + 200 * z.k, 300);
+  near(z.y + 150 * z.k, 200);
+  assert.equal(zoomAt(v, 0, 0, 100, { min: 0.5, max: 3 }).k, 3, 'no further in than the limit');
+  assert.equal(zoomAt(v, 0, 0, 0.001, { min: 0.5, max: 3 }).k, 0.5, 'no further out than the limit');
+  assert.deepEqual(zoomAt({ x: 10, y: 20, k: 3 }, 50, 50, 2, { min: 0.5, max: 3 }), { x: 10, y: 20, k: 3 }, 'at the limit nothing moves');
+});
+
+test('the picture cannot be dragged out of sight', () => {
+  const lay = { width: 1000, height: 500 };
+  const area = { width: 400, height: 300 };
+  const far = keepInSight({ x: -5000, y: 5000, k: 1 }, lay, area);
+  assert.ok(far.x + lay.width >= 80, 'some of its right edge still shows');
+  assert.ok(far.y <= area.height - 80, 'some of its top still shows');
+  const inside = { x: -200, y: -100, k: 1 };
+  assert.deepEqual(keepInSight(inside, lay, area), inside, 'a view in sight stays as it is');
+  // A tiny picture (smaller than the margin) may go to the edge but not past it.
+  const tiny = keepInSight({ x: -50, y: 900, k: 0.05 }, lay, area);
+  assert.equal(tiny.x, 0);
+  assert.equal(tiny.y, area.height - 500 * 0.05);
+});
+
+test('two quick taps close together are a double tap; slow or far apart ones are not', () => {
+  assert.equal(isDoubleTap(null, { t: 100, x: 0, y: 0 }), false);
+  assert.equal(isDoubleTap({ t: 100, x: 10, y: 10 }, { t: 300, x: 20, y: 15 }), true);
+  assert.equal(isDoubleTap({ t: 100, x: 10, y: 10 }, { t: 600, x: 10, y: 10 }), false, 'too slow');
+  assert.equal(isDoubleTap({ t: 100, x: 10, y: 10 }, { t: 200, x: 100, y: 10 }), false, 'too far apart');
 });

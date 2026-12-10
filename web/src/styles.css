@@ -2095,6 +2095,10 @@ button.cs-review-button { margin-top: 6px; }
 .cs-view-switch button:first-child { border-radius: 8px 0 0 8px; }
 .cs-view-switch button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
 .cs-view-switch button.on { opacity: 1; border-color: var(--c-cs-1); color: var(--c-cs-1); }
+/* The overview zooms and moves itself (CodeOverview.jsx): no scrolling, the wheel and fingers belong to it. */
+.cs-focus.cs-overview { overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.cs-focus.cs-overview.grabbing, .cs-overview.grabbing .cs-ov-box, .cs-overview.grabbing .cs-ov-hit { cursor: grabbing; }
+.cs-ov-fit { position: absolute; right: 12px; bottom: 12px; z-index: 3; font-size: 13px; padding: 4px 12px; background: var(--panel); backdrop-filter: blur(8px); }
 .cs-overview-lines { position: absolute; left: 0; top: 0; overflow: visible; }
 .cs-ov-line { fill: none; stroke: var(--c-cs-overview-line); stroke-linecap: round; pointer-events: none; transition: stroke 0.2s, opacity 0.2s; }
 .cs-ov-line.back { stroke: var(--c-cs-overview-back); stroke-dasharray: 6 6; }
