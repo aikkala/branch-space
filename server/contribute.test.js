@@ -416,6 +416,11 @@ test('says when an accepted suggestion has arrived with an official update', asy
     await git(['fetch', '-q', officialBare, '+refs/heads/main:refs/remotes/origin/main'], { cwd: appDir });
     suggestions.included.clear();
     assert.equal(await suggestions.includedIn(accepted, opts), 'update');
+    // With releases only, the next update brings it only once a release has it.
+    assert.equal(await suggestions.includedIn(accepted, { ...opts, releasesOnly: true }), null);
+    await git(['tag', 'v1.0', tip], { cwd: appDir });
+    suggestions.included.clear();
+    assert.equal(await suggestions.includedIn(accepted, { ...opts, releasesOnly: true }), 'update');
     // …and runs it.
     await git(['merge', '-q', '--ff-only', 'origin/main'], { cwd: appDir });
     suggestions.included.clear();

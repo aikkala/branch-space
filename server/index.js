@@ -1,4 +1,4 @@
-import { readUpdateChoice, saveUpdateChoice } from './selfupdate.js';
+import { noteDefaultUpdateChoice, readUpdateChoice, saveUpdateChoice } from './selfupdate.js';
 import express from 'express';
 import { createServer } from 'node:http';
 import fs from 'node:fs';
@@ -121,7 +121,15 @@ const switchesVersions = !!installed && process.env.BRANCH_SPACE_SWITCHES_VERSIO
 const runningVersion = followBranch ? await startedVersion(appDir).catch(() => null) : null;
 // The version this server runs, whether or not it can update itself ("Customise Branch Space" starts from it).
 const appVersion = runningVersion ?? (await startedVersion(appDir).catch(() => null));
-// "Releases only" (Settings → App updates) applies to the installed copy: it then moves from release to release.
+// "Releases only" (Settings → App updates, the default) applies to the installed copy: it then moves from release to
+// release. The default is written down too, for a `branch-space` command still running older code.
+if (installed) {
+  try {
+    noteDefaultUpdateChoice();
+  } catch (err) {
+    console.error(`branch-space: couldn't save how the app updates: ${err.message}`);
+  }
+}
 const releasesOnly = () => !!installed && readUpdateChoice().releasesOnly;
 const checkUpdate = () =>
   checkForUpdate(appDir, followBranch, { remote: installed?.remote ?? null, running: installed ? runningVersion : null, releasesOnly: releasesOnly() });
@@ -500,7 +508,7 @@ async function customisationState(project) {
   const list = await Promise.all(all.map(async (r) => ({
     ...r,
     mine: !!custom && r.customisationPath === custom.path,
-    included: installed ? await suggestions.includedIn(r, { appDir, running: runningVersion, officialRef }).catch(() => null) : null,
+    included: installed ? await suggestions.includedIn(r, { appDir, running: runningVersion, officialRef, releasesOnly: releasesOnly() }).catch(() => null) : null,
   })));
   return { isCustomisation, suggestion: list.findLast((r) => !r.branch) ?? null, suggestions: list };
 }

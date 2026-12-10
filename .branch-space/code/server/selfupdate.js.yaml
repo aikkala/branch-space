@@ -1,13 +1,17 @@
 description: >
-  Updates the installed Branch Space from GitHub and installs it again, going back to the previous version if the new one can't be installed. With "Releases only" chosen in Settings, it moves to the newest release instead of the newest change.
+  Updates the installed Branch Space from GitHub and installs it again, going back to the previous version if the new one can't be installed. By default ("Releases only") it moves to the newest release; with "Every change" chosen in Settings, to the newest change.
 symbols:
   readUpdateChoice:
-    description: Whether the app updates to every change or to releases only, as chosen in Settings.
+    description: Whether the app updates to every change or to releases only; releases only unless every change was chosen in Settings.
     notes: Kept in updates.json in Branch Space's own folder (~/.branch-space).
-    fingerprint: 796116ed
+    fingerprint: 2addc329
   saveUpdateChoice:
-    description: Remembers the choice between every change and releases only.
-    fingerprint: 3eab1625
+    description: Remembers the choice between every change and releases only, as the person's own.
+    fingerprint: c4781807
+  noteDefaultUpdateChoice:
+    description: When nothing has been chosen, writes the default (releases only) down, marked as not the person's own choice.
+    notes: A branch-space command that was already running before releases only became the default would otherwise still update to every change.
+    fingerprint: add897c6
   newestReleaseWith:
     description: Finds the newest release in a branch's history, the tag with the highest version number, for both the running app and the branch-space command.
     fingerprint: b371e789
