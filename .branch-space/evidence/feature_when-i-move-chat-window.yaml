@@ -1,0 +1,12 @@
+done:
+  - A Console window next to the chat moves with the chat when the chat is moved or resized
+  - This also works when the Console has been resized or moved by the person
+  - A Console not next to the chat stays where it is
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A Console window placed next to the chat keeps its size and follows the chat when the chat is dragged or resized
+    done: [1, 2, 3]
+    files: [web/src/chatPlacement.js, web/src/ConsoleWindow.jsx, web/src/Window.jsx, server/chatPlacement.test.js, server/consoleLook.test.js]
+    evidence:
+      - { kind: test, what: Attach and follow sums, test: server/chatPlacement.test.js }
+      - { kind: test, what: Console window wiring, test: server/consoleLook.test.js }

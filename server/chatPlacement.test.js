@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clampBox, moveBox, resizeBox, loadPlacement, savePlacement, loadBox, saveBox, MIN_W, MIN_H } from '../web/src/chatPlacement.js';
+import { attachedToChat, followChatBox, clampBox, moveBox, resizeBox, loadPlacement, savePlacement, loadBox, saveBox, MIN_W, MIN_H } from '../web/src/chatPlacement.js';
 
 const box = { x: 100, y: 100, w: 400, h: 500 };
 
@@ -151,4 +151,25 @@ test('the chat passes its live box to the Console, which moves only its frame wh
   assert.match(win, /const ConsoleContents = memo\(Console\)/, 'the Console itself is not drawn again on every movement');
   assert.match(win, /<ConsoleContents /);
   assert.doesNotMatch(win, /<Console /);
+});
+
+test('a resized Console next to the chat follows it, keeping its own size', () => {
+  const chat = { x: 20, y: 60, w: 400, h: 500 };
+  const consoleBox = { x: 432, y: 80, w: 900, h: 300 };
+  const att = attachedToChat(consoleBox, chat);
+  assert.deepEqual(att, { side: 'right', gap: 12, dy: 20 });
+  const moved = followChatBox(att, consoleBox, { ...chat, x: 100, y: 200 }, 1600, 900, { w: 260, h: 140 });
+  assert.deepEqual(moved, { x: 512, y: 220, w: 900, h: 300 });
+  // on the chat's left it keeps its right edge against the chat when the chat is resized
+  const left = attachedToChat({ x: 100, y: 60, w: 500, h: 400 }, { x: 612, y: 60, w: 300, h: 400 });
+  assert.equal(left.side, 'left');
+  const l2 = followChatBox(left, { w: 500, h: 400 }, { x: 700, y: 60, w: 300, h: 400 }, 1600, 900, { w: 260, h: 140 });
+  assert.equal(l2.x + l2.w, 700 - left.gap);
+});
+
+test('a Console that is not next to the chat does not follow it', () => {
+  const chat = { x: 20, y: 60, w: 400, h: 500 };
+  assert.equal(attachedToChat({ x: 700, y: 80, w: 500, h: 300 }, chat), null);
+  assert.equal(attachedToChat({ x: 432, y: 700, w: 500, h: 100 }, chat), null);
+  assert.equal(attachedToChat(null, chat), null);
 });
