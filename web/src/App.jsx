@@ -6,7 +6,7 @@ import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
-import { mergeAdvice, mergeHereOk, setMergeHereOk } from './mergeAdvice.js';
+import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { canEditTask, canContinueTask, sendTargets } from './taskActions.js';
@@ -504,7 +504,8 @@ export default function App() {
     }
   };
 
-  // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead.
+  // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead
+  // (not in the customised copy of Branch Space, where merging here is how it's done).
   // Every other drop asks "Merge these branches?" first, so a slip of the mouse never merges anything.
   // Work Claude didn't finish (its job failed or was interrupted) always gets the "Merge unfinished work?" question.
   // A branch with conflicts is never offered for merging: it goes straight to "These branches clash".
@@ -992,7 +993,7 @@ export default function App() {
     const res = await api(`/api/prs/${number}/fix-clash`, {});
     toast(
       res.fromFork
-        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so afterwards make a new PR from that branch.`
+        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fix can't be sent to it from here"}.`
         : `Claude is fixing the clash on ${res.branch}, made from PR #${number}`,
       'ok',
     );
@@ -2000,6 +2001,7 @@ export default function App() {
           lineClash={proposedAll.some((p) => p.number === reviewing.number && p.conflict)}
           onFixClash={fixPrClash}
           onSend={updatePr}
+          canMakePr={offersPr(state)}
         />
       )}
       {trying.dialog}

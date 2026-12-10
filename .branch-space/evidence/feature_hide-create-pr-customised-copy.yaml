@@ -1,0 +1,45 @@
+done:
+  - In the customised copy, a branch's side panel has no "Propose this change" box or Create a PR button, and Suggest this to Branch Space stays
+  - Dropping a branch onto the main line there never offers to create a PR
+  - No other place in that project offers to create a PR
+  - A PR made there earlier still shows its status
+  - Other projects keep Create a PR exactly as before
+  - The README and code descriptions say so
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The customised copy's side panel no longer offers Create a PR, and says to merge by dragging
+    done: [1]
+    files: [web/src/SidePanel.jsx, web/src/mergeAdvice.js]
+    evidence:
+      - { kind: picture, what: A branch in the customised copy (running app), file: customised-panel-bigger-text.png }
+      - { kind: picture, what: The same branch in an ordinary project still offers Create a PR, file: ordinary-panel-bigger-text.png }
+  - claim: Merging a branch into the main line of the customised copy goes straight to the normal merge question
+    done: [2]
+    files: [web/src/mergeAdvice.js, web/src/App.jsx, server/mergeAdvice.test.js]
+    evidence:
+      - { kind: test, what: When a PR is suggested, test: server/mergeAdvice.test.js }
+      - { kind: picture, what: Dropping a branch on main in the customised copy, file: customised-merge.png }
+      - { kind: picture, what: The same in an ordinary project, file: ordinary-merge.png }
+  - claim: The review window, the clash messages and the "couldn't send main" message no longer advise making a PR there
+    done: [3]
+    files: [web/src/ReviewPanel.jsx, web/src/App.jsx, web/src/SidePanel.jsx, server/publish.js, server/project.js, server/publish.test.js]
+    evidence:
+      - { kind: test, what: Advice when sending main is refused, test: server/publish.test.js }
+      - { kind: text, what: Wording in the review window and clash messages, text: Changed in the code and checked by lint and build only; these screens were not opened in the running app. }
+  - claim: An open or closed PR made earlier still shows how it is going, without offering a new one
+    done: [4]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: picture, what: An earlier open PR in the customised copy, file: customised-panel-old-pr.png }
+      - { kind: picture, what: An earlier closed PR in the customised copy, file: customised-panel-closed-pr.png }
+  - claim: Ordinary projects behave as before
+    done: [5]
+    files: [web/src/SidePanel.jsx, web/src/mergeAdvice.js]
+    evidence:
+      - { kind: command, what: All tests, command: npm install && npm test, result: 1216 passed }
+      - { kind: picture, what: A closed PR in an ordinary project still offers a new one, file: ordinary-panel-closed-pr.png }
+  - claim: The README and the code descriptions explain the difference
+    done: [6]
+    files: [README.md, .branch-space/code/]
+    evidence:
+      - { kind: command, what: README says it, command: "grep -n \"This is the only way to send changes from the customised copy\" README.md" }

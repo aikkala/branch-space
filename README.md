@@ -63,7 +63,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   how it compares with the remote (`same on origin`, `2 not on origin`, `origin has 1 newer`). Click a remote
   branch for details, or **drag its end-dot onto a branch here** to bring its changes in. Remote branches are
   never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR or send main, below).
-- **Create a PR…** (side panel) proposes a branch's changes to the project on GitHub: it sends the branch there and
+- **Create a PR…** (side panel; not in your [customised copy](#customise-branch-space) of Branch Space, which has
+  **Suggest this to Branch Space** instead) proposes a branch's changes to the project on GitHub: it sends the branch there and
   opens a pull request into the default branch, with a title and description you can edit first. As soon as the
   dialog opens, Claude reads what the branch changes (its commits and the changes themselves) together with the task
   it was built from, and writes the title and description for the people who will look at the PR; until then (or if
@@ -562,6 +563,10 @@ used on this computer (if the GitHub command-line tool `gh` is missing, or nobod
 what to do instead), lists the changes that would be sent, and has Claude write a title and description from them,
 which you can read and change. It reminds you of the rule (one customisation at a time, kept to a single feature) and
 sends nothing until you tick that box and press **Send suggestion**.
+
+This is the only way to send changes from the customised copy: it doesn't offer **Create a PR…**, and dropping a
+branch onto its main line merges it here without suggesting a PR first. A PR made there earlier still shows how it is
+going.
 
 Sending puts the main line of your copy on a branch (`suggestion/<title>`) in your own GitHub fork of the official
 repository (made with `gh repo fork` if you don't have one; the official repository's owner sends from the official

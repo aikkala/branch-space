@@ -33,12 +33,19 @@ export async function compareWithRemote(repo, branch, remote = 'origin') {
   return { remote, label, ahead: ahead || 0, behind: behind || 0, missing: false };
 }
 
-/** Turn git's reason for refusing a push into plain advice. */
-export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origin' }) {
+// What to do instead, in the customised copy of Branch Space, where PRs aren't offered.
+const SUGGEST_INSTEAD = 'To offer your changes to Branch Space, use "Suggest all of my version" at the top, ' +
+  'or "Suggest this to Branch Space" on a branch.';
+
+/**
+ * Turn git's reason for refusing a push into plain advice. `customisation`: the project is the customised copy of
+ * Branch Space, so the advice is to suggest the changes rather than to create a PR.
+ */
+export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origin', customisation = false }) {
   const t = String(text);
   if (/protected branch|GH006/i.test(t)) {
     return `${label} only lets ${branch} change through a PR (it is protected there), so it can't be sent directly. ` +
-      `Make a branch with these changes and create a PR from it instead.`;
+      (customisation ? SUGGEST_INSTEAD : `Make a branch with these changes and create a PR from it instead.`);
   }
   if (/non-fast-forward|fetch first|tip of your current branch is behind|updates were rejected/i.test(t)) {
     return `${label} has newer changes on ${branch} that aren't here yet, so sending now would overwrite them. ` +
@@ -49,7 +56,7 @@ export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origi
       `"gh auth login" and then "gh auth setup-git" in a terminal), then try again.`;
   }
   if (/permission|denied|403|forbidden|not allowed/i.test(t)) {
-    return `You don't have permission to change ${branch} on ${label}. Create a PR from a branch instead.`;
+    return `You don't have permission to change ${branch} on ${label}. ${customisation ? SUGGEST_INSTEAD : 'Create a PR from a branch instead.'}`;
   }
   return `Couldn't send ${branch} to ${label}: ${scrubCredentials(t.trim() || 'the push failed')}`;
 }
@@ -58,7 +65,7 @@ export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origi
  * Send `branch` to `remote` (a normal push: nothing on the remote is overwritten).
  * Resolves to { sent, ...comparison } and throws an Error with plain advice when the push is refused.
  */
-export async function sendBranch(repo, branch, remote = 'origin') {
+export async function sendBranch(repo, branch, remote = 'origin', { customisation = false } = {}) {
   const before = await compareWithRemote(repo, branch, remote);
   if (!before) throw new Error(`This project has no shared copy to send ${branch} to (no "${remote}" remote)`);
   const { label } = before;
@@ -72,7 +79,7 @@ export async function sendBranch(repo, branch, remote = 'origin') {
   if (r.code !== 0) {
     // Download what the remote has, so the graph shows what got in the way.
     await repo.run(['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], { allowFail: true });
-    throw new Error(explainRefusal(r.stderr || r.stdout, { branch, label, remote }));
+    throw new Error(explainRefusal(r.stderr || r.stdout, { branch, label, remote, customisation }));
   }
   // Make sure the remote-tracking copy reflects the push (git usually does this itself).
   const sha = await revParse(repo, `refs/heads/${branch}`);

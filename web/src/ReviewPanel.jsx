@@ -119,7 +119,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
  * The box near the top when the PR can't go in as it is: which files clash, and a button for Claude to sort it out
  * (on the PR's branch here, or on a new branch made from it). Nothing is sent to GitHub by itself.
  */
-function ClashBox({ clash, onFix, onSend, onShowBranch }) {
+function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr }) {
   const [working, setWorking] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -140,8 +140,8 @@ function ClashBox({ clash, onFix, onSend, onShowBranch }) {
   );
   const notToPr = clash.fromFork && (
     <p className="muted small">
-      This PR comes from someone else's copy of the project, so the fixed version can't be sent to it from here. Once it
-      is fixed, you can make a new PR from the branch instead.
+      This PR comes from someone else's copy of the project, so the fixed version can't be sent to it from here.
+      {canMakePr && ' Once it is fixed, you can make a new PR from the branch instead.'}
     </p>
   );
   if (clash.kind === 'working') {
@@ -314,7 +314,7 @@ function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRe
  * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
  * lets Claude sort out a clash (resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onSend, parked = false }) {
+export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onSend, canMakePr = true, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('steps');
@@ -405,7 +405,7 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
         </p>
         {error && <p className="error small">{error}</p>}
         {clash && (
-          <ClashBox clash={clash} onShowBranch={onShowBranch}
+          <ClashBox clash={clash} onShowBranch={onShowBranch} canMakePr={canMakePr}
                     onSend={onSend && clash.branch ? async () => { await onSend(clash.branch); load(); } : null}
                     onFix={onFixClash ? () => onFixClash({ number, branch: clash.branch }) : null} />
         )}
