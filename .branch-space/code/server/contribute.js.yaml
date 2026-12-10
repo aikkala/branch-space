@@ -11,6 +11,10 @@ symbols:
       - Add new changes to a waiting suggestion
       - Follow each pull request on GitHub, and tell when an accepted one has reached this computer's Branch Space
     fingerprint: 6d685f27
+  headBranchName:
+    description: >
+      The branch name a suggestion is sent on, made from its title, like suggestion/show-a-clock. The title's words are cut to about 30 characters between two words, so the name stays short enough to read in the picture.
+    fingerprint: 94cc829a
   uniqueName:
     description: Gives each suggestion its own branch name on GitHub when titles repeat.
     fingerprint: 170e4e0b

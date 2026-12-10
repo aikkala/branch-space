@@ -41,7 +41,7 @@ import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
-import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText } from './branchLabel.js';
+import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, shownBranchName } from './branchLabel.js';
 import { UsageLimits } from './Limits.jsx';
 import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
@@ -1741,6 +1741,9 @@ export default function App() {
               const h = l.tip;
               const count = l.remote ? null : state.commitCounts?.[l.name];
               const sync = l.remote ? null : remoteSyncText(l.name, state);
+              // Long names are drawn shortened ("…"); the tooltip then starts with the whole name.
+              const shownName = shownBranchName(l.name, state);
+              const fullName = shownName !== l.name ? l.name : null;
               return (
                 <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
                    transform={`translate(${h.x},${h.y})`} style={{ '--c': STATUS_COLOR[status] }}>
@@ -1756,7 +1759,7 @@ export default function App() {
                   </circle>
                   <g className="label" transform={`translate(18,${labelOffsetY(l.lane)})`} onClick={(e) => { e.stopPropagation(); setSelected(l.name); }}>
                     <text className="name">
-                      {l.name}
+                      {shownName}
                       {count != null && (
                         <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
                       )}
@@ -1769,7 +1772,7 @@ export default function App() {
                           {branchTag(branchSuggestion(state.customisation, l.name))}
                         </tspan>
                       )}
-                      <title>{l.remote ? remoteTitle(l.name) : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title].filter(Boolean).join('\n')}</title>
+                      <title>{[...new Set([fullName, ...(l.remote ? [remoteTitle(l.name)] : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title])].filter(Boolean))].join('\n')}</title>
                     </text>
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
                     {job?.status === 'running' && <text className="sub" y={16}>{workingText(job)}</text>}

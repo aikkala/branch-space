@@ -88,15 +88,25 @@ export function suggestionState(prState) {
   return 'waiting';
 }
 
-/** A branch name for the suggestion made from its title, like "suggestion/show-a-clock". */
+/** How long (characters) the words from a suggestion's title may make its branch name, after "suggestion/". */
+const SLUG_MAX = 30;
+
+/**
+ * A branch name for the suggestion made from its title, like "suggestion/show-a-clock": the title's words, cut to
+ * about 30 characters between two words (one very long first word is cut itself).
+ */
 export function headBranchName(title, now = Date.now()) {
-  const slug = String(title ?? '')
+  const words = String(title ?? '')
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/, '');
+    .replace(/^-+|-+$/g, '');
+  let slug = words;
+  if (words.length > SLUG_MAX) {
+    const end = words[SLUG_MAX] === '-' ? SLUG_MAX : words.lastIndexOf('-', SLUG_MAX);
+    slug = end > 0 ? words.slice(0, end) : words.slice(0, SLUG_MAX);
+  }
+  slug = slug.replace(/-+$/, '');
   return `suggestion/${slug || `customisation-${new Date(now).toISOString().slice(0, 10)}`}`;
 }
 

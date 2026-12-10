@@ -1,8 +1,11 @@
 // Run with: npm test — checks how much room a branch's label takes in the picture, including the note under its name.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, textWidth, LABEL_DX } from '../web/src/layout.js';
-import { labelWidth, labelSubText, labelSubTexts, prClashOf, prClashText, prOffersClashFix } from '../web/src/branchLabel.js';
+import { layout, prLinks, openPrList, textWidth, LABEL_DX, DX } from '../web/src/layout.js';
+import {
+  labelWidth, labelSubText, labelSubTexts, prClashOf, prClashText, prOffersClashFix,
+  shortBranchName, shortBranchNames, shownBranchName, SHORT_NAME,
+} from '../web/src/branchLabel.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 
@@ -105,4 +108,73 @@ test('"Resolve with Claude" is replaced by a pointer to the PR only when the PR 
     remoteVsLocal: { 'origin/a': { local: 'a', ahead: 1, behind: 0 } },
   });
   assert.equal(prOffersClashFix('a', behind), false);
+});
+
+test('long branch names are drawn shortened with "…", keeping their start', () => {
+  // Short names stay as they are.
+  assert.equal(shortBranchName('main'), 'main');
+  assert.equal(shortBranchName('autopilot/2026-12-10'), 'autopilot/2026-12-10');
+  assert.equal(shortBranchName('x'.repeat(SHORT_NAME)), 'x'.repeat(SHORT_NAME));
+  // Suggestions keep "suggestion/" and the first words after it, cut between words.
+  assert.equal(shortBranchName('suggestion/let-finished-branches-join-the-main'), 'suggestion/let-finished-branches…');
+  assert.equal(shortBranchName('feature/shorten-long-branch-names-graph'), 'feature/shorten-long-branch…');
+  // GitHub's copy (or a longer owner in front) still leaves the part after the last "/" readable.
+  assert.equal(shortBranchName('origin/suggestion/let-finished-branches-join-the-main'), 'origin/suggestion/let-finished…');
+  const owned = shortBranchName('someone-with-a-long-name/suggestion/let-finished-branches-join');
+  assert.ok(owned.startsWith('someone-with-a-lon'), owned);
+  assert.ok(owned.endsWith('/let-finished…'), owned);
+  // A long name with no words to cut between is cut where it has to be.
+  assert.equal(shortBranchName('a'.repeat(50)), `${'a'.repeat(SHORT_NAME - 1)}…`);
+  // Every shortened name is about 30 characters, and never longer than the name.
+  for (const n of ['suggestion/let-finished-branches-join-the-main', 'feature/catch-broken-react-hooks-automatically', 'fix/' + 'word-'.repeat(20)]) {
+    const short = shortBranchName(n);
+    assert.ok(short.endsWith('…') && short.length <= SHORT_NAME + 4 && short.length < n.length, short);
+  }
+});
+
+test('two different branches never look the same after shortening', () => {
+  const names = [
+    'feature/shorten-long-branch-names-graph',
+    'feature/shorten-long-branch-names-list',
+    'feature/shorten-long-branch-labels',
+    'suggestion/let-finished-branches-join-the-main',
+    'origin/suggestion/let-finished-branches-join-the-main',
+    'main',
+  ];
+  const shown = shortBranchNames(names);
+  assert.equal(new Set(shown.values()).size, names.length, [...shown.values()].join(' | '));
+  // The ones that would look alike are given more room (here, in full); the others are still shortened.
+  assert.equal(shown.get('feature/shorten-long-branch-names-graph'), 'feature/shorten-long-branch-names-graph');
+  assert.equal(shown.get('feature/shorten-long-branch-names-list'), 'feature/shorten-long-branch-names-list');
+  assert.equal(shown.get('suggestion/let-finished-branches-join-the-main'), 'suggestion/let-finished-branches…');
+  assert.equal(shown.get('main'), 'main');
+  // The same, worked out from the branches the app is sent (here and on GitHub).
+  const state = baseState({
+    branches: names.filter((n) => !n.startsWith('origin/')).map((name) => ({ name, sha: 'x' })),
+    remoteBranches: [{ name: 'origin/suggestion/let-finished-branches-join-the-main', remote: 'origin', branch: 'suggestion/let-finished-branches-join-the-main', sha: 'y' }],
+  });
+  for (const n of names) assert.equal(shownBranchName(n, state), shown.get(n));
+});
+
+test("a long name's label takes the room of its shortened name, so an open PR's dashed line turns sooner", () => {
+  const name = 'suggestion/let-finished-branches-join-the-main';
+  const state = baseState({ branches: [{ name: 'main', sha: 'm1' }, { name, sha: 'f3' }] });
+  assert.equal(labelWidth(name, false, state, { nameRow: true }), textWidth('suggestion/let-finished-branches…', 13.5));
+  assert.ok(labelWidth(name, false, state) < textWidth(name, 13.5));
+
+  const cs = [c('a'), c('b', 'a'), c('m1', 'b'), c('f1', 'b'), c('f2', 'f1'), c('f3', 'f2')];
+  const prs = { [name]: { number: 3, base: 'main', state: 'open' } };
+  const draw = (width) => {
+    const g = layout({ commits: cs, branches: state.branches, defaultBranch: 'main', labelWidth: width, pullRequests: openPrList({ prs }) });
+    const [link] = prLinks({ lines: g.lines, prs, labelWidth: width });
+    return { g, link, branch: g.lines.find((l) => l.name === name) };
+  };
+  const short = draw((n, { remote, nameRow }) => labelWidth(n, remote, state, { nameRow }));
+  const full = draw((n) => textWidth(n, 13.5)); // as before: the whole name
+  // The dashed line still clears the drawn (shortened) name before it turns…
+  const shownEnd = short.branch.tip.x + LABEL_DX + textWidth(shownBranchName(name, state), 13.5);
+  assert.ok(short.link.to.x - DX >= shownEnd, 'the dashed line does not cross the name');
+  // …and meets main further left than it did with the whole name, so main's dashed line is shorter.
+  assert.ok(short.link.to.x < full.link.to.x, `${short.link.to.x} < ${full.link.to.x}`);
+  assert.ok(short.g.width <= full.g.width);
 });
