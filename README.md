@@ -501,7 +501,8 @@ branch-space --home ~/branch-space-test ~/some-project
   a sign-in with your real accounts. (The **Default** account is still Claude Code's usual sign-in.)
 - A test copy still runs from the same installed app as your usual Branch Space, so it never changes it: **Update
   app**, **Use my version**, **Try this branch** and **Go back to the official version** (and `--update`,
-  `--official`) are only available in your main Branch Space. The top bar says **test copy**.
+  `--official`) are only available in your main Branch Space. So is **Customise Branch Space…**: a test copy
+  doesn't offer it. The top bar says **test copy**.
 
 **The projects are still the real ones.** A test copy keeps its own records, but the project folders it opens are the
 same: branches Claude makes and merges in a test copy are real, just as in your usual Branch Space. To experiment

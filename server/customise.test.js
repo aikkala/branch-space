@@ -168,3 +168,37 @@ test('the start screen says whether a customisation is in progress, and the butt
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('a test copy offers no "Customise Branch Space", and refuses to make a customised copy', async () => {
+  const { tmp, first, stateDir, appDir } = await setup();
+  const opened = [];
+  const app = express();
+  app.use(express.json());
+  app.use('/api/launcher', launcherRouter({
+    openFolder: async (folder) => {
+      opened.push(folder);
+      return { id: 'copy-id', name: path.basename(folder) };
+    },
+    customise: { appDir, version: first, fallbackBranch: 'main', stateDir },
+    testCopy: { home: stateDir },
+  }));
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/launcher/customise`;
+  try {
+    // null: the start screen shows no card, and the project menu no item.
+    assert.deepEqual(await (await fetch(url)).json(), { customisation: null });
+
+    for (const body of [{}, { fresh: true }]) {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      assert.equal(res.status, 400);
+      assert.match((await res.json()).error, /Only available in your main Branch Space/);
+    }
+    assert.deepEqual(opened, []);
+    assert.equal(fs.existsSync(path.join(stateDir, 'my-branch-space')), false);
+  } finally {
+    server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
