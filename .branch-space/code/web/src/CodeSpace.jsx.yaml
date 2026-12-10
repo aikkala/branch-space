@@ -10,9 +10,9 @@ symbols:
     fingerprint: 7d4d2bb7
   NodePanel:
     description: >
-      The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it (for a class or function, what it calls or creates and what calls or creates it), its changes when comparing (or, when it may be affected, the changed parts it uses, and why it is worth a close look when it has a "!"), its code, "Show connections" and "New task here".
+      The panel for whatever is picked in the space: its description (and where that came from), what it uses and what uses it (for a class or function, what it calls or creates and what calls or creates it), its changes when comparing (or, when it may be affected, the changed parts it uses, and why it is worth a close look when it has a "!"), its code, "Show connections" and "New task here". Under "No lines to tests" it says how many test files test it, since their lines are left out.
     notes: Asks for a file's classes and functions when they weren't sent with the first load (big projects).
-    fingerprint: 543df635
+    fingerprint: 614aa489
   Source:
     description: Loads and shows the code of a file, class or function on request.
     fingerprint: 640acdd0

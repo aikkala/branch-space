@@ -16,6 +16,7 @@
   --c-cs-edge-on: #c7d2fe;
   --c-cs-edge-uses: #7dd3fc; /* a lit line to what the picked thing uses */
   --c-cs-edge-usedby: #f9a8d4; /* a lit line from what uses the picked thing */
+  --c-cs-tested-note: #a8b0cc; /* "No lines to tests": the "tested by 2 files" note on what is pointed at */
   --c-cs-symbol-edge: rgba(186, 230, 253, 0.3); /* a line between two classes or functions (a call) */
   --c-cs-group-edge: rgba(160, 180, 255, 0.35);
   --c-cs-member: rgba(200, 210, 255, 0.18);
@@ -1921,6 +1922,7 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-symbol.stale .cs-dot { opacity: 0.6; }
 .cs-symbol:hover .cs-dot { stroke: var(--c-cs-selected); stroke-width: 1; }
 .cs-symbol-name { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.cs-tested-note { fill: var(--c-cs-tested-note); font-size: 10.5px; font-style: italic; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
 .cs-symbol.method .cs-symbol-name { fill: var(--muted); }
 .cs-symbol { transition: opacity 0.2s; }
 .cs-symbol.dim { opacity: 0.3; }

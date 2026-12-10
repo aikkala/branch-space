@@ -2,8 +2,14 @@ description: >
   Which lines Code Space draws between parts, files, classes and functions: all of them, all but those to and from tests, or only those of what is pointed at or picked. Also tells when only tests use something.
 symbols:
   keepLine:
-    description: Whether one line is drawn under the chosen filter. The lines of what is pointed at or picked are always drawn.
-    fingerprint: 07c0ece2
+    description: Whether one line is drawn under the chosen filter. The lines of what is pointed at or picked are always drawn, except that "No lines to tests" still leaves out their lines to and from tests, unless what is pointed at is a test itself.
+    fingerprint: 05c5a61f
+  hiddenTestFiles:
+    description: The test files whose lines to what is pointed at or picked "No lines to tests" leaves out, each once, so Code Space can say it is tested by them.
+    fingerprint: "83789736"
+  testedByNote:
+    description: The small note on what is pointed at when lines to its tests are left out, such as "tested by 2 files".
+    fingerprint: aafa204d
   inTests:
     description: Whether a file, class or function is in a test file.
     fingerprint: 49576a30

@@ -1,0 +1,38 @@
+done:
+  - Under "No lines to tests", what is pointed at or picked no longer shows its lines to and from test files
+  - Pointing at or picking something in a test file still shows all of its lines (so you can see what a test tests)
+  - "All lines" and "Only what I point at" behave as before
+  - When test lines are hidden this way, a small note such as "tested by 2 files" shows on the thing pointed at or picked, and its side panel still lists the test files
+  - The option's hint describes the new behaviour in plain language
+  - Tests and Code Space descriptions are updated; npm test, npm run lint and npx vite build pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Under "No lines to tests", the lines between what is pointed at and test files are left out, unless what is pointed at is itself in a test file; the other two options are unchanged.
+    done: [1, 2, 3]
+    workflow: [open-code-space, review-a-change]
+    files: [web/src/lineFilter.js, web/src/CodeSpace.jsx, server/lineFilter.test.js]
+    evidence:
+      - { kind: test, what: keepLine with something pointed at, under each option, test: server/lineFilter.test.js }
+      - { kind: command, what: Line filter tests pass, command: "node --test server/lineFilter.test.js", expect: "fail 0" }
+      - { kind: picture, what: "lineFilter.js picked under No lines to tests: its line to its test file is gone", file: no-tests-picked.png, result: Only the line to CodeSpace.jsx is drawn }
+      - { kind: picture, what: "The same under All lines: the line to the test file is back", file: all-lines-picked.png, result: Both lines drawn, no note }
+      - { kind: picture, what: "lineFilter.test.js picked under No lines to tests: its line to what it tests stays", file: no-tests-test-picked.png, result: Line to lineFilter.js drawn, no note }
+  - claim: When test lines are hidden for what is pointed at or picked, a small "tested by N files" note (distinct test files) shows under it in the picture and in its side panel, which still lists the test files.
+    done: [4]
+    workflow: [open-code-space, review-a-change]
+    files: [web/src/lineFilter.js, web/src/CodeSpace.jsx, web/src/styles.css, server/lineFilter.test.js]
+    evidence:
+      - { kind: test, what: hiddenTestFiles counts each test file once; testedByNote wording, test: server/lineFilter.test.js }
+      - { kind: picture, what: "\"tested by 1 file\" under lineFilter.js, and the panel note under Used by", file: no-tests-picked.png, result: "Picture note 'tested by 1 file'; panel says 'Tested by 1 file, listed above. “No lines to tests” leaves out their lines.' and still lists lineFilter.test.js" }
+  - claim: The "No lines to tests" hint now says it also leaves out the test lines of what you point at, says how many test files test it, and that pointing at a test shows what it tests.
+    done: [5]
+    files: [web/src/lineFilter.js]
+    evidence:
+      - { kind: test, what: Hint no longer says pointed-at things keep all lines, test: server/lineFilter.test.js }
+  - claim: Code Space descriptions cover the changed and new functions, and the project's checks pass.
+    done: [6]
+    files: [.branch-space/code/web/src/lineFilter.js.yaml, .branch-space/code/web/src/CodeSpace.jsx.yaml, .branch-space/evidence/feature_no-lines-tests-also-hides.yaml]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: 1219 tests pass }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint", result: No problems }
+      - { kind: text, what: Build, text: "npx vite build finished without errors" }
