@@ -1,0 +1,26 @@
+done:
+  - The chat's Send button stays the same width while it reads "Sending…" or "Attaching…"
+  - The button's text never wraps, and the labels are unchanged
+  - A chat row that fits Send on one line at rest still fits on one line while sending
+  - Wide and phone layouts still look right
+tests: { run: "node --test {files}" }
+claims:
+  - claim: The Send button has a fixed minimum width that fits "Attaching…", with centred, unwrapped text
+    done: [1, 2]
+    files: [web/src/styles.css, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: Send button class and rule, test: server/chatSendButton.test.js }
+      - { kind: command, what: The Send button rule and class tests pass, command: "node --test server/chatSendButton.test.js", expect: "pass 2" }
+      - { kind: text, what: Measured button widths in headless Chrome, result: "Before: Send 48.5px, Sending… 78.2px, Attaching… 86.9px. After: 91.0px for all three labels." }
+  - claim: A row that fits Send on one line stays on one line while sending
+    done: [3]
+    files: [web/src/styles.css, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: text, what: Narrowest row width that stays on one line, result: "Before: Send from 292px, Attaching… from 331px. After: both from 335px. Sending no longer changes the row." }
+      - { kind: text, what: Trade-off, result: "A row 292–334px wide that fitted Send at rest now wraps at rest, because the button is wider too. The default 380px chat panel (346px row) still fits on one line. Only panels resized to about 326–368px outer width are affected." }
+  - claim: Wide and phone layouts keep the row as before
+    done: [4]
+    files: [web/src/styles.css, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: file, what: Wide row (600px) with Send and Attaching…, file: send-button-widths.png }
+      - { kind: text, what: Phone-width viewport (390px), result: "Button 91px with all labels in the 390px viewport; no phone-specific rule touches the chat's button row." }
