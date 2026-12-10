@@ -39,8 +39,8 @@ const RELEASE_SHIFTS = [0, 14];
 /** How wide a release flag is for `name` (px): a small flag shape, then the name. */
 export const releaseWidth = (name) => textWidth(name, 11) + 18;
 
-/** Rough on-screen width of a text, without a DOM to measure it in. Errs a little wide. */
-export const textWidth = (text, fontSize) => String(text ?? '').length * fontSize * 0.6;
+/** Rough on-screen width of a text, without a DOM to measure it in. Bold names run about 0.68 em per character; errs a little wide. */
+export const textWidth = (text, fontSize) => String(text ?? '').length * fontSize * 0.68;
 
 /** Fallback when the caller doesn't say how wide a label is: the name plus a short "· 3 new commits". */
 const defaultLabelWidth = (name) => textWidth(name, 13.5) + 100;
