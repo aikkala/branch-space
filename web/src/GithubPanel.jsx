@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
+import { JOIN_WORDS } from './joinMethod.js';
+import { JoinSwitch } from './JoinMethod.jsx';
 
 /** What each PR is waiting for, in the order they are shown (closest to being accepted first). */
 export const PR_STAGES = [
@@ -115,17 +117,20 @@ function StageBar({ items, stages, kind }) {
 }
 
 /** A PR or an issue: title, who and how long, and a bar showing how long it has been waiting next to the others. */
-function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr }) {
+function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr, join = null }) {
   const [making, setMaking] = useState(false);
   const [error, setError] = useState(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  // How it joins the main line (see joinMethod.js): the project's usual way, or switched just for this PR.
+  const [method, setMethod] = useState(join);
+  useEffect(() => setMethod(join), [join]);
   const accept = async () => {
     setAccepting(true);
     setError(null);
     try {
-      await onAccept(item);
+      await onAccept(item, method ? { method } : {});
       setAccepted(true);
       setConfirmAccept(false);
     } catch (err) {
@@ -200,8 +205,11 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
           {confirmAccept && (
             <div className="gh-confirm">
               <span>{acceptConfirmText(item.base)}</span>
-              <button className="warning" onClick={accept} disabled={accepting}>{accepting ? 'Accepting…' : 'Yes, accept it'}</button>
+              <button className="warning" onClick={accept} disabled={accepting} title={method ? JOIN_WORDS[method].hint : undefined}>
+                {accepting ? 'Accepting…' : method ? `Yes, accept it · ${JOIN_WORDS[method].short}` : 'Yes, accept it'}
+              </button>
               <button onClick={() => setConfirmAccept(false)} disabled={accepting}>Cancel</button>
+              {method && <JoinSwitch method={method} onChange={setMethod} disabled={accepting} />}
             </div>
           )}
           {error && <span className="error small">{error}</span>}
@@ -227,7 +235,7 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
   );
 }
 
-function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty, tasks, onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr }) {
+function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty, tasks, onTaskFromIssue, onShowTask, onReview, onAccept, joinFor, onTry, triedPr }) {
   return (
     <section className="gh-col">
       <h3>{title} <span className="gh-count">{items.length}</span></h3>
@@ -246,7 +254,7 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
                         branchHere={kind === 'pr' ? findBranch(item.branch) : null} onShowBranch={onShowBranch}
                         task={kind === 'issue' ? taskForIssue(tasks, item.number) : null}
                         onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} onReview={onReview} onAccept={onAccept}
-                        onTry={onTry} triedPr={triedPr} />
+                        onTry={onTry} triedPr={triedPr} join={kind === 'pr' && joinFor ? joinFor(item) : null} />
                 ))}
               </ul>
             </div>
@@ -268,7 +276,7 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
  * `triedPr` is the number of the PR the app is trying. "New issue" opens a window to write an issue and send it to the
  * project's GitHub page (only when the project is on GitHub); `onIssueCreated(result)` hears about one made there.
  */
-export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr, onIssueCreated }) {
+export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept, joinFor = null, onTry, triedPr, onIssueCreated }) {
   const { data, loading, refresh } = overview;
   const [writing, setWriting] = useState(false); // the "New issue" window is open
   const [now, setNow] = useState(Date.now());
@@ -313,7 +321,7 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
             <div className="gh-cols">
               <Column title="PRs" items={prs} stages={PR_STAGES} kind="pr" now={now} oldest={oldest}
                       findBranch={findBranch} onShowBranch={onShowBranch} empty="No open PRs." onReview={onReview} onAccept={onAccept}
-                      onTry={onTry} triedPr={triedPr} />
+                      onTry={onTry} triedPr={triedPr} joinFor={joinFor} />
               <Column title="Issues" items={issues} stages={ISSUE_STAGES} kind="issue" now={now} oldest={oldest}
                       findBranch={findBranch} onShowBranch={onShowBranch} empty="No open issues."
                       tasks={tasks} onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} />

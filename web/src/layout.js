@@ -66,8 +66,10 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * `pullRequests` (optional, `[{ branch, base }]`, see openPrList): the dashed line of an open PR runs on along its
  * branch's lane until it turns into the branch it goes into, so that stretch of the lane is kept for it. That is the
  * lane of GitHub's copy of the branch when the branch here is only behind it (`remoteVsLocal`, see prLinks).
+ * `combined` (optional): [{ commit, branch, steps }], steps that hold a whole branch combined into one (see
+ * joinMethod.js); each gets the branch's name under it (`combinedMarks`), placed like a remote marker's.
  */
-export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin' }) {
+export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], combined = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin' }) {
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -259,6 +261,19 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
       return { ...m, labelY };
     });
 
+  // A step that holds a whole branch combined into one: the branch's name under it, so its story isn't lost.
+  const combinedMarks = (combined ?? [])
+    .filter((c) => nodes.has(c.commit))
+    .map((c) => ({ ...c, sha: c.commit, names: [combinedLabel(c)], node: nodes.get(c.commit) }))
+    .sort((p, q) => p.node.x - q.node.x || p.node.y - q.node.y)
+    .map((m) => {
+      const half = textWidth(m.names[0], 11) / 2 + 4;
+      const boxAt = (dy) => ({ x0: m.node.x - half, x1: m.node.x + half, y0: m.node.y + dy - 11, y1: m.node.y + dy + 3 });
+      const labelY = MARK_ROWS.find((dy) => !taken.some((t) => overlaps(t, boxAt(dy)))) ?? MARK_ROWS.at(-1);
+      taken.push(boxAt(labelY));
+      return { ...m, labelY };
+    });
+
   // Release flags sit above their commit, on the first row that is clear of branch names, the "Your project folder" pin
   // and other flags.
   for (const pin of pinned) {
@@ -292,6 +307,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     merges,
     remoteMarks,
     releaseMarks,
+    combinedMarks,
     width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs, X(prReach)),
     minX: from > 0 ? -HISTORY_FADE * DX : 0,
     minY: Math.min(0, ...ys),
@@ -301,6 +317,11 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     history: from > 0 ? { hidden: from, start: { x: -HISTORY_FADE * DX, y: 0 } } : null,
     from,
   };
+}
+
+/** The words under a combined step: the branch's name, and how many of its steps it holds. */
+export function combinedLabel({ branch, steps = null }) {
+  return steps > 1 ? `${branch} · ${steps} steps in one` : String(branch ?? '');
 }
 
 /**

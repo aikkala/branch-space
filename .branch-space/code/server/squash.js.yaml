@@ -1,0 +1,33 @@
+description: >
+  How finished branches join the main line: keeping all their steps, or combining them into one step with one plain summary message. Also Branch Space's own record of which branch went in as which combined step, since git can't tell, used to count such branches as finished and to mark the step in the picture.
+symbols:
+  mergeMethodFor:
+    description: Decides how a branch joins another, from the project's setting and the choice made for this one merge. Only work joining the main line or an autopilot round can be combined; a round itself always joins with a normal merge, so separate features are never combined together.
+    fingerprint: a9bcff8a
+  roundBranches:
+    description: The autopilot rounds, the branches autopilot gathers finished work on.
+    fingerprint: 2ddc28ae
+  writeSquashMessage:
+    description: Writes the combined step's message, one summary of what the branch did by Claude, or the task's title or branch name with a short list of its steps when Claude can't, plus the branch's name and its release notes.
+    fingerprint: 7e72ec4e
+  fallbackSquashMessage:
+    description: The combined step's message when Claude can't write one.
+    fingerprint: 22c3659e
+  squashPrompt:
+    description: What Claude is asked when it writes a combined step's message.
+    fingerprint: b03b7ece
+  plainBranchTitle:
+    description: A branch name turned into plain words for a title.
+    fingerprint: aec15083
+  Squashes:
+    description: The record, kept in the project's data folder, of the branches that joined a line as one combined step, with where each branch was and which step holds it.
+    fingerprint: 09e4a269
+  combinedLanded:
+    description: Which branches count as finished because they went into a line as one combined step and haven't moved since, while that step is still on the line.
+    fingerprint: 4e66539b
+  matchingRecords:
+    description: The records that say a branch, as it is now, went in as a combined step.
+    fingerprint: d68d3bb0
+  combinedMarks:
+    description: The combined steps among the commits drawn, for marking them in the picture with their branch's name.
+    fingerprint: c6bab3d5

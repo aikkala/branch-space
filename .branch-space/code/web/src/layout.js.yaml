@@ -3,8 +3,8 @@ description: >
 symbols:
   layout:
     description: >
-      Places the commits and branch lines of the picture, putting each line (oldest first) in the row nearest the main line that is free for its whole stretch, name included. A branch with an open PR keeps its row clear (past the first row of its name) until its dashed line turns into the branch it goes into (the row of GitHub's copy instead, when the branch here is only behind it), so no other line sits on the dashed line's path, and the picture is made wide enough to show where that line lands. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade. Also places remote-branch markers below their commit and release flags above theirs.
-    fingerprint: "dc07bc1f"
+      Places the commits and branch lines of the picture, putting each line (oldest first) in the row nearest the main line that is free for its whole stretch, name included. A branch with an open PR keeps its row clear (past the first row of its name) until its dashed line turns into the branch it goes into (the row of GitHub's copy instead, when the branch here is only behind it), so no other line sits on the dashed line's path, and the picture is made wide enough to show where that line lands. With a number of recent commits to show, older ones are left out and lines that began before them start in the fade. Also places remote-branch markers and the branch names of combined steps below their commit, and release flags above theirs.
+    fingerprint: "b569d6df"
   foldPoint:
     description: >
       Decides where the drawn history starts: about the newest commits asked for, but never hiding a branch's newest commit or the commit the project folder has open, and not bothering to fold away only a handful.
@@ -31,3 +31,6 @@ symbols:
     description: >
       Decides whether an open PR clashes with where it should go in: GitHub's own answer (only while the branch has not changed since GitHub checked it), the app's own check of PRs it made, or the branch's check against the main line.
     fingerprint: 397cd002
+  combinedLabel:
+    description: The words under a step that holds a whole branch combined into one, the branch's name and how many of its steps it holds.
+    fingerprint: 03395f30

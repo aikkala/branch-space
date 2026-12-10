@@ -7,14 +7,14 @@ symbols:
       - Turn an issue into a task
       - Make a new issue on the project's GitHub page, which shows in the list at once
       - Gather a PR in full for Claude's review
-      - Post a comment or review, and accept a PR
+      - Post a comment or review, and accept a PR (keeping all its steps or combining them into one, as chosen)
       - Make and remove the GitHub Release (notes on the Releases page) for a release sent to GitHub
       - Say cheaply how a PR the app is trying stands (open, accepted or closed)
       - Close issues whose work was merged into the main line, and reopen them if that merge is undone
       - Read the issues and PRs a chat message mentions, and list the open ones, for Claude in the chat (see issueNote)
     notes: >
       While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
-    fingerprint: 9192b035
+    fingerprint: 9b4bcbe8
   newIssueTask:
     description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
     fingerprint: "2724e459"
@@ -48,3 +48,14 @@ symbols:
   prsNote:
     description: "The note given to Claude in the chat with a message about the project's PRs, next to the issues note: the PRs mentioned in full and the newest open ones by number and title, saying how many there are. When they couldn't be read it says so and tells Claude not to claim a PR is missing nor fetch it from the web."
     fingerprint: cad881e2
+  GithubOverview.acceptPr:
+    description: Accepts a PR on GitHub the chosen way first (keep all steps or combine into one), falling back to the other ways GitHub allows, and reports the combined step so Branch Space can remember it.
+    notes: >
+      A combined PR gets one message (the PR's title and description plus the release notes of its steps) instead of GitHub's list of every old step.
+    fingerprint: eb7607c3
+  GithubOverview.squashTexts:
+    description: The single message a PR combined into one step gets.
+    fingerprint: d2d1600d
+  GithubOverview.combinedRecord:
+    description: After a PR was combined into one step, which step on GitHub holds it, for Branch Space's record.
+    fingerprint: 6abdcc6f

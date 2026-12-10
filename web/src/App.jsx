@@ -55,6 +55,7 @@ import { consoleRunning } from './consoleTabs.js';
 import { showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
+import { joinChoice } from './joinMethod.js';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -518,7 +519,7 @@ export default function App() {
       }
     }
     if (advice) {
-      setAskMerge({ source, target, advice });
+      setAskMerge({ source, target, advice, join: joinChoice({ source, target, state }) });
       return;
     }
     if (state.jobs[source]?.status === 'running' || state.jobs[target]?.status === 'running') {
@@ -534,7 +535,7 @@ export default function App() {
     }
     if (preview.status === 'merged') toast(`${target} already contains everything in ${source}`);
     else if (preview.status === 'conflict') setConflict({ source, target, files: preview.files, unresolved: !!preview.unresolved, unrelated: !!preview.unrelated, unfinished: unfinishedWork(state.jobs[source]) });
-    else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]), running: runningInto(target) });
+    else setConfirmMerge({ source, target, preview, warnings: mergeWarnings(source, target, state), unfinished: unfinishedWork(state.jobs[source]), running: runningInto(target), join: joinChoice({ source, target, state }) });
   };
 
   // Something still runs on the branch merged into (a server, say, as a job in a chat or the Console): asked about before merging.
@@ -549,16 +550,19 @@ export default function App() {
   };
 
   // `unfinishedOk`: the user confirmed merging work Claude didn't finish (the server refuses it otherwise).
-  const merge = async (source, target, { unfinishedOk = false } = {}) => {
+  // `method`: how it joins the main line just this time ('merge' or 'squash'); left out, the project's setting.
+  const merge = async (source, target, { unfinishedOk = false, method = null } = {}) => {
     if (state.jobs[source]?.status === 'running' || state.jobs[target]?.status === 'running') {
       toast('Wait for Claude to finish before merging that branch.', 'warn');
       return;
     }
     try {
-      const res = await api('/api/merge', { source, target, unfinishedOk });
+      if (method === 'squash') toast(`Combining ${source} into one step… (Claude writes a short summary for it)`);
+      const res = await api('/api/merge', { source, target, unfinishedOk, ...(method ? { method } : {}) });
       if (res.status === 'clean') {
         const undo = res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null;
-        toast(`Merged ${source} → ${target}${issueNote(res.closedIssues, 'closed on GitHub')}`, 'ok', undo);
+        const how = res.method === 'squash' ? `Combined ${source} into one step on ${target}` : `Merged ${source} → ${target}`;
+        toast(`${how}${issueNote(res.closedIssues, 'closed on GitHub')}`, 'ok', undo);
         if (res.issuesNotClosed?.length) {
           toast(`Couldn't close ${issueList(res.issuesNotClosed)} on GitHub: ${res.issueError ?? 'GitHub did not answer'}`, 'warn');
         }
@@ -568,6 +572,15 @@ export default function App() {
       refresh();
     } catch (err) {
       toast(err.message, 'error');
+    }
+  };
+
+  // After a PR was accepted: when GitHub didn't allow the way picked for it, say how it went in instead.
+  const acceptedNote = (res) => {
+    if (res?.wanted === 'squash' && res.how !== 'squash') {
+      toast(`GitHub doesn't allow combining steps in this project, so PR #${res.number} went in keeping all its steps.`, 'warn');
+    } else if (res?.wanted === 'merge' && res.how === 'squash') {
+      toast(`GitHub only allows combining steps in this project, so PR #${res.number} went in as one step.`, 'info');
     }
   };
 
@@ -1237,7 +1250,7 @@ export default function App() {
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
-  const { lines, merges, nodes, remoteMarks, releaseMarks, history } = graph;
+  const { lines, merges, nodes, remoteMarks, releaseMarks, combinedMarks = [], history } = graph;
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
@@ -1285,7 +1298,7 @@ export default function App() {
   const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
   // The badges go on a clear spot of their line, away from branch names and the rest (see prBadges.js).
   const prPlaces = placePrBadges(proposed, proposed.length ? pictureObstacles({
-    lines, nodes, remoteMarks, releaseMarks, links: proposed,
+    lines, nodes, remoteMarks: [...remoteMarks, ...combinedMarks], releaseMarks, links: proposed,
     pin: hereNode ? { ...herePinSpace(state), node: hereNode } : null,
     nameWidth: (l) => labelWidth(l.name, l.remote, state, { nameRow: true }),
     subText: (l) => labelSubText(l.name, l.remote, state),
@@ -1662,6 +1675,19 @@ export default function App() {
               </g>
             ))}
 
+            {/* a whole branch combined into one step: a ring in the colour of finished work and the branch's name under it;
+                click to look at the step, and from there at the branch's original steps */}
+            {combinedMarks.map((m) => (
+              <g key={`combined-${m.sha}`} className={`combined-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
+                 transform={`translate(${m.node.x},${m.node.y})`}
+                 onClick={(e) => { e.stopPropagation(); selectCommit(m.sha); }}>
+                <circle className="ring" r={9} />
+                <line className="stem" x1={0} y1={9} x2={0} y2={m.labelY - 11} />
+                <text className="name" y={m.labelY} textAnchor="middle">{m.names[0]}</text>
+                <title>{`${m.branch} joined the main line here as one step${m.steps > 1 ? `, combining its ${m.steps} steps` : ''}. Click to see it and the branch's original steps.`}</title>
+              </g>
+            ))}
+
             {/* releases ("v1.4"): a flag above the commit; click to look at that commit and its release notes */}
             {releaseMarks.map((m) => (
               <g key={`release-${m.sha}`} className={`release-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
@@ -1933,8 +1959,10 @@ export default function App() {
             clickTask(task);
           }}
           onReview={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
-          onAccept={async (pr) => {
-            await api(`/api/prs/${pr.number}/accept`, {});
+          joinFor={(pr) => joinChoice({ source: pr.branch, target: pr.base, state })}
+          onAccept={async (pr, { method } = {}) => {
+            const res = await api(`/api/prs/${pr.number}/accept`, method ? { method } : {});
+            acceptedNote(res);
             githubOverview.refresh();
           }}
           onTry={tryPr}
@@ -1961,7 +1989,11 @@ export default function App() {
             setGithubOpen(false);
             setSelected(name);
           }}
-          onPosted={() => githubOverview.refresh()}
+          onPosted={(res) => {
+            acceptedNote(res);
+            githubOverview.refresh();
+          }}
+          joinFor={(pr) => joinChoice({ source: pr.branch, target: pr.base, state })}
           onTry={tryPr}
           triedPr={triedPr}
           here={reviewHere}
@@ -2243,13 +2275,13 @@ export default function App() {
             setAskMerge(null);
             setPrFor(askMerge.source);
           }}
-          onMergeHere={async ({ dontAsk }) => {
+          onMergeHere={async ({ dontAsk, method }) => {
             if (dontAsk) setAskBeforeMerging(false);
             setAskMerge(null);
             // Unfinished work still gets its own "are you sure?" before anything is merged.
             // (So does merging while something still runs on the branch merged into.)
             if (unfinishedWork(state.jobs[askMerge.source]) || runningInto(askMerge.target)) await mergeOrAsk(askMerge.source, askMerge.target, { skipAdvice: true });
-            else await merge(askMerge.source, askMerge.target);
+            else await merge(askMerge.source, askMerge.target, { method });
           }}
         />
       )}
@@ -2257,9 +2289,9 @@ export default function App() {
         <MergeConfirmDialog
           {...confirmMerge}
           onCancel={() => setConfirmMerge(null)}
-          onMerge={async () => {
+          onMerge={async ({ method } = {}) => {
             setConfirmMerge(null);
-            await merge(confirmMerge.source, confirmMerge.target, { unfinishedOk: !!confirmMerge.unfinished });
+            await merge(confirmMerge.source, confirmMerge.target, { unfinishedOk: !!confirmMerge.unfinished, method });
           }}
         />
       )}

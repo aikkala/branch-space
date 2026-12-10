@@ -1058,12 +1058,16 @@ export class Tasks extends EventEmitter {
     return { base, gatherInto: null, movedFrom: null };
   }
 
-  /** Is all of branch `branch`'s work in branch `into` already? (False when either isn't there or can't be told.) */
+  /**
+   * Is all of branch `branch`'s work in branch `into` already, also when it went in as one combined step? (False when
+   * either isn't there or can't be told.)
+   */
   async containedIn(branch, into) {
     if (!this.repo || !branch || !into) return false;
     try {
       if (!(await this.repo.branchExists(branch)) || !(await this.repo.branchExists(into))) return false;
-      return await this.repo.isAncestor(`refs/heads/${branch}`, `refs/heads/${into}`);
+      // (A branch that went in as one combined step counts too, see squash.js.)
+      return this.repo.landedIn ? await this.repo.landedIn(branch, `refs/heads/${into}`) : await this.repo.isAncestor(`refs/heads/${branch}`, `refs/heads/${into}`);
     } catch {
       return false;
     }

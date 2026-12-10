@@ -197,7 +197,13 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
               </p>
             </>
           )}
-          {vs.status === 'merged' && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
+          {vs.status === 'merged' && !vs.combined && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
+          {vs.status === 'merged' && vs.combined && (
+            <p>
+              Everything here went into <b>{state.defaultBranch}</b> as one combined step
+              (<code>{vs.combined.slice(0, 7)}</code>, marked with this branch's name). Its own steps below stay as they were.
+            </p>
+          )}
           {vs.status === 'conflict' && vs.unrelated && (
             <p>Can't be merged into <b>{state.defaultBranch}</b>: the two have no history in common.</p>
           )}
@@ -780,6 +786,8 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
           </p>
           {info.body && <pre className="commit-body">{info.body}</pre>}
 
+          {state.combined?.some((c) => c.commit === sha) && <CombinedStep sha={sha} state={state} onSelectBranch={onSelectBranch} />}
+
           <section>
             <h3>On these branches</h3>
             {info.branches.length === 0 && <p className="muted">Not on any branch here (only on GitHub).</p>}
@@ -835,6 +843,54 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
       )}
       {!info && !error && <p className="muted">Loading…</p>}
     </Window>
+  );
+}
+
+/**
+ * A step that holds a whole branch combined into one (see joinMethod.js): which branch it came from, and that
+ * branch's original steps, while git still has them (the branch itself can be opened when it is still there).
+ */
+function CombinedStep({ sha, state, onSelectBranch }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let stale = false;
+    api(`/api/combined?sha=${encodeURIComponent(sha)}`).then((d) => !stale && setData(d)).catch(() => !stale && setData(null));
+    return () => {
+      stale = true;
+    };
+  }, [sha]);
+  const mark = state.combined.find((c) => c.commit === sha);
+  const r = data?.record ?? mark;
+  const steps = data?.steps ?? null;
+  return (
+    <section className="combined-step">
+      <h3>Combined from a branch</h3>
+      <p>
+        This step holds the work of <b>{r.branch}</b>
+        {r.steps > 1 ? `, combined from its ${r.steps} steps` : ''}
+        {r.pr ? ` (accepted on GitHub as PR #${r.pr})` : ''}.
+      </p>
+      {data?.branchHere === 'same' && (
+        <button className="wide" onClick={() => onSelectBranch(r.branch)} title="Open the branch, with its own steps, as they were before they were combined">
+          Show {r.branch} and its steps
+        </button>
+      )}
+      {data?.branchHere === 'moved' && (
+        <p className="muted small">
+          <button className="link" onClick={() => onSelectBranch(r.branch)}>{r.branch}</button> has new work since it was combined.
+        </p>
+      )}
+      {steps?.length > 0 && (
+        <>
+          <p className="muted small combined-steps">Its original steps{data?.branchHere ? '' : ' (the branch itself has been removed)'}:</p>
+          <ul className="commits">
+            {steps.map((c) => (
+              <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 
