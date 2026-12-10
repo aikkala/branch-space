@@ -1,0 +1,25 @@
+done:
+  - A fresh install (download, then the install script) installs the latest release, not the newest unreleased change
+  - The installed copy stays on its main line, so later updates (releases only, or every change) keep working
+  - Updates, version switches, copies with work of their own, "Every change" chosen, or no release yet are left as they are
+  - The install instructions say so
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A copy of Branch Space just downloaded moves to its newest release before it is installed, staying on its main line.
+    done: [1, 2]
+    files: [server/selfupdate.js, scripts/start-on-release.mjs, scripts/install.sh]
+    evidence:
+      - { kind: test, what: Fresh download moves to the newest release and "Every change" still brings the newest later, test: server/startOnRelease.test.js }
+      - { kind: test, what: The install script itself on a fresh download installs the release once (npm stood in for), test: server/startOnRelease.test.js }
+      - { kind: command, what: New tests pass, command: "node --test server/startOnRelease.test.js", expect: "fail 0" }
+  - claim: Copies already installed, with changes of their own, set to every change, or without any release are not moved.
+    done: [3]
+    files: [server/selfupdate.js]
+    evidence:
+      - { kind: test, what: Skipped cases, test: server/startOnRelease.test.js }
+      - { kind: command, what: Whole test suite still passes (updates and version switches unchanged), command: "npm test", expect: "fail 0", result: "1239 tests, 0 failures" }
+  - claim: The install instructions and Code Space descriptions explain that installs start on the latest release.
+    done: [4]
+    files: [README.md, .branch-space/code/server/selfupdate.js.yaml, .branch-space/code/scripts/start-on-release.mjs.yaml, .branch-space/code/server/startOnRelease.test.js.yaml, .branch-space/evidence/feature_start-new-installs-latest-release.yaml]
+    evidence:
+      - { kind: file, what: README install section, file: README.md, result: "Says the install script installs the latest release, and how to get every change instead" }

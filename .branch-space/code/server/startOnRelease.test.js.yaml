@@ -1,0 +1,4 @@
+description: >
+  Checks that a fresh install starts on the newest release instead of the newest change, staying on its branch so later
+  updates work, and that copies already installed, with work of their own, set to every change, or without releases are
+  left as they are. Also runs the install script itself on a fresh download, with npm stood in for.
