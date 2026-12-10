@@ -66,10 +66,12 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * `pullRequests` (optional, `[{ branch, base }]`, see openPrList): the dashed line of an open PR runs on along its
  * branch's lane until it turns into the branch it goes into, so that stretch of the lane is kept for it. That is the
  * lane of GitHub's copy of the branch when the branch here is only behind it (`remoteVsLocal`, see prLinks).
- * `combined` (optional): [{ commit, branch, steps }], steps that hold a whole branch combined into one (see
- * joinMethod.js); each gets the branch's name under it (`combinedMarks`), placed like a remote marker's.
+ * `combined` (optional): [{ commit, branch, head, steps }], steps that hold a whole branch combined into one (see
+ * joinMethod.js); each gets the branch's name under it (`combinedMarks`), placed like a remote marker's. When the
+ * step the branch was at (`head`) is drawn too, a line joins the two (`combinedLinks`), and the words get shorter.
  */
 export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], combined = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin' }) {
+  commits = orderForCombined(commits, combined);
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const owner = new Map(); // sha -> chain id
@@ -182,6 +184,14 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     src.busy[1] = Math.max(src.busy[1], toX + 0.5);
     prReach = Math.max(prReach, toX);
   }
+  // The line from a branch to the step it was combined into (see combinedLinks below) runs along the branch's lane
+  // too, so that stretch is kept clear of other branches as well.
+  const joined = (combined ?? []).filter((c) => c.head && shown(c.head) && shown(c.commit) && owner.get(c.head) !== owner.get(c.commit));
+  const visibleById = new Map(visible.map((ch) => [ch.id, ch]));
+  for (const { head, commit } of joined) {
+    const busy = visibleById.get(owner.get(head)).busy;
+    busy[1] = Math.max(busy[1], idx.get(commit));
+  }
   // Oldest start first (then by name, named lines before unnamed ones), so adding a branch moves few lines.
   const order = visible
     .filter((ch) => ch.id !== 0)
@@ -237,6 +247,14 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     }
   }
 
+  // A branch combined into one step: a line from where the branch was then to that step. Git doesn't join the two, so
+  // without it the branch would look abandoned. `carriesOn`: the branch's line goes on past that point (work added
+  // later), where the two lines run together at first, so the UI marks the step this one starts from.
+  const combinedLinks = joined.map((c) => ({
+    ...c, sha: c.commit, from: nodes.get(c.head), to: nodes.get(c.commit), carriesOn: visibleById.get(owner.get(c.head)).own.at(-1) !== c.head,
+  }));
+  const linked = new Set(combinedLinks.map((l) => l.sha));
+
   const ys = lines.map((l) => l.head?.y ?? 0);
   const tipXs = lines.map((l) => l.tip?.x ?? 0);
   // Remote-marker names sit under their commit. Neighbouring markers (or a branch label nearby) would make
@@ -261,10 +279,12 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
       return { ...m, labelY };
     });
 
-  // A step that holds a whole branch combined into one: the branch's name under it, so its story isn't lost.
+  // A step that holds a whole branch combined into one: the branch's name under it, so its story isn't lost (only how
+  // many steps it holds when a line leads to the branch itself).
   const combinedMarks = (combined ?? [])
     .filter((c) => nodes.has(c.commit))
-    .map((c) => ({ ...c, sha: c.commit, names: [combinedLabel(c)], node: nodes.get(c.commit) }))
+    .map((c) => ({ ...c, sha: c.commit, linked: linked.has(c.commit) }))
+    .map((c) => ({ ...c, names: [combinedLabel(c)], node: nodes.get(c.sha) }))
     .sort((p, q) => p.node.x - q.node.x || p.node.y - q.node.y)
     .map((m) => {
       const half = textWidth(m.names[0], 11) / 2 + 4;
@@ -308,6 +328,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     remoteMarks,
     releaseMarks,
     combinedMarks,
+    combinedLinks,
     width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs, X(prReach)),
     minX: from > 0 ? -HISTORY_FADE * DX : 0,
     minY: Math.min(0, ...ys),
@@ -319,9 +340,61 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   };
 }
 
-/** The words under a combined step: the branch's name, and how many of its steps it holds. */
-export function combinedLabel({ branch, steps = null }) {
+/**
+ * The words under a combined step: the branch's name, and how many of its steps it holds. While a line leads from the
+ * branch to it (`linked`) the name isn't needed.
+ */
+export function combinedLabel({ branch, steps = null, linked = false }) {
+  if (linked) return steps > 1 ? `${steps} steps in one` : 'joined as one step';
   return steps > 1 ? `${branch} · ${steps} steps in one` : String(branch ?? '');
+}
+
+/** What pointing at a combined step says, always with the branch's name. */
+export function combinedMarkTitle({ branch, steps = null, into = null }) {
+  return `${branch} joined ${into ?? 'the main line'} here as one step${steps > 1 ? `, combining its ${steps} steps` : ''}. Click to see it and the branch's original steps.`;
+}
+
+/** What pointing at the line from a branch to its combined step says. */
+export function combinedLinkTitle({ branch, steps = null, into = null, carriesOn = false }) {
+  return `The changes of ${branch} went into ${into ?? 'the main line'} here as one combined step${steps > 1 ? ` (its ${steps} steps in one)` : ''}.` +
+    `${carriesOn ? ' The dotted ring marks the last step that went in.' : ''} Click to see that step.`;
+}
+
+/**
+ * The commits (oldest first) in the order they are drawn when some steps hold a whole branch combined into one. Git
+ * knows no order between such a step and its branch, so the step could come before the branch, or after work added to
+ * the branch later, and the line between them would run backwards or seem to leave from that newer work. So the step
+ * goes after the branch as it was then (`head`) and before what was added to it since. Nothing else changes places
+ * unless it has to, and parents always stay before their children.
+ */
+export function orderForCombined(commits, combined) {
+  const bySha = new Map(commits.map((c) => [c.sha, c]));
+  const pairs = (combined ?? []).filter((c) => c.head && c.head !== c.commit && bySha.has(c.head) && bySha.has(c.commit));
+  if (!pairs.length) return commits;
+  const before = new Map(commits.map((c) => [c.sha, c.parents.filter((p) => bySha.has(p))])); // sha -> what must come first
+  const comesBefore = (a, b) => {
+    const seen = new Set([b]);
+    for (const sha of seen) {
+      if (sha === a) return true;
+      for (const p of before.get(sha)) seen.add(p);
+    }
+    return false;
+  };
+  const put = (a, b) => {
+    if (!comesBefore(b, a)) before.get(b).push(a); // (never in a circle)
+  };
+  for (const { head, commit } of pairs) {
+    put(head, commit);
+    for (const c of commits) if (c.parents[0] === head && c.sha !== commit) put(commit, c.sha);
+  }
+  const out = new Set();
+  const place = (sha) => {
+    if (out.has(sha)) return;
+    for (const p of before.get(sha)) place(p);
+    out.add(sha);
+  };
+  for (const c of commits) place(c.sha);
+  return [...out].map((sha) => bySha.get(sha));
 }
 
 /**

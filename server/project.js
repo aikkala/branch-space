@@ -23,6 +23,7 @@ import { CodeSpace, cleanFocus, describePrompt } from './codespace.js';
 import { Reviews, fetchPr, mergeInto } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
 import { askClaude, writePrText } from './prText.js';
+import { GithubSquashes, followedHere } from './githubSquashes.js';
 import { Squashes, combinedLanded, combinedMarks, mergeMethodFor, roundBranches, writeSquashMessage } from './squash.js';
 import { compareWithRemote, sendBranch } from './publish.js';
 import { currentCustomisation } from './customise.js';
@@ -186,6 +187,20 @@ export async function openProject(repoArg, opts = {}) {
   for (const job of jobs.jobs.values()) questionToChat(job);
   const prs = new PullRequests(repo, dataDir);
   const githubOverview = new GithubOverview(repo);
+  // PRs combined into one step on GitHub's website, remembered like the ones combined here.
+  const githubSquashes = new GithubSquashes(repo, squashes, { details: (n) => githubOverview.mergedRecord(n), followed: () => prs.list() });
+  let githubAnswers = false; // did GitHub answer when last asked which PRs were accepted? (see noticeGithubMerges)
+  /**
+   * Look into PRs noticed as accepted on GitHub; newly recorded ones are drawn right away. Never rejects. After a
+   * download (`online: false`) only what is here already is looked at, for combined steps that just came in.
+   */
+  async function recordGithubSquashes({ online = githubAnswers } = {}) {
+    try {
+      if (!closed && (await githubSquashes.check({ online, stopped: () => closed })) && !closed) broadcast({ type: 'graph' });
+    } catch (err) {
+      log.error(`branch-space: couldn't look into how PRs went in on GitHub: ${err.message}`);
+    }
+  }
   // Open PRs on GitHub, including ones from someone else's copy of the project (drawn as faint lines).
   const openPrs = new OpenPullRequests(repo, prs);
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
@@ -299,7 +314,7 @@ export async function openProject(repoArg, opts = {}) {
       log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${err.message}`);
     }
     if (syncSeconds > 0) {
-      timers.push(setInterval(() => syncRemote().catch((err) => log.error(`branch-space: fetch failed: ${err.message}`)), syncSeconds * 1000));
+      timers.push(setInterval(() => syncRemote().then(() => recordGithubSquashes({ online: false })).catch((err) => log.error(`branch-space: fetch failed: ${err.message}`)), syncSeconds * 1000));
     }
   }
 
@@ -326,6 +341,7 @@ export async function openProject(repoArg, opts = {}) {
         } else changed = (await fetchRemoteBranches(repoPath)).changed.length > 0;
         Object.assign(githubCheck, { okAt: Date.now(), error: null, errorAt: null });
         if (changed && !closed) broadcast({ type: 'graph' });
+        if (changed) await recordGithubSquashes({ online: false });
         // The PR tags go on origin/… lines: match them to what was just downloaded.
         if ((await openPrs.refresh().catch(() => false)) && !changed && !closed) broadcast({ type: 'graph' });
         return summary ? { changed, summary } : { changed };
@@ -532,7 +548,8 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/combined', wrap(async (req, res) => {
     const r = squashes.find(String(req.query.sha ?? ''));
     if (!r) return res.json({ record: null });
-    const current = await repo.resolve(`refs/heads/${r.branch}`).catch(() => null);
+    // (A ':' is in the name of a branch in someone else's copy, see followedHere; never in one here.)
+    const current = r.branch.includes(':') ? null : await repo.resolve(`refs/heads/${r.branch}`).catch(() => null);
     const steps = r.base ? await repo.details(r.head, r.base).then((d) => d.commits).catch(() => null) : null;
     res.json({ record: r, branchHere: current ? (current === r.head ? 'same' : 'moved') : null, steps });
   }));
@@ -2180,7 +2197,7 @@ export async function openProject(repoArg, opts = {}) {
     });
     if (result.combined) {
       try {
-        squashes.add(result.combined);
+        squashes.add(followedHere(result.combined, prs.list()));
         broadcast({ type: 'graph' });
       } catch (err) {
         log.error(`branch-space: couldn't remember how PR #${result.number} went in: ${err.message}`);
@@ -2195,6 +2212,7 @@ export async function openProject(repoArg, opts = {}) {
     // Also PRs accepted on GitHub itself: bring their main lines up to date.
     await noticeGithubMerges().catch(() => {});
     await catchUpBases().catch(() => {});
+    await recordGithubSquashes();
     if (await openPrs.refresh().catch(() => false)) broadcast({ type: 'graph' });
     res.json({ changed, prs: prs.list() });
   }));
@@ -2216,6 +2234,7 @@ export async function openProject(repoArg, opts = {}) {
     prsError ??= Object.values(prs.list()).find((p) => p.state === 'open' && p.checkError)?.checkError ?? null;
     await noticeGithubMerges().catch(() => {});
     await catchUpBases().catch(() => {});
+    await recordGithubSquashes();
     if ((await openPrs.refresh().catch(() => false)) && !closed) broadcast({ type: 'graph' });
     res.json({ download, changed, prsError: prsError && scrubCredentials(prsError), prs: prs.list(), githubCheck });
   }));
@@ -2298,21 +2317,26 @@ export async function openProject(repoArg, opts = {}) {
     if (prCheckSeconds > 0 && !closed) timers.push(setTimeout(() => !closed && checkPrs().catch(() => {}), 20000));
   });
   // PRs accepted on GitHub itself (someone pressed "Merge" there, or the PR wasn't made in this app) bring their
-  // main lines up to date in the same way. The first look also covers PRs accepted while the app was closed.
+  // main lines up to date in the same way. The first look also covers PRs accepted while the app was closed. They are
+  // also looked into for having been combined into one step there (recordGithubSquashes), once this is done.
   let lookingForMerges = null;
   let firstLook = true;
   function noticeGithubMerges() {
-    if (remote || closed) return Promise.resolve();
+    if (closed) return Promise.resolve();
     lookingForMerges ??= (async () => {
       let merged;
       try {
         merged = await prs.newlyMergedOnGithub();
+        githubAnswers = true;
       } catch {
+        githubAnswers = false;
         return; // offline, or `gh` missing / not signed in: try again on the next check
       }
       const wasFirst = firstLook;
       firstLook = false;
       if (merged.length === 0) return;
+      githubSquashes.notice(merged);
+      if (remote) return; // its regular download already brings every main line up to date
       for (const pr of merged) basesToCatchUp.add(pr.base);
       if (!wasFirst) {
         log.log(`branch-space: noticed ${merged.map((p) => `#${p.number}`).join(', ')} accepted on GitHub`);
@@ -2340,7 +2364,8 @@ export async function openProject(repoArg, opts = {}) {
       noticeGithubMerges()
         .catch(() => {})
         .then(() => catchUpBases())
-        .catch(() => {});
+        .catch(() => {})
+        .then(() => recordGithubSquashes());
     };
     timers.push(setTimeout(tick, 5000));
     timers.push(setInterval(tick, prCheckSeconds * 1000));

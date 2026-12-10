@@ -30,6 +30,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   line, so a branch far ahead of main (such as an autopilot branch) needn't be dragged all the way back. Another
   branch's line or dot that it passes still takes its own drops. If they conflict, you can let Claude resolve the
   conflict on a new `resolve/…` branch, then drag that branch in.
+- **Branches joined as one step**: a finished branch normally joins the main line with all its steps (**Keep all
+  steps**); with **Combine into one step** (Settings, or the link under the merge button, just for that merge) all its
+  changes go in as one new step. The picture then puts a ring around that step and draws a **dotted line** to it from
+  the branch, where a normal merge has a dashed one; under the ring it says how many steps were combined, such as *5
+  steps in one*. Point at the line or the ring to see which branch it was, or click to look at the step. The line
+  starts where the branch was when it was combined, so work added later carries on past it (a small dotted ring then
+  marks the last step that went in). Features combined into an autopilot round get the same line to the round. When
+  the branch's steps aren't in the picture (it was removed, or they are folded away with the older history), the ring
+  has the branch's name instead. PRs accepted with **Squash and merge** on GitHub's website get the ring and the line
+  too, once the app has noticed them and downloaded the main line (ones accepted up to a month before the app was
+  started are looked at as well). GitHub doesn't say how a PR was accepted, so the app works it out from the step
+  itself, and shows nothing when it can't be sure.
 - **Unfinished branches**: if Claude's work on a branch failed or was interrupted (for example the app was closed
   while it worked), the branch's end-dot gets a dashed red ring and the label says **Unfinished**. Merging such a
   branch always asks "Merge unfinished work?" first. **Continue this task** in its side panel lets Claude carry on

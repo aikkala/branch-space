@@ -38,9 +38,10 @@ subsystems:
       branches, sends the main line there, and marks releases (named versions such as v1.4), whose suggested notes
       come from the short release notes Claude writes in its commits and merges keep. Finished branches join the main
       line keeping all their steps or combined into one step (a project setting, switchable for each merge), and Branch
-      Space remembers which branch went in as which combined step, so such branches still count as finished.
+      Space remembers which branch went in as which combined step (also for PRs squashed on GitHub's website, once it
+      notices them), so such branches still count as finished and a dotted line in the picture joins them to that step.
     files: [server/repo.js, server/git.js, server/remote.js, server/cleanup.js, server/publish.js,
-      server/releases.js, server/releaseNotes.js, server/squash.js]
+      server/releases.js, server/releaseNotes.js, server/squash.js, server/githubSquashes.js]
   - id: claude
     name: Claude's work
     description: >

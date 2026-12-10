@@ -1,0 +1,43 @@
+done:
+  - A dotted line joins a branch to the step it was combined into whenever both are drawn, in every theme's line shape, for the main line, autopilot rounds and branches drawn only as GitHub's copy
+  - The line starts where the branch was when it was combined, and work added later visibly carries on past it
+  - The ring stays; its words are shorter while the line is drawn, and the full ones come back when the branch's steps aren't drawn
+  - The line explains itself on pointing, can be clicked to see the step, and never takes clicks, drags or drops from steps and branches
+  - PRs squashed on GitHub's website are noticed, remembered once and drawn live; normal merges, rebases and unsure cases are not
+  - A PR from someone else's copy is never taken for a branch here with the same name
+  - GitHub being out of reach, or the step not being downloaded yet, only delays the line and doesn't disturb the PR check
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The picture joins a branch to its combined step with a dotted line from where the branch was then, with shorter words under the ring while the line is there
+    done: [1, 2, 3]
+    files: [web/src/layout.js, web/src/App.jsx, web/src/styles.css, server/combinedLink.test.js]
+    evidence:
+      - { kind: test, what: "Line drawn, missing or folded away, new work after combining, rounds, words", test: server/combinedLink.test.js }
+      - { kind: picture, what: The space theme, file: combined-line-space.png }
+      - { kind: picture, what: The circuit board theme (angular lines), file: combined-line-circuit.png }
+      - { kind: picture, what: The sewer theme (pipes), file: combined-line-sewer.png }
+      - { kind: picture, what: The jungle theme, file: combined-line-jungle.png }
+  - claim: Pointing at the line says what it is, clicking it opens the step, and it stays out of the way of branches and dragging
+    done: [4]
+    files: [web/src/App.jsx, web/src/layout.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: After clicking the line, file: combined-line-selected.png }
+      - kind: text
+        what: Tried in a real browser
+        text: Dragging task/two across the dotted lines, the spot under the pointer was never a dotted line, and dropping it on main opened the usual "Merge these branches?" window. Where a dotted line runs along its branch, a click there still picks the branch.
+  - claim: PRs squashed on GitHub's website are remembered like branches combined in the app, once, and only when that is certain
+    done: [5, 7]
+    files: [server/githubSquashes.js, server/githubSquashes.test.js, server/github.js, server/project.js]
+    evidence:
+      - { kind: test, what: "Squash, normal merge, rebase, duplicates, GitHub not answering, not downloaded yet, and the open project's picture told to redraw", test: server/githubSquashes.test.js }
+      - { kind: text, what: Not shown, text: "Tried with a stand-in for GitHub's command-line tool and a local folder playing GitHub, not with a PR squashed on the real website." }
+  - claim: A PR from someone else's copy is remembered under its owner's name, also when accepted in the app, so it never matches a branch here of the same name
+    done: [6]
+    files: [server/github.js, server/githubSquashes.js, server/project.js, web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Someone else's copy, test: server/githubSquashes.test.js }
+  - claim: The README and the project's descriptions tell about the line and the website PRs
+    done: [1, 5]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: The README explains it, command: "grep -c 'Squash and merge' README.md", expect: "1" }
