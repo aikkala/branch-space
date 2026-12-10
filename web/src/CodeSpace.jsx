@@ -11,7 +11,7 @@ import {
 import { describeMoreLabel, partProgress, partsToDescribe, progressText } from './describeProgress.js';
 import { INFO_START, infoZoom, infoOpen, infoFolded, infoTabText } from './codespaceInfo.js';
 import { hasSymbolLinks, isSymbolKind, linksOf } from './codespaceFocus.js';
-import { LINE_FILTERS, hiddenTestFiles, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter, shownLineFilter, testedByNote } from './lineFilter.js';
+import { LINE_FILTERS, testPartIds, hiddenTestFiles, keepLine, onlyTestsUse, saveLineFilter, savedLineFilter, shownLineFilter, testedByNote } from './lineFilter.js';
 import { CodeFocus } from './CodeFocus.jsx';
 import { CodeOverview } from './CodeOverview.jsx';
 import { overviewArea, HINT_ROOM } from './codespaceOverview.js';
@@ -766,6 +766,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
   const g = layout;
   const groupNodes = index.nodes.filter((n) => n.kind === 'subsystem');
+  const testParts = lineFilter === 'no-tests' ? testPartIds(index.nodes) : null; // zoomed out, the line to a tests-only group goes too
   const fileAlpha = smooth(FILE_K * 0.7, FILE_K * 1.5, k);
   const symbolAlpha = smooth(SYMBOL_K * 0.85, SYMBOL_K * 1.3, k);
   const groupEdgeAlpha = 1 - smooth(GROUP_EDGE_K * 0.6, GROUP_EDGE_K, k);
@@ -782,7 +783,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           const b = g.groups.get(to);
           if (!a || !b) continue;
           const on = !!lit && lit.has(n.id) && lit.has(to) && (litId === n.id || litId === to);
-          if (!keepLine(lineFilter, n.id, to, { on, focus: litId, byId: index.byId })) continue;
+          if (!keepLine(lineFilter, n.id, to, { on, focus: litId, byId: index.byId, testParts })) continue;
           const quiet = comparing && !(index.touched.has(n.id) && index.touched.has(to)); // comparing: lines not between changed parts fade
           edges.push({ key: `${n.id}>${to}`, d: curve(sx(a.x), sy(a.y), sx(b.x), sy(b.y)), on, dir: on ? direction(n.id, to) : '', alpha: groupEdgeAlpha * (quiet ? 0.25 : 1), group: true });
         }

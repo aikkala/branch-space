@@ -1,0 +1,11 @@
+done:
+  - With "No lines to tests", the zoomed-out view draws no line to a group that holds only test files
+  - Other lines, and the other line choices, are unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Under "No lines to tests", lines to groups made only of test files are left out when zoomed out
+    done: [1, 2]
+    files: [web/src/lineFilter.js, web/src/CodeSpace.jsx, server/lineFilter.test.js, .branch-space/code/web/src/lineFilter.js.yaml]
+    evidence:
+      - { kind: test, what: Line filter tests, test: server/lineFilter.test.js }
+      - { kind: command, what: Whole suite passes, command: npm test }

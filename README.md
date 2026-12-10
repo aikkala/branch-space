@@ -453,7 +453,9 @@ branch-space
 ```
 
 (The install script installs what Branch Space needs and adds the `branch-space` command with `npm link`. It tells
-you if Node.js, git or Claude Code is missing.)
+you if Node.js, git or Claude Code is missing. It installs the latest release, not the newest change, so you get only
+released versions from the first day; to get every change instead, choose **Every change** in **Settings → App
+updates** afterwards. If Branch Space has no release yet, it installs the newest version.)
 
 Your browser opens on the start screen, where you can:
 
@@ -594,14 +596,16 @@ version**.
 
 While your version runs, every page shows a **your version** tag next to the app's name and a **Running your
 version · Go back to the official version** button (the start screen says so too). Going back keeps your changes in
-the customised copy, so you can use them again later.
+the customised copy, so you can use them again later. Like updates, going back follows your choice in Settings → App
+updates: with **Releases only** (the default) it goes to the newest official release, not to newer changes that
+aren't released yet.
 
 - **Updates**: when the official Branch Space has a new release (or, with **Every change** chosen, any new change),
   **Update app** brings it in and keeps yours. If the two clash, the app stays on the version it had and the button
   changes to **Official update clashes with your changes**, which explains how to fix it: in the customised copy, ask Claude to bring in the latest official Branch
   Space and sort out the clash, then press **Use my latest version**.
-- **Accepted**: once the official Branch Space contains your changes, the button reads **Your changes are in the
-  official version · Switch to it**.
+- **Accepted**: once the official Branch Space contains your changes (with **Releases only**, once a release has
+  them), the button reads **Your changes are in the official version · Switch to it**.
 - **If your version breaks the app**, go back from a terminal: close Branch Space (Ctrl-C where it runs), then run
   `branch-space --official` and start it again with `branch-space`. If your version broke even that command, run
   `~/.branch-space/back-to-official.sh` (written when you switched; it only uses git and the official install
@@ -669,6 +673,9 @@ What the buttons do:
 - **Use my version** fetches your copy's `main` into the installed copy, checks it out there as `my-version`, installs
   it and restarts. **Switch to this branch** does the same with one of your other branches, as `trying-a-branch`. If
   the install fails, or the app crashes within a minute of restarting, it goes back automatically.
+- **Use my latest version** takes your copy's `main` as it is now, even if you rewrote its history (reset, amended or
+  rebased it): of the version the app ran before, it keeps only the official changes **Update app** brought in, so a
+  change you took out stays out.
 - **Update app**, while you run your version, merges the official changes into `my-version`. Your customised copy only
   gets them when you pull.
 - **Suggest this to Branch Space**, on a branch, pushes that branch's changes to `suggestion/<title>` in your GitHub

@@ -1447,7 +1447,7 @@ export default function App() {
             {/* On GitHub, "Check GitHub now" also gets the latest branches, so "Get latest" is only for other shared copies. */}
             {barItem('github')}
             {barItem('latest')}
-            {tbItem('send', state.defaultVsShared?.ahead > 0 && (
+            {tbItem('send', state.defaultVsShared?.ahead > 0 && !state.customisation?.isCustomisation && (
               <button
                 className="fit send-main"
                 onClick={sendMain}

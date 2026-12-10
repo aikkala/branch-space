@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
-import { checkCopy, newestRelease } from './selfupdate.js';
+import { checkCopy, newestRelease, readUpdateChoice } from './selfupdate.js';
 
 /** The installed copy's branch for the customised version. */
 export const MY_BRANCH = 'my-version';
@@ -218,14 +218,16 @@ export function useMyVersion(appDir, { customPath, customBranch = 'main', stateD
   if (previousBranch === MY_BRANCH && previous === mine) return { switched: false, note: null, broken: false };
 
   // When the app already runs a customised version (or tries a branch, coming from it), keep the official changes it
-  // brought in since (see updateMyVersion): if the newer customisation includes them anyway this is just the
-  // customisation.
+  // brought in since (see updateMyVersion), and nothing else of the version it ran: the customisation as it is now
+  // decides the rest, so a change the person took out of it (by rewriting its history) stays out. If the newer
+  // customisation includes the official changes anyway, this is just the customisation.
   let target = mine;
   const had = previousBranch === MY_BRANCH ? previous
     : previousBranch === TRY_BRANCH && before.trying?.from === 'mine' ? sha(appDir, `refs/heads/${MY_BRANCH}`)
     : null;
-  if (had && !isAncestor(appDir, had, mine)) {
-    const merged = mergeInto(appDir, mine, had, 'Keep the official changes the app already had');
+  const officialHad = had ? officialPart(appDir, had, official) : null;
+  if (officialHad && !isAncestor(appDir, officialHad, mine)) {
+    const merged = mergeInto(appDir, mine, officialHad, 'Keep the official changes the app already had');
     if (merged) target = merged;
   }
   gitSync(appDir, ['checkout', '--quiet', '--force', '-B', MY_BRANCH, target]);
@@ -303,6 +305,22 @@ export function stopTrying(appDir, { stateDir = STATE_DIR, ...opts } = {}) {
 }
 
 /**
+ * The newest official version contained in `rev` (a version the app ran): where its history meets the official branch
+ * (as last downloaded from GitHub, or the installed copy's own). Only the official part, never the customisation's own
+ * changes it was made from. Resolves to a commit, or null if it has nothing of the official version.
+ */
+export function officialPart(appDir, rev, official) {
+  const remote = officialRemote(appDir, official);
+  let best = null;
+  for (const tip of [sha(appDir, `refs/remotes/${remote}/${official}`), sha(appDir, `refs/heads/${official}`)]) {
+    if (!tip) continue;
+    const base = out(appDir, ['merge-base', rev, tip]);
+    if (base && (!best || (base !== best && isAncestor(appDir, best, base)))) best = base;
+  }
+  return best;
+}
+
+/**
  * Merge `theirs` into `ours` without touching the working folder. Resolves to the new commit, or null when they clash.
  * Needs git 2.38 or newer (merge-tree --write-tree); with an older git, it says they clash.
  */
@@ -314,8 +332,13 @@ function mergeInto(appDir, ours, theirs, message) {
   return made.code === 0 ? made.stdout : null;
 }
 
-/** "Go back to the official version": switch the installed copy back to its official branch and install it. */
-export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log }) {
+/**
+ * "Go back to the official version": switch the installed copy back to its official branch and install it. Like
+ * updates, it respects the person's update choice (Settings → App updates): with "Releases only" (`releasesOnly`, read
+ * from the saved choice unless given) it moves on to the newest official release at most, never to unreleased changes.
+ */
+export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly } = {}) {
+  if (releasesOnly === undefined) releasesOnly = readUpdateChoice(stateDir).releasesOnly;
   if (!fs.existsSync(path.join(appDir, '.git'))) {
     return { switched: false, note: `This copy of Branch Space (${appDir}) wasn't installed from git, so it can't switch versions.`, broken: false };
   }
@@ -332,9 +355,12 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
   log('branch-space: going back to the official version of Branch Space…');
   // Changes made by hand in the installed copy belong to the customised version: --force leaves them behind.
   gitSync(appDir, ['checkout', '--quiet', '--force', official]);
-  // Bring the official version up to date with what is known of GitHub's (no download here; the app fetches regularly).
+  // Bring the official version up to date with what is known of GitHub's (no download here; the app fetches regularly,
+  // with the releases when the person chose releases only): the newest change, or with releases only the newest
+  // release. It never goes back to an older version than the official branch already had.
   const remote = officialRemote(appDir, official);
-  const latest = sha(appDir, `refs/remotes/${remote}/${official}`);
+  const known = `refs/remotes/${remote}/${official}`;
+  const latest = releasesOnly ? newestRelease(appDir, known)?.sha ?? null : sha(appDir, known);
   if (latest && isAncestor(appDir, 'HEAD', latest)) gitSync(appDir, ['merge', '--ff-only', '--quiet', latest]);
 
   log('branch-space: installing the official version…');
@@ -446,18 +472,22 @@ export function applyRestart(appDir, { action = null, stateDir = STATE_DIR, ...o
  * { running, officialBranch, newer, accepted, clash, customPath, trying }
  * - `running`: the app runs a customised version (or tries a branch of it).
  * - `newer`: the customisation's main line (`customPath`, branch `customBranch`) has changes the app doesn't run yet.
- * - `accepted`: the official version already contains the customisation (so it's safe to go back to it).
+ * - `accepted`: the official version already contains the customisation (so it's safe to go back to it). With
+ *   releases only (`releasesOnly`, read from the saved update choice unless given), the newest official release must.
  * - `clash`: the last update clashed with the customisation, and the official version hasn't moved on since.
  */
-export function myVersionState(appDir, { stateDir = STATE_DIR, customPath = null, customBranch = 'main' } = {}) {
+export function myVersionState(appDir, { stateDir = STATE_DIR, customPath = null, customBranch = 'main', releasesOnly } = {}) {
   if (!fs.existsSync(path.join(appDir, '.git'))) return null;
+  if (releasesOnly === undefined) releasesOnly = readUpdateChoice(stateDir).releasesOnly;
   const record = readRecord(stateDir);
   const tryingNow = runsTriedBranch(appDir);
   const running = runsMyVersion(appDir) || tryingNow;
   const mineBefore = tryingNow && record.trying?.from === 'mine';
   const official = officialBranch(appDir, stateDir);
   const remote = officialRemote(appDir, official);
-  const officialTip = sha(appDir, `refs/remotes/${remote}/${official}`) || sha(appDir, `refs/heads/${official}`);
+  const newestOfficial = sha(appDir, `refs/remotes/${remote}/${official}`) || sha(appDir, `refs/heads/${official}`);
+  // What going back (or updating) would give, by the person's update choice: with releases only, the newest release.
+  const officialTip = releasesOnly && newestOfficial ? newestRelease(appDir, newestOfficial)?.sha ?? null : newestOfficial;
   const head = sha(appDir, 'HEAD');
 
   // How many changes the customisation has that the app could use: while it runs a customised version, the ones made
@@ -466,8 +496,12 @@ export function myVersionState(appDir, { stateDir = STATE_DIR, customPath = null
   const customTip = customPath && fs.existsSync(path.join(customPath, '.git')) ? sha(customPath, `refs/heads/${customBranch}`) : null;
   if (customTip && head) {
     const known = (rev) => !!rev && gitSync(customPath, ['cat-file', '-e', `${rev}^{commit}`]).code === 0;
-    const base = (running && !tryingNow) || mineBefore ? sha(appDir, MY_SOURCE_REF) : sha(customPath, `refs/remotes/origin/${customBranch}`) || head;
+    const fromSource = (running && !tryingNow) || mineBefore;
+    const base = fromSource ? sha(appDir, MY_SOURCE_REF) : sha(customPath, `refs/remotes/origin/${customBranch}`) || head;
     newer = known(base) ? count(customPath, base, customTip) : base === customTip ? 0 : 1;
+    // The customisation's history was rewritten so that it only lost changes (say the last one was taken out): that is
+    // a change the app doesn't run yet too.
+    if (fromSource && !newer && base && base !== customTip && !isAncestor(customPath, base, customTip)) newer = 1;
   }
 
   let accepted = false;

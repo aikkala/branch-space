@@ -39,7 +39,7 @@ import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
-import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
+import { applyCleanup, cleanableItems, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 
 /**
@@ -1820,8 +1820,8 @@ export async function openProject(repoArg, opts = {}) {
   // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.
   let measuring = null;
   const diskUse = () => {
-    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan()])
-      .then(([use, plan, outputs]) => ({ ...use, cleanup: planView(plan, outputs) }))
+    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE)])
+      .then(([use, plan, outputs, copies]) => ({ ...use, cleanup: planView(plan, outputs, copies) }))
       .finally(() => { measuring = null; });
     return measuring;
   };
@@ -1847,7 +1847,11 @@ export async function openProject(repoArg, opts = {}) {
         outputTabs += 1;
       }
     }
-    log.log(`branch-space: cleaned up ${done.removed.length} logs and evidence folders and the output of ${outputTabs} closed Console tabs in ${name}, freeing ${done.bytes + outputBytes} bytes`);
+    // Folders old "test copies" left in Branch Space's own folder (shared by all projects).
+    const copies = await removeTestCopies(HOME_STATE);
+    outputBytes += copies.bytes;
+    outputTabs += copies.removed;
+    log.log(`branch-space: cleaned up ${done.removed.length} logs and evidence folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies in ${name}, freeing ${done.bytes + outputBytes} bytes`);
     res.json({ freed: done.bytes + outputBytes, removed: done.removed.length + outputTabs, ...(await diskUse()) });
   }));
 
@@ -2319,6 +2323,10 @@ export async function openProject(repoArg, opts = {}) {
   // Send the main line's new changes to its shared copy (GitHub). Never overwrites anything there.
   let sendingMain = null;
   router.post('/send-main', wrap(async (_req, res) => {
+    // The customised copy offers its changes through "Suggest", never straight to the official Branch Space.
+    if (currentCustomisation()?.path === repoPath) {
+      throw new Error('This is your customised copy, so its main line can\'t be sent to Branch Space directly. Use "Suggest all of my version" at the top instead.');
+    }
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     if (jobs.isRunning(defaultBranch)) throw new Error(`Claude is still working on '${defaultBranch}'. Wait for it to finish first.`);
     if (sendingMain) throw new Error(`${defaultBranch} is being sent already`);

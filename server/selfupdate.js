@@ -174,3 +174,31 @@ function toNewestRelease(appDir, { previous, run, log }) {
   }
   return null;
 }
+
+/**
+ * A fresh install starts on the newest release instead of the newest change, so a new person gets only released
+ * versions from the first day (scripts/install.sh, through scripts/start-on-release.mjs, before it installs).
+ * Only a copy just downloaded is moved: no `node_modules` yet (updates and version switches install into a copy that
+ * has them), on a branch that follows GitHub with nothing of its own on it, and only while updates go to releases
+ * only. It stays on its branch (set back to the release), so later updates and "Every change" work as usual.
+ *
+ * Resolves to { moved: name } when it moved to that release, or { skipped: reason } (a short plain-language note).
+ */
+export function startOnNewestRelease(appDir, { stateDir = STATE_DIR } = {}) {
+  if (fs.existsSync(path.join(appDir, 'node_modules'))) return { skipped: 'already installed' };
+  if (!readUpdateChoice(stateDir).releasesOnly) return { skipped: 'updates go to every change' };
+  if (!fs.existsSync(path.join(appDir, '.git'))) return { skipped: 'not downloaded with git' };
+  const branch = gitSync(appDir, ['symbolic-ref', '-q', '--short', 'HEAD']).stdout.trim();
+  if (!branch) return { skipped: 'not on a branch' };
+  const upstream = upstreamOf(appDir);
+  if (!upstream) return { skipped: "doesn't follow GitHub" };
+  const head = gitSync(appDir, ['rev-parse', 'HEAD']).stdout.trim();
+  const tip = gitSync(appDir, ['rev-parse', '--verify', '-q', `${upstream.ref}^{commit}`]).stdout.trim();
+  if (!head || head !== tip) return { skipped: 'has changes of its own' };
+  if (gitSync(appDir, ['status', '--porcelain', '--untracked-files=no']).stdout.trim()) return { skipped: 'has changes of its own' };
+  const release = newestRelease(appDir, upstream.ref);
+  if (!release) return { skipped: 'no releases yet' };
+  if (release.sha === head) return { skipped: 'already on the newest release' };
+  if (gitSync(appDir, ['reset', '--hard', '--quiet', release.sha]).status !== 0) return { skipped: `couldn't move to release ${release.name}` };
+  return { moved: release.name };
+}

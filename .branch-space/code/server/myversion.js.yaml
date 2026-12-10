@@ -1,6 +1,20 @@
 description: >
   Running the installed Branch Space from the person's customised version and going back to the official one, and bringing official updates (or, with releases only, official releases) into a customised version. Also "Try this branch": running one of the customised copy's branches before it is merged, and going back to what the app ran before.
 symbols:
+  useMyVersion:
+    description: '"Use my version" / "Use my latest version": switches the installed app to the customised copy''s main line as it is now and installs it, going back to what it had if that fails.'
+    notes: When the app already ran the person's version, only the official updates it had brought in are kept on top; nothing else of the old version, so a change taken out of the customised copy (even by rewriting its history) stays out.
+    fingerprint: "17420040"
+  officialPart:
+    description: Finds the newest official version contained in a version the app ran, so that only the official updates (never the customisation's old changes) are carried over to a newer customisation.
+    fingerprint: 08fa618c
+  useOfficialVersion:
+    description: '"Go back to the official version": switches the installed app back to its official branch and installs it, moving on to the newest official change, or with "Releases only" to the newest official release.'
+    notes: Follows the saved update choice unless told otherwise, and never moves to an older version than the official branch already had.
+    fingerprint: 6686d25f
+  myVersionState:
+    description: How the installed app stands with the person's customised version, for the page; whether their changes are already in the official version is judged against the newest release when they chose "Releases only". A customisation that only lost changes (its history rewritten) still counts as having something new to use.
+    fingerprint: 26e780b5
   tryBranch:
     description: Switches the installed app to a branch of the customised copy, as it is, remembering whether the person's version or the official one ran before.
     notes: If the branch can't be installed, the app goes back to exactly what it had, including the person's version and the way back from a terminal.

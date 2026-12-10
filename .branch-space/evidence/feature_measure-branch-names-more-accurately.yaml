@@ -1,0 +1,10 @@
+done:
+  - Name width guess is about 13% wider (0.6 -> 0.68 em per character)
+  - Tests still pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch names are measured wider, so space after names and PR line turns stay roomy
+    done: [1, 2]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: command, what: Layout tests, command: "node --test server/layout.test.js server/branchLabel.test.js server/prBadges.test.js server/prLinks.test.js" }
