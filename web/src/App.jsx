@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { planProgress, workingText } from './planProgress.js';
-import { layout, flowPath, mergePath, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, mainDropLine, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage } from './api.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
@@ -414,7 +414,9 @@ export default function App() {
     e.preventDefault();
     const source = line.name;
     const origin = { x: e.clientX, y: e.clientY };
-    let current = { source, from: line.tip, pointer: line.tip, over: null, moved: false };
+    // `right`: where the picture ends on screen, so the main line's faint drop line can reach that far (mainDropLine).
+    const right = svgRef.current?.getBoundingClientRect().width ?? 0;
+    let current = { source, from: line.tip, pointer: line.tip, over: null, moved: false, right };
     setDrag(current);
 
     const id = e.pointerId;
@@ -1251,6 +1253,10 @@ export default function App() {
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
+  const dropLine = (() => {
+    const at = drag?.moved ? mainDropLine({ lines, defaultBranch: state.defaultBranch, source: drag.source, view, right: drag.right }) : null;
+    return at && { ...at, d: `M${at.x1},${at.y} L${at.x2},${at.y}` };
+  })();
   // Projects this one uses: a faint line from space to each branch that worked with one (see linked.js). Lines for
   // the same branch of the same project come from the same place.
   const depDrawn = (() => {
@@ -1584,6 +1590,19 @@ export default function App() {
                 </linearGradient>
                 <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="url(#history-fade-grad)" />
               </mask>
+            )}
+            {/* While a branch is dragged, the main line reaches on faintly to the right edge, so a branch far ahead of it
+                can be dropped there. Drawn under everything else: another branch's line or dot it passes still takes
+                the drop. Dropping on it is dropping on the main line (data-branch). */}
+            {dropLine && (
+              <g className={`main-reach ${drag.over === state.defaultBranch ? 'over' : ''}`} data-branch={state.defaultBranch}
+                 style={{ '--c': STATUS_COLOR[statusOf(state.defaultBranch)] }}>
+                {/* the spot that takes the drop: about 9 screen pixels either side, however far the picture is zoomed */}
+                <path className="hit" d={dropLine.d} style={{ strokeWidth: 18 / view.k }} />
+                <path className="glow" d={dropLine.d} filter="url(#glow)" />
+                <path className="core" d={dropLine.d} />
+                <title>{`Drop here to merge into ${state.defaultBranch}`}</title>
+              </g>
             )}
             <g mask={history ? 'url(#history-fade)' : undefined}>
             {/* merge strands */}

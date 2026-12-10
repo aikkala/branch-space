@@ -386,6 +386,16 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .line.selected .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); opacity: var(--line-glow-opacity-on); stroke-width: calc(var(--line-glow-width) + 6px); }
 .line.over .core { stroke-width: calc(var(--line-core-width) + 3px); }
 .line.over .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); opacity: 0.85; stroke-width: calc(var(--line-glow-width) + 12px); }
+/* While a branch is dragged, the main line reaches on faintly to the picture's right edge: dropping there merges into
+   the main line. Lit up like the main line itself when the drag is over it. */
+:root, [data-theme] { --c-main-reach: rgba(160, 168, 190, 0.38); }
+.main-reach path { fill: none; stroke-linecap: round; transition: stroke 0.25s, opacity 0.25s; }
+.main-reach .hit { stroke: transparent; }
+/* Faint but always about 2 screen pixels wide, however far the picture is zoomed out; lit up, it zooms like the main line. */
+.main-reach .core { stroke: var(--c-main-reach); stroke-width: 2; stroke-dasharray: 6 7; vector-effect: non-scaling-stroke; pointer-events: none; }
+.main-reach .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); stroke-width: calc(var(--line-glow-width) + 12px); opacity: 0; filter: var(--line-glow-filter); pointer-events: none; }
+.main-reach.over .core { stroke: var(--c); stroke-width: calc(var(--line-core-width) + 3px); stroke-dasharray: none; vector-effect: none; }
+.main-reach.over .glow { opacity: 0.85; }
 .line.running path.core, .line.running path.glow { animation: pulse 1.4s ease-in-out infinite; }
 .line.running .flow { animation-duration: 0.7s; }
 .line.pending path { opacity: 0.5; }
