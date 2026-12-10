@@ -3,5 +3,5 @@ description: >
 symbols:
   CodeOverview:
     description: >
-      Draws the boxes (name, description, file count, and changed files when comparing) and the arrows, thicker the more links they stand for and dashed where a loop makes them point up, shrunk to fit the screen. Pointing at a box or arrow shows a small box saying what is behind it; clicking a box flies into that part in the space.
-    fingerprint: 7db0f57e
+      Draws the boxes (name, description, file count, and changed files when comparing) and the arrows, thicker the more links they stand for and dashed where a loop makes them point up, shrunk to fit the screen (when still wider than the screen, as on a phone, it starts scrolled to its middle). Pointing at a box or arrow shows a small box saying what is behind it; clicking a box flies into that part in the space.
+    fingerprint: a4e3019b

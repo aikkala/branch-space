@@ -58,8 +58,9 @@ export function phoneFolded(foldable, order) {
 export const PHONE_CODE_SHEET = 0.6;
 
 /**
- * The part of Code Space's picture in sight on a phone, where the picture flies to and fits into: under its bar (which
- * takes several rows there; `top` is where it ends) and, while its panel is open (`withPanel`), above that sheet.
+ * The part of Code Space's picture in sight on a phone, where the picture flies to and fits into: under its bar (two
+ * rows upright, one sideways; `top` is where it ends, measured from the page) and, while its panel is open
+ * (`withPanel`), above that sheet.
  */
 export function phoneCodeArea({ width, height }, top, withPanel) {
   const bottom = withPanel ? height * (1 - PHONE_CODE_SHEET) : height;
