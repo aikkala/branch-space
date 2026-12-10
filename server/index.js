@@ -206,7 +206,7 @@ function myVersion(project) {
     let value = null;
     try {
       const custom = currentCustomisation();
-      const state = myVersionState(appDir, { customPath: custom?.path ?? null, customBranch: custom?.branch || 'main' });
+      const state = myVersionState(appDir, { customPath: custom?.path ?? null, customBranch: custom?.branch || 'main', releasesOnly: releasesOnly() });
       value = state && { ...state, customisationPath: custom?.path ?? null };
     } catch {
       value = null;

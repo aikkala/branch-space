@@ -22,6 +22,7 @@ import {
   useOfficialVersion,
 } from './myversion.js';
 import { checkForUpdate, fetchUpdates, installedSource } from './update.js';
+import { saveUpdateChoice } from './selfupdate.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 // Stands in for scripts/install.sh (it is the repository's own install script here, so the back-to-official script can
@@ -69,7 +70,8 @@ async function setup() {
   const branch = async () => (await git(['symbolic-ref', '--short', 'HEAD'], { cwd: app })).stdout.trim();
   const fetchOfficial = () => fetchUpdates(app, { branch: 'main', remote: 'origin' });
   const opts = { stateDir, install: ['bash', ['scripts/install.sh']], stdio: 'ignore', log: () => {} };
-  const state = () => myVersionState(app, { stateDir, customPath: custom });
+  // The tests below follow every change unless they say otherwise (releases only is the app's default).
+  const state = (more = {}) => myVersionState(app, { stateDir, customPath: custom, releasesOnly: false, ...more });
   return {
     dir, app, dev, custom, stateDir, opts, publish, read, branch, fetchOfficial, state,
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
@@ -439,6 +441,113 @@ test('releases only: a customised version brings in the newest official release,
     assert.equal(s.read('version.txt'), 'v2');
     assert.equal(s.read('feature.txt'), 'my feature');
     assert.equal(updateMyVersion(s.app, only).updated, false, 'already at the newest release');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('releases only: going back to the official version stops at the newest release, not the newest change', async () => {
+  // Each way of saying the choice: given directly, or saved in Settings (as the `branch-space` command does).
+  for (const how of ['given', 'saved']) {
+    for (const releasesOnly of [true, false]) {
+      const s = await setup();
+      try {
+        await commit(s.custom, 'feature.txt', 'my feature\n');
+        useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+
+        // While the customised version runs, the official version makes a release and then moves on unreleased.
+        await s.publish('version.txt', 'v2\n');
+        await git([...ID, 'tag', '-a', 'v2.0', '-m', 'v2.0'], { cwd: s.dev });
+        await git(['push', '-q', 'origin', 'v2.0'], { cwd: s.dev });
+        await s.publish('version.txt', 'v3 unreleased\n');
+        // The app's regular check (with the releases when the person chose releases only).
+        await fetchUpdates(s.app, { branch: 'main', remote: 'origin' }, { tags: true });
+
+        let opts = s.opts;
+        if (how === 'given') opts = { ...s.opts, releasesOnly };
+        else saveUpdateChoice(s.stateDir, { releasesOnly });
+        const back = useOfficialVersion(s.app, opts);
+        assert.deepEqual(back, { switched: true, note: null, broken: false });
+        assert.equal(await s.branch(), 'main');
+        assert.equal(s.read('feature.txt'), null);
+        assert.equal(s.read('version.txt'), releasesOnly ? 'v2' : 'v3 unreleased', `${how}, releases only: ${releasesOnly}`);
+      } finally {
+        s.cleanup();
+      }
+    }
+  }
+});
+
+test('releases only: going back with no release yet, or from a newer version, never goes back in time', async () => {
+  const s = await setup();
+  try {
+    const only = { ...s.opts, releasesOnly: true };
+    // No releases at all: back to the official version the app had, without the unreleased changes.
+    await commit(s.custom, 'feature.txt', 'my feature\n');
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    await s.publish('version.txt', 'v2 unreleased\n');
+    await s.fetchOfficial();
+    assert.equal(useOfficialVersion(s.app, only).switched, true);
+    assert.equal(s.read('version.txt'), 'v1');
+
+    // The official version the app had is newer than the newest release (it followed every change before): kept.
+    await git(['merge', '-q', '--ff-only', 'origin/main'], { cwd: s.app });
+    await git([...ID, 'tag', '-a', 'v1.0', '-m', 'v1.0', 'HEAD~1'], { cwd: s.dev });
+    await git(['push', '-q', 'origin', 'v1.0'], { cwd: s.dev });
+    await fetchUpdates(s.app, { branch: 'main', remote: 'origin' }, { tags: true });
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    assert.equal(useOfficialVersion(s.app, only).switched, true);
+    assert.equal(s.read('version.txt'), 'v2 unreleased');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('releases only: your changes count as in the official version only once a release has them', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'feature.txt', 'my feature\n');
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    await git([...ID, 'tag', '-a', 'v1.0', '-m', 'v1.0'], { cwd: s.dev });
+    await git(['push', '-q', 'origin', 'v1.0'], { cwd: s.dev });
+
+    // The official version takes the customisation, but hasn't released it yet.
+    await git(['fetch', '-q', s.custom, 'main:from-custom'], { cwd: s.dev });
+    await git([...ID, 'merge', '-q', '--no-edit', 'from-custom'], { cwd: s.dev });
+    await git(['push', '-q', 'origin', 'main'], { cwd: s.dev });
+    await fetchUpdates(s.app, { branch: 'main', remote: 'origin' }, { tags: true });
+    assert.equal(s.state().accepted, true, 'every change: accepted');
+    assert.equal(s.state({ releasesOnly: true }).accepted, false, 'releases only: not in a release yet');
+    // Read from the saved choice when not given.
+    saveUpdateChoice(s.stateDir, { releasesOnly: true });
+    assert.equal(myVersionState(s.app, { stateDir: s.stateDir, customPath: s.custom }).accepted, false);
+
+    // Released: now going back keeps the changes.
+    await git([...ID, 'tag', '-a', 'v2.0', '-m', 'v2.0'], { cwd: s.dev });
+    await git(['push', '-q', 'origin', 'v2.0'], { cwd: s.dev });
+    await fetchUpdates(s.app, { branch: 'main', remote: 'origin' }, { tags: true });
+    assert.equal(myVersionState(s.app, { stateDir: s.stateDir, customPath: s.custom }).accepted, true);
+    assert.equal(useOfficialVersion(s.app, s.opts).switched, true);
+    assert.equal(s.read('feature.txt'), 'my feature');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('releases only: a clash with the newest release is remembered until a newer release', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'version.txt', 'v1 my way\n');
+    useMyVersion(s.app, { customPath: s.custom, ...s.opts });
+    await s.publish('version.txt', 'v2\n');
+    await git([...ID, 'tag', '-a', 'v2.0', '-m', 'v2.0'], { cwd: s.dev });
+    await git(['push', '-q', 'origin', 'v2.0'], { cwd: s.dev });
+    assert.equal(updateMyVersion(s.app, { ...s.opts, releasesOnly: true }).clash, true);
+    assert.equal(s.state({ releasesOnly: true }).clash, true);
+    // Unreleased changes don't count as moving on.
+    await s.publish('other.txt', 'more\n');
+    await fetchUpdates(s.app, { branch: 'main', remote: 'origin' }, { tags: true });
+    assert.equal(s.state({ releasesOnly: true }).clash, true);
   } finally {
     s.cleanup();
   }

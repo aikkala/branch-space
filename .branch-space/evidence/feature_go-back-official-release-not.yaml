@@ -1,0 +1,31 @@
+done:
+  - With "Releases only" chosen, going back from a customised version (or a tried branch) to the official version gives the newest official release, never unreleased changes
+  - With "Every change" chosen, going back still gives the newest official change, as before
+  - Going back never moves the app to an older version than the official one it had
+  - The "Your changes are in the official version · Switch to it" offer respects the same choice, so switching doesn't lose changes that are not released yet
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Going back to the official version follows the saved update choice, stopping at the newest official release with "Releases only" and never going backwards
+    done: [1, 2, 3]
+    files: [server/myversion.js, server/myversion.test.js, README.md, .branch-space/code/server/myversion.js.yaml]
+    evidence:
+      - { kind: test, what: Going-back tests for both update choices, given directly or saved in Settings, test: server/myversion.test.js }
+      - kind: command
+        what: The new going-back tests
+        command: node --test --test-name-pattern="going back" server/myversion.test.js
+        expect: "fail 0"
+        result: Passes now; on the old code both new "releases only" going-back tests fail (it went to "v3 unreleased" instead of the release "v2")
+  - claim: Whether the person's changes count as already in the official version (and whether a clash is still current) is judged against the newest release when "Releases only" is chosen
+    done: [4]
+    files: [server/myversion.js, server/index.js, server/myversion.test.js]
+    evidence:
+      - kind: command
+        what: The accepted and clash tests with releases only
+        command: node --test --test-name-pattern="releases only" server/myversion.test.js
+        expect: "fail 0"
+        result: 5 tests pass
+  - claim: The whole project still passes its checks
+    done: [1, 2, 3, 4]
+    files: [server/*]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, expect: "fail 0", result: "1232 tests, all pass" }
