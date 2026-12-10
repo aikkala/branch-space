@@ -1,0 +1,4 @@
+description: >
+  Run by the install script before it installs: a copy of Branch Space just downloaded moves to its newest release,
+  so new people get only released versions from the first day. Tells the install script when it moved, so that the
+  release's own install script does the installing.

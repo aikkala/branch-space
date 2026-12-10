@@ -1,5 +1,5 @@
 description: >
-  Updates the installed Branch Space from GitHub and installs it again, going back to the previous version if the new one can't be installed. By default ("Releases only") it moves to the newest release; with "Every change" chosen in Settings, to the newest change.
+  Updates the installed Branch Space from GitHub and installs it again, going back to the previous version if the new one can't be installed. By default ("Releases only") it moves to the newest release; with "Every change" chosen in Settings, to the newest change. A fresh install starts on the newest release too.
 symbols:
   readUpdateChoice:
     description: Whether the app updates to every change or to releases only; releases only unless every change was chosen in Settings.
@@ -18,3 +18,7 @@ symbols:
   updateInstalledCopy:
     description: Gets the latest version (or, with releases only, the newest release) and installs it, going back to the version before if that fails.
     fingerprint: 50a1b257
+  startOnNewestRelease:
+    description: Moves a copy of Branch Space just downloaded to its newest release before it is first installed, so new installs get only released versions.
+    notes: Only for a copy with nothing installed yet, nothing of its own and updates set to releases only; it stays on its branch, so later updates and "Every change" work as usual.
+    fingerprint: fde4e935

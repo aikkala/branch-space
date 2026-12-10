@@ -453,7 +453,9 @@ branch-space
 ```
 
 (The install script installs what Branch Space needs and adds the `branch-space` command with `npm link`. It tells
-you if Node.js, git or Claude Code is missing.)
+you if Node.js, git or Claude Code is missing. It installs the latest release, not the newest change, so you get only
+released versions from the first day; to get every change instead, choose **Every change** in **Settings → App
+updates** afterwards. If Branch Space has no release yet, it installs the newest version.)
 
 Your browser opens on the start screen, where you can:
 
