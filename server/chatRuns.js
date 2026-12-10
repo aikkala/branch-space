@@ -203,14 +203,14 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
- * A ```run (or ```command) block Claude wrote, one command, read into { command, name, inConsole, type } (its name,
- * whether it runs straight in the shared Console, and where it runs, from the block's first line), or null when it is
- * empty or far too long.
+ * A ```run (or ```command) block Claude wrote, one command, read into { command, name, inConsole, type, queue } (its
+ * name, whether it runs straight in the shared Console, where it runs, and whether it goes in the project's queue, from
+ * the block's first line), or null when it is empty or far too long.
  */
 export function runBlock({ info, body }) {
   const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
   if (!command || command.length > MAX_COMMAND) return null;
-  return { command, name: consoleAsked(info), inConsole: inConsoleAsked(info), type: typeAsked(info) };
+  return { command, name: consoleAsked(info), inConsole: inConsoleAsked(info), type: typeAsked(info), queue: queueAsked(info) };
 }
 
 /** The block names Claude asks to run a command with, and how each is read (see takeBlocks in chatBlocks.js). */
@@ -218,7 +218,7 @@ export const RUN_BLOCKS = { run: runBlock, command: runBlock };
 
 /**
  * Take the commands Claude asked to run (```run blocks, one command each) out of its reply.
- * Returns { text: the reply without them, commands: [string], runs: [{ command, name, inConsole, type }] }.
+ * Returns { text: the reply without them, commands: [string], runs: [{ command, name, inConsole, type, queue }] }.
  */
 export function takeRuns(reply) {
   const { text, found } = takeBlocks(reply, RUN_BLOCKS);
@@ -242,6 +242,16 @@ export function consoleAsked(info) {
  */
 export function inConsoleAsked(info) {
   return /(^|\s)console(\s*=|\s|$)/i.test(String(info ?? ''));
+}
+
+/**
+ * Whether a run block asks for its command to go in the project's queue (```run queue```, also with name="…",
+ * console or type="…"), so it runs once the queued commands before it have ended instead of side by side with them (see
+ * runQueue.js). A name that merely contains the word (name="queue test") doesn't count.
+ */
+export function queueAsked(info) {
+  const bare = String(info ?? '').replace(/"[^"]*"|'[^']*'/g, '_').replace(/=\s*\S+/g, ' ');
+  return /(^|\s)queued?(\s|$)/i.test(bare);
 }
 
 /** Where a run block says the command runs (```run type="desktop"```: 'terminal', 'desktop' or 'container'), or null. */
@@ -302,7 +312,14 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     '```run console="server"``` to name its tab). You are told the Console\'s jobs with each message too. When a',
     'command will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this',
     'will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a',
-    'command that runs inside a container. A running job can take input from its card: when a command asks a question',
+    'command that runs inside a container. The project also has one queue for heavy commands (shared by every chat and',
+    'the Console): queued commands run one at a time, in the order the person approved them, each starting by itself when',
+    'the one before it has ended (also when that failed or was stopped), so the person need not wait at the computer.',
+    'When the person asks to put commands in the queue, to run them one after another or not all at once, or when a',
+    'command is heavy (a long training run or benchmark) and others may run meanwhile, mark the block for the queue:',
+    '```run queue``` (it goes with the others: ```run queue name="train-1"``` or ```run queue console```). The person can',
+    'still choose to run it straight away instead, and to put any command in the queue. You are told what waits in the',
+    'queue, and what from it runs, with each message, so you can say how far it is. A running job can take input from its card: when a command asks a question',
     '(continue? y/n) or sudo asks for a password, the person types the answer into the job\'s card themselves: never ask',
     'for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),

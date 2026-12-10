@@ -5,6 +5,7 @@ import { PtySession, keepEnd, plainText, ptyEnv, ptyUnavailable } from './pty.js
 import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
 import { asType, consoleTypeOf, findPictures } from './consoles.js';
+import { ordinal } from './runQueue.js';
 
 // Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat (the command,
 // its live output, whether it still runs and how it ended), unless it was moved to the shared Console (or started
@@ -68,7 +69,9 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // What is kept of a job in chat-jobs.json (the rest lives only while it runs).
 // (`sha`, `dirty`: the version it ran on; `tab`: its Console tab, if any; `source`: who started it, 'chat' (a command
 // approved in a chat, or one set up there to run later: `laterId`) or 'person' (typed or re-run in the Console).)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'type', 'sha', 'dirty', 'tab', 'source',
+// (`queue`: it came through the project's queue, see runQueue.js; `queuedAt`: when it was added there. A job waiting
+// there has status 'queued' and hasn't started: no folder, version or start time yet.)
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping'];
 
 /**
@@ -167,6 +170,8 @@ const clock = (t) => {
 
 /** How a job stands, in words for Claude. */
 export function jobState(j, now = Date.now()) {
+  if (j.status === 'queued') return `WAITING IN THE QUEUE${j.place ? ` (${ordinal(j.place)} in line)` : ''}, not started yet`;
+  if (j.queuedAt && !j.startedAt && j.status === 'stopped') return `was taken out of the queue before it started${j.note ? ` (${j.note})` : ''}`;
   const time = took((j.endedAt ?? now) - (j.startedAt ?? now));
   if (j.status === 'running') {
     return `STILL RUNNING (for ${time})${j.stopping ? ', the person asked it to stop and it is finishing up' : ''}${j.password ? ', waiting for the person to type the password it asked for' : j.waiting ? ', and seems to be waiting for the person to type an answer' : ''}`;
@@ -217,13 +222,15 @@ export function jobsNote(jobs = [], now = Date.now()) {
     const so = outputSoFar(j.text, limits);
     const name = j.name ? ` (named "${j.name}")` : '';
     const version = versionNote(j, j.head);
-    const head = `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}${version ? ` (${version})` : ''}, started ${clock(j.startedAt ?? now)}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
+    if (j.status === 'queued') return `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}, added to the queue ${clock(j.queuedAt ?? now)}: ${jobState(j, now)}.`;
+    const queued = j.queue ? ', from the queue' : '';
+    const head = `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}${version ? ` (${version})` : ''}, started ${clock(j.startedAt ?? now)}${queued}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
     const file = j.file ? ` Its full output (${so.total} ${so.total === 1 ? 'line' : 'lines'}) is in ${j.file}.` : '';
     if (!so.text) return `${head}${file} ${j.status === 'running' ? 'It has printed nothing yet.' : 'It printed nothing.'}`;
     const which = so.cut ? `The last ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of its output${j.status === 'running' ? ' so far' : ''}:` : `Its output${j.status === 'running' ? ' so far' : ''}:`;
     return `${head}${file}\n${which}\n\`\`\`\n${blankSecrets(so.text).replace(/```/g, "'''")}\n\`\`\``;
   });
-  const earlier = older.slice(-NOTE_OLDER).map((j) => `\`${blankSecrets(j.command)}\` (${clock(j.startedAt ?? now)}): ${jobState(j, now)}${j.file ? `; full output in ${j.file}` : ''}`);
+  const earlier = older.slice(-NOTE_OLDER).map((j) => `\`${blankSecrets(j.command)}\` (${clock(j.startedAt ?? j.queuedAt ?? now)}): ${jobState(j, now)}${j.file ? `; full output in ${j.file}` : ''}`);
   return [
     '(The jobs of this chat: each command the person approved runs as a job, shown as a card in the chat with its live',
     'output. This is how each stands at the moment of this message, oldest first; you are not told when one changes, only with',
@@ -240,7 +247,7 @@ export function jobsNote(jobs = [], now = Date.now()) {
 /**
  * The jobs of one project: each a command approved in a chat, run in a pseudo-terminal of its own.
  *
- * Emits 'job' with a job's view whenever it changes (it started, asks for a password, is stopping, ended), 'output'
+ * Emits 'job' with a job's view whenever it changes (it was queued, started, asks for a password, is stopping, ended), 'queued' when it was put in the queue, 'output'
  * with { id, at, data } as it prints (`at`: how much it had printed before, so the page can tell it missed some),
  * 'started' and 'ended' with its view, 'password' when it asks for a password, and 'waiting' when it has seemed to
  * wait for an answer for TELL_WAIT_MS (once each time it starts waiting; not while it asks for a password).
@@ -277,7 +284,7 @@ export class ChatJobs extends EventEmitter {
     }
     for (const j of Array.isArray(saved?.jobs) ? saved.jobs : []) {
       if (!j?.id || typeof j.command !== 'string') continue;
-      // (A job that ran when the app stopped was stopped with it.)
+      // (A job that ran when the app stopped was stopped with it; one waiting in the queue keeps waiting.)
       this.items.set(j.id, j.status === 'running' ? { ...j, status: 'stopped', note: 'the app stopped while it ran', endedAt: j.endedAt ?? this.now() } : j);
     }
   }
@@ -371,10 +378,13 @@ export class ChatJobs extends EventEmitter {
     return [...this.items.values()].some((j) => j.status === 'running' && j.folder && path.resolve(j.folder) === want);
   }
 
-  /** How many jobs of chat `chatId` still run (not counting those moved to the Console: they no longer belong to it). */
+  /**
+   * How many jobs of chat `chatId` still run or wait in the queue (not counting those moved to the Console: they no
+   * longer belong to it).
+   */
   chatBusy(chatId) {
     let n = 0;
-    for (const j of this.items.values()) if (j.status === 'running' && chatId && j.chat?.id === chatId && !j.tab) n++;
+    for (const j of this.items.values()) if ((j.status === 'running' || j.status === 'queued') && chatId && j.chat?.id === chatId && !j.tab) n++;
     return n;
   }
 
@@ -392,14 +402,78 @@ export class ChatJobs extends EventEmitter {
    * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED). Returns its view.
    */
   start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, sha = null, dirty = false, tab = null, source = 'chat' }) {
-    const id = newId();
-    const j = {
-      id, chat, branch, runId, laterId, name: name || null, command, folder, where, mismatch, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
-      sha: sha || null, dirty: !!dirty, tab: tab || null, source,
-      status: 'running', startedAt: this.now(), endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
+    const j = this.make({ command, branch, chat, runId, laterId, name, type, tab, source });
+    Object.assign(j, { folder, where, mismatch, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
+    this.items.set(j.id, j);
+    return this.launch(j, env);
+  }
+
+  /** A new job's record, not started yet (see start and enqueue). */
+  make({ command, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, tab = null, source = 'chat' }) {
+    return {
+      id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
+      sha: null, dirty: false, tab: tab || null, source,
+      status: 'running', startedAt: null, endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
       pictures: [], pty: false, told: false, passwordAsks: 0, waitAsks: 0, stopping: false, password: null, waiting: null,
     };
-    this.items.set(id, j);
+  }
+
+  /**
+   * Put `command` in the project's queue (see runQueue.js): a job that waits, with status 'queued', until its turn
+   * comes (see Chats.kickQueue), when `begin` starts it. Takes what `start` takes, except where and on what it runs:
+   * that is only known when it starts. Returns its view.
+   */
+  enqueue(opts) {
+    const j = this.make(opts);
+    Object.assign(j, { status: 'queued', queue: true, queuedAt: this.now() });
+    this.items.set(j.id, j);
+    this.save();
+    this.emit('job', this.view(j));
+    this.emit('queued', this.view(j));
+    return this.view(j);
+  }
+
+  /**
+   * Start queued job `id` now (its turn came, or the person pressed "Start now"), in `folder` with `env`; `where`,
+   * `mismatch`, `sha`, `dirty` as for start. Returns its view.
+   */
+  begin(id, { folder, env = process.env, where = null, mismatch = null, sha = null, dirty = false }) {
+    const j = this.mustGet(id);
+    if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
+    Object.assign(j, { folder, where, mismatch, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
+    return this.launch(j, env);
+  }
+
+  /** Queued job `id` no longer holds the queue up (the person pressed "Start now": it runs as if run straight away). */
+  leaveQueue(id) {
+    const j = this.mustGet(id);
+    j.queue = false;
+    this.emit('job', this.view(j));
+  }
+
+  /**
+   * Take queued job `id` out of the queue without running it: `note` says why ('taken out of the queue' by default);
+   * with `error` it couldn't be started (it failed). It ends like any job ('ended'), so its card or tab says so.
+   */
+  unqueue(id, { note = null, error = null } = {}) {
+    const j = this.items.get(id);
+    if (!j || j.status !== 'queued') return this.view(j);
+    Object.assign(j, { status: error ? 'failed' : 'stopped', exitCode: null, error: error ?? null, note: note ?? (error ? null : 'taken out of the queue'), endedAt: this.now() });
+    this.save();
+    this.emit('job', this.view(j));
+    this.emit('ended', this.view(j));
+    if (j.dropping) this.drop(id);
+    return this.view(j);
+  }
+
+  /** The jobs waiting in the queue (views). */
+  queued() {
+    return [...this.items.values()].filter((x) => x.status === 'queued').map((x) => this.view(x));
+  }
+
+  /** Run job `j` (already in the list, marked running) with `env`: in a pseudo-terminal where there is one. */
+  launch(j, env) {
+    const { id, command, folder } = j;
     const live = { handle: null, pending: '', held: '', secrets: [], buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now() };
     this.live.set(id, live);
     try {
@@ -701,6 +775,7 @@ export class ChatJobs extends EventEmitter {
   /** Stop job `id` as Ctrl+C would (it may take a while to finish up); force ends it at once. */
   stop(id) {
     const j = this.mustGet(id);
+    if (j.status === 'queued') return this.unqueue(id);
     if (j.status !== 'running') return this.view(j);
     j.stopping = true;
     this.live.get(id)?.handle?.stop();
@@ -710,6 +785,7 @@ export class ChatJobs extends EventEmitter {
 
   force(id) {
     const j = this.mustGet(id);
+    if (j.status === 'queued') return this.unqueue(id);
     if (j.status !== 'running') return this.view(j);
     j.stopping = true;
     this.live.get(id)?.handle?.force();
@@ -720,6 +796,10 @@ export class ChatJobs extends EventEmitter {
   /** End job `id` because nobody is left to stop it (`note`: why): hung up, then ended at once after a moment. */
   end(id, note = null) {
     const j = this.items.get(id);
+    if (j?.status === 'queued') {
+      this.unqueue(id, { note });
+      return;
+    }
     if (!j || j.status !== 'running') return;
     if (note) j.note = note;
     j.stopping = true;
@@ -728,7 +808,7 @@ export class ChatJobs extends EventEmitter {
 
   /** End every job running for `branch` (its branch was removed). */
   endFor(branch, note = 'its branch was removed') {
-    for (const j of this.items.values()) if (j.status === 'running' && j.branch === branch) this.end(j.id, note);
+    for (const j of [...this.items.values()]) if ((j.status === 'running' || j.status === 'queued') && j.branch === branch) this.end(j.id, note);
   }
 
   /**
@@ -739,7 +819,7 @@ export class ChatJobs extends EventEmitter {
     if (!chatId) return;
     for (const j of [...this.items.values()]) {
       if (j.chat?.id !== chatId || j.tab) continue;
-      if (j.status === 'running') {
+      if (j.status === 'running' || j.status === 'queued') {
         j.dropping = true;
         this.end(j.id, note);
       } else this.drop(j.id);
@@ -747,7 +827,10 @@ export class ChatJobs extends EventEmitter {
     this.save();
   }
 
-  /** End every running job (the project is closed). */
+  /**
+   * End every running job (the project is closed). Those waiting in the queue keep waiting, for when it is open again
+   * (see Chats.holdQueue: nothing more starts meanwhile).
+   */
   endAll() {
     for (const j of this.items.values()) if (j.status === 'running') this.end(j.id, 'the project was closed');
   }
@@ -757,7 +840,7 @@ export class ChatJobs extends EventEmitter {
     let changed = false;
     for (const id of ids) {
       const j = this.items.get(id);
-      if (j && j.status !== 'running' && !j.told) {
+      if (j && j.status !== 'running' && j.status !== 'queued' && !j.told) {
         j.told = true;
         changed = true;
       }
@@ -768,7 +851,7 @@ export class ChatJobs extends EventEmitter {
   /** Forget finished job `id`, with its saved output. */
   drop(id) {
     const j = this.items.get(id);
-    if (!j || j.status === 'running') return;
+    if (!j || j.status === 'running' || j.status === 'queued') return;
     this.items.delete(id);
     this.live.delete(id);
     for (const f of [this.logFile(id), this.textFile(id)]) if (f) fs.rm(f, { force: true }, () => {});
@@ -781,7 +864,7 @@ export class ChatJobs extends EventEmitter {
    */
   tidy() {
     const now = this.now();
-    const finished = [...this.items.values()].filter((j) => j.status !== 'running' && !this.keeps(j)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+    const finished = [...this.items.values()].filter((j) => j.status !== 'running' && j.status !== 'queued' && !this.keeps(j)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
     finished.forEach((j, i) => {
       if (i >= MAX_KEPT || now - (j.endedAt ?? now) > KEEP_MS) this.drop(j.id);
     });

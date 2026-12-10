@@ -1,0 +1,2 @@
+description: >
+  Checks the project's queue: how a run block asks for it (```run queue``` next to its other options), what Claude is told about using it, the order queued commands run in and whose turn it is (one at a time, commands run straight away and those started with "Start now" never holding it up), places in line in words, what Claude is told about the queue, jobs waiting in it (starting, being taken out, surviving a restart), and how a queued command's card and Console tab read.

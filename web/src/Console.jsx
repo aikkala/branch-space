@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
-import { MadeFiles } from './ChatRun.jsx';
+import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { jobCard } from './chatRun.js';
 import {
@@ -13,7 +13,9 @@ import {
 // card, with the version of the code it ran on ("main, latest", "fix-parser, version abc1234, plus unsaved changes").
 // "Run again" runs it again on the latest version of its own branch, "Run again on…" on another branch's (where Claude
 // built a fix, say), and "Edit and run again" changes the command first (these sit in the tab's top bar, with Stop); the runs stay in the tab as a history the person can
-// switch between. "+ New job" runs a command of the person's own. Finished tabs can be closed; closed ones are listed
+// switch between. "+ New job" runs a command of the person's own. A command can also go in the project's queue instead
+// ("Add to queue", see server/runQueue.js): its tab then waits, saying its place in the line, with "Start now" and
+// "Remove from queue", until the queued commands before it have ended. Finished tabs can be closed; closed ones are listed
 // under "Closed", from where they can be opened again or removed for good. Everything run here runs without the chat's approval step, as
 // the person typed or confirmed it themselves, and Claude in every chat can see it.
 
@@ -59,12 +61,14 @@ export function Console({ tabs = [], jobs = [], branches = [], defaultBranch = n
         <div className="term-tabs" role="tablist" aria-label="The Console's jobs">
           {open.map((t) => {
             const busy = tabBusy(t, jobs);
+            const queued = tabRuns(t, jobs).at(-1)?.status === 'queued';
             const active = showing === 'tab' && t === shown;
             return (
-              <button key={t.id} type="button" role="tab" aria-selected={active} className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}`}
-                      onClick={() => pick(t.id)} title={tabRuns(t, jobs).at(-1)?.command ?? ''}>
+              <button key={t.id} type="button" role="tab" aria-selected={active} className={`term-tab${active ? ' active' : ''}${busy ? ' busy' : ''}${queued ? ' queued' : ''}`}
+                      onClick={() => pick(t.id)} title={`${tabRuns(t, jobs).at(-1)?.command ?? ''}${queued ? '\n(waiting in the queue)' : ''}`}>
                 <span className="term-tab-name">{tabTitle(t, jobs)}</span>
-                {busy && <span className="spinner" aria-label="running" />}
+                {busy && !queued && <span className="spinner" aria-label="running" />}
+                {queued && <span className="term-tab-queued">waiting</span>}
               </button>
             );
           })}
@@ -125,11 +129,13 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
     seen.current = count;
   }, [count]);
   const run = runs.find((j) => j.id === picked) ?? latest;
-  const running = runs.some((j) => j.status === 'running');
+  // (A run waiting in the queue counts as going on: nothing else can start in the tab meanwhile.)
+  const running = runs.some((j) => j.status === 'running' || j.status === 'queued');
+  const queued = run?.status === 'queued';
   const now = useNow(run?.status === 'running');
   if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
   const at = runs.indexOf(run);
-  const card = jobCard(run, run, now);
+  const card = jobCard(run, run, now, jobs);
   const act = async (what, path, body = {}) => {
     setBusy(what);
     setError(null);
@@ -150,12 +156,17 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
       <div className="console-run-top">
         <span className="msg-run-label">{runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
         {card.state && (
-          <span className={`msg-run-state small${run.status === 'running' ? ' live' : ''}`}>
+          <span className={`msg-run-state small${run.status === 'running' ? ' live' : ''}${queued ? ' queued' : ''}`}>
             {run.status === 'running' && <span className="spinner" />}
             {card.state}
           </span>
         )}
         <span className="msg-task-buttons console-buttons">
+          {queued && (
+            <QueueButtons inline busy={busy}
+                          onStart={() => act('start-now', `/api/chat-jobs/${encodeURIComponent(run.id)}/start-now`)}
+                          onRemove={() => act('unqueue', `/api/chat-jobs/${encodeURIComponent(run.id)}/unqueue`)} />
+          )}
           {run.status === 'running' && !stopping && (
             <button className="msg-build" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
                     title="Ask it to stop, as Ctrl+C would. It may take a while to finish up.">{busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
@@ -190,8 +201,9 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
           branches={branches}
           defaultBranch={defaultBranch}
           submit="Run"
-          hint="It runs on the latest version of the branch you pick, as the next run in this tab."
+          hint="It runs on the latest version of the branch you pick, as the next run in this tab. “Add to queue” lets it wait until the queued commands before it have ended."
           onCancel={() => setEditing(false)}
+          queueable
           onRun={async (body) => {
             const ok = await rerun(body);
             if (ok) setEditing(false);
@@ -203,7 +215,7 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
       {!expanded && runs.length > 1 && (
         <div className="console-runs" role="tablist" aria-label="Runs of this job">
           {runs.map((j, i) => (
-            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now).tone}${j === run ? ' active' : ''}`}
+            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now, jobs).tone}${j === run ? ' active' : ''}`}
                     onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}`}>
               Run {i + 1}{j.status === 'running' && <span className="spinner" />}
             </button>
@@ -214,16 +226,23 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
           <span className="console-version small" title={versionTitle(run, branches)}>
-            On <b>{versionWords(run, branches) || 'an unknown version'}</b> · <RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
+            {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches) || 'an unknown version'}</b></>} · <RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
           </span>
-          <TypeNote type={run.type} when={run.status === 'running' ? 'now' : 'was'} />
+          <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
         </div>
       )}
-      <div className="job-card console-job">
-        <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} />
-        {run.status === 'running' && <JobInput job={run} />}
-        {!expanded && run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
-      </div>
+      {queued ? (
+        <p className="console-empty muted small">
+          It hasn't started yet: it waits in the project's queue, where heavy commands run one at a time. It starts by
+          itself, on the latest version of {run.branch}, once the queued commands before it have ended.
+        </p>
+      ) : (
+        <div className="job-card console-job">
+          <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} />
+          {run.status === 'running' && <JobInput job={run} />}
+          {!expanded && run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
+        </div>
+      )}
     </section>
   );
 }
@@ -257,9 +276,10 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
 
 /**
  * A command and the branch to run it on, for "+ New job" and "Edit and run again": `onRun({ command, branch })` runs it
- * (resolving with something when it started, null when it didn't, its error shown by the caller).
+ * (resolving with something when it started, null when it didn't, its error shown by the caller). With `queueable`, an
+ * "Add to queue" button puts it in the project's queue instead (`onRun({ command, branch, queue: true })`).
  */
-function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel }) {
+function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false }) {
   const [text, setText] = useState(command);
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
   const [sending, setSending] = useState(false);
@@ -271,12 +291,12 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
       el.setSelectionRange(el.value.length, el.value.length);
     }
   }, []);
-  const go = async (e) => {
+  const go = async (e, { queue = false } = {}) => {
     e?.preventDefault();
     if (!text.trim() || !on || sending) return;
-    setSending(true);
+    setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on });
+      await onRun({ command: text, branch: on, ...(queue ? { queue: true } : {}) });
     } finally {
       setSending(false);
     }
@@ -311,8 +331,14 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
       </label>
       <span className="muted small">{hint}</span>
       <div className="msg-task-buttons">
-        <button type="submit" className="msg-build primary" disabled={sending || !text.trim() || !on}>{sending ? 'Starting…' : submit}</button>
-        {onCancel && <button type="button" className="msg-build" onClick={onCancel} disabled={sending}>Cancel</button>}
+        <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>
+        {queueable && (
+          <button type="button" className="msg-build" disabled={!!sending || !text.trim() || !on} onClick={(e) => go(e, { queue: true })}
+                  title="Put it in the project's queue: it starts by itself once the queued commands before it have ended, one at a time">
+            {sending === 'queue' ? 'Adding…' : 'Add to queue'}
+          </button>
+        )}
+        {onCancel && <button type="button" className="msg-build" onClick={onCancel} disabled={!!sending}>Cancel</button>}
       </div>
     </form>
   );
@@ -330,8 +356,9 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
         defaultBranch={defaultBranch}
         ownWord="this chat's"
         submit="Run"
-        hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a tab of its own. Claude can see it, and you can run it again later."
+        hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a tab of its own. Claude can see it, and you can run it again later. “Add to queue” lets it wait until the queued commands before it have ended, so heavy commands run one at a time."
         onCancel={onCancel}
+        queueable
         onRun={async (body) => {
           setError(null);
           try {

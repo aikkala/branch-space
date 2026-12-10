@@ -135,7 +135,7 @@ test('backticks in the middle of a line never open or close a block', () => {
 
 test('a block closes only with at least as many backticks as opened it, and may be indented', () => {
   const { runs, text } = takeRuns(`Try:\n  ${F}run console="tests"\n  npm test\n  ${F}\nok`);
-  assert.deepEqual(runs, [{ command: 'npm test', name: 'tests', inConsole: true, type: null }]);
+  assert.deepEqual(runs, [{ command: 'npm test', name: 'tests', inConsole: true, type: null, queue: false }]);
   assert.equal(text, 'Try:\n\nok');
   const long = takeTasks(`\`\`\`\`\`task\nTitle: T\nbody\n\`\`\`\`\nmore body\n\`\`\`\`\`\nafter`);
   assert.equal(long.tasks[0].prompt, 'body\n````\nmore body');

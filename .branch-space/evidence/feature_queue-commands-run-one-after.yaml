@@ -1,0 +1,48 @@
+done:
+  - Claude can mark a run block for the queue (```run queue```, combinable with name="…", console and type="…"), and its instructions tell it when to do so
+  - On a command's card the person picks "Run now" or "Add to queue", with "Add to queue" first when Claude marked the block, and can always pick the other
+  - One queue per project, shared by chat commands and the Console; a queued command starts only when no other queued command runs, in the order approved, and "Run now" commands neither wait for it nor hold it up
+  - A queued command that fails or is stopped lets the next one start
+  - Each queued command keeps its own card or Console tab, output and stop button; while waiting it says its place ("Waiting - 2nd in line") with "Start now" and "Remove from queue"
+  - Claude is told what waits in the queue, and what from it runs, with each message
+  - Waiting commands are handled across a restart of Branch Space (kept waiting, and the first starts once it is back)
+  - Tests for the block parsing and the queue order and start logic; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Run blocks marked "queue" are read with their other options, and Claude's how-to explains when and how to use the queue
+    done: [1]
+    files: [server/chatRuns.js, server/chatBlocks.test.js]
+    evidence:
+      - { kind: test, what: Block parsing and Claude's instructions, test: server/runQueue.test.js }
+      - { kind: command, what: The queue tests pass, command: "node --test server/runQueue.test.js", expect: "fail 0" }
+  - claim: The project's queue runs queued commands one at a time in the order approved, starting the next by itself after each ends (also after a failure or stop), while commands run now are unaffected; "Start now" and "Remove from queue" work, from cards and Console tabs
+    done: [3, 4, 5]
+    files: [server/runQueue.js, server/chat.js, server/chatJobs.js, server/consoleTabs.js, server/project.js]
+    evidence:
+      - { kind: test, what: Order, whose turn it is, places in line, waiting jobs, test: server/runQueue.test.js }
+      - { kind: test, what: End to end through the app's routes (order log, failure, Run now beside the queue, remove, start now, Console), test: server/queueRoutes.test.js, result: "The shared log reads start 1, end 1, start fail, end fail, start 4, end 4 while the Run now command started during the first and ran on beside the next" }
+  - claim: Claude is told with each message what from the queue runs and what waits, in order, and each queued job's place
+    done: [6]
+    files: [server/runQueue.js, server/chat.js, server/chatJobs.js, server/consoleTabs.js]
+    evidence:
+      - { kind: test, what: queueNote, jobsNote and consoleNote with queued jobs, test: server/runQueue.test.js }
+      - { kind: test, what: The fake Claude receives the queue with the person's message, test: server/queueRoutes.test.js }
+  - claim: Waiting commands keep waiting across a restart of Branch Space, and the first starts by itself a few seconds after it is back; closing a project starts nothing more meanwhile
+    done: [7]
+    files: [server/chat.js, server/chatJobs.js, server/project.js]
+    evidence:
+      - { kind: test, what: A queued chat command waits through a close and reopen of the project and then runs, test: server/queueRoutes.test.js }
+  - claim: The chat card offers "Run now" and "Add to queue" (Claude's choice first), and while waiting says its place with "Start now" and "Remove from queue"; the Console's tabs show waiting runs the same way, and its New job and Edit and run again forms offer "Add to queue"
+    done: [2, 5]
+    files: [web/src/ChatRun.jsx, web/src/chatRun.js, web/src/runQueue.js, web/src/Console.jsx, web/src/consoleTabs.js, web/src/ChatPanel.jsx, web/src/styles.css, README.md]
+    evidence:
+      - { kind: test, what: Card and tab words for queued commands, test: server/runQueue.test.js }
+      - { kind: picture, what: Chat cards - a waiting one next in line with Start now and Remove from queue, file: queue-chat-cards.png }
+      - { kind: picture, what: A Console tab 2nd in line, file: queue-console-tab.png }
+      - { kind: picture, what: The Console's New job form with Add to queue, file: queue-console-new-job.png }
+      - { kind: text, what: Taken in a separate test copy of the app, text: "Run with --home in a throwaway folder and project on port 3917 and photographed with headless Chrome; the first card screenshot (taken earlier) also showed 'Add to queue' highlighted first on a card Claude marked for the queue." }
+  - claim: The Code Space descriptions cover the new queue code and the changed functions
+    done: [8]
+    files: [.branch-space/code/, .branch-space/system.yaml, server/queueRoutes.test.js, server/runQueue.test.js]
+    evidence:
+      - { kind: command, what: The new descriptions are there, command: "node bin/branch-space.js map status", result: "The queue's new and changed entries are listed as waiting for a fingerprint (stamped after the job); the others listed were already out of date before this work" }

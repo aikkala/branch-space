@@ -1,0 +1,2 @@
+description: >
+  Checks the project's queue through the app's own routes: Claude marks commands for the queue, the person adds them (and one from the Console) and runs another now, and they run one at a time in the order added, beside the one run now, the next starting by itself even after one failed; one is taken out of the queue, one started at once with "Start now", Claude is told what waits, and waiting commands keep waiting across a restart and then start by themselves.

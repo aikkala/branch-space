@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
@@ -8,7 +8,7 @@ import { movedWords } from './consoleTabs.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 
 /**
- * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run once" or "Always
+ * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run now" (or "Add to queue") or "Always
  * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. When the project
  * folder is on another branch than the chat, the card warns about it and offers "Run anyway" or "Cancel" instead
  * (an always allowed command then asks too). Once approved it runs as a job (see server/chatJobs.js): the card then
@@ -19,11 +19,14 @@ import { JobInput, JobOutput } from './JobCard.jsx';
  * The output can also be opened in a bigger window, and "Move to Console" (`onMove(id)`) moves the job into a tab of
  * the shared Console: the card then becomes one line saying which tab, which opens it (`onShowTab(tabId)`). A command
  * Claude ran straight in the Console shows the same line. (A command from before jobs shows the output it kept.)
- * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them. `job`:
- * the job as the page has it. `onRun(action, body)` talks to the server ('approve', 'edit', 'skip', 'stop', 'force',
- * 'forget').
+ * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them.
+ * The person runs it now ("Run now") or puts it in the project's queue ("Add to queue", see server/runQueue.js), where it
+ * waits until the queued commands before it have ended; when Claude marked it for the queue, that choice comes first.
+ * While it waits, the card says its place in the line, with "Start now" (skip the queue) and "Remove from queue".
+ * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
+ * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
  */
-export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove, onShowTab, onPage }) {
+export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, onRun, onMove, onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -38,11 +41,12 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove
   }, [running]);
 
   const isJob = !!m.jobId;
-  const card = isJob ? jobCard(m, job, now) : runCard(m, now);
+  const queued = m.status === 'queued';
+  const card = isJob ? jobCard(m, job, now, jobs) : runCard(m, now, jobs);
   // (Its job is in the Console now: one line here, which opens its tab.)
   if (m.movedTo) return <MovedLine m={m} onShowTab={onShowTab} />;
   const act = async (action, body = {}) => {
-    setBusy(action + (body.always ? '-always' : ''));
+    setBusy(action + (body.always ? '-always' : '') + (body.queue ? '-queue' : ''));
     setError(null);
     try {
       await onRun?.(action, { id: m.id, ...body });
@@ -102,15 +106,27 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove
           {card.state}
         </span>
       )}
+      {asking && !editing && m.queue && (
+        <span className="muted small">Claude suggests adding it to the queue, so it runs by itself after the queued commands before it, one at a time.</span>
+      )}
       {asking && !editing && (
         <div className="msg-task-buttons">
-          <button className="msg-build primary" onClick={() => act('approve')} disabled={!!busy}
-                  title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time'}>
-            {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run once'}
-          </button>
+          {/* (Whichever Claude suggested comes first and stands out; the person can always pick the other.) */}
+          {[
+            <button key="now" className={`msg-build${m.queue ? '' : ' primary'}`} onClick={() => act('approve')} disabled={!!busy}
+                    title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time, beside anything else running'}>
+              {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run now'}
+            </button>,
+            <button key="queue" className={`msg-build${m.queue ? ' primary' : ''}`} onClick={() => act('approve', { queue: true })} disabled={!!busy}
+                    title="Put it in the project's queue: it starts by itself once the queued commands before it have ended, one at a time, so heavy commands don't run side by side">
+              {busy === 'approve-queue' ? 'Adding…' : mismatched ? 'Add to queue anyway' : 'Add to queue'}
+            </button>,
+          ][m.queue ? 'reverse' : 'slice']()}
           {m.canAlways && !mismatched && (
-            <button className="msg-build" onClick={() => act('approve', { always: true })} disabled={!!busy}
-                    title="Run it now, and next time Claude asks for exactly this command, run it without asking">
+            <button className="msg-build" onClick={() => act('approve', { always: true, queue: !!m.queue })} disabled={!!busy}
+                    title={m.queue
+                      ? 'Add it to the queue, and next time Claude asks for exactly this command, do the same without asking'
+                      : 'Run it now, and next time Claude asks for exactly this command, run it without asking'}>
               Always allow this one
             </button>
           )}
@@ -123,7 +139,8 @@ export function RunMessage({ m, job = null, branch, defaultBranch, onRun, onMove
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy}>Skip</button>
         </div>
       )}
-      {isJob && (
+      {queued && <QueueButtons busy={busy} onStart={() => act('start-now')} onRemove={() => act('unqueue')} />}
+      {isJob && !queued && (
         <div className="job-card">
           {/* (The buttons sit above the output, so they stay in one place however much it prints.) */}
           <div className="msg-run-output-head">
@@ -360,9 +377,29 @@ export function CommandText({ m, editable, editing, setEditing, onSave }) {
   );
 }
 
+/**
+ * The buttons of a command waiting in the project's queue (on its card in the chat or its Console tab): "Start now"
+ * (`onStart`: it runs at once, outside the queue) and "Remove from queue" (`onRemove`: it won't run). `busy`: which is
+ * on its way ('start-now' or 'unqueue'), if any; `inline`: without a row of their own (in a row of other buttons).
+ */
+export function QueueButtons({ busy, onStart, onRemove, inline = false }) {
+  const Wrap = inline ? Fragment : 'div';
+  return (
+    <Wrap {...(inline ? {} : { className: 'msg-task-buttons' })}>
+      <button className="msg-build" onClick={onStart} disabled={!!busy}
+              title="Skip the queue: start it right away, beside whatever runs now. The queue goes on without it.">
+        {busy === 'start-now' ? 'Starting…' : 'Start now'}
+      </button>
+      <button className="msg-build" onClick={onRemove} disabled={!!busy} title="Take it out of the queue. It won't run.">
+        {busy === 'unqueue' ? 'Removing…' : 'Remove from queue'}
+      </button>
+    </Wrap>
+  );
+}
+
 /** Whether a command's card talks about where it runs before it runs ('will'), while it does ('now') or after ('was'); '' for none. */
 function typeWhen(m) {
-  if (['asking', 'approved', 'waiting'].includes(m.status)) return 'will';
+  if (['asking', 'approved', 'waiting', 'queued'].includes(m.status)) return 'will';
   if (m.status === 'running') return 'now';
   return ['done', 'failed', 'stopped'].includes(m.status) ? 'was' : '';
 }

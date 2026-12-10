@@ -82,8 +82,8 @@ export function consoleRunning(tabs = [], jobs = []) {
   return jobs.filter((j) => ids.has(j.id) && j.status === 'running').length;
 }
 
-/** Whether a run of tab `t` still runs. */
-export const tabBusy = (t, jobs = []) => tabRuns(t, jobs).some((j) => j.status === 'running');
+/** Whether a run of tab `t` still runs, or waits in the project's queue. */
+export const tabBusy = (t, jobs = []) => tabRuns(t, jobs).some((j) => j.status === 'running' || j.status === 'queued');
 
 /**
  * Where the chat a run came from is now, and the message holding its command (the card of a command the person
