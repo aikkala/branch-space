@@ -37,3 +37,20 @@ export function queueWords(jobs = [], id) {
 export function queueCount(jobs = []) {
   return { waiting: queueOrder(jobs).length, running: jobs.some((j) => j?.queue && j.status === 'running') };
 }
+
+/** Whether queued job `id` can move `to` ('up', 'down' or 'first') in the line. */
+export function canMove(jobs = [], id, to) {
+  const at = queueOrder(jobs).findIndex((j) => j.id === id);
+  if (at < 0) return false;
+  return to === 'down' ? at < queueOrder(jobs).length - 1 : at > 0;
+}
+
+/** The queue's count for the top bar: "Queue: 1 running, 3 waiting", or '' when nothing runs or waits there. */
+export function queueLabel(jobs = []) {
+  const { waiting, running } = queueCount(jobs);
+  const runs = jobs.filter((j) => j?.queue && j.status === 'running').length;
+  const parts = [];
+  if (running) parts.push(`${runs} running`);
+  if (waiting) parts.push(`${waiting} waiting`);
+  return parts.length ? `Queue: ${parts.join(', ')}` : '';
+}

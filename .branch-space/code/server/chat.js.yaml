@@ -392,3 +392,6 @@ symbols:
   Chats.queueNote:
     description: "What Claude is told about the project's queue with each message, so it can say how far it is (see queueNote in runQueue.js)."
     fingerprint: 57e301af
+  Chats.moveInQueue:
+    description: "Moves a waiting command up, down or first in the project's queue."
+    fingerprint: 8edfd3f5

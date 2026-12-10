@@ -32,6 +32,25 @@ export function queueNext(jobs = [], starting = new Set()) {
   return queueOrder(jobs).find((j) => !starting.has(j.id)) ?? null;
 }
 
+/**
+ * Where queued job `id` goes when moved: `to` is 'up' or 'down' (one place) or 'first'. Returns the new times to give
+ * the waiting jobs, as [[id, queuedAt], …] (they keep the same set of times, so the order alone changes), or [] when it
+ * can't move (not waiting, or already there).
+ */
+export function queueMove(jobs = [], id, to = 'up') {
+  const order = queueOrder(jobs);
+  const at = order.findIndex((j) => j.id === id);
+  if (at < 0) return [];
+  const target = to === 'first' ? 0 : to === 'down' ? at + 1 : at - 1;
+  if (target < 0 || target >= order.length || target === at) return [];
+  const times = order.map((j) => j.queuedAt ?? 0);
+  const next = [...order];
+  const [moved] = next.splice(at, 1);
+  next.splice(target, 0, moved);
+  let prev = -Infinity;
+  return next.map((j, i) => [j.id, (prev = Math.max(times[i], prev + 1))]);
+}
+
 /** Job `id`'s place in the queue (1: next to start), or null when it doesn't wait there. */
 export function queuePlace(jobs = [], id) {
   const at = queueOrder(jobs).findIndex((j) => j.id === id);

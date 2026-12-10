@@ -1,0 +1,6 @@
+description: >
+  The list opened from the top bar's queue count: what runs from the queue now and what waits, in order, with buttons to move each waiting command up, down or first, start it now or remove it.
+symbols:
+  QueueList:
+    description: "The queue's list under the top bar's queue count, where waiting commands can be reordered, started now or removed."
+    fingerprint: 037e549d

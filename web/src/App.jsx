@@ -34,6 +34,8 @@ import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBad
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx';
+import { QueueList } from './QueueList.jsx';
+import { queueLabel } from './runQueue.js';
 import { PrLineMenu } from './PrLineMenu.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
@@ -145,6 +147,7 @@ export default function App() {
   const chatDocked = chatOpen && !chatPlace.box && !chatPlace.full; // only then does it take room on the left
   // The shared Console, in a window of its own (ConsoleWindow.jsx), open or not whether the chat is open or not.
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false); // the queue's list (QueueList.jsx), opened from the top bar
   const [consoleLook, setConsoleLook] = useState(null); // the Console's tab on show
   const [consolePage, setConsolePage] = useState(null); // a web page a job made, shown in the Console: { url, title }
   const [consoleFocus, setConsoleFocus] = useState(0); // counts the times the Console was asked to show itself (unfolds it)
@@ -1438,6 +1441,16 @@ export default function App() {
           >
             {consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
           </button>
+          {/* The project's queue: how many commands run and wait there; opens the list, where they can be reordered. */}
+          {queueLabel(state?.chatJobs ?? []) && (
+            <span className="queue-wrap">
+              <button className={`fit queue-toggle${queueOpen ? ' active' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
+                      title="The queue: heavy commands that run one at a time. Click to see what waits, in order, and to reorder it.">
+                {queueLabel(state?.chatJobs ?? [])}
+              </button>
+              {queueOpen && <QueueList jobs={state?.chatJobs ?? []} toast={toast} onClose={() => setQueueOpen(false)} />}
+            </span>
+          )}
         </div>
         {/* On the right, buttons in three groups: keeping branches up to date, the app itself (only while something is
             going on), and the always-there tools (usage, Settings and, when needed, "More"). Empty groups are hidden

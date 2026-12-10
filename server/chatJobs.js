@@ -466,6 +466,15 @@ export class ChatJobs extends EventEmitter {
     return this.view(j);
   }
 
+  /** Give queued job `id` the time `at` in the line (the queue is ordered by it; see runQueue.js queueMove). */
+  setQueuedAt(id, at) {
+    const j = this.items.get(id);
+    if (!j || j.status !== 'queued') return;
+    j.queuedAt = at;
+    this.save();
+    this.emit('job', this.view(j));
+  }
+
   /** The jobs waiting in the queue (views). */
   queued() {
     return [...this.items.values()].filter((x) => x.status === 'queued').map((x) => this.view(x));

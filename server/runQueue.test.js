@@ -219,3 +219,23 @@ test('a command running from the queue says so on its card', async () => {
   assert.equal(jobCard(m, { id: 'j', status: 'running', queue: true }, 3000).label, 'Running, from the queue:');
   assert.equal(jobCard(m, { id: 'j', status: 'running', queue: false }, 3000).label, 'Running:');
 });
+
+test('queueMove: moving a waiting job changes only the order and keeps the set of times', async () => {
+  const { queueMove } = await import('./runQueue.js');
+  const { queueLabel, canMove } = await import('../web/src/runQueue.js');
+  const jobs = [
+    { id: 'a', status: 'queued', queuedAt: 10 }, { id: 'b', status: 'queued', queuedAt: 20 },
+    { id: 'c', status: 'queued', queuedAt: 20 }, { id: 'r', status: 'running', queue: true },
+  ];
+  const apply = (moves) => jobs.map((j) => ({ ...j, queuedAt: new Map(moves).get(j.id) ?? j.queuedAt }));
+  assert.deepEqual(queueOrder(apply(queueMove(jobs, 'c', 'first'))).map((j) => j.id), ['c', 'a', 'b']);
+  assert.deepEqual(queueOrder(apply(queueMove(jobs, 'a', 'down'))).map((j) => j.id), ['b', 'a', 'c']);
+  assert.deepEqual(queueOrder(apply(queueMove(jobs, 'b', 'up'))).map((j) => j.id), ['b', 'a', 'c']);
+  assert.deepEqual(queueMove(jobs, 'a', 'up'), []);
+  assert.deepEqual(queueMove(jobs, 'c', 'down'), []);
+  assert.deepEqual(queueMove(jobs, 'r', 'up'), []);
+  assert.equal(canMove(jobs, 'a', 'up'), false);
+  assert.equal(canMove(jobs, 'a', 'down'), true);
+  assert.equal(queueLabel(jobs), 'Queue: 1 running, 3 waiting');
+  assert.equal(queueLabel([{ id: 'x', status: 'done' }]), '');
+});

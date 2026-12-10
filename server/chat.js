@@ -11,7 +11,7 @@ import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, 
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
-import { queueNext, queueNote, queuePlace } from './runQueue.js';
+import { queueMove, queueNext, queueNote, queuePlace } from './runQueue.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
@@ -2033,6 +2033,20 @@ export class Chats extends EventEmitter {
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
     if (this.queueStarting.has(id)) throw new Error('It is starting already: stop it instead');
     return this.jobs.unqueue(id);
+  }
+
+  /** The person moved queued job `id` in the line ('up', 'down' or 'first'): the others keep their order. */
+  moveInQueue(id, to) {
+    const j = this.jobs.get(id);
+    if (!j) throw new Error('That command isn\'t there any more');
+    if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
+    for (const [jid, at] of queueMove(this.jobs.list(), id, to)) {
+      this.jobs.setQueuedAt(jid, at);
+      const m = this.runs(j.branch).find((r) => r.jobId === jid && r.status === 'queued');
+      if (m) m.queuedAt = at;
+    }
+    this.save();
+    return this.jobs.get(id);
   }
 
   /** The job of the command `id` in `branch`'s chat, while it waits in the queue. */

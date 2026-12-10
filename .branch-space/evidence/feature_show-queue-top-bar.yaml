@@ -1,0 +1,13 @@
+done:
+  - The top bar shows "Queue: N running, M waiting" next to the Console button whenever the queue has something
+  - Clicking it opens a list of the queue in order
+  - Waiting commands can be reordered (up, down, first), started now or removed from that list
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The queue count and its list appear in the top bar and reorder works through a new server step
+    done: [1, 2, 3]
+    files: [server/runQueue.js, server/chat.js, server/chatJobs.js, server/project.js, web/src/runQueue.js, web/src/QueueList.jsx, web/src/App.jsx, web/src/styles.css, .branch-space]
+    evidence:
+      - { kind: test, what: Reordering and count wording, test: server/runQueue.test.js }
+      - { kind: command, what: Whole suite, command: npm test }
+      - { kind: text, what: Not looked at in a running browser, text: "Page checked by lint and build only; not run on screen." }

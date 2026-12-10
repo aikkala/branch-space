@@ -1190,6 +1190,10 @@ export async function openProject(repoArg, opts = {}) {
     refuseWhileUpdating();
     res.json({ job: await chats.startNow(req.params.id) });
   }));
+  router.post('/chat-jobs/:id/move', wrap(async (req, res) => {
+    const to = ['up', 'down', 'first'].includes(req.body?.to) ? req.body.to : 'up';
+    res.json({ job: chats.moveInQueue(req.params.id, to) });
+  }));
   router.post('/chat-jobs/:id/unqueue', wrap(async (req, res) => res.json({ job: chats.unqueue(req.params.id) })));
   // A picture or web page a job made (or a file such a page loads next to itself). (A page runs in a sandbox of its
   // own: it can't reach Branch Space or the person's other pages.)
