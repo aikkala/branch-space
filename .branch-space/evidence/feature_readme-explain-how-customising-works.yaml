@@ -1,0 +1,25 @@
+done:
+  - README has a short, stand-alone section on how customising works, for people who know git, right after "Customise Branch Space"
+  - It covers the two copies, what the buttons do in git terms, the test copy for risky branches, the way back, the state files and how to just send an idea
+  - Everything it says matches what the code does, and the rest of the README is left as it was
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A new README section "How customising works, if you know git" sits between "Customise Branch Space" and "Developing Branch Space"
+    done: [1, 2]
+    files: [README.md]
+    evidence:
+      - { kind: command, what: The section is there, command: "grep -n -A3 '### How customising works, if you know git' README.md", expect: Customising is ordinary git underneath }
+      - { kind: command, what: Only lines were added to the README, command: "git diff --numstat 62aca3e -- README.md", result: "Lines added, none removed." }
+  - claim: What it says about the customised copy, switching versions, uncommitted work and rewriting main is how the code behaves
+    done: [3]
+    files: [README.md]
+    evidence:
+      - { kind: file, what: The claims played through in throwaway folders (with a do-nothing install step), file: walkthrough.txt, result: "Hand-made commits are used, uncommitted files are not, the branch names match, and a dropped commit comes back unless you go to the official version first." }
+      - { kind: command, what: Existing tests for switching, copying, suggesting, test copies and issue reports, command: "node --test server/myversion.test.js server/customise.test.js server/contribute.test.js server/home.test.js server/report.test.js", expect: "fail 0" }
+  - claim: The section follows the code where the request was out of date (suggestions.json, suggesting a single branch, and running a branch's test copy with node bin/branch-space.js)
+    done: [2, 3]
+    files: [README.md]
+    evidence:
+      - { kind: command, what: The code keeps suggestions in suggestions.json, command: "grep -n \"const RECORDS\" server/contribute.js", expect: suggestions.json }
+      - { kind: command, what: The command runs the code from its own folder, so a plain branch-space would run the installed copy, command: "grep -n 'const appDir' bin/branch-space.js", expect: import.meta.url }
+      - { kind: text, what: Checks, text: "npm test (1211 passed), npm run lint, node --check and npx vite build all passed." }

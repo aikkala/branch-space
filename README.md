@@ -650,6 +650,55 @@ restarts, its page can't be reached (a proxy in front of it may answer "502 Bad 
 plain words, and the log shows afterwards what happened. It is kept in `~/.branch-space/logs/app.log` (with the
 older part in `app.log.1`), written by the server, the `branch-space` command and `scripts/self-host.sh`.
 
+### How customising works, if you know git
+
+Customising is ordinary git underneath, so you can mix the app's buttons with your own work. There are two clones:
+
+- **Your customised copy**, `~/.branch-space/my-branch-space`, is where you work (it gets a number, such as
+  `my-branch-space-2`, if an earlier copy is still there). Its `origin` is the official repository. Open it in your own
+  editor, branch, commit, merge and pull by hand: the buttons work on whatever you have committed. Keep `origin` as it
+  is, because suggestions go to the GitHub repository it names.
+- **The installed copy**, `~/.branch-space/app`, is what runs. Don't edit it by hand: updates and version switches
+  move its branches around and can throw your edits away.
+
+What the buttons do:
+
+- **Use my version** fetches your copy's `main` into the installed copy, checks it out there as `my-version`, installs
+  it and restarts. **Switch to this branch** does the same with one of your other branches, as `trying-a-branch`. If
+  the install fails, or the app crashes within a minute of restarting, it goes back automatically.
+- **Update app**, while you run your version, merges the official changes into `my-version`. Your customised copy only
+  gets them when you pull.
+- **Suggest this to Branch Space**, on a branch, pushes that branch's changes to `suggestion/<title>` in your GitHub
+  fork and opens a pull request into the official `main`. If the branch builds on other changes of yours, only its own
+  are sent, as one commit. **Suggest all of my version** does the same with your whole `main`. Adding later changes
+  force-pushes the `suggestion/…` branch, so make fixes in your copy, not on that branch.
+
+If you rebase or amend `main` while the app runs your version, go back to the official version before using yours
+again. Otherwise the app merges the old and new versions, and a commit you dropped can come back.
+
+**The way back** to the official version: close Branch Space, run `branch-space --official`, and start it again. If
+that command is broken too, run `~/.branch-space/back-to-official.sh`. Your customised copy isn't touched.
+
+**For a risky branch** (say, one that changes how Branch Space stores its records or settings), you can run it by hand
+as a [separate test copy](#a-separate-test-copy---home) instead of switching to it. Check the branch out, then in its
+folder run:
+
+```bash
+npm install && npm run build
+node bin/branch-space.js --home ~/branch-space-test   # plain `branch-space` would run the installed copy
+```
+
+Your usual Branch Space's records stay untouched, but a test copy still opens your real projects, so branches it makes
+and merges there are real.
+
+The app keeps track of all this in `~/.branch-space/`: `customisation.json` (where your copy is), `my-version.json`
+(how to get back from your version or a branch) and `suggestions.json` (what you have suggested). Don't edit them
+casually.
+
+**Only have an idea?** You don't need to build it. **Settings → App → Report an issue…** lets you write it yourself, or
+tell Claude and have it written for you. You check the text before it is posted as a public issue on Branch Space's
+GitHub page.
+
 ## Developing Branch Space
 
 ```bash
