@@ -112,6 +112,11 @@
   --c-console-quiet: #8a93b4; /* …Claude's reading and searching, folded into one line */
   --c-console-tab: rgba(255, 255, 255, 0.05); /* …a console's tab */
   --c-console-tab-active: rgba(125, 211, 252, 0.16); /* …the tab on show */
+  --c-console-tab-also: rgba(125, 211, 252, 0.07); /* …the tab on show in the other half, while the Console is split */
+  --c-console-half: rgba(125, 211, 252, 0.6); /* …the edge of the active half, and the line over the tabs on show */
+  --c-console-half-off: rgba(125, 211, 252, 0.4); /* …that line over the other half's tab */
+  --c-console-divider: rgba(160, 180, 255, 0.35); /* …the grip of the divider between the halves */
+  --c-console-divider-on: #7dd3fc; /* …while it is pointed at, dragged or picked with the keyboard */
   --c-console-drop: #fcd34d; /* …the mark where a tab being dragged will land */
   --c-term-claude: #c4a5ff; /* a console's real terminal: Claude's command lines, and the bar beside its commands */
   --c-term-you: #2dd4bf; /* …the person's own command lines (turquoise), and the bar beside them */
@@ -674,7 +679,15 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .term-after { display: flex; gap: 4px; flex: none; }
 .term-tab { padding: 3px 10px; border-radius: 6px 6px 0 0; border: 1px solid var(--c-console-border); border-bottom: 0; background: var(--c-console-tab); color: var(--text); font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .term-tab.active { background: var(--c-console-tab-active); font-weight: 600; cursor: default; }
-.term-add { padding: 3px 10px; font-size: 12.5px; }
+.term-add { padding: 3px 10px; font-size: 12.5px; white-space: nowrap; }
+/* (Split: both tabs on show are marked, the active half's the clearest.) */
+.term-tab.also { background: var(--c-console-tab-also); box-shadow: inset 0 2px 0 var(--c-console-half-off); }
+.term-tabs[aria-multiselectable] .term-tab.active { box-shadow: inset 0 2px 0 var(--c-console-half); cursor: pointer; }
+.term-split { display: inline-flex; align-items: center; gap: 5px; }
+.dep-menu.console-split-menu { background: var(--c-modal-bg); }
+.console-split-menu .menu-action svg { vertical-align: -2px; margin-right: 4px; }
+.console-split-menu .console-split-on { color: var(--c-console-you); }
+.console-split-menu .console-unsplit { border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
 /* Where a command runs (ConsoleType.jsx): a note on its card when it uses the person's screen or a container. */
 .type-note { display: flex; gap: 6px; align-items: center; padding: 4px 8px; font-size: 12px; border-radius: 6px; margin: 4px 0; }
@@ -882,6 +895,24 @@ button.link:hover { background: none; }
 .term-tab-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-tab .spinner { margin: 0; }
 .term-add.active { background: var(--c-console-tab-active); }
+/* The Console's halves (Console.jsx, ConsoleSplit.jsx): one view, or two with a divider between them. A narrow Console, and
+   each half, lays its bars out by its own width (the @container rules), not the page's. A half that has no room on a
+   phone or narrow page stays there, hidden, so its output goes on and what was typed is kept. */
+.console-body, .console-half { container-type: inline-size; }
+.console-halves { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.console-halves.side { flex-direction: row; }
+.console-half { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.console-half.away { position: absolute; inset: 0; visibility: hidden; }
+.console-half.active .console-tab { border-color: var(--c-console-half); }
+.console-pick { border-radius: 8px; justify-content: center; align-items: center; text-align: center; }
+.console-divider { flex: 0 0 10px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: ns-resize; }
+.console-divider.side { cursor: ew-resize; }
+.console-divider::after { content: ""; width: 44px; height: 3px; border-radius: 2px; background: var(--c-console-divider); }
+.console-divider.side::after { width: 3px; height: 44px; }
+.console-divider:hover::after, .console-divider:active::after, .console-divider:focus-visible::after { background: var(--c-console-divider-on); }
+.console-divider:focus-visible { outline: 2px solid var(--c-focus); outline-offset: -2px; border-radius: 4px; }
+@container (max-width: 460px) { .term-bar { flex-wrap: wrap; } }
+.console-divider + .console-half .console-tab { border-radius: 8px; }
 /* One Console tab (Console.jsx): its runs as a history, the run on show with its version, and Re-run and the rest. */
 .console-tab { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 8px 10px; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 0 8px 8px 8px; }
 .console-runs { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -915,6 +946,16 @@ button.link:hover { background: none; }
 .console-job .job-output-wrap { flex: 0 1 auto; min-height: auto; }
 .console-job .run-output.job-output { flex: 0 1 auto; min-height: 120px; }
 .console-tab.expanded .console-job { flex: 1 1 auto; min-height: 0; }
+/* (In a half, which is often short, it gives way to its least height, so its newest lines and the answer box stay in sight.) */
+.console-halves:not(.single) .console-job { min-height: 0; }
+.console-halves:not(.single) .console-job > * { flex: none; }
+.console-halves:not(.single) .console-job > .job-output-wrap { flex: 0 1 auto; min-height: 130px; }
+.console-halves:not(.single) .console-tab.expanded .console-job > .job-output-wrap { flex: 1 1 auto; }
+/* (A narrow half or Console: how the run stands on one line, all its buttons under it.) */
+@container (max-width: 460px) {
+  .console-run-top .msg-run-state { flex: 1 1 0; min-width: 0; }
+  .console-run-top .console-buttons { flex: 1 0 100%; margin-left: 0; }
+}
 .console-buttons { flex-wrap: wrap; align-items: center; }
 .console-rerun-on { font: inherit; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
 .console-form { display: flex; flex-direction: column; gap: 6px; }

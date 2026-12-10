@@ -148,7 +148,7 @@ export default function App() {
   // The shared Console, in a window of its own (ConsoleWindow.jsx), open or not whether the chat is open or not.
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false); // the queue's list (QueueList.jsx), opened from the top bar
-  const [consoleLook, setConsoleLook] = useState(null); // the Console's tab on show
+  const [consoleLook, setConsoleLook] = useState(null); // a tab the Console is asked to show (null once it has; the Console remembers what is on show, see consoleSplit.js)
   const [consolePage, setConsolePage] = useState(null); // a web page a job made, shown in the Console: { url, title }
   const [consoleFocus, setConsoleFocus] = useState(0); // counts the times the Console was asked to show itself (unfolds it)
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention

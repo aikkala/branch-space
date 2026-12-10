@@ -1,0 +1,8 @@
+description: "The controls of the Console's split view: the \"Split\" button with its menu, and the divider between the two halves."
+symbols:
+  SplitButton:
+    description: "\"Split\" with a small menu: Side by side, Top and bottom, and Unsplit while the Console is split. It says when side by side is shown top and bottom for lack of room."
+    fingerprint: "4052e409"
+  SplitDivider:
+    description: The divider between the halves, dragged with the mouse or a finger or moved with the arrow keys; a double-click makes the halves the same size.
+    fingerprint: a2edca36
