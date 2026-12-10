@@ -1,0 +1,12 @@
+done:
+  - '"Remove all" on closed Console tabs asks in the app''s own window, not the browser''s question'
+  - The window lists the tabs about to be removed
+  - Confirming removes them all (never files); cancelling removes nothing
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: '"Remove all" opens an app-style window listing the closed tabs, and only removes them after confirming.'
+    done: [1, 2, 3]
+    files: [web/src/Console.jsx, web/src/RemoveTab.jsx, .branch-space/code/web/src/Console.jsx.yaml, .branch-space/code/web/src/RemoveTab.jsx.yaml]
+    evidence:
+      - { kind: test, what: Page checks for the Remove windows, test: server/jobFilesView.test.js }
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build > /dev/null" }
