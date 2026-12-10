@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { waitSentence } from './updateWait.js';
-import { TestCopyChoice } from './TestCopy.jsx';
-import { REAL_PROJECTS_NOTE, SWITCH_NOTE } from './testCopy.js';
 
 // "Try this branch": running the app itself from a branch (or a PR) to try it before it is merged. One feature in two
 // setups (see "trying a branch or a PR" in server/index.js):
@@ -12,6 +10,9 @@ import { REAL_PROJECTS_NOTE, SWITCH_NOTE } from './testCopy.js';
 // The top bar for the installed app is in MyVersion.jsx; the self-host one is TryingButton here.
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** What "Switch to this branch" does, said under the button. */
+const SWITCH_NOTE = 'Your Branch Space itself restarts and runs this branch, until you go back.';
 
 /** Before trying someone else's code: say plainly what that means, and offer a review by Claude first. */
 function OthersCodeDialog({ text, review, onReview, onCancel, onTry }) {
@@ -85,7 +86,7 @@ export function useTry({ toast, showUpdate, busyAll, onReview }) {
  * The side panel's "Try this branch" (for a branch here, or one only on GitHub such as "origin/feature-x"), or what
  * is going on with it. Nothing when this copy of the app can't try it.
  */
-export function TryButton({ branch, state, running, remote = false, onTry, testCopy = null }) {
+export function TryButton({ branch, state, running, remote = false, onTry }) {
   const update = state.update;
   const mv = state.myVersion;
   const waiting = update?.pending || update?.restarting;
@@ -94,14 +95,13 @@ export function TryButton({ branch, state, running, remote = false, onTry, testC
     : 'Restart Branch Space using the code on this branch, with the same projects open, so you can try it before it is merged. ' +
       'If Claude is working, it waits until Claude has finished. You can go back at any time from the top of the page.';
 
-  // In the customised copy: try one of its branches in a separate test copy (see TestCopy.jsx), or, in the installed
-  // app, switch the app itself to it (its main line is "Use my version").
+  // In the customised copy, in the installed app: switch the app itself to one of its branches (its main line is
+  // "Use my version").
   if (!remote && (state.customisation?.isCustomisation || mv?.isCustomisation)) {
     const canSwitch = mv?.isCustomisation && mv.canSwitch && branch !== state.defaultBranch;
-    let switching = null;
-    if (!canSwitch) {
-      /* only a test copy here */
-    } else if (update?.pending && update.action === 'try' && update.target === branch) {
+    if (!canSwitch) return null;
+    let switching;
+    if (update?.pending && update.action === 'try' && update.target === branch) {
       switching = <p className="run-from-here">Branch Space will switch to this branch when Claude has finished.</p>;
     } else if (mv.trying?.branch === branch) {
       switching = (
@@ -124,14 +124,7 @@ export function TryButton({ branch, state, running, remote = false, onTry, testC
         </>
       );
     }
-    if (!testCopy && !switching) return null;
-    return (
-      <div className="try-choices">
-        {testCopy && <TestCopyChoice branch={branch} state={state} running={running} actions={testCopy} />}
-        {switching}
-        {testCopy && <p className="small try-note try-warning">{REAL_PROJECTS_NOTE}</p>}
-      </div>
-    );
+    return <div className="try-choices">{switching}</div>;
   }
 
   // Started with "npm run self-host": the app's own project.

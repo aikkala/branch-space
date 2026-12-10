@@ -10,7 +10,7 @@ import { phoneFolded } from './touch.js';
 
 /** Where each button sits in the bar: the side it is on and its group there, from left to right. */
 const LAYOUT = [
-  { cell: '.topbar-start', groups: [['title'], ['clear', 'trying', 'testcopies']], separator: false },
+  { cell: '.topbar-start', groups: [['title'], ['clear', 'trying']], separator: false },
   { cell: '.topbar-actions', groups: [['github', 'latest', 'send'], ['myversion', 'suggest', 'update'], ['usage', 'settings', MORE]], separator: true },
 ];
 

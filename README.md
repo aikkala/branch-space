@@ -606,20 +606,7 @@ the customised copy, so you can use them again later.
 
 #### Trying a branch before merging it
 
-In your customised copy, select a branch: its side panel offers two ways to try it.
-
-- **Try in a test copy** (safe, opens separately): the branch's code runs straight from its own folder (installing
-  what it needs and building its web page first, when needed) as a separate Branch Space, next to yours, on the next
-  free port, and opens in a new browser tab. It keeps everything it saves in a folder of its own,
-  `~/.branch-space/test-copies/<branch>/home` (it runs with `--home`), so your Branch Space keeps running as it is,
-  with its own saved things untouched. The top bar of every project shows each test copy running, with **Stop**:
-  stopping it ends it, and offers to delete its folder too (or to keep it, so the test copy starts again with what it
-  saved). Test copies stop when your Branch Space stops. **Projects you open in a test copy are the real ones:
-  branches it makes and merges there are real.** A branch made from a Branch Space older than `--home` can't run as a
-  test copy.
-- **Switch to this branch** (your Branch Space runs it), described below.
-
-With **Switch to this branch** the installed app switches
+In your customised copy, select a branch: its side panel offers **Switch to this branch**, and the installed app switches
 to that branch's code (as it is, before it is merged into the main line) and restarts with the same projects open,
 waiting for Claude to finish first. It works like **Use my version**: if the branch can't be installed the app stays
 as it was, if it stops right after starting the app goes back to what it ran before, and the way back from a terminal
@@ -630,6 +617,12 @@ While a branch is being tried, the tag next to the app's name reads **trying a b
 version**. Once the branch is merged into your copy's main line (or removed), the top bar offers to go back to your
 version. **Update app** waits while you try a branch: go back first, then update. If the branch gets more changes,
 its side panel offers **Switch to its latest**.
+
+For a risky branch (for example one that changes how Branch Space stores its records or settings), you can instead
+run it by hand as a [separate test copy](#a-separate-test-copy---home), with its own records, next to your usual Branch
+Space: in the branch's folder, run `npm install` and `npm run build`, then `node bin/branch-space.js --home <folder>`
+(a plain `branch-space` would run the installed app, not the branch). A test copy still opens your real projects:
+branches it makes and merges there are real.
 
 How it works: your version is kept in the installed copy (`~/.branch-space/app`) on its own branch, `my-version`;
 `~/.branch-space/my-version.json` remembers which branch is the official one (and, while a branch is being tried on the

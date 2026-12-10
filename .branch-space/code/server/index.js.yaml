@@ -1,12 +1,12 @@
 description: >
-  The Branch Space server. It keeps several projects open at once, serves the page, sends each browser tab the live updates of its project, and handles updating the app itself and switching which version it runs (never in a test copy started with --home, which shares the installed app and refuses those requests). It also keeps what it prints in the app log and gives the page the log's latest entries, and starts and stops test copies of the customised copy's branches ("Try in a test copy").
+  The Branch Space server. It keeps several projects open at once, serves the page, sends each browser tab the live updates of its project, and handles updating the app itself and switching which version it runs (never in a test copy started with --home, which shares the installed app and refuses those requests). It also keeps what it prints in the app log and gives the page the log's latest entries.
 notes: >
   Keep the BRANCH_SPACE_* markers in this file: update.js looks for them to tell what an older or newer version of the server can do.
 symbols:
   open:
     description: Opens a project (or returns it when it is open already) and wires it to the app-wide state such as updates, the customised version, usage limits and notifications.
     notes: Opening the same project twice at the same time gives both callers the same project.
-    fingerprint: "daee43c4"
+    fingerprint: "bedcb6f1"
   close:
     description: Closes an open project, refusing while Claude still works in it or when it is the app's own project the app runs from.
     fingerprint: 09b7f1ea
@@ -25,12 +25,6 @@ symbols:
   trySelfHosted:
     description: Self-host trying of a branch here, a branch only on GitHub or an open PR, downloading it first and warning before running someone else's code.
     fingerprint: "26093743"
-  startTestCopy:
-    description: '"Try in a test copy" for a branch of the customised copy: finds or makes its working copy and starts it as a separate test copy, answering once it is up.'
-    fingerprint: 297a4c9f
-  stopTestCopy:
-    description: Stops a test copy and, when asked, deletes its folder, then lets the open projects forget Claude's working copies that were in it.
-    fingerprint: d2c70269
   tryCustomBranch:
     description: Asks the branch-space command to switch the installed app to a branch of the person's customised copy once Claude has finished.
     fingerprint: 0d7b8f9d
