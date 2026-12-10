@@ -310,7 +310,7 @@ usual). A part with only out-of-date descriptions gets no new ones.
 
 - **Getting there:** a branch's side panel (any branch: the main line, Claude's branches, branches on the
   remote) gets **View in Code Space**. The camera glides sideways into a second space showing that branch's code;
-  **← Branches** returns. (The design also named an end-dot menu, but clicking an end-dot just selects the branch and there
+  **← Branch Space** returns. (The design also named an end-dot menu, but clicking an end-dot just selects the branch and there
   is no menu, so the side panel is the way in.) A picker in Code Space switches to another branch without going
   back; because the layout is stable, the view stays where it is (the selected file stays exactly in place). The
   PR review view links to it too (**See it in Code Space**, next to the PR's details and under “What it touches”):

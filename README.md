@@ -136,7 +136,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   functions appear around it. The same file is in the same place on every branch, so switching branches (the
   picker at the top) doesn't reshuffle anything. Search (`/`) flies to a name, a path or a word from a description.
   Click anything to read what it is for (and whether Claude wrote that, it came from a comment, or it may be out of
-  date), what it uses and what uses it, and its code. **← Branches** goes back. See `docs/code-space.md`.
+  date), what it uses and what uses it, and its code. **← Branch Space** goes back. See `docs/code-space.md`.
   **Show what changed** (on for any branch but the main line) colours what the branch changed since it started:
   new code glows green, changed amber, code taken out shows as a red outline, and everything else turns grey and
   fades; unchanged code that uses what changed gets a dashed ring (**may be affected**), and the spots the review

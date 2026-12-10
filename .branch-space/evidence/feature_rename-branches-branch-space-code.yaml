@@ -1,0 +1,25 @@
+done:
+  - In Code Space the back button and the edge switch say "Branch Space" instead of "Branches"
+  - Review labels ("← Review", "← Back to the review") are unchanged
+  - README and docs/code-space.md name the new label
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Code Space's back button and edge switch read "← Branch Space" / "Branch Space"
+    done: [1, 2]
+    files: [web/src/App.jsx, web/src/CodeSpace.jsx]
+    evidence:
+      - { kind: command, what: No old label left in the code and docs, command: "! grep -rn \"← Branches\" web/src README.md docs", result: "No matches" }
+      - { kind: command, what: New label present in the code, command: "grep -c \"← Branch Space\" web/src/CodeSpace.jsx web/src/App.jsx", expect: "Branch Space" }
+      - { kind: command, what: Review labels unchanged, command: "grep -c \"← Review\" web/src/App.jsx", expect: "Review" }
+  - claim: README and the Code Space doc refer to the back button by its new name
+    done: [3]
+    files: [README.md, docs/code-space.md]
+    evidence:
+      - { kind: command, what: Docs name the new label, command: "grep -c \"\\*\\*← Branch Space\\*\\*\" README.md docs/code-space.md", expect: "Branch Space" }
+  - claim: The project's checks still pass after the rename
+    done: [1]
+    files: [web/src/App.jsx, web/src/CodeSpace.jsx]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint", result: "Exit 0" }
+      - { kind: command, what: Build, command: "npx vite build", result: "Exit 0" }
+      - { kind: test, what: Full test suite, test: "server/*.test.js", result: "0 failing" }
