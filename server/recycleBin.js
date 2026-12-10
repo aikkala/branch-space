@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +11,10 @@ import path from 'node:path';
 // Linux: the bin every desktop shows (the freedesktop.org trash specification): `~/.local/share/Trash`, or, for a file
 // on another disk, that disk's own `.Trash/<user>` or `.Trash-<user>` folder. Each file gets a small `.trashinfo` file
 // saying where it was and when it went, which is what "Restore" uses. Mac: `~/.Trash` (for files on the same disk).
-// Windows: not yet, so nothing is deleted there.
+// Windows: the Recycle Bin of the disk the file is on, `<disk>\$Recycle.Bin\<the person's SID>`, the same folder File
+// Explorer uses. The file is renamed to `$R<six letters>.<ext>` there, next to a small `$I<the same>.<ext>` note saying
+// where it was, how big it is and when it went (what "Restore" uses). That folder is never made here: Windows makes it,
+// with the rights it needs, the first time something on that disk is deleted.
 
 /** The longest name a file gets in the bin, in bytes (its .trashinfo name must fit in 255 too). */
 const MAX_NAME_BYTES = 230;
@@ -57,18 +62,19 @@ function ownFolder(dir, uid) {
 
 /**
  * The bin for files in `folder`: { files: the folder they go into, info: where their .trashinfo files go (null on a
- * Mac), top: the disk's top folder when it isn't the home disk's bin, or null }. Makes the bin's folders when they
- * aren't there yet (not with `make` false: then it is only looked whether it could be used). Throws a BinError in plain
- * words when that bin can't be used. The other options are for tests.
+ * Mac and Windows), top: the disk's top folder when it isn't the home disk's bin, or null, windows: true for a Windows
+ * Recycle Bin }. Makes the bin's folders when they aren't there yet (never on Windows, and not with `make` false: then
+ * it is only looked whether it could be used). Throws a BinError in plain words when that bin can't be used. The other
+ * options are for tests (`sid` and `top` for Windows: the person's SID and the disk's top folder).
  */
-export function binFor(folder, { make = true, platform = process.platform, home = os.homedir(), env = process.env, uid = process.getuid?.() ?? 0 } = {}) {
-  if (platform === 'win32') throw new BinError('Branch Space can\'t use the Recycle Bin on Windows yet.');
+export function binFor(folder, { make = true, platform = process.platform, home = os.homedir(), env = process.env, uid = process.getuid?.() ?? 0, sid, top } = {}) {
   let disk;
   try {
     disk = fs.statSync(folder).dev;
   } catch {
     throw new BinError('The folder isn\'t there any more.');
   }
+  if (platform === 'win32') return windowsBin(folder, { sid, top });
   const mac = platform === 'darwin';
   // (A program packed as a snap, such as VS Code, gives what is started from it a data folder of its own: a bin there
   // would never show on the desktop.)
@@ -98,6 +104,92 @@ export function binFor(folder, { make = true, platform = process.platform, home 
   }
 }
 
+let mySid;
+/** The person's security identifier (SID) on this Windows computer, which names their own folder in each Recycle Bin. */
+function windowsSid() {
+  if (mySid === undefined) {
+    try {
+      const out = execFileSync('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+      mySid = /S-1-[0-9-]+/.exec(out)?.[0] ?? null;
+    } catch {
+      mySid = null;
+    }
+  }
+  return mySid;
+}
+
+/**
+ * The Recycle Bin for files in `folder` on Windows (see binFor). It must be there already, a real folder of its own (not
+ * a link to somewhere else) that can be written to. `sid` and `top` (the disk's top folder) are for tests.
+ */
+function windowsBin(folder, { sid = windowsSid(), top } = {}) {
+  if (!sid) throw new BinError('Branch Space couldn\'t find out who you are on this computer, which the Recycle Bin needs.');
+  try {
+    const at = top ?? topOf(folder);
+    const files = path.join(at, '$Recycle.Bin', sid);
+    const st = fs.lstatSync(files);
+    // (A link, or a junction, isn't a folder here.)
+    if (!st.isDirectory()) throw new Error('not a folder');
+    fs.accessSync(files, fs.constants.W_OK);
+    return { files, info: null, top: null, windows: true };
+  } catch {
+    throw new BinError('The disk these files are on has no Recycle Bin Branch Space can use yet. Deleting any file on that disk in File Explorer once sets it up.');
+  }
+}
+
+/** The six letters naming a file in a Windows Recycle Bin, as Windows makes them. */
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const recycledName = () => Array.from({ length: 6 }, () => ABC[randomInt(ABC.length)]).join('');
+
+/** The seconds between 1601, where Windows starts counting, and 1970. */
+const FROM_1601_S = 11644473600n;
+
+/**
+ * The `$I` note of a file in a Windows Recycle Bin (the form Windows 10 and later write): where it was (`was`, its full
+ * path), how big it was and when it went.
+ */
+export function recycleNote(was, size, now) {
+  const where = Buffer.from(`${was}\0`, 'utf16le');
+  const head = Buffer.alloc(28);
+  head.writeBigInt64LE(2n, 0);
+  head.writeBigInt64LE(BigInt(size), 8);
+  head.writeBigInt64LE((BigInt(now.getTime()) + FROM_1601_S * 1000n) * 10000n, 16);
+  head.writeInt32LE(where.length / 2, 24);
+  return Buffer.concat([head, where]);
+}
+
+/** Move `full` into a Windows Recycle Bin (see moveToBin). */
+function recycle(full, bin, now) {
+  const ext = path.extname(path.basename(full));
+  const st = fs.lstatSync(full);
+  const note = recycleNote(full, st.size, now);
+  for (let n = 0; n < 1000; n++) {
+    const name = recycledName();
+    const to = path.join(bin.files, `$R${name}${ext}`);
+    const info = path.join(bin.files, `$I${name}${ext}`);
+    // (Making the note first takes the name, as on Linux.)
+    try {
+      fs.writeFileSync(info, note, { flag: 'wx' });
+    } catch (err) {
+      if (err.code === 'EEXIST') continue;
+      throw err;
+    }
+    const undo = () => fs.rmSync(info, { force: true });
+    if (fs.lstatSync(to, { throwIfNoEntry: false })) {
+      undo();
+      continue;
+    }
+    try {
+      fs.renameSync(full, to);
+      return to;
+    } catch (err) {
+      undo();
+      throw err;
+    }
+  }
+  throw new Error('no free name in the bin');
+}
+
 /** A time as the bin's .trashinfo files write it ("2026-12-10T14:05:09", the computer's own time). */
 function stamp(date) {
   const two = (n) => String(n).padStart(2, '0');
@@ -119,6 +211,7 @@ function binName(name, n) {
  * thrown and the file is where it was. Returns its new place.
  */
 export function moveToBin(full, bin, { now = new Date() } = {}) {
+  if (bin.windows) return recycle(full, bin, now);
   const was = bin.top ? path.relative(bin.top, full) : full;
   const note = `[Trash Info]\nPath=${was.split(path.sep).map(encodeURIComponent).join('/')}\nDeletionDate=${stamp(now)}\n`;
   for (let n = 1; n < 1000; n++) {
