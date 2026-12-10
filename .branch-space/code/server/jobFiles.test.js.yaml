@@ -1,0 +1,2 @@
+description: "Tests for which files a Console job made and moving them to the computer's bin: files from something else during the run, files changed afterwards, git's files, links leading outside the folder, several runs in one tab, incomplete records, the bin not being usable, and that the other ways a tab goes never touch the files."
+symbols: {}

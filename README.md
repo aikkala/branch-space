@@ -424,6 +424,14 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Run 2**, …) that you can switch between, each showing its own branch and version; they run without the approval
   step, as you chose them yourself. While a job runs, its tab has the same answer box and **Stop** button as a card.
   **Close tab** puts a finished job away under **Closed**, from where it can be opened again, so tabs don't pile up.
+  **Remove** there deletes a closed tab and its saved output for good, after asking. Tick **Also delete files** to
+  also clear away the files its runs made in the project: Branch Space notes the new files in the job's folder before
+  and after each run, and which of them the job itself was seen writing (on Linux). Those are listed under **Made by
+  this job** and start ticked; other new files that showed up meanwhile (perhaps yours, Claude's or another job's) are
+  under **Appeared while it ran**, unticked. Files that were there before, are part of the project's saved versions, or
+  changed after the run are never offered. The ticked files go to your computer's bin, so you can take them back;
+  disk space is freed only when you empty the bin. Nothing is deleted while a job or Claude works in that folder, and
+  **Remove all** and the automatic clearing of old closed tabs never delete files.
   Drag a tab left or right to put the tabs in the order you like (a bar shows where it will land, and the row slides when
   you reach its end), press **Ctrl+Shift+Left** or **Right** on a tab, or, on a touch screen, press and hold a tab for
   **Move left** and **Move right**. The order is kept with the project, the same in every browser; new tabs and ones

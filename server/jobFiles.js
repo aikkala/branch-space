@@ -553,7 +553,7 @@ export class JobFiles {
    * nothing may be deleted there now (a job runs there), or null. Throws, with nothing moved, when it is busy or the bin can't
    * be used. Returns { moved: [{ path, size }], kept: [{ path, why }], gone: how many weren't there any more }.
    */
-  async remove(runs, keys, { busy = () => null } = {}) {
+  async remove(runs, keys, { busy } = {}) {
     await this.settled(runs.map((r) => r.id));
     const known = new Map([...this.merge(runs).values()].map((f) => [f.key, f]));
     const picked = [...new Set(keys.map(String))];
@@ -568,7 +568,7 @@ export class JobFiles {
     for (const k of picked) if (!may.has(k)) leave(known.get(k), out.get(k) ?? 'changed');
     const stop = (list) => {
       for (const root of new Set(list.map((f) => f.root))) {
-        const why = busy(root);
+        const why = busy?.(root);
         if (why) return why;
       }
       return null;
