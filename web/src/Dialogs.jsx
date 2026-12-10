@@ -7,7 +7,7 @@ import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './A
 import { taskStartBranch, taskStartNote } from './taskStart.js';
 import { canEditTask, canPlanAndBuild, canSendTask, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
-import { Markdown } from './Markdown.jsx';
+import { MarkdownField } from './MarkdownField.jsx';
 import { JOIN_WORDS, joinButtonText } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
 
@@ -517,7 +517,6 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
   const [runApp, setRunApp] = useState(canRunApp);
-  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   // Claude writing the text: { status: 'writing' | 'done' | 'failed', title, body, error, used }
@@ -616,21 +615,7 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
           Title
           <input ref={ref} className="plain" value={title} onChange={edit(setTitle)} />
         </label>
-        <label>
-          What does it change, and why?
-          {!preview && <textarea rows={12} value={body} onChange={edit(setBody)} />}
-        </label>
-        {preview && (
-          <div className="pr-preview md-preview">
-            {body.trim() ? <Markdown text={body} /> : <p className="muted">Nothing written yet.</p>}
-          </div>
-        )}
-        <div className="pr-preview-toggle">
-          <button type="button" className="link" onClick={() => setPreview(!preview)}>
-            {preview ? '✎ Back to writing' : '👁 Preview how it will look'}
-          </button>
-          <span className="muted"> You can write it with Markdown (# headings, **bold**, - lists, `code`).</span>
-        </div>
+        <MarkdownField label="What does it change, and why?" rows={12} value={body} onChange={edit(setBody)} />
         {canRunApp && (
           <label className="check">
             <input type="checkbox" checked={runApp} onChange={(e) => setRunApp(e.target.checked)} />

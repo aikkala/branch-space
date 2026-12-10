@@ -1,0 +1,26 @@
+done:
+  - The Suggest window can switch between writing the description and seeing how it will look, with "Nothing written yet." when empty
+  - The Suggest window has the same Markdown hint and look as the Create a PR window
+  - Both windows use one shared piece, and Create a PR works as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: In the Suggest window, "Preview how it will look" shows the description formatted, and "Back to writing" brings the text box back.
+    done: [1, 2]
+    files: [web/src/Suggest.jsx, web/src/MarkdownField.jsx]
+    evidence:
+      - { kind: test, what: Description box tests, test: server/markdownField.test.js }
+      - { kind: picture, what: Suggest window while writing (real window, made-up sample data), file: suggest-writing.png }
+      - { kind: picture, what: Suggest window showing the preview (real window, made-up sample data), file: suggest-preview.png }
+      - { kind: text, what: Empty description, text: "The \"Nothing written yet.\" message is checked in the test by reading the code; it was not photographed." }
+  - claim: Create a PR now uses the same shared description box and looks as before.
+    done: [3]
+    files: [web/src/Dialogs.jsx, web/src/MarkdownField.jsx]
+    evidence:
+      - { kind: test, what: Description box tests, test: server/markdownField.test.js }
+      - { kind: picture, what: Create a PR showing the preview, file: pr-preview.png }
+      - { kind: command, what: The page still builds, command: "npm install && npx vite build", expect: built in }
+  - claim: The new shared box is described in the project's code descriptions.
+    done: [3]
+    files: [.branch-space/system.yaml, .branch-space/code/web/src/MarkdownField.jsx.yaml, server/markdownField.test.js]
+    evidence:
+      - { kind: command, what: The description of the new box, command: "cat .branch-space/code/web/src/MarkdownField.jsx.yaml", expect: MarkdownField }
