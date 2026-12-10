@@ -1,0 +1,59 @@
+done:
+  - Each Console run notes the new files in its folder (before and after it ran) and which of them its own processes were seen writing (Linux /proc); this is saved with the run, skipping tools' folders and links, and a folder too big to compare or an incomplete record gives no files for that run, with the reason
+  - '"Remove" on a closed tab opens a window in the app''s style instead of the browser''s question; removing only the tab is the default and "Also delete files" starts unticked'
+  - 'With it ticked, the files of all the tab''s runs show in two groups with path, size and a total: "Made by this job" ticked, "Appeared while it ran" unticked with a plain explanation, every tick changeable; it says when another job or Claude worked in the same folder'
+  - Files that existed before the run, are kept by git, changed after the run ended (unless a later run of the same tab was seen writing them) or are gone are never offered
+  - Right before deleting, the server checks again (only files on its own record, inside the job's folder after resolving links, unchanged), never follows paths from the page, and refuses while another job (or Claude) works in that folder
+  - Files go to the computer's bin, the window says disk space is freed only when the bin is emptied, and when the bin can't be used nothing is deleted and it says so
+  - It reports what was moved and what wasn't, and why; when some couldn't be moved the tab stays to try again; folders stay
+  - Jobs from before this feature get the normal removal with a short note, and "Remove all" and the automatic clearing of old closed tabs never delete files
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each run's new files are noted with their size and times, split into those the job was seen writing and the rest, without slowing the job or following links, and an incomplete record offers nothing and says why
+    done: [1, 4]
+    workflow: remove-tab-with-files
+    files: [server/jobFiles.js, server/chatJobs.js, server/chatRuns.js, server/pty.js, server/consoles.js, server/jobFiles.test.js]
+    evidence:
+      - { kind: test, what: "Files from another job, Claude or the person; files changed afterwards; git's files; links out of the folder; several runs in one tab; incomplete records", test: server/jobFiles.test.js }
+      - kind: command
+        what: The record tests
+        command: "node --test server/jobFiles.test.js"
+        expect: "fail 0"
+        result: "20 pass, 0 fail (on Linux; the tests that need /proc are skipped elsewhere)"
+  - claim: Removing a closed tab with files moves only checked files from the server's own record to the computer's bin, refusing while a job or Claude works in the folder, keeping the tab when some stay, and the other ways a tab goes never touch files
+    done: [5, 6, 7, 8]
+    workflow: remove-tab-with-files
+    files: [server/consoleTabs.js, server/project.js, server/index.js, server/recycleBin.js, server/jobFilesRoutes.test.js]
+    evidence:
+      - { kind: test, what: "Through the app's own routes: the list, picking by the server's names, a path refused, Claude at work in the folder, plain removal", test: server/jobFilesRoutes.test.js }
+      - { kind: test, what: "Bin not usable, a file that can't be moved, checked again right before, paths from the page refused, Remove all and automatic clearing", test: server/jobFiles.test.js }
+  - claim: '"Remove" opens a window in the app''s style with "Also delete files" unticked; ticked, it lists the files in the two groups with sizes and a total, says who else worked there, and afterwards says what went to the bin and what stayed'
+    done: [2, 3, 6, 7, 8]
+    workflow: remove-tab-with-files
+    files: [web/src/RemoveTab.jsx, web/src/jobFiles.js, web/src/Console.jsx, web/src/styles.css, server/jobFilesView.test.js]
+    evidence:
+      - { kind: test, what: "What starts ticked, totals, the words for others at work, left-out files, old jobs and how it went; no browser question; colours only from the CSS variables", test: server/jobFilesView.test.js }
+      - { kind: picture, what: The window as it opens, only the tab ticked for removal, file: 1-remove-tab-default.png }
+      - { kind: picture, what: "Also delete files ticked: two groups, another job noted, the bin note and the total", file: 2-files-in-two-groups.png }
+      - { kind: picture, what: Refused while a job runs in the same folder, file: 3-refused-while-a-job-runs.png }
+      - { kind: picture, what: "A file changed while the window was open: the rest went to the bin, the tab stays", file: 4-some-could-not-be-moved.png }
+      - { kind: picture, what: After trying again the tab is removed, file: 5-tab-removed.png }
+      - { kind: picture, what: A job from before this feature, just the removal with a short note, file: 6-job-from-before.png }
+      - { kind: picture, what: The bin can't be used, so no files are offered, file: 7-no-bin.png }
+      - { kind: picture, what: On a phone, file: 8-phone.png }
+      - kind: text
+        what: Checked in a real browser
+        text: "A throwaway project in a temporary folder (its own data folder, home and bin) was opened with openProject and the built page served for it; headless Chrome clicked through it with real mouse clicks (browser-check.mjs, kept in the branch's results folder). The app's own server was never started."
+        result: "30 of 30 checks passed, no errors on the page and no browser questions (browser-check.txt in the evidence folder)"
+  - claim: The Code Space descriptions, the system map (with a new workflow) and the README describe the new files and the removal with files
+    done: []
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/feature_offer-delete-job-s-files-2.yaml]
+    evidence:
+      - { kind: command, what: No description of the changed files is out of date, command: "node bin/branch-space.js map status", result: "Only entries in files this work didn't touch are listed" }
+  - claim: Nothing else broke
+    done: []
+    files: []
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1323 pass, 0 fail" }
+      - { kind: command, what: React's rules of hooks, command: "npm run lint", result: "no problems" }
+      - { kind: command, what: The page builds, command: "npx vite build", result: "built" }

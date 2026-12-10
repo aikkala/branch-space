@@ -34,9 +34,12 @@ symbols:
   PtySession.signalAll:
     description: "Sends a signal to everything in the terminal, the program it was started with as well as what runs in its foreground: how a job that ignores Ctrl+C is ended at once."
     fingerprint: 52cda94d
+  childPids:
+    description: "The processes a process started that still run, as Linux's /proc says; none where it can't be told."
+    fingerprint: 301bf877
   readsTerminal:
     description: "Whether the program in a terminal's foreground is waiting, right now, for something to be typed: asks Linux whether one of its processes is blocked reading from a terminal. Can't tell (and says so) on other systems."
-    fingerprint: "63517567"
+    fingerprint: "59c22713"
   PtySession.readsInput:
     description: "Whether what runs in the terminal waits for something to be typed right now, where the computer can tell."
     fingerprint: bc9737f4

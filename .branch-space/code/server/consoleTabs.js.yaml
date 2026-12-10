@@ -1,4 +1,4 @@
-description: "The shared Console: one for the whole project, shown beside every chat, made of jobs from all branches and chats. Each tab is one job with its runs as a history (run 1, run 2, …), each run tied to the version of the code it ran on; finished tabs can be closed, opened again from a history of closed tabs, or removed from it for good. Also what Claude in any chat is told about the Console with each message."
+description: "The shared Console: one for the whole project, shown beside every chat, made of jobs from all branches and chats. Each tab is one job with its runs as a history (run 1, run 2, …), each run tied to the version of the code it ran on; finished tabs can be closed, opened again from a history of closed tabs, or removed from it for good, optionally with the files their runs made. Also what Claude in any chat is told about the Console with each message."
 symbols:
   tidyOrder:
     description: "The order the open tabs are shown in: the saved one without tabs that are gone or closed, then the open tabs it doesn't mention, in the order they were opened."
@@ -9,7 +9,7 @@ symbols:
   ConsoleTabs:
     description: The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number ("tab 3", never reused), name, runs and the chat it came from, and the order the person put the open ones in (new and reopened tabs go at the end). Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes.
     notes: A tab whose runs have all gone goes too. Only the newest closed tabs, as many as Settings → Chats says (40 unless changed), (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output.
-    fingerprint: dc7d51d2
+    fingerprint: 99b66d69
   ConsoleTabs.open:
     description: "Opens a new tab for a job: one moved there from a chat's card, one Claude ran straight in the Console, or one the person started with \"New job\". Moving a job that already has a tab gives that tab."
     fingerprint: bccf07b0
@@ -26,10 +26,16 @@ symbols:
     description: Removes the oldest closed tabs beyond the number Settings allows, with their runs' saved output; runs after a tab closes and straight away when the setting is lowered.
     fingerprint: 393420cb
   ConsoleTabs.remove:
-    description: Removes one closed tab for good, with its runs and their saved output (the same way the automatic pruning drops a tab). Refuses a tab that is still open or has a run going.
+    description: Removes one closed tab for good, with its runs and their saved output (the same way the automatic pruning drops a tab). Refuses a tab that is still open or has a run going. The files its runs made stay.
     fingerprint: 8a397082
+  ConsoleTabs.files:
+    description: "The files a closed tab's runs made that may be deleted with it, for \"Also delete files\" (see JobFiles.offer)."
+    fingerprint: 6fadc7d8
+  ConsoleTabs.removeWithFiles:
+    description: "\"Also delete files\": moves the files the person picked to the computer's bin, then removes the tab for good. When some couldn't be moved, or the tab was opened again meanwhile, the tab stays so the person can try again."
+    fingerprint: f504da37
   ConsoleTabs.removeClosed:
-    description: Removes every closed tab for good, with its runs and saved output; open tabs and tabs with a run going are left.
+    description: Removes every closed tab for good, with its runs and saved output; open tabs and tabs with a run going are left. Never deletes files the jobs made.
     fingerprint: 858f32ef
   ConsoleTabs.jobGone:
     description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."

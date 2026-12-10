@@ -1,0 +1,12 @@
+description: "The computer's bin (trash), where the files a Console job made go when the person deletes them with its tab, so they can be taken back until the bin is emptied. Files are only ever renamed into the bin on their own disk, never copied or deleted; when that can't be done they stay where they were."
+notes: "Linux uses the bin every desktop shows (with the note \"Restore\" needs), or a disk's own bin for files on another disk; a Mac uses ~/.Trash for files on the same disk. Windows isn't supported yet, so nothing is deleted there."
+symbols:
+  BinError:
+    description: "Why the bin can't be used, in plain words for the person."
+    fingerprint: a6b6cc9e
+  binFor:
+    description: "The bin for files in a folder: the person's own when it is on the same disk, else that disk's own bin. Says in plain words when no bin can be used; can also only look whether one could be, without making anything."
+    fingerprint: e136e68d
+  moveToBin:
+    description: "Moves one file into the bin under a name of its own there (never replacing a file already in it), with the note saying where it came from and when."
+    fingerprint: 7ae57cd5

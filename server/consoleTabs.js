@@ -15,7 +15,8 @@ import { blankSecrets } from './secrets.js';
 // command first. Each run is a job of its own, with the version of the code it ran on (branch, commit, and whether its
 // folder had changes not yet committed), so earlier runs can be compared with later ones. Finished tabs can be
 // closed; closed tabs are kept in a history the person can reopen, until there are too many (Settings → Chats, MAX_CLOSED
-// when nothing was chosen).
+// when nothing was chosen). Removing one for good can take the files its runs made along, to the computer's bin, when
+// the person asks for it (see removeWithFiles); nothing else here ever touches those.
 //
 // Claude in any chat is told the Console's tabs with each message (see consoleNote), and may read every run's whole
 // saved output.
@@ -67,6 +68,7 @@ export class ConsoleTabs extends EventEmitter {
     this.tabs = new Map();
     this.lastN = 0;
     this.order = [];
+    this.removing = new Set(); // ids of tabs whose files are being moved to the bin right now
     this.load();
     // (The runs of open tabs are kept however old they are; a run that goes leaves its tab.)
     jobs.keeps = (j) => !!j.tab && this.tabs.get(j.tab)?.closed === false;
@@ -256,13 +258,42 @@ export class ConsoleTabs extends EventEmitter {
     this.emit('tabGone', id);
   }
 
-  /** Remove closed tab `id` for good, with its runs and their saved output. Open tabs and tabs with a run going are refused. */
+  /**
+   * Remove closed tab `id` for good, with its runs and their saved output. Open tabs and tabs with a run going are
+   * refused. The files its runs made in the project stay (see removeWithFiles), as with every other way a tab goes.
+   */
   remove(id) {
     const t = this.mustGet(id);
     if (!t.closed) throw new Error('Close this tab first; only closed tabs can be removed.');
     if (this.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
     this.drop(id);
     return id;
+  }
+
+  /** The files the runs of tab `id` made that may be deleted with it (see offer in jobFiles.js), for "Also delete files". */
+  async files(id) {
+    return this.jobs.madeFiles(this.mustGet(id).runs);
+  }
+
+  /**
+   * "Also delete files": move the files `keys` (as `files` named them) to the computer's bin, then remove closed tab `id`
+   * for good. When some couldn't be moved, the tab stays, so the person can try again. Returns { removed: [the tab's id,
+   * if it went], moved, kept, gone } (see remove in jobFiles.js); throws, with nothing deleted, when it can't be done now.
+   */
+  async removeWithFiles(id, keys = []) {
+    const t = this.mustGet(id);
+    if (!t.closed) throw new Error('Close this tab first; only closed tabs can be removed.');
+    if (this.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
+    if (this.removing.has(id)) throw new Error('This tab is being removed already.');
+    this.removing.add(id);
+    try {
+      const done = await this.jobs.removeFiles(t.runs, keys);
+      // (Opened again meanwhile, from another window: it stays.)
+      const stays = done.kept.length > 0 || !this.tabs.get(id)?.closed || this.busy(t);
+      return { ...done, removed: stays ? [] : [this.remove(id)] };
+    } finally {
+      this.removing.delete(id);
+    }
   }
 
   /** Remove every closed tab for good (those with a run going stay). Returns the ids removed. */

@@ -599,7 +599,8 @@ function findRecent(id) {
 
 // ---- routes -------------------------------------------------------------------------------------------------
 const app = express();
-app.use(express.json());
+// (Room for a long list of ticked files, see the Console's "Also delete files".)
+app.use(express.json({ limit: '1mb' }));
 
 function wrap(fn) {
   return (req, res) =>

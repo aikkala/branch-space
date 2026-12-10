@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
@@ -6,6 +7,7 @@ import { JobInput, JobOutput } from './JobCard.jsx';
 import { jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
+import { RemoveTabDialog } from './RemoveTab.jsx';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -89,6 +91,8 @@ function useSplit(tabs) {
 export function Console({ tabs = [], order = null, jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
   const [state, change] = useSplit(tabs);
   const [live, setLive] = useState(null); // the first half's share while the divider is dragged
+  // The closed tab being removed, as it was: its window stays to say how it went, also once the tab (or the list) is gone.
+  const [removing, setRemoving] = useState(null); // { tab, title, runs }
   const area = useRef(null);
   const size = useSize(area);
   const open = openTabs(tabs, order);
@@ -125,7 +129,8 @@ export function Console({ tabs = [], order = null, jobs = [], branches = [], def
           <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch}
                   onStarted={(tab) => showIn(h.key, tab.id)} onCancel={open.length ? () => change((s) => setView(s, 'tab', h.key)) : null} />
         )}
-        {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)} />}
+        {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
+                                             onRemove={(t) => setRemoving({ tab: t, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length })} />}
         {h.view === 'tab' && !shown && !isSplit(state) && (
           <div className="console-empty muted small">
             <p>Nothing in the Console yet.</p>
@@ -178,6 +183,7 @@ export function Console({ tabs = [], order = null, jobs = [], branches = [], def
         <div ref={area} className={`console-halves ${two ? layout : 'single'}`}>{halves}</div>
         {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
       </div>
+      {removing && createPortal(<RemoveTabDialog key={removing.tab.id} {...removing} onClose={() => setRemoving(null)} />, document.body)}
     </div>
   );
 }
@@ -457,10 +463,11 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
 
 /**
  * The closed tabs, latest closed first, each with its command, how many runs and the last one's version, "Open again" and
- * "Remove" (for good, with its output, after asking); "Remove all" at the top does so for every closed tab. The list
+ * "Remove" (for good, with its output: `onRemove(tab)` opens the window that asks, where files its runs made can go too,
+ * see RemoveTab.jsx); "Remove all" at the top removes every closed tab after asking, and never any files. The list
  * itself updates as the server tells the page a tab is gone.
  */
-function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
+function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
   const [removing, setRemoving] = useState(false);
   const reopen = async (t) => {
     try {
@@ -470,20 +477,9 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
       toast?.(err.message, 'error');
     }
   };
-  const remove = async (t) => {
-    if (!window.confirm('Remove this tab and its output for good? This can\'t be undone.')) return;
-    setRemoving(true);
-    try {
-      await api(`/api/console/tabs/${encodeURIComponent(t.id)}/remove`, {});
-    } catch (err) {
-      toast?.(err.message, 'error');
-    } finally {
-      setRemoving(false);
-    }
-  };
   const removeAll = async () => {
     const n = tabs.length;
-    if (!window.confirm(`Remove ${n === 1 ? 'the closed tab' : `all ${n} closed tabs`} and ${n === 1 ? 'its' : 'their'} output for good? This can't be undone.`)) return;
+    if (!window.confirm(`Remove ${n === 1 ? 'the closed tab' : `all ${n} closed tabs`} and ${n === 1 ? 'its' : 'their'} output for good? This can't be undone. Files the jobs made in the project stay.`)) return;
     setRemoving(true);
     try {
       await api('/api/console/closed/remove', {});
@@ -499,7 +495,7 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
         <h3 className="small">Closed tabs</h3>
         {tabs.length > 0 && (
           <button type="button" className="link small console-closed-remove-all" disabled={removing} onClick={removeAll}
-                  title="Remove every closed tab and its output for good">Remove all</button>
+                  title="Remove every closed tab and its output for good (the files their jobs made stay)">Remove all</button>
         )}
       </div>
       <p className="muted small">Their output is kept (and Claude can still read it). Open one again to see it or run it again, or remove it for good.</p>
@@ -517,8 +513,8 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened }) {
               </div>
               <span className="console-closed-buttons">
                 <button type="button" className="console-closed-open" onClick={() => reopen(t)} title="Open this tab again">Open again</button>
-                <button type="button" className="console-closed-remove" disabled={removing} onClick={() => remove(t)}
-                        title="Remove this tab and its output for good">Remove</button>
+                <button type="button" className="console-closed-remove" disabled={removing} onClick={() => onRemove(t)}
+                        title="Remove this tab and its output for good (it asks first, also whether to delete the files it made)">Remove</button>
               </span>
             </li>
           );
