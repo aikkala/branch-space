@@ -1,0 +1,16 @@
+done:
+  - The phone layout also switches on for touch screens with no hover up to 900px wide (large phones, "desktop site"), with JS query and CSS rule identical
+  - The phone top bar has no leftover border or padding on its button groups
+  - Computers and tablets with a mouse are unaffected
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Large upright phones and desktop-site widths get the phone layout, and the JS query matches the CSS rule
+    done: [1, 3]
+    files: [web/src/touch.js, web/src/styles.css, server/touch.test.js, server/homeScreen.test.js]
+    evidence:
+      - { kind: test, what: Query and CSS match tests, test: server/touch.test.js }
+  - claim: The phone top bar's groups lose the divider line and padding that made the rows uneven
+    done: [2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: text, what: The divider rule outranked the phone rule, so it is now overridden, text: "CSS reasoning only; not viewed on a real phone" }

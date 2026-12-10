@@ -2708,7 +2708,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .toasts { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .modal.win { max-height: calc(100vh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 
-@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
   /* Under the notch and the home bar: the bars, sheets and buttons below pad themselves (see above). */
   #root { padding: 0; }
   /* The top bar (the 'phone' layout from TopBarFit.jsx), in rows that line up with the screen's edges:
@@ -2720,7 +2720,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
   .branch-topbar.phone > .topbar-start { grid-row: 1; grid-column: 1; }
   .branch-topbar.phone > .topbar-actions { display: contents; }
-  .branch-topbar.phone > .topbar-actions > .tb-group { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; flex-wrap: wrap; justify-content: flex-start; border-left: 0; padding-left: 0; }
+  .branch-topbar.phone > .topbar-actions > .tb-group { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; flex-wrap: wrap; justify-content: flex-start; border-left: 0 !important; padding-left: 0 !important; }
   .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 4; }
   .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 2; justify-self: end; flex-wrap: nowrap; }
   .branch-topbar.phone > .topbar-middle { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; display: flex; flex-wrap: nowrap; gap: 8px; }
