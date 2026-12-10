@@ -1,0 +1,10 @@
+done:
+  - A command sent to the Console's queue and removed before it ran has a chat line saying it was taken out of the queue, not "Ran in the Console"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat line of a command taken out of the queue before it ran reads "Taken out of the queue, Console tab N", also for one moved to the Console while waiting; one that started and was stopped still reads as run
+    done: [1]
+    files: [web/src/consoleTabs.js, server/consolesView.test.js, server/queueRoutes.test.js, .branch-space/code/web/src/consoleTabs.js.yaml, .branch-space/evidence/feature_say-taken-out-queue-console.yaml]
+    evidence:
+      - { kind: test, what: "Wording, and a real removal from the Console's queue through the server", test: [server/consolesView.test.js, server/queueRoutes.test.js] }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1263 tests, all pass; lint and page build pass too" }

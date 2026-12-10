@@ -4,6 +4,7 @@
 // straight away runs beside them; one is taken out of the queue, one started at once with "Start now", one added from
 // the Console; and Claude is told what waits. Run with: npm test
 import { test } from 'node:test';
+import { movedWords } from '../web/src/consoleTabs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -269,14 +270,15 @@ test('a command waiting in the queue moves to the Console keeping its place, and
       '```run queue\nsh step.sh c\n```',
       '```run queue console\nsh step.sh d\n```',
       '```run\nsh step.sh e\n```',
+      '```run queue console\nsh step.sh f\n```',
     ].join('\n\n'));
     await call('/chat', { text: 'queue these', branch: 'main' });
     const view = await until(() => {
       const v = chat();
       const runs = v.messages.filter((x) => x.role === 'run');
-      return v.status === 'idle' && runs.length === 5 && runs.every((m) => !m.checking) && v;
+      return v.status === 'idle' && runs.length === 6 && runs.every((m) => !m.checking) && v;
     });
-    const [a, b, c, d, e] = view.messages.filter((m) => m.role === 'run');
+    const [a, b, c, d, e, f] = view.messages.filter((m) => m.role === 'run');
     assert.equal(d.toConsole, true, 'the card knows Claude marked it for the Console (its tick box starts ticked)');
     assert.ok(!a.toConsole);
     for (const m of [a, b, c]) await call('/chat/run/approve', { branch: 'main', id: m.id, queue: true });
@@ -307,6 +309,13 @@ test('a command waiting in the queue moves to the Console keeping its place, and
     assert.ok(card(d.id).movedTo, 'it went straight to a Console tab');
     assert.equal(job(d.id).tab, card(d.id).movedTo);
     assert.deepEqual(waitingOrder(), ['sh step.sh a', 'sh step.sh b', 'sh step.sh c', 'sh step.sh d']);
+
+    // One sent to the Console's queue and then taken out: its line in the chat says so, not that it ran.
+    await call('/chat/run/approve', { branch: 'main', id: f.id, queue: true, inConsole: true });
+    assert.match(movedWords(card(f.id)), /^Waiting in the queue in the Console, tab /);
+    await call(`/chat-jobs/${card(f.id).jobId}/unqueue`);
+    assert.equal(card(f.id).status, 'stopped');
+    assert.equal(movedWords(card(f.id)), `Taken out of the queue, Console tab ${card(f.id).tabN}`);
 
     // "In the Console" ticked on "Run now": it runs straight in a Console tab of its own.
     await call('/chat/run/approve', { branch: 'main', id: e.id, inConsole: true });
