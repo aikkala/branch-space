@@ -9,6 +9,7 @@ import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { consoleFile } from './consoles.js';
 import { ChatJobs } from './chatJobs.js';
+import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { readChatSettings } from './chatSettings.js';
 import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
@@ -123,7 +124,9 @@ export async function openProject(repoArg, opts = {}) {
   const suggestions = new Suggestions(repo, dataDir);
   // Each command the person approves in a chat runs as a job: a card in the chat with its live output, in a
   // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
-  const chatJobs = new ChatJobs(dataDir);
+  // (For the files each job makes: whether Claude is building in the folder the job runs in, see jobFiles.js.)
+  const claudeIn = (folder) => [...jobs.jobs.values()].some((j) => j.status === 'running' && j.worktree && overlaps(j.worktree, folder));
+  const chatJobs = new ChatJobs(dataDir, { files: { claudeIn } });
   // The shared Console, one for the whole project: jobs as tabs, each with its runs (see consoleTabs.js).
   const consoleTabs = new ConsoleTabs(dataDir, chatJobs, { keepClosed: () => readChatSettings().keepClosedTabs });
   // One conversation per branch; the first message continues the Claude session that built the branch.
@@ -1246,7 +1249,13 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/console/tabs/:id/close', wrap(async (req, res) => res.json({ tab: consoleTabs.close(req.params.id) })));
   router.post('/console/tabs/:id/reopen', wrap(async (req, res) => res.json({ tab: consoleTabs.reopen(req.params.id) })));
   // Closed tabs removed for good, with their runs and saved output: one, or all of them (open tabs are refused).
-  router.post('/console/tabs/:id/remove', wrap(async (req, res) => res.json({ removed: [consoleTabs.remove(req.params.id)] })));
+  // With `files` (which of the files `/files` offered, by the names it gave them) those go to the computer's bin first; the
+  // server goes by its own record of them, never by a path from the page (see removeWithFiles).
+  router.get('/console/tabs/:id/files', wrap(async (req, res) => res.json(await consoleTabs.files(req.params.id))));
+  router.post('/console/tabs/:id/remove', wrap(async (req, res) => {
+    const files = Array.isArray(req.body?.files) ? req.body.files.filter((k) => typeof k === 'string') : [];
+    res.json(files.length ? await consoleTabs.removeWithFiles(req.params.id, files) : { removed: [consoleTabs.remove(req.params.id)] });
+  }));
   router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
   // Show the tab just before tab `before`, or after all the others (null). Only how the row looks: nothing else changes.
   router.post('/console/tabs/:id/move', wrap(async (req, res) => res.json({ order: consoleTabs.move(req.params.id, req.body.before == null ? null : String(req.body.before)) })));
@@ -1857,7 +1866,7 @@ export async function openProject(repoArg, opts = {}) {
   const jobOutputsPlan = () => pickJobOutputs({
     tabs: consoleTabs.list(),
     isRunning: (id) => chatJobs.items.get(id)?.status === 'running',
-    filesOf: (id) => [chatJobs.logFile(id), chatJobs.textFile(id)].filter(Boolean),
+    filesOf: (id) => [chatJobs.logFile(id), chatJobs.textFile(id), chatJobs.files.file(id)].filter(Boolean),
     now: Date.now(),
   });
   // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.

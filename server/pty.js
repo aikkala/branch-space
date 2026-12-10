@@ -209,6 +209,27 @@ export function keepEnd(text, max = REPLAY) {
 // in /proc/<pid>/syscall.
 const READ_CALLS = { x64: [0, 17, 19, 295], arm64: [63, 65, 67, 69] };
 
+/** The processes that process `pid` started and that still run (their numbers), as Linux's /proc says; none when it can't be told. */
+export function childPids(pid, { proc = '/proc' } = {}) {
+  let tasks;
+  try {
+    tasks = readdirSync(`${proc}/${pid}/task`);
+  } catch {
+    tasks = [String(pid)];
+  }
+  const kids = [];
+  for (const t of tasks) {
+    let text = '';
+    try {
+      text = readFileSync(`${proc}/${pid}/task/${t}/children`, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const kid of text.split(/\s+/)) if (Number(kid) > 0) kids.push(Number(kid));
+  }
+  return kids;
+}
+
 /**
  * Whether the program in the foreground of the terminal that `rootPid`'s children run in is waiting, right now, for
  * something to be typed: one of the processes in the terminal's foreground is blocked reading from a terminal. Asks
@@ -230,22 +251,10 @@ export function readsTerminal(rootPid, { proc = '/proc', arch = process.arch, pl
   const found = [];
   const queue = [Number(rootPid)];
   while (queue.length && found.length < 200) {
-    const pid = queue.shift();
-    const tasks = (() => {
-      try {
-        return readdirSync(`${proc}/${pid}/task`);
-      } catch {
-        return [String(pid)];
-      }
-    })();
-    for (const t of tasks) {
-      for (const kid of (read(`${pid}/task/${t}/children`) ?? '').split(/\s+/).filter(Boolean)) {
-        const n = Number(kid);
-        if (n > 0 && !found.includes(n)) {
-          found.push(n);
-          queue.push(n);
-        }
-      }
+    for (const n of childPids(queue.shift(), { proc })) {
+      if (found.includes(n)) continue;
+      found.push(n);
+      queue.push(n);
     }
   }
   if (!found.length) return null;
