@@ -1,0 +1,12 @@
+done:
+  - The customised copy no longer shows "Send main to GitHub" in the top bar or the main line's side panel
+  - The server also refuses that request for the customised copy, pointing to Suggest
+  - Other projects keep the button
+claims:
+  - claim: The button is hidden in the customised copy and the server refuses a direct send there
+    done: [1, 2, 3]
+    files: [web/src/App.jsx, web/src/SidePanel.jsx, server/project.js]
+    evidence:
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Whole test suite passes (1225), command: npm test }
+      - { kind: text, what: Not shown in a running app (the server must not be started from a job); the change is a simple condition on the customisation flag the page already uses for other buttons }

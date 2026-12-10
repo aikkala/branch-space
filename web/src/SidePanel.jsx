@@ -229,7 +229,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         </section>
       )}
 
-      {isDefault && state.defaultVsShared && (
+      {isDefault && state.defaultVsShared && !state.customisation?.isCustomisation && (
         <SharedCopy branch={branch} cmp={state.defaultVsShared} sending={sendingMain} onSend={onSendMain} />
       )}
 
