@@ -151,9 +151,11 @@ export function rerunChoices(own, branches = [], defaultBranch = null, { ownWord
 /**
  * The one line a command's card in the chat becomes once its job is in the Console: "Moved to the Console, tab 3"; for
  * one sent there on approving it, how it stands ("Waiting in the queue in the Console, tab 3", "Running in…", "Ran in…").
+ * One taken out of the queue before its turn never ran, and says so ("Taken out of the queue, Console tab 3").
  */
 export function movedWords(m) {
   if (!m?.movedTo) return '';
+  if (m.status === 'stopped' && m.startedAt == null && m.queuedAt != null) return `Taken out of the queue, Console tab ${m.tabN ?? '?'}`;
   const where = !m.toConsole ? 'Moved to the Console'
     : m.status === 'queued' ? 'Waiting in the queue in the Console'
       : ['running', 'approved', 'asking'].includes(m.status) ? 'Running in the Console' : 'Ran in the Console';
