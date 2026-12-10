@@ -25,8 +25,10 @@ symbols:
   leftoverTestCopies:
     description: The folders the removed "Try in a test copy" feature left in Branch Space's own folder (test-copies/), with their sizes, biggest first.
     notes: Only real folders directly inside it; stray files and links are left alone.
+    fingerprint: bce592c4
   removeTestCopies:
     description: Removes those leftover test copy folders (looked up again just before) and nothing else in Branch Space's folder.
+    fingerprint: daab28c1
   planView:
     description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed) how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
     fingerprint: c49c1fd8
