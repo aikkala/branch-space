@@ -18,8 +18,10 @@ symbols:
     fingerprint: 8c0f371b
   attachedToChat:
     description: Tells whether the Console window, which has a place of its own, sits right next to the chat (on its right or left) and how, so it can keep that place when the chat moves.
+    fingerprint: b0656e38
   followChatBox:
     description: Works out where a Console window attached to the chat goes once the chat has moved or been resized, keeping its own size and its gap and height against the chat.
+    fingerprint: 91c81d2e
   tellChatMoving:
     description: Tells whoever follows the chat (the Console window) where the chat is drawn at each movement while it is dragged or resized, and when the drag ends, without the rest of the page hearing it.
     fingerprint: 539ab26a
