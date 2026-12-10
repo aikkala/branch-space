@@ -1,0 +1,46 @@
+done:
+  - On a phone held upright or sideways, Code Space's summary, workflows and colour key start hidden behind the "Key & summary" button, open under the bar over the picture (scrolling inside themselves), and close with the button or a tap on the picture
+  - Code Space's bar on a phone is compact - two rows upright, one row sideways - with the view switch, the lines choice and "Show what changed" in a "More" menu, and search folding to a button sideways; its faded background stays within the bar
+  - The picture, the overview and the connections view fit under the new bar on phones, and the overview is clearly visible under it, upright and sideways
+  - Computers look and behave as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The cause of the sideways overview problem was the bar wrapping to two rows (112px) and the overview then being pushed a further 150px down to make room for its explanation box, leaving a 100px strip at the bottom of a 390px screen
+    done: [3]
+    files: [web/src/codespaceOverview.js]
+    evidence:
+      - { kind: picture, what: Old code, sideways phone, overview view, file: before-sideways-overview.png, result: bar and boxes cover the screen; only the top of one overview box shows at the bottom }
+      - { kind: file, what: Measurements on the old code (bar height, overview top and height), file: before-measurements.json, result: "sideways overview starts at 262px and is 100px tall; upright the bar is 164px with the boxes stacked under it to 544px" }
+  - claim: On phones the summary, workflows and colour key fold into the "Key & summary" button (just ⓘ on narrow upright phones), open under the bar and scroll inside themselves, and close again with the button or a tap on the picture; following a workflow opens them so its steps stay in reach
+    done: [1]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css, .branch-space/code/web/src/CodeSpace.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Upright phone, boxes folded, file: after-upright-space.png }
+      - { kind: picture, what: Upright phone, boxes opened under the bar, file: after-upright-boxes-open.png }
+      - { kind: picture, what: Sideways phone, boxes opened under the bar, file: after-sideways-boxes-open.png }
+      - { kind: file, what: Measurements after the change, file: after-measurements.json, result: "boxes hidden at start, shown right under the bar when pressed (upright at 112px, sideways at 60px), hidden again after a tap on the picture" }
+  - claim: Code Space's bar on a phone is two rows upright (112px) and one row sideways (60px), with the view switch, lines choice and "Show what changed" in "More", and sideways search as a button that opens into a full-row search box
+    done: [2]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Upright phone with "More" open, file: after-upright-more.png }
+      - { kind: picture, what: Sideways phone with "More" open, file: after-sideways-more.png }
+      - { kind: picture, what: Sideways phone searching, file: after-sideways-search.png }
+      - { kind: command, what: Page builds, command: npx vite build }
+      - { kind: command, what: React hook rules hold, command: npm run lint }
+  - claim: On a phone the overview and the connections view start right under the bar and fill the rest of the screen (no hint is shown there), the picture's fit area follows the measured bar, and an overview wider than the screen starts scrolled to its middle
+    done: [3]
+    files: [web/src/codespaceOverview.js, web/src/CodeOverview.jsx, web/src/CodeSpace.jsx, web/src/touch.js, server/codespaceOverview.test.js, .branch-space/code/web/src/codespaceOverview.js.yaml, .branch-space/code/web/src/CodeOverview.jsx.yaml, .branch-space/code/web/src/touch.js.yaml]
+    evidence:
+      - { kind: test, what: The overview fills what is under the bar on phones, upright and sideways, test: server/codespaceOverview.test.js }
+      - { kind: picture, what: Upright phone, overview, file: after-upright-overview.png }
+      - { kind: picture, what: Sideways phone, overview, file: after-sideways-overview.png, result: "overview starts at 68px under a 60px bar and is 314px tall (was 262px and 100px)" }
+  - claim: Computers keep the same bar, boxes and overview placement
+    done: [4]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Computer, after the change, file: after-computer-space.png }
+      - { kind: picture, what: Computer, before the change, file: before-computer-space.png }
+      - { kind: text, what: Measurements, result: "bar height, box position and overview area at 1440x900 are identical before and after (before-measurements.json, after-measurements.json)" }
+      - { kind: command, what: Whole test suite, command: npm test, result: 1240 tests pass }
+      - { kind: text, what: How the pictures were made, result: "Headless Chrome with phone touch emulation, against a throwaway clone of the project served by a small script (not the real server); not tried on a real phone" }

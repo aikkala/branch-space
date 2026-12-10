@@ -4,6 +4,7 @@ import { Starfield } from './Starfield.jsx';
 import { Hunks } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
 import { Window, usePhone, useSidewaysPhone } from './Window.jsx';
+import { MoreMenu } from './TopBarFit.jsx';
 import { phoneCodeArea, pinchView } from './touch.js';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, MIN_K, MAX_K, hash32, SYMBOL_STEP,
@@ -75,8 +76,10 @@ const PR_OPTION = ' PR'; // the branch picker's entry for the PR being looked at
 
 const colourOf = (groupId) => hash32(String(groupId)) % PALETTE;
 const FOCUS_TOP = 118; // the focus view starts below the box that says what it shows
-// …and ends above the hint at the bottom of the screen (overviewArea in codespaceOverview.js does the same).
-const focusArea = (a) => ({ ...a, top: a.top + FOCUS_TOP, height: Math.max(a.height - FOCUS_TOP - HINT_ROOM, 100) });
+// …and ends above the hint at the bottom of the screen (overviewArea in codespaceOverview.js does the same). On a
+// phone that box is folded into the bar's "Key & summary" button and the hint is hidden: it fills what is under the bar.
+const focusArea = (a, phone) => (phone ? { ...a, top: a.top + 8, height: Math.max(a.height - 16, 100) }
+  : { ...a, top: a.top + FOCUS_TOP, height: Math.max(a.height - FOCUS_TOP - HINT_ROOM, 100) });
 const clip = (s, n) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s);
 const smooth = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -319,20 +322,34 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     return () => ro.disconnect();
   }, []);
 
-  // On a phone the bar takes several rows and the panel is a sheet along the bottom (see phoneCodeArea).
+  // On a phone the bar is compact (two rows upright, one sideways; less-used controls in "More") and the panel is a
+  // sheet along the bottom (see phoneCodeArea). The key and the summary boxes fold into the bar's "Key & summary"
+  // button, opening under the bar over the picture; tapping the picture folds them away again.
   const phone = usePhone();
-  // Turned sideways the screen is short: the key and the summary fold into one small button.
   const sideways = useSidewaysPhone();
   const [boxesOpen, setBoxesOpen] = useState(false);
+  // Sideways the bar is one row, so search is a button that opens into the search box (and folds back when left empty).
+  const [searchShown, setSearchShown] = useState(false);
+  const searchFolded = phone && sideways && !searchShown;
+  useEffect(() => {
+    if (searchShown) searchRef.current?.focus();
+  }, [searchShown]);
   const headerRef = useRef(null);
+  const [barBottom, setBarBottom] = useState(TOPBAR); // where the bar ends on a phone, measured as it changes
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || !phone) return undefined;
+    const measure = () => setBarBottom(el.offsetTop + el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [phone]);
   const areaFor = useCallback((withPanel) => {
-    if (phone) {
-      const header = headerRef.current;
-      return phoneCodeArea(size, header ? header.offsetTop + header.offsetHeight : TOPBAR, withPanel);
-    }
+    if (phone) return phoneCodeArea(size, barBottom, withPanel);
     const panel = withPanel && size.width > 800 ? PANEL_W : 0;
     return { left: 0, top: TOPBAR, width: Math.max(size.width - panel, 100), height: Math.max(size.height - TOPBAR, 100) };
-  }, [size, phone]);
+  }, [size, phone, barBottom]);
 
   const fitAll = useCallback(() => {
     if (!layout || !size.width) return;
@@ -584,6 +601,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     }
   }, [tourSteps, openInSpace, focus]);
   const startTour = (id) => {
+    if (phone) setBoxesOpen(true); // its steps and "Next step" are in the boxes
     setOverview(false);
     setTour({ id, step: null });
     setSelected(null);
@@ -683,6 +701,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
       if (e.key === '/' && !typing) {
         e.preventDefault();
+        setSearchShown(true);
         searchRef.current?.focus();
       } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !typing && walkAt != null) {
         e.preventDefault();
@@ -916,15 +935,39 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
     return `${what ? `\n${what[0].toUpperCase()}${what.slice(1)}` : ''}${look ? `\n! Worth a close look: ${look}` : ''}`;
   };
 
+  // The bar's controls that a phone puts in "More" (on a computer they stay in the bar).
+  const viewSwitch = (
+    <span className="cs-view-switch" role="group" aria-label="What to show">
+      <button className={overview ? '' : 'on'} aria-pressed={!overview} onClick={() => setOverview(false)}
+              title="Fly through the whole code: parts, files, classes and functions">Space</button>
+      <button className={overview ? 'on' : ''} aria-pressed={overview} disabled={!model}
+              onClick={() => { setOverview(true); setSelected(null); setFocusView(null); }}
+              title="How this project is put together: its parts, and which use which">Overview</button>
+    </span>
+  );
+  const linesEl = !overview && !focusView && (
+    <select className="cs-lines" value={lineFilter} onChange={(e) => setLineFilter(e.target.value)}
+            title={LINE_FILTERS.find((f) => f.id === lineFilter)?.title}>
+      {LINE_FILTERS.map((f) => <option key={f.id} value={f.id} title={f.title}>{f.label}</option>)}
+    </select>
+  );
+  const compareEl = canCompare && onCompare && (
+    <label className="cs-compare" title={pr ? 'Colour what this PR adds, changes and takes out, compared with the branch it is meant for'
+      : 'Colour what this branch adds, changes and takes out, compared with where it started'}>
+      <input type="checkbox" checked={compare} onChange={(e) => onCompare(e.target.checked)} />
+      Show what changed
+    </label>
+  );
+
   return (
     <div className={`codespace${comparing ? ' comparing' : ''}`} aria-hidden={!active}>
-      <div className="stage" ref={stageRef}>
+      <div className="stage" ref={stageRef} onPointerDown={phone && boxesOpen ? () => setBoxesOpen(false) : undefined}>
         {overview && model && (
-          <CodeOverview nodes={index.nodes} calls={index.symbolLinks && !model.omitted?.symbols} area={overviewArea(areaFor(false))}
+          <CodeOverview nodes={index.nodes} calls={index.symbolLinks && !model.omitted?.symbols} area={overviewArea(areaFor(false), { phone })}
                         colourOf={colourOf} comparing={comparing} onOpen={openInSpace} />
         )}
         {!overview && focusView && model && (
-          <CodeFocus centreId={focusView.id} depth={focusView.depth} index={index} area={focusArea(areaFor(!!selectedNode))}
+          <CodeFocus centreId={focusView.id} depth={focusView.depth} index={index} area={focusArea(areaFor(!!selectedNode), phone)}
                      colourOf={(n) => colourOf(n.kind === 'subsystem' ? n.id : n.kind === 'file' ? n.parent : index.byId.get(n.path)?.parent)}
                      changeClass={changeClass} changeTitle={changeTitle} kindIcon={KIND_ICON}
                      onCentre={showConnections} onOpen={openInSpace} />
@@ -1115,69 +1158,66 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
         )}
       </div>
 
-      <header className="topbar cs-topbar" ref={headerRef}>
+      <header className={`topbar cs-topbar${phone ? ' phone' : ''}${sideways ? ' sideways' : ''}${phone && sideways && searchShown ? ' searching' : ''}`} ref={headerRef}>
         <div className="cs-title">
           <button className="fit cs-back" onClick={onBack} title={pr || /review/i.test(backLabel) ? 'Back to the review' : 'Back to the branches'}>{backLabel}</button>
           <span className="cs-heading">Code Space</span>
-          <span className="cs-view-switch" role="group" aria-label="What to show">
-            <button className={overview ? '' : 'on'} aria-pressed={!overview} onClick={() => setOverview(false)}
-                    title="Fly through the whole code: parts, files, classes and functions">Space</button>
-            <button className={overview ? 'on' : ''} aria-pressed={overview} disabled={!model}
-                    onClick={() => { setOverview(true); setSelected(null); setFocusView(null); }}
-                    title="How this project is put together: its parts, and which use which">Overview</button>
-          </span>
+          {!phone && viewSwitch}
           <select className="cs-branch" value={pr ? PR_OPTION : branch ?? ''} onChange={(e) => e.target.value !== PR_OPTION && onBranch(e.target.value)} title="Whose code to show">
             {pr && <option value={PR_OPTION}>{`PR #${pr.number}${pr.title ? `: ${clip(pr.title, 40)}` : ''}`}</option>}
             {!pr && !branches.includes(branch) && branch && <option value={branch}>{branch}</option>}
             {branches.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
-          {canCompare && onCompare && (
-            <label className="cs-compare" title={pr ? 'Colour what this PR adds, changes and takes out, compared with the branch it is meant for'
-              : 'Colour what this branch adds, changes and takes out, compared with where it started'}>
-              <input type="checkbox" checked={compare} onChange={(e) => onCompare(e.target.checked)} />
-              Show what changed
-            </label>
-          )}
+          {!phone && compareEl}
           {loading && <span className="spinner" title={pr && !prRefs ? 'Downloading the PR' : 'Loading'} />}
         </div>
-        <div className="cs-search">
-          <input ref={searchRef} value={query} placeholder={phone ? 'Search' : 'Search names and descriptions  ( / )'}
-                 onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); }}
-                 onFocus={(e) => { e.target.select(); setSearchOpen(true); }}
-                 onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
-                 onKeyDown={(e) => {
-                   if (e.key === 'ArrowDown') { e.preventDefault(); setPick((p) => Math.min(p + 1, results.length - 1)); }
-                   else if (e.key === 'ArrowUp') { e.preventDefault(); setPick((p) => Math.max(p - 1, 0)); }
-                   else if (e.key === 'Enter') choose(results[pick]);
-                   else if (e.key === 'Escape') { setQuery(''); e.currentTarget.blur(); }
-                 }} />
-          {searchOpen && query.trim() && (
-            <ul className="cs-results">
-              {results.length === 0 && <li className="muted small">Nothing matches “{query.trim()}”.</li>}
-              {results.map((n, i) => (
-                <li key={n.id} className={i === pick ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); choose(n); }} onMouseEnter={() => setPick(i)}>
-                  <span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span>
-                  <span className="cs-result-text">
-                    <b>{n.kind === 'subsystem' || n.kind === 'file' ? n.name : n.qualified ?? n.name}</b>
-                    {n.path && n.kind !== 'file' && <span className="muted small"> · {n.path}</span>}
-                    {n.kind === 'file' && n.path !== n.name && <span className="muted small"> · {n.path}</span>}
-                    {n.description && <span className="cs-result-desc">{clip(n.description, 110)}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <button className="fit" onClick={fitAll} title="Show the whole project">Show all</button>
-        {!overview && !focusView && (
-          <select className="cs-lines" value={lineFilter} onChange={(e) => setLineFilter(e.target.value)}
-                  title={LINE_FILTERS.find((f) => f.id === lineFilter)?.title}>
-            {LINE_FILTERS.map((f) => <option key={f.id} value={f.id} title={f.title}>{f.label}</option>)}
-          </select>
+        {searchFolded ? (
+          <button className="fit cs-search-button" onClick={() => setSearchShown(true)} title="Search names and descriptions" aria-label="Search">⌕</button>
+        ) : (
+          <div className="cs-search">
+            <input ref={searchRef} value={query} placeholder={phone ? 'Search' : 'Search names and descriptions  ( / )'}
+                   onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); }}
+                   onFocus={(e) => { e.target.select(); setSearchOpen(true); }}
+                   onBlur={() => setTimeout(() => { setSearchOpen(false); setSearchShown(false); }, 150)}
+                   onKeyDown={(e) => {
+                     if (e.key === 'ArrowDown') { e.preventDefault(); setPick((p) => Math.min(p + 1, results.length - 1)); }
+                     else if (e.key === 'ArrowUp') { e.preventDefault(); setPick((p) => Math.max(p - 1, 0)); }
+                     else if (e.key === 'Enter') choose(results[pick]);
+                     else if (e.key === 'Escape') { setQuery(''); e.currentTarget.blur(); }
+                   }} />
+            {searchOpen && query.trim() && (
+              <ul className="cs-results">
+                {results.length === 0 && <li className="muted small">Nothing matches “{query.trim()}”.</li>}
+                {results.map((n, i) => (
+                  <li key={n.id} className={i === pick ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); choose(n); }} onMouseEnter={() => setPick(i)}>
+                    <span className={`cs-kind-icon ${n.kind}`}>{KIND_ICON[n.kind]}</span>
+                    <span className="cs-result-text">
+                      <b>{n.kind === 'subsystem' || n.kind === 'file' ? n.name : n.qualified ?? n.name}</b>
+                      {n.path && n.kind !== 'file' && <span className="muted small"> · {n.path}</span>}
+                      {n.kind === 'file' && n.path !== n.name && <span className="muted small"> · {n.path}</span>}
+                      {n.description && <span className="cs-result-desc">{clip(n.description, 110)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
-        {sideways && (
+        <button className="fit cs-show-all" onClick={fitAll} title="Show the whole project">Show all</button>
+        {!phone && linesEl}
+        {phone && (
           <button className={`fit cs-boxes-button${boxesOpen ? ' on' : ''}`} aria-pressed={boxesOpen} onClick={() => setBoxesOpen((o) => !o)}
-                  title="Show or hide the key to the colours and the summary of the project">ⓘ Key &amp; summary</button>
+                  title="Show or hide the key to the colours and the summary of the project"
+                  aria-label="Key and summary">ⓘ<span className="cs-boxes-label"> Key &amp; summary</span></button>
+        )}
+        {phone && (
+          <span className="cs-more">
+            <MoreMenu count={1}>
+              <span className="tb-item">{viewSwitch}</span>
+              {linesEl && <span className="tb-item">{linesEl}</span>}
+              {compareEl && <span className="tb-item">{compareEl}</span>}
+            </MoreMenu>
+          </span>
         )}
         <div className="legend cs-legend">
           <span><span className="cs-kind-icon file">●</span> file</span>
@@ -1195,14 +1235,14 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
       {comparing && !focusView && !overview && (
         <>
-          <ChangeKey folded={sideways} open={boxesOpen} />
+          <ChangeKey folded={phone} open={boxesOpen} />
           {walk.stops.length > 0 && (
             <WalkBar stops={walk.stops} at={walkAt} onStep={walkStep} onStart={() => goToStop(0)} onEnd={endWalk} />
           )}
         </>
       )}
 
-      <div className={`cs-side${sideways ? ' folded' : ''}${boxesOpen ? ' open' : ''}`}>
+      <div className={`cs-side${phone ? ' folded' : ''}${boxesOpen ? ' open' : ''}`}>
       {overview && model && <OverviewBox comparing={comparing} calls={index.symbolLinks && !model.omitted?.symbols}
                                          hasSystem={!!model.system?.subsystems?.length} onBack={() => setOverview(false)} />}
       {!overview && focusView && model && (

@@ -172,12 +172,16 @@ export const OVERVIEW_BOX = { w: 230, h: 108, gapX: 44, gapY: 76, pad: 28 };
 export const HINT_ROOM = 84;
 const OVERVIEW_TOP = 150; // on narrow screens, the overview starts below the box that explains it…
 const OVERVIEW_LEFT = 400; // …on wide ones, beside it
+const PHONE_GAP = 8; // on a phone, just a little room under the bar and at the bottom
 
 /**
  * Where the overview goes on screen, given the room below the top bar (`a`: { left, top, width, height }): beside
- * the box that explains it on wide screens, below it on narrow ones, and always above the hint at the bottom.
+ * the box that explains it on wide screens, below it on narrow ones, and always above the hint at the bottom. On a
+ * phone (`phone`) that box is folded into the bar's "Key & summary" button and the hint is hidden, so the overview
+ * fills everything under the bar.
  */
-export function overviewArea(a) {
+export function overviewArea(a, { phone = false } = {}) {
+  if (phone) return { ...a, top: a.top + PHONE_GAP, height: Math.max(a.height - 2 * PHONE_GAP, 100) };
   const room = (top) => Math.max(a.height - top - HINT_ROOM, 100);
   return a.width > 1100
     ? { ...a, left: OVERVIEW_LEFT, width: a.width - OVERVIEW_LEFT, top: a.top + 8, height: room(8) }

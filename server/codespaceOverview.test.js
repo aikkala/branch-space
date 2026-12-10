@@ -131,3 +131,18 @@ test('the overview ends above the hint at the bottom of the screen, on wide and 
   assert.equal(wide.left, 400); // beside the box that explains it
   assert.equal(overviewArea({ left: 0, top: 64, width: 1600, height: 50 }).height, 100); // never smaller than this
 });
+
+test('on a phone the overview fills what is under the bar, upright and sideways', () => {
+  // The room under Code Space's bar on a phone (phoneCodeArea): upright the bar is two rows, sideways one.
+  for (const screen of [{ left: 0, top: 104, width: 390, height: 740 }, { left: 0, top: 56, width: 844, height: 334 }]) {
+    const a = overviewArea(screen, { phone: true });
+    assert.ok(a.top >= screen.top, 'starts under the bar');
+    assert.ok(a.top - screen.top <= 16, `starts right under the bar, not ${a.top - screen.top}px below it`);
+    assert.ok(a.top + a.height <= screen.top + screen.height, 'ends on the screen');
+    assert.ok(a.height >= screen.height * 0.9, `uses most of the room: ${a.height} of ${screen.height}`);
+    assert.equal(a.width, screen.width);
+  }
+  // Without the phone layout (a narrow computer window) it still starts below the box that explains it.
+  const narrow = overviewArea({ left: 0, top: 104, width: 390, height: 740 });
+  assert.ok(narrow.top - 104 > 100);
+});

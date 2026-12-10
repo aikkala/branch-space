@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { overviewGraph, overviewRows, overviewLayout, lineWidth, edgeText, partText, OVERVIEW_BOX } from './codespaceOverview.js';
 
 const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -19,6 +19,11 @@ export function CodeOverview({ nodes, calls, area, colourOf, comparing, onOpen }
   const lay = useMemo(() => overviewLayout(rows, graph.edges, back), [rows, graph, back]);
   const [hover, setHover] = useState(null); // { kind: 'part'|'edge', id, x, y }
   const rootRef = useRef(null);
+  // Wider than the room (a phone): start scrolled to its middle, where the rows are centred, not its empty left edge.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, [lay, area.width]);
 
   const parts = new Map(graph.parts.map((p) => [p.id, p]));
   const edges = new Map(graph.edges.map((e) => [`${e.from}>${e.to}`, e]));

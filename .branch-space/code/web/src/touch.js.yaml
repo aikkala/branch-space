@@ -8,5 +8,5 @@ symbols:
     description: The top-bar buttons that go into "More" on a phone, Code Space and Settings included; buttons that need the person's attention stay in the bar.
     fingerprint: b08d8a9f
   phoneCodeArea:
-    description: The part of Code Space's picture left in sight on a phone, under its taller bar and above its panel while that sheet is open, so the picture flies to and fits into what can be seen.
+    description: The part of Code Space's picture left in sight on a phone, under its bar (measured, two rows upright and one sideways) and above its panel while that sheet is open, so the picture flies to and fits into what can be seen.
     fingerprint: "17202823"
