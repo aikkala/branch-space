@@ -1,7 +1,7 @@
 // Run with: npm test — which lines Code Space draws (web/src/lineFilter.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LINE_FILTERS, keepLine, inTests, onlyTestsUse, savedLineFilter, saveLineFilter, shownLineFilter } from '../web/src/lineFilter.js';
+import { LINE_FILTERS, keepLine, inTests, onlyTestsUse, hiddenTestFiles, testedByNote, savedLineFilter, saveLineFilter, shownLineFilter } from '../web/src/lineFilter.js';
 
 const byId = new Map([
   ['src/a.py', { id: 'src/a.py', kind: 'file', role: 'code' }],
@@ -11,7 +11,7 @@ const byId = new Map([
   ['core', { id: 'core', kind: 'subsystem' }],
 ]);
 
-test('every filter keeps the lines of what is pointed at; the others leave out what they say', () => {
+test('every filter leaves out what it says', () => {
   assert.deepEqual(LINE_FILTERS.map((f) => f.id), ['all', 'no-tests', 'pointed']);
   const toTest = ['tests/test_a.py#test_f', 'src/a.py#f'];
   assert.equal(keepLine('all', ...toTest, { byId }), true);
@@ -20,7 +20,49 @@ test('every filter keeps the lines of what is pointed at; the others leave out w
   assert.equal(keepLine('no-tests', 'src/a.py#f', 'src/a.py#g', { byId }), true);
   assert.equal(keepLine('no-tests', 'core', 'other', { byId }), true, 'lines between parts stay');
   assert.equal(keepLine('pointed', 'src/a.py#f', 'src/a.py#g', { byId }), false);
-  for (const f of LINE_FILTERS) assert.equal(keepLine(f.id, ...toTest, { on: true, byId }), true, f.id);
+});
+
+test('what is pointed at keeps its lines, but not its lines to tests under no lines to tests', () => {
+  const toTest = ['tests/test_a.py#test_f', 'src/a.py#f'];
+  const focus = 'src/a.py#f';
+  assert.equal(keepLine('all', ...toTest, { on: true, focus, byId }), true);
+  assert.equal(keepLine('pointed', ...toTest, { on: true, focus, byId }), true);
+  assert.equal(keepLine('no-tests', ...toTest, { on: true, focus, byId }), false, 'its test line is left out');
+  assert.equal(keepLine('no-tests', 'tests/test_a.py', 'src/a.py', { on: true, focus: 'src/a.py', byId }), false, 'file lines too');
+  assert.equal(keepLine('no-tests', 'src/a.py#g', 'src/a.py#f', { on: true, focus, byId }), true, 'its other lines stay');
+  assert.equal(keepLine('pointed', 'src/a.py#g', 'src/a.py#f', { on: true, focus, byId }), true);
+});
+
+test('a test pointed at still shows what it tests under no lines to tests', () => {
+  const toTest = ['tests/test_a.py#test_f', 'src/a.py#f'];
+  assert.equal(keepLine('no-tests', ...toTest, { on: true, focus: 'tests/test_a.py#test_f', byId }), true);
+  assert.equal(keepLine('no-tests', 'tests/test_a.py', 'src/a.py', { on: true, focus: 'tests/test_a.py', byId }), true);
+  assert.equal(keepLine('no-tests', ...toTest, { on: false, focus: 'tests/test_a.py#test_f', byId }), false, 'only its own lines');
+});
+
+test('counts the test files whose lines are left out, each once', () => {
+  const ids = new Map(byId);
+  ids.set('tests/test_b.py', { id: 'tests/test_b.py', kind: 'file', role: 'test' });
+  const links = { uses: ['src/a.py#g'], usedBy: ['tests/test_a.py#test_f', 'tests/test_a.py#test_g', 'tests/test_b.py#test_h', 'src/b.py#k'] };
+  assert.deepEqual(hiddenTestFiles('no-tests', 'src/a.py#f', links, ids), ['tests/test_a.py', 'tests/test_b.py']);
+  assert.deepEqual(hiddenTestFiles('all', 'src/a.py#f', links, ids), []);
+  assert.deepEqual(hiddenTestFiles('pointed', 'src/a.py#f', links, ids), []);
+  assert.deepEqual(hiddenTestFiles('no-tests', 'tests/test_a.py#test_f', links, ids), [], 'nothing left out of a test');
+  assert.deepEqual(hiddenTestFiles('no-tests', 'src/a.py', { uses: [], usedBy: ['tests/test_b.py'] }, ids), ['tests/test_b.py']);
+  assert.deepEqual(hiddenTestFiles('no-tests', 'src/a.py#f', { uses: ['src/a.py#g'], usedBy: [] }, ids), []);
+  assert.deepEqual(hiddenTestFiles('no-tests', null, links, ids), []);
+});
+
+test('the note says how many test files', () => {
+  assert.equal(testedByNote(0), null);
+  assert.equal(testedByNote(1), 'tested by 1 file');
+  assert.equal(testedByNote(2), 'tested by 2 files');
+});
+
+test('the hint for no lines to tests says what is pointed at leaves them out too', () => {
+  const title = LINE_FILTERS.find((f) => f.id === 'no-tests').title;
+  assert.doesNotMatch(title, /still shows all of its lines/);
+  assert.match(title, /also for what you point at/);
 });
 
 test('tells what only tests use', () => {
