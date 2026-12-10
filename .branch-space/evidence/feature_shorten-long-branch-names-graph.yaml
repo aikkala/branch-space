@@ -1,0 +1,50 @@
+done:
+  - In the picture, branch names longer than about 30 characters show shortened with "…", keeping the start (and for suggestion/… names, the words after the slash)
+  - The full name shows on hover, and in full in the side panel as before
+  - The layout measures the shortened name, so an open PR's dashed line turns sooner and meets the branch it goes into further left, still without crossing the name
+  - Two different branches never look the same after shortening
+  - Suggestion branch names are made from at most about 30 characters of the title, cut between words
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Long branch names are shortened with "…" in the picture, keeping their start and cutting between words, and the drawn label shows the short name with the full name first in its tooltip.
+    done: [1, 2]
+    files: [web/src/branchLabel.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Shortening rule for plain, suggestion, origin/ and owner-prefixed names, test: server/branchLabel.test.js }
+      - kind: picture
+        what: Test copy of the app with a long suggestion branch and an open PR
+        file: short-names.png
+        result: >
+          "suggestion/let-finished-branches-join-the-main" is drawn as "suggestion/let-finished-branches…"; its tooltip
+          starts with the full name. The side panel was not changed and still shows the full name.
+  - claim: Names that would look the same once shortened are given more room (up to in full), so no two branches look identical.
+    done: [4]
+    files: [web/src/branchLabel.js]
+    evidence:
+      - { kind: test, what: Lookalike names stay told apart, test: server/branchLabel.test.js }
+      - kind: text
+        what: Seen in the running app
+        text: feature/shorten-long-branch-names-graph and feature/shorten-long-branch-names-list both stay in full, since shortened they would both read "feature/shorten-long-branch…".
+  - claim: The label width the layout, the label boxes and the PR line turn use is that of the shortened name, so the PR's dashed line turns sooner and meets main further left while still clearing the drawn name.
+    done: [3]
+    files: [web/src/branchLabel.js]
+    evidence:
+      - { kind: test, what: PR line meets main further left than with the full name and does not cross the name, test: server/branchLabel.test.js }
+      - { kind: picture, what: PR #7's dashed line turning soon after the short name, file: short-names.png }
+  - claim: Suggestion branch names take about 30 characters of the title, cut between two words instead of in the middle of one.
+    done: [5]
+    files: [server/contribute.js, server/contribute.test.js]
+    evidence:
+      - { kind: test, what: headBranchName cuts long titles at a word boundary, test: server/contribute.test.js }
+  - claim: The Code Space descriptions describe the shortened names and the new functions.
+    done: [1, 3, 5]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions of changed files are up to date, command: "node bin/branch-space.js map status", result: no entries listed for branchLabel.js, contribute.js or App.jsx#App }
+  - claim: The whole test suite, lint and build pass.
+    done: [1, 2, 3, 4, 5]
+    files: [server/branchLabel.test.js]
+    evidence:
+      - { kind: command, what: All tests, command: "npm test", result: 1222 tests, all pass }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Build, command: "npx vite build" }
