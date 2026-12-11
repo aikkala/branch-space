@@ -421,10 +421,10 @@ export function envPrompt(env, { work = null } = {}) {
 }
 
 /**
- * What the chat's Claude is told about how this project's code runs (`env` from effectiveEnv()), so the commands it
- * asks to run (see runHowTo in chatRuns.js) run the way a task would run them. '' when there is no setting.
+ * How this project's code runs (`env` from effectiveEnv()), in a sentence for Claude when it runs the project's scripts
+ * without building a branch (the chat's commands, and files made for the person). '' when there is no setting.
  */
-export function chatEnvNote(env) {
+export function envHow(env) {
   if (!env) return '';
   const guessed = env.guessed ? ` (Branch Space guessed this from the project's \`${env.why}\`; if it seems wrong, say so)` : '';
   let how;
@@ -453,6 +453,16 @@ export function chatEnvNote(env) {
     default:
       return '';
   }
+  return how;
+}
+
+/**
+ * What the chat's Claude is told about how this project's code runs, so the commands it asks to run (see runHowTo in
+ * chatRuns.js) run the way a task would run them. '' when there is no setting.
+ */
+export function chatEnvNote(env) {
+  const how = envHow(env);
+  if (!how) return '';
   return (
     `${how} Never ask to install packages into an environment the person uses themselves (no \`pip install\`, \`conda install\` or the like): ` +
     'if a package is missing, explain which and offer a task, which adds it to the project the safe way.'

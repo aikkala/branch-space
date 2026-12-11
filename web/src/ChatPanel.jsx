@@ -16,6 +16,8 @@ import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
+import { FilesMessage } from './MadeCard.jsx';
+import { cardMessage, makingIn } from './made.js';
 import { autoReplyWords, sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
@@ -97,6 +99,8 @@ function useTopBarBottom() {
  * there. Claude is told the chat's jobs and the Console's, with the end of their output, with each message (the server
  * does that, whether or not the Console window is open). "Earlier chats" marks the chats where a program still runs, and removing one asks first. One Claude set up to run by itself once some
  * work has finished is a card the person approves once; Branch Space then runs it at the time, without Claude.
+ * Files Claude offers to make for the person (a deck, a report) are a card too: nothing starts before Start, and the card
+ * then follows the work and shows the result (`made`: them as the page has them; see MadeCard.jsx).
  * An issue Claude drafted for the project's own code is a card whose button opens the "New issue" window filled in
  * (when the project is on GitHub: `github` is its "owner/name"; or with the other open project the person said it is
  * for already chosen there); `onIssueCreated(result)` hears about one sent.
@@ -109,7 +113,7 @@ function useTopBarBottom() {
  * back to the command it came from): it is scrolled into view and lights up for a moment; without `id`, or when the
  * message isn't in the chat any more, the chat shows its newest messages.
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -139,13 +143,15 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
   // (A command Claude asked to run runs as a job of its own: the chat stays open meanwhile, see JobCard.jsx.)
-  const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later').map((m) => m.status).join(',');
+  const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later' || m.role === 'files').map((m) => m.status).join(',');
+  // (Files Claude makes for this chat: their card grows when a run ends.)
+  const filesStep = made.filter((d) => d.chat?.id === chat?.id).map((d) => `${d.runs.length}${d.runs.at(-1).status}`).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
   const openQuestion = openQuestionIndex(messages, job);
   const names = branches.map((b) => b.name);
   const current = branch;
-  const runningHere = chatRunning(chat?.id, chatJobs);
+  const runningHere = chatRunning(chat?.id, chatJobs) + makingIn(chat?.id, made);
 
   useEffect(() => {
     if (open && !phone) inputRef.current?.focus();
@@ -203,7 +209,12 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     if (openQuestion >= 0 && openQuestion === messages.length - 1 && !thinking) {
       document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start' });
     } else el.scrollTop = el.scrollHeight;
-  }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep]);
+    // (A card with finished files is taller than the chat: from its start, where the files are.)
+    const last = messages.at(-1);
+    if (last?.role === 'files' && !thinking && made.some((d) => d.id === last.made && !d.tab && d.runs.at(-1).status === 'done')) {
+      [...el.querySelectorAll('[data-msg]')].find((x) => x.dataset.msg === last.id)?.scrollIntoView({ block: 'start' });
+    }
+  }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep, filesStep]);
 
   // Asked to show a message (a Console run's link to its command): unfold, bring it into view and light it up for a
   // moment; when it isn't here (any more), the newest messages show. (After the effect above, which keeps the newest
@@ -323,11 +334,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
+  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, to make you a file such as a slide deck or a report, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   // (How many jobs still run from each earlier chat: marked in the list, and asked about before removing.)
-  const runningIn = (id) => chatRunning(id, chatJobs);
+  const runningIn = (id) => chatRunning(id, chatJobs) + makingIn(id, made);
   // How long unused makes a chat old comes from Settings → Chats ("older than a day", "older than 3 days").
   const olderThan = oldChatMs(chatSettings);
   const ageText = olderThanText(chatSettings);
@@ -550,6 +561,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
                               onMove={moveToConsole} onShowTab={showTab} onPage={openPage} />
+              ) : m.role === 'files' ? (
+                <FilesMessage key={m.id ?? i} m={m} made={made.find((d) => d.id === (m.made ?? m.change?.id)) ?? null} here={cardMessage(messages, m.made) === m.id} branch={current}
+                              tabN={consoleTabs.find((t) => t.made && t.made === m.made)?.n ?? null} onShowTab={showTab} />
               ) : m.role === 'made' ? (
                 // (From before the Console: pictures a command typed into a chat's old console made.)
                 <div key={m.id ?? i} className="msg made">

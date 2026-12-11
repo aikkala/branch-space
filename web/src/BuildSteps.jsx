@@ -105,7 +105,7 @@ export function BuildSteps({ branch, job }) {
  * folded under "show output". While a long command still runs, what it printed so far (`live`, from the log file
  * Claude was asked to write) is folded the same way, under "show output so far".
  */
-function ClaudeCommand({ step, live, building }) {
+export function ClaudeCommand({ step, live, building }) {
   const [open, setOpen] = useState(false);
   const output = String(step.output ?? '').replace(/\n$/, '');
   const lines = output ? output.split('\n').length : 0;
@@ -114,7 +114,7 @@ function ClaudeCommand({ step, live, building }) {
   return (
     <div className={`term-entry term-claude${step.error ? ' failed' : ''}`}>
       {step.title && <div className="term-comment claude"># {step.title}</div>}
-      <div className="term-line" title="Claude ran this by itself while building the branch">
+      <div className="term-line" title="Claude ran this by itself">
         <span className="term-prompt claude">$</span>
         <code className="term-command claude">{step.command}</code>
       </div>
@@ -145,7 +145,7 @@ function ClaudeCommand({ step, live, building }) {
 }
 
 /** A run of Claude reading, searching and editing, as one quiet line ("looked at 12 files") that can be opened. */
-function QuietSteps({ steps, building }) {
+export function QuietSteps({ steps, building }) {
   const [open, setOpen] = useState(false);
   const busy = building && steps.some((s) => s.running);
   return (
@@ -164,7 +164,7 @@ function QuietSteps({ steps, building }) {
 }
 
 /** Something Claude wrote while building: one line, opened in full with a click. */
-function ClaudeSaid({ step }) {
+export function ClaudeSaid({ step }) {
   const [open, setOpen] = useState(false);
   const text = String(step.text ?? '');
   const long = text.includes('\n') || text.length > 140;

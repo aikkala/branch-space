@@ -1,0 +1,20 @@
+description: "The words side of files Claude makes for the person: the make-files block in a chat reply, what the Claude that makes them is told and asked, how its last message is read, and what the chat's Claude hears about the files made so far."
+symbols:
+  makeBlock:
+    description: "Reads a make-files block from a chat reply: the name and description of something new, or which existing one to change and from which run. One that can't be used stays in the reply."
+    fingerprint: f26ffb87
+  makeHowTo:
+    description: "What the chat's Claude is told: that it can offer to have one-off files made, when to use that instead of a task, and how to ask for a change."
+    fingerprint: 04f00308
+  makeSystemPrompt:
+    description: "Standing instructions for the Claude that makes the files: where to work, not to install software on the computer, to check the result by looking at it within a few rounds, and to say honestly what wasn't checked or isn't right."
+    fingerprint: c7408fdf
+  makePrompt:
+    description: "What that Claude is asked in one run: something new, a change (from an earlier run when the person went back), or going on after a run that stopped; with the history when its conversation can't be picked up."
+    fingerprint: a930b635
+  readResult:
+    description: "Reads Claude's last message: its summary, whether it looked at the result, the problems it knows of and what it needs."
+    fingerprint: f0fa657b
+  madeNote:
+    description: "What the chat's Claude is told with each message: the files made so far by number with their runs, and the offers not started or turned down."
+    fingerprint: c4db49ad

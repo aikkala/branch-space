@@ -431,7 +431,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   under **Appeared while it ran**, unticked. Files that were there before, are part of the project's saved versions, or
   changed after the run are never offered. The ticked files go to your computer's bin (the Recycle Bin on Windows), so
   you can take them back; disk space is freed only when you empty the bin. Nothing is deleted while a job or Claude works in that folder, and
-  **Remove all** and the automatic clearing of old closed tabs never delete files.
+  **Remove all** and the automatic clearing of old closed tabs never delete files. (Tabs with files Claude made for you stay
+  until you remove each one yourself: see **Have Claude make you a file** below.)
   Drag a tab left or right to put the tabs in the order you like (a bar shows where it will land, and the row slides when
   you reach its end), press **Ctrl+Shift+Left** or **Right** on a tab, or, on a touch screen, press and hold a tab for
   **Move left** and **Move right**. The order is kept with the project, the same in every browser; new tabs and ones
@@ -456,6 +457,33 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   Claude takes while building a branch belong to no chat: they show under **Claude's steps** in the branch's side
   panel, in a colour of their own; its real commands (tests, installs) show in full with their output folded under
   "show output", and runs of reading files and searching fold into one quiet line such as "looked at 12 files".
+- **Have Claude make you a file**: ask in a chat for a PowerPoint deck, a report, a spreadsheet or a chart ("make me a
+  five-slide deck about these results") and Claude puts a card in the chat that says what it would make. Nothing
+  happens until you press **Start**; **No thanks** makes nothing. This is for one-off files to hand to you; anything that
+  should become part of the project is still a task.
+  - You approve the request once, not each step: Claude then works by itself, writing files and running commands on this
+    computer as it does when it builds a branch, with the same Claude account, the model chosen for **Building branches**
+    and the same usage limits. It works in a scratch folder of its own with a separate copy of the project (as it is
+    on the chat's branch), so no branch is made, there is nothing to merge, and changes to that copy never come back. (The
+    copy guards against accidents; it doesn't lock Claude in.) Claude is told not to install software on the computer: helper
+    packages go in the scratch folder, which is cleared afterwards, and if something essential is missing it says what.
+  - Claude checks its work before it hands it over: it turns the result into pictures where it can (with LibreOffice, say),
+    looks at them, fixes what is wrong and looks again, a few times at most. The card says what still isn't right, and when
+    it couldn't see how the result looks (because a program for that is missing) it says that instead.
+  - The card shows what Claude is doing, with **Stop**. When it is done the result comes first: the files, each with **Open**
+    (with its usual program) and **Show in folder**, and pictures of the slides or pages; then Claude's short summary, with
+    what it did folded away. On another device than the computer Branch Space runs on there is also **Download**. A run that
+    failed, was stopped, ran into the usage limit or was cut off by a restart says so, and **Try again** carries on from
+    what Claude had.
+  - **Ask for a change** on the card, or just ask in the chat. Each change is a new run (**Run 1**, **Run 2**, …) that goes on
+    with Claude's earlier conversation and a copy of the latest finished files, or of an earlier run's ("go back to run 2 and
+    only change the title"). Every run keeps its own files; a later one never changes them.
+  - **Move to Console** (or ask for it there) gives it a tab where all its later runs go too, with **Ask for a change** in
+    place of the run-again buttons. Unlike commands, these tabs are never cleared by themselves, nor are their runs, and
+    when their chat is removed they move to the Console's **Closed** tabs.
+  - The files are in Branch Space's own folder for the project, outside the code (**Settings → Project → Disk use** counts
+    them). **Remove…** on the card, or **Remove** on a closed tab, offers to move them to your computer's bin; those you
+    don't pick stay on the computer.
 - **Run a command once some work has finished**: say "when the render is done, turn the computer off", "when this
   branch's work is finished, push it" or "when everything is done, send me an email". Claude puts a card in the chat
   with the exact command and what it waits for: Claude's work on the branch, the command run from the chat, or

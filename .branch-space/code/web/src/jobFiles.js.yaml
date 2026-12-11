@@ -36,3 +36,9 @@ symbols:
   removedWords:
     description: "How removing a tab with files went, in sentences: what went to the bin (and that space is freed only when the bin is emptied), what stayed, and what became of the tab."
     fingerprint: cb65dbc0
+  madeStayWords:
+    description: "Where the files Claude made stay when they aren't moved to the bin."
+    fingerprint: c935ec12
+  madeRemovedWords:
+    description: "How removing files Claude made went, in sentences, as removedWords says it for a tab."
+    fingerprint: "78138457"

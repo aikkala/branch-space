@@ -1,0 +1,71 @@
+done:
+  - Claude can offer in a chat to make a file (a deck, a report, a chart); a card says what will be made and that Claude runs commands by itself, and nothing runs before Start
+  - The work happens in a scratch folder outside the project with a separate copy of it; the project, its branches and the picture stay as they were
+  - Claude checks its result by looking at it, within a few rounds, and the card never claims more than was checked; it doesn't install software on the computer and says what is missing
+  - The card shows progress with Stop, then the result first (files, preview, Open, Show in folder), a summary, known problems, and the details folded; failures, stops and usage limits are plain
+  - Finished results survive a restart, and a run cut off by one says so
+  - Open and Show in folder work on Linux, macOS and Windows, only for files on the job's own record
+  - Every change is a new run with its own files, continuing Claude's conversation, from the latest or any earlier finished run; one run at a time; failed or stopped runs never touch earlier files
+  - It can move to the Console or go straight there; later runs use the same tab, with "Ask for a change" instead of the run-again buttons
+  - The Console's limits (30 runs, old closed tabs) and removed chats never silently lose finished files
+  - Removing one for good offers to move its files to the computer's bin; scratch copies are tidied, keeping what later runs need
+  - README and code descriptions are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A chat's Claude can offer to make files, and nothing runs until the person presses Start once
+    done: [1]
+    workflow: make-files
+    files: [server/makeFiles.js, server/makeFiles.test.js, server/chat.js, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/api.js]
+    evidence:
+      - { kind: test, what: Reading the block and what Claude is told, test: server/makeFiles.test.js }
+      - { kind: test, what: No Claude starts and no folder is made before Start; declining makes nothing, test: server/deliverables.test.js }
+      - { kind: picture, what: The card in the running app with a real Claude, file: card-before-start.png }
+  - claim: Claude works in its own copy of the project, and the project stays exactly as it was even when Claude commits, branches and changes files in the copy
+    done: [2]
+    workflow: make-files
+    files: [server/deliverables.js, server/deliverables.test.js, server/jobs.js, server/projectEnv.js, server/project.js]
+    evidence:
+      - { kind: test, what: Branches, commits, files, worktrees and stashes compared before and after, test: server/deliverables.test.js }
+      - { kind: command, what: The same again, command: "node --test --test-name-pattern='project stays exactly' server/deliverables.test.js", expect: "pass 1" }
+  - claim: What the card says about checking is never better than what Claude did, and missing programs are named
+    done: [3]
+    files: [server/makeFiles.js, server/deliverables.js, web/src/MadeCard.jsx]
+    evidence:
+      - { kind: test, what: Claimed checks without opening a picture are not believed; a missing need fails the run, test: server/deliverables.test.js }
+      - { kind: picture, what: A result whose look could not be checked (stand-in Claude), file: notchecked.png }
+      - kind: text
+        what: What a real Claude did for a three-slide deck
+        text: It turned the finished deck into pictures with LibreOffice, opened all three, and reported that it had not seen it in PowerPoint itself. Nothing was installed on the computer; its helper library went into the scratch folder.
+  - claim: The card and the Console tab show the result first, and stops, failures, limits and restarts plainly; finished files survive a restart
+    done: [4, 5, 8]
+    files: [web/src/MadeCard.jsx, web/src/made.js, web/src/BuildSteps.jsx, web/src/styles.css, web/src/Console.jsx, web/src/ConsoleWindow.jsx, server/madeView.test.js, server/notify.js]
+    evidence:
+      - { kind: test, what: Failed, stopped and cut-off runs and trying again, test: server/deliverables.test.js }
+      - { kind: test, what: The page's words and lists, test: server/madeView.test.js }
+      - { kind: picture, what: A finished run in the Console, file: console-result.png }
+      - { kind: picture, what: A run stopped by the usage limit (stand-in Claude), file: limit.png }
+      - { kind: picture, what: A run cut off when the app was killed, file: cut-off-by-restart.png }
+  - claim: Open and Show in folder work with each system's own commands, only for recorded files, and never run a program
+    done: [6]
+    files: [server/openFile.js, server/openFile.test.js]
+    evidence:
+      - { kind: test, what: The commands for each system and refusing programs, test: server/openFile.test.js }
+      - { kind: test, what: Other paths, links and unlisted files are refused, test: server/deliverables.test.js }
+      - { kind: text, what: Not tried on a real Mac or Windows computer, text: "Only Linux was available. There the running app called the right commands, recorded by stand-ins so no windows opened on the person's screen. For macOS and Windows the commands themselves are tested, not their effect." }
+  - claim: Each change is a new run with its own files, from the latest or an earlier run, continuing that run's conversation
+    done: [7]
+    files: [server/deliverables.js, web/src/MadeCard.jsx]
+    evidence:
+      - { kind: test, what: Separate files per run, going back to run 1, one run at a time, test: server/deliverables.test.js }
+      - { kind: picture, what: Asking for a change from run 2, file: start-from-run-2.png }
+  - claim: Finished files are not lost to the Console's limits or with a removed chat, and removing them for good offers the computer's bin
+    done: [9, 10]
+    files: [server/consoleTabs.js, server/diskUse.js, server/diskUse.test.js, web/src/RemoveTab.jsx, web/src/jobFiles.js, web/src/DiskUse.jsx]
+    evidence:
+      - { kind: test, what: 36 runs and a closed tab over the limit are all kept; removing chats; removing to the bin, test: server/deliverables.test.js }
+      - { kind: picture, what: The removal window, file: remove-to-bin.png }
+  - claim: The README, the project notes and the code descriptions cover the new files and workflow
+    done: [11]
+    files: [README.md, CLAUDE.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }

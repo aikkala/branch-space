@@ -1,0 +1,23 @@
+description: "The words and lists for files Claude makes for the person (MadeCard.jsx and the Console), kept apart so they can be tested."
+symbols:
+  madeRuns:
+    description: "The runs as the Console's row of tabs takes them, like jobs, so such a tab is named, marked and counted as any other."
+    fingerprint: 47f6aa1f
+  changeFrom:
+    description: "The run a change starts from unless the person picks another: the one on show when it finished, else the newest that did."
+    fingerprint: 897bb52f
+  runWords:
+    description: "How a run stands, in plain words."
+    fingerprint: ba3179d8
+  limitWords:
+    description: "When Claude can work again after a usage limit."
+    fingerprint: "449e0882"
+  cardMessage:
+    description: "Which chat message carries the card: the newest that started a run."
+    fingerprint: cd0c9cc1
+  previewsOf:
+    description: "The pictures to show of a run: Claude's previews, or the finished files that are pictures."
+    fingerprint: 5c832e8c
+  makingIn:
+    description: "How many of a chat's files Claude is making right now."
+    fingerprint: afe8d246

@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
@@ -7,6 +7,8 @@ import { JobInput, JobOutput } from './JobCard.jsx';
 import { jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
+import { MadeTab } from './MadeCard.jsx';
+import { lastRun, madeRuns, runWords } from './made.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
@@ -27,7 +29,8 @@ import {
 // under "Closed", from where they can be opened again or removed for good. The person can put the tabs in another order
 // (ConsoleTabRow.jsx), and "Split" shows two tabs at once, side by side or top and bottom, with one row of tabs for both
 // (consoleSplit.js says which tab shows in which half, ConsoleSplit.jsx draws the button and the divider). Everything run here runs without the chat's approval step, as
-// the person typed or confirmed it themselves, and Claude in every chat can see it.
+// the person typed or confirmed it themselves, and Claude in every chat can see it. A tab can also hold files Claude made for
+// the person (a deck, say; see MadeCard.jsx): there "Ask for a change" takes the place of running something again.
 
 /** The time now, ticking every second while `on`. */
 function useNow(on) {
@@ -79,6 +82,7 @@ function useSplit(tabs) {
  * The Console: a row of tabs (one per job, open ones only), "+ New job", "Closed" and "Split", and the tab on show below,
  * or two of them in halves. One half is the active one (the last one clicked or typed in): tabs, the New job form and the
  * closed list open there, and the other half stays as it is.
+ * `made`: the files Claude made for the person, some of which are tabs (see MadeCard.jsx).
  * `tabs`: every tab (see server/consoleTabs.js); `order`: the ids of the open ones in the order they are shown; `jobs`: every job the page has; `branches`, `defaultBranch`: to say
  * which version each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
  * `branch` may be null (no chat open): a new job then runs on the main line by default.
@@ -88,8 +92,10 @@ function useSplit(tabs) {
  * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
  * calls `onShowChat(where)` (see runChat in consoleTabs.js), which opens the chat at the message with its command.
  */
-export function Console({ tabs = [], order = null, jobs = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
+export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
   const [state, change] = useSplit(tabs);
+  // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
+  const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
   const [live, setLive] = useState(null); // the first half's share while the divider is dragged
   // The closed tab being removed, as it was: its window stays to say how it went, also once the tab (or the list) is gone.
   const [removing, setRemoving] = useState(null); // { tab, title, runs }
@@ -129,8 +135,8 @@ export function Console({ tabs = [], order = null, jobs = [], branches = [], def
           <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch}
                   onStarted={(tab) => showIn(h.key, tab.id)} onCancel={open.length ? () => change((s) => setView(s, 'tab', h.key)) : null} />
         )}
-        {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
-                                             onRemove={(t) => setRemoving({ tab: t, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length })} />}
+        {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} made={made} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
+                                             onRemove={(t) => setRemoving({ tab: t, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length, files: !!t.made })} />}
         {h.view === 'tab' && !shown && !isSplit(state) && (
           <div className="console-empty muted small">
             <p>Nothing in the Console yet.</p>
@@ -146,7 +152,8 @@ export function Console({ tabs = [], order = null, jobs = [], branches = [], def
             <p>Nothing here yet. Click a tab above to show it in this half, or start a job with “+ New job”.</p>
           </div>
         )}
-        {h.view === 'tab' && shown && (
+        {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
+        {h.view === 'tab' && shown && !shown.made && (
           <TabContents key={shown.id} tab={shown} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage}
                    chats={chats} archive={archive} onShowChat={onShowChat} />
         )}
@@ -467,8 +474,10 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
  * see RemoveTab.jsx); "Remove all" at the top opens a window listing the tabs and removes them all once confirmed, never any files. The list
  * itself updates as the server tells the page a tab is gone.
  */
-function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
+function ClosedList({ tabs, jobs, made = [], branches, toast, onOpened, onRemove }) {
   const [askingAll, setAskingAll] = useState(false);
+  // (Tabs with files Claude made are only removed one by one, each asking about its files.)
+  const plain = tabs.filter((t) => !t.made);
   const reopen = async (t) => {
     try {
       const res = await api(`/api/console/tabs/${encodeURIComponent(t.id)}/reopen`, {});
@@ -481,7 +490,7 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
     <section className="console-tab console-closed" aria-label="Closed tabs">
       <div className="console-closed-head">
         <h3 className="small">Closed tabs</h3>
-        {tabs.length > 0 && (
+        {plain.length > 0 && (
           <button type="button" className="link small console-closed-remove-all" onClick={() => setAskingAll(true)}
                   title="Remove every closed tab and its output for good (the files their jobs made stay)">Remove all</button>
         )}
@@ -491,12 +500,15 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
         {tabs.map((t) => {
           const runs = tabRuns(t, jobs);
           const last = runs.at(-1);
+          const d = t.made ? made.find((x) => x.id === t.made) : null;
+          const about = t.made ? (d ? `files Claude made · ${runWords(lastRun(d)).state}` : 'files Claude made')
+            : last ? `last on ${versionWords(last, branches)} · ${jobCard(last, last).state}` : '';
           return (
             <li key={t.id} className="console-closed-item">
               <div className="console-closed-info">
                 <b>{tabTitle(t, jobs)}</b>
                 <span className="muted small">
-                  {runs.length} {runs.length === 1 ? 'run' : 'runs'}{last ? ` · last on ${versionWords(last, branches)} · ${jobCard(last, last).state}` : ''}
+                  {runs.length} {runs.length === 1 ? 'run' : 'runs'}{about && ` · ${about}`}
                 </span>
               </div>
               <span className="console-closed-buttons">
@@ -509,7 +521,7 @@ function ClosedList({ tabs, jobs, branches, toast, onOpened, onRemove }) {
         })}
       </ul>
       {askingAll && createPortal(
-        <RemoveAllTabsDialog items={tabs.map((t) => ({ id: t.id, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length }))} onClose={() => setAskingAll(false)} />,
+        <RemoveAllTabsDialog items={plain.map((t) => ({ id: t.id, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length }))} left={tabs.length - plain.length} onClose={() => setAskingAll(false)} />,
         document.body,
       )}
     </section>

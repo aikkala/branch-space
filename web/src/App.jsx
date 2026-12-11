@@ -53,6 +53,7 @@ import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
 import { consoleRunning } from './consoleTabs.js';
+import { madeRuns } from './made.js';
 import { showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
@@ -1177,7 +1178,7 @@ export default function App() {
     setChatFind((f) => ({ branch, id: at.messageId, n: (f?.n ?? 0) + 1 }));
     if (phone || window.matchMedia?.('(max-width: 760px)').matches) setConsoleOpen(false);
   };
-  const consoleRunningNow = consoleRunning(state?.consoleTabs ?? [], state?.chatJobs ?? []);
+  const consoleRunningNow = consoleRunning(state?.consoleTabs ?? [], [...(state?.chatJobs ?? []), ...madeRuns(state?.made)]);
   // A job asks for a password: its card in the chat, or its tab in the Console, opens to show the box for it.
   useEffect(() => {
     for (const j of state?.chatJobs ?? []) {
@@ -2125,6 +2126,8 @@ export default function App() {
         onResend={resendChat}
         onRun={chatRun}
         chatJobs={state.chatJobs ?? []}
+        made={state.made ?? []}
+        consoleTabs={state.consoleTabs ?? []}
         onShowConsole={showConsoleTab}
         onPage={showConsolePage}
         onClear={clearChat}
@@ -2149,6 +2152,7 @@ export default function App() {
           tabs={state.consoleTabs ?? []}
           order={state.consoleOrder}
           jobs={state.chatJobs ?? []}
+          made={state.made ?? []}
           branches={state.branches}
           defaultBranch={state.defaultBranch}
           toast={toast}

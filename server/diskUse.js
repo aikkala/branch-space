@@ -8,6 +8,8 @@ import { branchSlug, storeDir } from './evidence.js';
 // (`evidence/<branch>/`, see storeDir in server/evidence.js) once the branch is finished (its work is in the main line)
 // or removed. Nothing is ever cleaned by itself: only when the person presses the button in Settings → Project.
 // Console jobs' saved output (`chat-jobs/`) goes too, for tabs closed a long time ago (see pickJobOutputs).
+// Files Claude made for the person (`made/`, see deliverables.js) are measured but never cleaned up here: they go only when
+// the person removes them.
 // Anything that belongs to a branch still in progress, to Claude's running work or to the main line is kept.
 
 /** The groups the data folder is shown in, in this order; the last one ("Other") is everything else. */
@@ -15,6 +17,7 @@ export const DISK_GROUPS = [
   { id: 'logs', label: "Claude's work logs", dir: 'logs' },
   { id: 'evidence', label: 'Evidence from checks', dir: 'evidence' },
   { id: 'outputs', label: 'Results kept from runs', dir: 'outputs' },
+  { id: 'made', label: 'Files Claude made for you', dir: 'made' },
   { id: 'worktrees', label: 'Working copies', dir: 'worktrees' },
   { id: 'other', label: 'Other', dir: null },
 ];
