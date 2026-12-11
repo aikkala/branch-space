@@ -19,7 +19,8 @@ import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolde
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
 
-const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
+/** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
+export const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 // The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
 const BIN_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'branch-space.js');
 

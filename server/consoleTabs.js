@@ -18,6 +18,11 @@ import { blankSecrets } from './secrets.js';
 // when nothing was chosen). Removing one for good can take the files its runs made along, to the computer's bin, when
 // the person asks for it (see removeWithFiles); nothing else here ever touches those.
 //
+// A tab can also be about files Claude makes for the person (`made`: the deliverable's id, see deliverables.js) instead of
+// a command: its runs are the deliverable's, kept there with their files. The limits here never apply to those: every
+// run stays, closed ones are never dropped by themselves, and one goes only when the person removes it, after being asked
+// about its files.
+//
 // Claude in any chat is told the Console's tabs with each message (see consoleNote), and may read every run's whole
 // saved output.
 
@@ -59,8 +64,9 @@ export function tidyOrder(order, tabs = []) {
  * new order when a tab was moved.
  */
 export class ConsoleTabs extends EventEmitter {
-  constructor(dataDir, jobs, { now = () => Date.now(), keepClosed = () => MAX_CLOSED } = {}) {
+  constructor(dataDir, jobs, { now = () => Date.now(), keepClosed = () => MAX_CLOSED, made = null } = {}) {
     super();
+    this.made = made; // the files Claude made (see deliverables.js), some of which are tabs here
     this.keepClosed = keepClosed;
     this.jobs = jobs;
     this.now = now;
@@ -73,6 +79,8 @@ export class ConsoleTabs extends EventEmitter {
     // (The runs of open tabs are kept however old they are; a run that goes leaves its tab.)
     jobs.keeps = (j) => !!j.tab && this.tabs.get(j.tab)?.closed === false;
     jobs.on('gone', (id) => this.jobGone(id));
+    made?.on('run', (id) => this.madeRun(id));
+    made?.on('gone', (id) => this.madeGone(id));
   }
 
   load() {
@@ -86,6 +94,12 @@ export class ConsoleTabs extends EventEmitter {
     this.lastN = Number(saved?.lastN) || 0;
     for (const t of Array.isArray(saved?.tabs) ? saved.tabs : []) {
       if (!t?.id) continue;
+      if (t.made) {
+        if (!this.made?.get(t.made)) continue;
+        this.tabs.set(t.id, { id: t.id, n: Number(t.n) || ++this.lastN, name: cleanTabName(t.name), made: t.made, runs: [], closed: !!t.closed, openedAt: t.openedAt ?? null, closedAt: t.closedAt ?? null, from: t.from ?? null });
+        this.lastN = Math.max(this.lastN, Number(t.n) || 0);
+        continue;
+      }
       const runs = (Array.isArray(t.runs) ? t.runs : []).filter((id) => this.jobs.items.has(id));
       if (!runs.length) continue;
       this.tabs.set(t.id, { id: t.id, n: Number(t.n) || ++this.lastN, name: cleanTabName(t.name), runs, closed: !!t.closed, openedAt: t.openedAt ?? null, closedAt: t.closedAt ?? null, from: t.from ?? null });
@@ -109,7 +123,7 @@ export class ConsoleTabs extends EventEmitter {
   /** A tab as the page sees it. */
   view(t) {
     if (!t) return null;
-    return { id: t.id, n: t.n, name: t.name, runs: [...t.runs], closed: t.closed, openedAt: t.openedAt, closedAt: t.closedAt, from: t.from };
+    return { id: t.id, n: t.n, name: t.name, ...(t.made ? { made: t.made } : {}), runs: t.made ? this.made.runIds(t.made) : [...t.runs], closed: t.closed, openedAt: t.openedAt, closedAt: t.closedAt, from: t.from };
   }
 
   /** Every tab, open and closed, in the order they were opened. */
@@ -132,7 +146,7 @@ export class ConsoleTabs extends EventEmitter {
     return this.view([...this.tabs.values()].find((t) => t.runs.includes(jobId)));
   }
 
-  /** The latest run of tab `id` (a job's view), or null. */
+  /** The latest run of tab `id` (a job's view), or null (also for one with files Claude made: those are no jobs). */
   latest(id) {
     const t = this.tabs.get(id);
     return t ? this.jobs.get(t.runs.at(-1)) : null;
@@ -140,6 +154,7 @@ export class ConsoleTabs extends EventEmitter {
 
   /** Whether a run of tab `t` still runs, or waits in the project's queue. */
   busy(t) {
+    if (t.made) return this.made.isRunning(t.made);
     return t.runs.some((id) => ['running', 'queued'].includes(this.jobs.items.get(id)?.status));
   }
 
@@ -170,6 +185,46 @@ export class ConsoleTabs extends EventEmitter {
     this.save();
     this.emit('tab', this.view(t));
     return this.view(t);
+  }
+
+  /**
+   * Open a tab for the files `madeId` (a deliverable, see deliverables.js), which then belongs to the Console; the one it
+   * has already, opened again when it was closed. `closed`: put it straight among the closed ones. Returns it.
+   */
+  openMade(madeId, { from = null, closed = false } = {}) {
+    const d = this.made?.get(madeId);
+    if (!d) throw new Error('These files were removed from Branch Space');
+    const old = this.ofMade(madeId);
+    if (old) return closed ? old : this.reopen(old.id);
+    const t = { id: newId(), n: ++this.lastN, name: cleanTabName(d.name), made: madeId, runs: [], closed, openedAt: this.now(), closedAt: closed ? this.now() : null, from };
+    this.tabs.set(t.id, t);
+    this.made.setTab(madeId, t.id);
+    this.save();
+    this.emit('tab', this.view(t));
+    return this.view(t);
+  }
+
+  /** The tab of the files `madeId`, or null. */
+  ofMade(madeId) {
+    return this.view([...this.tabs.values()].find((t) => t.made === madeId));
+  }
+
+  /** A new run of the files `madeId` started: its tab, if it has one, shows it (a closed one opens again). */
+  madeRun(madeId) {
+    const t = this.tabs.get(this.ofMade(madeId)?.id);
+    if (!t) return;
+    Object.assign(t, { closed: false, closedAt: null });
+    this.save();
+    this.emit('tab', this.view(t));
+  }
+
+  /** The files `madeId` were removed for good: so is their tab. */
+  madeGone(madeId) {
+    const t = [...this.tabs.values()].find((x) => x.made === madeId);
+    if (!t) return;
+    this.tabs.delete(t.id);
+    this.save();
+    this.emit('tabGone', t.id);
   }
 
   /** Job `jobId` (started with `tab: id`) is the newest run of tab `id`: a re-run. A closed tab opens again. */
@@ -239,11 +294,14 @@ export class ConsoleTabs extends EventEmitter {
     return this.view(t);
   }
 
-  /** Forget the closed tabs beyond the newest few Settings allows (MAX_CLOSED if unset), with their runs' saved output. */
+  /**
+   * Forget the closed tabs beyond the newest few Settings allows (MAX_CLOSED if unset), with their runs' saved output. Those
+   * with files Claude made don't count and never go this way.
+   */
   tidy() {
     let keep = Number(this.keepClosed());
     if (!Number.isInteger(keep) || keep < 0) keep = MAX_CLOSED;
-    const closed = [...this.tabs.values()].filter((t) => t.closed).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
+    const closed = [...this.tabs.values()].filter((t) => t.closed && !t.made).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
     for (const t of closed.slice(keep)) this.drop(t.id);
     this.save();
   }
@@ -251,7 +309,7 @@ export class ConsoleTabs extends EventEmitter {
   /** Forget tab `id` for good, with its runs (none of them may still run). */
   drop(id) {
     const t = this.tabs.get(id);
-    if (!t || this.busy(t)) return;
+    if (!t || t.made || this.busy(t)) return;
     this.tabs.delete(id);
     for (const r of t.runs) this.jobs.drop(r);
     this.save();
@@ -266,12 +324,14 @@ export class ConsoleTabs extends EventEmitter {
     const t = this.mustGet(id);
     if (!t.closed) throw new Error('Close this tab first; only closed tabs can be removed.');
     if (this.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
+    if (t.made) throw new Error('This tab holds files Claude made. Remove it on its own, so you are asked about them.');
     this.drop(id);
     return id;
   }
 
   /** The files the runs of tab `id` made that may be deleted with it (see offer in jobFiles.js), for "Also delete files". */
   async files(id) {
+    if (this.mustGet(id).made) return this.made.offer(this.mustGet(id).made);
     return this.jobs.madeFiles(this.mustGet(id).runs);
   }
 
@@ -285,6 +345,11 @@ export class ConsoleTabs extends EventEmitter {
     if (!t.closed) throw new Error('Close this tab first; only closed tabs can be removed.');
     if (this.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
     if (this.removing.has(id)) throw new Error('This tab is being removed already.');
+    if (t.made) {
+      // (Its tab goes with it, see madeGone.)
+      const done = await this.made.remove(t.made, keys);
+      return { ...done, removed: done.removed ? [id] : [] };
+    }
     this.removing.add(id);
     try {
       const done = await this.jobs.removeFiles(t.runs, keys);
@@ -296,11 +361,11 @@ export class ConsoleTabs extends EventEmitter {
     }
   }
 
-  /** Remove every closed tab for good (those with a run going stay). Returns the ids removed. */
+  /** Remove every closed tab for good (those with a run going, or with files Claude made, stay). Returns the ids removed. */
   removeClosed() {
     const gone = [];
     for (const t of [...this.tabs.values()]) {
-      if (!t.closed || this.busy(t)) continue;
+      if (!t.closed || t.made || this.busy(t)) continue;
       this.drop(t.id);
       if (!this.tabs.has(t.id)) gone.push(t.id);
     }

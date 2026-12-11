@@ -19,8 +19,8 @@ import { modelLabel, windowModel } from './modelLimits.js';
 /** The events the person can tick, in the order Settings lists them. `on`: ticked until the person chooses. */
 export const NOTIFY_EVENTS = [
   { id: 'question', name: 'Claude has a question', hint: 'Claude stopped to ask you something about a task.', on: true },
-  { id: 'done', name: 'A task finished', hint: 'Claude finished building a task.', on: false },
-  { id: 'unfinished', name: "A task didn't finish", hint: 'Claude failed, was interrupted, said the work is not done, or skipped the task.', on: false },
+  { id: 'done', name: 'A task finished', hint: 'Claude finished building a task, or files you asked it to make.', on: false },
+  { id: 'unfinished', name: "A task didn't finish", hint: 'Claude failed, was interrupted, said the work is not done, or skipped the task. Also when it did not finish files you asked it to make.', on: false },
   { id: 'autopilot', name: 'Autopilot stopped or started by itself', hint: 'The list is done, the tasks left wait on one that didn\'t finish, or something went wrong; or autopilot started by itself to use leftover Claude allowance.', on: true },
   { id: 'password', name: 'A command needs your password', hint: 'A command running in a console is waiting for your sudo password, and stays stuck until you type it.', on: true },
   { id: 'answer', name: 'A command waits for your answer', hint: 'A command running in a chat or console seems to be waiting for you to type an answer (such as "continue? y/n"), and stays stuck until you do.', on: true },

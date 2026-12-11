@@ -90,8 +90,8 @@ test('the data folder is measured in plain groups, without following links', asy
     put(path.join(big, 'huge.bin'), 50000);
     fs.symlinkSync(big, path.join(dir, 'worktrees', 'a', 'data'));
     const use = await measureDataDir(dir);
-    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['worktrees', 100], ['other', 50]]);
-    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', 'Results kept from runs', 'Working copies', 'Other']);
+    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['made', 0], ['worktrees', 100], ['other', 50]]);
+    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', 'Results kept from runs', 'Files Claude made for you', 'Working copies', 'Other']);
     assert.equal(use.total, 2150);
     assert.equal(await sizeOf(path.join(dir, 'nothing-here')), 0);
     fs.rmSync(path.dirname(big), { recursive: true, force: true });

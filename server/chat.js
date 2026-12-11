@@ -14,6 +14,8 @@ import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
 import { queueMove, queueNext, queueNote, queuePlace } from './runQueue.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
+import { Deliverables } from './deliverables.js';
+import { MAKE_BLOCKS, madeNote, makeHowTo } from './makeFiles.js';
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
@@ -306,6 +308,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     projectIssueHowTo(github, issueOthers),
     runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env }),
     laterHowTo({ working }),
+    makeHowTo(),
     QUOTE_BLOCK_NOTE,
     'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
     'Only add tasks the person asked for or agreed to. But do offer: whenever the person hints they would like',
@@ -343,6 +346,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
     laterHowTo({ working: true, building: true }),
+    makeHowTo(),
     QUOTE_BLOCK_NOTE,
     'Your own to-do or task tools are not this list: never use them for it. Only add tasks the person asked for or agreed to.',
     'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
@@ -615,7 +619,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })} ${QUOTE_BLOCK_NOTE})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -634,6 +638,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
         return m.status === 'skipped' ? `(Asked to run ${cmd}; the person chose not to run it)` : `(Asked to run ${cmd}: it ${m.status === 'done' ? `finished with exit code ${m.exitCode}` : m.status}${end})`;
       }
       if (m.role === 'later') return laterSaid(m);
+      if (m.role === 'files') return `(${m.text}${m.status === 'declined' ? '; the person chose not to' : m.status === 'asking' ? '; waiting for the person to start it' : m.run ? `; started as run ${m.run}` : ''})`;
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
       if (m.role === 'project-issue') return `(Drafted an issue for ${m.project?.name ? `${m.project.name}'s` : "this project's"} GitHub page, for the person to check and send: "${m.title}")`;
       if (m.role === 'question') {
@@ -728,6 +733,8 @@ const emptyChat = (branch) => ({
  *   after asking).
  * - `console`: the shared Console (see consoleTabs.js), one for the whole project, where jobs moved out of a chat,
  *   those Claude ran straight there and the person's own run as tabs; by default the chat makes its own.
+ * - `made`: the files Claude makes for the person, with no branch (see deliverables.js), shown as a card in the chat or a
+ *   Console tab; by default the chat makes its own.
  * - `asking(branch)`: `{ question }` while the work on the branch is paused on a question Claude asked, or null.
  *   The question is a message in the chat (see askQuestion); the person may talk it over there, and their messages
  *   never count as the answer (that goes through Jobs.answer, with questionTalk).
@@ -742,7 +749,7 @@ export const QUEUE_RESUME_MS = 5000;
 const runningJobs = (jobs) => jobs.filter((j) => j.status === 'running').map((j) => ({ command: j.command, output: j.text }));
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS } = {}) {
     super();
     // Replying by itself after quick commands (see replyAfterJobs): how quick (0: never), and how long to gather them.
     this.quickJobMs = quickJobMs;
@@ -765,7 +772,10 @@ export class Chats extends EventEmitter {
     this.queueStarting = new Set();
     this.queueHeld = false;
     // The shared Console: jobs moved out of a chat, run straight there, or typed there by the person (see consoleTabs.js).
-    this.console = consoleTabs ?? new ConsoleTabs(dataDir, this.jobs);
+    // Files Claude makes for the person, with no branch (see deliverables.js): asked for here, shown here or in the Console.
+    this.made = made ?? consoleTabs?.made ?? new Deliverables(repo, dataDir, { bin, projectEnv });
+    this.console = consoleTabs ?? new ConsoleTabs(dataDir, this.jobs, { made: this.made });
+    this.made.on('ended', () => this.rescueFiles());
     this.issuesOpt = issues;
     this.projectEnvOpt = projectEnv;
     this.settingsOpt = settings;
@@ -796,17 +806,19 @@ export class Chats extends EventEmitter {
     this.allowed = new AllowedCommands(dataDir); // commands the person chose to "Always allow"
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
+    this.rescueFiles();
     // Commands still waiting in the queue when the app stopped keep waiting: the first starts a moment after it is back.
     if (this.jobs.queued().length) setTimeout(() => this.kickQueue(), QUEUE_RESUME_MS).unref?.();
   }
 
   /**
-   * What still runs from the chat `id`: its jobs (not those moved to the Console, which no longer belong to it), as
-   * { commands, total }.
+   * What still runs from the chat `id`: its jobs, and the files Claude is making (not those moved to the Console, which
+   * no longer belong to it), as { commands, files, total }.
    */
   chatBusy(id) {
     const jobs = this.jobs.chatBusy(id);
-    return { commands: jobs, total: jobs };
+    const files = this.made.chatBusy(id);
+    return { commands: jobs, files, total: jobs + files };
   }
 
   /** Whether a job (of a chat or the Console) runs in `folder` right now. */
@@ -879,6 +891,22 @@ export class Chats extends EventEmitter {
     const all = {};
     for (const [branch, chat] of this.chats) if (chat.messages.length || chat.sessionId) all[branch] = chat;
     fs.writeFileSync(this.file, JSON.stringify(all, null, 2));
+    this.rescueFiles();
+  }
+
+  /**
+   * Files Claude made are never lost with a chat: those whose chat is gone, however it went (removed, its branch removed,
+   * or too many closed ones), move to the Console, among its closed tabs (or an open one while Claude still works on them).
+   * One that never finished any file has nothing to keep, and goes.
+   */
+  rescueFiles() {
+    const here = new Set([...[...this.chats.values()].map((c) => c.id), ...this.archive.map((c) => c.id)]);
+    for (const d of this.made.list()) {
+      if (d.tab || here.has(d.chat?.id)) continue;
+      const running = this.made.isRunning(d.id);
+      if (!running && !d.runs.some((r) => r.status === 'done')) this.made.drop(this.made.mustGet(d.id)).catch(() => {});
+      else if (!running || !this.made.mustGet(d.id).dropEmpty) this.console.openMade(d.id, { from: d.chat ? { chat: d.chat.id, branch: d.chat.branch } : null, closed: !running });
+    }
   }
 
   /** Settings → Chats as they are now: `keepClosed` (closed chats kept) and `oldDays` (days unused that make a chat old). */
@@ -911,6 +939,7 @@ export class Chats extends EventEmitter {
   saveArchive() {
     fs.writeFileSync(this.archiveFile, JSON.stringify(this.archive, null, 2));
     this.emit('archive', this.archiveView());
+    this.rescueFiles();
   }
 
   /**
@@ -927,7 +956,7 @@ export class Chats extends EventEmitter {
         startedAt: c.messages[0]?.at ?? null,
         lastAt: lastSaidAt(c),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -1064,7 +1093,7 @@ export class Chats extends EventEmitter {
     this.checkRunning(chat.id, { stop });
     this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
     this.dropChat(branch);
-    this.jobs.endChat(chat.id);
+    this.endChat(chat.id);
     this.save();
     this.emit('chat', branch, this.viewOf(branch));
   }
@@ -1087,13 +1116,19 @@ export class Chats extends EventEmitter {
       if (!stop && this.chatBusy(chat.id).total) continue;
       this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
       this.dropChat(branch);
-      this.jobs.endChat(chat.id);
+      this.endChat(chat.id);
       closed.push(branch);
     }
     if (!closed.length) return closed;
     this.save();
     this.emit('chats', Object.fromEntries(closed.map((b) => [b, this.viewOf(b)])));
     return closed;
+  }
+
+  /** Chat `id` is removed for good: what still runs from it is stopped (see ChatJobs.endChat and Deliverables.endChat). */
+  endChat(id) {
+    this.jobs.endChat(id);
+    this.made.endChat(id);
   }
 
   /**
@@ -1136,7 +1171,7 @@ export class Chats extends EventEmitter {
     if (!this.archive.some((c) => c.id === id)) return;
     this.checkRunning(id, { stop });
     this.archive = this.archive.filter((c) => c.id !== id);
-    this.jobs.endChat(id);
+    this.endChat(id);
     this.saveArchive();
   }
 
@@ -1152,7 +1187,7 @@ export class Chats extends EventEmitter {
       .map((c) => c.id));
     if (!old.size) return 0;
     this.archive = this.archive.filter((c) => !old.has(c.id));
-    for (const id of old) this.jobs.endChat(id);
+    for (const id of old) this.endChat(id);
     this.saveArchive();
     return old.size;
   }
@@ -1368,7 +1403,7 @@ export class Chats extends EventEmitter {
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
     if (!auto) this.dropPendingRuns(branch, 'the person wrote a new message instead');
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files');
     // What happened to the commands Claude asked to run that never became jobs (skipped, or their folder couldn't be
     // opened) and that it hasn't heard about yet; the jobs are told below.
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
@@ -1380,7 +1415,9 @@ export class Chats extends EventEmitter {
     const consoleTabs = await this.consoleTabsFor();
     const consoleRuns = consoleTabs.flatMap((t) => t.runs);
     // (…and the project's queue: what from it runs and what waits, in order.)
-    const running = jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote();
+    // (…and the files it had made, by the numbers it can ask for a change with.)
+    const files = this.filesFor(branch);
+    const running = jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note;
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
     // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
@@ -1435,6 +1472,7 @@ export class Chats extends EventEmitter {
     if (auto && (auto.cancelled || this.isThinking(branch))) return null;
     // Claude hears how these ended now, so none is told as new again (also one moved to a Console tab since closed).
     this.jobs.markTold([...jobs, ...consoleRuns].filter((j) => j.fresh).map((j) => j.id).concat(auto?.ids ?? []));
+    this.filesTold(branch, files);
     // (Quick commands that ended and were waiting for a reply by itself are told now, with this one.)
     this.dropAutoPending(branch);
     this.update(branch, {
@@ -1471,6 +1509,8 @@ export class Chats extends EventEmitter {
         ...(mainFolder ? ['--add-dir', mainFolder] : []),
         // (The jobs' whole output, which Claude may read when asked, see jobsNote and consoleNote.)
         ...(readsJobs && this.jobs.textDir ? ['--add-dir', this.jobs.textDir] : []),
+        // (The files it had made, to look at when asked about them.)
+        ...files.folders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
@@ -1544,6 +1584,7 @@ export class Chats extends EventEmitter {
     const { text: replyText, found } = takeBlocks(reply, {
       ...LATER_BLOCKS,
       ...(runs ? RUN_BLOCKS : {}),
+      ...MAKE_BLOCKS,
       ...(github || issueOthers.length ? { 'project-issue': projectIssueBlock } : {}),
       issue: issueBlock,
       ...(this.editTask ? { 'task-edit': taskEditBlock } : {}),
@@ -1572,6 +1613,7 @@ export class Chats extends EventEmitter {
       ...taskMessages,
       ...runMessages,
       ...laterMessages,
+      ...of(...Object.keys(MAKE_BLOCKS)).map((b) => this.filesMessage(branch, b)),
       ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
     ];
@@ -1613,12 +1655,14 @@ export class Chats extends EventEmitter {
     this.jobs.markTold([...jobs, ...consoleRuns].filter((j) => j.fresh).map((j) => j.id));
     this.dropAutoPending(branch);
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
+    const files = this.filesFor(branch);
+    this.filesTold(branch, files);
     this.update(branch, {
       status: 'thinking',
       sideTurn: true,
       activity: THINKING,
       error: null,
-      messages: [...chat.messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...sawRunning([...runningJobs(jobs), ...runningJobs(consoleRuns)]) }],
+      messages: [...this.get(branch).messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...sawRunning([...runningJobs(jobs), ...runningJobs(consoleRuns)]) }],
     });
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
     const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
@@ -1635,6 +1679,7 @@ export class Chats extends EventEmitter {
         '--add-dir', live.folder,
         ...(hasFiles ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
         ...(readsJobs && this.jobs.textDir ? ['--add-dir', this.jobs.textDir] : []),
+        ...files.folders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
@@ -1642,7 +1687,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels() }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1679,6 +1724,87 @@ export class Chats extends EventEmitter {
       });
     };
     attempt(0);
+    return this.viewOf(branch);
+  }
+
+  // ---- files Claude makes for the person (see deliverables.js and makeFiles.js) --------------------------------
+
+  /**
+   * What Claude in the chat about `branch` is told about the files made so far: those asked for in this chat and those in
+   * the Console (every chat sees these). { note, folders: where they are, to read, told: their ids }.
+   */
+  filesFor(branch) {
+    const chat = this.chats.get(branch);
+    const list = this.made.list().filter((d) => d.tab || (chat?.id && d.chat?.id === chat.id));
+    const offered = (chat?.messages ?? []).filter((m) => m.role === 'files');
+    const named = (ms) => ms.map((m) => m.change ? `a change to ${m.name}` : m.name);
+    const note = madeNote(list.map((d) => {
+      const tab = d.tab ? this.console.get(d.tab) : null;
+      const fresh = this.made.mustGet(d.id).runs;
+      return { ...d, where: tab ? `the Console, tab ${tab.n}` : 'this chat', closed: !!tab?.closed, runs: d.runs.map((r, i) => ({ ...r, fresh: r.status !== 'running' && !fresh[i].told })) };
+    }), { waiting: named(offered.filter((m) => m.status === 'asking')), declined: named(offered.filter((m) => m.status === 'declined' && !m.reported)) });
+    return { note, folders: list.map((d) => d.folder).filter((f) => fs.existsSync(f)), told: list.map((d) => d.id) };
+  }
+
+  /** Claude is told `files` (see filesFor) now, so none of it is new the next time. */
+  filesTold(branch, files) {
+    this.made.markTold(files.told);
+    const chat = this.chats.get(branch);
+    if (chat) chat.messages = chat.messages.map((m) => (m.role === 'files' && m.status === 'declined' && !m.reported ? { ...m, reported: true } : m));
+  }
+
+  /**
+   * The chat message for files Claude offers to make, or a change to ones it made (see makeBlock): a card that waits for
+   * the person. Nothing runs before they press Start (see startFiles). A change to something that isn't there says so.
+   */
+  filesMessage(branch, { name, prompt, change = null, fromRun = null, toConsole = false }) {
+    const base = { role: 'files', id: newId(), prompt, status: 'asking', branch, at: Date.now() };
+    if (change === null) return { ...base, name, ...(toConsole ? { toConsole: true } : {}), text: `Offered to make "${name}"` };
+    const d = this.made.byNumber(change);
+    const chat = this.chats.get(branch);
+    const text = `Offered to change ${d ? `"${d.name}"` : `number ${change}`}${fromRun ? `, starting from run ${fromRun}` : ''}`;
+    // (One of another chat that isn't in the Console isn't shown here, so it can't be changed from here either.)
+    if (!d || (!d.tab && d.chat?.id !== chat?.id)) return { ...base, name: name || `Number ${change}`, status: 'failed', error: 'Claude wanted to change files that aren\'t in this chat or the Console any more.', text };
+    const from = fromRun === null ? null : d.runs.find((r) => r.n === fromRun && r.status === 'done') ?? null;
+    if (fromRun !== null && !from) return { ...base, name: d.name, status: 'failed', error: `Claude wanted to start from run ${fromRun}, which has no finished files.`, text };
+    return { ...base, name: d.name, change: { id: d.id, n: d.n, from: from?.n ?? null }, ...(toConsole && !d.tab ? { toConsole: true } : {}), text };
+  }
+
+  filesCard(branch, id) {
+    const m = (this.chats.get(branch)?.messages ?? []).find((x) => x.role === 'files' && x.id === id);
+    if (!m) throw new Error('That card isn\'t in the chat any more');
+    if (m.status !== 'asking') throw new Error('That was already dealt with');
+    return m;
+  }
+
+  patchFiles(branch, id, patch) {
+    const chat = this.chats.get(branch);
+    if (!chat) return;
+    this.update(branch, { messages: chat.messages.map((m) => (m.role === 'files' && m.id === id ? { ...m, ...patch } : m)) });
+    this.save();
+  }
+
+  /**
+   * The person pressed Start on card `id` in `branch`'s chat: the one approval of this request. A new thing to make gets
+   * its first run, a change the next run of what it is about. `inConsole`: it goes to a Console tab (null: as Claude
+   * marked it). The files attached in the conversation go along. Returns the chat.
+   */
+  async startFiles(branch, id, { inConsole = null } = {}) {
+    const m = this.filesCard(branch, id);
+    const chat = this.get(branch);
+    const attachments = allAttachments(...chat.messages.map((x) => x.attachments ?? []));
+    const d = m.change
+      ? this.made.change(m.change.id, { request: m.prompt, from: m.change.from, by: 'chat', attachments })
+      : this.made.create({ name: m.name, prompt: m.prompt, branch, chat: { id: chat.id, branch }, attachments });
+    if ((inConsole ?? !!m.toConsole) && !d.tab) this.console.openMade(d.id, { from: { chat: chat.id, branch } });
+    this.patchFiles(branch, id, { status: 'started', made: d.id, run: d.runs.at(-1).n });
+    return this.viewOf(branch);
+  }
+
+  /** The person doesn't want card `id` in `branch`'s chat: nothing is made. */
+  async declineFiles(branch, id) {
+    this.filesCard(branch, id);
+    this.patchFiles(branch, id, { status: 'declined', reported: false });
     return this.viewOf(branch);
   }
 
