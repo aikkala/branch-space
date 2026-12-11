@@ -1,0 +1,44 @@
+done:
+  - "Settings → App has the switch \"Start Branch Space when I log in\": off by default, showing what the computer says, explaining why when it can't be turned on; a Mac and Windows say it isn't available yet"
+  - Turning it on or off leaves the running copy alone and starts no other one; it counts from the next login, and no browser opens then
+  - At login Branch Space starts the way the copy it was turned on in was started (installed command or npm run self-host), and Update app and restarts keep working
+  - Node (nvm), git, claude and gh are found after a login, windows can open on the desktop, and no secrets or one-run settings are written down
+  - "--background prints the address and how to stop it, reports a failed start, and never starts a second copy"
+  - "--stop ends only its own copy, asks before interrupting work, and refuses without a terminal unless --force"
+  - A test copy never changes the login setting
+  - Paths with spaces work; a moved app folder gives one clear message in the app log and no restart loop
+  - The app log has everything once
+  - README, --help and the Code Space descriptions are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The switch in Settings sets up a login service without administrator rights, shows how it really stands, and starts or stops nothing itself
+    done: [1, 2, 7]
+    files: [server/loginStart.js, server/loginStart.test.js, server/index.js, web/src/LoginStart.jsx, web/src/Settings.jsx, web/src/api.js]
+    evidence:
+      - { kind: test, what: "The switch with a stand-in for the login service: on, off, refused, no systemd, Mac and Windows, test copy", test: server/loginStart.test.js }
+      - { kind: picture, what: The switch off, file: switch-off.png }
+      - { kind: picture, what: "Just turned on, by a click in a real Chrome", file: switch-on.png }
+      - { kind: picture, what: In a test copy, file: switch-in-test-copy.png }
+      - { kind: file, what: "Turned off and on while the copy started at login ran: same process before and after", file: login-trial.txt }
+  - claim: The next login starts Branch Space in the background the same way, with its tools and the desktop's screen, and updating works there
+    done: [2, 3, 4, 8, 9]
+    files: [server/loginStart.js, server/desktopEnv.js, server/loginStart.test.js, server/background.test.js, scripts/self-host.sh, bin/branch-space.js, server/appLog.js]
+    evidence:
+      - { kind: test, what: "The generated files, choosing the start method, spaces and odd characters in paths, moved folder, nvm, secrets", test: server/loginStart.test.js }
+      - kind: file
+        what: Logging in and out of a real but private systemd login service with a made-up home folder, for both ways of starting
+        file: login-trial.txt
+        result: "Started by itself in under a second with a bare environment; node, git, claude and gh found; a command reached the screen; Update app worked; a moved folder gave one message and no retries"
+      - { kind: text, what: Not tried, text: "A real log-out and log-in of the person's own session, the desktop's autostart list on a computer without systemd (its file was only started by hand with the desktop's own launcher), and a Mac or Windows." }
+  - claim: "branch-space --background and --stop (also for npm run self-host) start without a terminal and end only their own copy"
+    done: [5, 6, 7, 9]
+    files: [server/background.js, server/running.js, server/stopApp.js, server/project.js, server/index.js, server/myversion.js, server/background.test.js, bin/branch-space.js, scripts/self-host.sh]
+    evidence:
+      - { kind: test, what: "Real servers in temporary folders on free ports: start, failed start, second start, busy, test copy, strangers on the port, update, self-host, log without doubles", test: server/background.test.js }
+      - { kind: file, what: "Answering no and yes in a terminal, and without one", file: login-trial.txt }
+  - claim: The README, --help, CLAUDE.md and the Code Space descriptions tell about it
+    done: [10]
+    files: [README.md, CLAUDE.md, bin/branch-space.js, .branch-space/]
+    evidence:
+      - { kind: command, what: The command's help, command: "node bin/branch-space.js --help", expect: "--background" }
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
