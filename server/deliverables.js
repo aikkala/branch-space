@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { attachmentsDir, attachmentsPrompt } from './attachments.js';
+import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { readBringAlong } from './bringAlong.js';
 import { eachLine, plainToolActivity, spawnClaude } from './claude.js';
 import { stepsFromLog } from './console.js';
@@ -507,6 +507,13 @@ export class Deliverables extends EventEmitter {
     return r.retryOf ? out.filter((h) => h.n !== r.retryOf) : out;
   }
 
+  /** The files attached to the runs that led to run `r` (see history), without those attached to `r` itself. */
+  earlierAttachments(d, r, goesOn) {
+    const led = new Set(this.history(d, r, goesOn).map((h) => h.n));
+    const own = new Set((r.attachments ?? []).map((a) => a.id));
+    return allAttachments(...d.runs.filter((x) => led.has(x.n)).map((x) => x.attachments ?? [])).filter((a) => !own.has(a.id));
+  }
+
   /** Start Claude on run `r`, in its scratch folder: first going on with the earlier conversation, else in a fresh one. */
   work(d, r, how, { fresh = false } = {}) {
     const { goesOn, base, before, left } = how;
@@ -516,7 +523,12 @@ export class Deliverables extends EventEmitter {
     const folders = Object.fromEntries(['project', 'files', 'work', 'previews'].map((k) => [k, path.join(scratch, k)]));
     const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: envHow(env), left });
     const results = outputsDir(this.dataDir, d.branch);
-    const attached = attachmentsPrompt(this.dataDir, r.attachments, { intro: 'The person attached these files' });
+    const earlier = goesOn ? this.earlierAttachments(d, r, goesOn) : [];
+    // (A conversation that goes on knows of the earlier files already; a fresh one has to be told.)
+    const attached = [
+      attachmentsPrompt(this.dataDir, r.attachments, { intro: 'The person attached these files' }),
+      resume ? '' : attachmentsPrompt(this.dataDir, earlier, { intro: 'The person attached these files to earlier requests' }),
+    ].filter(Boolean).join('\n\n');
     const input = makePrompt({
       name: d.name, request: r.request, attached,
       base: base ? { n: base.n, files: (base.files ?? []).map((f) => f.path) } : null,
@@ -526,7 +538,8 @@ export class Deliverables extends EventEmitter {
     });
     const args = [
       '-p',
-      ...(attached ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
+      // (Also for files that came with an earlier request: "make the logo bigger" may need it again.)
+      ...(attached || earlier.length ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
       // (What runs on the branch left as results may well be what the files are made from.)
       ...(fs.existsSync(results) ? ['--add-dir', results] : []),
       '--output-format', 'stream-json',

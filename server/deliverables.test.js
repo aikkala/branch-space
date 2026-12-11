@@ -9,6 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
+import { attachmentPath, attachmentsDir, saveAttachment } from './attachments.js';
 import { Chats } from './chat.js';
 import { ChatJobs } from './chatJobs.js';
 import { ConsoleTabs, MAX_RUNS } from './consoleTabs.js';
@@ -254,6 +255,42 @@ test('every run keeps its own files; a run starts from the latest, or from the o
     assert.match(last.input, /Run 1, asked for:\n"""\none\n"""[\s\S]*Run 2, asked for:\n"""\ntwo\n"""/);
     assert.doesNotMatch(last.input, /three/);
     assert.deepEqual(last.files, { 'deck.pptx': 'one\ntwo\n' });
+  } finally {
+    t.end();
+  }
+});
+
+test('files attached to a change go to Claude with it, stay readable in later runs, and are named again to a fresh conversation', opts, async () => {
+  // (The stand-in also keeps what it was started with, to see which folders it may read.)
+  const t = await setup({ does: `fs.writeFileSync('work/args.json', JSON.stringify(args));${MAKES}` });
+  try {
+    const made = t.made();
+    const addedDirs = () => {
+      const kept = JSON.parse(fs.readFileSync(path.join(made.kept(made.items.get(id), made.get(id).runs.length), 'work', 'args.json'), 'utf8'));
+      return kept.filter((_, i) => kept[i - 1] === '--add-dir');
+    };
+    const { id } = made.create({ name: 'Deck', prompt: 'one', branch: 'main' });
+    await t.ended(made, id);
+    assert.deepEqual(addedDirs(), []);
+
+    const logo = saveAttachment(t.dataDir, { name: 'logo.png', type: 'image/png', data: Buffer.from('png') });
+    made.change(id, { request: 'use this logo', attachments: [logo] });
+    const d = await t.ended(made, id);
+    assert.deepEqual(d.runs[1].attachments, [logo]);
+    assert.ok(t.runs().at(-1).input.includes(attachmentPath(t.dataDir, logo)));
+    assert.deepEqual(addedDirs(), [attachmentsDir(t.dataDir)]);
+
+    // The conversation goes on, so Claude knows the file already: it only has to be able to read it again.
+    made.change(id, { request: 'make the logo bigger' });
+    await t.ended(made, id);
+    assert.ok(!t.runs().at(-1).input.includes('logo.png'));
+    assert.deepEqual(addedDirs(), [attachmentsDir(t.dataDir)]);
+
+    fs.writeFileSync(path.join(t.dir, 'no-resume'), '');
+    made.change(id, { request: 'move it left' });
+    await t.ended(made, id);
+    assert.match(t.runs().at(-1).input, /attached these files to earlier requests/);
+    assert.ok(t.runs().at(-1).input.includes(attachmentPath(t.dataDir, logo)));
   } finally {
     t.end();
   }
@@ -626,9 +663,14 @@ test('through the app\'s own routes: start, the result, files by the record only
     assert.ok((await call(`/made/${id}/open`, { run: 1, file: '../../x' })).status >= 400);
     assert.ok((await call(`/made/${id}/runs/1/steps`)).body.steps.length > 0);
 
-    await call(`/made/${id}/change`, { request: 'Shorter', from: 1 });
+    const sent = await fetch(`${base}/attachments?name=table.csv&type=text%2Fcsv`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: 'a,2\n' });
+    const { attachment } = await sent.json();
+    // (A file the app doesn't keep is left out, whatever the page says about it.)
+    await call(`/made/${id}/change`, { request: 'Shorter', from: 1, attachments: [attachment, { id: '0123456789abcdef', name: 'nope' }] });
     const d = await t.ended(project.made, id);
     assert.equal(d.runs[1].by, 'person');
+    assert.deepEqual(d.runs[1].attachments, [attachment]);
+    assert.ok(t.runs().at(-1).input.includes(attachmentPath(t.dataDir, attachment)));
     await call(`/console/tabs/${state.consoleTabs[0].id}/close`, {});
     const gone = await call(`/console/tabs/${state.consoleTabs[0].id}/remove`, {});
     assert.deepEqual(gone.body.removed, [state.consoleTabs[0].id]);

@@ -1,0 +1,32 @@
+done:
+  - The "Ask for a change" box lets people add pictures or documents (button, paste or drop)
+  - Claude gets those files with the change, and can still read them in later changes
+  - Each run shows which files were sent with it
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The "Ask for a change" box has an Attach button, takes pasted and dropped files, and lists them with a way to take each off
+    done: [1]
+    files: [web/src/MadeCard.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: A logo and a table attached in the running app (Claude replaced by a stand-in), file: ask-for-a-change-with-files.png }
+      - { kind: text, what: Paste and drop, text: "They use the same code as the New task form and chat; only the Attach button path was tried in the browser." }
+  - claim: The attached files are handed to Claude with the change, and files the app doesn't keep are ignored
+    done: [2]
+    files: [server/project.js, server/deliverables.js, server/deliverables.test.js]
+    evidence:
+      - { kind: test, what: Files go through the app's own route to Claude, test: server/deliverables.test.js }
+  - claim: Later changes can still read earlier files, and are told where they are if Claude has to start a fresh conversation
+    done: [2]
+    files: [server/deliverables.js]
+    evidence:
+      - { kind: test, what: Later runs and fresh conversation, test: server/deliverables.test.js }
+  - claim: Opening "What was asked" on a run shows the files sent with it
+    done: [3]
+    files: [web/src/MadeCard.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Run 2 with its attached files, file: run-shows-attached-files.png }
+  - claim: The README and the code descriptions mention the new ability
+    done: [1]
+    files: [README.md, .branch-space/code/]
+    evidence:
+      - { kind: command, what: README mentions it, command: "grep -n 'Ask for a change\\*\\* box have' README.md" }

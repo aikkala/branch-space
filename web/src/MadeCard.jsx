@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from './api.js';
+import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { ClaudeCommand, ClaudeSaid, QuietSteps } from './BuildSteps.jsx';
 import { consoleEntries } from './consoles.js';
 import { formatBytes } from './diskUse.js';
@@ -229,6 +230,7 @@ function RunResult({ d, r }) {
         <summary>What was asked{r.hasLog ? ', and what Claude did' : ''}</summary>
         {fromWords(r) && <p className="muted small">{fromWords(r)}</p>}
         <div className="made-request"><Markdown text={r.request} /></div>
+        <AttachedFiles attachments={r.attachments} />
         {r.branch && r.sha && <p className="muted small">Made with a copy of the project as it was on {r.branch}, version {r.sha.slice(0, 7)}.</p>}
         {r.hasLog && <Steps d={d} r={r} />}
       </details>
@@ -316,26 +318,33 @@ function Steps({ d, r }) {
   );
 }
 
-/** "Ask for a change": what should be different, and which run's files to start from (the one on show, when it finished). */
+/**
+ * "Ask for a change": what should be different, with any pictures or files to go with it (attached, pasted or dropped),
+ * and which run's files to start from (the one on show, when it finished).
+ */
 function ChangeForm({ d, run, onSend, onCancel }) {
   const [text, setText] = useState('');
   const [from, setFrom] = useState(() => changeFrom(d, run));
   const [sending, setSending] = useState(false);
   const box = useRef(null);
+  const attach = useAttachments();
   const choices = startable(d);
   useEffect(() => box.current?.focus(), []);
   // (Another run was picked to look at meanwhile: the change is about that one.)
   useEffect(() => setFrom(changeFrom(d, run)), [run.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async (e) => {
     e?.preventDefault();
-    if (!text.trim() || sending) return;
+    if (!text.trim() || sending || attach.busy) return;
     setSending(true);
-    if (!(await onSend({ request: text, from }))) setSending(false);
+    if (!(await onSend({ request: text, from, attachments: attach.ready }))) setSending(false);
   };
   return (
     <form className="console-form" onSubmit={send}>
       <textarea ref={box} className="made-change" value={text} rows={3} aria-label="What should be different?" placeholder="What should be different? For example: make the title shorter and add a slide with the costs"
                 onChange={(e) => setText(e.target.value)}
+                onPaste={attach.onPaste}
+                onDrop={attach.onDrop}
+                onDragOver={attach.onDragOver}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && (e.shiftKey || e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) send(e);
                   else if (e.key === 'Escape') {
@@ -344,6 +353,11 @@ function ChangeForm({ d, run, onSend, onCancel }) {
                     onCancel();
                   }
                 }} />
+      <div className="task-attach made-attach">
+        <AttachButton onFiles={attach.add} disabled={sending} className="msg-build" />
+        {!attach.items.length && <span className="muted small">Pictures or files to go with it, such as a logo or a corrected table.</span>}
+      </div>
+      <AttachmentList attach={attach} />
       {choices.length > 1 && (
         <label className="small console-form-branch">
           Start from the files of{' '}
@@ -354,7 +368,9 @@ function ChangeForm({ d, run, onSend, onCancel }) {
       )}
       <span className="muted small">Claude starts on it when you press the button, by itself as before. It becomes run {lastRun(d).n + 1}; the files of every earlier run stay as they are.</span>
       <div className="msg-task-buttons">
-        <button type="submit" className="msg-build primary" disabled={sending || !text.trim()}>{sending ? 'Starting…' : 'Make this change'}</button>
+        <button type="submit" className="msg-build primary" disabled={sending || attach.busy || !text.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
+          {sending ? 'Starting…' : attach.busy ? 'Attaching…' : 'Make this change'}
+        </button>
         <button type="button" className="msg-build" onClick={onCancel} disabled={sending}>Cancel</button>
       </div>
     </form>

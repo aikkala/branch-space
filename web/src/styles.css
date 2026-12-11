@@ -2710,6 +2710,9 @@ button.cs-review-button { margin-top: 6px; }
 input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !important; }
 .task-attach { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 8px 0 4px; }
 .task-attach .attach-button { flex: none; }
+.made-attach { margin: 0; }
+.console-form .attachments { margin: 0; }
+.made-details .attached { align-items: flex-start; }
 .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .attachments .error { flex-basis: 100%; margin: 0; }
 .attachment {

@@ -10,8 +10,8 @@ symbols:
     description: "The files with their runs: how the run on show stands, Stop, Try again, Ask for a change, the runs to switch between, and the result."
     fingerprint: 1f717520
   RunResult:
-    description: "One run: the files and pictures of them, Claude's summary, what isn't right or wasn't checked, and, folded, what was asked and what Claude did."
-    fingerprint: 35fda11d
+    description: "One run: the files and pictures of them, Claude's summary, what isn't right or wasn't checked, and, folded, what was asked (with the files attached to it) and what Claude did."
+    fingerprint: 94b10091
   FileList:
     description: "The finished files, each with Open and Show in folder, and Download on another device."
     fingerprint: a2c079d0
@@ -22,8 +22,8 @@ symbols:
     description: "What Claude did in a run, step by step, shown when asked for."
     fingerprint: 619e96a1
   ChangeForm:
-    description: "\"Ask for a change\": what should be different, and which run's files to start from."
-    fingerprint: 8fbe4b85
+    description: "\"Ask for a change\": what should be different, with any pictures or files to go with it, and which run's files to start from."
+    fingerprint: 7ff2e6ed
   MadeTab:
     description: "A Console tab with files Claude made, with Close tab."
     fingerprint: 1db27c6c

@@ -475,7 +475,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     what it did folded away. On another device than the computer Branch Space runs on there is also **Download**. A run that
     failed, was stopped, ran into the usage limit or was cut off by a restart says so, and **Try again** carries on from
     what Claude had.
-  - **Ask for a change** on the card, or just ask in the chat. Each change is a new run (**Run 1**, **Run 2**, …) that goes on
+  - **Ask for a change** on the card, or just ask in the chat. Either way you can send pictures or files along (a logo,
+    a corrected table). Each change is a new run (**Run 1**, **Run 2**, …) that goes on
     with Claude's earlier conversation and a copy of the latest finished files, or of an earlier run's ("go back to run 2 and
     only change the title"). Every run keeps its own files; a later one never changes them.
   - **Move to Console** (or ask for it there) gives it a tab where all its later runs go too, with **Ask for a change** in
@@ -491,7 +492,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   exactly that command by itself when the time comes, without Claude and with nobody needed at the computer. It
   can be cancelled until then, it keeps waiting if the app restarts, and if the work is stopped instead of finishing
   (or, when asked, didn't go well) it isn't run.
-- **Attach pictures and files**: the **New task** form and the chat have an **📎 Attach** button; you can also
+- **Attach pictures and files**: the **New task** form, the chat and the **Ask for a change** box have an **📎 Attach** button; you can also
   paste a screenshot or drop files onto the text box. Claude opens them (pictures and PDFs too) as part of the
   request: a task's files go to the Claude that builds it, and a task Claude adds from a chat takes the chat's files
   along. Files are kept in Branch Space's own folder for the project, not in the project, so they are never

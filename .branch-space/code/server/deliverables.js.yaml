@@ -2,7 +2,7 @@ description: "Files Claude makes for the person by itself (a PowerPoint deck, a 
 symbols:
   Deliverables:
     description: "The files Claude made for one project: starts and stops runs (one at a time for each), keeps the record and the finished files across restarts, marks a run cut off by a restart, and says when something changes. However many runs or deliverables there are, none is dropped by itself."
-    fingerprint: 0c721da9
+    fingerprint: baa3c89f
   Deliverables.create:
     description: "Something new to make, which the person approved on its card: its first run starts."
     fingerprint: 4f9186da
@@ -18,9 +18,12 @@ symbols:
   Deliverables.bringCopies:
     description: "Copies what the person brings along into branch copies (data, settings) into the project copy; never linked, so nothing made here can write into the real ones."
     fingerprint: a8f7c65c
+  Deliverables.earlierAttachments:
+    description: "The files the person attached to the runs that led to this one, so Claude can still read them when a later change needs them again."
+    fingerprint: 7fbf6e6b
   Deliverables.work:
     description: "Starts Claude on a run, as a job that builds a branch runs (same tools, account, model and limits), going on with a copy of the earlier run's conversation, or in a fresh one told what went before when that can't be picked up."
-    fingerprint: 0088f1f9
+    fingerprint: d7b57069
   Deliverables.finish:
     description: "A run ended: how, in plain words (finished, failed, stopped, usage limit, something missing). Only one that finished hands over files."
     fingerprint: 95a324ac
