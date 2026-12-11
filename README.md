@@ -678,7 +678,7 @@ aren't released yet.
   Space and sort out the clash, then press **Use my latest version**.
 - **Accepted**: once the official Branch Space contains your changes (with **Releases only**, once a release has
   them), the button reads **Your changes are in the official version · Switch to it**.
-- **If your version breaks the app**, go back from a terminal: close Branch Space (Ctrl-C where it runs), then run
+- **If your version breaks the app**, go back from a terminal: close Branch Space (Ctrl-C where it runs, or branch-space --stop), then run
   `branch-space --official` and start it again with `branch-space`. If your version broke even that command, run
   `~/.branch-space/back-to-official.sh` (written when you switched; it only uses git and the official install
   script). By hand, it does: `cd ~/.branch-space/app && git checkout --force main && scripts/install.sh`.

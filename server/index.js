@@ -43,6 +43,9 @@ import { LimitWatch, Notifier, notifyRouter } from './notify.js';
 import { LeftoverPilot, leftoverRouter } from './leftover.js';
 import { manifestHandler } from './homeScreen.js';
 import { captureConsole, logFile, readLog } from './appLog.js';
+import { LoginStart, loginStartRouter, startMethod } from './loginStart.js';
+import { followDesktop } from './desktopEnv.js';
+import { answerStop, endWork } from './stopApp.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -52,6 +55,11 @@ import { captureConsole, logFile, readLog } from './appLog.js';
 // Keep what the server prints in the app log (Settings → App → App log), unless the `branch-space` command or
 // scripts/self-host.sh, which started it, write it there already (so a crash while starting is kept too).
 if (process.env.BRANCH_SPACE_LOG_BY_PARENT !== '1') captureConsole({ source: 'server' });
+
+// Started at login, before the desktop was there: take over its settings once it is, so windows can open on it (see
+// desktopEnv.js). Nothing started from here inherits that this one was started at login.
+if (process.env.BRANCH_SPACE_STARTED === 'login') followDesktop();
+delete process.env.BRANCH_SPACE_STARTED;
 
 const repoArg = process.env.REPO || process.argv[2] || '';
 const PORT = Number(process.env.PORT || 3001);
@@ -165,7 +173,7 @@ const updater = followBranch
           : 'branch-space: restarting to update the app',
         );
         // Let the last job records be saved and the 'restarting' message reach the browsers first.
-        setTimeout(() => process.exit(RESTART_EXIT_CODE), 500);
+        setTimeout(() => stopping || process.exit(RESTART_EXIT_CODE), 500);
       },
     })
   : null;
@@ -260,7 +268,10 @@ async function updateState(project) {
     targetLabel: status.target && status.action !== 'try' ? describeTried(status.target).label : status.target,
   };
 }
+// `branch-space --stop` was asked for (see "stopping" below).
+let stopping = false;
 function refuseWhileUpdating() {
+  if (stopping) throw new Error('Branch Space is stopping, so nothing new is started.');
   if (updater?.pending) throw new Error('The app is waiting to restart for an update. Cancel the update to start something new.');
 }
 
@@ -337,7 +348,7 @@ async function trySelfHosted(project, body, res) {
   let warning = null;
   const needsScript = () => {
     if (!triesRefs) {
-      throw new Error('Close Branch Space (Ctrl-C where it runs) and start it again with "npm run self-host" first: the one running now was started before it could try PRs and branches from GitHub.');
+      throw new Error('Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and start it again with "npm run self-host" first: the one running now was started before it could try PRs and branches from GitHub.');
     }
   };
   if (pr != null) {
@@ -383,7 +394,7 @@ async function trySelfHosted(project, body, res) {
 /** Installed copy, in the customised copy's project: "Try this branch" switches to that branch of the customisation. */
 async function tryCustomBranch(project, body, res) {
   if (!switchesVersions) {
-    throw new Error('Close Branch Space (Ctrl-C where it runs) and start it again with the branch-space command first: the one running now was started before it could do this.');
+    throw new Error('Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and start it again with the branch-space command first: the one running now was started before it could do this.');
   }
   const custom = currentCustomisation();
   const branch = String(body.branch ?? '');
@@ -797,7 +808,7 @@ app.post('/api/update/my-version', wrap(async (req, res) => {
     throw new Error('This copy of the app can only run your version when it was started with the branch-space command.');
   }
   if (!switchesVersions) {
-    throw new Error('Close Branch Space (Ctrl-C where it runs) and start it again with the branch-space command first: the one running now was started before it could do this.');
+    throw new Error('Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and start it again with the branch-space command first: the one running now was started before it could do this.');
   }
   const custom = currentCustomisation();
   if (!custom) throw new Error("There is no customised copy of Branch Space yet: press \"Customise Branch Space…\" to make one.");
@@ -825,7 +836,7 @@ app.post('/api/update/official', wrap(async (_req, res) => {
   if (!updater || !installed) throw new Error('This copy of the app cannot switch versions.');
   if (!installed.customised) throw new Error('The app is already running the official version.');
   if (!switchesVersions) {
-    throw new Error(`Close Branch Space (Ctrl-C where it runs) and run "branch-space --official" in a terminal instead.`);
+    throw new Error(`Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and run "branch-space --official" in a terminal instead.`);
   }
   downloadOnRestart = true;
   res.json({ update: { ...(await updateState(null)), ...updater.request(null, 'official') } });
@@ -841,6 +852,35 @@ app.post('/api/update/cancel', wrap(async (_req, res) => {
   if (!updater) throw new Error('This copy of the app cannot update itself');
   res.json({ update: { ...(await updateState(null)), ...updater.cancel() } });
 }));
+
+// ---- stopping (`branch-space --stop`, see background.js) ----------------------------------------------------------
+// Ends Claude's work and the running commands as their Stop buttons do (what Claude did so far is kept), then this
+// server, with exit code 0, so whatever started it ends too. Autopilot stays as it was for the next time.
+async function stopApp() {
+  stopping = true;
+  updater?.cancel();
+  console.log('branch-space: stopping, as asked with branch-space --stop');
+  for (const p of projects.values()) p.stopWork({ keepAutopilot: true });
+  const working = () => {
+    const w = waitingFor();
+    return w.claude + w.commands > 0;
+  };
+  for (let waited = 0; working() && waited < 10000; waited += 200) await new Promise((resolve) => setTimeout(resolve, 200));
+  await endWork().catch(() => {});
+  process.exit(0);
+}
+app.post('/api/stop', (req, res) => {
+  const { status, body, stop } = answerStop(req.body, { ownHome: STATE_DIR, busy: waitingFor() });
+  res.status(status).json(body);
+  // (Once the answer is on its way. Whatever goes wrong while stopping, it ends.)
+  if (stop && !stopping) setTimeout(() => stopApp().catch((err) => (console.error('branch-space: while stopping:', err), process.exit(0))), 100);
+});
+
+// Settings → App → "Start Branch Space when I log in" (see loginStart.js): the next login starts it the way this copy
+// was started.
+app.use('/api/login-start', loginStartRouter(new LoginStart({
+  method: startMethod({ appDir: path.resolve(appDir), repo: repoArg, port: PORT }),
+})));
 
 // Settings → App → App log: what the app printed lately (its messages, warnings and errors), newest last, also
 // from before the last restart (for example why an update didn't work). `problems=1`: only warnings and errors.
@@ -897,6 +937,12 @@ for (const target of Array.isArray(alsoOpen) ? alsoOpen : []) {
   open(String(target)).catch((err) => console.error(`branch-space: couldn't open ${target} again: ${err.message}`));
 }
 
+server.on('error', (err) => {
+  console.error(err.code === 'EADDRINUSE'
+    ? `branch-space: port ${PORT} is already used by another program, or by another Branch Space. Close that one, or choose another port (PORT=3002, or --port with the branch-space command).`
+    : `branch-space: could not start at http://127.0.0.1:${PORT}: ${err.message}`);
+  process.exit(1);
+});
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`branch-space: http://127.0.0.1:${PORT}${home || alsoOpen.length ? '' : ' (start screen: choose a project in the browser)'}`);
 });
