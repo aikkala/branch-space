@@ -1257,7 +1257,8 @@ export async function openProject(repoArg, opts = {}) {
   // "Ask for a change" (a new run, from the files of run `from`, or of the latest finished one) and "Try again".
   router.post('/made/:id/change', wrap(async (req, res) => {
     refuseWhileUpdating();
-    res.json({ made: made.change(req.params.id, { request: req.body.request, from: req.body.from == null ? null : Number(req.body.from) }) });
+    const { request, from } = req.body;
+    res.json({ made: made.change(req.params.id, { request, from: from == null ? null : Number(from), attachments: cleanAttachments(dataDir, req.body.attachments) }) });
   }));
   router.post('/made/:id/retry', wrap(async (req, res) => {
     refuseWhileUpdating();
