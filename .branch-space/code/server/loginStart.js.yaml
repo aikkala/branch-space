@@ -25,6 +25,7 @@ symbols:
     fingerprint: fc5ce94f
   agentFile:
     description: The launch agent file for a Mac. It starts the script once per login, at full speed, and never retries by itself.
+    fingerprint: 024d0b2e
   macStarter:
     description: Starting at login on a Mac, by writing or removing a launch agent file. It never loads or unloads it, so nothing starts or stops right away, and it warns when Branch Space is in a folder the Mac guards, such as Documents.
   LoginStart:
