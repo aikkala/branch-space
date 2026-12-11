@@ -9,7 +9,8 @@
 //   example because its folder was moved.
 // - Something that makes the computer run that script at login. Each way to do that is a "starter" (see STARTERS): on
 //   Linux a systemd user service, which needs no administrator rights, or else the desktop's own list of programs to
-//   start. macOS and Windows have none yet: a starter for them needs the same few functions.
+//   start; on a Mac a "launch agent", a small file in ~/Library/LaunchAgents that the Mac reads at login. Windows has
+//   none yet: a starter for it needs the same few functions.
 //
 // The switch shows what the computer itself says (is the service on?), not something Branch Space remembers.
 
@@ -24,6 +25,8 @@ import { STATE_DIR } from './projects.js';
 
 export const SERVICE = 'branch-space.service';
 const DESKTOP_FILE = 'branch-space.desktop';
+/** What the Mac knows it by; its file has the same name. */
+export const AGENT = 'branch-space.login';
 const DEFAULT_PORT = 3001;
 
 /** Why a test copy doesn't have the switch. */
@@ -143,6 +146,10 @@ ${Object.entries(set).map(([name, value]) => `${name}=${shellQuote(value)}\nexpo
 if [ ! -f "$script" ]; then
   fail "Branch Space could not start when you logged in: $script is no longer there (the folder may have been moved or removed). Start Branch Space yourself from where it is now; then turn \\"Start Branch Space when I log in\\" off and on again in Settings → App."
 fi
+# (Opening it is the test: a Mac says the file is there, but doesn't let a program started at login read it.)
+if ! ( : < "$script" ) 2>/dev/null; then
+  fail "Branch Space could not start when you logged in: the computer did not let it read $script. A Mac guards the folders Desktop, Documents and Downloads this way: move $folder to another place (your home folder, for example), start Branch Space from there, then turn \\"Start Branch Space when I log in\\" off and on again in Settings → App."
+fi
 
 # Node.js may have been replaced by a newer one since (nvm keeps each version in a folder of its own).
 new_enough() {
@@ -214,6 +221,35 @@ Exec=/bin/sh ${word.replace(/\\/g, '\\\\')}
 Terminal=false
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
+`;
+}
+
+const xmlText = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** The launch agent file for a Mac. `script` is the start script; the file holds nothing from the environment. */
+export function agentFile(script) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Made by Branch Space: Settings → App → "Start Branch Space when I log in". -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${AGENT}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>${xmlText(script)}</string>
+  </array>
+  <!-- Once, at login. If it can't start, what went wrong is in its app log; nothing tries again. -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <false/>
+  <!-- Claude's work and the commands run at full speed, not slowed down like other background programs. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+</dict>
+</plist>
 `;
 }
 
@@ -309,10 +345,55 @@ export const desktopStarter = {
   },
 };
 
-/** The starters of each kind of computer, best first. (macOS and Windows: none yet.) */
-export const STARTERS = { linux: [systemdStarter, desktopStarter] };
+// The folders in a person's home that a Mac only lets a program read once the person allowed it.
+const MAC_GUARDED = ['Desktop', 'Documents', 'Downloads', path.join('Library', 'Mobile Documents')];
 
-const NOT_YET = { darwin: 'Mac', win32: 'Windows' };
+/**
+ * A launch agent on a Mac: a file the Mac reads at login, without administrator rights. Only the file is written or
+ * removed. It is never loaded or unloaded ("launchctl bootstrap" and "bootout"), as that would start or stop Branch
+ * Space right away. The Mac can have it switched off as well, which it remembers apart from the file.
+ */
+export const macStarter = {
+  id: 'launch-agent',
+  /** Something to know while it is on. */
+  about: 'Your Mac may tell you that a background item was added, and can list it as "sh". Keep it allowed in System Settings → General → Login Items, or Branch Space will not start. '
+    + 'After you log in, your Mac may also ask whether "node" may use a folder such as Documents: allow that if your projects are there.',
+  file: (ctx) => path.join(ctx.homedir, 'Library', 'LaunchAgents', `${AGENT}.plist`),
+  async available() {
+    return true;
+  },
+  async switchedOff(ctx) {
+    const r = await ctx.run('launchctl', ['print-disabled', `gui/${ctx.uid}`]);
+    // (Older versions of macOS say "true", for disabled. Without an answer, the file is what counts.)
+    return r.code === 0 && new RegExp(`"${AGENT.replace(/\./g, '\\.')}"\\s*=>\\s*(disabled|true)\\b`).test(r.out);
+  },
+  async isOn(ctx) {
+    return fs.existsSync(this.file(ctx)) && !(await this.switchedOff(ctx));
+  },
+  async turnOn(ctx, script) {
+    writeWhole(this.file(ctx), agentFile(script));
+    if (!(await this.switchedOff(ctx))) return;
+    const r = await ctx.run('launchctl', ['enable', `gui/${ctx.uid}/${AGENT}`]);
+    if (r.code !== 0) throw new Error(r.err.trim() || r.out.trim() || 'launchctl enable did not work');
+    if (await this.switchedOff(ctx)) throw new Error('It was set up, but the Mac says it is still switched off.');
+  },
+  // (The copy it started keeps running: the Mac only reads the file at login.)
+  async turnOff(ctx) {
+    fs.rmSync(this.file(ctx), { force: true });
+  },
+  /** What may keep the copy in `folder` from starting, or null. */
+  warning({ homedir }, folder) {
+    const guarded = MAC_GUARDED.find((name) => `${folder}${path.sep}`.startsWith(path.join(homedir, name) + path.sep));
+    if (!guarded) return null;
+    return `It may not work the next time you log in: Branch Space is in ${folder}, and your Mac guards that place from programs that start by themselves. ` +
+      'Move it somewhere else (your home folder, for example), start it from there, then turn this off and on again.';
+  },
+};
+
+/** The starters of each kind of computer, best first. (Windows: none yet.) */
+export const STARTERS = { linux: [systemdStarter, desktopStarter], darwin: [macStarter] };
+
+const NOT_YET = { win32: 'Windows' };
 
 // ---- the switch ------------------------------------------------------------------------------------------------------
 
@@ -323,9 +404,9 @@ const NOT_YET = { darwin: 'Mac', win32: 'Windows' };
 export class LoginStart {
   constructor({
     method, env = process.env, homedir = os.homedir(), stateDir = STATE_DIR, platform = process.platform, node = process.execPath,
-    log = logFile(), run = runProgram, starters = STARTERS[platform] ?? [],
+    log = logFile(), run = runProgram, uid = process.getuid?.(), starters = STARTERS[platform] ?? [],
   }) {
-    Object.assign(this, { method, env, homedir, stateDir, platform, node, log, run, starters });
+    Object.assign(this, { method, env, homedir, stateDir, platform, node, log, run, uid, starters });
     this.script = path.join(stateDir, 'login', 'start.sh');
     this.changing = Promise.resolve();
   }
@@ -346,26 +427,28 @@ export class LoginStart {
   }
 
   /**
-   * How things stand: { supported, on, canTurnOn, reason, note }. `reason` says why it can't be used or turned on;
-   * `note` is something to know while it is on (it starts another copy, or one that is gone).
+   * How things stand: { supported, on, canTurnOn, reason, note, about }. `reason` says why it can't be used or turned on;
+   * `note` is a warning while it is on (it starts another copy, or one that is gone); `about` is what to expect from
+   * this kind of computer while it is on.
    */
   async state() {
     const unsupported = await this.unsupported();
-    if (unsupported) return { supported: false, on: false, canTurnOn: false, reason: unsupported, note: null };
-    let on = false;
-    for (const s of this.starters) on ||= await s.isOn(this);
+    if (unsupported) return { supported: false, on: false, canTurnOn: false, reason: unsupported, note: null, about: null };
+    let by = null; // the starter that has it on
+    for (const s of this.starters) if (!by && (await s.isOn(this))) by = s;
+    const on = !!by;
     const reason = this.method ? null
       : 'This copy was started in a way that can\'t be repeated when you log in. Start Branch Space with the branch-space command (or npm run self-host) and turn it on there.';
-    return { supported: true, on, canTurnOn: !!this.method, reason: on ? null : reason, note: on ? this.onNote() : null };
+    return { supported: true, on, canTurnOn: !!this.method, reason: on ? null : reason, note: on ? this.onNote(by) : null, about: by?.about ?? null };
   }
 
-  onNote() {
+  onNote(starter) {
     const again = this.method ? 'Turn this off and on again to start the copy you are using now.' : 'Turn this off and on again in the copy you want to start.';
     const starts = readStartScript(this.script);
     if (!starts) return `It will not work the next time you log in: the file that starts Branch Space is gone. ${again}`;
     if (!fs.existsSync(starts.script)) return `It will not work the next time you log in: the Branch Space it starts, in ${starts.folder}, is no longer there. ${again}`;
     if (this.method && starts.script !== this.method.script) return `It starts another copy of Branch Space than this one: the one in ${starts.folder}. ${again}`;
-    return this.signInNote();
+    return starter.warning?.(this, starts.folder) ?? this.signInNote();
   }
 
   /** A sign-in that only the terminal knows is missing after a login: say so. */

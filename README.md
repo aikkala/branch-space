@@ -586,9 +586,15 @@ Branch Space running now is left as it is. It then starts the same way, and at t
 switched it on (also for `npm run self-host`), and updating, restarting and switching versions work as usual. When you
 log out it ends, like your other programs, so Claude's work is interrupted then.
 
-- This works on **Linux** for now, through the computer's own login service (systemd, no administrator rights needed)
-  or, where there is none, the desktop's list of programs to start. On a Mac or Windows the switch says it isn't
-  available yet; `--background` and `--stop` don't need it.
+- This works on **Linux** and on a **Mac**, without administrator rights. On Linux it uses the computer's own login
+  service (systemd) or, where there is none, the desktop's list of programs to start; on a Mac, the Mac's own list of
+  things to start at login (a "launch agent"). On Windows the switch says it isn't available yet; `--background` and
+  `--stop` don't need it.
+- On a **Mac**, a message may say that a background item was added; it can be listed as "sh". Keep it allowed in System
+  Settings → General → Login Items, or Branch Space won't start. After you log in, the Mac may also ask whether "node"
+  may use a folder such as Documents: allow that if your projects are there. Branch Space's own folder (with
+  `npm run self-host`, the one you downloaded it to) is best kept outside Desktop, Documents and Downloads, as the Mac
+  may not let a program started at login read those; the switch warns you when it is in one of them.
 - Branch Space remembers where your terminal finds Node.js, git, `claude` and `gh` at the moment you switch it on. After
   moving those, switch it off and on again. (A newer Node.js installed with nvm is found by itself.)
 - Passwords, tokens and keys from your terminal are never written down. If you sign in with one (`GH_TOKEN`, for
@@ -918,9 +924,10 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
 - `server/loginStart.js`: "Start Branch Space when I log in". Writes `~/.branch-space/login/start.sh`, which runs
   `bin/branch-space.js` or `scripts/self-host.sh` with the PATH and a few named settings of the copy it was switched on
   in, and has the computer run that at login through a "starter": a systemd user service
-  (`~/.config/systemd/user/branch-space.service`), or an entry in `~/.config/autostart`. A starter for macOS or Windows
-  would be added to `STARTERS` there. `server/desktopEnv.js` takes over the desktop's settings (its screen) once the
-  desktop is there, since the service starts before it.
+  (`~/.config/systemd/user/branch-space.service`), an entry in `~/.config/autostart`, or on a Mac a launch agent
+  (`~/Library/LaunchAgents/branch-space.login.plist`). A starter for Windows would be added to `STARTERS` there. On
+  Linux, `server/desktopEnv.js` takes over the desktop's settings (its screen) once the desktop is there, since the
+  service starts before it.
 - `server/background.js`, `server/running.js`, `server/stopApp.js`: `--background` and `--stop`. A running copy is
   recognised by its answer to `GET /api/hello` (with the folder it keeps its things in) and a note in
   `~/.branch-space/running/`, and is stopped by asking it (`POST /api/stop`), never by its port or process number alone.
