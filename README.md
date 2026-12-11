@@ -408,7 +408,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   three ways:
   - **Move to Console** on a job's card in a chat: the job (still running, or finished) moves into a tab with its
     command, live output and how it ended, and the card becomes one line, "Moved to the Console, tab 3", that opens
-    that tab when clicked.
+    that tab when clicked. Once the tab is closed the line says "(closed)", with **Open again**; once it is removed
+    for good it says "(removed)". Point at the command on that line to read all of it, or click it to unfold it.
   - Ask Claude to "run it in the console": once you approve the command it goes straight to a tab of its own.
   - **+ New job**: type a command of your own and pick the branch it runs on (the chat's branch by default). It runs
     straight away, without the approval step.

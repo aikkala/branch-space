@@ -1002,7 +1002,12 @@ button.link:hover { background: none; }
 .job-files-total { font-size: 14px; }
 /* A command's card once its job is in the Console: one line that opens its tab. */
 .msg.run.moved { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding-top: 6px; padding-bottom: 6px; }
-.msg-run-command-inline { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-run-command-inline { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; border-radius: 4px; }
+.msg-run-command-inline:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
+/* (Clicked: the whole command, its own lines kept; a very long one scrolls.) */
+.msg-run-command-inline.open { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+.msg-moved-tab { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; max-width: 100%; }
+.msg-moved-error.error { flex-basis: 100%; margin: 0; }
 /* Files Claude makes for the person (MadeCard.jsx): the card in the chat and its Console tab. The result comes first. */
 .made-name { overflow-wrap: anywhere; }
 .msg.run.made-card.ok { border-left-color: var(--c-console-win-ok); }

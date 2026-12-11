@@ -2128,6 +2128,8 @@ export default function App() {
         chatJobs={state.chatJobs ?? []}
         made={state.made ?? []}
         consoleTabs={state.consoleTabs ?? []}
+        consoleLast={state.consoleLast}
+        consoleGone={state.consoleGone}
         onShowConsole={showConsoleTab}
         onPage={showConsolePage}
         onClear={clearChat}

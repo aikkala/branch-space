@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { ClaudeCommand, ClaudeSaid, QuietSteps } from './BuildSteps.jsx';
+import { TabLink } from './ChatRun.jsx';
 import { consoleEntries } from './consoles.js';
+import { filesTabWords } from './consoleTabs.js';
 import { formatBytes } from './diskUse.js';
 import { Markdown } from './Markdown.jsx';
 import { RemoveTabDialog } from './RemoveTab.jsx';
@@ -50,7 +52,8 @@ function useAct() {
  * A chat message about files Claude makes (`m`, role 'files'): first a card saying what it would make, which nothing has
  * been done about until the person presses Start; then the files' own card (`made`: them as the page has them, or null
  * when they were removed). A later message about the same files carries the card along (`here` false: this one only says
- * so), and files moved to the Console leave one line that opens their tab (`onShowTab(id)`). `tabN`: that tab's number.
+ * so), and files moved to the Console leave one line that opens their tab (`onShowTab(id)`), or offers to open it again
+ * once it was closed. `tab`: that tab, { n, closed }.
  */
 export function FilesMessage(props) {
   // What is being removed, as it was: its window stays to say how it went, also once the card has nothing to show.
@@ -67,7 +70,7 @@ export function FilesMessage(props) {
 }
 
 /** The card itself (see FilesMessage); `onRemove(made)` asks about removing them. */
-function FilesCard({ m, made = null, here = true, branch, tabN = null, onShowTab, onRemove }) {
+function FilesCard({ m, made = null, here = true, branch, tab = null, onShowTab, onRemove }) {
   const { busy, error, act } = useAct();
   const [inConsole, setInConsole] = useState(!!m.toConsole);
   const answer = (action, body = {}) => act(action, async () => {
@@ -109,17 +112,15 @@ function FilesCard({ m, made = null, here = true, branch, tabN = null, onShowTab
       </div>
     );
   }
-  const line = (words, button = null) => (
+  const line = (words, link = null) => (
     <div className="msg run moved" data-msg={m.id}>
-      {button ?? <span className="small">{words}</span>}
+      {link ?? <span className="small">{words}</span>}
     </div>
   );
   if (!made) return line(`“${m.name}” was removed from Branch Space.`);
   if (made.tab) {
     return line(null, (
-      <button type="button" className="link small" onClick={() => onShowTab?.(made.tab)} title="Show these files in the Console">
-        “{made.name}”, run {m.run}, is in the Console{tabN ? `, tab ${tabN}` : ''}
-      </button>
+      <TabLink words={filesTabWords(made.name, m.run, tab)} state={tab?.closed ? 'closed' : 'open'} tabId={made.tab} onShowTab={onShowTab} title="Show these files in the Console" />
     ));
   }
   if (!here) return line(`Run ${m.run} of “${made.name}”: see its card further down.`);

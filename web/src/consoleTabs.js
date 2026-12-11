@@ -190,10 +190,18 @@ export function rerunChoices(own, branches = [], defaultBranch = null, { ownWord
  * The one line a command's card in the chat becomes once its job is in the Console: "Moved to the Console, tab 3"; for
  * one sent there on approving it, how it stands ("Waiting in the queue in the Console, tab 3", "Running in…", "Ran in…").
  * One taken out of the queue before its turn never ran, and says so ("Taken out of the queue, Console tab 3"), as
- * does one that couldn't be started ("Couldn't run, Console tab 3").
+ * does one that couldn't be started ("Couldn't run, Console tab 3"). `state` (see tabState): a tab that was closed or
+ * removed since is said after it, "Ran in the Console, tab 3 (closed)".
  */
-export function movedWords(m) {
+export function movedWords(m, state = 'open') {
   if (!m?.movedTo) return '';
+  return `${whereWords(m)}${stateNote(state)}`;
+}
+
+const stateNote = (state) => (state === 'open' ? '' : ` (${state})`);
+
+/** Where a moved card's job is and how it stands, whatever became of its tab (see movedWords). */
+function whereWords(m) {
   if (m.status === 'stopped' && m.startedAt == null && m.queuedAt != null) return `Taken out of the queue, Console tab ${m.tabN ?? '?'}`;
   // (Failed without an exit code: it never started, as its card would say with "Could not run".)
   if (m.status === 'failed' && m.exitCode == null) return `Couldn't run, Console tab ${m.tabN ?? '?'}`;
@@ -201,4 +209,21 @@ export function movedWords(m) {
     : m.status === 'queued' ? 'Waiting in the queue in the Console'
       : ['running', 'approved', 'asking'].includes(m.status) ? 'Running in the Console' : 'Ran in the Console';
   return `${where}, tab ${m.tabN ?? '?'}`;
+}
+
+/**
+ * What became of the tab a line in the chat is about (its id and number `n`): 'open', 'closed' (it can be opened again)
+ * or 'removed' (gone for good, with its output). `tabs`: the Console's tabs as the page has them; `last`: the number of
+ * the newest tab there had been when the page loaded its state; `gone`: the ids removed since. A tab in neither was
+ * only just made and is still on its way to the page: it counts as open.
+ */
+export function tabState({ id, n = null }, tabs = [], { last = null, gone = [] } = {}) {
+  const t = tabs.find((x) => x.id === id);
+  if (t) return t.closed ? 'closed' : 'open';
+  return gone.includes(id) || (last != null && (n ?? 0) <= last) ? 'removed' : 'open';
+}
+
+/** The line about files Claude made (`name`, run `run`) that are in Console tab `tab` ({ n, closed }, or null while not known). */
+export function filesTabWords(name, run, tab = null) {
+  return `“${name}”, run ${run}, is in the Console${tab ? `, tab ${tab.n}` : ''}${stateNote(tab?.closed ? 'closed' : 'open')}`;
 }
