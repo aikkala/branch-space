@@ -1,0 +1,12 @@
+description: >
+  For a Branch Space started at login, before the desktop is there: takes over the desktop's settings (which screen, which sign-in helper) from the login service once it has them, so commands Branch Space runs can open windows.
+symbols:
+  parseEnvironment:
+    description: Reads the settings the login service lists.
+    fingerprint: ecd91359
+  takeDesktopSettings:
+    description: Copies only the desktop's settings into Branch Space's own, and removes them again after the person logs out of the desktop.
+    fingerprint: 1274520a
+  followDesktop:
+    description: Keeps asking for the desktop's settings, every few seconds until there is a screen and then once a minute.
+    fingerprint: 68ac207f

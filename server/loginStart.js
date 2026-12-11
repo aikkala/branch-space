@@ -28,7 +28,7 @@ const DEFAULT_PORT = 3001;
 
 /** Why a test copy doesn't have the switch. */
 export const TEST_COPY_LOGIN_NOTE =
-  'Only available in your main Branch Space. This is a test copy (started with --home), so it leaves what starts when you log in alone.';
+  'Only available in your main Branch Space. This is a test copy (started with --home), so it never changes what starts when you log in.';
 
 // ---- how this copy was started ------------------------------------------------------------------------------------
 

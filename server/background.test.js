@@ -14,7 +14,7 @@ import { projectId } from './project.js';
 import { parseLog } from './appLog.js';
 import { busyWords, startedText, stopRunning } from './background.js';
 import { alreadyRunning, bornOf, findRunning, noteRunning, readNote, runningNotes } from './running.js';
-import { answerStop, startedBy } from './stopApp.js';
+import { allUnder, answerStop, startedBy } from './stopApp.js';
 import { followDesktop, parseEnvironment, takeDesktopSettings } from './desktopEnv.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -431,6 +431,30 @@ test('an older running copy, or two at once, is explained', async () => {
   }
 });
 
+test('a background copy that runs an older version (trying an old branch) can be stopped too', { skip: !posix }, async () => {
+  const home = path.join(tmp, 'old version');
+  const port = await freePorts();
+  const file = path.join(tmp, 'old server.mjs');
+  fs.writeFileSync(file, `import http from 'node:http';
+http.createServer((req, res) => {
+  const hello = req.url === '/api/hello';
+  res.writeHead(hello ? 200 : 404, { Connection: 'close' });
+  res.end(JSON.stringify(hello ? { app: 'branch-space', mode: 'host', home: ${JSON.stringify(home)}, projects: [{ busy: 1 }] } : { error: 'Unknown request' }));
+}).listen(${port}, '127.0.0.1');`);
+  // As scripts/self-host.sh runs it: a shell that waits for the server, and leaves the note.
+  const shell = spawn('bash', ['-c', '"$0" "$1"; exit', process.execPath, file], { stdio: 'ignore', detached: true });
+  const ended = new Promise((r) => shell.on('exit', r));
+  noteRunning({ home, pid: shell.pid, port, way: 'self-host' });
+  await until(() => hello(port));
+  const busy = await stopWith({ home, port });
+  assert.equal(busy.code, 1);
+  assert.match(busy.said, /Claude is working on 1 thing, so Branch Space was not stopped/);
+  const r = await stopWith({ home, port, force: true });
+  assert.equal(r.code, 0, r.said);
+  await ended;
+  assert.equal(await hello(port), null);
+});
+
 test('while it starts or updates itself, stopping waits for another time and nothing new starts', { skip: !posix }, async () => {
   const home = path.join(tmp, 'updating');
   const port = await freePorts();
@@ -490,6 +514,7 @@ test('ending Claude\'s work reaches what it started, not a viewer the person ope
   const ps = ' 9 1 9\n 10 9 9\n 11 10 9\n 12 11 12\n 13 12 12\n 20 10 20\n 21 20 20\n 30 1 30\n';
   assert.deepEqual(startedBy(10, ps), [11, 12, 13]);
   assert.deepEqual(startedBy(10, ''), []);
+  assert.deepEqual(allUnder(9, ps), [10, 11, 12, 13, 20, 21]);
 });
 
 test('started at login, it takes over the desktop\'s settings once they are there, and lets go of them', async () => {

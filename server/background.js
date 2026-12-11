@@ -13,6 +13,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { appendLog, logFile, readLog } from './appLog.js';
 import { sameHome } from './home.js';
+import { allUnder, listProcesses } from './stopApp.js';
 import { findRunning, hello, readNote, STARTING_NOTE, stillRuns, urlFor } from './running.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,7 +64,7 @@ export async function startApart(cmd, args, { env = process.env, home, log = log
     }
   };
   let ended = null;
-  const child = spawn(cmd, args, { detached: true, stdio: ['ignore', 'ignore', fd], env: { ...env, BRANCH_SPACE_STARTED: 'background' } });
+  const child = spawn(cmd, args, { detached: true, windowsHide: true, stdio: ['ignore', 'ignore', fd], env: { ...env, BRANCH_SPACE_STARTED: 'background' } });
   child.on('error', (err) => (ended = { code: null, error: err.message }));
   child.on('exit', (code, signal) => (ended ??= { code: signal ? null : code }));
   const endIt = (sig) => {
@@ -135,7 +136,7 @@ export function askInTerminal(question) {
   });
 }
 
-/** Ask the copy on `port` to stop: { stopping }, { busy: { claude, commands } }, or { error }. */
+/** Ask the copy on `port` to stop: { stopping }, { busy: { claude, commands } }, or { error } (`older`: it can't). */
 async function requestStop(port, home, force) {
   let res;
   try {
@@ -151,7 +152,7 @@ async function requestStop(port, home, force) {
   const data = await res.json().catch(() => ({}));
   if (res.ok && data.stopping) return { stopping: true };
   if (res.status === 409 && data.busy) return { busy: data.busy };
-  if (res.status === 404) return { error: 'It was started by an older version, which cannot be stopped this way. Close it where it runs (Ctrl-C in its terminal).' };
+  if (res.status === 404) return { older: true, error: 'It was started by an older version, which cannot be stopped this way. Close it where it runs (Ctrl-C in its terminal).' };
   return { error: data.error || `It answered ${res.status}.` };
 }
 
@@ -190,7 +191,11 @@ export async function stopRunning({
   }
 
   const [copy] = copies;
-  let answer = await requestStop(copy.port, home, force);
+  const request = async (anyway) => {
+    const answer = await requestStop(copy.port, home, anyway);
+    return answer.older && stillRuns(copy.note) ? stopOlder(copy, anyway) : answer;
+  };
+  let answer = await request(force);
   if (answer.busy) {
     const what = busyWords(answer.busy);
     if (!ask) {
@@ -201,7 +206,7 @@ export async function stopRunning({
       say('Branch Space keeps running.');
       return 1;
     }
-    answer = await requestStop(copy.port, home, true);
+    answer = await request(true);
   }
   if (!answer.stopping) {
     complain(`Branch Space at ${urlFor(copy.port)} could not be stopped. ${answer.error ?? ''}`.trim());
@@ -211,6 +216,24 @@ export async function stopRunning({
   if (gone) say('Branch Space has stopped.');
   else complain(`Branch Space at ${urlFor(copy.port)} was asked to stop, but it still runs. What it did is in ${logFile()}.`);
   return gone ? 0 : 1;
+}
+
+/**
+ * Stop a copy whose server is from an older version and can't be asked, as while trying an older branch of the app:
+ * the program that started it, which left `note`, and everything under it are ended. Answers like requestStop.
+ */
+async function stopOlder({ note, said }, force) {
+  const busy = (said.projects ?? []).reduce((n, p) => n + (Number(p.busy) || 0), 0);
+  if (busy && !force) return { busy: { claude: busy, commands: 0 } };
+  const pids = [note.pid, ...allUnder(note.pid, await listProcesses())];
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      /* ended already */
+    }
+  }
+  return { stopping: true };
 }
 
 async function waitFor(check, ms) {

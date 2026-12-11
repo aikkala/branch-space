@@ -17,27 +17,35 @@ export function answerStop(body, { ownHome, busy }) {
   return { status: 200, body: { stopping: true }, stop: true };
 }
 
-/**
- * The processes to end with process `pid`, from what `ps -A -o pid=,ppid=,pgid=` prints: the ones it started in its
- * own process group (Claude at work) and everything those started. Programs it started apart on purpose, such as the
- * viewer showing a file the person opened, are left alone.
- */
-export function startedBy(pid, psText) {
-  const all = String(psText).split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter((r) => r.length === 3 && r.every(Number.isInteger));
-  const group = all.find(([p]) => p === pid)?.[2];
+const processes = (psText) =>
+  String(psText).split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter((r) => r.length === 3 && r.every(Number.isInteger));
+
+/** Everything process `pid` started, and what those started, from what `ps -A -o pid=,ppid=,pgid=` prints. */
+export function allUnder(pid, psText, first = () => true) {
+  const all = processes(psText);
   const out = [];
-  const add = (parent, sameGroup) => {
+  const add = (parent, take) => {
     for (const [p, pp, g] of all) {
-      if (pp !== parent || out.includes(p) || (sameGroup && g !== group)) continue;
+      if (pp !== parent || out.includes(p) || !take(g)) continue;
       out.push(p);
-      add(p, false);
+      add(p, () => true);
     }
   };
-  add(pid, true);
+  add(pid, first);
   return out;
 }
 
-const listProcesses = () =>
+/**
+ * The processes to end with the server, process `pid`: the ones it started in its own process group (Claude at work)
+ * and everything those started. Programs it started apart on purpose, such as the viewer showing a file the person
+ * opened, are left alone.
+ */
+export function startedBy(pid, psText) {
+  const group = processes(psText).find(([p]) => p === pid)?.[2];
+  return allUnder(pid, psText, (g) => g === group);
+}
+
+export const listProcesses = () =>
   new Promise((resolve) => {
     const child = execFile('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
       // (Not ps itself, which is among them.)

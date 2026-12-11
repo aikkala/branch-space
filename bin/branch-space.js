@@ -481,7 +481,10 @@ async function startInBackground(target) {
 /** Where to look first for a Branch Space with the same folder: the port it is on, also when that isn't a usual one. */
 async function portToStartFrom() {
   const { copies, starting } = await findRunning({ home: STATE_DIR, port: preferredPort });
-  if (!copies.length && starting.length) throw new Error(`${STARTING_NOTE}, so no second copy was started. Try again in a minute.`);
+  if (!copies.length && starting.length) {
+    console.error(`${STARTING_NOTE}, so no second copy was started. Try again in a minute.`);
+    process.exit(1);
+  }
   return copies[0]?.port ?? preferredPort;
 }
 

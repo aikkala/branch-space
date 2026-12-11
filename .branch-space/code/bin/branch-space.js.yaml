@@ -1,18 +1,24 @@
 description: >
-  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy. With `--home <folder>` it runs a separate test copy that keeps its things in that folder, joining only a running Branch Space that uses the same folder and otherwise starting apart on the next free port.
+  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy. With `--home <folder>` it runs a separate test copy that keeps its things in that folder, joining only a running Branch Space that uses the same folder and otherwise starting apart on the next free port. `--background` starts it without a terminal staying open and `--stop` ends the running copy (see server/background.js).
 symbols:
   selfUpdate:
     description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use (not while a branch is being tried, nor in a test copy started with --home)."
-    fingerprint: 79edc1db
+    fingerprint: 8e18b2b3
   resolveProject:
     description: Checks what was typed after the command. A web address is passed on as it is, a folder must exist and be a git project.
     fingerprint: 1be6a3ae
   runServer:
     description: Starts the server once as a child process and resolves with how it exited.
-    notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting. Settings meant for another run of the server (such as the projects to reopen, inherited when started from inside another Branch Space) are never passed on.
-    fingerprint: 890df72a
+    notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting. Settings meant for another run of the server (such as the projects to reopen, inherited when started from inside another Branch Space) are never passed on. In the background or started at login, what the server prints goes to the app log only.
+    fingerprint: d840a56a
   serve:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
     responsibilities: What git and npm print while updating or switching goes to the app log, where the page shows it once the app runs again.
     notes: If a customised version stops by itself right after being switched to, it goes back to the official version; a tried branch goes back to what ran before.
     fingerprint: 16a6956e
+  startInBackground:
+    description: "`--background`: starts this command again apart from the terminal (or scripts/self-host.sh, for npm run self-host), waits until Branch Space answers and says its address, or why it could not start."
+    fingerprint: 5cff85ce
+  portToStartFrom:
+    description: For `--background`, finds a Branch Space with the same folder wherever it runs, so no second one starts, also while it is busy updating.
+    fingerprint: 2aeab6ff

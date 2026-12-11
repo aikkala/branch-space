@@ -24,10 +24,10 @@ symbols:
     fingerprint: a3b61214
   trySelfHosted:
     description: Self-host trying of a branch here, a branch only on GitHub or an open PR, downloading it first and warning before running someone else's code.
-    fingerprint: "26093743"
+    fingerprint: "61d15bf6"
   tryCustomBranch:
     description: Asks the branch-space command to switch the installed app to a branch of the person's customised copy once Claude has finished.
-    fingerprint: 0d7b8f9d
+    fingerprint: 9d218b2d
   refreshTried:
     description: Now and then, finds out whether the PR or branch the self-hosted app tries was accepted, closed or merged, and downloads a changed PR again.
     fingerprint: 2b92c38e

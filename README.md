@@ -557,8 +557,44 @@ has another branch open, and from then on the page shows GitHub's buttons. The i
 no shared copy (no `origin`).
 
 The start screen also checks that git and Claude Code are ready. `branch-space <folder>` opens a project straight
-away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--port`, `--no-open`,
-`--home`).
+away (`branch-space .` for the folder you are in). See `branch-space --help` for options (`--background`, `--stop`,
+`--port`, `--no-open`, `--home`).
+
+### Without a terminal, and when you log in
+
+Started with `branch-space`, the app runs as long as that terminal stays open. To do without:
+
+```bash
+branch-space --background     # start it, then close the terminal if you like
+branch-space --stop           # end it
+```
+
+- `--background` waits until Branch Space answers, then says its address and how to stop it (and opens the browser,
+  unless you add `--no-open`). If it can't start, it says why. If Branch Space is already running, it says so and starts
+  no second one.
+- `--stop` ends the Branch Space that is running, however it was started. If Claude is working or commands are running,
+  it warns that they will be interrupted and asks first; from a script, where nobody can answer, it refuses unless you
+  add `--force`. What Claude did so far is kept, and autopilot carries on the next time. It only ever stops your usual
+  Branch Space: a [test copy](#a-separate-test-copy---home) has its own (`branch-space --stop --home <folder>`), and
+  other programs are left alone.
+
+**Settings → App → Start Branch Space when I log in** (off by default) has your computer start it for you, in the
+background and without opening a browser. Switching it on or off only changes what happens the next time you log in; the
+Branch Space running now is left as it is. It then starts the same way, and at the same address, as the copy in which you
+switched it on (also for `npm run self-host`), and updating, restarting and switching versions work as usual. When you
+log out it ends, like your other programs, so Claude's work is interrupted then.
+
+- This works on **Linux** for now, through the computer's own login service (systemd, no administrator rights needed)
+  or, where there is none, the desktop's list of programs to start. On a Mac or Windows the switch says it isn't
+  available yet; `--background` and `--stop` don't need it.
+- Branch Space remembers where your terminal finds Node.js, git, `claude` and `gh` at the moment you switch it on. After
+  moving those, switch it off and on again. (A newer Node.js installed with nvm is found by itself.)
+- Passwords, tokens and keys from your terminal are never written down. If you sign in with one (`GH_TOKEN`, for
+  example), the switch says so: sign in with `gh auth login` or `claude auth login` instead.
+- If Branch Space doesn't start at login, for example because its folder was moved, the reason is in the app log,
+  `~/.branch-space/logs/app.log`. It is not tried again until the next login.
+- A test copy never changes what starts at login.
+- Before removing Branch Space from your computer, switch this off.
 
 ### A separate test copy (`--home`)
 
@@ -678,7 +714,7 @@ aren't released yet.
   Space and sort out the clash, then press **Use my latest version**.
 - **Accepted**: once the official Branch Space contains your changes (with **Releases only**, once a release has
   them), the button reads **Your changes are in the official version · Switch to it**.
-- **If your version breaks the app**, go back from a terminal: close Branch Space (Ctrl-C where it runs, or branch-space --stop), then run
+- **If your version breaks the app**, go back from a terminal: close Branch Space (Ctrl-C where it runs, or `branch-space --stop`), then run
   `branch-space --official` and start it again with `branch-space`. If your version broke even that command, run
   `~/.branch-space/back-to-official.sh` (written when you switched; it only uses git and the official install
   script). By hand, it does: `cd ~/.branch-space/app && git checkout --force main && scripts/install.sh`.
@@ -798,6 +834,8 @@ doesn't have yet, an **Update app** button appears in the top bar. Pressing it r
 `main`; if Claude is still working, it waits until every job (and idea search) has finished, in every open project, and new work can't be
 started meanwhile (**Cancel** undoes the request). If the new version can't be built, the app goes back to the
 version it was running. Running `npm run self-host` again by hand also picks up what you have merged.
+`npm run self-host -- --background` runs it without keeping the terminal open, and `npm run self-host -- --stop` (or
+`branch-space --stop`) ends it.
 
 To try out what Claude built on a branch before merging it, select the branch and press **Try this branch** in the
 side panel. The app restarts using that branch's code (again waiting until Claude has finished, with **Cancel** to
@@ -875,6 +913,15 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
 - `server/jobs.js`: creates the branch and a worktree, then runs Claude Code headless
   (`--output-format stream-json`) in it, streams its activity to the UI, commits anything left uncommitted, and
   removes the worktree.
+- `server/loginStart.js`: "Start Branch Space when I log in". Writes `~/.branch-space/login/start.sh`, which runs
+  `bin/branch-space.js` or `scripts/self-host.sh` with the PATH and a few named settings of the copy it was switched on
+  in, and has the computer run that at login through a "starter": a systemd user service
+  (`~/.config/systemd/user/branch-space.service`), or an entry in `~/.config/autostart`. A starter for macOS or Windows
+  would be added to `STARTERS` there. `server/desktopEnv.js` takes over the desktop's settings (its screen) once the
+  desktop is there, since the service starts before it.
+- `server/background.js`, `server/running.js`, `server/stopApp.js`: `--background` and `--stop`. A running copy is
+  recognised by its answer to `GET /api/hello` (with the folder it keeps its things in) and a note in
+  `~/.branch-space/running/`, and is stopped by asking it (`POST /api/stop`), never by its port or process number alone.
 - `server/suggest.js`: asks Claude for ideas in a temporary read-only checkout of the branch (only `Read`, `Glob`
   and `Grep` are allowed), turns its JSON reply into ideas with branch names, and keeps them in `DATA_DIR`.
 - `server/prs.js`: pushes a branch (to `origin`, or to a fork made with `gh repo fork` when `origin` refuses),
