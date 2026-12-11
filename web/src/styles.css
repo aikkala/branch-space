@@ -343,15 +343,16 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
   position: absolute; left: 16px; bottom: 62px; z-index: 4; max-width: min(460px, calc(100% - 32px));
   gap: 5px 12px; padding: 7px 12px; font-size: 12px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px);
-  transition: left 0.25s;
+  transition: left 0.25s, bottom 0.25s;
 }
 .legend-key .legend-caption { flex-basis: 100%; display: block; } /* plain text, so no gap before the colon */
 .legend-key.beside-chat { left: 412px; }
 /* While the task list is open in its usual corner it would half cover the key, so the key moves to the list's right
-   (380px wide, 16px gaps) when the window has room for both, and is hidden while the list is open when it hasn't.
+   (380px wide, 16px gaps) and down so their bottom edges line up (16px up, however tall the list is), when the
+   window has room for both, and is hidden while the list is open when it hasn't.
    A task list moved elsewhere (.floating) or filling the page leaves the key where it is. */
-.app:has(.tasks.win:not(.floating):not(.full)) .legend-key { left: 412px; }
-.app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { left: 808px; }
+.app:has(.tasks.win:not(.floating):not(.full)) .legend-key { left: 412px; bottom: 16px; }
+.app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { left: 808px; bottom: 16px; }
 @media (max-width: 1100px) { .app:has(.tasks.win:not(.floating):not(.full)) .legend-key { display: none; } }
 @media (max-width: 1300px) { .app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { display: none; } }
 
