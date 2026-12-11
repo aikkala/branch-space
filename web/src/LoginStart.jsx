@@ -48,6 +48,7 @@ export function LoginStartSection({ Section, Switch }) {
             : 'From your next login, Branch Space no longer starts by itself.'}
         </p>
       )}
+      {state?.about && <p className="muted setting-note">{state.about}</p>}
       {state?.note && <p className="warning setting-note">{state.note}</p>}
       {on && (
         <p className="muted setting-note">

@@ -57,8 +57,9 @@ import { answerStop, endWork } from './stopApp.js';
 if (process.env.BRANCH_SPACE_LOG_BY_PARENT !== '1') captureConsole({ source: 'server' });
 
 // Started at login, before the desktop was there: take over its settings once it is, so windows can open on it (see
-// desktopEnv.js). Nothing started from here inherits that this one was started at login.
-if (process.env.BRANCH_SPACE_STARTED === 'login') followDesktop();
+// desktopEnv.js; a Mac starts it once the desktop is there). Nothing started from here inherits that this one was
+// started at login.
+if (process.env.BRANCH_SPACE_STARTED === 'login' && process.platform === 'linux') followDesktop();
 delete process.env.BRANCH_SPACE_STARTED;
 
 const repoArg = process.env.REPO || process.argv[2] || '';

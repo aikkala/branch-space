@@ -2,5 +2,5 @@ description: >
   Settings → App → "Start at login": the switch "Start Branch Space when I log in". It shows what the computer says, explains why it isn't available or didn't work, and says that a change counts from the next login.
 symbols:
   LoginStartSection:
-    description: The card with the switch, greyed out with the reason where it can't be used, and with a warning when it would start another copy or miss a sign-in.
+    description: The card with the switch, greyed out with the reason where it can't be used, with what to expect from this kind of computer (a Mac's own messages), and with a warning when it would start another copy or miss a sign-in.
     fingerprint: 5eef543d

@@ -62,7 +62,7 @@ npx vite build
 
 Do not start the server on port 3001: the user's own instance runs there (from a separate pinned copy, see
 `scripts/self-host.sh`). Nor turn on "Start Branch Space when I log in" for real: tests give `LoginStart` a stand-in
-for `systemctl` and temporary folders.
+for `systemctl` (on a Mac `launchctl`) and temporary folders.
 
 ## Conventions
 
