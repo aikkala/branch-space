@@ -4,8 +4,8 @@ symbols:
     description: "A chat message about such files: the offer (what would be made, what pressing Start means, Start, No thanks, In the Console), then the files' own card, or one line when they are in the Console, further down the chat, or removed."
     fingerprint: cfa430bd
   FilesCard:
-    description: "What such a message shows as things stand: the offer, how it was answered, the files' card, or one line."
-    fingerprint: 37e0cc1d
+    description: "What such a message shows as things stand: the offer, how it was answered, the files' card, or one line (which offers to open the files' Console tab again once it was closed)."
+    fingerprint: 7692c4bb
   MadeFilesView:
     description: "The files with their runs: how the run on show stands, Stop, Try again, Ask for a change, the runs to switch between, and the result."
     fingerprint: 1f717520

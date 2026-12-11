@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
-import { apiUrl } from './api.js';
+import { api, apiUrl } from './api.js';
 import { folderWarning, jobCard, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
 import { movedWords } from './consoleTabs.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
@@ -17,7 +17,8 @@ import { JobInput, JobOutput } from './JobCard.jsx';
  * output. Stop works
  * like Ctrl+C in a terminal: the command may take its time to finish up, and a Force stop button then ends it at once.
  * The output can also be opened in a bigger window, and "Move to Console" (`onMove(id)`) moves the job into a tab of
- * the shared Console: the card then becomes one line saying which tab, which opens it (`onShowTab(tabId)`). A command
+ * the shared Console: the card then becomes one line saying which tab, which opens it (`onShowTab(tabId)`), or that the
+ * tab was closed or removed since (`tabState`, see tabState in consoleTabs.js). A command
  * Claude ran straight in the Console shows the same line. (A command from before jobs shows the output it kept.)
  * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them.
  * The person runs it now ("Run now") or puts it in the project's queue ("Add to queue", see server/runQueue.js), where it
@@ -29,7 +30,7 @@ import { JobInput, JobOutput } from './JobCard.jsx';
  * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
  * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
  */
-export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, onRun, onMove, onShowTab, onPage }) {
+export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, onRun, onMove, tabState = 'open', onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -49,7 +50,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
   const queued = m.status === 'queued';
   const card = isJob ? jobCard(m, job, now, jobs) : runCard(m, now, jobs);
   // (Its job is in the Console now: one line here, which opens its tab.)
-  if (m.movedTo) return <MovedLine m={m} onShowTab={onShowTab} />;
+  if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
   const act = async (action, body = {}) => {
     setBusy(action + (body.always ? '-always' : '') + (body.queue ? '-queue' : ''));
     setError(null);
@@ -211,7 +212,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
  * it. `onRun(action, body)` talks to the server ('later-approve', 'later-edit', 'later-cancel', 'later-stop',
  * 'later-force').
  */
-export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMove, onShowTab, onPage }) {
+export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMove, tabState = 'open', onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -224,7 +225,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
     return () => clearInterval(t);
   }, [running]);
   const card = laterCard(m, now);
-  if (m.movedTo) return <MovedLine m={m} onShowTab={onShowTab} />;
+  if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
   const act = async (action) => {
     setBusy(action);
     setError(null);
@@ -451,15 +452,73 @@ function MoveButton({ onMove, queued = false }) {
   );
 }
 
-/** What a command's card becomes once its job is in the Console: one line ("Moved to the Console, tab 3") that opens that tab. */
-function MovedLine({ m, onShowTab }) {
+/**
+ * What a command's card becomes once its job is in the Console: one line ("Moved to the Console, tab 3") that opens that
+ * tab, says when it was closed (with "Open again") or removed (`state`), and has the command as it was run from the chat.
+ */
+function MovedLine({ m, state, onShowTab }) {
   return (
     <div className="msg run moved" data-msg={m.id}>
-      <button type="button" className="link small" onClick={() => onShowTab?.(m.movedTo)} title="Show this job's tab in the Console">
-        {movedWords(m)}
-      </button>
-      {' '}<code className="msg-run-command-inline">{m.command}</code>
+      <TabLink words={movedWords(m, state)} state={state} tabId={m.movedTo} onShowTab={onShowTab} title="Show this job's tab in the Console" />
+      <FoldedCommand command={m.command} />
     </div>
+  );
+}
+
+/**
+ * The `words` of a line in the chat about Console tab `tabId`: a link to it while it is open, with "Open again" beside
+ * them once it is closed (it then shows in the Console), and only words when it was removed. `state`: see tabState.
+ */
+export function TabLink({ words, state, tabId, onShowTab, title }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const reopen = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api(`/api/console/tabs/${encodeURIComponent(tabId)}/reopen`, {});
+      onShowTab?.(res.tab?.id ?? tabId);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (state === 'open') return <button type="button" className="link small" onClick={() => onShowTab?.(tabId)} title={title}>{words}</button>;
+  return (
+    <span className="msg-moved-tab">
+      <span className="small muted">{words}</span>
+      {state === 'closed' && (
+        <button type="button" className="link small" onClick={reopen} disabled={busy} title="Open this tab again and show it in the Console">
+          {busy ? 'Opening…' : 'Open again'}
+        </button>
+      )}
+      {state === 'closed' && error && <span className="error small msg-moved-error" role="alert">{error}</span>}
+    </span>
+  );
+}
+
+/**
+ * A command on one line, cut off with "…" when it is too long: the whole of it shows on pointing at it, and a click (or
+ * Enter or Space) unfolds and folds it. Not a real button, so the unfolded text can be selected to copy it.
+ */
+function FoldedCommand({ command }) {
+  const [open, setOpen] = useState(false);
+  const toggle = (e) => {
+    const picked = window.getSelection?.();
+    if (picked && !picked.isCollapsed && picked.containsNode(e.currentTarget, true)) return; // (the end of selecting some of it)
+    setOpen((o) => !o);
+  };
+  return (
+    <code className={`msg-run-command-inline${open ? ' open' : ''}`} role="button" tabIndex={0} aria-expanded={open} title={command}
+          onClick={toggle}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            setOpen((o) => !o);
+          }}>
+      {command}
+    </code>
   );
 }
 

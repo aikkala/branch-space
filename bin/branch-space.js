@@ -478,7 +478,7 @@ async function startInBackground(target) {
   return 1;
 }
 
-/** Where to look first for a Branch Space with the same folder: the port it is on, also when that isn't a usual one. */
+/** Where to look first for a Branch Space with the same folder: the port it is on, also when that isn't a usual one. Stops with a warning when one is starting or updating (it is not on its port for a moment), so no second one starts next to it. */
 async function portToStartFrom() {
   const { copies, starting } = await findRunning({ home: STATE_DIR, port: preferredPort });
   if (!copies.length && starting.length) {
@@ -499,7 +499,7 @@ try {
       process.exit(0);
     }
   }
-  if (background) preferredPort = await portToStartFrom();
+  preferredPort = await portToStartFrom();
   const { port, running, others } = await findPort(preferredPort);
   const url = urlFor(port);
   if (testCopy) console.log(`This is a test copy of Branch Space: it keeps everything it saves in ${STATE_DIR}.`);

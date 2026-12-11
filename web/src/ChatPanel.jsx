@@ -17,6 +17,7 @@ import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
 import { FilesMessage } from './MadeCard.jsx';
+import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
 import { autoReplyWhy, autoReplyWords, sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
@@ -112,8 +113,11 @@ function useTopBarBottom() {
  * `find` ({ branch, id, n }, a new `n` each time) asks the chat to show message `id` on `branch` (a Console run's link
  * back to the command it came from): it is scrolled into view and lights up for a moment; without `id`, or when the
  * message isn't in the chat any more, the chat shows its newest messages.
+ * On a phone the chat covers the whole screen, top bar included: `projectSwitcher` (the project chooser) then sits in
+ * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
+ * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -252,6 +256,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const runAction = onRun ? (action, body) => onRun(current, action, body) : null;
   // A tab of the Console, in its own window (a job's line in the chat was clicked, or it was just moved there).
   const showTab = (id) => onShowConsole?.(id ?? null);
+  // Whether the tab a card's job went to is open, closed or removed (its line in the chat says so).
+  const stateOfTab = (m) => (m.movedTo ? tabState({ id: m.movedTo, n: m.tabN }, consoleTabs, { last: consoleLast, gone: consoleGone }) : 'open');
   // "Move to Console" on a job's card: it gets a tab of its own there, which then shows.
   const moveToConsole = async (id) => {
     const res = await api('/api/console/move', { branch: current, id });
@@ -429,6 +435,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         title={full ? 'Double-click to make the chat smaller again' : 'Drag to move the chat; double-click to fill the window'}
       >
         <span className="win-grip chat-grip" aria-hidden="true" />
+        {phone && projectSwitcher && <span className="chat-project">{projectSwitcher}</span>}
         <h2>{chatTitle(branch, defaultBranch)}</h2>
         <div className="chat-head-buttons">
           <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">
@@ -448,7 +455,12 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         </div>
       </div>
       <div className="chat-body">
-      <p className="muted small chat-intro">{intro}{tasksHint}</p>
+      {phone ? (
+        <details className="muted small chat-intro-fold">
+          <summary>About this chat</summary>
+          <p className="chat-intro">{intro}{tasksHint}</p>
+        </details>
+      ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>}
       <label className="chat-branch small muted">
         Branch
         <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>
@@ -557,13 +569,13 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             {messages.map((m, i) =>
               m.role === 'run' ? (
                 <RunMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} branch={current} defaultBranch={defaultBranch} onRun={runAction}
-                            onMove={moveToConsole} onShowTab={showTab} onPage={openPage} />
+                            onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
-                              onMove={moveToConsole} onShowTab={showTab} onPage={openPage} />
+                              onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'files' ? (
                 <FilesMessage key={m.id ?? i} m={m} made={made.find((d) => d.id === (m.made ?? m.change?.id)) ?? null} here={cardMessage(messages, m.made) === m.id} branch={current}
-                              tabN={consoleTabs.find((t) => t.made && t.made === m.made)?.n ?? null} onShowTab={showTab} />
+                              tab={consoleTabs.find((t) => t.made && t.made === m.made) ?? null} onShowTab={showTab} />
               ) : m.role === 'made' ? (
                 // (From before the Console: pictures a command typed into a chat's old console made.)
                 <div key={m.id ?? i} className="msg made">

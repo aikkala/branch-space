@@ -1,0 +1,31 @@
+done:
+  - On a phone, when Claude's limit is reached, the project chooser and "More" (which holds Settings) stay on the top row; the limit notice goes on its own line below
+  - On a phone, the task list with autopilot paused shows the tasks; the paused note is short (details folded) and the whole list scrolls
+  - On a phone, the chat's explanation at the top is folded away and hidden (with the branch picker) while typing, so earlier messages stay in sight
+  - On a phone, the project chooser can be reached while the chat is open
+claims:
+  - claim: On a phone, a reached Claude limit shows on its own line under the chat button, leaving the project chooser and "More" on the first line
+    done: [1]
+    files: [web/src/styles.css, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Phone top bar before the change (project name squeezed to "b…"), file: topbar-limit-phone-before.png }
+      - { kind: picture, what: Phone top bar after the change, file: topbar-limit-phone.png, result: Project chooser and More on the first row; the limit notice full-width on the third }
+  - claim: The "autopilot paused" note is one short line with "Carry on now", its explanation folded behind "More", and on a phone the task list's sheet scrolls as a whole
+    done: [2]
+    files: [web/src/TasksPanel.jsx, web/src/styles.css, .branch-space/code/web/src/TasksPanel.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Task list on a phone with autopilot paused, file: tasks-paused-phone.png, result: The tasks show under the short paused note }
+  - claim: On a phone the chat folds its explanation behind "About this chat", hides it and the branch picker while typing, and has the project chooser in its header
+    done: [3, 4]
+    files: [web/src/ChatPanel.jsx, web/src/App.jsx, web/src/styles.css, .branch-space/code/web/src/ChatPanel.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Chat on a phone, file: chat-phone.png, result: Project chooser at top left, explanation folded, more room for messages }
+      - { kind: text, what: Hiding while typing, text: "The hide-while-typing rule (.chat.phone:has(textarea:focus)) was not shown in a screenshot: headless Chrome does not keep focus for a screenshot. It has not been tried on a real phone." }
+  - claim: Nothing else broke
+    done: [1, 2, 3, 4]
+    files: [.branch-space/evidence/feature_fix-top-bar-chat-task.yaml]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: All tests, command: "npm test", result: 1430 passed, 0 failed }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+tests: { run: "node --test {files}", setup: "npm install" }

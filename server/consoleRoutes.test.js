@@ -230,6 +230,7 @@ test('jobs move to the shared Console, run again there on other branches and ver
     assert.deepEqual(removed.removed, [scratch.tab.id]);
     assert.ok(!(await state()).consoleTabs.some((t) => t.id === scratch.tab.id), 'the tab is gone from the list');
     assert.equal(jobs.get(scratch.job.id), null, 'and its run');
+    assert.equal((await state()).consoleLast, scratch.tab.n, 'the page still knows there was one, so a line about it says it was removed');
     assert.equal((await post(`/console/tabs/${scratch.tab.id}/remove`)).status, 400, 'it is not there any more');
     await call('/chat', { text: 'what is in the console now', branch: 'fix-parser' });
     await idle('fix-parser');

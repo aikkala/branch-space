@@ -1,6 +1,6 @@
 description: >
-  "Start Branch Space when I log in" (Settings → App, off by default): has the computer start Branch Space at the next login, the same way as the copy in which it was turned on (the branch-space command or scripts/self-host.sh). It writes a small start script in ~/.branch-space/login and has a "starter" run it: on Linux a systemd user service, or else the desktop's own list of programs to start. Never starts or stops anything by itself.
-notes: The two starters (systemdStarter, which only enables and disables the service, and desktopStarter) are listed per kind of computer in STARTERS; one for macOS or Windows is added there with the same few functions (available, isOn, turnOn, turnOff). Nothing secret from the environment is written down.
+  "Start Branch Space when I log in" (Settings → App, off by default): has the computer start Branch Space at the next login, the same way as the copy in which it was turned on (the branch-space command or scripts/self-host.sh). It writes a small start script in ~/.branch-space/login and has a "starter" run it: on Linux a systemd user service, or else the desktop's own list of programs to start; on a Mac a launch agent. Never starts or stops anything by itself.
+notes: The starters (systemdStarter, which only enables and disables the service, desktopStarter and macStarter) are listed per kind of computer in STARTERS; one for Windows is added there with the same few functions (available, isOn, turnOn, turnOff, and if needed about and warning, which the switch shows while it is on). The Mac's starter only writes or removes the launch agent file, never loading or unloading it, so nothing starts or stops right away; it warns when Branch Space is in a folder the Mac guards, such as Documents. Nothing secret from the environment is written down.
 symbols:
   startMethod:
     description: How the running copy was started (the branch-space command or npm run self-host), so a login can repeat it; nothing when it can't be repeated, as with npm run dev.
@@ -12,7 +12,7 @@ symbols:
     description: The few named settings of the terminal that are kept for the login start, leaving out anything holding a password.
     fingerprint: 9e22f0ba
   startScript:
-    description: Writes the script that starts Branch Space at login. It clears settings of other runs, finds Node.js again after nvm replaced it, and says in the app log why it can't start, once, for example when the app's folder was moved.
+    description: Writes the script that starts Branch Space at login. It clears settings of other runs, finds Node.js again after nvm replaced it, and says in the app log why it can't start, once, for example when the app's folder was moved or the computer doesn't let it read that folder.
     fingerprint: cc543b00
   readStartScript:
     description: Tells what an earlier written start script starts, so the switch can say when that is another copy or one that is gone.
@@ -23,12 +23,15 @@ symbols:
   desktopEntry:
     description: The entry for the desktop's own list of programs to start at login, for computers without systemd.
     fingerprint: fc5ce94f
+  agentFile:
+    description: The launch agent file for a Mac. It starts the script once per login, at full speed, and never retries by itself.
+    fingerprint: 024d0b2e
   LoginStart:
     description: The switch itself, showing what the computer says rather than what was last chosen, turning it on or off, and explaining in plain words when that isn't possible. A test copy can't use it.
-    fingerprint: 2cd03a14
+    fingerprint: "9e608338"
   LoginStart.state:
-    description: How things stand for the Settings window, with the reason it can't be used or something to know while it is on.
-    fingerprint: d8411a20
+    description: How things stand for the Settings window, with the reason it can't be used, a warning while it is on, and what to expect from this kind of computer (a Mac's own messages).
+    fingerprint: "36248e12"
   LoginStart.set:
     description: Turns it on or off, one change at a time; a failed change is undone and explained.
     fingerprint: b658fa14

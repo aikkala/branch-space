@@ -301,14 +301,18 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         </p>
       )}
       {paused && (
-        <p className="small warning autopilot-paused">
-          Paused until {resetText(paused)}: Claude has used up its usage allowance for now. Autopilot carries on by itself
-          then, starting with the task it was working on.{' '}
+        // Short, with the rest folded away, so the tasks below stay in sight (on a phone above all).
+        <div className="small warning autopilot-paused">
+          Paused until {resetText(paused)}: Claude's usage limit is used up.{' '}
           <button className="link" onClick={onResume} title="Carry on now instead of waiting (if the limit hasn't reset yet, autopilot pauses again)">Carry on now</button>
-          <br />
-          Switched to another Claude account? Click Carry on now. It's safe to try: if the limit is still used up,
-          autopilot just pauses again.
-        </p>
+          <details>
+            <summary>More</summary>
+            <p>
+              Autopilot carries on by itself then, starting with the task it was working on. Switched to another Claude
+              account? Click Carry on now. It's safe to try: if the limit is still used up, autopilot just pauses again.
+            </p>
+          </details>
+        </div>
       )}
       {autopilot.on && gather && autopilot.gatherBranch && (
         <p className="small muted autopilot-line">

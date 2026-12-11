@@ -20,5 +20,5 @@ symbols:
     description: "`--background`: starts this command again apart from the terminal (or scripts/self-host.sh, for npm run self-host), waits until Branch Space answers and says its address, or why it could not start."
     fingerprint: 5cff85ce
   portToStartFrom:
-    description: For `--background`, finds a Branch Space with the same folder wherever it runs, so no second one starts, also while it is busy updating.
+    description: Finds a Branch Space with the same folder wherever it runs, so no second one starts, also while it is busy updating (then it says so and stops, for a plain start as for `--background`).
     fingerprint: 2aeab6ff
