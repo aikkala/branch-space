@@ -4,11 +4,12 @@
 // line a chat card becomes once its job is in the Console.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import {
   RUNNING_QUESTION, chatRunning, consoleEntries, isQuietStep, quietSummary, runningManyQuestion, runningMark, runningMergeWords, runningOn,
 } from '../web/src/consoles.js';
 import {
-  closedTabs, consoleRunning, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabTitle, versionTitle,
+  closedTabs, consoleRunning, filesTabWords, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, versionTitle,
   versionWords, withTab, withoutTab,
 } from '../web/src/consoleTabs.js';
 
@@ -203,4 +204,79 @@ test('a chat card whose job is in the Console becomes one line naming its tab', 
   // One that ran and ended with a problem did run.
   assert.equal(movedWords({ ...unstarted, toConsole: true, startedAt: 2, exitCode: 1, error: null }), 'Ran in the Console, tab 8');
   assert.equal(movedWords({ status: 'done' }), '');
+});
+
+test('the line says when its tab was closed or removed, after the words it had', () => {
+  const ran = { movedTo: 't1', tabN: 3, toConsole: true, status: 'done', exitCode: 0 };
+  assert.equal(movedWords(ran, 'open'), 'Ran in the Console, tab 3');
+  assert.equal(movedWords(ran, 'closed'), 'Ran in the Console, tab 3 (closed)');
+  assert.equal(movedWords(ran, 'removed'), 'Ran in the Console, tab 3 (removed)');
+  const moved = { movedTo: 't1', tabN: 3, status: 'done', exitCode: 0 };
+  assert.equal(movedWords(moved, 'closed'), 'Moved to the Console, tab 3 (closed)');
+  assert.equal(movedWords(moved, 'removed'), 'Moved to the Console, tab 3 (removed)');
+  assert.equal(movedWords({ ...moved, status: 'stopped', queuedAt: 1 }, 'closed'), 'Taken out of the queue, Console tab 3 (closed)');
+  assert.equal(movedWords({ ...moved, status: 'failed', exitCode: null }, 'removed'), 'Couldn\'t run, Console tab 3 (removed)');
+  assert.equal(movedWords({ status: 'done' }, 'removed'), '');
+  // Files Claude made: the line about their tab.
+  assert.equal(filesTabWords('Deck', 2, { n: 4, closed: false }), '“Deck”, run 2, is in the Console, tab 4');
+  assert.equal(filesTabWords('Deck', 2, { n: 4, closed: true }), '“Deck”, run 2, is in the Console, tab 4 (closed)');
+  assert.equal(filesTabWords('Deck', 2), '“Deck”, run 2, is in the Console');
+});
+
+test('a tab that is not in the list was removed, unless it was only just made and is still on its way', () => {
+  const tabs = [{ id: 't1', n: 1, closed: false }, { id: 't2', n: 2, closed: true }];
+  const known = { last: 4, gone: [] };
+  assert.equal(tabState({ id: 't1', n: 1 }, tabs, known), 'open');
+  assert.equal(tabState({ id: 't2', n: 2 }, tabs, known), 'closed');
+  assert.equal(tabState({ id: 't4', n: 4 }, tabs, known), 'removed', 'also the newest one there has been');
+  assert.equal(tabState({ id: 't5', n: 5 }, tabs, known), 'open', 'newer than any the page was told about: on its way');
+  assert.equal(tabState({ id: 't5', n: 5 }, tabs, { last: 4, gone: ['t5'] }), 'removed', 'made and removed since the page loaded');
+  assert.equal(tabState({ id: 't5', n: 5 }, tabs), 'open', 'nothing known yet');
+  // Opened again, or run again: back to normal by itself.
+  assert.equal(tabState({ id: 't2', n: 2 }, [tabs[0], { ...tabs[1], closed: false }], known), 'open');
+});
+
+test('the line on the page: a link while open, "Open again" once closed, only words once removed, always the whole command', async (t) => {
+  let vite;
+  try {
+    vite = await import('vite');
+  } catch {
+    return t.skip('needs the development packages (npm install)');
+  }
+  const server = await vite.createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false,
+    logLevel: 'silent',
+    appType: 'custom',
+    esbuild: { jsx: 'automatic' },
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const { LaterMessage, RunMessage } = await server.ssrLoadModule('/web/src/ChatRun.jsx');
+    const { FilesMessage } = await server.ssrLoadModule('/web/src/MadeCard.jsx');
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const command = `node report.js ${'--part one '.repeat(30)}--last`;
+    for (const [Card, role] of [[RunMessage, 'run'], [LaterMessage, 'later']]) {
+      const m = { id: 'm1', role, command, movedTo: 't1', tabN: 3, status: 'done', exitCode: 0, toConsole: true };
+      const html = (tabState) => renderToStaticMarkup(createElement(Card, { m, tabState }));
+      assert.match(html('open'), /<button[^>]*>Ran in the Console, tab 3<\/button>/);
+      assert.doesNotMatch(html('open'), /Open again/);
+      assert.match(html('closed'), /<span[^>]*>Ran in the Console, tab 3 \(closed\)<\/span><button[^>]*>Open again<\/button>/);
+      assert.match(html('removed'), /<span[^>]*>Ran in the Console, tab 3 \(removed\)<\/span>/);
+      assert.doesNotMatch(html('removed'), /<button/);
+      for (const state of ['open', 'closed', 'removed']) {
+        assert.ok(html(state).includes(`title="${command}"`), 'all of it on pointing at it');
+        assert.match(html(state), /<code[^>]*role="button" tabindex="0" aria-expanded="false"/);
+      }
+    }
+    const made = { id: 'd1', name: 'Deck', tab: 't4', runs: [{ n: 1, status: 'done' }] };
+    const files = (props) => renderToStaticMarkup(createElement(FilesMessage, { m: { id: 'm2', role: 'files', status: 'started', made: 'd1', run: 1 }, made, ...props }));
+    assert.match(files({ tab: { n: 4, closed: false } }), /<button[^>]*>“Deck”, run 1, is in the Console, tab 4<\/button>/);
+    assert.match(files({ tab: { n: 4, closed: true } }), /tab 4 \(closed\)<\/span><button[^>]*>Open again<\/button>/);
+    assert.match(files({ made: null }), /was removed from Branch Space/);
+  } finally {
+    await server.close();
+  }
 });

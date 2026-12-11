@@ -58,7 +58,7 @@ test('a tab offers Run again, Run again on…, Edit and run again and Close; run
   assert.match(panel, /<JobInput job=\{run\} \/>/, 'a running job can still be typed to');
   assert.match(panel, /\/stop`/);
   assert.match(card, /Move to Console/);
-  assert.match(card, /<MovedLine m=\{m\} onShowTab=\{onShowTab\} \/>/);
+  assert.match(card, /<MovedLine m=\{m\} state=\{tabState\} onShowTab=\{onShowTab\} \/>/);
 });
 
 test('the Console speaks of versions, never commits', () => {

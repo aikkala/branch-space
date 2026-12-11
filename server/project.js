@@ -456,6 +456,8 @@ export async function openProject(repoArg, opts = {}) {
       consoleTabs: consoleTabs.list(),
       // The order its open tabs are shown in (ids), which the person can change.
       consoleOrder: consoleTabs.order,
+      // The number of the newest tab there has been: one up to it that isn't in the list was removed (see tabState on the page).
+      consoleLast: consoleTabs.lastN,
       chatSettings: chats.settings,
       prs: prs.list(),
       openPrs: openPrs.view(),
