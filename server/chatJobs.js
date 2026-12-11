@@ -23,7 +23,7 @@ import { ordinal } from './runQueue.js';
 // the chat's jobs with every message the person sends (see jobsNote), and may read a job's whole output from a plain
 // text copy (`chat-jobs/text/<id>.txt`, obvious secrets blanked) when asked, for example to compare two runs. Claude
 // hears of them with the person's next message, or, when a command approved in the chat finished quickly, in a reply
-// Branch Space has it give by itself (see Chats.replyAfterJobs); `told` says it has heard how a job ended.
+// Branch Space has it give by itself (see Chats.replyByItself); `told` says it has heard how a job ended.
 //
 // The files each run makes in its folder are noted with it (see jobFiles.js), for when the person removes its Console tab
 // for good and wants them deleted too. Forgetting a job never touches them.

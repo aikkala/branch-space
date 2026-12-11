@@ -1,0 +1,38 @@
+done:
+  - When files Claude makes (a deck, a report) are finished, Claude writes a short note in the chat by itself, without a message from the person
+  - The person can see why Claude spoke, as with the replies after quick commands
+  - There is one note, not several, and it doesn't get in the way of what the person is writing or Claude is answering
+  - Files that couldn't be finished are told too; no note where it makes no sense (stopped by the person, usage limit used up, a change asked for in the Console)
+  - README and code descriptions are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude writes a short note in the chat by itself when the files it made are ready, also after a change asked for on the card
+    done: [1]
+    workflow: make-files
+    files: [server/chat.js, server/deliverables.js, server/makeFiles.js, server/chatJobs.js, server/chatFilesReady.test.js]
+    evidence:
+      - { kind: test, what: The note comes by itself and Claude is told how the files turned out, test: server/chatFilesReady.test.js }
+      - { kind: picture, what: The note in the running app, written by a real Claude about a real report, file: note-in-chat.png }
+  - claim: The note says above it why Claude spoke, such as "When the files were ready"
+    done: [2]
+    files: [web/src/chatRun.js, web/src/ChatPanel.jsx, server/chatAutoReply.test.js]
+    evidence:
+      - { kind: test, what: The words above the note, test: server/chatAutoReply.test.js }
+      - { kind: picture, what: The words above the note in the chat, file: note-in-chat.png }
+  - claim: There is one note per result; it waits for a reply going on, gives way to the person's message, and isn't tried over and over
+    done: [3]
+    workflow: make-files
+    files: [server/chat.js, server/deliverables.js]
+    evidence:
+      - { kind: test, what: "Finished during another reply, the person writing first, a closed chat, a branch being built, a note that can't start", test: server/chatFilesReady.test.js }
+      - { kind: test, what: Replies after quick commands still work as before, test: server/chatAutoReply.test.js }
+  - claim: Files that couldn't be finished get a note; stopped ones, ones that hit the usage limit and changes asked for in the Console don't
+    done: [4]
+    files: [server/chat.js, server/deliverables.js]
+    evidence:
+      - { kind: test, what: Failed, stopped, usage limit and Console, test: server/chatFilesReady.test.js }
+  - claim: The README and the code descriptions say how it works now
+    done: [5]
+    files: [README.md, .branch-space/]
+    evidence:
+      - { kind: command, what: No description is out of date, command: node bin/branch-space.js map status, expect: All descriptions match the code }

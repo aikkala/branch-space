@@ -353,16 +353,34 @@ export class Deliverables extends EventEmitter {
     this.changed(d);
   }
 
-  markTold(ids) {
+  /** The chat's Claude has heard how these runs ended (`runs`: [{ id, n }]), so they aren't new to it any more. */
+  markTold(runs) {
     let any = false;
-    for (const id of ids) {
-      for (const r of this.items.get(id)?.runs ?? []) {
-        if (r.status === 'running' || r.told) continue;
-        r.told = true;
-        any = true;
-      }
+    for (const { id, n } of runs) {
+      const r = this.items.get(id)?.runs.find((x) => x.n === n);
+      if (!r || r.status === 'running' || r.told) continue;
+      r.told = true;
+      any = true;
     }
     if (any) this.save();
+  }
+
+  /**
+   * Run `n` of `id` when its end is worth a note from Claude in the chat: it finished, or failed by itself. Not one the
+   * person stopped (they know), one cut off by a restart, one that ended because Claude's usage limit is used up (Claude
+   * couldn't write the note either), or one Claude has heard about already. Null when it isn't.
+   */
+  news(id, n) {
+    const r = this.items.get(id)?.runs.find((x) => x.n === n);
+    return r && !r.told && (r.status === 'done' || (r.status === 'failed' && !r.limit)) ? r : null;
+  }
+
+  /** The run whose request run `n` of `id` carries out: itself, or the first one "Try again" went on from. */
+  firstTry(id, n) {
+    const runs = this.items.get(id)?.runs ?? [];
+    let r = runs.find((x) => x.n === n);
+    while (r?.retryOf && r.retryOf < r.n) r = runs.find((x) => x.n === r.retryOf);
+    return r ?? null;
   }
 
   /** Do `work` on deliverable `id` after whatever is still being put away for it. */

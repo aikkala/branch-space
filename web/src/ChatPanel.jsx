@@ -18,7 +18,7 @@ import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { cardMessage, makingIn } from './made.js';
-import { autoReplyWords, sawRunningWords } from './chatRun.js';
+import { autoReplyWhy, autoReplyWords, sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
@@ -656,7 +656,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <span className="msg-during-build">Asked while Claude was still working; a separate Claude answered</span>
                   )}
                   {m.autoReply && (
-                    <span className="msg-auto-reply" title="Claude wrote this by itself, without a message from you, because a command you let run in this chat finished within a minute">
+                    <span className="msg-auto-reply" title={autoReplyWhy(m.autoReply)}>
                       {autoReplyWords(m.autoReply)}
                     </span>
                   )}

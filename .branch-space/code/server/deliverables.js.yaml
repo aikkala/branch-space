@@ -2,13 +2,19 @@ description: "Files Claude makes for the person by itself (a PowerPoint deck, a 
 symbols:
   Deliverables:
     description: "The files Claude made for one project: starts and stops runs (one at a time for each), keeps the record and the finished files across restarts, marks a run cut off by a restart, and says when something changes. However many runs or deliverables there are, none is dropped by itself."
-    fingerprint: baa3c89f
+    fingerprint: 5421fd30
   Deliverables.create:
     description: "Something new to make, which the person approved on its card: its first run starts."
     fingerprint: 4f9186da
   Deliverables.change:
     description: "A change the person asks for: a new run that starts from the files of the latest finished run, or of the earlier one they picked."
     fingerprint: 101e674d
+  Deliverables.news:
+    description: "Whether a run's end is worth a note from Claude in the chat: it finished or failed, and Claude hasn't heard yet; not one the person stopped, one cut off by a restart, or one that ran into the usage limit."
+    fingerprint: 9c877c8c
+  Deliverables.firstTry:
+    description: "The run whose request a \"Try again\" run carries out, so its note goes to the chat the request came from."
+    fingerprint: 1229ee8c
   Deliverables.retry:
     description: "\"Try again\" on a run that didn't finish: a new run with the same request, going on from what Claude had by then."
     fingerprint: ba740291

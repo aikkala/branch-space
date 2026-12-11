@@ -75,6 +75,24 @@ export function makeHowTo() {
     'the ones there are, with their numbers and runs, with each message. Each change is a new run that starts from the',
     'files of the latest finished run; add a line `From run: <number>` to start from an earlier one ("go back to run 2 and',
     'only change the title"). Never make a new one when the person wants a change to one that is there.',
+    'When the files are finished, or could not be, the app asks you to say so here by yourself, so you may tell the person',
+    'they will hear from you.',
+  ].join(' ');
+}
+
+/**
+ * What the chat's Claude is told in place of the person's message when runs that made files have ended (`runs`: [{ n: the
+ * number of the files, name, run, status }]) and it replies by itself (see Chats.replyByItself); madeNote says the rest.
+ */
+export function filesEndedText(runs) {
+  const each = runs.map((r) => `"${r.name}" (number ${r.n}, run ${r.run}) ${r.status === 'done' ? 'is finished' : 'ended without being finished'}`);
+  return [
+    `(This is not a message from the person. Of the files you had made for them, ${each.join('; ')} (see above, where it is`,
+    'marked as new to you), and Branch Space asked you to reply by itself so the person hears it without having to ask. Write',
+    'them a short note, one to three sentences in plain language: what is ready, or that it did not work out and why, and',
+    'what they should know about it (a known problem, that its look was not checked, something it needs). Never say more than',
+    'what was reported. The files are already on their card with buttons to open them, so give no paths and do not repeat the',
+    'whole summary. Offer a change only when something clearly needs one: nothing starts until the person presses Start.)',
   ].join(' ');
 }
 
