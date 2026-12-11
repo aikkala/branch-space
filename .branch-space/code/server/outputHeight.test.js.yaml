@@ -1,0 +1,1 @@
+description: "Checks how tall a job's output is once its edge was dragged: the split Console's own remembered height, the least height, the edge staying under the pointer, and the split view's style rules."

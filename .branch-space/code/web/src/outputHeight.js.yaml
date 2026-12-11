@@ -1,0 +1,14 @@
+description: "How tall a job's output is once the person dragged its bottom edge, kept in the browser: one height for a split Console's halves and one for everywhere else."
+symbols:
+  keptHeight:
+    description: The height kept for the split Console's halves or for everywhere else, or nothing for the usual height.
+    fingerprint: abfa248a
+  keepHeight:
+    description: Keeps a dragged height for one of the two views, or forgets it so that view goes back to the usual height.
+    fingerprint: 557952f6
+  draggedHeight:
+    description: "The output's height once its edge was dragged, never below its least height."
+    fingerprint: 5ec9c767
+  heldSpace:
+    description: "The empty space to hold under an output being dragged shorter in a half that is scrolled down, so its edge stays under the pointer."
+    fingerprint: 4c7e284d

@@ -2,8 +2,8 @@ description: >
   The parts of a job's card in the chat and the Console: its output as its terminal showed it, live, in a tall box whose bottom edge can be dragged, and the answer box that shows when a running job waits for something to be typed.
 symbols:
   JobOutput:
-    description: "A job's output with its colours and progress bars, live: it fetches the end of what the job printed, adds what comes next, and follows new lines unless the person scrolled up to read. It is tall by default, its bottom edge can be dragged to change its height (remembered), and it can fill the space it is given (the Console's Expand)."
-    fingerprint: 0125848a
+    description: "A job's output with its colours and progress bars, live: it fetches the end of what the job printed, adds what comes next, and follows new lines unless the person scrolled up to read. It is tall by default, its bottom edge can be dragged to change its height (remembered, apart for a split Console's halves, see outputHeight.js), and it can fill the space it is given (the Console's Expand)."
+    fingerprint: 0e5340f2
   JobInput:
     description: "Typing to a running job: an answer box that shows only when the job seems to wait for an answer or asks for a password, with its question and ready to type in; otherwise a quiet \"Type to it\" link opens it. In a split Console only the active half's box takes the typing by itself. Only a password shows as dots; nothing typed is kept or given to Claude."
     fingerprint: 0ca73e53
