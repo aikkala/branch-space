@@ -8,8 +8,8 @@ symbols:
     fingerprint: 14b7e6fd
   ConsoleTabs:
     description: The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number ("tab 3", never reused), name, runs and the chat it came from, and the order the person put the open ones in (new and reopened tabs go at the end). Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes.
-    notes: A tab whose runs have all gone goes too. Only the newest closed tabs, as many as Settings → Chats says (40 unless changed), (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output.
-    fingerprint: 99b66d69
+    notes: A tab whose runs have all gone goes too. Only the newest closed tabs, as many as Settings → Chats says (40 unless changed), (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output. A tab can instead hold files Claude made for the person (see deliverables.js); those limits never apply to it or its runs.
+    fingerprint: 89602a0a
   ConsoleTabs.open:
     description: "Opens a new tab for a job: one moved there from a chat's card, one Claude ran straight in the Console, or one the person started with \"New job\". Moving a job that already has a tab gives that tab."
     fingerprint: bccf07b0
@@ -23,20 +23,20 @@ symbols:
     description: Opens a closed tab again.
     fingerprint: ef2863f6
   ConsoleTabs.tidy:
-    description: Removes the oldest closed tabs beyond the number Settings allows, with their runs' saved output; runs after a tab closes and straight away when the setting is lowered.
-    fingerprint: 393420cb
+    description: Removes the oldest closed tabs beyond the number Settings allows, with their runs' saved output; runs after a tab closes and straight away when the setting is lowered. Tabs with files Claude made stay.
+    fingerprint: 7cb9c6a3
   ConsoleTabs.remove:
-    description: Removes one closed tab for good, with its runs and their saved output (the same way the automatic pruning drops a tab). Refuses a tab that is still open or has a run going. The files its runs made stay.
-    fingerprint: 8a397082
+    description: Removes one closed tab for good, with its runs and their saved output (the same way the automatic pruning drops a tab). Refuses a tab that is still open or has a run going, or that holds files Claude made (the person is asked about those). The files its runs made stay.
+    fingerprint: 2ead1983
   ConsoleTabs.files:
     description: "The files a closed tab's runs made that may be deleted with it, for \"Also delete files\" (see JobFiles.offer)."
-    fingerprint: 6fadc7d8
+    fingerprint: ff4eb340
   ConsoleTabs.removeWithFiles:
     description: "\"Also delete files\": moves the files the person picked to the computer's bin, then removes the tab for good. When some couldn't be moved, or the tab was opened again meanwhile, the tab stays so the person can try again."
-    fingerprint: f504da37
+    fingerprint: 6811cf35
   ConsoleTabs.removeClosed:
-    description: Removes every closed tab for good, with its runs and saved output; open tabs and tabs with a run going are left. Never deletes files the jobs made.
-    fingerprint: 858f32ef
+    description: Removes every closed tab for good, with its runs and saved output; open tabs, tabs with a run going and tabs with files Claude made are left. Never deletes files the jobs made.
+    fingerprint: 578130bf
   ConsoleTabs.jobGone:
     description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."
     fingerprint: a8e5f3a6
@@ -54,4 +54,10 @@ symbols:
     fingerprint: f18acec0
   ConsoleTabs.busy:
     description: "Whether a run of a tab still runs or waits in the queue, so the tab can't be closed or run again meanwhile."
-    fingerprint: dca6ae8a
+    fingerprint: 1ac0d24b
+  ConsoleTabs.openMade:
+    description: "Opens a tab for files Claude made for the person, or the one they have already; all later runs go in it."
+    fingerprint: 436cff9c
+  ConsoleTabs.madeRun:
+    description: "A new run of such files started: their tab shows it, and opens again when it was closed."
+    fingerprint: cdf10d47

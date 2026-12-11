@@ -200,6 +200,7 @@
   --c-chat-task-failed: #f87171;
   --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
   --c-chat-run-accent: #7dd3fc;
+  --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
   --c-chat-run-queued: #c4b5fd; /* …waiting its turn in the project's queue (its card's edge and words, its Console tab) */
   --c-console-win-ok: #4ade80; /* consoles (Consoles.jsx): a command that finished well */
@@ -343,15 +344,16 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
   position: absolute; left: 16px; bottom: 62px; z-index: 4; max-width: min(460px, calc(100% - 32px));
   gap: 5px 12px; padding: 7px 12px; font-size: 12px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px);
-  transition: left 0.25s;
+  transition: left 0.25s, bottom 0.25s;
 }
 .legend-key .legend-caption { flex-basis: 100%; display: block; } /* plain text, so no gap before the colon */
 .legend-key.beside-chat { left: 412px; }
 /* While the task list is open in its usual corner it would half cover the key, so the key moves to the list's right
-   (380px wide, 16px gaps) when the window has room for both, and is hidden while the list is open when it hasn't.
+   (380px wide, 16px gaps) and down so their bottom edges line up (16px up, however tall the list is), when the
+   window has room for both, and is hidden while the list is open when it hasn't.
    A task list moved elsewhere (.floating) or filling the page leaves the key where it is. */
-.app:has(.tasks.win:not(.floating):not(.full)) .legend-key { left: 412px; }
-.app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { left: 808px; }
+.app:has(.tasks.win:not(.floating):not(.full)) .legend-key { left: 412px; bottom: 16px; }
+.app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { left: 808px; bottom: 16px; }
 @media (max-width: 1100px) { .app:has(.tasks.win:not(.floating):not(.full)) .legend-key { display: none; } }
 @media (max-width: 1300px) { .app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { display: none; } }
 
@@ -992,6 +994,34 @@ button.link:hover { background: none; }
 /* A command's card once its job is in the Console: one line that opens its tab. */
 .msg.run.moved { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding-top: 6px; padding-bottom: 6px; }
 .msg-run-command-inline { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Files Claude makes for the person (MadeCard.jsx): the card in the chat and its Console tab. The result comes first. */
+.made-name { overflow-wrap: anywhere; }
+.msg.run.made-card.ok { border-left-color: var(--c-console-win-ok); }
+.msg-run-state.ok, .msg.run.made-card .msg-run-state.ok { color: var(--c-console-win-ok); }
+.msg.run.made-card .console-run-top .msg-run-label { color: var(--c-chat-run-accent); } /* (the run on show may be another than the one that failed) */
+.console-run-top .msg-run-state.failed, .made-error { color: var(--c-chat-task-failed); }
+.made-run { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 14px; }
+.made-run p, .made-run ul, .made-honest { margin: 0; overflow-wrap: anywhere; }
+.made-request { max-height: 220px; overflow: auto; padding: 6px 10px; border-radius: 6px; background: var(--c-chat-code); font-size: 13px; }
+.made-request .md > :last-child { margin-bottom: 0; }
+.made-files { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.made-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--c-made-file); }
+.made-file-name { font-weight: 600; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.made-file-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.made-file-buttons .msg-build { margin-top: 0; }
+.made-download { color: var(--c-default); font-size: 13px; padding: 4px 6px; }
+.made-previews { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; border-radius: 6px; }
+.made-previews a { flex: none; }
+.made-previews img { display: block; height: 190px; width: auto; max-width: 420px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; background: var(--c-browser-bg); }
+.console-tab .made-previews img { height: 260px; max-width: 560px; }
+.made-note { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; font-size: 13px; }
+.made-note ul { margin-top: 2px; padding-left: 18px; }
+.made-details { font-size: 13px; }
+.made-details > summary { cursor: pointer; color: var(--muted); }
+.made-details[open] > summary { margin-bottom: 6px; }
+.made-details > * + * { margin-top: 6px; }
+.made-change { width: 100%; box-sizing: border-box; resize: vertical; margin: 0; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
+.made-remove { align-self: flex-end; color: var(--muted); }
 /* "1 running" by an earlier chat where a job still runs. */
 .chat-history-running { display: inline-flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: 4px; color: var(--c-console-win-running); font-size: 12px; font-weight: 600; }
 .chat-history-running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c-console-win-running); }
@@ -2680,6 +2710,9 @@ button.cs-review-button { margin-top: 6px; }
 input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !important; }
 .task-attach { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 8px 0 4px; }
 .task-attach .attach-button { flex: none; }
+.made-attach { margin: 0; }
+.console-form .attachments { margin: 0; }
+.made-details .attached { align-items: flex-start; }
 .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .attachments .error { flex-basis: 100%; margin: 0; }
 .attachment {

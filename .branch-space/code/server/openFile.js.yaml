@@ -1,0 +1,17 @@
+description: "Opening a file with the computer's own program, and showing it in its folder, on Linux, macOS and Windows."
+symbols:
+  isProgram:
+    description: "Whether opening a file would run it as a program; such a file is only shown in its folder."
+    fingerprint: 762b5fdc
+  openFile:
+    description: "Opens a file with its usual program; refuses programs."
+    fingerprint: 094e53d8
+  showInFolder:
+    description: "Shows a file in the computer's file manager, selected where that can be done, else its folder."
+    fingerprint: 08fb19b3
+  openCommands:
+    description: "The commands that open a file on each system, best first."
+    fingerprint: 8db19120
+  showCommands:
+    description: "The commands that show a file in its folder on each system, best first."
+    fingerprint: 3fd05615

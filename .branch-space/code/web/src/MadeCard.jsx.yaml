@@ -1,0 +1,29 @@
+description: "Files Claude makes for the person, on the page: the card in the chat, from the offer with Start to the finished files, and the same in a Console tab. The result comes first; what Claude did is folded away."
+symbols:
+  FilesMessage:
+    description: "A chat message about such files: the offer (what would be made, what pressing Start means, Start, No thanks, In the Console), then the files' own card, or one line when they are in the Console, further down the chat, or removed."
+    fingerprint: cfa430bd
+  FilesCard:
+    description: "What such a message shows as things stand: the offer, how it was answered, the files' card, or one line."
+    fingerprint: 37e0cc1d
+  MadeFilesView:
+    description: "The files with their runs: how the run on show stands, Stop, Try again, Ask for a change, the runs to switch between, and the result."
+    fingerprint: 1f717520
+  RunResult:
+    description: "One run: the files and pictures of them, Claude's summary, what isn't right or wasn't checked, and, folded, what was asked (with the files attached to it) and what Claude did."
+    fingerprint: 94b10091
+  FileList:
+    description: "The finished files, each with Open and Show in folder, and Download on another device."
+    fingerprint: a2c079d0
+  Previews:
+    description: "Pictures of the finished files in a row, each opening on its own."
+    fingerprint: ff9b0e03
+  Steps:
+    description: "What Claude did in a run, step by step, shown when asked for."
+    fingerprint: 619e96a1
+  ChangeForm:
+    description: "\"Ask for a change\": what should be different, with any pictures or files to go with it, and which run's files to start from."
+    fingerprint: 7ff2e6ed
+  MadeTab:
+    description: "A Console tab with files Claude made, with Close tab."
+    fingerprint: 1db27c6c

@@ -9,6 +9,7 @@ import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { consoleFile } from './consoles.js';
 import { ChatJobs } from './chatJobs.js';
+import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { readChatSettings } from './chatSettings.js';
@@ -128,11 +129,14 @@ export async function openProject(repoArg, opts = {}) {
   const claudeIn = (folder) => [...jobs.jobs.values()].some((j) => j.status === 'running' && j.worktree && overlaps(j.worktree, folder));
   const chatJobs = new ChatJobs(dataDir, { files: { claudeIn } });
   // The shared Console, one for the whole project: jobs as tabs, each with its runs (see consoleTabs.js).
-  const consoleTabs = new ConsoleTabs(dataDir, chatJobs, { keepClosed: () => readChatSettings().keepClosedTabs });
+  // Files Claude makes for the person by itself (a deck, a report), with no branch; some are Console tabs too.
+  const made = new Deliverables(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path) });
+  const consoleTabs = new ConsoleTabs(dataDir, chatJobs, { keepClosed: () => readChatSettings().keepClosedTabs, made });
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
     jobs: chatJobs,
     console: consoleTabs,
+    made,
     // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
     buildSession: (branch) => jobs.buildSession(branch),
@@ -280,6 +284,7 @@ export async function openProject(repoArg, opts = {}) {
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
     Object.values(suggestions.list()).filter((e) => e.status === 'thinking').length +
     chats.commandCount +
+    made.runningCount +
     reviews.thinkingCount +
     (tasks.plan.status === 'thinking' ? 1 : 0);
   /** How many things Claude is doing in this project right now. */
@@ -445,6 +450,8 @@ export async function openProject(repoArg, opts = {}) {
       chatArchive: chats.archiveView(),
       // Every job (the commands approved in a chat, and the Console's), without their output: each card or tab fetches its own.
       chatJobs: chatJobs.list(),
+      // The files Claude made for the person, each with its runs (see deliverables.js).
+      made: made.list(),
       // The shared Console's tabs, open and closed, each with its runs (job ids, see consoleTabs.js).
       consoleTabs: consoleTabs.list(),
       // The order its open tabs are shown in (ids), which the person can change.
@@ -1236,6 +1243,69 @@ export async function openProject(repoArg, opts = {}) {
     res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox allow-scripts', 'Cache-Control': 'no-cache' } });
   });
 
+  // ---- files Claude makes for the person, with no branch (see deliverables.js) -----------------------------------
+  // Start on the card in the chat: the person's one approval of this request. Nothing has run before it.
+  router.post('/chat/files/start', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    res.json({ branch, chat: await chats.startFiles(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
+  }));
+  router.post('/chat/files/decline', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: await chats.declineFiles(branch, String(req.body.id ?? '')) });
+  }));
+  // "Ask for a change" (a new run, from the files of run `from`, or of the latest finished one) and "Try again".
+  router.post('/made/:id/change', wrap(async (req, res) => {
+    refuseWhileUpdating();
+    const { request, from } = req.body;
+    res.json({ made: made.change(req.params.id, { request, from: from == null ? null : Number(from), attachments: cleanAttachments(dataDir, req.body.attachments) }) });
+  }));
+  router.post('/made/:id/retry', wrap(async (req, res) => {
+    refuseWhileUpdating();
+    res.json({ made: made.retry(req.params.id, Number(req.body.run)) });
+  }));
+  router.post('/made/:id/stop', wrap(async (req, res) => res.json({ made: made.stop(req.params.id) })));
+  // "Move to Console": a tab of its own, for this and every later run.
+  router.post('/made/:id/console', wrap(async (req, res) => {
+    const d = made.mustGet(req.params.id);
+    res.json({ tab: consoleTabs.openMade(d.id, { from: d.chat ? { chat: d.chat.id, branch: d.chat.branch } : null }) });
+  }));
+  router.get('/made/:id/runs/:n/steps', wrap(async (req, res) => res.json(made.steps(req.params.id, req.params.n))));
+  // "Open" and "Show in folder", on this computer. The page names a run and one of its files; which file that is, and
+  // whether it may be opened, is decided by the server's own record of the run.
+  router.post('/made/:id/open', wrap(async (req, res) => {
+    await made.open(req.params.id, req.body.run, req.body.file);
+    res.json({ ok: true });
+  }));
+  router.post('/made/:id/show', wrap(async (req, res) => {
+    await made.show(req.params.id, req.body.run, req.body.file);
+    res.json({ ok: true });
+  }));
+  // A finished file itself (pictures shown on the card; the rest to download, for a page on another device), or a preview
+  // picture. Likewise only ones on the run's record, and never as something that runs in the page.
+  const sendMade = (full, res, { download = true } = {}) => {
+    if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
+    return res.sendFile(full, {
+      dotfiles: 'allow',
+      headers: {
+        'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(path.basename(full))}`,
+        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox', 'Cache-Control': 'no-cache',
+      },
+    });
+  };
+  router.get('/made/:id/runs/:n/files/*', (req, res) => {
+    const file = String(req.params[0] ?? '');
+    sendMade(made.fileOf(req.params.id, req.params.n, file), res, { download: !(req.query.show && kindOf(file) === 'image') });
+  });
+  router.get('/made/:id/runs/:n/previews/:name', (req, res) => sendMade(made.previewOf(req.params.id, req.params.n, req.params.name), res, { download: false }));
+  // Removed for good: what `/files` offers may go to the computer's bin with it; what isn't picked stays where it is.
+  router.get('/made/:id/files', wrap(async (req, res) => res.json(await made.offer(req.params.id))));
+  router.post('/made/:id/remove', wrap(async (req, res) => {
+    const files = Array.isArray(req.body?.files) ? req.body.files.filter((k) => typeof k === 'string') : [];
+    const done = await made.remove(req.params.id, files);
+    res.json({ ...done, removed: done.removed ? [req.params.id] : [] });
+  }));
+
   // ---- the shared Console: jobs as tabs, each with its runs (see consoleTabs.js) ---------------------------------
   // "Move to Console" on a job's card in the chat about `branch` (`id`: the command's card): it gets a tab of its own.
   router.post('/console/move', wrap(async (req, res) => {
@@ -1264,7 +1334,7 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/console/tabs/:id/files', wrap(async (req, res) => res.json(await consoleTabs.files(req.params.id))));
   router.post('/console/tabs/:id/remove', wrap(async (req, res) => {
     const files = Array.isArray(req.body?.files) ? req.body.files.filter((k) => typeof k === 'string') : [];
-    res.json(files.length ? await consoleTabs.removeWithFiles(req.params.id, files) : { removed: [consoleTabs.remove(req.params.id)] });
+    res.json(files.length || consoleTabs.get(req.params.id)?.made ? await consoleTabs.removeWithFiles(req.params.id, files) : { removed: [consoleTabs.remove(req.params.id)] });
   }));
   router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
   // Show the tab just before tab `before`, or after all the others (null). Only how the row looks: nothing else changes.
@@ -1885,7 +1955,8 @@ export async function openProject(repoArg, opts = {}) {
   };
   // The saved output of Console jobs whose tab was closed a long time ago (see pickJobOutputs).
   const jobOutputsPlan = () => pickJobOutputs({
-    tabs: consoleTabs.list(),
+    // (Never those with files Claude made: they go only when the person removes them.)
+    tabs: consoleTabs.list().filter((t) => !t.made),
     isRunning: (id) => chatJobs.items.get(id)?.status === 'running',
     filesOf: (id) => [chatJobs.logFile(id), chatJobs.textFile(id), chatJobs.files.file(id)].filter(Boolean),
     now: Date.now(),
@@ -2669,6 +2740,24 @@ export async function openProject(repoArg, opts = {}) {
   chatJobs.on('job', (job) => broadcast({ type: 'chatJob', job }));
   chatJobs.on('output', (out) => broadcast({ type: 'chatJobOutput', ...out }));
   chatJobs.on('gone', (jobId) => broadcast({ type: 'chatJobGone', id: jobId }));
+  // The files Claude makes: a run started, what Claude is doing now, how it ended; or they were removed for good.
+  made.on('made', (d) => broadcast({ type: 'made', made: d }));
+  made.on('gone', (madeId) => broadcast({ type: 'madeGone', id: madeId }));
+  made.on('started', () => onBusyChange());
+  made.on('ended', (d, run) => {
+    onBusyChange();
+    if (run.limit) limitHit(run.limit.resetsAt, run.limit.model);
+    const what = { done: 'Claude finished these files', failed: "Claude didn't finish these files" }[run.status];
+    if (!what) return; // (stopped: the person did that themselves)
+    notify({
+      kind: run.status === 'done' ? 'done' : 'unfinished',
+      key: `made:${id}:${d.id}:${run.n}`,
+      project: { id, name },
+      title: d.name,
+      what,
+      open: d.chat?.branch ? { branch: d.chat.branch, place: 'chat' } : null,
+    });
+  });
   chatJobs.on('started', () => onBusyChange());
   chatJobs.on('ended', () => onBusyChange());
   // A job asks for a password: tell the person too, in case the page isn't open in front of them.
@@ -2765,6 +2854,7 @@ export async function openProject(repoArg, opts = {}) {
     jobs,
     suggestions,
     chats,
+    made,
     prs,
     reviews,
     githubOverview,
@@ -2852,6 +2942,7 @@ export async function openProject(repoArg, opts = {}) {
       // (Commands waiting in the queue keep waiting for when the project is open again; none starts meanwhile.)
       chats.holdQueue();
       chatJobs.endAll();
+      made.stopAll();
       for (const entry of reviews.entries.values()) if (entry.status === 'thinking') reviews.stop(entry.number);
     },
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */

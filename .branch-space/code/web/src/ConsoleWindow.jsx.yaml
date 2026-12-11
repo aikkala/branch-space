@@ -3,4 +3,4 @@ description: >
 symbols:
   ConsoleWindow:
     description: The window holding the Console (Console.jsx), placed beside the chat until the person moves it (after that, if it sits next to the chat, it still moves with the chat and keeps its own size) (following the chat at every movement while it is dragged, moving only its frame so the Console's output isn't redrawn), unfolded and turned to the asked-for tab each time something asks for the Console, and with a button back to the chat or the branches on a phone or narrow screen. It hands the Console the chats, so each run can link back to the chat it came from.
-    fingerprint: b025df31
+    fingerprint: f6b6b0c9

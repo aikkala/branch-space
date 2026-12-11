@@ -1,0 +1,19 @@
+done:
+  - With the task list open in its usual corner, the colour key's bottom edge lines up with the list's, and it slides there
+  - With the list closed (and when floating, full-page, narrow or on a phone) the key is placed as before
+  - The bottom hint does not overlap the key at medium window widths
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Beside the open task list the colour key moves down to line up with the bottom of the list, with a smooth slide.
+    done: [1, 2]
+    files: [web/src/styles.css, server/legendKeyPlace.test.js]
+    evidence:
+      - { kind: test, what: Key position rules, test: server/legendKeyPlace.test.js }
+      - { kind: picture, what: Task list open with the key lined up beside it and the hint above, file: hint-1200.png }
+      - { kind: text, what: Measured in Chrome, text: "List open: list and key both end at 884px in a 900px-high window (584px in a 600px one). List closed: key back at its old place. At 1100px wide and below the key is hidden, as before." }
+  - claim: The bottom hint stays clear of the key in its new place.
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: text, what: Measured in Chrome at widths 1101 to 1600px and heights 600 and 900px, text: "The hint overlapped neither the key nor the task list at any of these sizes, nor after closing the list again." }
+      - { kind: test, what: Hint placement tests, test: server/hintPlace.test.js }

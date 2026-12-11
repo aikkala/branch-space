@@ -125,3 +125,23 @@ export function removedWords(res) {
     tab: went ? null : kept.length ? 'The tab is kept, so you can try again.' : 'The tab was opened again meanwhile, so it was kept.',
   };
 }
+
+// ---- the same window for files Claude made for the person (see MadeCard.jsx): they lie in a folder of their own, not in the project ----
+
+/** Where files that aren't moved to the bin stay, in a sentence. */
+export function madeStayWords(offer) {
+  const n = offered(offer).length;
+  const folder = String(offer?.folders?.[0] ?? '').replace(/[\\/][^\\/]*$/, '');
+  return `${n === 1 ? 'Its file stays' : `Its ${files(n)} stay`} on this computer${folder ? `, in ${folder}` : ''}, but Branch Space won't list ${n === 1 ? 'it' : 'them'} any more.`;
+}
+
+/** What the button that removes them says, with `n` files ticked. */
+export const madeRemoveLabel = (n) => (n ? `Remove and move ${files(n)} to the bin` : 'Remove');
+
+/** How removing them went, as removedWords says it for a tab (the server's answer, see Deliverables.remove). */
+export function madeRemovedWords(res) {
+  const words = removedWords(res);
+  const went = (res.removed ?? []).length > 0;
+  const left = went && res.left ? ` ${files(res.left)} ${res.left === 1 ? 'stays' : 'stay'} in ${res.folder}.` : '';
+  return { ...words, title: went ? 'Removed' : words.title, gone: `${words.gone ?? ''}${left}`.trim() || null, tab: went ? null : 'It is kept in Branch Space, so you can try again.' };
+}

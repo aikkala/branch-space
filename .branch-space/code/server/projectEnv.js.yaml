@@ -47,7 +47,7 @@ symbols:
     fingerprint: 02e4253e
   chatEnvNote:
     description: What the branch chat's Claude is told about how the project runs, so the commands it asks to run use the project's own way (for example `uv run`, or the conda environment first on PATH) and never install into the person's environments.
-    fingerprint: 2be554bf
+    fingerprint: c8304f69
   depEnvLine:
     description: The line about how another project a task uses runs, so Claude can run that project's own tests in its copy (and, for a conda environment or venv, make its own overlay if that project needs a new package).
     fingerprint: 49003c10
@@ -57,3 +57,6 @@ symbols:
   withoutEnvFolder:
     description: Leaves the folder a tool builds its own environment in (.venv for uv and Poetry, .pixi for pixi) off a bring-along list, so a task's tool never installs into the person's own through it.
     fingerprint: db262693
+  envHow:
+    description: "How the project's code runs, in a sentence for Claude when it runs the project's scripts without building a branch (the chat's commands, and files made for the person)."
+    fingerprint: 2ace4be4
