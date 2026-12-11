@@ -1,0 +1,37 @@
+description: >
+  "Start Branch Space when I log in" (Settings → App, off by default): has the computer start Branch Space at the next login, the same way as the copy in which it was turned on (the branch-space command or scripts/self-host.sh). It writes a small start script in ~/.branch-space/login and has a "starter" run it: on Linux a systemd user service, or else the desktop's own list of programs to start. Never starts or stops anything by itself.
+notes: The two starters (systemdStarter, which only enables and disables the service, and desktopStarter) are listed per kind of computer in STARTERS; one for macOS or Windows is added there with the same few functions (available, isOn, turnOn, turnOff). Nothing secret from the environment is written down.
+symbols:
+  startMethod:
+    description: How the running copy was started (the branch-space command or npm run self-host), so a login can repeat it; nothing when it can't be repeated, as with npm run dev.
+    fingerprint: efedb13e
+  loginPath:
+    description: Where programs are looked for after a login, taken from the terminal's PATH without the folders that only exist for one run, and always with Node.js's own folder (nvm).
+    fingerprint: f94413b0
+  keptSettings:
+    description: The few named settings of the terminal that are kept for the login start, leaving out anything holding a password.
+    fingerprint: 9e22f0ba
+  startScript:
+    description: Writes the script that starts Branch Space at login. It clears settings of other runs, finds Node.js again after nvm replaced it, and says in the app log why it can't start, once, for example when the app's folder was moved.
+    fingerprint: cc543b00
+  readStartScript:
+    description: Tells what an earlier written start script starts, so the switch can say when that is another copy or one that is gone.
+    fingerprint: f4712e3e
+  serviceFile:
+    description: The service file for systemd. It starts the script once per login and never retries by itself.
+    fingerprint: 138a14d4
+  desktopEntry:
+    description: The entry for the desktop's own list of programs to start at login, for computers without systemd.
+    fingerprint: fc5ce94f
+  LoginStart:
+    description: The switch itself, showing what the computer says rather than what was last chosen, turning it on or off, and explaining in plain words when that isn't possible. A test copy can't use it.
+    fingerprint: 2cd03a14
+  LoginStart.state:
+    description: How things stand for the Settings window, with the reason it can't be used or something to know while it is on.
+    fingerprint: d8411a20
+  LoginStart.set:
+    description: Turns it on or off, one change at a time; a failed change is undone and explained.
+    fingerprint: b658fa14
+  loginStartRouter:
+    description: The requests behind the switch in Settings → App.
+    fingerprint: "84780397"

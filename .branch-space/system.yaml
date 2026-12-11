@@ -17,9 +17,11 @@ subsystems:
       Also how much room the project's Branch Space data takes (Settings → Project → Disk use), with "Clean up" for the
       logs and evidence of finished or removed branches, only when the person presses it. Also the folder where
       everything the app saves goes (~/.branch-space), and `--home <folder>` for a separate test copy that runs next to
-      the usual one with its own folder and never updates or switches the shared installed app.
+      the usual one with its own folder and never updates or switches the shared installed app. Also running without a
+      terminal: `--background` and `--stop` (which asks before interrupting Claude and only ever stops its own copy), and
+      the Settings switch that has the computer start Branch Space when the person logs in (Linux for now).
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/launcherChoice.js,
-      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/newProject.js, server/homeScreen.js,
+      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, server/newProject.js, server/homeScreen.js,
       server/appLog.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js]
   - id: picture
     name: Branch picture
@@ -57,7 +59,7 @@ subsystems:
     files: [server/jobs.js, server/claude.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
       server/chat.js, server/deliverables.js, server/makeFiles.js, server/openFile.js, web/src/MadeCard.jsx, web/src/made.js, server/chatBlocks.js, server/chatRuns.js, server/chatJobs.js, server/chatLater.js, server/runQueue.js, server/consoles.js, server/consoleTabs.js, server/jobFiles.js, server/recycleBin.js, server/pty.js, web/src/Console.jsx, web/src/RemoveTab.jsx, web/src/jobFiles.js, web/src/ConsoleTabRow.jsx, web/src/ConsoleSplit.jsx, web/src/consoleSplit.js, web/src/consoleTabs.js, web/src/BuildSteps.jsx, web/src/consoles.js, web/src/ConsoleType.jsx, server/suggest.js, server/limits.js, server/modelLimits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/ConsoleWindow.jsx, web/src/ThinkingWords.jsx, web/src/thinkingWords.js,
       web/src/Attachments.jsx, web/src/attachments.js,
-      web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/runQueue.js, web/src/QueueList.jsx, web/src/ChatRun.jsx, web/src/JobCard.jsx, web/src/jobScreen.js, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
+      web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/runQueue.js, web/src/QueueList.jsx, web/src/ChatRun.jsx, web/src/JobCard.jsx, web/src/outputHeight.js, web/src/jobScreen.js, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js,
       server/console.js, server/plan.js, web/src/planProgress.js, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js,
       server/outputs.js, web/src/KeptOutputs.jsx, web/src/keptOutputs.js, server/bringAlong.js, web/src/BringAlong.jsx, web/src/bringAlong.js,

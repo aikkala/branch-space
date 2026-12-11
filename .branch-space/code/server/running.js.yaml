@@ -1,0 +1,28 @@
+description: >
+  Finds the copies of Branch Space running on this computer, by asking the ports and from the notes their starters keep in <home>/running, so starting in the background, stopping and starting at login know them, also while one is updating and doesn't answer.
+notes: scripts/self-host.sh runs this file by itself to leave its note, and to learn that Branch Space runs already when it was started at login.
+symbols:
+  hello:
+    description: Asks the program on a port whether it is Branch Space, and which folder it keeps its things in.
+    fingerprint: 1bd8f8b9
+  bornOf:
+    description: Something that tells a running process from a later one with the same number, so old notes are recognised.
+    fingerprint: e60a95c8
+  noteRunning:
+    description: Leaves a note that a process runs Branch Space with a folder, and gives a way to take it away again.
+    fingerprint: 6d177bbf
+  stillRuns:
+    description: Whether the process a note is about still runs.
+    fingerprint: 352aa757
+  readNote:
+    description: The note one process keeps.
+    fingerprint: 498f13bb
+  runningNotes:
+    description: The notes of everything running with a folder now, throwing away ones left behind by a crash.
+    fingerprint: 405f9ca6
+  findRunning:
+    description: Lists the running copies with the same folder, those starting or updating, and the ones that belong to another folder.
+    fingerprint: fa904b5d
+  alreadyRunning:
+    description: For a start nobody watches, says whether Branch Space runs already, so no second one starts.
+    fingerprint: 99141aba

@@ -12,8 +12,8 @@ symbols:
     description: Opens the log for commands whose output should go straight into it, such as git and npm while the app updates.
     fingerprint: 5402691b
   captureConsole:
-    description: Makes what the program prints also go to the log, and notes an error that stops it.
-    fingerprint: ac4272f5
+    description: Makes what the program prints also go to the log (or only there, when it runs in the background), and notes an error that stops it.
+    fingerprint: 699103df
   lineWriter:
     description: Turns output arriving in pieces (a child process's) into one log entry per line, still printing it as before.
     fingerprint: 3603d342

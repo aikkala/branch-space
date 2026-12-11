@@ -136,7 +136,7 @@ bash scripts/install.sh
 rm -f "$0"
 echo
 echo "Branch Space is back on the official version."
-echo "If it is still running, close it (Ctrl-C where it runs) and start it again with: branch-space"
+echo "If it is still running, close it (Ctrl-C where it runs, or branch-space --stop) and start it again with: branch-space"
 `,
   );
   fs.chmodSync(file, 0o755);

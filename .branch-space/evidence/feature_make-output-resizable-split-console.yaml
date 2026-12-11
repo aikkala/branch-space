@@ -1,0 +1,47 @@
+done:
+  - In split view, dragging the handle changes the output's height along with the pointer, side by side and top and bottom
+  - When the output and the pictures don't fit, the half scrolls; they never overlap
+  - Before anything was dragged, a run with pictures or files gives its output about half of the space in its half; short output isn't padded out
+  - The split view's height is remembered apart from the one used elsewhere, and a double-click on the handle forgets only that view's
+  - The unsplit Console, chat cards, the bigger window, Expand / Shrink and the divider work as before
+  - A running job's answer box stays in view in a half, also with a large remembered height
+  - The output keeps following new lines unless the person scrolled up
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: In a half, the output follows the handle and keeps its height, and the half scrolls when the pictures no longer fit
+    done: [1, 2]
+    files: [web/src/JobCard.jsx, web/src/outputHeight.js, web/src/Console.jsx, web/src/styles.css, server/outputHeight.test.js, .branch-space/code/]
+    evidence:
+      - { kind: test, what: "The dragged height, the space held while scrolled, and the split view's rules", test: server/outputHeight.test.js }
+      - kind: table
+        what: "Output height after dragging the handle 150 px down, run with 4 pictures"
+        table: |
+          | Layout, Console | Before this work | Now |
+          |---|---|---|
+          | Side by side, tall | 129 -> 128 px | 317 -> 467 px |
+          | Side by side, short | 129 -> 128 px | 122 -> 272 px |
+          | Top and bottom, tall | 129 -> 128 px | 122 -> 272 px |
+      - { kind: file, what: "Checks in a real Chrome with real mouse events, both layouts, tall and short Console", file: browser-check.txt, result: "82 checks, 0 failed, no errors on the page" }
+      - { kind: picture, what: "Top and bottom, after dragging", file: stack-tall-after-drag.png }
+      - { kind: picture, what: "Side by side in a short Console, after dragging", file: side-short-after-drag.png }
+  - claim: A run with pictures gives its output about half of the room, more when little else is shown, and short output isn't padded
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Side by side, nothing dragged yet", file: side-tall-before-drag.png }
+      - { kind: picture, what: "Short output with pictures, and a run that made only a page", file: short-output-and-page.png }
+      - { kind: file, what: The shares measured, file: browser-check.txt, result: "In a half too short for that, the output keeps its least height (about 120 px) and the half scrolls" }
+  - claim: The split view has a remembered height of its own, and double-click forgets only that view's
+    done: [4]
+    files: [web/src/outputHeight.js, web/src/JobCard.jsx, server/outputHeight.test.js]
+    evidence:
+      - { kind: test, what: Two heights kept apart, test: server/outputHeight.test.js }
+      - { kind: file, what: "Splitting, unsplitting, reloading and double-clicking", file: browser-check.txt }
+  - claim: The answer box of a running job stays in view, new lines are followed, also when the output changes size while it scrolls, and the rest works as before
+    done: [5, 6, 7]
+    files: [web/src/JobCard.jsx, web/src/Console.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Running jobs in a short Console with 600 px remembered", file: side-short-running.png }
+      - { kind: file, what: "Answer box, following, Expand / Shrink, divider, unsplit Console", file: browser-check.txt }
+      - { kind: file, what: "A chat card and the bigger window", file: chat-check.txt, result: "The chat card keeps its own height; the bigger window is unchanged" }
+      - { kind: text, what: "Newest lines lost when the output shrank just as it scrolled, made to happen on purpose", text: "Without the fix 353 px of newest lines were hidden; with it 0. Scrolled up on purpose, it still stays there." }

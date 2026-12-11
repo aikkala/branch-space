@@ -1,19 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, JOB_OUTPUT_EVENT } from './api.js';
 import { JobScreen, outputFits, styleLook } from './jobScreen.js';
-
-/** How tall a job's output is when the person dragged its bottom edge (see JobOutput), kept for next time. */
-const HEIGHT_KEY = 'branch-space:job-output-height';
-const MIN_HEIGHT = 80;
-
-function keptHeight() {
-  try {
-    const n = Number(window.localStorage.getItem(HEIGHT_KEY));
-    return Number.isFinite(n) && n >= MIN_HEIGHT ? n : null;
-  } catch {
-    return null;
-  }
-}
+import { draggedHeight, heldSpace, keepHeight, keptHeight } from './outputHeight.js';
 
 /**
  * The output of job `jobId` (a command approved in the chat, see server/chatJobs.js), as its terminal showed it: with
@@ -22,16 +10,23 @@ function keptHeight() {
  * plain text to show when the job's output isn't kept any more. It is tall by default (growing with what is printed),
  * and the person can drag its bottom edge to make it taller or shorter (remembered for every job's output); `fill`: it
  * fills the space it is given instead (the Console's "Expand"), `big`: the same in the bigger window, without the edge.
+ * `half`: it is in one half of a split Console, which has a remembered height of its own (see outputHeight.js).
  */
-export function JobOutput({ jobId, running, big = false, fill = false, fallback = '' }) {
+export function JobOutput({ jobId, running, big = false, fill = false, half = false, fallback = '' }) {
   const screen = useRef(null);
   const end = useRef(null);
   const queue = useRef([]);
   const box = useRef(null);
   const follow = useRef(true);
+  const tall = useRef(null); // the box's height when its size was last looked at
   const [, setVersion] = useState(0);
   const [missing, setMissing] = useState(false);
-  const [height, setHeight] = useState(keptHeight);
+  const view = half ? 'half' : 'full';
+  const [kept, setKept] = useState(() => ({ view, height: keptHeight(view) }));
+  // (The Console was split or unsplit: the height that goes with how it is now.)
+  if (kept.view !== view) setKept({ view, height: keptHeight(view) });
+  const { height } = kept;
+  const setHeight = (h) => setKept({ view, height: h });
   const frame = useRef(0);
 
   useEffect(() => {
@@ -94,52 +89,58 @@ export function JobOutput({ jobId, running, big = false, fill = false, fallback 
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const watch = new ResizeObserver(() => {
+      tall.current = el.clientHeight;
       if (follow.current) el.scrollTop = el.scrollHeight;
     });
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
   const sized = !big && !fill;
-  // (Dragging the bottom edge: the output follows the pointer, and keeps that height.)
+  // (Dragging the bottom edge: the output follows the pointer, and keeps that height. A press without moving keeps nothing.)
   const drag = (e) => {
     const el = box.current;
     if (!el || e.button > 0) return;
     e.preventDefault();
     const grip = e.currentTarget;
+    const wrap = grip.parentElement;
+    const tab = half ? el.closest('.console-tab') : null;
+    const scrolled = tab?.scrollTop ?? 0;
+    const below = tab ? tab.scrollHeight - tab.clientHeight - scrolled : 0;
     const from = e.clientY;
     const start = el.getBoundingClientRect().height;
-    let now = start;
+    let now = null;
     try {
       grip.setPointerCapture?.(e.pointerId);
     } catch {
       /* (followed without it) */
     }
     const move = (ev) => {
-      now = Math.max(MIN_HEIGHT, Math.round(start + ev.clientY - from));
+      if (now == null && ev.clientY === from) return;
+      now = draggedHeight(start, ev.clientY - from);
+      wrap.style.paddingBottom = `${heldSpace(start - now, scrolled, below)}px`;
       setHeight(now);
     };
     const up = () => {
       grip.removeEventListener('pointermove', move);
       grip.removeEventListener('pointerup', up);
       grip.removeEventListener('pointercancel', up);
-      try {
-        window.localStorage.setItem(HEIGHT_KEY, String(now));
-      } catch {
-        /* kept for this page only */
-      }
+      wrap.style.paddingBottom = '';
+      if (now != null) keepHeight(view, now);
     };
     grip.addEventListener('pointermove', move);
     grip.addEventListener('pointerup', up);
     grip.addEventListener('pointercancel', up);
   };
   return (
-    <div className={`job-output-wrap${fill ? ' fill' : ''}${big ? ' big' : ''}`}>
+    <div className={`job-output-wrap${fill ? ' fill' : ''}${big ? ' big' : ''}${sized && height ? ' sized' : ''}`}>
       <pre
         ref={box}
         className={`run-output job-output${big ? ' big' : ''}${fill ? ' fill' : ''}`}
         style={sized && height ? { height, maxHeight: 'none' } : undefined}
         onScroll={(e) => {
           const el = e.currentTarget;
+          // (It just changed size, as when a picture under it came in: that isn't the person scrolling up.)
+          if (tall.current != null && tall.current !== el.clientHeight) return;
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
       >
@@ -154,11 +155,7 @@ export function JobOutput({ jobId, running, big = false, fill = false, fallback 
              onPointerDown={drag}
              onDoubleClick={() => {
                setHeight(null);
-               try {
-                 window.localStorage.removeItem(HEIGHT_KEY);
-               } catch {
-                 /* nothing kept */
-               }
+               keepHeight(view, null);
              }} />
       )}
     </div>

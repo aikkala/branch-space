@@ -1,0 +1,3 @@
+description: >
+  Runs Branch Space on its own project from a pinned copy of a branch (`npm run self-host`): updates and builds that copy, starts the server, and does it again when the app asks for an update or to try another branch. `-- --background` and `-- --stop` run it without a terminal and end it.
+notes: Started at login or in the background (BRANCH_SPACE_STARTED), it doesn't start next to a Branch Space that runs already, and what it prints only goes to the app log.

@@ -154,7 +154,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         )}
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
-          <TabContents key={shown.id} tab={shown} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage}
+          <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage}
                    chats={chats} archive={archive} onShowChat={onShowChat} />
         )}
       </div>
@@ -200,9 +200,9 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console, or its own half of it), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
  * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
- * output, the answer box when it waits for one (see JobInput) and what it made.
+ * output, the answer box when it waits for one (see JobInput) and what it made. `half`: it is in one half of a split Console.
  */
-function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -326,8 +326,8 @@ function TabView({ tab, jobs, branches, defaultBranch, onPage, chats, archive, o
           itself, on the latest version of {run.branch}, once the queued commands before it have ended.
         </p>
       ) : (
-        <div className="job-card console-job">
-          <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} />
+        <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}`}>
+          <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
           {run.status === 'running' && <JobInput job={run} />}
           {!expanded && run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
         </div>

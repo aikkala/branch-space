@@ -1,0 +1,24 @@
+description: >
+  `branch-space --background` and `--stop`: starting Branch Space apart from the terminal, saying its address or why it failed, and ending the running copy after asking when that would interrupt Claude or a command.
+symbols:
+  stopHint:
+    description: The command that stops a given copy, for the messages that mention it (a test copy's has its folder).
+    fingerprint: b5350a6d
+  busyWords:
+    description: Says in words what Claude and the commands are doing, for the warning before stopping.
+    fingerprint: 2b1b0583
+  startApart:
+    description: Starts a program that runs Branch Space apart from the terminal and waits until it answers; when it ends or never answers, says what went wrong and leaves nothing running.
+    fingerprint: afb01731
+  startedText:
+    description: What is printed once Branch Space runs in the background (its address and how to stop it).
+    fingerprint: 896400b0
+  askInTerminal:
+    description: Asks a yes-or-no question in the terminal; anything but yes is no.
+    fingerprint: 7c9663e9
+  stopRunning:
+    description: Finds the running copy that keeps its things in the same folder and has it stop. Asks first when work is going on, refuses when nobody can answer (unless forced), and never touches another copy or program.
+    fingerprint: 2ace590c
+  stopOlder:
+    description: Ends a copy whose server is too old to be asked, as while trying an older branch of the app, through the program that started it.
+    fingerprint: 85045e1f

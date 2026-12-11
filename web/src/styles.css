@@ -948,10 +948,19 @@ button.link:hover { background: none; }
 .console-job .job-output-wrap { flex: 0 1 auto; min-height: auto; }
 .console-job .run-output.job-output { flex: 0 1 auto; min-height: 120px; }
 .console-tab.expanded .console-job { flex: 1 1 auto; min-height: 0; }
-/* (In a half, which is often short, it gives way to its least height, so its newest lines and the answer box stay in sight.) */
-.console-halves:not(.single) .console-job { min-height: 0; }
+/* (In a half, which is often short, the job gets the room under the tab's bars, and the half scrolls when that is too
+   little. The output gives way to its least height, so its newest lines and the answer box stay in sight. What the run
+   made takes up to half of the room before the rest of it runs on below, so the output has the other half, or more when
+   there is little else to show. A height the person dragged it to holds, except that while the job runs it still gives
+   way to the answer box.) */
+.console-halves:not(.single) .console-job { flex: 1 1 0; min-height: 0; }
 .console-halves:not(.single) .console-job > * { flex: none; }
+.console-halves:not(.single) .console-job > .msg-made { max-height: 50%; }
 .console-halves:not(.single) .console-job > .job-output-wrap { flex: 0 1 auto; min-height: 130px; }
+.console-halves:not(.single) .console-job > .job-output-wrap.sized { min-height: 90px; }
+.console-halves:not(.single) .console-job > .job-output-wrap.sized > .job-output { min-height: 80px; }
+.console-halves:not(.single) .console-job:not(.live) > .job-output-wrap.sized,
+.console-halves:not(.single) .console-job:not(.live) > .job-output-wrap.sized > .job-output { flex: none; }
 .console-halves:not(.single) .console-tab.expanded .console-job > .job-output-wrap { flex: 1 1 auto; }
 /* (A narrow half or Console: how the run stands on one line, all its buttons under it.) */
 @container (max-width: 460px) {
@@ -1164,7 +1173,7 @@ button.link:hover { background: none; }
 .job-output-wrap.fill, .job-output-wrap.big { flex: 1 1 auto; }
 .run-output.job-output.fill { max-height: none; flex: 1 1 0; min-height: 120px; }
 /* (The output's bottom edge: dragged to make it taller or shorter.) */
-.job-output-grip { height: 10px; margin-top: -2px; cursor: ns-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.job-output-grip { flex: none; height: 10px; margin-top: -2px; cursor: ns-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
 .job-output-grip::after { content: ''; width: 44px; height: 3px; border-radius: 2px; background: var(--c-job-grip); }
 .job-output-grip:hover::after, .job-output-grip:active::after { background: var(--c-job-grip-hover); }
 .job-type-link { align-self: flex-start; opacity: 0.75; }
