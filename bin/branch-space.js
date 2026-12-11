@@ -512,16 +512,18 @@ try {
     process.exit(0);
   }
   if (running) {
-    if (background) console.log(`To stop it, run: ${stopHint({ home: STATE_DIR, testCopy })}`);
+    const howToStop = () => background && console.log(`To stop it, run: ${stopHint({ home: STATE_DIR, testCopy })}`);
     if (!target) {
       console.log(`Branch Space is already running at ${url}${openBrowser ? '; opening its start screen' : ''}.`);
       console.log('To open a project there, run: branch-space <folder>  (branch-space . for the folder you are in)');
+      howToStop();
       open(pageFor(port, null));
       process.exit(0);
     }
     if (!isRemoteUrl(target)) rememberProject(target);
     const opened = await openThere(port, target);
     console.log(`Branch Space is already running at ${url}; opened ${opened.name} there.`);
+    howToStop();
     open(pageFor(port, opened.id));
     process.exit(0);
   }

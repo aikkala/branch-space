@@ -345,6 +345,8 @@ test('it says when another copy, or one that is gone, starts at login, and when 
   assert.match((await h.make().state()).note, /It will not work the next time you log in/);
 
   const token = makeHome('token').make({ env: { PATH: '/usr/bin', GH_TOKEN: 'ghp_x' } });
+  assert.equal((await token.state()).note, null); // only matters once it is on
+  await token.set(true);
   assert.match((await token.state()).note, /GH_TOKEN/);
   assert.doesNotMatch((await token.state()).note, /ghp_x/);
 });

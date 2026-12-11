@@ -356,7 +356,7 @@ export class LoginStart {
     for (const s of this.starters) on ||= await s.isOn(this);
     const reason = this.method ? null
       : 'This copy was started in a way that can\'t be repeated when you log in. Start Branch Space with the branch-space command (or npm run self-host) and turn it on there.';
-    return { supported: true, on, canTurnOn: !!this.method, reason: on ? null : reason, note: on ? this.onNote() : this.signInNote() };
+    return { supported: true, on, canTurnOn: !!this.method, reason: on ? null : reason, note: on ? this.onNote() : null };
   }
 
   onNote() {
