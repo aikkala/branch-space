@@ -365,7 +365,7 @@ export const macStarter = {
   async switchedOff(ctx) {
     const r = await ctx.run('launchctl', ['print-disabled', `gui/${ctx.uid}`]);
     // (Older versions of macOS say "true", for disabled. Without an answer, the file is what counts.)
-    return r.code === 0 && new RegExp(`"${AGENT.replace('.', '\\.')}"\\s*=>\\s*(disabled|true)\\b`).test(r.out);
+    return r.code === 0 && new RegExp(`"${AGENT.replace(/\./g, '\\.')}"\\s*=>\\s*(disabled|true)\\b`).test(r.out);
   },
   async isOn(ctx) {
     return fs.existsSync(this.file(ctx)) && !(await this.switchedOff(ctx));

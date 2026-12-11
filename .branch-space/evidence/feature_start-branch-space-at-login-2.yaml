@@ -1,0 +1,32 @@
+done:
+  - On a Mac, Settings → App → "Start Branch Space when I log in" can be switched on and off, as on Linux
+  - It uses the Mac's own way of starting programs at login (a launch agent in ~/Library/LaunchAgents), without administrator rights, and starts or stops nothing right away
+  - The switch shows what the Mac says, including when the person switched Branch Space off in the Mac's Login Items, and turning it on again allows it
+  - The person is told what the Mac may show (a background item, a folder permission), and warned when Branch Space sits in a folder the Mac guards (Documents, Desktop, Downloads); if the Mac blocks it at login, the app log says why
+  - The Linux switch and the rest of the app keep working unchanged (the Mac is one more "starter" in the same list); Windows still says it isn't available yet
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A Mac starter writes and removes a launch agent file that runs the start script once at login, and the switch reads the Mac's own on/off state
+    done: [1, 2, 3, 5]
+    files: [server/loginStart.js, server/index.js]
+    evidence:
+      - { kind: test, what: Mac switch tests with a stand-in for launchctl (on/off, switched off in Login Items, Mac refusing, no answer over ssh, test copy), test: server/loginStart.test.js }
+      - { kind: test, what: The launch agent file reads back as the Mac would read it (with any folder name), test: server/loginStart.test.js }
+      - { kind: command, what: Login-start tests, command: "node --test server/loginStart.test.js", expect: "fail 0" }
+      - { kind: text, what: Not tried on a real Mac, text: "This was built and checked on Linux. The Mac side is covered by tests with a stand-in for launchctl and by reading the launch agent file with Python's plist reader; it has not been switched on on a real Mac." }
+  - claim: Settings tells a Mac user what the Mac may show and warns about guarded folders; the start script says plainly in the app log when the Mac blocks it
+    done: [4]
+    files: [server/loginStart.js, web/src/LoginStart.jsx]
+    evidence:
+      - { kind: test, what: Guarded-folder warning and blocked-folder app log message, test: server/loginStart.test.js }
+  - claim: The whole app still passes its checks
+    done: [5]
+    files: [server/loginStart.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1430 tests pass" }
+      - { kind: command, what: React rules of hooks, command: "npm run lint", result: clean }
+  - claim: The README, CLAUDE.md and Code Space descriptions say the switch now works on a Mac and how
+    done: [1, 4]
+    files: [README.md, CLAUDE.md, .branch-space/system.yaml, .branch-space/code/server/loginStart.js.yaml, .branch-space/code/web/src/LoginStart.jsx.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
