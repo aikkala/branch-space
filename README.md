@@ -571,7 +571,8 @@ branch-space --stop           # end it
 
 - `--background` waits until Branch Space answers, then says its address and how to stop it (and opens the browser,
   unless you add `--no-open`). If it can't start, it says why. If Branch Space is already running, it says so and starts
-  no second one.
+  no second one. A plain `branch-space` does the same when a copy is still starting or updating itself: it says so and
+  starts nothing; try again in a minute.
 - `--stop` ends the Branch Space that is running, however it was started. If Claude is working or commands are running,
   it warns that they will be interrupted and asks first; from a script, where nobody can answer, it refuses unless you
   add `--force`. What Claude did so far is kept, and autopilot carries on the next time. It only ever stops your usual
