@@ -3,6 +3,8 @@
 //
 //   branch-space                 start screen: open a project folder, or download one from GitHub
 //   branch-space <folder|url>    open that project straight away
+//   branch-space --background    the same, without keeping the terminal open (see server/background.js)
+//   branch-space --stop          end the running one
 //
 // It runs the Branch Space server (server/index.js) as a child process. One server keeps several projects open at
 // once, each in its own browser tab. If Branch Space is already running, the project is opened there (next to the
@@ -19,6 +21,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectFolder, rememberProject, STATE_DIR } from '../server/projects.js';
 import { homeOption, isTestCopy, runningHome, sameHome, TEST_COPY_NOTE } from '../server/home.js';
+import { askInTerminal, startApart, startedText, stopHint, stopRunning } from '../server/background.js';
+import { alreadyRunning, findRunning, hello, noteRunning, PORT_SPAN, STARTING_NOTE, urlFor } from '../server/running.js';
 import { isRemoteUrl } from '../server/remote.js';
 import {
   TRYING_UPDATE_NOTE,
@@ -51,7 +55,14 @@ Several projects can be open at once, each in its own browser tab. If Branch Spa
 is opened there, next to the others.
 
 Options:
-  --port <n>     Port to use (default 3001, or the next free one)
+  --background   Start Branch Space without keeping the terminal open: it keeps running when you close the terminal.
+                 Says the address and how to stop it. If it is already running, it says so and starts nothing.
+                 (To have it start when you log in to your computer: Settings → App, in Branch Space itself.)
+  --stop         Stop the Branch Space that is running, however it was started. If Claude is working or commands are
+                 running, it asks first. With --home <folder> it stops that test copy, and only that one; without it,
+                 never a test copy.
+  --force        With --stop: don't ask, also when that interrupts Claude or a command
+  --port <n>     Port to use (default 3001, or the next free one); with --stop: stop only the one on this port
   --no-open      Don't open the browser
   --home <folder>
                  Run a separate test copy of Branch Space that keeps everything it saves in <folder> instead of
@@ -84,7 +95,17 @@ if (homeError) {
 const testCopy = isTestCopy(STATE_DIR);
 let project = null;
 let preferredPort = Number(process.env.PORT || 3001);
+let portGiven = false;
 let openBrowser = process.env.BRANCH_SPACE_NO_OPEN !== '1';
+let background = false; // --background
+let stop = false; // --stop
+let force = false; // --force
+let selfHost = false; // --self-host: scripts/self-host.sh passes its own --background and --stop on to this command
+// How this run was started when nobody watches it: 'background' (by --background) or 'login' (see loginStart.js).
+const unwatched = process.env.BRANCH_SPACE_STARTED || null;
+delete process.env.BRANCH_SPACE_STARTED;
+// Nobody reads what it prints then, so everything it says, from the very start, goes to the app log only.
+if (unwatched) captureConsole({ source: 'command', echo: false });
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '-h' || a === '--help') {
@@ -95,8 +116,18 @@ for (let i = 0; i < argv.length; i++) {
     process.exit(0);
   } else if (a === '--port') {
     preferredPort = Number(argv[++i]);
+    portGiven = true;
   } else if (a.startsWith('--port=')) {
     preferredPort = Number(a.slice(7));
+    portGiven = true;
+  } else if (a === '--background') {
+    background = true;
+  } else if (a === '--stop') {
+    stop = true;
+  } else if (a === '--force') {
+    force = true;
+  } else if (a === '--self-host') {
+    selfHost = true;
   } else if (a === '--update') {
     selfUpdate();
   } else if (a === '--official') {
@@ -118,8 +149,23 @@ if (!Number.isInteger(preferredPort) || preferredPort <= 0) {
   console.error('--port needs a port number');
   process.exit(2);
 }
+if ((background && stop) || (force && !stop)) {
+  console.error(force && !stop ? '--force only goes with --stop' : 'Use either --background or --stop, not both');
+  process.exit(2);
+}
 
-if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+if (stop) {
+  if (project) {
+    console.error('--stop stops Branch Space itself, with every project open in it. Run it without a project.');
+    process.exit(2);
+  }
+  process.exit(await stopRunning({
+    home: STATE_DIR, testCopy, port: preferredPort, onlyPort: portGiven, force, ask: process.stdin.isTTY ? askInTerminal : null,
+  }));
+}
+
+// (For npm run self-host, the page is built in the pinned copy it runs from.)
+if (!selfHost && !fs.existsSync(path.join(distDir, 'index.html'))) {
   console.error(`Branch Space's web page hasn't been built. In ${appDir}, run: npm run build`);
   process.exit(1);
 }
@@ -139,7 +185,7 @@ function selfUpdate() {
   else {
     console.log('Updated. If Branch Space is already running, it keeps using the old version until it restarts:');
     console.log('press "Restart to use the new version" at the top of its page (it waits for Claude to finish),');
-    console.log('or close it (Ctrl-C where it runs) and start it again with branch-space.');
+    console.log('or close it (Ctrl-C where it runs, or branch-space --stop) and start it again with branch-space.');
   }
   process.exit(broken || note ? 1 : 0);
 }
@@ -181,7 +227,7 @@ function backToOfficial() {
   else if (note) console.error(note);
   else if (switched) {
     console.log('Branch Space is back on the official version. Your customised copy (and its branches) is kept as it was.');
-    console.log('If Branch Space is running, close it (Ctrl-C where it runs) and start it again with: branch-space');
+    console.log('If Branch Space is running, close it (Ctrl-C where it runs, or branch-space --stop) and start it again with: branch-space');
   }
   process.exit(broken || note ? 1 : 0);
 }
@@ -194,20 +240,7 @@ function refuseInTestCopy() {
 }
 
 // ---- helpers ----------------------------------------------------------------------------------------------------
-const urlFor = (port) => `http://127.0.0.1:${port}`;
 const pageFor = (port, id) => (id ? `${urlFor(port)}/p/${encodeURIComponent(id)}/` : `${urlFor(port)}/`);
-
-// Generous: on a slow computer (a Raspberry Pi) the first answer alone can take over a second, and a Branch Space
-// that isn't recognised in time is passed over, starting a second one next to it.
-async function hello(port) {
-  try {
-    const res = await fetch(`${urlFor(port)}/api/hello`, { signal: AbortSignal.timeout(4000) });
-    const data = await res.json();
-    return data?.app === 'branch-space' ? data : null;
-  } catch {
-    return null;
-  }
-}
 
 function portIsFree(port) {
   return new Promise((resolve) => {
@@ -224,13 +257,13 @@ function portIsFree(port) {
  */
 async function findPort(preferred) {
   const others = [];
-  for (let port = preferred; port < preferred + 20; port++) {
+  for (let port = preferred; port < preferred + PORT_SPAN; port++) {
     const running = await hello(port);
     if (running && sameHome(running, STATE_DIR)) return { port, running, others };
     if (running) others.push({ port, home: runningHome(running) });
     else if (await portIsFree(port)) return { port, running: null, others };
   }
-  throw new Error(`No free port between ${preferred} and ${preferred + 19}. Choose one with --port.`);
+  throw new Error(`No free port between ${preferred} and ${preferred + PORT_SPAN - 1}. Choose one with --port.`);
 }
 
 function open(url) {
@@ -283,7 +316,7 @@ async function openThere(port, target) {
 // from inside another Branch Space (say, Claude starting a test copy while building Branch Space) inherits that one's,
 // so they are never passed on: the server would open that one's projects, or think it was self-hosted. The project
 // goes to the server as an argument, not in REPO.
-const ONE_RUN = ['BRANCH_SPACE_ALSO_OPEN', 'BRANCH_SPACE_UPDATE_NOTE', 'BRANCH_SPACE_UPDATE_BRANCH', 'BRANCH_SPACE_BRANCH_FILE', 'BRANCH_SPACE_TRIES_REFS', 'REPO'];
+const ONE_RUN = ['BRANCH_SPACE_STARTED', 'BRANCH_SPACE_ALSO_OPEN', 'BRANCH_SPACE_UPDATE_NOTE', 'BRANCH_SPACE_UPDATE_BRANCH', 'BRANCH_SPACE_BRANCH_FILE', 'BRANCH_SPACE_TRIES_REFS', 'REPO'];
 // A test copy keeps every project's records and downloaded copies in its own folder, whatever else was set.
 const TEST_COPY_DROPS = ['DATA_DIR', 'CLONE_DIR'];
 
@@ -309,15 +342,16 @@ function runServer(target, port, { also = [], note = null } = {}) {
       BRANCH_SPACE_REOPEN_FILE: reopenFile,
       BRANCH_SPACE_SWITCHES_VERSIONS: '1',
     };
+    if (unwatched) env.BRANCH_SPACE_STARTED = unwatched;
     if (also.length) env.BRANCH_SPACE_ALSO_OPEN = JSON.stringify(also);
     if (note) env.BRANCH_SPACE_UPDATE_NOTE = note;
     child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), ...(target ? [target] : [])], {
       stdio: ['inherit', 'pipe', 'pipe'],
       env,
     });
-    // Printed as before, and kept in the app log (also when the server stops while starting).
-    const out = lineWriter({ source: 'server', level: 'info', echo: (c) => process.stdout.write(c) });
-    const err = lineWriter({ source: 'server', level: 'error', echo: (c) => process.stderr.write(c) });
+    // Printed as before (unless nobody reads it), and kept in the app log (also when the server stops while starting).
+    const out = lineWriter({ source: 'server', level: 'info', echo: unwatched ? null : (c) => process.stdout.write(c) });
+    const err = lineWriter({ source: 'server', level: 'error', echo: unwatched ? null : (c) => process.stderr.write(c) });
     child.stdout.on('data', out);
     child.stderr.on('data', err);
     child.on('exit', (code, signal) => {
@@ -404,7 +438,7 @@ async function serve(target, port) {
   }
 }
 
-let stopping = false; // the person stopped Branch Space (Ctrl-C)
+let stopping = false; // the person stopped Branch Space (Ctrl-C), or logged out
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
     stopping = true;
@@ -413,9 +447,59 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
   });
 }
 
+/**
+ * `--background`: start this command again apart from the terminal (or scripts/self-host.sh, for npm run self-host),
+ * and wait until Branch Space answers. Returns the exit code.
+ */
+async function startInBackground(target) {
+  // (Waiting a little longer for a project that is downloaded first; npm run self-host installs and builds first.)
+  const waitMs = selfHost || (target && isRemoteUrl(target)) ? 900000 : 120000;
+  const [cmd, args] = selfHost
+    ? ['bash', [path.join(appDir, 'scripts', 'self-host.sh')]]
+    : [process.execPath, [fileURLToPath(import.meta.url), '--no-open', '--port', String(preferredPort), ...(target ? [target] : [])]];
+  console.log(selfHost ? 'Starting Branch Space in the background (it is installed and built first, which can take a minute)…' : 'Starting Branch Space in the background…');
+  const env = serverEnv(process.env, { testCopy });
+  if (selfHost) env.PORT = String(preferredPort);
+  const result = await startApart(cmd, args, { env, home: STATE_DIR, waitMs });
+  if (result.ok) {
+    console.log(startedText({ name: `Branch Space ${pkg.version}`, port: result.port, home: STATE_DIR, testCopy }));
+    const said = await hello(result.port);
+    open(pageFor(result.port, target ? said?.projects?.[0]?.id : null));
+    return 0;
+  }
+  // Another start was a moment quicker.
+  const running = result.code === 0 ? await alreadyRunning({ home: STATE_DIR, port: preferredPort }) : null;
+  if (running) {
+    console.log(`${running}\nTo stop it, run: ${stopHint({ home: STATE_DIR, testCopy })}`);
+    return 0;
+  }
+  console.error(`Branch Space could not be started in the background.${result.why ? ` What went wrong:\n\n${result.why}\n` : ''}`);
+  console.error(`The app log has more: ${logFile()}`);
+  return 1;
+}
+
+/** Where to look first for a Branch Space with the same folder: the port it is on, also when that isn't a usual one. */
+async function portToStartFrom() {
+  const { copies, starting } = await findRunning({ home: STATE_DIR, port: preferredPort });
+  if (!copies.length && starting.length) {
+    console.error(`${STARTING_NOTE}, so no second copy was started. Try again in a minute.`);
+    process.exit(1);
+  }
+  return copies[0]?.port ?? preferredPort;
+}
+
 // ---- main -------------------------------------------------------------------------------------------------------
 try {
   const target = project ? await resolveProject(project) : null;
+  if (unwatched) {
+    // Started without anyone watching: never next to one that runs already.
+    const running = await alreadyRunning({ home: STATE_DIR, port: preferredPort });
+    if (running) {
+      console.log(running);
+      process.exit(0);
+    }
+  }
+  if (background) preferredPort = await portToStartFrom();
   const { port, running, others } = await findPort(preferredPort);
   const url = urlFor(port);
   if (testCopy) console.log(`This is a test copy of Branch Space: it keeps everything it saves in ${STATE_DIR}.`);
@@ -426,27 +510,33 @@ try {
   if (running && running.mode !== 'host') {
     // An older Branch Space that shows one project at a time.
     console.log(`An older Branch Space is running at ${url}; opening it.`);
-    if (target) console.log('To open several projects at once, close it (Ctrl-C where it runs) and start branch-space again.');
+    if (target) console.log('To open several projects at once, close it (Ctrl-C where it runs, or branch-space --stop) and start branch-space again.');
     open(url);
     process.exit(0);
   }
   if (running) {
+    const howToStop = () => background && console.log(`To stop it, run: ${stopHint({ home: STATE_DIR, testCopy })}`);
     if (!target) {
-      console.log(`Branch Space is already running at ${url}; opening its start screen.`);
+      console.log(`Branch Space is already running at ${url}${openBrowser ? '; opening its start screen' : ''}.`);
       console.log('To open a project there, run: branch-space <folder>  (branch-space . for the folder you are in)');
+      howToStop();
       open(pageFor(port, null));
       process.exit(0);
     }
     if (!isRemoteUrl(target)) rememberProject(target);
     const opened = await openThere(port, target);
     console.log(`Branch Space is already running at ${url}; opened ${opened.name} there.`);
+    howToStop();
     open(pageFor(port, opened.id));
     process.exit(0);
   }
 
+  if (background) process.exit(await startInBackground(target));
   if (target && !isRemoteUrl(target)) rememberProject(target);
   // From here on, what this command prints (starting, updating, restarting) is kept in the app log too.
-  captureConsole({ source: 'command' });
+  if (!unwatched) captureConsole({ source: 'command' });
+  // Also found by --stop and --background while the server is away for an update.
+  process.on('exit', noteRunning({ port }));
   console.log(`Branch Space ${pkg.version}: ${url}`);
   const exit = serve(target, port);
   waitUntilUp(port, !!target).then(({ up, id }) => {

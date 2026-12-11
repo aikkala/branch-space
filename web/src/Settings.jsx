@@ -5,6 +5,7 @@ import { THEMES, loadTheme, saveTheme, themeById } from './themes.js';
 import { flowPath, mergePath } from './layout.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { AppLogDialog } from './AppLog.jsx';
+import { LoginStartSection } from './LoginStart.jsx';
 import { AccountSection, AccountsDialog } from './Accounts.jsx';
 import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
@@ -22,7 +23,7 @@ import { consolesInUse, waitSentence, WAITS_FOR } from './updateWait.js';
 // list), which Claude account the project uses (see Accounts.jsx), which files and folders not saved in git are
 // brought along into branch copies and into the copies of the projects this one uses (see BringAlong.jsx), which Claude model and reasoning level each kind of Claude's work uses (kept for the whole app), how many closed chats
 // are kept and how many days make a chat old (also for the whole app), notifications (browser and phone alerts, for the whole app; see Notifications.jsx), using leftover Claude allowance (autopilot starting by itself in ticked projects before an allowance starts over unused, for the whole app; see Leftover.jsx), looking for a newer version of the app (every change or releases only) and installing it once found (the
-// top bar shows "Update app" then too), the app log (what the app did lately and what went wrong, see AppLog.jsx), and
+// top bar shows "Update app" then too), starting Branch Space when the person logs in to the computer (see LoginStart.jsx), the app log (what the app did lately and what went wrong, see AppLog.jsx), and
 // reporting a problem or idea. The Project tab also shows how much room the project's Branch Space data takes, with
 // "Clean up" for the logs and evidence of finished branches (see DiskUse.jsx).
 
@@ -176,6 +177,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
         {testCopy && <TestCopySection testCopy={testCopy} />}
         {update && !testCopy && <UpdateSection update={update} checking={checkingUpdate} updating={updating} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onUpdateChanged ?? onChanged} />}
+        <LoginStartSection Section={SettingsSection} Switch={SettingSwitch} />
         <SettingsSection title="App log">
           <div className="setting-row">
             <p className="muted">What the app did lately (starting, updating) and anything that went wrong, also from before it last restarted.</p>

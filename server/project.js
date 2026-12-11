@@ -2926,10 +2926,11 @@ export async function openProject(repoArg, opts = {}) {
     /**
      * Stop all of Claude's work here (before the project is thrown away, see "Discard this customisation"): autopilot
      * goes off, running jobs, chat replies, commands and reviews are stopped. Ideas and planning end by themselves
-     * soon; wait for busyCount() to reach 0 before closing.
+     * soon; wait for busyCount() to reach 0 before closing. With `keepAutopilot` (Branch Space itself is stopped)
+     * autopilot stays on, so it carries on the next time.
      */
-    stopWork() {
-      if (tasks.autopilot.on) tasks.setAutopilot({ on: false });
+    stopWork({ keepAutopilot = false } = {}) {
+      if (tasks.autopilot.on && !keepAutopilot) tasks.setAutopilot({ on: false });
       for (const job of Object.values(jobs.list())) {
         if (job.status !== 'running') continue;
         try {

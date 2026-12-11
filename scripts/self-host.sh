@@ -16,6 +16,10 @@
 # Running the script by hand starts from `main` again (or from $BRANCH if set) and picks up what you have merged
 # (running Claude jobs are marked interrupted).
 #
+# `npm run self-host -- --background` starts it without keeping the terminal open, and `npm run self-host -- --stop`
+# (or `branch-space --stop`) ends it. BRANCH_SPACE_STARTED ('background' or 'login') says nobody watches this run: it then
+# doesn't start next to a Branch Space that runs already, and what it prints only goes to the app log.
+#
 # Everything it prints (its messages, the build's output and the server's) is also kept in the app log,
 # ~/.branch-space/logs/app.log, which the page shows in Settings → App → App log (see server/appLog.js). So when the
 # page can't be reached during an update, what happened can still be read there afterwards.
@@ -24,17 +28,33 @@ set -euo pipefail
 # Everything is inside a function so bash has read the whole script before running it: merges can change this
 # file while the server is running.
 main() {
-  local REPO RESTART=75 previous previous_branch branch code note=""
+  local REPO RESTART=75 previous previous_branch branch code=0 note=""
   REPO="$(cd "$(dirname "$0")/.." && pwd)"
+  case " $* " in
+    *" --background "* | *" --stop "*) exec node "$REPO/bin/branch-space.js" --self-host "$@" ;;
+  esac
   RUNNER="${RUNNER:-$HOME/.branch-space/runner-$(basename "$REPO")}"
   BRANCH_FILE="$RUNNER.branch"
   branch="${BRANCH:-main}"
   LOG="${BRANCH_SPACE_LOG_FILE:-${BRANCH_SPACE_HOME:-$HOME/.branch-space}/logs/app.log}"
   mkdir -p "$(dirname "$LOG")"
   # Print as before (on 3 and 4), and keep it in the app log.
-  exec 3>&1 4>&2
+  if [ -n "${BRANCH_SPACE_STARTED:-}" ]; then exec 3>/dev/null 4>/dev/null; else exec 3>&1 4>&2; fi
   exec > >(stamp command info 3) 2> >(stamp command error 4)
 
+  # Note that Branch Space runs here, so --stop and --background know it, also while it is being built.
+  NOTE="${BRANCH_SPACE_HOME:-$HOME/.branch-space}/running/$$.json"
+  trap 'rm -f "$NOTE"' EXIT
+  node "$REPO/server/running.js" start "$$" "${PORT:-3001}" || code=$?
+  if [ "$code" -eq 10 ]; then exit 0; fi # it runs already
+
+  # (Started at login with the branch it was started from before, which may be gone by now.)
+  if [ "$branch" != main ] && ! git -C "$REPO" rev-parse --verify -q "$(ref_of "$branch")^{commit}" >/dev/null \
+    && git -C "$REPO" rev-parse --verify -q "refs/heads/main^{commit}" >/dev/null; then
+    note="$(label "$branch") no longer exists, so the app runs from main."
+    echo "$note"
+    branch=main
+  fi
   if [ ! -e "$RUNNER/.git" ]; then
     mkdir -p "$(dirname "$RUNNER")"
     git -C "$REPO" worktree add --detach "$RUNNER" "$branch"

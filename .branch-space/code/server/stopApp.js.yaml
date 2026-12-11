@@ -1,0 +1,18 @@
+description: >
+  The server's side of `branch-space --stop`: whether to follow a request to stop, and making sure no Claude keeps working once Branch Space is gone.
+symbols:
+  answerStop:
+    description: Decides about a request to stop. It must name this copy's own folder, and while Claude or commands are busy it must say to stop anyway.
+    fingerprint: 1e56b249
+  startedBy:
+    description: Picks the processes that belong to Claude's work under the server, leaving out programs opened for the person, such as a viewer.
+    fingerprint: 0f80e35d
+  allUnder:
+    description: Everything a process started, directly or through others.
+    fingerprint: b913a0d0
+  listProcesses:
+    description: The computer's running programs with who started each, for the functions here.
+    fingerprint: ba47d0c3
+  endWork:
+    description: Ends the Claude work still going, first asking and then for certain.
+    fingerprint: 2d872572

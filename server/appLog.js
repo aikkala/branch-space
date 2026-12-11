@@ -73,15 +73,16 @@ export function openLogFd(file = logFile()) {
 
 /**
  * Write what `console.log`, `console.info`, `console.warn` and `console.error` print to the log too (they still
- * print as before), and errors that stop the process. Returns a function that undoes it.
+ * print as before, unless `echo` is false: in the background nobody reads it), and errors that stop the process.
+ * Returns a function that undoes it.
  */
-export function captureConsole({ source = 'server', file = logFile() } = {}) {
+export function captureConsole({ source = 'server', file = logFile(), echo = true } = {}) {
   const levels = { log: 'info', info: 'info', warn: 'warn', error: 'error' };
   const before = {};
   for (const [name, level] of Object.entries(levels)) {
     before[name] = console[name];
     console[name] = (...args) => {
-      before[name].apply(console, args);
+      if (echo) before[name].apply(console, args);
       appendLog({ source, level, text: format(...args) }, file);
     };
   }

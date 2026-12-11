@@ -5,7 +5,8 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
 ## Layout
 
 - `bin/branch-space.js` — the installed command: runs `server/index.js`, or, if Branch Space already runs on the
-  port, asks it to open the project (`POST /api/projects/open`).
+  port, asks it to open the project (`POST /api/projects/open`). `--background` and `--stop` are in
+  `server/background.js` (with `running.js`, `stopApp.js`), starting at login in `server/loginStart.js`.
 - `server/` — Node (ESM, no build step). `index.js` is the server: it keeps several projects open at once
   (`project.js` builds one: its routes under `/api/p/<id>/…`, live updates on `/ws/<id>`), the start screen's
   routes (`launcher.js`, `projects.js`) and self-host updates (keep the `BRANCH_SPACE_*` markers in `index.js`:
@@ -60,7 +61,8 @@ npx vite build
 ```
 
 Do not start the server on port 3001: the user's own instance runs there (from a separate pinned copy, see
-`scripts/self-host.sh`).
+`scripts/self-host.sh`). Nor turn on "Start Branch Space when I log in" for real: tests give `LoginStart` a stand-in
+for `systemctl` and temporary folders.
 
 ## Conventions
 

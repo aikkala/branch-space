@@ -17,9 +17,11 @@ subsystems:
       Also how much room the project's Branch Space data takes (Settings → Project → Disk use), with "Clean up" for the
       logs and evidence of finished or removed branches, only when the person presses it. Also the folder where
       everything the app saves goes (~/.branch-space), and `--home <folder>` for a separate test copy that runs next to
-      the usual one with its own folder and never updates or switches the shared installed app.
+      the usual one with its own folder and never updates or switches the shared installed app. Also running without a
+      terminal: `--background` and `--stop` (which asks before interrupting Claude and only ever stops its own copy), and
+      the Settings switch that has the computer start Branch Space when the person logs in (Linux for now).
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/launcherChoice.js,
-      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/newProject.js, server/homeScreen.js,
+      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, server/newProject.js, server/homeScreen.js,
       server/appLog.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js]
   - id: picture
     name: Branch picture
