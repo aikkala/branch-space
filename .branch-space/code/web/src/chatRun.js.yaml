@@ -23,8 +23,11 @@ symbols:
     description: "The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to run it anyway (or, while it waits in the queue, that it will run on what the folder has); once it ran, it says where it ran."
     fingerprint: 09c5b9bb
   autoReplyWords:
-    description: "The small note above a reply Claude gave by itself after commands the person let run finished (\"After the command finished\"), so it is clear why Claude spoke."
-    fingerprint: b9388e7f
+    description: "The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished (\"After the command finished\", \"When the files were ready\"), so it is clear why Claude spoke."
+    fingerprint: "66740e51"
+  autoReplyWhy:
+    description: "Why Claude wrote by itself, in a sentence, shown when the person points at that note."
+    fingerprint: 8cb162f6
   sawRunningWords:
     description: The plain-words note under the person's message saying Claude was sent what a still-running command had printed so far.
     fingerprint: 0b36102b

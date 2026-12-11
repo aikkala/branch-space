@@ -1,5 +1,5 @@
 // Run with: npm test
-// When a command the person approved in a chat finishes quickly, Claude replies by itself (see Chats.replyAfterJobs):
+// When a command the person approved in a chat finishes quickly, Claude replies by itself (see Chats.replyByItself):
 // once for commands that end close together, never for long ones, never while it replies already, and never set off by
 // a reply it gave by itself without the person approving something in between.
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { AUTO_REPLY_TEXT, Chats, GATHER_MS, QUICK_JOB_MS } from './chat.js';
-import { autoReplyWords } from '../web/src/chatRun.js';
+import { autoReplyWhy, autoReplyWords } from '../web/src/chatRun.js';
 
 const posix = process.platform !== 'win32';
 
@@ -99,6 +99,12 @@ test('the time limit and the gathering wait are named, and the note says plainly
   assert.equal(autoReplyWords(null), '');
   assert.equal(autoReplyWords({ commands: 1 }), 'After the command finished');
   assert.equal(autoReplyWords({ commands: 2 }), 'After the 2 commands finished');
+  assert.equal(autoReplyWords({ files: 1 }), 'When the files were ready');
+  assert.equal(autoReplyWords({ files: 1, unfinished: 1 }), "When the files couldn't be finished");
+  assert.equal(autoReplyWords({ files: 2, unfinished: 1 }), 'After the work you started ended');
+  assert.equal(autoReplyWords({ files: 1, commands: 1 }), 'After the work you started ended');
+  assert.match(autoReplyWhy({ commands: 1 }), /finished within a minute/);
+  assert.match(autoReplyWhy({ files: 1 }), /the files you had Claude make/);
 });
 
 test('a quick command gets one reply by itself, told as with a message, and marked as such', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {

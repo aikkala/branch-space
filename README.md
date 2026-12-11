@@ -475,6 +475,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     what it did folded away. On another device than the computer Branch Space runs on there is also **Download**. A run that
     failed, was stopped, ran into the usage limit or was cut off by a restart says so, and **Try again** carries on from
     what Claude had.
+  - When the files are ready, or didn't work out, Claude writes a short note about it in the chat by itself, marked **When the
+    files were ready**, so you needn't ask. If Claude is just replying to something else there, the note comes after that. There is
+    none when you stopped it yourself, when the usage limit is used up, or for a change you asked for in the Console.
   - **Ask for a change** on the card, or just ask in the chat. Either way you can send pictures or files along (a logo,
     a corrected table). Each change is a new run (**Run 1**, **Run 2**, …) that goes on
     with Claude's earlier conversation and a copy of the latest finished files, or of an earlier run's ("go back to run 2 and

@@ -105,12 +105,27 @@ export function sawRunningWords(saw) {
 }
 
 /**
- * The small note above a reply Claude gave by itself after commands the person let run finished (`auto`: the message's
- * autoReply, { commands: how many }), or '' when it wasn't one.
+ * The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished
+ * (`auto`: the message's autoReply, { commands: how many, files: how many, unfinished: how many of those files didn't get
+ * finished }), or '' when it wasn't one.
  */
 export function autoReplyWords(auto) {
   if (!auto) return '';
+  if (auto.files) {
+    if (!auto.commands && !auto.unfinished) return 'When the files were ready';
+    if (!auto.commands && auto.unfinished === auto.files) return "When the files couldn't be finished";
+    return 'After the work you started ended';
+  }
   return auto.commands > 1 ? `After the ${auto.commands} commands finished` : 'After the command finished';
+}
+
+/** Why Claude wrote by itself, in a sentence, for when the person points at that note. */
+export function autoReplyWhy(auto) {
+  const why = [
+    auto?.commands ? 'a command you let run in this chat finished within a minute' : '',
+    auto?.files ? 'work on the files you had Claude make has ended' : '',
+  ].filter(Boolean);
+  return `Claude wrote this by itself, without a message from you, because ${why.join(' and ')}`;
 }
 
 /** What a command set up to run later waits for, in plain words (`afterCommand`: the command it waits for). */

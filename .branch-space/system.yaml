@@ -178,6 +178,8 @@ workflows:
         text: Only a run that finished hands over files, into a folder of its own; what a later run needs is kept and the scratch folder is cleared.
       - step: web/src/MadeCard.jsx#MadeFilesView
         text: The card shows the files first (Open, Show in folder, pictures), then what Claude says about them and what it knows isn't right.
+      - step: server/chat.js#Chats.replyByItself
+        text: Claude writes a short note in the chat by itself that the files are ready, or that they didn't work out.
       - step: server/deliverables.js#Deliverables.change
         text: '"Ask for a change" makes the next run, from the latest finished files or those of an earlier run the person picks.'
   - id: check-fix-in-console

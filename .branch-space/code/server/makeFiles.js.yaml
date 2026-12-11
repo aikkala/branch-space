@@ -4,8 +4,11 @@ symbols:
     description: "Reads a make-files block from a chat reply: the name and description of something new, or which existing one to change and from which run. One that can't be used stays in the reply."
     fingerprint: f26ffb87
   makeHowTo:
-    description: "What the chat's Claude is told: that it can offer to have one-off files made, when to use that instead of a task, and how to ask for a change."
-    fingerprint: 04f00308
+    description: "What the chat's Claude is told: that it can offer to have one-off files made, when to use that instead of a task, and how to ask for a change; and that it will be asked to say so here when they are finished."
+    fingerprint: 62fa8deb
+  filesEndedText:
+    description: "What the chat's Claude is told in place of a message when files it had made are finished, or couldn't be, so it writes the person a short, honest note by itself."
+    fingerprint: 9cd7829e
   makeSystemPrompt:
     description: "Standing instructions for the Claude that makes the files: where to work, not to install software on the computer, to check the result by looking at it within a few rounds, and to say honestly what wasn't checked or isn't right."
     fingerprint: c7408fdf
