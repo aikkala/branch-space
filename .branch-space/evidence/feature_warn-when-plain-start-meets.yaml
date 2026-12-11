@@ -1,0 +1,9 @@
+done:
+  - A plain `branch-space` that meets a copy still starting or updating says so and starts no second copy, as `--background` does.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A plain start now checks for a copy that is starting or updating, warns, and exits without starting another.
+    done: [1]
+    files: [bin/branch-space.js, .branch-space/code/bin/branch-space.js.yaml, README.md]
+    evidence:
+      - { kind: test, what: Plain start next to an updating copy warns and starts nothing, test: server/background.test.js }

@@ -534,3 +534,20 @@ test('started at login, it takes over the desktop\'s settings once they are ther
   await until(() => live.WAYLAND_DISPLAY === 'wayland-0', 2000);
   stop();
 });
+
+test('a plain start next to a copy that is still updating warns and starts nothing', { skip: !posix }, async () => {
+  const home = newHome('plain-while-updating');
+  const port = await freePorts();
+  const child = spawn('sleep', ['60']);
+  const ended = new Promise((r) => child.on('exit', r));
+  try {
+    noteRunning({ home: path.join(home, '.branch-space'), pid: child.pid, port });
+    const r = await command(['--no-open', '--port', String(port)], envFor(home, { BRANCH_SPACE_HOME: path.join(home, '.branch-space') }));
+    assert.equal(r.code, 1);
+    assert.match(r.out, /starting or updating itself right now, so no second copy was started/);
+    assert.equal(await hello(port), null);
+  } finally {
+    child.kill();
+    await ended;
+  }
+});
