@@ -3,7 +3,7 @@ symbols:
   Console:
     description: 'The Console: the row of open tabs (ConsoleTabRow.jsx), "+ New job" and "Closed", and the tab, form or list on show (asked for a tab, it leaves the form or list for it), or two halves of these with a divider between them, one of them the active one where everything opens; a web page a job made shows over it all. A tab with files Claude made is drawn by MadeCard.jsx.'
     notes: "Each half keeps its key however the halves are laid out, so its output goes on and what was typed stays; on a phone or narrow page the other half is only hidden."
-    fingerprint: 8b29eb7a
+    fingerprint: af008f6c
   useSplit:
     description: What the Console shows in its halves, remembered in this browser for the project and kept in line with the open tabs.
     fingerprint: 3efa8776
@@ -12,7 +12,7 @@ symbols:
     fingerprint: 0583903a
   TabView:
     description: "One tab: a top bar with the run's state and its buttons (Start now and Remove from queue while it waits in the queue; Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version, who started it and output (or, while it waits in the queue, its place in line)."
-    fingerprint: 4ee20e8b
+    fingerprint: 24c84147
   RunWho:
     description: "Who started a run: for one that came from a chat still there, a link that opens that chat at the message with its command (an earlier chat is opened again first); otherwise plain words, such as \"you ran it here\" or \"approved in a chat that was removed\"."
     fingerprint: 3d170f12
