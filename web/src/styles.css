@@ -1058,6 +1058,10 @@ button.link:hover { background: none; }
   border-right: 2px solid var(--border); border-bottom: 2px solid var(--border); border-bottom-right-radius: 3px;
 }
 .chat-intro { margin: 6px 0 10px; line-height: 1.4; }
+/* On a phone the explanation is folded behind "About this chat" (see ChatPanel.jsx). */
+.chat-intro-fold { margin: 4px 0 8px; }
+.chat-intro-fold > summary { cursor: pointer; padding: 4px 0; }
+.chat-intro-fold > .chat-intro { margin: 4px 0 0; }
 .chat-branch { display: flex; align-items: center; gap: 8px; }
 .chat-branch select {
   flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text);
@@ -1414,6 +1418,9 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .tasks-stop-autopilot { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; border-color: var(--c-autopilot); color: var(--c-autopilot); }
 .autopilot-leftover { margin: 10px 0 0; padding: 8px 10px; line-height: 1.5; border: 1px solid var(--c-autopilot); border-radius: 8px; }
 .autopilot-leftover b { color: var(--c-autopilot); }
+.autopilot-paused details { margin-top: 4px; }
+.autopilot-paused summary { cursor: pointer; }
+.autopilot-paused details > p { margin: 4px 0 0; }
 .leftover-options { border: 0; padding: 0; margin: 0; min-width: 0; }
 .leftover-options:disabled { opacity: 0.55; }
 .leftover-projects { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 4px; }
@@ -2862,9 +2869,20 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
   .branch-topbar.phone > .topbar-start { grid-row: 1; grid-column: 1; }
   .branch-topbar.phone > .topbar-actions { display: contents; }
-  .branch-topbar.phone > .topbar-actions > .tb-group { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; flex-wrap: wrap; justify-content: flex-start; border-left: 0 !important; padding-left: 0 !important; }
-  .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 4; }
+  .branch-topbar.phone > .topbar-actions > .tb-group { grid-column: 1 / -1; grid-row: 4; justify-self: stretch; flex-wrap: wrap; justify-content: flex-start; border-left: 0 !important; padding-left: 0 !important; }
+  .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 5; }
   .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 2; justify-self: end; flex-wrap: nowrap; }
+  /* The usage button is only in the bar when Claude's limit is reached (it never folds then): it goes on a line of
+     its own under the chat, so the project and "More" (with Settings) stay on the first line. The rows have no gap of
+     their own (an empty row would leave one): every row after the first keeps its distance with a margin instead. */
+  .branch-topbar.phone { row-gap: 0; }
+  .branch-topbar.phone > :not(.topbar-start), .branch-topbar.phone > .topbar-actions > .tb-group:not(:last-child) { margin-top: 8px; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child { margin-top: 0; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child:has(> .tb-item[data-tb="usage"]) { display: contents; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-more { grid-row: 1; grid-column: 2; justify-self: end; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-item[data-tb="usage"] { grid-row: 3; grid-column: 1 / -1; justify-self: stretch; margin-top: 8px; min-width: 0; }
+  .branch-topbar.phone .tb-item[data-tb="usage"] .usage-limits, .branch-topbar.phone .tb-item[data-tb="usage"] .usage-button { display: flex; width: 100%; }
+  .branch-topbar.phone .tb-item[data-tb="usage"] .usage-button { white-space: normal; text-align: left; justify-content: flex-start; }
   .branch-topbar.phone > .topbar-middle { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; display: flex; flex-wrap: nowrap; gap: 8px; }
   .branch-topbar.phone > .topbar-middle > button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .branch-topbar.phone .topbar-start, .branch-topbar.phone .title { min-width: 0; }
@@ -2929,12 +2947,29 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   }
   .win-tab { flex: none; }
 
+  /* The task list's sheet scrolls as a whole, so long notes at its top (autopilot paused, …) can't push the tasks
+     out of sight; Start and Cancel stay pinned to its bottom while picking. */
+  .tasks.win > .win-body.flex { overflow-y: auto; }
+  .tasks.win .tasks-list { flex: none; overflow: visible; }
+  .tasks.win .merge-actions.pick-foot { position: sticky; bottom: 0; background: var(--panel); z-index: 1; }
+
   /* The chat fills the screen; its "×" closes it. */
   .chat, .chat.full, .chat.phone {
     position: fixed; inset: 0; width: auto; height: auto; z-index: 16; border: 0; border-radius: 0;
     padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   .chat.closed { transform: translateY(30px); }
+  /* The chat's header holds the project chooser (the chat covers the top bar), then its title, shortened if need be. */
+  .chat.phone .chat-head h2 { flex: 1 1 auto; font-size: 15px; }
+  .chat-project { flex: 0 1 auto; min-width: 0; max-width: 50%; }
+  .chat-project .project-switcher { margin-left: 0; max-width: 100%; }
+  .chat-project .project-button { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 12px; font-size: 14px; }
+  .chat-project .project-button > * { margin-left: 6px; }
+  .chat.phone .chat-messages { margin-top: 8px; }
+  /* While typing (the phone's keyboard takes half the screen) the explanation and the branch picker make way for
+     the earlier messages. */
+  .chat.phone:has(.chat-input textarea:focus) .chat-intro-fold,
+  .chat.phone:has(.chat-input textarea:focus) .chat-branch { display: none; }
   .chat-grip { display: none; } /* filling the screen, the chat isn't moved */
   /* The Console's window fills the screen too, over the chat ("Back to chat" closes it); see .console-win.narrow. */
   .console-win.win, .console-win.win.full {
@@ -3028,10 +3063,13 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; }
   .branch-topbar.phone > .topbar-middle { grid-row: 1; grid-column: 2; }
   .branch-topbar.phone > .topbar-middle > button { flex: 0 1 auto; }
-  .branch-topbar.phone > .topbar-actions > .tb-group { grid-row: 2; }
-  .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 3; }
+  .branch-topbar.phone > .topbar-middle { margin-top: 0; }
+  .branch-topbar.phone > .topbar-actions > .tb-group { grid-row: 3; }
+  .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 4; }
   .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 3; }
-  .chat-intro { display: none; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-more { grid-row: 1; grid-column: 3; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-item[data-tb="usage"] { grid-row: 2; }
+  .chat-intro, .chat-intro-fold { display: none; }
   /* Code Space: its bar in one row; the title is left out, and search is a button that opens into the search box,
      which then takes the whole row until it is left. */
   .cs-topbar { flex-wrap: nowrap; }
