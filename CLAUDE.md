@@ -11,6 +11,8 @@ Git branches drawn as flowing lines; Claude Code jobs build each branch. See REA
   routes (`launcher.js`, `projects.js`) and self-host updates (keep the `BRANCH_SPACE_*` markers in `index.js`:
   `update.js` looks for them there). `repo.js` git reads/merges,
   `jobs.js` runs headless `claude -p` jobs in per-branch worktrees, `tasks.js` keeps the task list (Claude's planning, autopilot), `remote.js` clones/fetches when `REPO` is a URL.
+  `deliverables.js` has Claude make one-off files for the person (a deck, a report) without a branch: in a scratch folder with
+  its own clone of the project, each request a run with its own finished files (`makeFiles.js`: the chat's block and the prompts).
   `codemap.js` finds classes/functions, imports and changed lines from git alone (no Claude); `codespace.js` is Code Space's
   semantic model (whole-tree extraction, `.branch-space/` descriptions, fingerprints, `branch-space map`, see
   `docs/code-space.md`); `reviewView.js` lays a branch's or PR's change out step by step (from Code Space's

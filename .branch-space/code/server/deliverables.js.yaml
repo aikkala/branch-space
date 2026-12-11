@@ -1,0 +1,56 @@
+description: "Files Claude makes for the person by itself (a PowerPoint deck, a report, a chart), with no branch and nothing to merge. One deliverable is one job with a history of runs: each request of the person's is a run, worked on in a scratch folder with a separate copy of the project, with its own finished files, kept in the project's data folder until the person removes them."
+symbols:
+  Deliverables:
+    description: "The files Claude made for one project: starts and stops runs (one at a time for each), keeps the record and the finished files across restarts, marks a run cut off by a restart, and says when something changes. However many runs or deliverables there are, none is dropped by itself."
+    fingerprint: 0c721da9
+  Deliverables.create:
+    description: "Something new to make, which the person approved on its card: its first run starts."
+    fingerprint: 4f9186da
+  Deliverables.change:
+    description: "A change the person asks for: a new run that starts from the files of the latest finished run, or of the earlier one they picked."
+    fingerprint: 101e674d
+  Deliverables.retry:
+    description: "\"Try again\" on a run that didn't finish: a new run with the same request, going on from what Claude had by then."
+    fingerprint: ba740291
+  Deliverables.prepare:
+    description: "Makes a run's scratch folder ready: the copy of the project, a copy of the files it starts from, and Claude's own working files from that run."
+    fingerprint: f8c564f3
+  Deliverables.bringCopies:
+    description: "Copies what the person brings along into branch copies (data, settings) into the project copy; never linked, so nothing made here can write into the real ones."
+    fingerprint: a8f7c65c
+  Deliverables.work:
+    description: "Starts Claude on a run, as a job that builds a branch runs (same tools, account, model and limits), going on with a copy of the earlier run's conversation, or in a fresh one told what went before when that can't be picked up."
+    fingerprint: 0088f1f9
+  Deliverables.finish:
+    description: "A run ended: how, in plain words (finished, failed, stopped, usage limit, something missing). Only one that finished hands over files."
+    fingerprint: 95a324ac
+  Deliverables.lookNote:
+    description: "What the card says about whether Claude looked at the result: never more than it did, also when Claude claims it without having opened a picture."
+    fingerprint: bee8884a
+  Deliverables.handOver:
+    description: "Moves the finished files out of the scratch folder into the run's own folder, with the pictures Claude made of them; links leading elsewhere are left out."
+    fingerprint: 451bd978
+  Deliverables.putAway:
+    description: "Clears a run's scratch folder, keeping what a later run needs to go on (Claude's scripts, and the files of an unfinished run)."
+    fingerprint: ba51d793
+  Deliverables.endChat:
+    description: "A chat is removed for good and the person said to stop what runs there: its runs are stopped, and one that never finished a file goes with it."
+    fingerprint: f1a9737e
+  Deliverables.fileOf:
+    description: "The place of a finished file the page names: only one on that run's own record, and only if it is really there and reached through no link."
+    fingerprint: eee04a7e
+  Deliverables.offer:
+    description: "The files that may go to the computer's bin when the deliverable is removed, as the Console's removal window takes them; those changed since are listed apart."
+    fingerprint: 2c837494
+  Deliverables.remove:
+    description: "Removes a deliverable for good: the picked files go to the computer's bin, the others stay on the computer. When one can't be moved it all stays, to try again."
+    fingerprint: 386198a3
+  copyProject:
+    description: "A copy of the project at one version as a clone of its own with no way back, so even a commit or branch made there never reaches the project."
+    fingerprint: 2440e50f
+  findHelpers:
+    description: "Which programs for looking at a finished file (LibreOffice, pdftoppm, a browser) this computer has, so Claude knows what it can check with."
+    fingerprint: 27817f27
+  whyNotFinished:
+    description: "Why a run ended early, in plain words, and when a usage limit starts over."
+    fingerprint: 545da782

@@ -3,4 +3,4 @@ description: >
 symbols:
   DiskUseSection:
     description: The Disk use card. Clean up first shows what it frees (branch logs and evidence, old Console tab output, leftover test copy folders) and for how many branches (and, unfolded, which ones), asks for confirmation, then shows how much was freed and the new sizes.
-    fingerprint: 87fcbb2c
+    fingerprint: c3e266f3

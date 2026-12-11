@@ -73,6 +73,9 @@ export function withJob(list = [], job) {
   return [job, ...rest].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
 }
 
+/** The files Claude made for the person (see MadeCard.jsx) with `d` added or changed, in the order they were first asked for. */
+export const withMade = (list = [], d) => [...(list ?? []).filter((x) => x.id !== d.id), d].sort((a, b) => a.n - b.n);
+
 /** Repository state, kept live over a WebSocket. */
 export function useLiveState() {
   const [state, setState] = useState(null);
@@ -182,6 +185,9 @@ export function useLiveState() {
         // (only its card or tab listens: it doesn't go into the state).
         if (msg.type === 'chatJob') setState((s) => (s ? { ...s, chatJobs: withJob(s.chatJobs, msg.job) } : s));
         if (msg.type === 'chatJobGone') setState((s) => (s ? { ...s, chatJobs: (s.chatJobs ?? []).filter((j) => j.id !== msg.id) } : s));
+        // Files Claude makes for the person: a run started, what Claude does now, how it ended; or they were removed.
+        if (msg.type === 'made') setState((s) => (s ? { ...s, made: withMade(s.made, msg.made) } : s));
+        if (msg.type === 'madeGone') setState((s) => (s ? { ...s, made: (s.made ?? []).filter((d) => d.id !== msg.id) } : s));
         if (msg.type === 'chatJobOutput') window.dispatchEvent(new CustomEvent(JOB_OUTPUT_EVENT, { detail: msg }));
         // A Console tab was opened, got a new run, was renamed, closed or opened again, or went for good.
         if (msg.type === 'consoleTab') setState((s) => (s ? { ...s, consoleTabs: withTab(s.consoleTabs, msg.tab), consoleOrder: msg.order ?? s.consoleOrder } : s));

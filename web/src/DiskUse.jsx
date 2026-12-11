@@ -40,7 +40,7 @@ export function DiskUseSection({ Section }) {
     <Section title="Disk use" scope="On this computer">
       <p className="muted setting-note">
         Branch Space keeps its own records for this project outside the project folder: what Claude did on each branch,
-        the evidence from its checks, results kept from runs, and the working copies where Claude builds.
+        the evidence from its checks, results kept from runs, files Claude made for you, and the working copies where Claude builds.
       </p>
       {!data && !error && <p className="muted"><span className="spinner" />Measuring…</p>}
       {data && (

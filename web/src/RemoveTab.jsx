@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { formatBytes } from './diskUse.js';
 import {
-  filesAndSize, keptWords, leftOutWords, notRecorded, nothingToDelete, offered, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
+  filesAndSize, keptWords, madeRemovedWords, madeRemoveLabel, madeStayWords, leftOutWords, notRecorded, nothingToDelete, offered, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
 } from './jobFiles.js';
 
 /** How many files of a group are drawn before "Show all". */
@@ -47,8 +47,8 @@ function FileGroup({ title, about, list, picked, onPicked, folders, manyRuns, di
 }
 
 /** How it went: what went to the bin, what stayed and why, and what became of the tab. */
-function Outcome({ res, onAgain, onClose }) {
-  const words = removedWords(res);
+function Outcome({ res, files, onAgain, onClose }) {
+  const words = files ? madeRemovedWords(res) : removedWords(res);
   return (
     <div className="job-files">
       <h2>{words.title}</h2>
@@ -80,9 +80,11 @@ function Outcome({ res, onAgain, onClose }) {
  * "Remove" on a closed Console tab (`tab`: { id }, `title` as the list shows it, `runs`: how many): removes the job, with
  * its saved output, for good. "Also delete files", not ticked to start with, shows the files its runs left in the
  * project (see server/jobFiles.js) and moves the ticked ones to the computer's bin; what was moved and what wasn't shows
- * afterwards. Only the names the server gave the files are sent back: it checks each again itself.
+ * afterwards. `files`: it is about files Claude made for the person (see MadeCard.jsx; `url`: where they are asked about,
+ * when not through their tab): then those are what may go to the bin, and what isn't ticked stays in its folder.
+ * Only the names the server gave the files are sent back: it checks each again itself.
  */
-export function RemoveTabDialog({ tab, title, runs, onClose }) {
+export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/console/tabs/${encodeURIComponent(tab.id)}`, onClose }) {
   const [offer, setOffer] = useState(null);
   const [also, setAlso] = useState(false);
   const [picked, setPicked] = useState(() => new Set());
@@ -90,8 +92,6 @@ export function RemoveTabDialog({ tab, title, runs, onClose }) {
   const [error, setError] = useState(null);
   const [looking, setLooking] = useState(null); // (why the files couldn't be looked up)
   const [outcome, setOutcome] = useState(null);
-  const url = `/api/console/tabs/${encodeURIComponent(tab.id)}`;
-
   const look = useCallback(async (keep = null) => {
     setOffer(null);
     setLooking(null);
@@ -107,7 +107,7 @@ export function RemoveTabDialog({ tab, title, runs, onClose }) {
   useEffect(() => { look(); }, [look]);
 
   const list = offered(offer);
-  const none = nothingToDelete(offer);
+  const none = files ? (offer && !list.length ? 'It has no finished files.' : null) : nothingToDelete(offer);
   const on = also && offer && !offer.bin ? ticked(list, picked) : { n: 0, bytes: 0 };
   const close = () => !busy && onClose();
   const remove = async () => {
@@ -128,44 +128,49 @@ export function RemoveTabDialog({ tab, title, runs, onClose }) {
       setOutcome(null);
       look(picked);
     };
-    return <Modal onCancel={onClose} label="Tab removed" className="remove-tab"><Outcome res={outcome} onAgain={again} onClose={onClose} /></Modal>;
+    return <Modal onCancel={onClose} label={files ? 'Removed' : 'Tab removed'} className="remove-tab"><Outcome res={outcome} files={files} onAgain={again} onClose={onClose} /></Modal>;
   }
   return (
-    <Modal onCancel={close} label="Remove this tab?" className="remove-tab">
+    <Modal onCancel={close} label={files ? 'Remove this for good?' : 'Remove this tab?'} className="remove-tab">
       <div className="job-files">
-        <h2>Remove this tab?</h2>
-        <p><b>{title}</b> and the saved output of its {runs === 1 ? 'run' : `${runs} runs`} go for good. This can&apos;t be undone.</p>
+        <h2>{files ? 'Remove this for good?' : 'Remove this tab?'}</h2>
+        {files ? (
+          <p><b>{title}</b> goes from Branch Space for good, with the history of its {runs === 1 ? 'run' : `${runs} runs`}: you can&apos;t ask for changes to it any more. This can&apos;t be undone.</p>
+        ) : (
+          <p><b>{title}</b> and the saved output of its {runs === 1 ? 'run' : `${runs} runs`} go for good. This can&apos;t be undone.</p>
+        )}
         {none && <p className="muted small">{none}</p>}
-        {looking && <p className="muted small">The files it made couldn&apos;t be looked up ({looking}), so only the tab can be removed.</p>}
+        {looking && <p className="muted small">The files it made couldn&apos;t be looked up ({looking}), so only {files ? 'its history' : 'the tab'} can be removed.</p>}
         {!none && !looking && (
           <label className="check">
             <input type="checkbox" checked={also} disabled={busy} onChange={(e) => setAlso(e.target.checked)} />
-            <span>Also delete files {runs === 1 ? 'it' : 'its runs'} made in the project</span>
+            <span>{files ? 'Also move its finished files to the computer\'s bin' : <>Also delete files {runs === 1 ? 'it' : 'its runs'} made in the project</>}</span>
           </label>
         )}
+        {files && !also && offer && list.length > 0 && <p className="muted small">{madeStayWords(offer)}</p>}
         {also && !none && !looking && !offer && <p className="muted small"><span className="spinner" /> Looking for the files…</p>}
-        {also && !none && offer?.bin && <p className="warning">{offer.bin} So no files can be deleted here; you can still remove the tab.</p>}
+        {also && !none && offer?.bin && <p className="warning">{offer.bin} So no files can be deleted here; you can still remove {files ? 'this, and the files stay where they are' : 'the tab'}.</p>}
         {also && !none && offer && !offer.bin && (
           <>
             <p className="muted small">
-              The ticked files go to your computer&apos;s bin, so you can still take them back. Disk space is freed only when you empty the bin. Folders stay.
+              The ticked files go to your computer&apos;s bin, so you can still take them back. Disk space is freed only when you empty the bin.{files ? '' : ' Folders stay.'}
             </p>
             {offer.folders.length === 1 && <p className="muted small job-files-folder">In {offer.folders[0]}</p>}
             {othersAtWork(offer).map((text) => <p key={text} className="warning small">{text}</p>)}
-            <FileGroup title="Made by this job" list={offer.made} picked={picked} onPicked={setPicked} folders={offer.folders} manyRuns={runs > 1} disabled={busy}
-                       about="Branch Space saw the job itself write these new files." />
-            <FileGroup title="Appeared while it ran" list={offer.appeared} picked={picked} onPicked={setPicked} folders={offer.folders} manyRuns={runs > 1} disabled={busy}
-                       about={offer.runs.some((r) => !r.why && !r.unwatched)
+            <FileGroup title={files ? 'Finished files' : 'Made by this job'} list={offer.made} picked={picked} onPicked={setPicked} folders={offer.folders} manyRuns={runs > 1} disabled={busy}
+                       about={files ? 'As Claude handed them over.' : 'Branch Space saw the job itself write these new files.'} />
+            <FileGroup title={files ? 'Changed or added since' : 'Appeared while it ran'} list={offer.appeared} picked={picked} onPicked={setPicked} folders={offer.folders} manyRuns={runs > 1} disabled={busy}
+                       about={files ? 'These were changed after Claude made them, or put in the same folder by you or another program. Tick only the ones you don\'t need.' : offer.runs.some((r) => !r.why && !r.unwatched)
                          ? 'These are new too, but Branch Space didn\'t see the job write them. They may be the job\'s (quick writes and programs in containers are missed), or come from another job, Claude or you. Tick only the ones you know.'
                          : 'These are new, but on this computer Branch Space can\'t see which program writes a file. They may be the job\'s, or come from another job, Claude or you. Tick only the ones you know.'} />
             {[...notRecorded(offer), leftOutWords(offer)].filter(Boolean).map((text) => <p key={text} className="muted small">{text}</p>)}
-            <p className="job-files-total" aria-live="polite">{on.n ? <>To delete: <b>{filesAndSize(on.n, on.bytes)}</b></> : 'No files ticked: only the tab is removed.'}</p>
+            <p className="job-files-total" aria-live="polite">{on.n ? <>To delete: <b>{filesAndSize(on.n, on.bytes)}</b></> : files ? `No files ticked: ${madeStayWords(offer)}` : 'No files ticked: only the tab is removed.'}</p>
           </>
         )}
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button type="button" onClick={close} disabled={busy}>Cancel</button>
-          <button type="button" className="danger" onClick={remove} disabled={busy || (also && !none && !looking && !offer)}>{busy ? 'Removing…' : removeLabel(on.n)}</button>
+          <button type="button" className="danger" onClick={remove} disabled={busy || (also && !none && !looking && !offer)}>{busy ? 'Removing…' : files ? madeRemoveLabel(on.n) : removeLabel(on.n)}</button>
         </div>
       </div>
     </Modal>
@@ -174,9 +179,10 @@ export function RemoveTabDialog({ tab, title, runs, onClose }) {
 
 /**
  * "Remove all" on the closed Console tabs (`items`: { id, title, runs } for each tab about to go): lists them, and removes
- * them all with their saved output for good once confirmed. Never any files the jobs made.
+ * them all with their saved output for good once confirmed. Never any files the jobs made, nor tabs with files Claude made
+ * for the person (`left`: how many those are): each of those is removed on its own, asking about its files.
  */
-export function RemoveAllTabsDialog({ items, onClose }) {
+export function RemoveAllTabsDialog({ items, left = 0, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const n = items.length;
@@ -197,6 +203,7 @@ export function RemoveAllTabsDialog({ items, onClose }) {
       <div className="job-files">
         <h2>{n === 1 ? 'Remove the closed tab?' : `Remove all ${n} closed tabs?`}</h2>
         <p>{n === 1 ? 'This tab and its saved output go' : 'These tabs and their saved output go'} for good. This can&apos;t be undone. Files the jobs made in the project stay.</p>
+        {left > 0 && <p className="muted small">{left === 1 ? 'One closed tab holds' : `${left} closed tabs hold`} files Claude made for you. {left === 1 ? 'It stays' : 'They stay'} here: remove {left === 1 ? 'it' : 'each one'} on its own to choose what happens to its files.</p>}
         <ul className="job-files-list" aria-label="Tabs to remove">
           {items.map((t) => (
             <li key={t.id}>
