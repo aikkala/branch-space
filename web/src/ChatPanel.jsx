@@ -113,8 +113,11 @@ function useTopBarBottom() {
  * `find` ({ branch, id, n }, a new `n` each time) asks the chat to show message `id` on `branch` (a Console run's link
  * back to the command it came from): it is scrolled into view and lights up for a moment; without `id`, or when the
  * message isn't in the chat any more, the chat shows its newest messages.
+ * On a phone the chat covers the whole screen, top bar included: `projectSwitcher` (the project chooser) then sits in
+ * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
+ * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -432,6 +435,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         title={full ? 'Double-click to make the chat smaller again' : 'Drag to move the chat; double-click to fill the window'}
       >
         <span className="win-grip chat-grip" aria-hidden="true" />
+        {phone && projectSwitcher && <span className="chat-project">{projectSwitcher}</span>}
         <h2>{chatTitle(branch, defaultBranch)}</h2>
         <div className="chat-head-buttons">
           <button className="chat-icon" onClick={() => setMinimised(true)} title="Fold the chat away for now; it stays open as a tab at the bottom of the screen" aria-label="Make smaller">
@@ -451,7 +455,12 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         </div>
       </div>
       <div className="chat-body">
-      <p className="muted small chat-intro">{intro}{tasksHint}</p>
+      {phone ? (
+        <details className="muted small chat-intro-fold">
+          <summary>About this chat</summary>
+          <p className="chat-intro">{intro}{tasksHint}</p>
+        </details>
+      ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>}
       <label className="chat-branch small muted">
         Branch
         <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>

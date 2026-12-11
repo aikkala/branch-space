@@ -1402,6 +1402,12 @@ export default function App() {
       </button>
     ),
   };
+  // The project chooser: in the top bar, and on a phone also in the chat's header, as the chat covers the top bar there.
+  const projectSwitcher = (
+    <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
+                     linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
+                     onPutOnGithub={() => setPuttingOnGithub(true)} />
+  );
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
 
   return (
@@ -1418,9 +1424,7 @@ export default function App() {
             <span className="logo">⟿</span><span className="title-name"> Branch Space</span>
             <MyVersionTag myVersion={state.myVersion} />
             <TestCopyTag testCopy={state.testCopy} />
-            <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
-                             linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
-                             onPutOnGithub={() => setPuttingOnGithub(true)} />
+            {projectSwitcher}
           </div>
           {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
           <div className="tb-group topbar-left">
@@ -2147,6 +2151,7 @@ export default function App() {
         ping={chatPing}
         draft={chatDraft}
         find={chatFind}
+        projectSwitcher={phone ? projectSwitcher : null}
       />
 
       {consoleOpen && (
