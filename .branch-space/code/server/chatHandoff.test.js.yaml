@@ -1,0 +1,2 @@
+description: >
+  Checks that Claude can sum up the talk in a task block without it becoming part of the task, that the line under a task offers its branch's chat only once that branch exists, and that an empty branch chat opened this way starts with a handoff note (task, description, summary) which Claude there is told, while a chat with messages is left alone.

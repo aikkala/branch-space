@@ -29,7 +29,7 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
         branch: c.branch,
         at: lastAt(c),
         preview: lastSaid(c.messages),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'handoff').length,
         replying: c.status === 'thinking',
       };
     });
@@ -103,6 +103,21 @@ export function chatTaskState(taskId, tasks = []) {
     default:
       return { canStart: false, note: null, branch };
   }
+}
+
+/**
+ * The quiet line under a task Claude added in this chat, once the task's branch exists: the chat here can't see that
+ * branch's code, but the branch's own chat can, so the line offers to continue there. Returns { branch, lead, link }
+ * (lead: "Built on its own branch —", link: "open its chat"), or null when there is nothing to offer (the task wasn't
+ * added, went to another project, has no branch yet or its branch is gone, or this chat is already about it).
+ */
+export function taskChatLink(m, tasks = [], { branches = [], current = null } = {}) {
+  if (!m || m.role !== 'task' || m.error || m.project || !m.taskId) return null;
+  const task = (tasks ?? []).find((t) => t.id === m.taskId);
+  const branch = task?.branch ?? null;
+  if (!branch || branch === current || !(branches ?? []).some((b) => b.name === branch)) return null;
+  const still = task.status === 'building' || task.status === 'question';
+  return { branch, lead: still ? 'Being built on its own branch —' : 'Built on its own branch —', link: 'open its chat' };
 }
 
 /** "5 min ago", "yesterday", "3 Nov": when a conversation was last used, in a few words. */

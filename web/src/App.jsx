@@ -1202,6 +1202,17 @@ export default function App() {
       toast(err.message, 'error');
     }
   };
+  // The quiet "open its chat" line under a task in a chat: the chat on the task's branch opens, starting (when it is
+  // still empty) with a short note about the task and what was talked about (see Chats.handoff).
+  const openTaskChat = async (branch, { from, taskId }) => {
+    try {
+      const res = await api('/api/chat/handoff', { branch, from, taskId });
+      setChat(res.branch, res.chat);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    setChatBranch(branch);
+  };
   // Go back to a chat closed with "New chat" (errors are shown in the chat). Returns its branch.
   const reopenChat = async (id) => {
     const res = await api('/api/chat/reopen', { id });
@@ -2145,6 +2156,7 @@ export default function App() {
         onShowTasks={() => showTasks(true)}
         onStartTask={(id) => startTask(id, { rethrow: true })}
         onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}
+        onOpenTaskChat={openTaskChat}
         onAnswer={answerQuestion}
         github={state.repo.github ?? null}
         onIssueCreated={issueCreated}

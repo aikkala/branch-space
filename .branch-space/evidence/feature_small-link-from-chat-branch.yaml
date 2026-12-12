@@ -1,0 +1,43 @@
+done:
+  - Under a task added in a chat, once the task's branch exists, a small quiet line reads "Built on its own branch — open its chat" (not a banner or pop-up)
+  - Clicking it opens that branch's chat
+  - When that chat is still empty, it starts with a short handoff note giving the task's title and description and, when Claude summed it up, a sentence or two on what was talked about (not the copied conversation)
+  - Claude in the branch's chat is told the note, so the person needn't explain the feature again
+  - When the branch's chat already has messages, it is only opened and nothing is added
+  - Plain-language wording, colours in styles.css variables, Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude may add a short "Discussed:" summary of the talk to a task it adds from the chat, kept on the chat message and never put into the task itself
+    done: [3]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Task blocks with and without a summary, test: server/chatHandoff.test.js, result: passes }
+  - claim: Opening a task's branch chat from the chat where the task was added starts it, when empty, with a handoff note of the task's current title and description and the summary; a chat with messages, a branch the task wasn't built on, or a missing branch gets nothing
+    done: [2, 3, 5]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Handoff in the chat model, test: server/chatHandoff.test.js, result: passes }
+      - { kind: test, what: The page's handoff route on a real test project, test: server/chatHandoff-routes.test.js, result: passes }
+  - claim: Claude in the branch's chat is told the handoff note with the first message, whether the chat continues the session that built the branch, starts afresh, or is the side chat while Claude still builds
+    done: [4]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: What Claude is sent after a handoff, test: server/chatHandoff.test.js, result: "the note, the task and the summary are in what Claude is sent, the original conversation is not; the builder's session is still continued" }
+  - claim: The chat shows a small, muted "Built on its own branch — open its chat" line under a task once its branch exists ("Being built…" while Claude still works), which opens that branch's chat; the handoff note shows as a quiet message there
+    done: [1, 2, 6]
+    files: [web/src/ChatPanel.jsx, web/src/chatHistory.js, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: When the line shows and its words, test: server/chatHandoff.test.js, result: passes }
+      - { kind: command, what: React rules of hooks lint, command: "npm run lint", result: no problems }
+      - { kind: command, what: Page builds, command: "npx vite build", expect: "built in", result: builds }
+      - { kind: text, what: No screenshot, text: "No picture was taken: starting a second Branch Space server from a job folder opens the real project and runs its autopilot, so the page part is shown by the logic test, lint and build only." }
+  - claim: Code Space descriptions and the system map describe the new line, the handoff note and the new tests
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code", result: all match }
+  - claim: Tests for the handoff
+    done: [1, 2, 3, 4, 5]
+    files: [server/chatHandoff.test.js, server/chatHandoff-routes.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1436 tests pass" }

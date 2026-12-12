@@ -198,6 +198,8 @@
   --c-chat-task: rgba(74, 222, 128, 0.08);
   --c-chat-task-accent: #4ade80;
   --c-chat-task-failed: #f87171;
+  --c-chat-handoff: rgba(255, 255, 255, 0.03); /* the note a branch's chat starts with, carried over from the chat where its task was added */
+  --c-chat-handoff-accent: var(--muted); /* …its edge and label */
   --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
   --c-chat-run-accent: #7dd3fc;
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
@@ -1121,6 +1123,15 @@ button.link:hover { background: none; }
 .msg.task details { font-size: 12.5px; margin-top: 4px; }
 .msg.task summary { cursor: pointer; opacity: 0.8; }
 .msg-task-prompt { white-space: pre-wrap; margin-top: 4px; opacity: 0.9; }
+/* "Built on its own branch — open its chat" under a task: small and quiet, as it is rarely needed */
+.msg-task-handoff { margin: -2px 0 2px 6px; font-size: 11.5px; color: var(--muted); align-self: flex-start; }
+.msg-task-handoff button.link { color: var(--muted); }
+.msg-task-handoff button.link:hover { color: var(--c-link); }
+.msg.handoff { align-self: stretch; display: flex; flex-direction: column; gap: 2px; background: var(--c-chat-handoff); border-left: 3px solid var(--c-chat-handoff-accent); white-space: normal; font-size: 13px; }
+.msg-handoff-label { font-size: 11.5px; color: var(--c-chat-handoff-accent); }
+.msg-handoff-discussed { opacity: 0.9; }
+.msg.handoff details { font-size: 12.5px; margin-top: 4px; }
+.msg.handoff summary { cursor: pointer; opacity: 0.8; }
 .chat-input textarea, .msg.question textarea.question-answer {
   display: block; width: 100%; font: inherit; font-size: 14px; color: var(--text);
   background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; resize: none;

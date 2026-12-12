@@ -1,9 +1,9 @@
 description: >
-  Works out what the chat's "Earlier chats" list shows (other branches' chats and chats closed with "New chat") and what the chat says under a task Claude added, such as whether it can still be started straight away.
+  Works out what the chat's "Earlier chats" list shows (other branches' chats and chats closed with "New chat") and what the chat says under a task Claude added, such as whether it can still be started straight away or, once built on its own branch, that its chat is there to carry on in.
 symbols:
   chatHistory:
     description: The conversations to go back to, newest first by their last message, split into other branches' chats still going and closed ones. Closed chats of removed branches are deleted by the server, so none are marked as gone.
-    fingerprint: 29e4cc02
+    fingerprint: a0ce0a71
   lastSaid:
     description: The preview "Earlier chats" shows for another branch's chat, the last thing the person or Claude said, on one line.
     fingerprint: fa7071a9
@@ -25,6 +25,9 @@ symbols:
   chatTaskState:
     description: Where a task added from the chat is now on the task list, so the chat offers to start it while it is still waiting and otherwise says how it is going.
     fingerprint: feb417bd
+  taskChatLink:
+    description: Whether the quiet line under a task Claude added offers to open its branch's chat, and its words ("Built on its own branch — open its chat", or "Being built…" while Claude still works). Only once the task's branch exists, and not for a task on another project's list or when the chat is already about that branch.
+    fingerprint: ae266b9c
   whenAgo:
     description: Says in a few words when a chat was last used or closed, such as "5 min ago" or "yesterday".
     fingerprint: bf368456

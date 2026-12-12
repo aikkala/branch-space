@@ -1417,6 +1417,16 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ deleted, archive: chats.archiveView() });
   }));
 
+  // The quiet line under a task in a chat ("open its chat"): the chat on the task's branch is opened, and when it is
+  // still empty it starts with a short handoff note about the task (see Chats.handoff).
+  router.post('/chat/handoff', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    const added = chats.handoff(branch, { from: req.body.from ? String(req.body.from) : null, taskId: req.body.taskId ?? null, defaultBranch });
+    res.json({ branch, added, chat: chats.viewOf(branch) });
+  }));
+
   router.post('/chat/clear', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     chats.reset(branch);
