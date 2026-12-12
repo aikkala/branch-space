@@ -1201,6 +1201,16 @@ button.link:hover { background: none; }
 /* Send keeps one width whatever its label is ("Send", "Sending…", "Attaching…"), so the row does not
    grow or wrap while a message is sent. The minimum fits the longest label, "Attaching…". */
 .chat-actions button.chat-send { min-width: 7em; text-align: center; white-space: nowrap; }
+/* On a phone the bottom row stays on one line: 📎, New chat, Earlier (n) on the left, a wider Send on the right.
+   The left buttons squeeze when space runs out; Send never wraps or shrinks. */
+@media (max-width: 700px) {
+  .chat-actions { flex-wrap: nowrap; align-items: center; }
+  .chat-actions-left { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; }
+  .chat-actions-left button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; padding-right: 6px; }
+  .chat-actions .wide-only { display: none; }
+  .chat-actions-left .attach-button { order: -1; }
+  .chat-actions button.chat-send { flex: 0 0 auto; min-width: 5.5em; padding-left: 16px; padding-right: 16px; }
+}
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
 .msg-task-model { display: block; margin-top: 4px; }
