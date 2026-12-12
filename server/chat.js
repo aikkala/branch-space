@@ -22,6 +22,7 @@ import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js
 import { envProcess, withoutEnvFolder } from './projectEnv.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { withoutInternalEnv } from './internalEnv.js';
+import { BROWSER_RULE } from './evidence.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -356,6 +357,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
     runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, code }),
+    BROWSER_RULE.replace(/^- /, '').replace(/\n\s+/g, ' '),
     laterHowTo({ working }),
     makeHowTo(),
     QUOTE_BLOCK_NOTE,

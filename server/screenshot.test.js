@@ -123,3 +123,9 @@ test('jobs are told to drive only a browser of their own', () => {
   // Next to where pictures are saved.
   assert.ok(prompt.indexOf(BROWSER_RULE) > prompt.indexOf('Save pictures, GIFs, videos'));
 });
+
+test('the chat Claude is told the browser rule too', async () => {
+  const { chatSystemPrompt } = await import('./chat.js');
+  const p = chatSystemPrompt({ branch: 'b', defaultBranch: 'main' });
+  assert.match(p, /--remote-debugging-port=0/);
+});

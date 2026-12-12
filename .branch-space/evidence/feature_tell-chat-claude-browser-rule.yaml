@@ -1,0 +1,9 @@
+done:
+  - The chat Claude's instructions include the browser rule
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat's instructions now carry the same own-headless-browser rule jobs get
+    done: [1]
+    files: [server/chat.js, server/screenshot.test.js]
+    evidence:
+      - { kind: test, what: Chat prompt contains the rule, test: server/screenshot.test.js }
