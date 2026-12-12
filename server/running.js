@@ -6,7 +6,9 @@
 // updates itself nothing answers, though. So whatever runs the server (bin/branch-space.js or scripts/self-host.sh)
 // also keeps a note in <home>/running/<process id>.json for as long as it runs: { pid, born, port, way, startedAt }.
 // `born` tells the process from a later one that got the same number (after the computer restarted, for example), so
-// a note left behind by a crash is recognised and thrown away.
+// a note left behind by a crash is recognised and thrown away. Every clean stop takes the note away, so one left behind
+// means that run was ended all at once without a word (the out-of-memory killer, the power going off): the app log
+// says so when it is found, on the next start (see howItEnded.js).
 //
 // scripts/self-host.sh calls this file itself: `node server/running.js start <its process id> <port>`.
 
@@ -15,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runningHome, sameHome } from './home.js';
+import { reportLeftBehind } from './howItEnded.js';
 import { STATE_DIR } from './projects.js';
 
 /** How many ports from the preferred one on are tried (also when starting, see findPort in bin/branch-space.js). */
@@ -100,7 +103,11 @@ export function readNote(pid, home = STATE_DIR) {
   }
 }
 
-/** The notes of everything running Branch Space with the folder `home` now; ones left behind are thrown away. */
+/**
+ * The notes of everything running Branch Space with the folder `home` now. One left behind means that run ended
+ * without being able to say so (killed all at once, or the computer went off): the app log gets that, and the note is
+ * thrown away.
+ */
 export function runningNotes(home = STATE_DIR) {
   let names;
   try {
@@ -112,9 +119,21 @@ export function runningNotes(home = STATE_DIR) {
   for (const name of names) {
     const note = readNote(parseInt(name, 10), home);
     if (stillRuns(note)) out.push(note);
-    else fs.rmSync(path.join(notesDir(home), name), { force: true });
+    else throwAway(path.join(notesDir(home), name), note, home);
   }
   return out;
+}
+
+/** Throw a note left behind away, saying in the log that its run ended unexpectedly (once, also when two look at once). */
+function throwAway(file, note, home) {
+  const taken = `${file}.ended-${process.pid}`;
+  try {
+    fs.renameSync(file, taken); // (only one of two looking at once gets it)
+  } catch {
+    return;
+  }
+  if (note) reportLeftBehind(note, home);
+  fs.rmSync(taken, { force: true });
 }
 
 // ---- finding them --------------------------------------------------------------------------------------------------

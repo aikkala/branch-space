@@ -13,7 +13,9 @@ subsystems:
       Starts Branch Space, keeps several projects open at once, and shows the start screen where a project is
       opened, downloaded or started new (optionally also put on GitHub, or later from the project menu), or a plain folder is made a project. Also how the page talks to the server, and the app's icon and details for adding it to a
       phone's home screen, from where it opens full-screen on the page it was added from. Also the app log: what the app
-      did lately and what went wrong (starting, updating, crashes), kept across restarts and shown in Settings → App.
+      did lately and what went wrong (starting, updating, crashes), kept across restarts and shown in Settings → App;
+      every way the app can end leaves a line there (Ctrl-C, the terminal closed, stopped by the system or out of memory,
+      and a run killed all at once, noticed on the next start).
       Also how much room the project's Branch Space data takes (Settings → Project → Disk use), with "Clean up" for the
       logs and evidence of finished or removed branches, only when the person presses it. Also the folder where
       everything the app saves goes (~/.branch-space), and `--home <folder>` for a separate test copy that runs next to
@@ -24,7 +26,7 @@ subsystems:
       its own (never the person's own browser).
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/launcherChoice.js,
       web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, server/newProject.js, server/homeScreen.js,
-      server/appLog.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js]
+      server/appLog.js, server/howItEnded.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js]
   - id: picture
     name: Branch picture
     description: >
