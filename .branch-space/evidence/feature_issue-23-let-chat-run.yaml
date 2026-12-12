@@ -1,0 +1,47 @@
+done:
+  - Claude in a chat can ask to run a command on another branch's code than the chat's own, with a branch option on the run block (```run branch="feature/x"```), and is told how and which branches there are
+  - The person approves it as usual (it is never run without asking), and the card says which branch it runs on, before and after
+  - The command runs in that branch's folder (its own copy, or the project folder when that branch is the main line or is open there), also through the project's queue
+  - Its output comes back to the chat it was asked in, and Claude is told which branch it ran on
+  - A branch that doesn't exist, or one Claude is building right now, is refused in plain words
+  - Commands on the chat's own branch work as before; tests, Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A run block can name another branch, read strictly so other words are never taken for a branch name, and Claude's instructions explain the option and list the project's other branches with each message
+    done: [1]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Block parsing, Claude's how-to, the branch list and the run report, test: server/chatOtherBranch.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/chatOtherBranch.test.js", expect: "fail 0" }
+  - claim: From the main line's chat, a command named for a feature branch waits for approval (even if "always allowed"), runs the script only that branch has in that branch's own copy while the project folder stays on main, and its output and branch come back to the main line's chat for Claude's next reply
+    done: [2, 3, 4]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: "End to end with a real git project and a stand-in for Claude: main chat runs feature/tool's tool.sh", test: server/chatOtherBranch.test.js, result: "Card waits with runOn feature/tool and 'asked every time'; output 'tool on feature' from the feature branch's copy; the job's branch is feature/tool and its chat is main's; Claude's next prompt says it ran on branch `feature/tool`" }
+  - claim: From a feature branch's chat, a command for the main line runs in the project folder; a queued command for another branch runs there when its turn comes
+    done: [3]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Main line from a feature chat, and through the queue, test: server/chatOtherBranch.test.js }
+  - claim: A missing branch makes the card say "there is no branch called …" without running anything, and approving while Claude builds that branch is refused naming it
+    done: [5]
+    files: [server/chat.js, server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Missing branch and branch being built, test: server/chatOtherBranch.test.js }
+  - claim: The command card shows a line saying which branch's code it runs on and that the output comes back to this chat (afterwards, where it ran), and says whose copy it runs in
+    done: [2]
+    files: [web/src/chatRun.js, web/src/ChatRun.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The card's words before and after, test: server/chatOtherBranch.test.js }
+      - { kind: text, what: No screenshot, text: "The card wasn't photographed: starting a demo server from a job's folder opens the person's real project, so the card's wording is checked by tests and the page by the build and lint." }
+  - claim: Everything that worked before still does (commands on the chat's own branch, always-allowed commands, the folder-switch choice, the queue)
+    done: [6]
+    files: [server/chat.js, server/chatOtherBranch.test.js]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1549 tests, 0 failed (the new ones included)" }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+  - claim: Code Space descriptions describe the new branch option and its functions
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Only descriptions this work didn't touch are left to check, command: "node bin/branch-space.js map status" }

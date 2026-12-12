@@ -204,14 +204,16 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
- * A ```run (or ```command) block Claude wrote, one command, read into { command, name, inConsole, type, queue } (its
- * name, whether it runs straight in the shared Console, where it runs, and whether it goes in the project's queue, from
- * the block's first line), or null when it is empty or far too long.
+ * A ```run (or ```command) block Claude wrote, one command, read into { command, name, inConsole, type, queue, branch? }
+ * (its name, whether it runs straight in the shared Console, where it runs, whether it goes in the project's queue, and
+ * the branch whose code it runs on when that isn't the chat's own, from the block's first line), or null when it is
+ * empty or far too long.
  */
 export function runBlock({ info, body }) {
   const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
   if (!command || command.length > MAX_COMMAND) return null;
-  return { command, name: consoleAsked(info), inConsole: inConsoleAsked(info), type: typeAsked(info), queue: queueAsked(info) };
+  const branch = branchAsked(info);
+  return { command, name: consoleAsked(info), inConsole: inConsoleAsked(info), type: typeAsked(info), queue: queueAsked(info), ...(branch ? { branch } : {}) };
 }
 
 /** The block names Claude asks to run a command with, and how each is read (see takeBlocks in chatBlocks.js). */
@@ -253,6 +255,18 @@ export function inConsoleAsked(info) {
 export function queueAsked(info) {
   const bare = String(info ?? '').replace(/"[^"]*"|'[^']*'/g, '_').replace(/=\s*\S+/g, ' ');
   return /(^|\s)queued?(\s|$)/i.test(bare);
+}
+
+/**
+ * The branch a run block asks its command to run on (```run branch="feature/plots"```), when that is another branch
+ * than the chat's own, or null. Only something that could be a branch's name counts (no spaces, no "..", not starting
+ * with "-"), so the block's other words are never taken for one.
+ */
+export function branchAsked(info) {
+  const m = /(?:^|\s)branch\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
+  const name = String(m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
+  if (!name || name.length > 200 || /[\s\x00-\x1f\x7f~^:?*[\\]|\.\.|@\{|^[-/.]|[/.]$|\.lock$/.test(name)) return null;
+  return name;
 }
 
 /** Where a run block says the command runs (```run type="desktop"```: 'terminal', 'desktop' or 'container'), or null. */
@@ -311,7 +325,16 @@ export function runHowTo({ where = 'the project folder', env = null, code = '' }
     'also one shared Console for the whole project, beside the chat, where jobs are tabs the person can run again (on',
     'another branch too) and keep: the person may move a job there from its card. When the person asks you to run a',
     'command in the Console, mark the block so it goes straight there once approved: ```run console``` (or',
-    '```run console="server"``` to name its tab). You are told the Console\'s jobs with each message too. When a',
+    '```run console="server"``` to name its tab). You are told the Console\'s jobs with each message too.',
+    'A command runs on this chat\'s branch unless you say otherwise. When the person wants it run on another branch\'s',
+    'code (say a tool made on a feature branch, used on results from this chat), name that branch, exactly as git',
+    'names it, on the block\'s first line: ```run branch="feature/new-plots"``` (it goes with the others:',
+    '```run queue branch="feature/new-plots"```). The person approves it as usual and its card says which branch it',
+    'runs on; it runs in that branch\'s folder, and its output comes back to this chat like any other job\'s, so you can',
+    'compare it with earlier runs here. Such a command is asked about every time. Only name a branch that exists (you are',
+    'told the others with each message). The files you can read are this chat\'s branch only, so when you are not sure',
+    'how the other branch\'s script is used, say so, or first run its help (```run branch="…"``` with --help).',
+    'When a',
     'command will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this',
     'will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a',
     'command that runs inside a container. The project also has one queue for heavy commands (shared by every chat and',
@@ -332,6 +355,31 @@ export function runHowTo({ where = 'the project folder', env = null, code = '' }
     ...(howEnv ? [howEnv] : []),
     ...(code ? [code] : []),
   ].join(' ');
+}
+
+/** Why a command on another branch than the chat's is asked about every time (shown on its card). */
+export const OTHER_BRANCH_WHY = 'It runs on another branch than this chat\'s, so it is asked about every time.';
+
+/**
+ * Why a command from the chat about `branch` can't run now, while Claude builds `on`, the branch it runs on (its
+ * folder is the one Claude works in).
+ */
+export function busyBuildingWords(branch, on = branch) {
+  if (on === branch) return 'Claude is working on this branch right now. Commands can run again once it has finished.';
+  return `Claude is working on ${on} right now, the branch this command runs on. It can run there once Claude has finished.`;
+}
+
+/**
+ * What Claude is told, with each message, about the project's other branches a command can run on (```run
+ * branch="…"```): their names, the most recently changed first (`names`: every branch's name, newest first; `branch`:
+ * the chat's own, left out). Empty when there are no others.
+ */
+export function otherBranchesNote(names, branch, max = 30) {
+  const others = (names ?? []).filter((n) => n && n !== branch);
+  if (!others.length) return '';
+  const shown = others.slice(0, max).map((n) => `\`${n}\``).join(', ');
+  const more = others.length > max ? ` and ${others.length - max} more` : '';
+  return `(The project's other branches, which a command can run on with \`\`\`run branch="…"\`\`\`, latest first: ${shown}${more}.)\n`;
 }
 
 /**
@@ -440,8 +488,9 @@ export function runReport(runs) {
     .map((r) => {
       // (Obvious secrets in the command and its output are blanked in Claude's copy, see blankSecrets.)
       const cmd = `\`${blankSecrets(r.command)}\`${changedNote(r)}`;
-      if (r.status === 'skipped') return `The person chose not to run ${cmd}${r.note ? ` (${r.note})` : ''}.`;
-      if (r.status === 'failed' && r.exitCode == null) return `${cmd} could not be started: ${r.error ?? 'unknown error'}.`;
+      const other = r.runOn ? ` on branch \`${r.runOn}\`` : '';
+      if (r.status === 'skipped') return `The person chose not to run ${cmd}${other}${r.note ? ` (${r.note})` : ''}.`;
+      if (r.status === 'failed' && r.exitCode == null) return `${cmd}${other} could not be started: ${r.error ?? 'unknown error'}.`;
       const how = r.status === 'stopped'
         ? `was stopped${r.note ? ` (${r.note})` : ' by the person before it finished'}`
         : `finished with exit code ${r.exitCode}${r.exitCode === 0 ? '' : ' (it failed)'}`;
@@ -450,9 +499,11 @@ export function runReport(runs) {
       if (output.length > MAX_REPORT) output = output.slice(-MAX_REPORT);
       output = blankSecrets(output);
       const shown = output.trim() ? `\n${cut ? '(only the end of its output)\n' : ''}\`\`\`\n${output.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
+      const on = r.runOn ?? r.branch;
       const where = r.mismatch
-        ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)`
-        : r.switched ? ` (the person had the project folder switched from ${folderOn(r.switched)} to \`${r.branch}\` first; it stays there)` : '';
+        ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${on}\`)`
+        : r.switched ? ` (the person had the project folder switched from ${folderOn(r.switched)} to \`${on}\` first; it stays there)`
+          : r.runOn ? ` on branch \`${r.runOn}\` (not this chat's branch)` : '';
       const password = r.passwordCancelled ? ' sudo asked for the person\'s password and they cancelled it, so it ran without it.' : '';
       return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${otherFilesNote(r.otherFiles, r.otherFilesMore)}${outsideNote(r.outsidePictures, r.outsideMore)}${shown}`;
     })

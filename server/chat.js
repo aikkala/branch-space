@@ -7,7 +7,7 @@ import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { extractObject, modelRules, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
+import { AllowedCommands, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, otherBranchesNote, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
@@ -1573,7 +1573,9 @@ export class Chats extends EventEmitter {
     const files = this.filesFor(branch);
     // (…and what came of the jobs it asked to stop, close or take off the queue: done, declined, or naming no one job.)
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
-    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + (await this.resourcesNote());
+    // (…and the project's other branches, which a command can run on, see runBranchOf.)
+    const branchNames = ((await this.repo.branches?.().catch(() => null)) ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
+    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
@@ -1984,11 +1986,38 @@ export class Chats extends EventEmitter {
    * The chat message for a command Claude asked to run: it waits for the person (or runs, if always allowed). `name`:
    * what Claude called it; `inConsole`: Claude asked for it to run straight in the Console (as a tab of its own, once
    * approved); `type`: where Claude said it runs, else guessed from the command, so the card can say it uses the desktop;
-   * `queue`: Claude marked it for the project's queue, so the card offers "Add to queue" first (see queueRun).
+   * `queue`: Claude marked it for the project's queue, so the card offers "Add to queue" first (see queueRun);
+   * `branch` (as `on`): another branch whose code it runs on, kept as `runOn` (see runBranchOf).
    */
-  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false } = {}) {
+  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false, branch: on = null } = {}) {
     const kind = type ?? consoleTypeOf(command);
-    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(inConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queue ? { queue: true } : {}) };
+    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(inConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queue ? { queue: true } : {}), ...(on && on !== branch ? { runOn: on } : {}) };
+  }
+
+  /**
+   * The branch whose code the command message `m` of `branch`'s chat runs on: the one Claude named on its run block
+   * (```run branch="…"```, kept as `runOn`), else the chat's own.
+   */
+  runBranchOf(branch, m) {
+    return m?.runOn || branch;
+  }
+
+  /**
+   * The folder the command message `m` of `branch`'s chat runs in (see runFolder): that of the branch it runs on (see
+   * runBranchOf). Throws, in plain words, when that is another branch that doesn't exist (any more).
+   */
+  async folderOfRun(branch, m) {
+    const on = this.runBranchOf(branch, m);
+    if (on !== branch && this.repo?.branchExists && !(await this.repo.branchExists(on))) throw new Error(`there is no branch called '${on}'`);
+    return this.runFolder(on);
+  }
+
+  /** The project's main line, as the chat about `branch` knows it (else any chat that knows it), or null. */
+  defaultBranchOf(branch) {
+    const own = this.chats.get(branch)?.defaultBranch;
+    if (own) return own;
+    for (const chat of this.chats.values()) if (chat.defaultBranch) return chat.defaultBranch;
+    return null;
   }
 
   /** The folder kept for running commands about a branch that isn't open anywhere. */
@@ -2038,7 +2067,8 @@ export class Chats extends EventEmitter {
   }
 
   async runFolder(branch) {
-    const defaultBranch = this.get(branch).defaultBranch ?? null;
+    // (Also for a branch without a chat of its own, a command from another chat runs on: see folderOfRun.)
+    const defaultBranch = this.defaultBranchOf(branch);
     if (this.runFolderOpt) return this.runFolderOpt(branch, defaultBranch);
     if (defaultBranch && branch === defaultBranch) return this.repo.path;
     const open = (await this.repo.worktrees().catch(() => [])).find((w) => w.branch === branch && fs.existsSync(w.path));
@@ -2071,7 +2101,7 @@ export class Chats extends EventEmitter {
    * (for saying where a command will run before it does).
    */
   async plannedRunFolder(branch) {
-    const defaultBranch = this.get(branch).defaultBranch ?? null;
+    const defaultBranch = this.defaultBranchOf(branch);
     if (this.runFolderOpt) return this.runFolderOpt(branch, defaultBranch);
     if (defaultBranch && branch === defaultBranch) return this.repo.path;
     const open = (await this.repo.worktrees().catch(() => [])).find((w) => w.branch === branch && fs.existsSync(w.path));
@@ -2166,24 +2196,34 @@ export class Chats extends EventEmitter {
   async nextRun(branch) {
     if (!this.chats.has(branch)) return;
     const pending = this.runs(branch).filter((m) => m.status === 'asking' || m.status === 'approved');
-    let folder = null;
+    // (Each branch the commands run on: its folder, or why it couldn't be opened. Most run on the chat's own branch;
+    // one Claude marked with ```run branch="…"``` runs on that branch's code.)
+    const places = new Map();
+    const placeOf = (m) => places.get(this.runBranchOf(branch, m)) ?? null;
     if (pending.some((m) => m.checking)) {
-      try {
-        folder = await this.runFolder(branch);
-      } catch (err) {
-        for (const m of pending) this.patchRun(branch, m.id, { status: 'failed', checking: false, error: `Couldn't open the branch to run it: ${err.message}`, endedAt: Date.now() }, { quiet: true });
-        this.emit('chat', branch, this.viewOf(branch));
-        this.save();
-        return;
-      }
-      // (When the folder is on another branch than the chat, even an always allowed command asks first.)
-      const mismatch = await this.folderMismatchFor(branch, folder);
-      // (A project installed editable from the project folder that the copy can't be made to load: the card warns.)
-      const codeWarning = this.codeWarningFor(folder);
       for (const m of pending.filter((p) => p.checking)) {
+        const on = this.runBranchOf(branch, m);
+        if (places.has(on)) continue;
+        try {
+          const folder = await this.folderOfRun(branch, m);
+          // (When the folder is on another branch than it should be, even an always allowed command asks first.)
+          // (A project installed editable from the project folder that the copy can't be made to load: the card warns.)
+          places.set(on, { folder, mismatch: await this.folderMismatchFor(on, folder), codeWarning: this.codeWarningFor(folder) });
+        } catch (err) {
+          places.set(on, { error: `Couldn't open the branch to run it: ${err.message}` });
+        }
+      }
+      for (const m of pending) {
+        const place = placeOf(m);
+        if (place?.error) this.patchRun(branch, m.id, { status: 'failed', checking: false, error: place.error, endedAt: Date.now() }, { quiet: true });
+      }
+      for (const m of pending.filter((p) => p.checking && !placeOf(p)?.error)) {
+        const { folder, mismatch, codeWarning } = placeOf(m);
+        // (One on another branch than the chat's is asked about every time, so the person always sees where it runs.)
+        const other = this.runBranchOf(branch, m) !== branch;
         const check = checkCommand(m.command, folder);
-        const auto = check.simple && this.allowed.has(m.command) && !mismatch;
-        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, codeWarning, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        const auto = check.simple && !other && this.allowed.has(m.command) && !mismatch;
+        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple && !other, why: other ? OTHER_BRANCH_WHY : check.why, mismatch, codeWarning, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
         // (Always allowed and marked for the queue by Claude: it goes in the queue without asking.)
         if (auto && m.queue) this.queueRun(branch, m.id, { auto: true });
       }
@@ -2199,7 +2239,7 @@ export class Chats extends EventEmitter {
       if (!firsts.has(turn) && ['asking', 'approved', 'running'].includes(m.status)) firsts.set(turn, m);
     }
     for (const m of firsts.values()) {
-      if (m.status === 'approved' && !m.starting) await this.startRun(branch, m, folder);
+      if (m.status === 'approved' && !m.starting) await this.startRun(branch, m, placeOf(m)?.folder ?? null);
     }
   }
 
@@ -2214,16 +2254,17 @@ export class Chats extends EventEmitter {
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
     if (m.checking) throw new Error('Still getting it ready, try again in a moment');
+    const on = this.runBranchOf(branch, m);
     // (It would run in the folder Claude is building in.)
-    if (await this.liveWork(branch)) throw new Error('Claude is working on this branch right now. Commands can run again once it has finished.');
+    if (await this.liveWork(on)) throw new Error(busyBuildingWords(branch, on));
     // The folder may have moved to another branch since the card was shown: then the person is asked again.
     let folder = null;
     try {
-      folder = await this.runFolder(branch);
+      folder = await this.folderOfRun(branch, m);
     } catch {
       /* startRun says so */
     }
-    const mismatch = folder ? await this.folderMismatchFor(branch, folder) : null;
+    const mismatch = folder ? await this.folderMismatchFor(on, folder) : null;
     if (!sameMismatch(mismatch, m.mismatch)) {
       this.patchRun(branch, id, { mismatch, ...(folder ? { where: this.runWhereOf(folder) } : {}) });
       this.save();
@@ -2256,24 +2297,25 @@ export class Chats extends EventEmitter {
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
     if (m.checking) throw new Error('Still getting it ready, try again in a moment');
-    if (await this.liveWork(branch)) throw new Error('Claude is working on this branch right now. Commands can run again once it has finished.');
+    const on = this.runBranchOf(branch, m);
+    if (await this.liveWork(on)) throw new Error(busyBuildingWords(branch, on));
     let folder;
     try {
-      folder = await this.runFolder(branch);
+      folder = await this.folderOfRun(branch, m);
     } catch (err) {
       throw new Error(`Couldn't open the branch to run it: ${err.message}`);
     }
-    const mismatch = await this.folderMismatchFor(branch, folder);
+    const mismatch = await this.folderMismatchFor(on, folder);
     // (Already on the branch, say because the person moved it meanwhile: nothing to switch, it just runs.)
     if (mismatch) {
       if (!this.repo?.path || realPath(folder) !== realPath(this.repo.path)) {
         throw new Error('This command doesn\'t run in your project folder, so there is no folder to switch.');
       }
-      await this.switchProjectFolder(branch, folder, mismatch);
+      await this.switchProjectFolder(on, folder, mismatch, { defaultBranch: this.defaultBranchOf(branch) });
       this.patchRun(branch, id, { mismatch: null, switched: { folderBranch: mismatch.folderBranch, sha: mismatch.sha }, where: this.runWhereOf(folder) }, { quiet: true });
-      // (The chat's other cards waiting for the person no longer need to warn.)
+      // (The chat's other cards waiting for the person no longer need to warn, when they run in that folder.)
       for (const r of this.runs(branch)) {
-        if (r.id !== id && r.status === 'asking' && r.mismatch) this.patchRun(branch, r.id, { mismatch: await this.folderMismatchFor(branch, folder) }, { quiet: true });
+        if (r.id !== id && r.status === 'asking' && r.mismatch) this.patchRun(branch, r.id, { mismatch: await this.folderMismatchFor(this.runBranchOf(branch, r), folder) }, { quiet: true });
       }
       this.save();
     }
@@ -2284,7 +2326,7 @@ export class Chats extends EventEmitter {
    * Move the project folder (`folder`, on `mismatch.folderBranch`) to `branch`, or refuse in plain words (see
    * switchFolderAndRun): with unsaved changes, while a job runs there, or while the branch is open in another folder.
    */
-  async switchProjectFolder(branch, folder, mismatch) {
+  async switchProjectFolder(branch, folder, mismatch, { defaultBranch = null } = {}) {
     const busy = this.jobs.runningJobsIn(folder);
     if (busy.length) throw new Error(busyFolderWords(busy));
     let changed = 0;
@@ -2301,7 +2343,7 @@ export class Chats extends EventEmitter {
       throw new Error(openElsewhereWords(branch, open.path, ours));
     }
     try {
-      await this.repo.moveHere({ branch, defaultBranch: this.get(branch).defaultBranch ?? undefined });
+      await this.repo.moveHere({ branch, defaultBranch: defaultBranch ?? this.defaultBranchOf(branch) ?? undefined });
     } catch (err) {
       throw new Error(`Your project folder wasn't switched to ${branch}: ${err.message} You can still run the command anyway, or cancel it.`);
     }
@@ -2319,7 +2361,7 @@ export class Chats extends EventEmitter {
     if (!m) throw new Error('That command isn\'t in the chat any more');
     const chat = this.get(branch);
     const tab = m.toConsole ? this.console.newId() : null;
-    const j = this.jobs.enqueue({ command: m.command, branch, chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab });
+    const j = this.jobs.enqueue({ command: m.command, branch: this.runBranchOf(branch, m), chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab });
     const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: m.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, id, {
       ...extra, status: 'queued', checking: false, jobId: j.id, queuedAt: j.queuedAt,
@@ -2420,7 +2462,7 @@ export class Chats extends EventEmitter {
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
     for (const [jid, at] of queueMove(this.jobs.list(), id, to)) {
       this.jobs.setQueuedAt(jid, at);
-      const m = this.runs(j.branch).find((r) => r.jobId === jid && r.status === 'queued');
+      const m = this.runs(this.jobs.get(jid)?.chat?.branch ?? this.jobs.get(jid)?.branch).find((r) => r.jobId === jid && r.status === 'queued');
       if (m) m.queuedAt = at;
     }
     this.save();
@@ -2482,12 +2524,14 @@ export class Chats extends EventEmitter {
     if (command === m.command) return this.viewOf(branch);
     let folder = null;
     try {
-      folder = await this.runFolder(branch);
+      folder = await this.folderOfRun(branch, m);
     } catch {
       /* startRun says so when it runs */
     }
-    const mismatch = folder ? await this.folderMismatchFor(branch, folder) : m.mismatch ?? null;
-    const check = folder ? checkCommand(command, folder) : { simple: false, why: 'the folder it runs in couldn\'t be looked at' };
+    const on = this.runBranchOf(branch, m);
+    const mismatch = folder ? await this.folderMismatchFor(on, folder) : m.mismatch ?? null;
+    const check = on !== branch ? { simple: false, why: OTHER_BRANCH_WHY }
+      : folder ? checkCommand(command, folder) : { simple: false, why: 'the folder it runs in couldn\'t be looked at' };
     // (It may have been approved or skipped meanwhile.)
     const now = find();
     if (!now || now.status !== 'asking') throw new Error('That command was already dealt with');
@@ -2570,14 +2614,16 @@ export class Chats extends EventEmitter {
    */
   async startRun(branch, m, folder = null) {
     this.patchRun(branch, m.id, { starting: true }, { quiet: true });
+    // (On the branch Claude named on its block, if another than the chat's: its output still comes back to this chat.)
+    const on = this.runBranchOf(branch, m);
     try {
-      folder = folder ?? (await this.runFolder(branch));
+      folder = folder ?? (await this.folderOfRun(branch, m));
     } catch (err) {
       this.patchRun(branch, m.id, { status: 'failed', starting: false, error: `Couldn't open the branch to run it: ${err.message}`, endedAt: Date.now() });
       this.save();
       return this.nextRun(branch);
     }
-    const mismatch = await this.folderMismatchFor(branch, folder);
+    const mismatch = await this.folderMismatchFor(on, folder);
     const version = await this.versionOf(folder);
     const now = this.runs(branch).find((r) => r.id === m.id);
     if (!now || now.status !== 'approved') return;
@@ -2590,7 +2636,7 @@ export class Chats extends EventEmitter {
       command: now.command,
       folder,
       env: { ...withoutInternalEnv(), ...this.envFor(folder) },
-      branch,
+      branch: on,
       chat: { id: chat.id, branch },
       runId: m.id,
       name: now.console ?? null,
@@ -2914,14 +2960,16 @@ export class Chats extends EventEmitter {
     const list = this.jobs.forChat(this.chats.get(branch)?.id);
     const all = list.some((j) => j.status === 'queued') ? this.jobs.list() : [];
     const runs = this.runs(branch);
-    const head = list.length ? await this.repo.resolve(branch).catch(() => null) : null;
+    // (Each job's branch's commit now: a job may have run on another branch than the chat's, see runBranchOf.)
+    const heads = new Map();
+    for (const b of new Set(list.map((j) => j.branch).filter(Boolean))) heads.set(b, await this.repo.resolve(b).catch(() => null));
     return list.map((j, i) => {
       const latest = i >= list.length - NOTE_JOBS;
       // (How its card came to run it: changed by the person, or always allowed.)
       const m = runs.find((r) => r.jobId === j.id);
       return {
         ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id),
-        suggested: m?.suggested ?? null, auto: !!m?.auto, ...(j.branch === branch ? { head } : {}),
+        suggested: m?.suggested ?? null, auto: !!m?.auto, ...(heads.has(j.branch) ? { head: heads.get(j.branch) } : {}),
       };
     });
   }

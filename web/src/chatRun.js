@@ -8,8 +8,25 @@ import { queueWords } from './runQueue.js';
  * chat runs in the project folder and any other branch's in its own copy.
  */
 export function runWhere(m, branch, defaultBranch) {
-  const where = m?.where ?? (branch && branch === defaultBranch ? 'project' : 'copy');
-  return where === 'project' ? 'Runs in your project folder.' : "Runs in this branch's own copy.";
+  const on = m?.runOn || branch;
+  const where = m?.where ?? (on && on === defaultBranch ? 'project' : 'copy');
+  if (where === 'project') return 'Runs in your project folder.';
+  return m?.runOn ? `Runs in ${m.runOn}'s own copy.` : "Runs in this branch's own copy.";
+}
+
+/**
+ * The line on a command card that runs on another branch's code than the chat's (`m.runOn`, which Claude named on its
+ * run block; `branch`: the chat's), in plain words, or '' for one on the chat's own branch. Before it runs it says
+ * where it will run and that the output comes back here; afterwards, where it ran.
+ */
+export function otherBranchWords(m, branch) {
+  const on = m?.runOn;
+  if (!on || on === branch) return '';
+  const before = m.status === 'asking' || m.status === 'approved' || m.status === 'queued';
+  const chat = branch ? `this chat's branch (${branch})` : "this chat's branch";
+  if (before) return `On another branch: this runs on ${on}'s code, not on ${chat}. Its output comes back to this chat.`;
+  if (m.status === 'skipped' || (m.status === 'failed' && m.exitCode == null)) return `Meant to run on ${on}, not on ${chat}.`;
+  return `Ran on ${on}'s code, not on ${chat}.`;
 }
 
 /**
