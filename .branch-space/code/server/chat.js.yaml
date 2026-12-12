@@ -5,8 +5,14 @@ symbols:
     description: How the project's code runs as tasks go by (uv, pixi, Poetry, a conda environment or a venv), or nothing when unknown.
     fingerprint: 5cd11dd1
   Chats.envFor:
-    description: The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment.
-    fingerprint: bbd30412
+    description: The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment; in a branch's copy, a project installed editable from the project folder gets the copy's code first on PYTHONPATH (see server/ownImports.js).
+    fingerprint: 2b96b71b
+  Chats.importsFor:
+    description: Whether Python commands run in a branch's copy would load the project's package from the person's own project folder, with the copy's folders that fix it or a warning when they can't (see server/ownImports.js).
+    fingerprint: fc43ae5f
+  Chats.codeWarningFor:
+    description: The plain-language warning for a command's card (and Claude) when a command in a branch's copy may still use the project folder's code, or nothing.
+    fingerprint: 205960f7
   Chats.resend:
     description: >
       Sends the person's last message again when Claude's reply to it didn't come (a usage limit, a crash): the unanswered message is taken out and sent afresh, with its files.
@@ -73,7 +79,7 @@ symbols:
   Chats.turn:
     description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (jobs, Console tabs, the project's queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told, and continues the right Claude session."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch."
-    fingerprint: 4c6b02d7
+    fingerprint: 3972d200
   Chats.sendDuringBuild:
     description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
@@ -231,7 +237,7 @@ symbols:
     fingerprint: 1eec2204
   Chats.nextRun:
     description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each as a job of its own; those that went through the project's queue keep to it instead and hold up none of the others. New commands are marked with where they run (the project folder or the branch's own copy) and when that folder is on another branch than the chat; those always ask, even when always allowed. An always allowed command Claude marked for the queue goes in the queue without asking. Claude hears how they went with the person's next message, or in a reply by itself when they finished quickly (see Chats.replyByItself)."
-    fingerprint: d297633b
+    fingerprint: e251c77e
   Chats.approveRun:
     description: "The person ran a command now, put it in the project's queue (\"Add to queue\", see Chats.queueRun), or chose \"Always allow this one\", which remembers that exact command for the project. With the card's \"In the Console\" tick box the job goes straight to a Console tab of its own (as one Claude marked ```run console```), whether it runs now or is queued. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in."
     fingerprint: 30bf7c35
@@ -252,7 +258,7 @@ symbols:
     fingerprint: a4055d8c
   Chats.startRun:
     description: "Starts an approved command as a job in the chat's folder with the project's environment, recording the version it runs on; one Claude marked for the Console (```run console```) gets a Console tab of its own, and its card becomes the one line naming it."
-    fingerprint: 87bb53a0
+    fingerprint: c93bdac4
   Chats.dropPendingRuns:
     description: "Commands still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead; when the chat is closed, also those approved but waiting for the command before them."
     fingerprint: "6a896b34"
@@ -261,7 +267,7 @@ symbols:
     fingerprint: ed3a4f90
   Chats.laterMessage:
     description: The chat card for a command Claude set up to run later. It waits for the person's approval; one with nothing to wait for (no work going on, no command in the chat, or Claude didn't say what) can't be approved and says why. One waiting for a chat command waits for the latest one, also when asked for in the same reply. It is marked with where it will run (the project folder or the branch's own copy), and when that folder is on another branch than the chat, so the card warns.
-    fingerprint: 25d48d7c
+    fingerprint: 81bf331d
   Chats.patchLater:
     description: Changes a queued command's card in a branch's chat.
     fingerprint: 56627b0d
@@ -294,7 +300,7 @@ symbols:
     fingerprint: e01933ff
   Chats.startLater:
     description: "Runs a queued command whose time has come as a job of its own, in the chat's folder and the project's environment (see Chats.envFor), recording the version it runs on; when it ends, its card says how and other commands waiting on work are looked at again."
-    fingerprint: c3a7aabd
+    fingerprint: bf2aa06c
   Chats.laterRunningCount:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
@@ -368,7 +374,7 @@ symbols:
     fingerprint: 8e55aa2c
   Chats.consoleRun:
     description: "Runs a command in the Console, in the branch's folder (the project's folder for the main line) on the version that folder has, as a new tab or as the next run of a tab; or, with \"Add to queue\", puts it in the project's queue in that tab, to start by itself when its turn comes. The person typed or confirmed it, so it runs without the chat's approval step."
-    fingerprint: 3c5fb646
+    fingerprint: 0cdf460a
   Chats.rerun:
     description: "\"Re-run\" on a Console tab: its command again, or one the person changed, on the latest version of the branch picked (by default that of its latest run), as the tab's next run, now or through the project's queue. Refused while it still runs or waits in the queue."
     fingerprint: 04ddc223
@@ -397,10 +403,10 @@ symbols:
     fingerprint: ecbb5613
   Chats.startQueued:
     description: "Starts a queued command when its turn comes (or on \"Start now\"): in its branch's folder, on the version that has then, as an approved command or a Console run starts. One that can't start (Claude is building on that branch, or its folder couldn't be opened) fails with a plain reason, and the queue goes on."
-    fingerprint: 3be09ba4
+    fingerprint: e2ed7700
   Chats.queuedRunStarted:
     description: "A queued command has started: its card in the chat it was approved in shows it running."
-    fingerprint: a4094e42
+    fingerprint: 023c319d
   Chats.startNow:
     description: "\"Start now\" on a command waiting in the queue: it leaves the line and starts at once, beside whatever runs, holding nothing up."
     fingerprint: "562939e5"

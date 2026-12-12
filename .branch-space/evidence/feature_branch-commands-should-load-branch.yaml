@@ -1,0 +1,43 @@
+done:
+  - When a command runs in a branch's copy and the project's Python package is installed editable from the person's project folder, the copy's matching source folder goes first on PYTHONPATH (src layout - the copy's src; flat layout - the copy itself), with the person's own PYTHONPATH kept after it
+  - This applies to commands from a branch's chat, the Console, the queue and commands set up to run later, to Claude in the chat, and to Claude's task jobs
+  - When it can't be fixed automatically (compiled parts, a build-step loader, an unknown layout), the command's card (and Console run) shows a plain-language warning and Claude is told the same
+  - Nothing changes for commands in the project folder itself, or for projects not installed this way
+  - Tests with fake editable installs in temporary folders cover a src layout, a flat layout and the no-install case
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch Space finds the project's editable install in the environment the command uses and works out the copy's matching folders, or why it can't
+    done: [1, 4]
+    files: [server/ownImports.js]
+    evidence:
+      - { kind: test, what: Fake editable installs - src layout, flat layout (setuptools finder), old .egg-link, no install, another project's install, project folder itself, uv project, a .venv inside the project, test: server/ownImports.test.js }
+      - kind: test
+        what: With a real Python venv, a module only on the branch fails with "No module named" before and loads after; the package imported is the copy's, not the project folder's (src and flat layouts)
+        test: server/ownImports.test.js
+      - kind: text
+        what: Manual check against a real `pip install -e` (setuptools, offline) of a src-layout and a flat-layout package
+        text: |
+          {"roots":["/tmp/bsedit/copyp/src"],"warning":null,"names":["mypkg"]}
+           without: FAIL: No module named mypkg.only_here | with: only on branch
+          {"roots":["/tmp/bsedit/copyf"],"warning":null,"names":["flatpkg"]}
+           without: FAIL: No module named flatpkg.only_here | with: flat branch
+          project folder itself: {"roots":[],"warning":null,"names":[]}
+        result: setuptools wrote a .pth naming src for the src layout and an editable finder for the flat layout; both were redirected to the copy
+  - claim: Chat commands, Console runs, queued and later commands, Claude in the chat, and task jobs all get the copy's code first on PYTHONPATH in a branch's copy, and nothing extra in the project folder
+    done: [2, 4]
+    files: [server/chat.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Chats.envFor in a copy vs the project folder; Jobs.jobEnv and Claude's task instructions, test: server/ownImports.test.js }
+      - { kind: command, what: The full test suite still passes, command: "npm test", expect: "fail 0" }
+  - claim: When it can't be fixed, the command card, the later-command card and the Console run show a plain warning, and Claude is told it in the chat's setup and with each job
+    done: [3]
+    files: [server/chatJobs.js, server/chatRuns.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: Warnings for compiled parts, a meson-style loader, only direct_url.json, a folder missing on the branch; a Console run carries the warning and Claude's job note says it; the page's helper picks it up, test: server/ownImports.test.js }
+      - { kind: text, what: The warning text, text: "This branch's commands may use the code from your project folder, not this branch's: the package mypkg is installed straight from your project folder, and Branch Space couldn't point Python at this branch's copy instead (it has compiled parts that the copy doesn't have)." }
+      - { kind: text, what: Not seen in the running app, text: "The cards were not looked at in a browser: the app can't be started from this folder without opening the real project, so the card change is checked by lint, the build and the helper's test only." }
+  - claim: Tests for all of the above, and Code Space descriptions kept in line
+    done: [5]
+    files: [server/ownImports.test.js, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: The new tests, command: "node --test server/ownImports.test.js", expect: "fail 0" }

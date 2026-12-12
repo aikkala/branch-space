@@ -173,6 +173,16 @@ export function laterCard(m, now = Date.now()) {
 }
 
 /**
+ * The warning on a command card (or a Console run) when it runs in a branch's copy but Python may still load the
+ * project's package from the person's own project folder, and Branch Space couldn't point it at the copy (see
+ * server/ownImports.js): `m.codeWarning` (or its job's), already in plain words, or ''.
+ */
+export function codeWarning(m, job = null) {
+  const w = m?.codeWarning ?? job?.codeWarning;
+  return typeof w === 'string' ? w : '';
+}
+
+/**
  * The warning on a command card when the folder it runs in is on another branch than the chat (`m.mismatch`, see
  * folderMismatch in server/chatRuns.js), in plain words, or '' when there is none. Before it runs, it asks whether to
  * run it anyway; once it ran, it says where it ran.
