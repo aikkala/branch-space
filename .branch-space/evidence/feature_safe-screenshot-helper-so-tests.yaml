@@ -1,0 +1,42 @@
+done:
+  - A shared screenshot helper in scripts/ always starts its own headless Chrome with a fresh profile and a port the system picks, opens its own tab, never connects to anything else, stops with a clear error when its browser doesn't start, and always cleans up
+  - CLAUDE.md tells jobs to take screenshots only with this helper and never to drive the person's own browser
+  - Branch Space's job prompts (for every project) tell jobs to drive only a headless browser of their own, never a fixed port
+  - Tests cover the helper's logic that needs no browser, and that the job prompt has the new rule
+  - Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: scripts/screenshot.mjs takes screenshots in a headless browser of its own (fresh profile, port 0 read from DevToolsActivePort, a new tab of its own), with --click, --eval, --wait and size options, and cleans up after itself
+    done: [1]
+    files: [scripts/screenshot.mjs]
+    evidence:
+      - { kind: test, what: Port file parsing, waiting, refusing a missing port file, start-up flags, options, a browser that fails to start, test: server/screenshot.test.js }
+      - { kind: picture, what: Start screen of a test server (port 4517, temp home, stripped env), file: test-server.png, result: Saved; no leftover browser process or temp profile }
+      - { kind: picture, what: "Same test server after --click repo --click Console", file: test-server-console.png, result: The Console window is open }
+      - { kind: picture, what: "--eval drew a red outline on the page", file: test-server-eval.png }
+      - kind: text
+        what: Decoy on the fixed ports 9222 and 9333 is never touched
+        text: "Ran a tiny server answering on 127.0.0.1:9222 and :9333 that logs every request, then took a screenshot with the helper: it got 0 requests."
+      - kind: text
+        what: Error paths tried by hand
+        text: "No browser on the PATH -> 'No Chrome or Chromium found', exit 1. Clicking text that isn't there -> 'Nothing to click with the text', exit 1. An address that never loads with --timeout 1500 -> 'Gave up after 2 s', exit 1. Each time no browser process or screenshot-profile folder was left."
+  - claim: Every Branch Space task (in any project) is told, next to where its pictures go, to drive only a headless browser of its own with a fresh profile and --remote-debugging-port=0, never a fixed port or a browser it didn't start
+    done: [3, 4]
+    files: [server/evidence.js]
+    evidence:
+      - { kind: test, what: The job prompt includes the browser rule, test: server/screenshot.test.js }
+  - claim: CLAUDE.md tells jobs in this project to take test-server screenshots only with the helper and never to open or control the person's own browser
+    done: [2]
+    files: [CLAUDE.md]
+    evidence:
+      - { kind: command, what: The note is in CLAUDE.md, command: "grep -n 'node scripts/screenshot.mjs' CLAUDE.md", expect: "scripts/screenshot.mjs" }
+  - claim: Tests for the helper and the prompt rule
+    done: [4]
+    files: [server/screenshot.test.js]
+    evidence:
+      - { kind: test, what: Helper and prompt tests, test: server/screenshot.test.js }
+  - claim: Code Space describes the new script and the changed prompt
+    done: [5]
+    files: [.branch-space/system.yaml, .branch-space/code/scripts/screenshot.mjs.yaml, .branch-space/code/server/evidence.js.yaml, .branch-space/evidence/*]
+    evidence:
+      - { kind: command, what: No stale descriptions for the changed files, command: "! node bin/branch-space.js map status | grep -E 'screenshot.mjs|server/evidence.js'" }
