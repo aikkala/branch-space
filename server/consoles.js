@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // What jobs keep from the old consoles (real terminals per chat, removed when the shared Console of jobs came in): the
-// pictures and web pages a command made in its folder (shown on its card or Console tab, and served from there), and
-// the note on a command saying where it runs (an ordinary terminal, the computer's screen, or a container).
+// pictures, web pages and other files a command made in its folder (shown on its card or Console tab, and served from
+// there), and the note on a command saying where it runs (an ordinary terminal, the computer's screen, or a container).
 
 /** The files a job shows below its output: pictures, and web pages (opened beside the Console). */
 export const PICTURE_TYPES = {
@@ -17,14 +17,40 @@ const MAX_PICTURE_BYTES = 50 * 1024 * 1024;
 const SCAN_ENTRIES = 20_000;
 const SCAN_DEPTH = 8;
 
+// Every other file a job made (a CSV, a PDF, a log, a saved model…), listed under its output as "Also made", newest
+// first and at most this many (then "and N more"), each to open or download. Some kinds get a quick look on the page:
+// PDFs in the browser, and the start of tables and plain text.
+export const MAX_OTHER_FILES = 20;
+export const PREVIEW_TYPES = {
+  '.pdf': 'pdf', '.csv': 'table', '.tsv': 'table',
+  '.txt': 'text', '.log': 'text', '.json': 'text', '.md': 'text', '.yaml': 'text', '.yml': 'text',
+};
+/** Files bigger than this are only downloaded, never previewed (the page says so). */
+export const MAX_PREVIEW_BYTES = 25 * 1024 * 1024;
+// How much of a table or text file a preview shows: its start, at most this much.
+const PREVIEW_READ = 64 * 1024;
+const PREVIEW_LINES = 200;
+const PREVIEW_ROWS = 50;
+const PREVIEW_COLUMNS = 30;
+const PREVIEW_CELL = 200;
+
+/** How a file named `name` can be previewed: 'pdf', 'table', 'text', or null (only downloaded). */
+export function previewKind(name) {
+  return PREVIEW_TYPES[path.extname(String(name ?? '')).toLowerCase()] ?? null;
+}
+
 /**
- * The pictures and web pages in `folder` made or changed since `since` (a time in ms), newest first, at most `limit`:
- * [{ path (inside the folder, with /), kind ('image' or 'page'), mtime, size }]. Tools' folders (.git, node_modules,
- * virtual environments, caches) and links are left out; very big folders are looked at only partly.
+ * Everything in `folder` made or changed since `since` (a time in ms), in one look: { pictures, others, othersMore }.
+ * `pictures`: the pictures and web pages, newest first, at most `limit`: [{ path (inside the folder, with /), kind
+ * ('image' or 'page'), mtime, size }]. `others`: every other file (and pictures too big to show), newest first, at most
+ * `otherLimit`: [{ path, preview ('pdf', 'table', 'text' or null), tooBig (too big to preview), mtime, size }];
+ * `othersMore`: how many more were left off that list. Tools' folders (.git, node_modules, virtual environments,
+ * caches) and links are left out; very big folders are looked at only partly.
  */
-export function findPictures(folder, since, { limit = MAX_PICTURES, maxEntries = SCAN_ENTRIES, maxDepth = SCAN_DEPTH } = {}) {
-  const found = [];
-  if (!folder) return found;
+export function findMadeFiles(folder, since, { limit = MAX_PICTURES, otherLimit = MAX_OTHER_FILES, maxEntries = SCAN_ENTRIES, maxDepth = SCAN_DEPTH } = {}) {
+  const pictures = [];
+  const others = [];
+  if (!folder) return { pictures, others, othersMore: 0 };
   let seen = 0;
   const walk = (dir, depth) => {
     if (depth > maxDepth || seen > maxEntries) return;
@@ -42,35 +68,49 @@ export function findPictures(folder, since, { limit = MAX_PICTURES, maxEntries =
         continue;
       }
       if (!e.isFile()) continue;
-      const kind = PICTURE_TYPES[path.extname(e.name).toLowerCase()];
-      if (!kind) continue;
       let st;
       try {
         st = fs.statSync(full);
       } catch {
         continue;
       }
-      if (st.mtimeMs < since || st.size > MAX_PICTURE_BYTES) continue;
-      found.push({ path: path.relative(folder, full).split(path.sep).join('/'), kind, mtime: Math.round(st.mtimeMs), size: st.size });
+      if (st.mtimeMs < since) continue;
+      const rel = path.relative(folder, full).split(path.sep).join('/');
+      const mtime = Math.round(st.mtimeMs);
+      const kind = PICTURE_TYPES[path.extname(e.name).toLowerCase()];
+      if (kind && st.size <= MAX_PICTURE_BYTES) pictures.push({ path: rel, kind, mtime, size: st.size });
+      else {
+        const preview = previewKind(e.name);
+        others.push({ path: rel, preview, ...(preview && st.size > MAX_PREVIEW_BYTES ? { tooBig: true } : {}), mtime, size: st.size });
+      }
     }
   };
   walk(folder, 0);
-  return found.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path)).slice(0, limit);
+  const newest = (a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path);
+  pictures.sort(newest);
+  others.sort(newest);
+  return { pictures: pictures.slice(0, limit), others: others.slice(0, otherLimit), othersMore: Math.max(0, others.length - otherLimit) };
+}
+
+/**
+ * The pictures and web pages in `folder` made or changed since `since` (a time in ms), newest first, at most `limit`:
+ * [{ path (inside the folder, with /), kind ('image' or 'page'), mtime, size }] (see findMadeFiles).
+ */
+export function findPictures(folder, since, opts = {}) {
+  return findMadeFiles(folder, since, { ...opts, otherLimit: 0 }).pictures;
 }
 
 /**
  * The file `rel` of job `c` to show on the page, as a full path, or null when it may not be shown: it must be
- * inside the job's folder and be one of its pictures or pages, or sit in the folder of one of its pages (what a
- * page loads next to itself, such as its scripts and pictures).
+ * inside the job's folder and be one of its pictures or pages, one of the other files on its list (`otherFiles`), or
+ * sit in the folder of one of its pages (what a page loads next to itself, such as its scripts and pictures).
  */
 export function consoleFile(c, rel) {
-  if (!c?.folder || typeof rel !== 'string' || !rel || rel.includes('\0')) return null;
+  const own = ownPath(c, rel);
+  if (!own) return null;
   const root = path.resolve(c.folder);
   const full = path.resolve(root, rel);
-  const inside = path.relative(root, full);
-  if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return null;
-  const own = inside.split(path.sep).join('/');
-  const listed = (c.pictures ?? []).some((p) => p.path === own);
+  const listed = (c.pictures ?? []).some((p) => p.path === own) || (c.otherFiles ?? []).some((p) => p.path === own);
   const nextToPage = (c.pictures ?? []).some((p) => {
     if (p.kind !== 'page') return false;
     const dir = path.posix.dirname(p.path);
@@ -89,6 +129,96 @@ export function consoleFile(c, rel) {
   } catch {
     return null;
   }
+}
+
+/** `rel` as a path inside job `c`'s folder (with /), or null when it is not inside it. */
+function ownPath(c, rel) {
+  if (!c?.folder || typeof rel !== 'string' || !rel || rel.includes('\0')) return null;
+  const root = path.resolve(c.folder);
+  const inside = path.relative(root, path.resolve(root, rel));
+  if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return null;
+  return inside.split(path.sep).join('/');
+}
+
+/**
+ * Whether `rel` is one of the other files on job `c`'s "Also made" list (not one of its pictures or pages). Only says
+ * which list it is on: consoleFile still decides whether it may be served.
+ */
+export function isOtherFile(c, rel) {
+  const own = ownPath(c, rel);
+  return !!own && (c.otherFiles ?? []).some((p) => p.path === own) && !(c.pictures ?? []).some((p) => p.path === own);
+}
+
+/** One line of a CSV or TSV file as its cells (quoted cells kept whole; a quote inside one is written twice). */
+function splitRow(line, sep) {
+  const cells = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === '') quoted = true;
+    else if (ch === sep) {
+      cells.push(cell);
+      cell = '';
+    } else cell += ch;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+/**
+ * A quick look at file `full` (already checked with consoleFile) for the page: { kind, size, … }. 'table': its first
+ * rows as cells (`rows`); 'text': its first lines (`text`); `cut` when there is more than shown. `tooBig` (with
+ * `limit`) when it is bigger than previews go, `binary` when it isn't plain text after all, and kind 'pdf' or null
+ * for files the browser opens itself or that are only downloaded.
+ */
+export function previewFile(full, { maxBytes = MAX_PREVIEW_BYTES } = {}) {
+  const kind = previewKind(full);
+  const size = fs.statSync(full).size;
+  if (kind && size > maxBytes) return { kind, size, tooBig: true, limit: maxBytes };
+  if (kind !== 'table' && kind !== 'text') return { kind, size };
+  const want = Math.min(size, PREVIEW_READ);
+  const buf = Buffer.alloc(want);
+  const fd = fs.openSync(full, 'r');
+  try {
+    fs.readSync(fd, buf, 0, want, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (buf.includes(0)) return { kind, size, binary: true };
+  let text = buf.toString('utf8');
+  let cut = size > want;
+  // (A line cut off at the end of what was read is left out, unless it is the only one, and so is a character cut in half.)
+  if (cut) {
+    const nl = text.lastIndexOf('\n');
+    text = nl > 0 ? text.slice(0, nl) : text.replace(/\uFFFD+$/, '');
+  }
+  let lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (!cut && lines.length && lines.at(-1) === '') lines.pop();
+  if (kind === 'table') {
+    if (lines.length > PREVIEW_ROWS + 1) {
+      lines = lines.slice(0, PREVIEW_ROWS + 1);
+      cut = true;
+    }
+    const sep = path.extname(full).toLowerCase() === '.tsv' ? '\t' : ',';
+    const rows = lines.map((l) => {
+      const cells = splitRow(l, sep);
+      if (cells.length > PREVIEW_COLUMNS) cut = true;
+      return cells.slice(0, PREVIEW_COLUMNS).map((c) => (c.length > PREVIEW_CELL ? `${c.slice(0, PREVIEW_CELL)}…` : c));
+    });
+    return { kind, size, rows, cut };
+  }
+  if (lines.length > PREVIEW_LINES) {
+    lines = lines.slice(0, PREVIEW_LINES);
+    cut = true;
+  }
+  return { kind, size, text: lines.join('\n'), cut };
 }
 
 // ---- where a command runs: a note on each command -----------------------------------------------------------------

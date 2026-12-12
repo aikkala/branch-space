@@ -12,6 +12,17 @@ export function runWhere(m, branch, defaultBranch) {
   return where === 'project' ? 'Runs in your project folder.' : "Runs in this branch's own copy.";
 }
 
+/**
+ * The line under a branch chat's heading saying where its commands run, or '' for the main line's chat (its commands
+ * always run in the project folder, so there is nothing to explain). `checkout`: what the project folder has open
+ * (`{ branch }`, null for a remote project). A branch's commands run in its own copy, unless the project folder has
+ * that branch open (see Chats.runFolder in server/chat.js), whichever branch the folder is on otherwise.
+ */
+export function chatRunsWhere(branch, defaultBranch, checkout) {
+  if (!branch || branch === defaultBranch) return '';
+  return checkout?.branch === branch ? 'Commands run in your project folder' : "Commands run in this branch's own copy";
+}
+
 /** How long something took, e.g. "8 s", "2 min 5 s". */
 export function duration(ms) {
   const s = Math.max(0, Math.round((ms ?? 0) / 1000));
@@ -180,6 +191,29 @@ export function laterCard(m, now = Date.now()) {
 export function codeWarning(m, job = null) {
   const w = m?.codeWarning ?? job?.codeWarning;
   return typeof w === 'string' ? w : '';
+}
+
+/**
+ * The "Switch the folder to <branch> and run" choice on a command card whose project folder has another branch open
+ * (see Chats.switchFolderAndRun): `label` for the button, `hint` saying the folder stays switched, `title` for pointing
+ * at it. Null when there is no such choice: the card isn't asking, there's no mismatch, or the command runs in a
+ * branch's own copy rather than the project folder (only that folder is switched).
+ */
+export function switchChoice(m, branch) {
+  if (!m?.mismatch || m.status !== 'asking' || m.checking || m.role === 'later' || m.where !== 'project' || !branch) return null;
+  return {
+    label: `Switch the folder to ${branch} and run`,
+    hint: `“Switch the folder” leaves your project folder on ${branch} afterwards, until you move it again.`,
+    title: `Open ${branch} in your project folder, then run the command there. The folder stays on ${branch} afterwards.`,
+  };
+}
+
+/** The note on a command card after its project folder was switched to the chat's branch for it, or ''. */
+export function switchedNote(m, branch) {
+  const sw = m?.switched;
+  if (!sw) return '';
+  const from = sw.folderBranch ? `from ${sw.folderBranch} ` : '';
+  return `Your project folder was switched ${from}to ${branch} for this command, and stays on ${branch}.`;
 }
 
 /**

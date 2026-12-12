@@ -1,2 +1,2 @@
 description: >
-  Checks end to end, with stand-ins for Claude and for GitHub, that merging a task made from an issue into the main line closes the issue, and that Undo opens it again.
+  Checks end to end, with stand-ins for Claude and for GitHub, that merging a task made from an issue into the main line closes the issue, and that Undo opens it again. Also that the merge's message says "Fixes #N", the job is told the issue, and that when GitHub won't let Branch Space close it, the merge says it closes once the main line is sent there.

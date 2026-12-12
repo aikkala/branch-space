@@ -1,0 +1,53 @@
+done:
+  - "A task can carry one or more of the project's GitHub issue numbers; in a chat Claude adds them with an optional \"Issue: 20\" line in the task block, and is told to do so whenever a task comes from a specific issue"
+  - "The task list keeps the linked issues, and a task-edit block keeps them unless it has its own \"Issue:\" line"
+  - "The linked issue is shown on the task in the task list and on its branch, with its number, title and a link"
+  - "When the linked work is merged, its merge message says \"Fixes #N\" (also when combined into one step), so GitHub closes the issue once that reaches it; the job is told about the issue too"
+  - "After merging into the main line, when the issue couldn't be closed straight away and the main line isn't on GitHub yet, the page says plainly it will close once it is sent there"
+  - "Tests cover reading the Issue line, keeping it through task edits, and the merge/commit text mentioning the issue"
+  - "The Code Space descriptions are updated for what changed"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: "Claude in the chat is told to add an \"Issue:\" line when a task comes from an issue, and the app reads it (also several numbers or an issue's web address) and links the task, with the issue's title and address looked up"
+    done: [1]
+    files: [server/chat.js, server/github.js, server/project.js]
+    evidence:
+      - { kind: test, what: Issue line in task blocks and the chat's instructions, test: server/taskIssueLink.test.js }
+      - { kind: command, what: Chat and issue-link tests, command: "node --test server/taskIssueLink.test.js", expect: "fail 0" }
+  - claim: "A task keeps its linked issues (number, title, link); editing it in the chat or the task list keeps them unless the edit names new ones, and \"Issue: none\" unlinks them"
+    done: [2]
+    files: [server/tasks.js, server/chat.js, server/tasks.test.js, server/newIssue.test.js, server/newIssueRoute.test.js]
+    evidence:
+      - { kind: test, what: Tasks keep and change their issues, also through a chat task-edit, test: [server/taskIssueLink.test.js, server/tasks.test.js] }
+      - { kind: text, what: Existing tests updated, text: "Three older tests expected a task's issue without its title; they now expect the title too, which is kept so the list can show it." }
+  - claim: "The task list, the branch panel and the chat's task message show \"Fixes issue #20 - <title>\" as a link to the issue on GitHub, with a note on the branch that it closes once the work is in the main line and sent there"
+    done: [3]
+    files: [web/src/taskIssues.js, web/src/FixesIssues.jsx, web/src/TasksPanel.jsx, web/src/SidePanel.jsx, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Page logic for a task's and a branch's issues, test: server/taskIssues.test.js }
+      - { kind: picture, what: Task list with a waiting and a finished task linked to issues, file: task-list-done-task.png, result: "Each linked task shows 'Fixes issue #N: title' as a link under it" }
+      - { kind: picture, what: Branch panel of the finished task, file: branch-panel-fixes-issue.png, result: "Shows 'Fixes issue #20: Start screen is blank after updating' with the note that it closes once merged into main and sent" }
+  - claim: "Merging linked work writes \"Fixes #N\" into the merge's own message (also for a combined step and for merges into autopilot's gathering branch), and the job is told which issue it fixes"
+    done: [4]
+    files: [server/repo.js, server/jobs.js, server/project.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: Merge and combined-step messages, and the job's instructions, test: server/taskIssueLink.test.js }
+      - { kind: test, what: End to end through the app's merge, test: server/issueclose.test.js }
+      - { kind: text, what: Message written by a test copy of the app, text: "Merge branch 'feature/fix-blank-start-screen' into main\n\nFixes #20" }
+      - { kind: text, what: Why the merge message, text: "Branch Space writes the merge message itself every time (Claude may forget), it reaches GitHub exactly when the fix does, and it survives combining a branch into one step, which drops the branch's own commit messages. The job is still told the issue, for context." }
+  - claim: "After merging into the main line, issues the app couldn't close now are reported as closing on GitHub once the main line is sent there (\"Fixes issue #20 - it closes on GitHub by itself once main is sent there\")"
+    done: [5]
+    files: [server/project.js, web/src/taskIssues.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: GitHub refuses to close it, and the page's words, test: [server/issueclose.test.js, server/taskIssues.test.js] }
+      - { kind: text, what: Closing it straight away, text: "Branch Space already closed a linked issue with a short comment right after merging when its GitHub sign-in may (from an earlier task); that stays, and Undo still reopens it." }
+  - claim: "Tests were added for reading the Issue line, keeping it through edits, and the merge and job text mentioning the issue"
+    done: [6]
+    files: [server/taskIssueLink.test.js, server/taskIssues.test.js, server/issueclose.test.js]
+    evidence:
+      - { kind: command, what: The new and changed tests, command: "node --test server/taskIssueLink.test.js server/taskIssues.test.js server/issueclose.test.js server/tasks.test.js server/newIssue.test.js server/newIssueRoute.test.js", expect: "fail 0" }
+  - claim: "The Code Space descriptions describe the new and changed code"
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_link-tasks-github-issues-so.yaml]
+    evidence:
+      - { kind: command, what: Descriptions parse and are listed, command: "node bin/branch-space.js map status" }

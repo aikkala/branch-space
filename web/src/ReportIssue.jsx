@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MarkdownField } from './MarkdownField.jsx';
 import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
@@ -26,7 +27,8 @@ const SHARE_ITEMS = [
 const NO_PLACES = { branches: [], defaultBranch: null, branch: null, commits: [] };
 
 // `draft` ({ title, body }): an issue Claude already wrote in a project's chat; the window opens on it, ready to check.
-export function ReportIssueDialog({ onClose, branch = null, draft = null }) {
+// `onSent(issue)` hears the issue ({ url, number }) once it is on GitHub.
+export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent = null }) {
   const [status, setStatus] = useState(null); // where issues go and whether they can be sent from here
   const [mode, setMode] = useState(draft ? 'write' : 'claude'); // 'claude' | 'write'
   const [title, setTitle] = useState(draft?.title ?? '');
@@ -189,6 +191,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null }) {
         return;
       }
       setSent(data.issue);
+      onSent?.(data.issue);
     } catch (e) {
       setError({ message: e.message });
       setConfirming(false);
@@ -223,11 +226,8 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null }) {
         <input className="plain" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)}
                placeholder="One short line, like “The merge button does nothing”" />
       </label>
-      <label>
-        What happened, or what you’d like
-        <textarea rows={mode === 'write' ? 9 : 7} value={body} onChange={(e) => setBody(e.target.value)}
-                  placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
-      </label>
+      <MarkdownField label="What happened, or what you’d like" rows={mode === 'write' ? 9 : 7} value={body} onChange={(e) => setBody(e.target.value)}
+                     placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
       {cause && (
         <div className="report-details">
           <label>

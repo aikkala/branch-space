@@ -1,0 +1,2 @@
+description: >
+  Checks the page's view of the GitHub issues a task fixes: on the task, on its branch (including tasks it was built on), and what is said after merging.

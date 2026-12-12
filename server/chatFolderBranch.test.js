@@ -9,8 +9,8 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats, runPlace } from './chat.js';
-import { folderHead, folderMismatch, folderNote, runReport, sameMismatch } from './chatRuns.js';
-import { folderWarning, runWhere } from '../web/src/chatRun.js';
+import { busyFolderWords, folderHead, folderMismatch, folderNote, openElsewhereWords, runReport, sameMismatch, unsavedFolderWords } from './chatRuns.js';
+import { folderWarning, runWhere, switchChoice, switchedNote } from '../web/src/chatRun.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -250,6 +250,124 @@ test('a branch\'s own copy isn\'t made afresh under a command of Claude\'s that 
     assert.equal(chats.jobs.runningIn(first), false);
     assert.equal(await chats.runFolder('feature/z'), first);
     assert.ok(fs.existsSync(path.join(first, 'more.txt')), 'brought up to date once nothing runs there');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- "Switch the folder to <branch> and run" ----------------------------------------------------------------------
+
+/** The main chat with a command card waiting, while the project folder has old-branch open (and nothing unsaved). */
+async function waitingCard({ keepNewFile = false } = {}) {
+  const env = await setup();
+  if (!keepNewFile) fs.rmSync(path.join(env.repoDir, 'search.sh'));
+  fs.writeFileSync(path.join(env.dir, 'reply-1.txt'), 'Running it.\n\n```run\nbash search.sh\n```');
+  const chats = new Chats(new Repo(env.repoDir), path.join(env.dir, 'data'), { bin: env.fake });
+  await chats.send('run the search', 'main', { defaultBranch: 'main' });
+  const view = await until(chats, 'main', (v) => v.status === 'idle' && lastRun(v) && !lastRun(v).checking);
+  return { ...env, chats, run: lastRun(view) };
+}
+
+test('the card offers to switch the project folder, and says it stays switched', () => {
+  const m = { status: 'asking', where: 'project', mismatch: { folderBranch: 'old-branch', sha: 'c0ffee12' } };
+  const choice = switchChoice(m, 'main');
+  assert.equal(choice.label, 'Switch the folder to main and run');
+  assert.match(choice.hint, /leaves your project folder on main afterwards/);
+  assert.equal(switchChoice({ ...m, where: 'copy' }, 'main'), null, 'a branch\'s own copy is never switched');
+  assert.equal(switchChoice({ ...m, mismatch: null }, 'main'), null);
+  assert.equal(switchChoice({ ...m, status: 'done' }, 'main'), null);
+  assert.equal(switchChoice({ ...m, checking: true }, 'main'), null);
+  assert.equal(switchedNote({ switched: { folderBranch: 'old-branch', sha: 'c' } }, 'main'), 'Your project folder was switched from old-branch to main for this command, and stays on main.');
+  assert.equal(switchedNote({}, 'main'), '');
+  assert.match(runReport([{ command: 'bash search.sh', status: 'done', exitCode: 0, output: '', branch: 'main', switched: { folderBranch: 'old-branch', sha: 'c' } }]),
+    /switched from branch `old-branch` to `main` first; it stays there/);
+});
+
+test('the refusals say why in plain words, and that the command can still run anyway', () => {
+  assert.match(unsavedFolderWords(1, 'old-branch'), /^Your project folder has unsaved changes in 1 file \(on old-branch\), so it wasn't switched/);
+  assert.match(unsavedFolderWords(3), /in 3 files, so/);
+  const busy = busyFolderWords([{ command: 'npm test', tab: 't1' }, { command: 'make train', queuedAt: 1 }, { command: 'ls', chat: { branch: 'main' } }, { command: 'x' }]);
+  assert.match(busy, /^Something is running in your project folder right now \(“npm test” in the Console, “make train” from the queue, “ls” from the chat about main and 1 more\), so it wasn't switched/);
+  assert.match(openElsewhereWords('main', '/w/run-main', true), /^main is open in one of Branch Space's own working folders \(\/w\/run-main\) right now/);
+  assert.match(openElsewhereWords('main', '/elsewhere'), /open in another folder \(\/elsewhere\)/);
+  for (const words of [busy, unsavedFolderWords(1), openElsewhereWords('main', '/w')]) {
+    assert.match(words, /You can still run the command anyway, or cancel it\.$/);
+    assert.doesNotMatch(words, /checkout|commit|worktree|HEAD/i, 'no git words');
+  }
+});
+
+test('switching a clean project folder: it moves to the chat\'s branch, stays there, and the command runs on it', async () => {
+  const { dir, repoDir, chats, run } = await waitingCard();
+  try {
+    assert.equal(run.mismatch.folderBranch, 'old-branch');
+    assert.ok(switchChoice(run, 'main'), 'the card offers the switch');
+    await chats.switchFolderAndRun('main', run.id);
+    const view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.equal(lastRun(view).output, 'found 3\n', 'it ran on main');
+    assert.equal(lastRun(view).mismatch, null);
+    assert.deepEqual(lastRun(view).switched, { folderBranch: 'old-branch', sha: run.mismatch.sha });
+    assert.equal(chats.jobs.get(lastRun(view).jobId).mismatch, null, 'the job ran on the chat\'s branch');
+    assert.equal((await folderHead(repoDir)).branch, 'main', 'the folder stays on main afterwards');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a project folder with unsaved changes isn\'t switched, and the card still asks', async () => {
+  const { dir, repoDir, chats, run } = await waitingCard();
+  try {
+    fs.writeFileSync(path.join(repoDir, 'README.md'), 'changed, not saved');
+    await assert.rejects(chats.switchFolderAndRun('main', run.id), /^Error: Your project folder has unsaved changes in 1 file \(on old-branch\), so it wasn't switched/);
+    assert.equal((await folderHead(repoDir)).branch, 'old-branch');
+    assert.equal(fs.readFileSync(path.join(repoDir, 'README.md'), 'utf8'), 'changed, not saved', 'the changes are untouched');
+    const now = lastRun(chats.viewOf('main'));
+    assert.equal(now.status, 'asking', '"Run anyway" and "Cancel" are still there');
+    assert.equal(now.mismatch.folderBranch, 'old-branch');
+    assert.equal(now.switched, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the project folder isn\'t switched while something runs in it', async () => {
+  const { dir, repoDir, chats, run } = await waitingCard();
+  const tab = chats.jobs.start({ command: 'sleep 30', folder: repoDir, env: process.env, branch: 'old-branch', tab: 'tab-1', source: 'person' });
+  try {
+    await assert.rejects(chats.switchFolderAndRun('main', run.id), /Something is running in your project folder right now \(“sleep 30” in the Console\), so it wasn't switched/);
+    assert.equal((await folderHead(repoDir)).branch, 'old-branch');
+    assert.equal(lastRun(chats.viewOf('main')).status, 'asking');
+  } finally {
+    chats.jobs.force(tab.id);
+  }
+  try {
+    for (let i = 0; i < 100 && chats.jobs.runningIn(repoDir); i++) await new Promise((r) => setTimeout(r, 100));
+    // Once it has ended, the switch goes ahead.
+    await chats.switchFolderAndRun('main', run.id);
+    await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.equal((await folderHead(repoDir)).branch, 'main');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the project folder isn\'t switched to a branch open in another folder, nor over new files in the way', async () => {
+  const { dir, repoDir, chats, run } = await waitingCard({ keepNewFile: true });
+  try {
+    // A new file the person made (search.sh) has the same name as one on main: plain words, not git's own.
+    await assert.rejects(chats.switchFolderAndRun('main', run.id), /Your project folder wasn't switched to main: Some new files .* search\.sh\. .*run the command anyway/);
+    assert.equal((await folderHead(repoDir)).branch, 'old-branch');
+    fs.rmSync(path.join(repoDir, 'search.sh'));
+
+    const ours = path.join(dir, 'data', 'worktrees', 'run-main');
+    await git(['worktree', 'add', '-q', ours, 'main'], { cwd: repoDir });
+    await assert.rejects(chats.switchFolderAndRun('main', run.id), /main is open in one of Branch Space's own working folders \(.*run-main\) right now/);
+    await git(['worktree', 'remove', '--force', ours], { cwd: repoDir });
+
+    const other = path.join(dir, 'elsewhere');
+    await git(['worktree', 'add', '-q', other, 'main'], { cwd: repoDir });
+    await assert.rejects(chats.switchFolderAndRun('main', run.id), /main is open in another folder \(.*elsewhere\) right now, and a branch can only be open in one folder at a time/);
+    assert.equal((await folderHead(repoDir)).branch, 'old-branch');
+    assert.equal(lastRun(chats.viewOf('main')).status, 'asking');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,10 @@
+done:
+  - A branch's chat says "Commands run in this branch's own copy", or "Commands run in your project folder" when the folder has that branch open
+  - The main line's chat is unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch chats now state plainly where their commands run, and the main line's chat is left as it was
+    done: [1, 2]
+    files: [web/src/chatRun.js, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/styles.css, .branch-space/code/web/src/chatRun.js.yaml]
+    evidence:
+      - { kind: test, what: chatRunsWhere wording for branch, folder-open and main line, test: server/chatRunCard.test.js }

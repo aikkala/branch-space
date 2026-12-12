@@ -15,6 +15,7 @@ import { ChatJobs } from './chatJobs.js';
 import { ConsoleTabs, MAX_RUNS } from './consoleTabs.js';
 import { Deliverables, findHelpers, folderName, whyNotFinished } from './deliverables.js';
 import { git } from './git.js';
+import { spawnSync } from 'node:child_process';
 import { openProject } from './project.js';
 import { Repo } from './repo.js';
 
@@ -681,6 +682,62 @@ test('through the app\'s own routes: start, the result, files by the record only
     server?.close();
     project?.close();
     for (const k of ['CLAUDE_BIN', 'XDG_DATA_HOME']) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
+    t.end();
+  }
+});
+
+// --- The copy's own code, when the project is installed editable from the person's folder (see ownImports.js) ----
+
+const python = ['python3', 'python'].find((p) => spawnSync(p, ['--version']).status === 0);
+
+test('files are made from the copy\'s own code, not the package installed from the project folder', { ...opts, skip: (!posix || !python) && 'needs Python' }, async () => {
+  // Claude runs the project's code the way the person would: plain `python`, in the copy.
+  const t = await setup({
+    does: `const r = require('node:child_process').spawnSync('python', ['-c', 'import mypkg; print(mypkg.VERSION)'], { cwd: 'project', encoding: 'utf8' });
+      fs.writeFileSync('files/version.txt', r.stdout + r.stderr);
+      end('Done.');`,
+  });
+  try {
+    // The person's folder has version 1 installed editable (src layout) into their venv; the branch has version 2.
+    const src = path.join(t.repoDir, 'src', 'mypkg');
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(path.join(src, '__init__.py'), 'VERSION = 1\n');
+    await git(['add', '.'], { cwd: t.repoDir });
+    await git([...ID, 'commit', '-q', '-m', 'v1'], { cwd: t.repoDir });
+    await git(['checkout', '-q', '-b', 'two'], { cwd: t.repoDir });
+    fs.writeFileSync(path.join(src, '__init__.py'), 'VERSION = 2\n');
+    await git([...ID, 'commit', '-q', '-am', 'v2'], { cwd: t.repoDir });
+    await git(['checkout', '-q', 'main'], { cwd: t.repoDir });
+    const prefix = path.join(t.dir, 'venv');
+    assert.equal(spawnSync(python, ['-m', 'venv', '--without-pip', prefix]).status, 0);
+    const site = spawnSync(path.join(prefix, 'bin', 'python'), ['-c', 'import sysconfig; print(sysconfig.get_path("purelib"))'], { encoding: 'utf8' }).stdout.trim();
+    fs.writeFileSync(path.join(site, '__editable__.mypkg-0.1.pth'), `${path.join(t.repoDir, 'src')}\n`);
+    const env = { kind: 'venv', folder: prefix, prefix, python: path.join(prefix, 'bin', 'python'), found: true };
+
+    const made = t.made({ projectEnv: () => env });
+    const { id } = made.create({ name: 'Version', prompt: 'which version', branch: 'two' });
+    const d = await t.ended(made, id);
+    assert.equal(d.runs[0].status, 'done', d.runs[0].problem);
+    assert.equal(t.read(d, 1, 'version.txt').trim(), '2', 'the branch\'s own package, not the project folder\'s');
+    // Claude is told how, and not to undo it.
+    const system = t.runs().at(-1).system;
+    assert.match(system, /PYTHONPATH puts this branch's copy first \(`[^`]*project\/src`\)/);
+    assert.match(system, /Don't unset or replace PYTHONPATH/);
+    assert.equal(t.runs().at(-1).pip, '1');
+  } finally {
+    t.end();
+  }
+});
+
+test('a run carries the code warning so the files card can show it', opts, async () => {
+  const t = await setup({ does: "end('Done.');" });
+  try {
+    const made = t.made();
+    made.importsOf = () => ({ roots: [], warning: 'Python may load the project folder\'s code.', names: [] });
+    const { id } = made.create({ name: 'W', prompt: 'x' });
+    const d = await t.ended(made, id);
+    assert.equal(d.runs[0].codeWarning, 'Python may load the project folder\'s code.');
+  } finally {
     t.end();
   }
 });

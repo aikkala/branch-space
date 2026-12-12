@@ -24,6 +24,8 @@ import { KeptOutputs } from './KeptOutputs.jsx';
 import { newerRemoteCopy } from './layout.js';
 import { prOffersClashFix } from './branchLabel.js';
 import { planProgress } from './planProgress.js';
+import { branchIssues } from './taskIssues.js';
+import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
 
 const STATUS_TEXT = {
@@ -79,7 +81,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -244,6 +246,11 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       {job && (
         <section>
           <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}{(() => { const n = state.tasks?.tasks?.find((t) => t.branch === branch)?.id; return n != null ? <> <span className="task-id" title="The task's number on the task list">#{n}</span></> : null; })()} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+          {/* The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there. */}
+          <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
+                       note={!state.repo?.github ? null : vs?.status === 'merged'
+                         ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
+                         : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
           {unfinishedWork(job) && (
             <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
           )}

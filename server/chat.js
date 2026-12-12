@@ -4,10 +4,10 @@ import path from 'node:path';
 import { git } from './git.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
-import { extractObject, modelRules } from './tasks.js';
+import { extractObject, modelRules, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
+import { AllowedCommands, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
@@ -107,6 +107,7 @@ export function taskHowTo(branch, others = [], models = null) {
     'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
     discussedHowTo(),
+    issueLineHowTo(),
     'This works in every chat, about any branch, even though you cannot change files here.',
     ...(chatSuggestsModels(models) ? [taskModelHowTo(models)] : []),
     ...(others.length ? [otherProjectHowTo(others)] : []),
@@ -125,6 +126,21 @@ export function discussedHowTo() {
     'this task, such as why they want it>" straight after the Title line. It is not part of the task: it is shown to the',
     'person and to Claude in the chat on the task\'s branch, if the person continues there. Leave it out when the',
     'description already says it all.',
+  ].join(' ');
+}
+
+/**
+ * How Claude links a task to the project's own GitHub issues it comes from: an optional "Issue:" line in the task block
+ * (read by taskBlock), so the work's merge says "Fixes #N" and GitHub closes the issue by itself (see withFixesLines
+ * in repo.js).
+ */
+export function issueLineHowTo() {
+  return [
+    'When the task comes from a specific issue (or issues) on this project\'s own GitHub page, for example the person',
+    'asked to fix issue #20 or you are turning an issue into a task, always add a line "Issue: <its number>" straight',
+    'after the Title line (and the Model, Reasoning or Why lines, if any), such as "Issue: 20", or "Issue: 20, 23" for',
+    'several. The app links the task to that issue, and once the work is merged and sent to GitHub the issue closes by',
+    'itself. Leave the line out when the task does not come from an issue; never guess a number.',
   ].join(' ');
 }
 
@@ -163,11 +179,19 @@ export function taskEditHowTo() {
     '\n```task-edit\nTask: <its number>\nTitle: <the title, changed or as it was>\n<the whole new description, written',
     'like a new task\'s: it replaces the old one completely, so keep what still holds; leave it out to change only the',
     'title>\n```\n',
+    'The GitHub issues a task is linked to stay as they are. Only to change them, add a line "Issue: <number(s)>" after',
+    'the Title line ("Issue: none" unlinks them).',
     'The app takes the block out of your reply and changes the task, so also say in a sentence what you changed.',
     'Use a task block, not a task-edit block, for new work. If the task asked for has already been started or',
     'finished, say so and offer to add a new task instead.',
   ].join(' ');
 }
+
+// ' [Issue: 20, 23]' after a task linked to GitHub issues, in the task list Claude in the chat is told about.
+const fixesNote = (task) => {
+  const numbers = taskIssues(task).map((i) => i.number);
+  return numbers.length ? ` [Issue: ${numbers.join(', ')}]` : '';
+};
 
 const TASK_STATUS_WORDS = {
   building: 'Claude is building it',
@@ -192,14 +216,14 @@ export function taskListNote(tasks = []) {
   const lines = ['(This project\'s task list right now.'];
   if (editable.length) {
     lines.push('Still waiting, so you may change these with a task-edit block when the person asks:');
-    for (const t of editable.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"\n  ${clip(String(t.prompt ?? ''), 2000).replace(/\n/g, '\n  ')}`);
+    for (const t of editable.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}\n  ${clip(String(t.prompt ?? ''), 2000).replace(/\n/g, '\n  ')}`);
     if (editable.length > 30) lines.push(`- …and ${editable.length - 30} more waiting tasks`);
   } else {
     lines.push('No task is waiting, so none can be changed.');
   }
   if (fixed.length) {
     lines.push('Already started or finished, so these can NOT be changed:');
-    for (const t of fixed.slice(-15)) lines.push(`- Task ${t.id}: "${t.title}" (${TASK_STATUS_WORDS[t.status] ?? t.status})`);
+    for (const t of fixed.slice(-15)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status})`);
   }
   return `${lines.join('\n')})\n`;
 }
@@ -530,12 +554,14 @@ export function taskBlock({ body }, { planModels = null } = {}) {
   let project = '';
   let wanted = {};
   let discussed = '';
+  let issues = null;
   const json = body.trim().startsWith('{') ? extractObject(body) : null;
   if (json) {
     title = String(json.title ?? '').trim();
     prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
     project = String(json.project ?? '').trim();
     discussed = String(json.discussed ?? '').trim();
+    issues = issueNumbers(json.issue ?? json.issues);
     wanted = { model: json.model, effort: json.effort ?? json.reasoning, why: json.why ?? json.modelWhy };
   } else {
     const lines = body.split('\n');
@@ -544,7 +570,8 @@ export function taskBlock({ body }, { planModels = null } = {}) {
       title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
       lines.splice(at, 1);
     }
-    const head = takeHeaderLines(lines, at, ['project', 'model', 'reasoning', 'effort', 'why', 'discussed']);
+    const head = takeHeaderLines(lines, at, ['project', 'model', 'reasoning', 'effort', 'why', 'discussed', 'issues', 'issue', 'fixes']);
+    issues = issueNumbers(head.issue ?? head.issues ?? head.fixes);
     project = head.project ?? '';
     wanted = { model: head.model, effort: head.reasoning ?? head.effort, why: head.why };
     discussed = head.discussed ?? '';
@@ -554,10 +581,27 @@ export function taskBlock({ body }, { planModels = null } = {}) {
     prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
   }
   if (!prompt) return null; // not a usable task: left in the reply for the person to see
+  // (Issue numbers are of this project's GitHub repository: a task for another project doesn't keep them.)
   if (project) return { title, prompt, project };
   const model = chatTaskModel(wanted, planModels);
   discussed = clip(String(discussed ?? '').replace(/\s+/g, ' ').trim(), MAX_DISCUSSED);
-  return { title, prompt, ...(model ? { model } : {}), ...(discussed ? { discussed } : {}) };
+  return { title, prompt, ...(model ? { model } : {}), ...(discussed ? { discussed } : {}), ...(issues?.length ? { issues } : {}) };
+}
+
+/** The GitHub issues `task` is linked to, for its message in the chat: { issues: [{ number, url, title }] } or {}. */
+const linkedIssues = (task) => (taskIssues(task).length ? { issues: taskIssues(task) } : {});
+
+/**
+ * The GitHub issue numbers in what Claude wrote on an "Issue:" line ("20", "#20", "#20, #21", "#20 and #21", an
+ * issue's web address; or a number or list in JSON), smallest first; [] for "none" (or nothing usable), null when
+ * there was no such line.
+ */
+export function issueNumbers(value) {
+  if (value == null) return null;
+  const text = (Array.isArray(value) ? value.join(', ') : String(value)).trim();
+  if (!text) return null;
+  const found = [...text.matchAll(/\/issues\/(\d+)|(?:^|[^\w/.-])#?(\d+)(?![\w.])/g)].map((m) => Number(m[1] ?? m[2]));
+  return [...new Set(found.filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
 }
 
 const DISCUSSED_LINE = /^\s*\**discussed\**\s*:\s*/i;
@@ -591,9 +635,12 @@ export function taskEditBlock({ body }) {
     title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
     lines.splice(at, 1);
   }
+  // An "Issue:" line (next to the Title or Task line) changes the issues the task is linked to; "none" unlinks them.
+  const head = takeHeaderLines(lines, at >= 0 ? at : Math.min(idAt, lines.length), ['issues', 'issue', 'fixes']);
+  const issues = issueNumbers(head.issue ?? head.issues ?? head.fixes);
   const prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
-  if (!prompt && !title) return null;
-  return { id, title, prompt };
+  if (!prompt && !title && !issues) return null;
+  return { id, title, prompt, ...(issues ? { issues } : {}) };
 }
 
 /**
@@ -747,6 +794,15 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
 const guessedType = (command) => consoleTypeOf(command) ?? undefined;
 
 /** A new id for a chat or a command. */
+/** A folder's real place (links followed), or the path as given when it isn't there. */
+function realPath(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** What the page asks before removing a chat where a program still runs as one of its jobs (and the server's refusal). */
@@ -778,15 +834,16 @@ const emptyChat = (branch) => ({
  *   (`{ folder, task, activity, steps, commits, changed }`, see Jobs.liveWork), else null. Messages then go to a
  *   separate read-only Claude (see sendDuringBuild), never to the builder; once it has finished, the next message
  *   continues the builder's conversation and is given what was said meanwhile.
- * - `addTask({ title, prompt, base, model? })`: put a task Claude was asked to add on the task list; returns the task.
- *   `model` is Claude's suggestion from the task block ({ model, effort, by: 'chat', why? }, see taskBlock).
+ * - `addTask({ title, prompt, base, model?, issues? })`: put a task Claude was asked to add on the task list; returns
+ *   the task (or a promise of it). `model` is Claude's suggestion from the task block ({ model, effort, by: 'chat',
+ *   why? }, see taskBlock); `issues` the GitHub issue numbers of its "Issue:" line.
  * - `taskModels()`: { planModels, buildDefault } (Settings' "Let Claude choose a model for each task", the models it
  *   may use and those used up right now, and "Building branches"), so Claude may suggest a task's model in the task
  *   block (see taskModelHowTo); null (the default) when it may not.
  * - `listTasks()`: the tasks on this project's list now, as Tasks keeps them; each message tells Claude about them
  *   (see taskListNote).
- * - `editTask(id, { title, prompt })`: change a waiting task Claude was asked to change (see Tasks.edit); returns
- *   the task.
+ * - `editTask(id, { title, prompt, issues? })`: change a waiting task Claude was asked to change (see Tasks.edit);
+ *   returns the task (or a promise of it). `issues` only when the task-edit block had an "Issue:" line.
  * - `otherProjects()`: the other projects open in the app, [{ id, name }]; Claude may put a task on one's list when
  *   the person says it is for that project (see otherProjectHowTo).
  * - `sendTask({ to, title, prompt, attachments })`: put a task on the list of the open project `to` ({ id, name });
@@ -1688,7 +1745,7 @@ export class Chats extends EventEmitter {
     const edits = of('task-edit');
     const asked = of('task');
     const taskMessages = [
-      ...edits.map((e) => this.taskEditMessage(branch, e)),
+      ...(await Promise.all(edits.map((e) => this.taskEditMessage(branch, e)))),
       ...(await Promise.all(asked.map((t) => this.taskMessage(branch, t)))),
     ];
     // (The commands of one reply run one after another; those of different replies may run side by side.)
@@ -2005,14 +2062,7 @@ export class Chats extends EventEmitter {
    */
   runWhereOf(folder) {
     if (!folder) return null;
-    const real = (p) => {
-      try {
-        return fs.realpathSync(p);
-      } catch {
-        return path.resolve(p);
-      }
-    };
-    return real(folder) === real(this.repo.path) ? 'project' : 'copy';
+    return realPath(folder) === realPath(this.repo.path) ? 'project' : 'copy';
   }
 
   /**
@@ -2166,6 +2216,69 @@ export class Chats extends EventEmitter {
     this.save();
     await this.nextRun(branch);
     return this.viewOf(branch);
+  }
+
+  /**
+   * "Switch the folder to <branch> and run" on the card of command `id` (shown when the project folder, where it runs,
+   * has another branch open than the chat): the project folder is moved to the chat's branch, where it stays
+   * afterwards, and the command then runs there as with "Run now" (`inConsole`: see approveRun). The folder isn't
+   * switched (and the command doesn't run; the card keeps "Run anyway" and "Cancel") while files there have unsaved
+   * changes, something runs there, or the branch is open in another folder: the error says why in plain words.
+   */
+  async switchFolderAndRun(branch, id, { inConsole = null } = {}) {
+    const m = this.runs(branch).find((r) => r.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    if (m.status !== 'asking') throw new Error('That command was already dealt with');
+    if (m.checking) throw new Error('Still getting it ready, try again in a moment');
+    if (await this.liveWork(branch)) throw new Error('Claude is working on this branch right now. Commands can run again once it has finished.');
+    let folder;
+    try {
+      folder = await this.runFolder(branch);
+    } catch (err) {
+      throw new Error(`Couldn't open the branch to run it: ${err.message}`);
+    }
+    const mismatch = await this.folderMismatchFor(branch, folder);
+    // (Already on the branch, say because the person moved it meanwhile: nothing to switch, it just runs.)
+    if (mismatch) {
+      if (!this.repo?.path || realPath(folder) !== realPath(this.repo.path)) {
+        throw new Error('This command doesn\'t run in your project folder, so there is no folder to switch.');
+      }
+      await this.switchProjectFolder(branch, folder, mismatch);
+      this.patchRun(branch, id, { mismatch: null, switched: { folderBranch: mismatch.folderBranch, sha: mismatch.sha }, where: this.runWhereOf(folder) }, { quiet: true });
+      // (The chat's other cards waiting for the person no longer need to warn.)
+      for (const r of this.runs(branch)) {
+        if (r.id !== id && r.status === 'asking' && r.mismatch) this.patchRun(branch, r.id, { mismatch: await this.folderMismatchFor(branch, folder) }, { quiet: true });
+      }
+      this.save();
+    }
+    return this.approveRun(branch, id, { inConsole });
+  }
+
+  /**
+   * Move the project folder (`folder`, on `mismatch.folderBranch`) to `branch`, or refuse in plain words (see
+   * switchFolderAndRun): with unsaved changes, while a job runs there, or while the branch is open in another folder.
+   */
+  async switchProjectFolder(branch, folder, mismatch) {
+    const busy = this.jobs.runningJobsIn(folder);
+    if (busy.length) throw new Error(busyFolderWords(busy));
+    let changed = 0;
+    try {
+      const { stdout } = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: folder });
+      changed = stdout.split('\n').filter(Boolean).length;
+    } catch {
+      /* moveHere checks again */
+    }
+    if (changed) throw new Error(unsavedFolderWords(changed, mismatch.folderBranch));
+    const open = (await this.repo.worktrees().catch(() => [])).find((w) => w.branch === branch && realPath(w.path) !== realPath(folder));
+    if (open) {
+      const ours = !!this.dataDir && realPath(open.path).startsWith(realPath(this.dataDir) + path.sep);
+      throw new Error(openElsewhereWords(branch, open.path, ours));
+    }
+    try {
+      await this.repo.moveHere({ branch, defaultBranch: this.get(branch).defaultBranch ?? undefined });
+    } catch (err) {
+      throw new Error(`Your project folder wasn't switched to ${branch}: ${err.message} You can still run the command anyway, or cancel it.`);
+    }
   }
 
   // ---- the project's queue: heavy commands run one at a time (see runQueue.js) --------------------------------
@@ -2588,6 +2701,8 @@ export class Chats extends EventEmitter {
       output: output.length > KEPT_OUTPUT ? output.slice(-KEPT_OUTPUT) : output,
       truncated: output.length > KEPT_OUTPUT || (j.size ?? 0) > KEPT_OUTPUT,
       pictures: j.pictures ?? [],
+      otherFiles: j.otherFiles ?? [],
+      otherFilesMore: j.otherFilesMore ?? 0,
       startedAt: j.startedAt,
       endedAt: j.endedAt,
     };
@@ -3063,14 +3178,15 @@ export class Chats extends EventEmitter {
    * Change a task on this project's list as Claude was asked to (`id`: its number; a `title` or `prompt` left out
    * stays as it was); the chat message that says how it went.
    */
-  taskEditMessage(branch, { id, title = '', prompt = '' }) {
+  async taskEditMessage(branch, { id, title = '', prompt = '', issues }) {
     const before = this.taskList().find((t) => t.id === String(id));
     const name = title || before?.title || `Task ${id}`;
     try {
       if (!before) throw new Error('There is no such task on the task list.');
-      // (A new description alone would otherwise give the task a new title made from it.)
-      const task = this.editTask(String(id), { ...(prompt ? { prompt } : {}), title: title || before.title });
-      return { role: 'task', edited: true, taskId: task.id, title: task.title, prompt: task.prompt, text: `Changed the task "${task.title}" on the task list`, branch, at: Date.now() };
+      // (A new description alone would otherwise give the task a new title made from it. The linked issues stay as
+      // they were unless the block had an "Issue:" line.)
+      const task = await this.editTask(String(id), { ...(prompt ? { prompt } : {}), title: title || before.title, ...(issues ? { issues } : {}) });
+      return { role: 'task', edited: true, taskId: task.id, title: task.title, prompt: task.prompt, ...linkedIssues(task), text: `Changed the task "${task.title}" on the task list`, branch, at: Date.now() };
     } catch (err) {
       return { role: 'task', edited: true, error: err.message, taskId: before?.id, title: name, prompt, text: `Could not change the task "${name}": ${err.message}`, branch, at: Date.now() };
     }
@@ -3113,7 +3229,7 @@ export class Chats extends EventEmitter {
    * Put a task Claude was asked to add on the task list, or on another open project's list when Claude named one
    * (`project`, as the person asked); the chat message that says how it went, and where it went.
    */
-  async taskMessage(branch, { title, prompt, project = '', model = null, discussed = '' }) {
+  async taskMessage(branch, { title, prompt, project = '', model = null, discussed = '', issues = [] }) {
     const wanted = String(project ?? '').trim();
     const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
     let to = null;
@@ -3128,9 +3244,10 @@ export class Chats extends EventEmitter {
         return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, project, text: `Added the task "${task.title}" to ${to.name}'s task list`, branch, at: Date.now() };
       }
       // (Claude's suggested model goes only with a task for this project: another project's settings may differ.)
-      const task = this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}), ...(model ? { model } : {}) });
+      // (An "Issue:" line links it to those issues of this project on GitHub.)
+      const task = await this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}), ...(model ? { model } : {}), ...(issues?.length ? { issues } : {}) });
       // (What was talked about is kept for the note that starts the chat on the task's branch, see handoff.)
-      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, ...(task.model?.by === 'chat' ? { model: task.model } : {}), ...(discussed ? { discussed } : {}), text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
+      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, ...(task.model?.by === 'chat' ? { model: task.model } : {}), ...(discussed ? { discussed } : {}), ...linkedIssues(task), text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
     } catch (err) {
       const where = to ? ` to ${to.name}'s task list` : '';
       return { role: 'task', error: err.message, title, prompt, ...(to ? { project: { id: to.id, name: to.name } } : {}), text: `Could not add the task "${title || 'Task'}"${where}: ${err.message}`, branch, at: Date.now() };

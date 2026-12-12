@@ -9,6 +9,7 @@ import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
 import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
+import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
@@ -330,7 +331,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}`}>
           <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
           {run.status === 'running' && <JobInput job={run} />}
-          {!expanded && run.status !== 'running' && run.pictures?.length > 0 && <MadeFiles jobId={run.id} pictures={run.pictures} onPage={onPage} />}
+          {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} onPage={onPage} />}
         </div>
       )}
     </section>

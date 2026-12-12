@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { FixesIssues } from './FixesIssues.jsx';
 import { api } from './api.js';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
 import { createPortal } from 'react-dom';
@@ -19,7 +20,7 @@ import { LaterMessage, RunMessage } from './ChatRun.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
-import { autoReplyWhy, autoReplyWords, sawRunningWords } from './chatRun.js';
+import { autoReplyWhy, autoReplyWords, chatRunsWhere, sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
@@ -117,11 +118,12 @@ function useTopBarBottom() {
  * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
  * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [reporting, setReporting] = useState(null); // the issue Claude wrote that the "Report an issue" window shows
+  const [sentIssues, setSentIssues] = useState({}); // issue cards already sent from here: message number -> { url, number }
   const [drafting, setDrafting] = useState(null); // the issue for the project Claude drafted, in the "New issue" window
   const listRef = useRef(null);
   const inputRef = useRef(null);
@@ -155,6 +157,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const openQuestion = openQuestionIndex(messages, job);
   const names = branches.map((b) => b.name);
   const current = branch;
+  const runsWhere = chatRunsWhere(current, defaultBranch, checkout);
   const runningHere = chatRunning(chat?.id, chatJobs) + makingIn(chat?.id, made);
 
   useEffect(() => {
@@ -461,6 +464,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           <p className="chat-intro">{intro}{tasksHint}</p>
         </details>
       ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>}
+      {runsWhere && <p className="chat-runs-where small" title="Where the commands Claude runs for you in this chat happen">{runsWhere}</p>}
       <label className="chat-branch small muted">
         Branch
         <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>
@@ -600,10 +604,12 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <div className="msg-task-prompt"><Markdown text={m.body} /></div>
                   </details>
                   <div className="msg-task-buttons">
-                    <button className="primary" onClick={() => setReporting({ title: m.title, body: m.body })}
+                    {sentIssues[i] ? (
+                      <span className="muted small">✓ Sent{sentIssues[i].number ? ` as number ${sentIssues[i].number}` : ''}. {sentIssues[i].url && <a href={sentIssues[i].url} target="_blank" rel="noopener noreferrer">See it on GitHub</a>}</span>
+                    ) : <button className="primary" onClick={() => setReporting({ title: m.title, body: m.body, at: i })}
                             title="Open “Report an issue” with this filled in, to check it and send it to Branch Space’s GitHub page">
                       Check and send…
-                    </button>
+                    </button>}
                   </div>
                 </div>
               ) : m.role === 'project-issue' ? (
@@ -615,8 +621,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <div className="msg-task-prompt"><Markdown text={m.body} /></div>
                   </details>
                   <div className="msg-task-buttons">
-                    {github || m.project || m.wanted ? (
-                      <button className="primary" onClick={() => setDrafting({ title: m.title, body: m.body, project: m.project ?? null, wanted: m.wanted ?? null })}
+                    {sentIssues[i] ? (
+                      <span className="muted small">✓ Sent{sentIssues[i].number ? ` as number ${sentIssues[i].number}` : ''}. {sentIssues[i].url && <a href={sentIssues[i].url} target="_blank" rel="noopener noreferrer">See it on GitHub</a>}</span>
+                    ) : github || m.project || m.wanted ? (
+                      <button className="primary" onClick={() => setDrafting({ at: i, title: m.title, body: m.body, project: m.project ?? null, wanted: m.wanted ?? null })}
                               title={`Open “New issue” with this filled in, to check it and post it on ${m.project ? `${m.project.name}’s` : 'the project’s'} GitHub page yourself`}>
                         Check and send…
                       </button>
@@ -640,6 +648,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <>
                       <span className="msg-task-label">{chatTaskLabel(m)}</span>
                       <b>{m.title}</b>
+                      {/* Linked to the project's GitHub issues by an "Issue:" line in Claude's task block. */}
+                      <FixesIssues issues={m.issues ?? []} />
                       <details>
                         <summary>What Claude will be asked to do</summary>
                         <div className="msg-task-prompt">{m.prompt}</div>
@@ -771,9 +781,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       ))}
       {minimised && <WindowTab title={chatTitle(branch, defaultBranch)} onShow={() => setMinimised(false)} onClose={onClose} />}
       {/* (Shown over the whole page, not inside the chat panel.) */}
-      {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} />, document.body)}
+      {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} onSent={(issue) => setSentIssues((x) => ({ ...x, [reporting.at]: issue }))} />, document.body)}
       {drafting && createPortal(
-        <NewIssueDialog github={github} draft={drafting} base={current} onClose={() => setDrafting(null)} onCreated={onIssueCreated} />,
+        <NewIssueDialog github={github} draft={drafting} base={current} onClose={() => setDrafting(null)} onCreated={(result) => { setSentIssues((x) => ({ ...x, [drafting.at]: result.issue })); onIssueCreated?.(result); }} />,
         document.body,
       )}
     </aside>

@@ -9,6 +9,8 @@ import { fileRole } from './codemap.js';
 import { EVIDENCE_DIR } from './codespace.js';
 import { safeFileName } from './attachments.js';
 import { copiesEnv } from './deps.js';
+import { envProcess } from './projectEnv.js';
+import { ownImports, importEnv } from './ownImports.js';
 
 /**
  * Evidence: what shows that a branch's work does what was asked (see docs/evidence.md).
@@ -234,6 +236,7 @@ export function checkInView(check) {
     step: check.step ?? null,
     summary: check.summary ?? null,
     testCommand: check.testCommand ?? null,
+    ranWith: check.ranWith ?? null,
     commands: (check.commands ?? []).map((c) => ({ command: c.command, passed: c.passed, timedOut: c.timedOut, missing: c.missing, why: c.why ?? null, output: c.passed ? null : String(c.output ?? '').slice(-1500) })),
   };
 }
@@ -392,8 +395,9 @@ export function evidencePrompt({ branch, store, done = [] }) {
     '- If the project has tests, add `tests: { run: "<command that runs the given test files; {files} marks where they',
     '  go>", setup: "<command that installs what they need in a fresh copy, if anything>" }`. Branch Space runs the tests',
     '  you added or changed on the old code and on the new (failing before and passing now is the strongest proof),',
-    '  and reruns your commands, in fresh copies of the project. So give commands that work there, finish within a few',
-    '  minutes and need no person to watch them.',
+    '  and reruns your commands, in fresh copies of the project, with the project\'s own environment (as the person runs',
+    '  it). So give commands that work there, finish within a few minutes, need no person to watch them, and never',
+    '  install anything into an environment the person uses themselves.',
     'For example:',
     '```yaml',
     'done:',
@@ -544,17 +548,40 @@ export function checkSummary(check) {
 }
 
 /**
+ * Where a check's tests and commands ran, in a few plain words for the review (`env` from effectiveEnv()), or null
+ * when the project has no Python environment set or found.
+ */
+export function ranWithWords(env) {
+  if (!env) return null;
+  switch (env.kind) {
+    case 'conda':
+      return env.found ? `in the project's conda environment ${env.name}` : null;
+    case 'venv':
+      return env.found ? "in the project's Python environment" : null;
+    case 'uv':
+    case 'pixi':
+    case 'poetry':
+      return `with ${env.kind}, as the project is run`;
+    default:
+      return null;
+  }
+}
+
+/**
  * Branch Space's own checks of a comparison's evidence. They run commands written in the branch on this computer,
  * so they start by themselves only for the person's own branches (when Claude finishes); for PRs from other people
  * only when the person asks. One runs at a time per project, the others wait their turn; results are kept by
  * comparison (`from..to`) in evidence-checks.json. Emits 'change' with the check whenever it moves on.
  */
 export class EvidenceChecks extends EventEmitter {
-  constructor(repo, dataDir, { run = runShell, tmpRoot = null } = {}) {
+  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, imports = ownImports } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
     this.run = run;
+    // How the project's code runs (see effectiveEnv in projectEnv.js), and how a copy's own code is found (ownImports.js).
+    this.projectEnv = projectEnv;
+    this.imports = imports;
     this.tmpRoot = tmpRoot ?? path.join(dataDir, 'evidence-checks');
     this.file = path.join(dataDir, 'evidence-checks.json');
     this.checks = {};
@@ -713,10 +740,15 @@ export class EvidenceChecks extends EventEmitter {
     try {
       // The other projects this work used, so its tests and commands can load them as Claude's did.
       linked.push(...(await this.linkedCopies(check, deps ?? [])));
-      const env = copiesEnv(linked);
+      const shared = copiesEnv(linked);
+      // As the person runs the project: in its own Python environment, loading each copy's own code (see envIn).
+      const projectEnv = this.env();
+      const seen = {};
       // The new code: its tests, then the evidence commands.
       this.step(check, 'Making a fresh copy of the new code…');
       after = await this.copyAt(check.to, 'new');
+      let env = this.envIn(check, after, projectEnv, shared, seen);
+      check.ranWith = [ranWithWords(projectEnv), seen.ownCode ? "loading the work's own Python code" : null].filter(Boolean).join(', ') || null;
       const afterReady = await this.setUp(check, after, setup, 'new', env);
       const results = new Map(tests.map((t) => [t, { path: t, before: null, after: null, beforeOutput: null, afterOutput: null }]));
       if (runTests) {
@@ -752,6 +784,7 @@ export class EvidenceChecks extends EventEmitter {
           fs.mkdirSync(path.dirname(target), { recursive: true });
           fs.writeFileSync(target, r.stdout);
         }
+        env = this.envIn(check, before, projectEnv, shared, seen);
         const beforeReady = await this.setUp(check, before, setup, 'old', env);
         for (const t of tests) {
           this.step(check, `Running ${t} on the old code…`);
@@ -774,6 +807,42 @@ export class EvidenceChecks extends EventEmitter {
       await this.removeCopy(before);
       for (const l of linked) await this.removeCopy(l.copy, l.path);
     }
+  }
+
+  /** How the project's code runs (the `projectEnv` option), or null when unknown or it can't be read. */
+  env() {
+    try {
+      return this.projectEnv() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The environment for what runs in the fresh copy `dir`, as the person runs the project: the project's own Python
+   * environment (a conda environment or venv first on PATH, see envProcess), the copy's own code first on PYTHONPATH
+   * when the project is installed editable from the person's folder (see ownImports.js), then the other projects'
+   * copies (`shared`, from copiesEnv). A warning that the copy's code couldn't be put first goes in the check's note.
+   */
+  envIn(check, dir, env, shared, seen = {}) {
+    const out = { ...envProcess(env), ...shared };
+    // (pip then refuses to install into the person's own conda environment, as for files Claude makes.)
+    if (env?.kind === 'conda' && env.found) out.PIP_REQUIRE_VIRTUALENV = '1';
+    let info = null;
+    try {
+      info = this.imports({ env, projectPath: this.repo?.path ?? null, folder: dir });
+    } catch {
+      info = null;
+    }
+    if (info?.roots?.length) {
+      Object.assign(out, importEnv(info.roots, { PYTHONPATH: out.PYTHONPATH ?? process.env.PYTHONPATH }));
+      seen.ownCode = true;
+    }
+    if (info?.warning && !seen.warned) {
+      seen.warned = true;
+      this.addNote(check, `${info.warning} So Branch Space's checks may have tested the project folder's code instead of this work's.`);
+    }
+    return out;
   }
 
   /** Run the setup command in a copy; false (with a note) when it fails. */

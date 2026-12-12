@@ -215,6 +215,7 @@ function RunResult({ d, r }) {
     <div className="made-run">
       {running && <p className="activity made-activity" aria-live="polite">{r.activity || 'Claude is working…'}</p>}
       {r.error && <p className={`small ${r.status === 'stopped' ? 'muted' : 'made-error'}`}>{r.error}{limit && ` ${limit}`}</p>}
+      {typeof r.codeWarning === 'string' && r.codeWarning && <span className="msg-run-warning small">{r.codeWarning}</span>}
       {r.needs && <p className="made-note"><b>What it needs:</b> {r.needs}</p>}
       {r.files?.length > 0 && <FileList d={d} r={r} />}
       {!running && <Previews d={d} r={r} />}

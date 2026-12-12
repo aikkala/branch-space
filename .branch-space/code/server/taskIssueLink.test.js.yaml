@@ -1,0 +1,2 @@
+description: >
+  Checks linking a task to the project's GitHub issues: the "Issue:" line Claude writes in a chat's task block (and what Claude is told about it), keeping or changing the issues through task edits, looking up an issue's title, telling the job, and the merge's message saying "Fixes #N", also for a branch combined into one step.

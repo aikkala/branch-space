@@ -86,6 +86,9 @@ fi
     assert.equal(merged.status, 'clean');
     assert.deepEqual(merged.closedIssues, [7]);
     assert.deepEqual(merged.issuesNotClosed, []);
+    assert.deepEqual(merged.issuesOnceSent, []);
+    // The merge's own message says "Fixes #7" too, so GitHub would close it when main is sent there.
+    assert.match((await git(['log', '-1', '--format=%B', 'main'], { cwd: repoDir })).stdout, /^Fixes #7$/m);
     const log = () => fs.readFileSync(ghLog, 'utf8');
     assert.match(log(), /^issue close 7 --repo o\/p --comment Closed by Branch Space/m);
 
@@ -100,6 +103,73 @@ fi
     assert.equal(elsewhere.status, 'clean');
     assert.equal(elsewhere.closedIssues, undefined);
     assert.equal(log(), before);
+  } finally {
+    server?.close();
+    project?.close();
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('when GitHub won\'t let Branch Space close the issue, the merge says it closes once main is sent there', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-issueclose-')));
+  const saved = { ...process.env };
+  let project;
+  let server;
+  try {
+    const repoDir = path.join(dir, 'repo');
+    fs.mkdirSync(repoDir);
+    await git(['init', '-q', '-b', 'main'], { cwd: repoDir });
+    await git(['remote', 'add', 'origin', 'https://github.com/o/p.git'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'a.txt'), 'hello\n');
+    await git(['add', '.'], { cwd: repoDir });
+    await git([...ID, 'commit', '-q', '-m', 'first'], { cwd: repoDir });
+    const fakeClaude = path.join(dir, 'fake-claude.sh');
+    fs.writeFileSync(fakeClaude, `#!/bin/sh
+prompt=$(cat)
+echo fixed > b.txt
+git add -A && git commit -q -m "Fix"
+echo '{"type":"result","result":"done"}'
+`, { mode: 0o755 });
+    // A GitHub sign-in that may read issues but not close them.
+    const fakeGh = path.join(dir, 'fake-gh.sh');
+    fs.writeFileSync(fakeGh, `#!/bin/sh
+if [ "$1 $2" = "issue view" ]; then echo '{"state":"OPEN"}'; exit 0; fi
+echo "HTTP 403: Resource not accessible by integration" >&2
+exit 1
+`, { mode: 0o755 });
+    Object.assign(process.env, {
+      CLAUDE_BIN: fakeClaude,
+      GH_BIN: fakeGh,
+      GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com',
+    });
+    project = await openProject(repoDir, { dataDir: path.join(dir, 'data'), log: { log() {}, error() {} }, syncSeconds: 0, prCheckSeconds: 0 });
+    const app = express();
+    app.use(express.json());
+    app.use('/api', project.router);
+    server = http.createServer(app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const call = async (url, body) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api${url}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      assert.equal(res.status, 200, data.error);
+      return data;
+    };
+
+    const { task } = await call('/tasks', { prompt: 'Fix the crash', base: 'main', issue: { number: 20, url: 'https://github.com/o/p/issues/20', title: 'Crash' } });
+    await call('/tasks/start', { id: task.id });
+    await until(() => project.tasks.tasks[0].status === 'done');
+    // Claude was told which issue the task fixes.
+    assert.deepEqual(project.jobs.list()[project.tasks.tasks[0].branch].issues.map((i) => i.number), [20]);
+    const merged = await call('/merge', { source: project.tasks.tasks[0].branch, target: 'main' });
+    assert.equal(merged.status, 'clean');
+    assert.deepEqual(merged.closedIssues, []);
+    assert.deepEqual(merged.issuesNotClosed, [20]);
+    assert.deepEqual(merged.issuesOnceSent, [20], 'main is not on GitHub yet, so the issue closes once it is sent there');
+    assert.match((await git(['log', '-1', '--format=%B', 'main'], { cwd: repoDir })).stdout, /^Fixes #20$/m);
   } finally {
     server?.close();
     project?.close();

@@ -1,0 +1,12 @@
+description: >-
+  What the page says about the other files a command made ("Also made" under its output on its chat card and Console tab): what clicking each one does, its hint, "and N more", the addresses to open, download or preview it, and the plain words shown instead of a preview (too big, not plain text, empty).
+symbols:
+  hasMadeFiles:
+    description: "Whether a job made anything to show under its output: pictures, pages or other files."
+    fingerprint: 8d60ef54
+  fileAction:
+    description: "What clicking a file's name does: open a PDF in the browser, show the start of a table or text file, or download it (also every file too big to preview)."
+    fingerprint: 1650a141
+  previewProblem:
+    description: "The plain sentence shown instead of a preview when there is none to show: the file is too big (with its size and the limit), isn't plain text, is empty, or has no preview."
+    fingerprint: 01cba2cb

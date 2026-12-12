@@ -207,6 +207,26 @@ export async function prepareMergeNotes(repo, worktree, base, source) {
   }
 }
 
+/**
+ * What a job is told about the GitHub issues its task was made for (`issues`: [{ number, title? }]); none: nothing.
+ * Branch Space itself writes "Fixes #N" into the message of the merge that brings the branch into the main line (see
+ * withFixesLines in repo.js), which is what closes the issue; Claude only mentions it, so the work is linked to it
+ * on GitHub as it goes.
+ */
+export function issuePrompt(issues = []) {
+  const list = (issues ?? []).filter((i) => Number.isInteger(i?.number) && i.number > 0);
+  if (!list.length) return [];
+  const names = list.map((i) => `#${i.number}${i.title ? ` ("${String(i.title).replace(/\s+/g, ' ').trim()}")` : ''}`);
+  const which = list.length === 1 ? `issue ${names[0]}` : `issues ${names.join(', ')}`;
+  return [
+    '',
+    `This task fixes ${which} of the project's own GitHub repository.`,
+    `Mention ${list.map((i) => `#${i.number}`).join(' and ')} in your commit messages (for example "Refs #${list[0].number}"). ` +
+      `Branch Space adds "Fixes #${list[0].number}" to the merge into the main line itself, so GitHub closes the issue once that reaches it; ` +
+      'you do not need to close it or write "Fixes" yourself.',
+  ];
+}
+
 export function systemPrompt(job, { evidence = null, outputs = null, imports = null } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
@@ -262,6 +282,8 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   lines.push(...codeSpacePrompt(job.worktree));
   // Started from Code Space ("New task here") and/or with the map digest (see docs/code-space.md, stage 4).
   if (job.kind === 'task') lines.push(...startingPointPrompt({ focus: job.focus, digest: job.digest }));
+  // Made for GitHub issues of the project: Claude knows which, and that the merge will say "Fixes #N" (see issuePrompt).
+  if (job.kind === 'task') lines.push(...issuePrompt(job.issues));
   // Evidence (see server/evidence.js): Claude writes down its claims and what shows them, pictures kept outside.
   if (job.kind === 'task' && evidence) {
     lines.push(...evidencePrompt({ branch: job.branch, store: evidence, done: doneCriteria(job.originalPrompt ?? job.prompt ?? '') }));
@@ -505,7 +527,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, attachments, otherProjects, model }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, attachments, otherProjects, model, issues }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -527,7 +549,7 @@ export class Jobs extends EventEmitter {
       await prepareMergeNotes(repo, worktree, baseSha, mergeSource);
     }
     await this.bringAlongInto(worktree);
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, attachments, otherProjects, model });
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, attachments, otherProjects, model, issues });
   }
 
   /**
@@ -637,6 +659,7 @@ export class Jobs extends EventEmitter {
       focus: previous.focus,
       digest: previous.digest,
       attachments: previous.attachments,
+      issues: previous.issues,
       prompt: continuePrompt(previous, { reason }),
       // The task's own model, as chosen now (it may have been changed in the task's details), or as last time.
       model: model !== undefined ? model : previous.model,
@@ -751,6 +774,7 @@ export class Jobs extends EventEmitter {
       focus: previous.focus,
       digest: previous.digest,
       attachments: previous.attachments,
+      issues: previous.issues,
       model: model !== undefined ? model : previous.model,
       originalPrompt: originalTask(previous),
       continuedFrom: previous.continuedFrom,
@@ -770,7 +794,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues }) {
     const env = this.envOf(this.repo?.path);
     const job = {
       id: `${Date.now().toString(36)}`,
@@ -825,6 +849,9 @@ export class Jobs extends EventEmitter {
       digest: digest ?? undefined,
       // Files and pictures the person attached to the task: [{ id, name, size, type }] (see attachments.js).
       attachments: attachments?.length ? attachments : undefined,
+      // The GitHub issues the task was made for ([{ number, url, title }], see issueFields in tasks.js): Claude is told
+      // (see issuePrompt); kept so carrying on or answering a question tells it again.
+      issues: issues?.length ? issues : undefined,
       worktree,
       // How the project's code runs (see projectEnv.js): for Claude's instructions and its process's environment.
       env: env ?? undefined,

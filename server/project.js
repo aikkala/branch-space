@@ -7,7 +7,7 @@ import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, mark
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
-import { consoleFile } from './consoles.js';
+import { consoleFile, isOtherFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
 import { ChatJobs } from './chatJobs.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
@@ -159,8 +159,11 @@ export async function openProject(repoArg, opts = {}) {
     issues: (text) => githubOverview.issueNote(text),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
     // Claude's suggested model from the task block (by: 'chat') goes with it, like a planning suggestion.
-    addTask: ({ title, prompt, base, attachments, model }) => {
-      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null });
+    // An "Issue:" line in the task block links it to those issues of the project's GitHub repository (their titles and
+    // addresses looked up here, so the task list can show them).
+    addTask: async ({ title, prompt, base, attachments, model, issues }) => {
+      const linked = issues?.length ? await githubOverview.issueBasics(issues) : null;
+      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null, ...(linked?.length ? { issue: linked } : {}) });
       autopilotTick();
       return task;
     },
@@ -169,8 +172,9 @@ export async function openProject(repoArg, opts = {}) {
     taskModels: () => ({ planModels: tasks.planModels(), buildDefault: readModelChoices().build }),
     // Claude in the chat is told what is on the task list, and may change a waiting task when the person asks.
     listTasks: () => tasks.tasks,
-    editTask: (taskId, changes) => {
-      const task = tasks.edit(taskId, changes);
+    editTask: async (taskId, changes) => {
+      const issues = changes.issues?.length ? await githubOverview.issueBasics(changes.issues) : changes.issues;
+      const task = tasks.edit(taskId, { ...changes, ...(issues !== undefined ? { issues } : {}) });
       autopilotTick();
       return task;
     },
@@ -213,7 +217,7 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
-  const evidenceChecks = new EvidenceChecks(repo, dataDir);
+  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path) });
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
@@ -525,6 +529,16 @@ export async function openProject(repoArg, opts = {}) {
    * The message for combining `source` into `target` (at `before`): Claude writes one plain summary of what the branch
    * did; when it can't, the task's title or branch name and the first lines of the branch's steps (see squash.js).
    */
+  // The GitHub issues the work on `source` was made for (see Tasks.issuesFor): its merge says "Fixes #N" for each
+  // (see withFixesLines in repo.js), and merging it into the main line closes them (see closeIssuesMergedBy).
+  const mergedIssues = (source) => {
+    const numbers = new Set(tasks.issuesFor(source));
+    // A branch where Claude sorted out a clash holds the work of the branch it was merging.
+    const job = jobs.list()[source];
+    if (job?.kind === 'resolve' && job.mergeSource) for (const n of tasks.issuesFor(job.mergeSource)) numbers.add(n);
+    return [...numbers].sort((a, b) => a - b);
+  };
+
   const squashMessageFor = (source, target) => async ({ before }) => {
     const job = jobs.list()[source];
     const task = job && job.kind !== 'resolve' && job.kind !== 'catch-up' ? originalTask(job) : null;
@@ -1175,6 +1189,20 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
   }));
 
+  // "Switch the folder to <branch> and run": the project folder (on another branch than the chat) is moved to the
+  // chat's branch, where it stays, and the command then runs; refused in plain words when that isn't safe.
+  router.post('/chat/run/switch', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no folder to switch");
+    try {
+      res.json({ branch, chat: await chats.switchFolderAndRun(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
+    } finally {
+      // (The "Your project folder" pin in the picture moves along.)
+      broadcast({ type: 'graph' });
+    }
+  }));
+
   // A command waiting in the project's queue (see runQueue.js): "Start now" runs it at once, outside the queue;
   // "Remove from queue" takes it out without running it.
   router.post('/chat/run/start-now', wrap(async (req, res) => {
@@ -1236,13 +1264,40 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job: chats.moveInQueue(req.params.id, to) });
   }));
   router.post('/chat-jobs/:id/unqueue', wrap(async (req, res) => res.json({ job: chats.unqueue(req.params.id) })));
-  // A picture or web page a job made (or a file such a page loads next to itself). (A page runs in a sandbox of its
-  // own: it can't reach Branch Space or the person's other pages.)
+  // A picture or web page a job made (or a file such a page loads next to itself), or another file on its "Also made"
+  // list. (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.) The list's
+  // links say how they want such a file (`?as=open` or `?as=download`): kinds with no preview, and PDFs too big to
+  // preview, are always downloaded; a PDF opens in the browser's own viewer (which a sandbox would block); tables and
+  // text open as plain text, never as a page. Such a file asked for without that (say, loaded by one of the job's
+  // pages next to it) is served as before.
   router.get('/chat-jobs/:id/files/*', (req, res) => {
     const j = chatJobs.items.get(req.params.id);
-    const full = j ? consoleFile(j, String(req.params[0] ?? '')) : null;
+    const rel = String(req.params[0] ?? '');
+    const full = j ? consoleFile(j, rel) : null;
     if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
-    res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox allow-scripts', 'Cache-Control': 'no-cache' } });
+    const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' };
+    const hasPage = (j.pictures ?? []).some((p) => p.kind === 'page');
+    if (isOtherFile(j, rel) && (req.query.as || !hasPage)) {
+      const kind = previewKind(full);
+      const big = fs.statSync(full).size > MAX_PREVIEW_BYTES;
+      if (req.query.as !== 'open' || !kind || big) return res.download(full, path.basename(full), { headers: { ...headers, 'Content-Security-Policy': 'sandbox' } });
+      if (kind === 'pdf') return res.sendFile(full, { headers: { ...headers, 'Content-Type': 'application/pdf' } });
+      return res.sendFile(full, { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8', 'Content-Security-Policy': 'sandbox' } });
+    }
+    res.sendFile(full, { headers: { ...headers, 'Content-Security-Policy': 'sandbox allow-scripts' } });
+  });
+  // A quick look at one of the other files on a job's "Also made" list: the start of a table or text file, or why
+  // there is none (see previewFile).
+  router.get('/chat-jobs/:id/preview/*', (req, res) => {
+    const j = chatJobs.items.get(req.params.id);
+    const rel = String(req.params[0] ?? '');
+    const full = j && isOtherFile(j, rel) ? consoleFile(j, rel) : null;
+    if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
+    try {
+      res.json(previewFile(full));
+    } catch {
+      res.status(404).json({ error: 'That file isn\'t there any more' });
+    }
   });
 
   // ---- files Claude makes for the person, with no branch (see deliverables.js) -----------------------------------
@@ -1442,14 +1497,14 @@ export async function openProject(repoArg, opts = {}) {
     const task = tasks.waitingOn(branch) ?? tasks.view().tasks.find((t) => t.branch === branch && t.status !== 'waiting');
     return task ? { model: task.model ?? null } : {};
   };
-  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments, model }) => {
+  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments, model, issues }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
     // The other projects' branches picked for the task (only for projects still linked); the rest are not used.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
     // The person's other open projects: Claude may say the task is meant for one of them (see elsewhereRules).
     const others = [...new Set(otherProjects().map((p) => p.name).filter((n) => n && n !== name))];
-    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, model, ...(await mapFor(base, { focus, useMap })) });
+    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, model, issues, ...(await mapFor(base, { focus, useMap })) });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -1515,7 +1570,7 @@ export async function openProject(repoArg, opts = {}) {
     // later joins the main line with a normal merge (see mergeMethodFor).
     const method = await methodFor(task.branch, into);
     try {
-      result = await repo.merge(task.branch, into, { method, message: method === 'squash' ? squashMessageFor(task.branch, into) : null });
+      result = await repo.merge(task.branch, into, { method, message: method === 'squash' ? squashMessageFor(task.branch, into) : null, issues: mergedIssues(task.branch) });
       if (result.status === 'clean' && result.method === 'squash') await recordSquash(task.branch, into, result);
     } catch (err) {
       tasks.setGathered(task.id, 'clash', { note: `Couldn't add it to ${into}: ${err.message}` });
@@ -1819,23 +1874,17 @@ export async function openProject(repoArg, opts = {}) {
     }
     if (await combinedAlready(source, target)) return res.json({ status: 'merged', files: [], combined: true });
     const method = await methodFor(source, target, req.body.method ?? null);
-    const result = await repo.merge(source, target, { method, message: method === 'squash' ? squashMessageFor(source, target) : null });
+    const result = await repo.merge(source, target, { method, message: method === 'squash' ? squashMessageFor(source, target) : null, issues: mergedIssues(source) });
     if (result.status !== 'clean') return res.json(result);
     if (result.method === 'squash') await recordSquash(source, target, result);
     broadcast({ type: 'graph' });
     res.json({ ...result, ...(await closeIssuesMergedBy(source, target, result)) });
   }));
 
-  // Work made from a GitHub issue that is merged into the main line here closes that issue on GitHub (a PR does the
-  // same through its "Closes #N" lines). Remembered by where the merge left the main line, so Undo can reopen them.
+  // Work made from a GitHub issue that is merged into the main line here closes that issue on GitHub straight away,
+  // when the app's GitHub sign-in may (a PR does the same through its "Closes #N" lines; the merge's own "Fixes #N"
+  // lines close it once the main line is sent there, if it couldn't be closed now). Remembered by where the merge left the main line, so Undo can reopen them.
   const closedByMerge = new Map(); // after sha -> { numbers, source, target }
-  const mergedIssues = (source) => {
-    const numbers = new Set(tasks.issuesFor(source));
-    // A branch where Claude sorted out a clash holds the work of the branch it was merging.
-    const job = jobs.list()[source];
-    if (job?.kind === 'resolve' && job.mergeSource) for (const n of tasks.issuesFor(job.mergeSource)) numbers.add(n);
-    return [...numbers].sort((a, b) => a - b);
-  };
   async function closeIssuesMergedBy(source, target, { after }) {
     if (target !== (await currentDefault())) return {};
     const numbers = mergedIssues(source);
@@ -1845,7 +1894,11 @@ export async function openProject(repoArg, opts = {}) {
       .catch((err) => ({ closed: [], failed: numbers.map((number) => ({ number, error: err.message })) }));
     if (closed.length && after) closedByMerge.set(after, { numbers: closed, source, target });
     for (const f of failed) log.error(`branch-space: couldn't close issue #${f.number} on GitHub: ${f.error}`);
-    return { closedIssues: closed, issuesNotClosed: failed.map((f) => f.number), issueError: failed[0]?.error ?? null };
+    const notClosed = failed.map((f) => f.number);
+    // Those it couldn't close now still close by themselves once the merge (whose message says "Fixes #N") is sent to
+    // GitHub: `issuesOnceSent` while the main line there doesn't have it yet, so the page can say so.
+    const sent = notClosed.length && after ? await repo.isAncestor(after, `refs/remotes/origin/${target}`).catch(() => false) : false;
+    return { closedIssues: closed, issuesNotClosed: notClosed, issueError: failed[0]?.error ?? null, issuesOnceSent: sent ? [] : notClosed };
   }
 
   // Conflicting merge: let Claude resolve it on a fresh branch made from the target.
