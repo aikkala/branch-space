@@ -1,0 +1,16 @@
+done:
+  - The task's edit window has a field to add, change or clear the GitHub issue(s) the task fixes
+  - Saving sends the issues to the server, which keeps known titles and looks up new ones
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The issue box understands "20", "#20, 21" and empty, and shows a task's current issues
+    done: [1]
+    files: [web/src/taskIssues.js, server/taskIssueBox.test.js]
+    evidence:
+      - { kind: test, what: Issue box parsing, test: server/taskIssueBox.test.js }
+  - claim: The edit window shows the field and saving passes the issues to the server's task edit
+    done: [1, 2]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, server/project.js]
+    evidence:
+      - { kind: command, what: Page builds, command: npx vite build }
+      - { kind: test, what: Existing task issue editing on the server, test: server/taskIssueLink.test.js }
