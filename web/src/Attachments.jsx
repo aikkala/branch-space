@@ -86,9 +86,10 @@ export function AttachButton({ onFiles, disabled = false, className = '' }) {
         className={`attach-button ${className}`}
         onClick={() => input.current?.click()}
         disabled={disabled}
+        aria-label="Attach files"
         title="Add pictures or files for Claude to look at. You can also paste a screenshot or drop files onto the text box."
       >
-        📎 Attach
+        📎<span className="wide-only"> Attach</span>
       </button>
       <input
         ref={input}

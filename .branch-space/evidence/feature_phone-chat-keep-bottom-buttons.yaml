@@ -1,0 +1,12 @@
+done:
+  - On narrow screens the chat's bottom buttons stay on one row, with Send on the right and never wrapped
+  - On narrow screens Attach shows only the paperclip and Earlier chats reads "Earlier (n)"
+  - Desktop labels and layout are unchanged
+claims:
+  - claim: On a phone the chat's bottom row is [paperclip] [New chat] [Earlier (n)] ... [Send] on one line; the left buttons squeeze before Send does
+    done: [1, 2, 3]
+    files: [web/src/styles.css, web/src/ChatPanel.jsx, web/src/Attachments.jsx]
+    evidence:
+      - { kind: picture, what: Phone width 375, file: w375.png }
+      - { kind: picture, what: Very narrow width 320, file: w320.png }
+      - { kind: picture, what: Desktop width keeps full labels, file: w1000.png }

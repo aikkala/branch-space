@@ -773,7 +773,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               New chat
             </button>
             <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">
-              Earlier chats{earlierCount ? ` (${earlierCount})` : ''}
+              Earlier<span className="wide-only"> chats</span>{earlierCount ? ` (${earlierCount})` : ''}
             </button>
             <AttachButton onFiles={attach.add} />
           </span>
