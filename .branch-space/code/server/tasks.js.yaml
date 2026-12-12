@@ -35,7 +35,7 @@ symbols:
   Tasks.edit:
     description: >
       Changes a waiting (or Claude-suggested) task's description, title or the branch it starts from (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped. A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either.
-    fingerprint: "318e0066"
+    fingerprint: "b72dd78b"
   Tasks.hasWorkForAutopilot:
     description: >
       Whether autopilot, switched on now for every task, would have a task it can start.
@@ -87,7 +87,7 @@ symbols:
   Tasks.add:
     description: >
       Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). A task can be linked to one or more of the project's GitHub issues (number, title and address), kept on it for the task list, its branch and the merge. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
-    fingerprint: 3db1f149
+    fingerprint: b96b0a7d
   Tasks.hideNote:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.
@@ -139,7 +139,7 @@ symbols:
   Tasks.start:
     description: >
       Starts Claude on a waiting task. A task stopped by the usage limit carries on on its own branch; if Claude already works there it is simply taken as being built there, never copied to a new branch; only when that work can't be continued at all does it start a new branch from it. The job is given the GitHub issues the task is linked to.
-    fingerprint: 01a66d9e
+    fingerprint: 72b58462
   canSendTask:
     description: >
       Whether a task can be sent to another open project (added here by mistake): only before Claude has started on it, or after Claude skipped it, since then nothing was changed here.
@@ -174,7 +174,10 @@ symbols:
     fingerprint: 0af22b47
   cleanIssue:
     description: Cleans up one GitHub issue a task is linked to into its number, address and title, from what the page or the chat gave; nothing when it names no issue.
+    fingerprint: 3733e68a
   issueFields:
     description: Turns one issue or a list of them into the task's two fields for them, the first issue and any others, each number once.
+    fingerprint: 9659b945
   taskIssues:
     description: All the GitHub issues a task is linked to, in order.
+    fingerprint: 5f4a29c3

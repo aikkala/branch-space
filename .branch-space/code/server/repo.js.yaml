@@ -46,7 +46,7 @@ symbols:
     description: Merges one branch into another, either keeping all its steps with a merge commit or, when asked, combining them into one new step (see server/squash.js), and returns where the target was and is now so the merge can be undone.
     notes: >
       The release notes written in the branch's own commits (the ones the target doesn't have yet) are added to the merge's message, each once, or a single "none" when every one said none (see server/releaseNotes.js), so they travel with the history. When the branch's work was made for GitHub issues, the message (also that of a combined step) ends with "Fixes #N" for each (see withFixesLines).
-    fingerprint: e900c622
+    fingerprint: 0db3e7bc
   Repo.validBranchName:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2
@@ -82,3 +82,4 @@ symbols:
       Adds a "Fixes #N" line to a merge's message for each GitHub issue the branch's work was made for (unless the message closes it already), so GitHub closes the issue by itself once that merge reaches the project's main line there.
     notes: >
       Chosen over only asking Claude to write it in its commits: Branch Space writes the merge message itself every time, it reaches GitHub exactly when the fix does, and it survives combining a branch into one step, which drops the branch's own commit messages.
+    fingerprint: 6847890b

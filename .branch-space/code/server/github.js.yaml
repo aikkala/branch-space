@@ -65,3 +65,4 @@ symbols:
   GithubOverview.issueBasics:
     description: >
       Fills in the title and address of issues a task is linked to by number only (an "Issue:" line in the chat), from the remembered list of open issues or else by asking GitHub; never fails, keeping what it had.
+    fingerprint: 429a26a5

@@ -3,3 +3,4 @@ description: >
 symbols:
   FixesIssues:
     description: Shows one line per GitHub issue a task fixes, as a link when the issue's address is known, with an optional quiet note after them.
+    fingerprint: dda0d79a
