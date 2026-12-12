@@ -68,3 +68,14 @@ export function mergeIssueNotes(res, target) {
   }
   return { closedNote: closed.length ? `; ${issueList(closed)} closed on GitHub` : '', notes };
 }
+
+/** The issue numbers typed in a box ("20", "#20, 21"), each once, in order; anything that isn't a number is left out. */
+export function parseIssueNumbers(text) {
+  const found = String(text ?? '').split(/[\s,;]+/).map((w) => Number(w.replace(/^#/, ''))).filter((n) => Number.isInteger(n) && n > 0);
+  return found.filter((n, i) => found.indexOf(n) === i);
+}
+
+/** The box's text for a task's linked issues: "20, 21" (empty for none). */
+export function issuesText(task) {
+  return taskIssues(task).map((i) => i.number).join(', ');
+}

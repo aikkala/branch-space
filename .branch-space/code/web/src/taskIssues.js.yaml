@@ -17,3 +17,7 @@ symbols:
     description: >
       What the page says about linked issues after a merge: those closed on GitHub now, those that close by themselves once the main line is sent to GitHub, and a warning for any that couldn't be closed although GitHub has the merge.
     fingerprint: "73849516"
+  parseIssueNumbers:
+    description: The issue numbers typed in the task window's issue box ("20", "#20, 21"), each once; anything that isn't a number is left out.
+  issuesText:
+    description: The text the task window's issue box starts with for a task, its linked issue numbers separated by commas.

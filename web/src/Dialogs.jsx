@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ContinueWithModel, ModelPick, useModelOptions } from './ModelPick.jsx';
+import { issuesText, parseIssueNumbers, taskIssues } from './taskIssues.js';
 import { taskModelTag } from './taskModel.js';
 import { DepPicker } from './DepPicker.jsx';
 import { api } from './api.js';
@@ -858,7 +859,7 @@ export function AddAndBuild({ planBuild, disabled = false, onBuild, onPlanBuild 
 
 /**
  * Clicked a task on the list: build it now, change it ("Edit": its description and the branch it starts from,
- * `onEdit({ prompt, base })`), or remove it. Only a task that hasn't started yet can be changed. For a task that
+ * `onEdit({ prompt, base, issues })`), or remove it. Only a task that hasn't started yet can be changed. For a task that
  * didn't finish (e.g. stopped by a usage limit): continue it on its branch from where Claude stopped (`onContinue`,
  * null when its work can't be continued), start it over, or remove it. For a task Claude stopped to ask about: the question in short, with a button to
  * answer it in its branch's chat (`onOpenChat`), or remove it. `dependsOn`: the task it was planned to build on, if any.
@@ -889,7 +890,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, knownIssues = [], sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Plan and build": Claude picks the model and reasoning level first (not when Settings has Claude choose none).
@@ -918,6 +919,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   // started on a task it can't be changed any more.
   const [prompt, setPrompt] = useState(task.prompt);
   const [base, setBase] = useState(task.base);
+  const [issueText, setIssueText] = useState(issuesText(task));
   const [editing, setEditing] = useState(startEditing && canEdit);
   const editRef = useRef(null);
   useEffect(() => {
@@ -930,11 +932,14 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     setEditing(false);
     setPrompt(task.prompt);
     setBase(task.base);
+    setIssueText(issuesText(task));
     setError(null);
   };
-  const unchanged = prompt.trim() === task.prompt && base === task.base;
+  const issueNumbers = parseIssueNumbers(issueText);
+  const issuesChanged = issueNumbers.join(',') !== taskIssues(task).map((i) => i.number).join(',');
+  const unchanged = prompt.trim() === task.prompt && base === task.base && !issuesChanged;
   const save = run('save', async () => {
-    await onEdit({ prompt, base: base !== task.base ? base : undefined });
+    await onEdit({ prompt, base: base !== task.base ? base : undefined, issues: issuesChanged ? issueNumbers : undefined });
     setBusy(null);
     setEditing(false);
   });
@@ -1057,6 +1062,20 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
               {baseChoices.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
             </select>
           </label>
+          <label>
+            GitHub issue it fixes (optional)
+            <input
+              type="text"
+              list="task-issue-choices"
+              value={issueText}
+              placeholder="For example 20 (leave empty for none)"
+              onChange={(e) => setIssueText(e.target.value)}
+            />
+            <datalist id="task-issue-choices">
+              {knownIssues.map((i) => <option key={i.number} value={String(i.number)}>{i.title}</option>)}
+            </datalist>
+          </label>
+          <p className="muted small">When the work is merged and sent to GitHub, the issue closes by itself. Separate several numbers with commas.</p>
           {error && <div className="error">{error}</div>}
           <div className="actions">
             <span className="spacer" />
