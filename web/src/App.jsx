@@ -2132,6 +2132,7 @@ export default function App() {
         tasks={state.tasks?.tasks}
         branches={state.branches}
         defaultBranch={state.defaultBranch}
+        checkout={state.checkout}
         onChangeBranch={setChatBranch}
         placement={chatPlace}
         onPlacement={setChatPlace}

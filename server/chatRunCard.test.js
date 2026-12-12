@@ -24,3 +24,11 @@ test('a command card says in plain words where it runs and how it went', () => {
   assert.equal(outputLines(''), 'no output');
   assert.equal(outputLines('a\nb\n'), '2 lines');
 });
+
+test('a branch chat says where its commands run; the main line chat says nothing extra', async () => {
+  const { chatRunsWhere } = await import('../web/src/chatRun.js');
+  assert.equal(chatRunsWhere('main', 'main', { branch: 'main' }), '');
+  assert.equal(chatRunsWhere('feature/x', 'main', { branch: 'main' }), "Commands run in this branch's own copy");
+  assert.equal(chatRunsWhere('feature/x', 'main', null), "Commands run in this branch's own copy");
+  assert.equal(chatRunsWhere('feature/x', 'main', { branch: 'feature/x' }), 'Commands run in your project folder');
+});

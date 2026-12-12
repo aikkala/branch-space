@@ -4,6 +4,9 @@ symbols:
   runWhere:
     description: Says on a command card where it runs, your project folder or this branch's own copy, as the server found it (else by whether the chat is about the main line).
     fingerprint: bb07643f
+  chatRunsWhere:
+    description: The line under a branch chat's heading saying where its commands run, this branch's own copy or your project folder (when the folder has that branch open); empty for the main line's chat.
+    fingerprint: ae59aa74
   duration:
     description: How long something took, in seconds, minutes or hours.
     fingerprint: ce2580bc
